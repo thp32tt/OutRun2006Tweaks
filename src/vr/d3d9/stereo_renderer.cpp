@@ -239,14 +239,17 @@ namespace OutRunVRStereo
 				BackBufferDesc.Width, BackBufferDesc.Height, BackBufferDesc.Format,
 				BackBufferDesc.MultiSampleType, BackBufferDesc.MultiSampleQuality,
 				FALSE, &R9MonoSurface, nullptr)) || !R9MonoSurface)
+			{
+				R9ReleaseMonoResources();
 				return false;
+			}
 
 			if (R9MainDepthKnown && R9MainDepthIdentity)
 			{
 				const auto& d = R9MainDepthDesc;
 				if (FAILED(device->CreateDepthStencilSurface(
 					d.Width, d.Height, d.Format, d.MultiSampleType, d.MultiSampleQuality,
-					FALSE, &R9MonoDepth, nullptr)))
+					FALSE, &R9MonoDepth, nullptr)) || !R9MonoDepth)
 				{
 					R9ReleaseMonoResources();
 					return false;

@@ -241,7 +241,8 @@ BOOL APIENTRY DllMain(HMODULE hModule, int ul_reason_for_call, LPVOID lpReserved
 	if (ul_reason_for_call == DLL_PROCESS_ATTACH)
 	{
 		Module::DllHandle = hModule;
-		proxy::on_attach(Module::DllHandle);
+		if (!proxy::on_attach(Module::DllHandle))
+			return FALSE; // Never initialize hooks with an unavailable system proxy.
 
 		static std::once_flag flag;
 		std::call_once(flag, Plugin_Init);

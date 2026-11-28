@@ -39,6 +39,11 @@ DirectInput8Create_ptr DirectInput8Create_orig;
 
 PLUGIN_API HRESULT WINAPI DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, REFIID riidltf, LPVOID* ppvOut, void* punkOuter)
 {
+    if (!DirectInput8Create_orig)
+    {
+        if (ppvOut) *ppvOut = nullptr;
+        return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+    }
     return DirectInput8Create_orig(hinst, dwVersion, riidltf, ppvOut, punkOuter);
 }
 
@@ -1093,18 +1098,23 @@ bool on_attach(HMODULE ourModule)
 {
     // get the filename of our DLL and try loading the DLL with the same name from system dir
     WCHAR modulePath[MAX_PATH] = {0};
-    if (!GetSystemDirectoryW(modulePath, _countof(modulePath)))
+    const UINT systemPathLength = GetSystemDirectoryW(modulePath, _countof(modulePath));
+    if (!systemPathLength || systemPathLength >= _countof(modulePath))
         return false;
 
     WCHAR ourModulePath[MAX_PATH] = {0};
-    GetModuleFileNameW(ourModule, ourModulePath, _countof(ourModulePath));
+    const DWORD modulePathLength = GetModuleFileNameW(ourModule, ourModulePath, _countof(ourModulePath));
+    if (!modulePathLength || modulePathLength >= _countof(ourModulePath))
+        return false;
 
     WCHAR exeName[MAX_PATH] = {0};
     WCHAR extName[MAX_PATH] = {0};
-    _wsplitpath_s(ourModulePath, NULL, NULL, NULL, NULL, exeName, MAX_PATH, extName, MAX_PATH);
+    if (_wsplitpath_s(ourModulePath, NULL, NULL, NULL, NULL, exeName, MAX_PATH, extName, MAX_PATH) != 0)
+        return false;
 
     WCHAR origModulePath[MAX_PATH] = {0};
-    swprintf_s(origModulePath, MAX_PATH, L"%ws\\%ws%ws", modulePath, exeName, extName);
+    if (swprintf_s(origModulePath, MAX_PATH, L"%ws\\%ws%ws", modulePath, exeName, extName) < 0)
+        return false;
 
     origModule = LoadLibraryW(origModulePath);
     if (!origModule)

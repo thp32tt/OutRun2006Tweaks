@@ -734,7 +734,10 @@ namespace OutRunVrD3D9ExDirectPassthrough
             fresh.desc.Format == second.Format &&
             fresh.desc.Format == declared &&
             fresh.desc.SampleDesc.Count == 1 &&
-            second.SampleDesc.Count == 1;
+            second.SampleDesc.Count == 1 &&
+            fresh.desc.SampleDesc.Quality == 0 && second.SampleDesc.Quality == 0 &&
+            fresh.desc.MipLevels == 1 && second.MipLevels == 1 &&
+            fresh.desc.ArraySize == 1 && second.ArraySize == 1;
         if (!match || !EnsureSafeEyes(fresh.desc))
         {
             if (fresh.desc.Format != declared &&

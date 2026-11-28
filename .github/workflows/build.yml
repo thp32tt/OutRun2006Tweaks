@@ -32,6 +32,9 @@ jobs:
       - name: Verify Quest cockpit launchers
         shell: pwsh
         run: python tools/verify_quest_cockpit_launchers.py
+      - name: Verify v0.03 startup failure guards
+        shell: pwsh
+        run: python tools/verify_v003_startup_failure_guards.py
       - name: Configure
         shell: pwsh
         run: |
