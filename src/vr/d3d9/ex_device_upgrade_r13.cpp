@@ -240,14 +240,18 @@ namespace OutRunVRD3D9ExUpgradeR13
         if (FAILED(qi) || !deviceEx)
             return false;
 
+        // ResetEx is an in/out API. Failed driver calls must not overwrite
+        // the game's original presentation request before a subsequent retry.
+        D3DPRESENT_PARAMETERS effective = *params;
         D3DDISPLAYMODEEX fullscreen{};
         D3DDISPLAYMODEEX* fullscreenPtr =
             OutRunVRD3D9ExUpgrade::BuildFullscreenMode(
-                deviceEx, params, fullscreen);
-        result = deviceEx->ResetEx(params, fullscreenPtr);
+                deviceEx, &effective, fullscreen);
+        result = deviceEx->ResetEx(&effective, fullscreenPtr);
         deviceEx->Release();
         if (SUCCEEDED(result))
         {
+            *params = effective;
             OutRunVRD3D9ExUpgrade::UpdateCompatPresentationState(device, params);
             OutRunVRD3D9ExUpgrade::RestoreClassicResetState(device);
         }

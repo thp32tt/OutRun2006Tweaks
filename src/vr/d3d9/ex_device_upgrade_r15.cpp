@@ -450,9 +450,13 @@ namespace OutRunVRD3D9ExUpgradeR13
         bool ResetCompatDeviceR15(IDirect3DDevice9* device,
             D3DPRESENT_PARAMETERS* params, HRESULT& result) noexcept
         {
+            // An unrelated device or invalid request must not poison the
+            // authoritative compatibility device's reset-health state.
+            if (!params || !IsCompatDevice(device))
+                return R15ResetCompatR13Hook.call<bool>(device, params, result);
+
             R15ResetStateHealthy.store(false, std::memory_order_release);
-            if (IsCompatDevice(device))
-                OutRunVR::RuntimeEligibility::SetExternalSafetyBlock(true);
+            OutRunVR::RuntimeEligibility::SetExternalSafetyBlock(true);
             const bool handled = R15ResetCompatR13Hook.call<bool>(
                 device, params, result);
             if (!handled || FAILED(result))

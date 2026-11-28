@@ -3578,6 +3578,8 @@ int main(int argc, char** argv)
         CheckXr(xrEnumerateViewConfigurationViews(instance, system,
             XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, cc, &cc, cv.data()),
             "xrEnumerateViewConfigurationViews list");
+        if (cc < 2 || cc > cv.size())
+            throw std::runtime_error("runtime returned invalid stereo view count");
         std::array<XrViewConfigurationView, 2> configs{ cv[0], cv[1] };
 
         // Use the same per-eye allocation policy as StereoCompositor's

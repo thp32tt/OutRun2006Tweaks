@@ -30,4 +30,18 @@ assert "published = {w0, h0}" in ring
 assert "ResolveGame(" in ring
 for setting in ("-VR.RenderWidth=2496", "-VR.RenderHeight=2688", "-VR.DirectGpuOnly=true", "-VR.QuestCockpitV2F0RenderScope=true"):
     assert setting in launcher
+reset = read("src/vr/d3d9/ex_device_upgrade_r13.cpp")
+r15 = read("src/vr/d3d9/ex_device_upgrade_r15.cpp")
+renderer13 = read("src/vr/d3d9/stereo_renderer_r13.cpp")
+renderer22 = read("src/vr/d3d9/stereo_renderer_r22.cpp")
+ack = read("vrhost/src/runtime/r32_direct_submit.hpp")
+main = read("vrhost/src/main_r23.cpp")
+assert "D3DPRESENT_PARAMETERS effective = *params;" in reset
+assert "result = deviceEx->ResetEx(&effective, fullscreenPtr);" in reset
+assert reset.index("if (SUCCEEDED(result))") < reset.index("*params = effective;")
+assert "if (!params || !IsCompatDevice(device))" in r15
+assert "ExternalSafetyBlock.load(" in renderer13 and "ExternalSafetyBlock.load(" in renderer22
+assert "if (EnsureStereoResources(device) && TrackedDepthStencil &&" in renderer13
+assert "if (hr == S_OK)" in ack and "Only S_OK is proof of GPU completion." in ack
+assert "if (cc < 2 || cc > cv.size())" in main
 print("v0.03 failure-path source guards PASS (not a runtime test)")

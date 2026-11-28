@@ -224,8 +224,10 @@ namespace OutRunVrR32DirectSubmit
                     pending.fence, nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH);
                 if (hr == S_FALSE)
                     continue;
-                if (SUCCEEDED(hr))
+                if (hr == S_OK)
                     pending.completionObserved = true;
+                else if (SUCCEEDED(hr))
+                    continue; // Only S_OK is proof of GPU completion.
             }
             if (FAILED(hr))
             {

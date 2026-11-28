@@ -11,6 +11,7 @@
 //     complete callback transaction is enabled.
 
 #include "stereo_renderer_r21.cpp"
+#include "../runtime_eligibility.hpp"
 #include "../state/d3d9_raster_state.hpp"
 #include "../state/state_block_tracker.hpp"
 #include "../state/state_block_events.hpp"
@@ -572,7 +573,9 @@ namespace OutRunVRStereo
                     "VR R22 RESET: common eligibility closed; waiting for a new host-fresh verified color/depth baseline");
             }
             const HRESULT hr = R22ResetR13Hook.stdcall<HRESULT>(device, params);
-            if (gameDevice && SUCCEEDED(hr))
+            if (gameDevice && SUCCEEDED(hr) &&
+                !OutRunVR::RuntimeEligibility::ExternalSafetyBlock.load(
+                    std::memory_order_acquire))
                 R22PrimeShadowState(device);
             return hr;
         }

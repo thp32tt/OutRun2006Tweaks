@@ -10,6 +10,7 @@
 #include "r13_bridge.hpp"
 #include "stereo_renderer.cpp"
 #include "../game/render_semantics.hpp"
+#include "../runtime_eligibility.hpp"
 
 namespace OutRunVRStereo
 {
@@ -440,6 +441,9 @@ namespace OutRunVRStereo
                 !OutRunVRD3D9ExUpgradeR13::IsCompatDevice(device))
                 return R13ResetR9Hook.stdcall<HRESULT>(device, params);
 
+            if (!params)
+                return D3DERR_INVALIDCALL;
+
             OutRunVRD3D9ExUpgradeR13::DisarmLegacyResetHook();
             R13ResetCommonPre(device);
 
@@ -451,14 +455,15 @@ namespace OutRunVRStereo
                 return D3DERR_INVALIDCALL;
             }
 
-            if (SUCCEEDED(hr))
+            if (SUCCEEDED(hr) &&
+                !OutRunVR::RuntimeEligibility::ExternalSafetyBlock.load(
+                    std::memory_order_acquire))
             {
-                EnsureStereoResources(device);
-                if (TrackedDepthStencil)
-                {
-                    R9CaptureMainDepth(TrackedDepthStencil, "r13-resetex-complete");
+                // Never allocate/clear new VR surfaces on an incomplete reset
+                // replay. Keep the native game result and wait for recovery.
+                if (EnsureStereoResources(device) && TrackedDepthStencil &&
+                    R9CaptureMainDepth(TrackedDepthStencil, "r13-resetex-complete"))
                     R9ExpectMainDepthAfterReset = false;
-                }
             }
             return hr;
         }
