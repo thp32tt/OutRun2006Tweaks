@@ -922,6 +922,14 @@ namespace OutRunVRD3D9ExUpgrade
             {
                 if (!device || !params) return D3DERR_INVALIDCALL;
                 *device = nullptr;
+                if (StartupDeviceDiagnostic() && ex_)
+                {
+                    D3DADAPTER_IDENTIFIER9 identity{};
+                    if (SUCCEEDED(ex_->GetAdapterIdentifier(adapter, 0, &identity)))
+                        spdlog::info("COCKPIT GPU DIAG: vendor=0x{:04X} device=0x{:04X} driverVersion=0x{:016X}",
+                            identity.VendorId, identity.DeviceId,
+                            static_cast<unsigned long long>(identity.DriverVersion.QuadPart));
+                }
                 if (StartupDeviceDiagnostic())
                     spdlog::info("COCKPIT DEVICE DIAG: phase=CREATE_ENTRY adapter={} type={} windowed={} request={}x{} format={} flags=0x{:08X}",
                         adapter,static_cast<unsigned>(type),params->Windowed!=FALSE,
@@ -1077,6 +1085,7 @@ namespace OutRunVRD3D9ExUpgrade
                     return hr;
                 }
 
+                if (deviceEx) deviceEx->Release();
                 if (!FirstFallbackLogged.exchange(true))
                 {
                     spdlog::warn(
@@ -1136,7 +1145,10 @@ namespace OutRunVRD3D9ExUpgrade
             IDirect3D9Ex* ex = nullptr;
             const HRESULT hr = createEx(sdkVersion, &ex);
             if (FAILED(hr) || !ex)
+            {
+                if (ex) ex->Release();
                 return fallback;
+            }
 
             auto* wrapper = new (std::nothrow) Direct3D9ExCompat(ex, fallback);
             if (!wrapper)

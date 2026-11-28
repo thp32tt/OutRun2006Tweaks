@@ -283,15 +283,39 @@ namespace
     IDXGIAdapter1* FindAdapter(const LUID& wanted)
     {
         IDXGIFactory1* f = nullptr;
-        CheckHr(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&f)),
-            "CreateDXGIFactory1");
+        const HRESULT factoryHr = CreateDXGIFactory1(__uuidof(IDXGIFactory1),
+            reinterpret_cast<void**>(&f));
+        if (FAILED(factoryHr) || !f)
+        {
+            if (f) f->Release();
+            CheckHr(FAILED(factoryHr) ? factoryHr : E_POINTER, "CreateDXGIFactory1");
+        }
         IDXGIAdapter1* match = nullptr;
         for (UINT i = 0;; ++i)
         {
             IDXGIAdapter1* a = nullptr;
-            if (f->EnumAdapters1(i, &a) == DXGI_ERROR_NOT_FOUND) break;
+            const HRESULT enumHr = f->EnumAdapters1(i, &a);
+            if (enumHr == DXGI_ERROR_NOT_FOUND)
+            {
+                if (a) a->Release();
+                break;
+            }
+            if (FAILED(enumHr) || !a)
+            {
+                if (a) a->Release();
+                f->Release();
+                CheckHr(FAILED(enumHr) ? enumHr : E_POINTER, "EnumAdapters1");
+                return nullptr; // CheckHr throws on failure.
+            }
             DXGI_ADAPTER_DESC1 d{};
-            a->GetDesc1(&d);
+            const HRESULT descHr = a->GetDesc1(&d);
+            if (FAILED(descHr))
+            {
+                a->Release();
+                f->Release();
+                CheckHr(descHr, "GetDesc1");
+                return nullptr;
+            }
             if (SameLuid(d.AdapterLuid, wanted))
             {
                 match = a;
@@ -335,6 +359,12 @@ namespace
     D3DObjects CreateD3D11Device(const XrGraphicsRequirementsD3D11KHR& req)
     {
         IDXGIAdapter1* adapter = FindAdapter(req.adapterLuid);
+        if (!adapter)
+            throw std::runtime_error("OpenXR D3D11 adapter unavailable");
+        DXGI_ADAPTER_DESC1 adapterDesc{};
+        if (SUCCEEDED(adapter->GetDesc1(&adapterDesc)))
+            std::cout << "OpenXR GPU vendor=0x" << std::hex << adapterDesc.VendorId
+                << " device=0x" << adapterDesc.DeviceId << std::dec << "\n";
         const std::array<D3D_FEATURE_LEVEL, 7> all{
             D3D_FEATURE_LEVEL_12_1, D3D_FEATURE_LEVEL_12_0,
             D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0,
@@ -352,6 +382,8 @@ namespace
             D3D11_SDK_VERSION, &out.device, &selected, &out.context);
         adapter->Release();
         CheckHr(hr, "D3D11CreateDevice");
+        if (!out.device || !out.context)
+            throw std::runtime_error("D3D11CreateDevice returned incomplete device/context");
         return out;
     }
 

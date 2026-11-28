@@ -44,4 +44,13 @@ assert "ExternalSafetyBlock.load(" in renderer13 and "ExternalSafetyBlock.load("
 assert "if (EnsureStereoResources(device) && TrackedDepthStencil &&" in renderer13
 assert "if (hr == S_OK)" in ack and "Only S_OK is proof of GPU completion." in ack
 assert "if (cc < 2 || cc > cv.size())" in main
+host_base = read("vrhost/src/main.cpp")
+device = read("src/vr/d3d9/ex_device_upgrade.cpp")
+assert "FAILED(enumHr) || !a" in host_base
+assert "FAILED(descHr)" in host_base
+assert "!out.device || !out.context" in host_base
+assert "identity.DriverVersion.QuadPart" in device
+assert "if (deviceEx) deviceEx->Release();" in device
+assert 'NoteRestoreFailure("EnsureStereoResources/init")' in ring
+assert "bool ok=savedRt!=nullptr" in ring
 print("v0.03 failure-path source guards PASS (not a runtime test)")
