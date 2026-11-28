@@ -1112,6 +1112,10 @@ bool on_attach(HMODULE ourModule)
     if (_wsplitpath_s(ourModulePath, NULL, NULL, NULL, NULL, exeName, MAX_PATH, extName, MAX_PATH) != 0)
         return false;
 
+    // Check the combined path before the secure CRT formatter (which can
+    // invoke the invalid-parameter handler on a too-small destination).
+    if (wcslen(modulePath) + 1 + wcslen(exeName) + wcslen(extName) >= MAX_PATH)
+        return false;
     WCHAR origModulePath[MAX_PATH] = {0};
     if (swprintf_s(origModulePath, MAX_PATH, L"%ws\\%ws%ws", modulePath, exeName, extName) < 0)
         return false;

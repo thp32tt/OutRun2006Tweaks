@@ -164,6 +164,7 @@ namespace OutRunVrD3D9ExDirectPassthrough
                     handle, __uuidof(ID3D11Resource),
                     reinterpret_cast<void**>(&resource))) || !resource)
             {
+                if (resource) resource->Release();
                 R32ReleaseSharedSlot(cache);
                 return false;
             }
@@ -185,7 +186,10 @@ namespace OutRunVrD3D9ExDirectPassthrough
             desc[0].Width == width && desc[0].Height == height &&
             desc[1].Width == width && desc[1].Height == height &&
             desc[0].Format == declared && desc[1].Format == declared &&
-            desc[0].SampleDesc.Count == 1 && desc[1].SampleDesc.Count == 1;
+            desc[0].SampleDesc.Count == 1 && desc[1].SampleDesc.Count == 1 &&
+            desc[0].SampleDesc.Quality == 0 && desc[1].SampleDesc.Quality == 0 &&
+            desc[0].MipLevels == 1 && desc[1].MipLevels == 1 &&
+            desc[0].ArraySize == 1 && desc[1].ArraySize == 1;
         if (!valid)
         {
             R32ReleaseSharedSlot(cache);

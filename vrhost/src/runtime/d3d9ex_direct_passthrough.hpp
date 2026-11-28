@@ -532,7 +532,11 @@ namespace OutRunVrD3D9ExDirectPassthrough
                     std::cerr
                         << "[D3D9Ex R23] direct copy fence exceeded "
                         << CopyFenceTimeoutMs
-                        << "ms VR budget; dropping direct candidate to fallback\n";
+                        << "ms VR budget; dropping direct candidate to fallback"
+                        << " hr=0x" << std::hex << static_cast<unsigned long>(hr)
+                        << " removedReason=0x" << static_cast<unsigned long>(
+                            OutRunVrFinalTest::Device ? OutRunVrFinalTest::Device->GetDeviceRemovedReason() : E_POINTER)
+                        << std::dec << "\n";
                 }
                 return false;
             }
