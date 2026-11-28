@@ -289,6 +289,7 @@ namespace
         {
             if (f) f->Release();
             CheckHr(FAILED(factoryHr) ? factoryHr : E_POINTER, "CreateDXGIFactory1");
+            return nullptr;
         }
         IDXGIAdapter1* match = nullptr;
         for (UINT i = 0;; ++i)

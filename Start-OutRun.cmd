@@ -33,6 +33,14 @@ set "OUTRUN_VR_LAUNCH=1"
 set "OUTRUN_VR_FORCE_DISABLED=0"
 set "OUTRUN_VR_R23_PIXEL_PROBE=0"
 set "OUTRUN_VR_FILE_LOG=0"
+set "OUTRUN_VR_COCKPIT_DEVICE_DIAG=0"
+set "VR_FILE_LOG_ARG=-VR.FileLogging=false"
+if /I "%~2"=="diag" (
+ set "OUTRUN_VR_FILE_LOG=1"
+ set "OUTRUN_VR_COCKPIT_DEVICE_DIAG=1"
+ set "VR_FILE_LOG_ARG=-VR.FileLogging=true"
+ echo VR startup diagnostics enabled. Rendering settings unchanged.
+)
 
 rem Match the proven diagnostic startup order: prepare the OpenXR host before the
 rem game process, and keep the host hidden so it cannot steal foreground focus.
@@ -100,5 +108,5 @@ start "" "%~dp0OR2006C2C.exe" ^
  -VR.QuestCockpitV2F0RenderScope=true ^
  -VR.CockpitFrameProbe=false ^
  -HudInspector=false ^
- -VR.FileLogging=false
+ %VR_FILE_LOG_ARG%
 exit /b 0

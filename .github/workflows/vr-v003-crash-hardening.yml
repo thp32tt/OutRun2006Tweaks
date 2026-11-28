@@ -1,0 +1,42 @@
+name: v0.03 crash hardening host
+on:
+  push:
+    branches: [vr-v003-crash-hardening-20261128]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host-x64:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Verify failure-path contracts
+        run: python tools/verify_v003_startup_failure_guards.py
+      - name: Configure actual x64 OpenXR host
+        run: cmake -S vrhost -B build-v003-host -G "Visual Studio 17 2022" -A x64
+      - name: Build host and regression tests
+        run: cmake --build build-v003-host --config Release
+      - name: Execute host smoke tests
+        shell: pwsh
+        run: |
+          foreach ($test in @(
+            'outrun-vr-protocol-v3-smoke.exe',
+            'outrun-vr-host-state-v3-channel-smoke.exe',
+            'outrun-vr-host-pose-v3-validation-smoke.exe',
+            'outrun-vr-runtime-eligibility-smoke.exe',
+            'outrun-vr-r23-verified-bundle-smoke.exe'
+          )) {
+            $path = Join-Path 'build-v003-host/bin' $test
+            if (-not (Test-Path $path)) { throw "missing smoke: $test" }
+            & $path
+            if ($LASTEXITCODE -ne 0) { throw "smoke failed: $test" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v003-crash-hardening-host-x64
+          path: |
+            build-v003-host/bin/outrun-vr-host.exe
+            build-v003-host/bin/outrun-vr-host.pdb
+          if-no-files-found: error

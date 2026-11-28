@@ -53,4 +53,8 @@ assert "identity.DriverVersion.QuadPart" in device
 assert "if (deviceEx) deviceEx->Release();" in device
 assert 'NoteRestoreFailure("EnsureStereoResources/init")' in ring
 assert "bool ok=savedRt!=nullptr" in ring
+assert 'set "VR_FILE_LOG_ARG=-VR.FileLogging=false"' in launcher
+assert 'set "VR_FILE_LOG_ARG=-VR.FileLogging=true"' in launcher
+assert 'if /I "%~2"=="diag"' in launcher
+assert 'call "%~dp0Start-OutRun.cmd" vr diag' in read("Start-OutRun-VR.cmd")
 print("v0.03 failure-path source guards PASS (not a runtime test)")
