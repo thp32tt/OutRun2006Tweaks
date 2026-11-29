@@ -103,16 +103,29 @@ namespace
         if (p) { p->Release(); p = nullptr; }
     }
 
+    struct XrCallFailure : std::runtime_error
+    {
+        XrResult result;
+        XrCallFailure(XrResult r, const char* what)
+            : std::runtime_error(std::string(what) + " failed, XrResult=" + std::to_string(r)), result(r) {}
+    };
+    struct GraphicsCallFailure : std::runtime_error
+    {
+        HRESULT result;
+        GraphicsCallFailure(HRESULT r, const char* what)
+            : std::runtime_error(std::string(what) + " failed, HRESULT=" + std::to_string(static_cast<long>(r))), result(r) {}
+    };
+
     void CheckXr(XrResult r, const char* what)
     {
-        if (XR_FAILED(r))
-            throw std::runtime_error(std::string(what) + " failed, XrResult=" + std::to_string(r));
+        if (XR_FAILED(r) || r == XR_SESSION_LOSS_PENDING)
+            throw XrCallFailure(r, what);
     }
 
     void CheckHr(HRESULT r, const char* what)
     {
         if (FAILED(r))
-            throw std::runtime_error(std::string(what) + " failed, HRESULT=" + std::to_string(static_cast<long>(r)));
+            throw GraphicsCallFailure(r, what);
     }
 
     bool HasExtension(const char* wanted)
@@ -487,7 +500,13 @@ namespace
             const bool existed = GetLastError() == ERROR_ALREADY_EXISTS;
             state_ = static_cast<OutRunVR::SharedPoseState*>(MapViewOfFile(mapping_, FILE_MAP_ALL_ACCESS,
                 0, 0, sizeof(OutRunVR::SharedPoseState)));
-            if (!state_) throw std::runtime_error("MapViewOfFile failed");
+            if (!state_)
+            {
+                CloseHandle(mapping_); mapping_ = nullptr;
+                throw std::runtime_error("MapViewOfFile failed");
+            }
+            try
+            {
             if (!existed)
             {
                 std::memset(state_, 0, sizeof(*state_));
@@ -505,7 +524,18 @@ namespace
             Begin();
             state_->hostAdapterLuidLow = adapterLuid_.LowPart;
             state_->hostAdapterLuidHigh = static_cast<std::uint32_t>(adapterLuid_.HighPart);
+            // A new host must independently verify the new graphics device.
+            state_->flags = 0;
+            state_->hostInteropProbeAckToken = 0;
+            state_->hostDirectConsumedFrameId = 0;
             End();
+            }
+            catch (...)
+            {
+                UnmapViewOfFile(state_); state_ = nullptr;
+                CloseHandle(mapping_); mapping_ = nullptr;
+                throw;
+            }
         }
 
         ~SharedWriter()
@@ -527,6 +557,20 @@ namespace
         void ReferenceSpaceChanged()
         {
             if (++referenceGeneration_ == 0) referenceGeneration_ = 1;
+        }
+
+        void SuspendSession() noexcept
+        {
+            if (!state_ || !owns_ || state_->hostPid != GetCurrentProcessId()) return;
+            ReferenceSpaceChanged();
+            LARGE_INTEGER qpc{};
+            QueryPerformanceCounter(&qpc);
+            Begin();
+            state_->flags = OutRunVR::HostAlive | OutRunVR::HostAdapterLuidValid;
+            state_->sampleQpc = qpc.QuadPart;
+            ++state_->heartbeat;
+            state_->reserved[OutRunVR::HostReferenceSpaceGenerationIndex] = referenceGeneration_;
+            End();
         }
 
         void SetAllocatedEyeExtent(OutRunVR::EyeExtent::Size extent)
@@ -633,10 +677,13 @@ namespace
                     {
                         context->CopyResource(staging, texture);
                         D3D11_MAPPED_SUBRESOURCE mapped{};
-                        if (SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)) && mapped.pData)
+                        if (SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)))
                         {
-                            const auto* px = static_cast<const std::uint8_t*>(mapped.pData);
-                            verified = px[0] == 0x7B && px[1] == 0x7B && px[2] == 0x7B && px[3] == 0xFF;
+                            if (mapped.pData && mapped.RowPitch >= 4)
+                            {
+                                const auto* px = static_cast<const std::uint8_t*>(mapped.pData);
+                                verified = px[0] == 0x7B && px[1] == 0x7B && px[2] == 0x7B && px[3] == 0xFF;
+                            }
                             context->Unmap(staging, 0);
                         }
                     }
@@ -818,8 +865,11 @@ namespace
                         0, 0,
                         sizeof(OutRunVR::SharedRenderFrameRing)));
             if (!state_)
+            {
+                CloseHandle(mapping_); mapping_ = nullptr;
                 throw std::runtime_error(
                     "MapViewOfFile Frame.v2 failed");
+            }
             if (!existed)
             {
                 std::memset(state_, 0, sizeof(*state_));

@@ -3458,8 +3458,59 @@ int main(int argc, char** argv)
     struct SingletonLifetime
     {
         HANDLE handle;
-        ~SingletonLifetime() { CloseHandle(handle); }
+        ~SingletonLifetime() { if (handle) CloseHandle(handle); }
     } singletonLifetime{singleton};
+
+    const auto readReconnectValue = [](const wchar_t* name) noexcept -> DWORD {
+        wchar_t buffer[24]{};
+        const DWORD n = GetEnvironmentVariableW(name, buffer, _countof(buffer));
+        if (!n || n >= _countof(buffer)) return 0;
+        wchar_t* end = nullptr;
+        const unsigned long value = wcstoul(buffer, &end, 10);
+        return end && *end == L'\0' ? static_cast<DWORD>(value) : 0;
+    };
+    const DWORD expectedGamePid = readReconnectValue(L"OUTRUN_VR_RECONNECT_GAME_PID");
+    DWORD reconnectAttempt = readReconnectValue(L"OUTRUN_VR_RECONNECT_ATTEMPT");
+    DWORD gamePid = 0;
+    bool requestedShutdown = false;
+    const auto restartHost = [&]() -> int {
+        const DWORD pid = gamePid ? gamePid : expectedGamePid;
+        // Only restart for the same still-live game, never after a user exit.
+        if (requestedShutdown || !pid || reconnectAttempt >= 3 ||
+            QueryProcessLiveness(pid) != ProcessLiveness::Alive)
+            return 1;
+        Sleep(1000);
+        if (QueryProcessLiveness(pid) != ProcessLiveness::Alive) return 1;
+        wchar_t executable[32768]{};
+        const DWORD n = GetModuleFileNameW(nullptr, executable, _countof(executable));
+        if (!n || n >= _countof(executable)) return 1;
+        try
+        {
+            const auto pidText = std::to_wstring(pid);
+            const auto attemptText = std::to_wstring(reconnectAttempt + 1);
+            if (!SetEnvironmentVariableW(L"OUTRUN_VR_RECONNECT_GAME_PID", pidText.c_str()) ||
+                !SetEnvironmentVariableW(L"OUTRUN_VR_RECONNECT_ATTEMPT", attemptText.c_str()))
+                return 1;
+            std::wstring command = GetCommandLineW();
+            STARTUPINFOW startup{};
+            startup.cb = sizeof(startup);
+            startup.dwFlags = STARTF_USESHOWWINDOW;
+            startup.wShowWindow = SW_HIDE;
+            PROCESS_INFORMATION process{};
+            // All XR/session/IPC owners have been retired before this handoff.
+            CloseHandle(singletonLifetime.handle);
+            singletonLifetime.handle = nullptr;
+            if (!CreateProcessW(executable, command.data(), nullptr, nullptr,
+                    FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process))
+                return 1;
+            CloseHandle(process.hThread);
+            CloseHandle(process.hProcess);
+            return 0;
+        }
+        catch (...) { return 1; }
+    };
+    if (expectedGamePid && QueryProcessLiveness(expectedGamePid) != ProcessLiveness::Alive)
+        return 0;
 
     XrInstance instance = XR_NULL_HANDLE;
     XrSession session = XR_NULL_HANDLE;
@@ -3536,7 +3587,13 @@ int main(int argc, char** argv)
         for (;;)
         {
             const XrResult r = xrGetSystem(instance, &sgi, &system);
-            if (r == XR_ERROR_FORM_FACTOR_UNAVAILABLE) { Sleep(1000); continue; }
+            if (r == XR_ERROR_FORM_FACTOR_UNAVAILABLE)
+            {
+                if (expectedGamePid && QueryProcessLiveness(expectedGamePid) != ProcessLiveness::Alive)
+                    throw std::runtime_error("reconnecting game exited");
+                Sleep(1000);
+                continue;
+            }
             CheckXr(r, "xrGetSystem"); break;
         }
 
@@ -3625,9 +3682,22 @@ int main(int argc, char** argv)
         std::cout << "XR startup: published VDXR allocated eye "
                   << startupEyeExtent.width << 'x' << startupEyeExtent.height
                   << " before D3D9 window creation.\\n";
-        HWND gameWindow = WaitForGameWindow();
-        DWORD gamePid = 0;
+        HWND gameWindow = nullptr;
+        if (expectedGamePid)
+        {
+            const ULONGLONG start = GetTickCount64();
+            while (!(gameWindow = FindGameWindow(expectedGamePid)))
+            {
+                if (QueryProcessLiveness(expectedGamePid) != ProcessLiveness::Alive ||
+                    GetTickCount64() - start >= 10000)
+                    throw std::runtime_error("reconnecting game window unavailable");
+                Sleep(100);
+            }
+        }
+        else gameWindow = WaitForGameWindow();
         GetWindowThreadProcessId(gameWindow, &gamePid);
+        if (!gamePid || (expectedGamePid && gamePid != expectedGamePid))
+            throw std::runtime_error("game window identity changed during reconnect");
 
         R35CadenceHost cadence(cadenceMode, cadenceTargetHz,
             cadenceMaxHz, cadenceTimeoutMs, targetRefreshRateHz);
@@ -3669,6 +3739,9 @@ int main(int argc, char** argv)
         const XrEnvironmentBlendMode blend = ChooseBlendMode(instance, system);
 
         bool running = false, quit = false, exitRequested = false;
+        bool reconnectRequested = false;
+        ULONGLONG healthySince = 0;
+        ULONGLONG deviceHealthCheckMs = 0;
         ULONGLONG exitRequestMs = 0;
         XrSessionState state = XR_SESSION_STATE_UNKNOWN;
         LARGE_INTEGER lastXrWaitReturnQpc{};
@@ -3716,6 +3789,7 @@ int main(int argc, char** argv)
                 FindGameWindow(publishedClientPid))
             {
                 exitRequested = true;
+                requestedShutdown = true;
                 exitRequestMs = GetTickCount64();
                 OutRunVrR23VerifiedBundle::Invalidate();
                 if (session != XR_NULL_HANDLE)
@@ -3727,30 +3801,39 @@ int main(int argc, char** argv)
 
             if (!compositor.GameAlive() && !exitRequested)
             {
-                exitRequested = true; exitRequestMs = GetTickCount64();
+                exitRequested = true; requestedShutdown = true; exitRequestMs = GetTickCount64();
                 OutRunVrR23VerifiedBundle::Invalidate();
                 if (session != XR_NULL_HANDLE) xrRequestExitSession(session);
                 std::cout << "OutRun exited; requesting OpenXR shutdown.\n";
             }
 
             XrEventDataBuffer event{ XR_TYPE_EVENT_DATA_BUFFER };
-            while (xrPollEvent(instance, &event) == XR_SUCCESS)
+            XrResult pollResult = XR_SUCCESS;
+            while ((pollResult = xrPollEvent(instance, &event)) == XR_SUCCESS)
             {
                 if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED)
                 {
                     auto* e = reinterpret_cast<XrEventDataSessionStateChanged*>(&event);
+                    if (e->session != session)
+                    {
+                        event = { XR_TYPE_EVENT_DATA_BUFFER };
+                        continue;
+                    }
                     state = e->state;
-                    if (state == XR_SESSION_STATE_READY && !running)
+                    if (state == XR_SESSION_STATE_READY && !running && !exitRequested)
                     {
                         XrSessionBeginInfo begin{ XR_TYPE_SESSION_BEGIN_INFO };
                         begin.primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
                         CheckXr(xrBeginSession(session, &begin), "xrBeginSession");
                         running = true;
+                        healthySince = GetTickCount64();
                         cadence.SetRunning(true);
                     }
                     else if (state == XR_SESSION_STATE_STOPPING && running)
                     {
+                        shared.SuspendSession();
                         CheckXr(xrEndSession(session), "xrEndSession");
+                        healthySince = 0;
                         running = false; cadence.SetRunning(false); viewHistory.Clear(); matchedStereoValid = false;
                         lastStereoMatchMs = 0; cachedProjectionValid = false;
                         cachedProjectionRenderedMs = 0;
@@ -3765,7 +3848,19 @@ int main(int argc, char** argv)
                         if (renderFrames.Read(rf)) lastProcessedStereoFrame = rf.frameId;
                     }
                     else if (state == XR_SESSION_STATE_EXITING || state == XR_SESSION_STATE_LOSS_PENDING)
+                    {
+                        reconnectRequested = state == XR_SESSION_STATE_LOSS_PENDING && !exitRequested;
+                        shared.SuspendSession();
                         quit = true;
+                        break;
+                    }
+                }
+                else if (event.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING)
+                {
+                    reconnectRequested = !exitRequested;
+                    shared.SuspendSession();
+                    quit = true;
+                    break;
                 }
                 else if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)
                 {
@@ -3777,8 +3872,17 @@ int main(int argc, char** argv)
             }
 
             if (quit) break;
+            CheckXr(pollResult, "xrPollEvent");
             if (exitRequested && GetTickCount64() - exitRequestMs > 2000) break;
             if (!running) { Sleep(10); continue; }
+            const ULONGLONG nowHealth = GetTickCount64();
+            if (nowHealth - deviceHealthCheckMs >= 1000)
+            {
+                deviceHealthCheckMs = nowHealth;
+                CheckHr(d3d.device->GetDeviceRemovedReason(), "D3D11 device health");
+            }
+            if (reconnectAttempt && healthySince && nowHealth - healthySince >= 10000)
+                reconnectAttempt = 0;
 
             XrFrameWaitInfo wi{ XR_TYPE_FRAME_WAIT_INFO };
             XrFrameState fs{ XR_TYPE_FRAME_STATE };
@@ -5015,11 +5119,19 @@ int main(int argc, char** argv)
                       << "; no native FPS claim; HMD UNTESTED\n";
         }
         OutRunVrR23VerifiedBundle::Invalidate();
+        if (reconnectRequested) R23RetireSessionDirectGpu(compositor);
         compositor.Shutdown();
         if (viewSpace != XR_NULL_HANDLE) xrDestroySpace(viewSpace);
         if (localSpace != XR_NULL_HANDLE) xrDestroySpace(localSpace);
         if (session != XR_NULL_HANDLE) xrDestroySession(session);
         if (instance != XR_NULL_HANDLE) xrDestroyInstance(instance);
+        // The exception path unwinds SharedWriter before relaunch. The normal
+        // loss path must do so too; signal through the typed recovery catch.
+        viewSpace = localSpace = XR_NULL_HANDLE;
+        session = XR_NULL_HANDLE;
+        instance = XR_NULL_HANDLE;
+        if (reconnectRequested)
+            throw XrCallFailure(XR_ERROR_SESSION_LOST, "OpenXR session/instance loss");
         return 0;
     }
     catch (const std::exception& e)
@@ -5030,6 +5142,20 @@ int main(int argc, char** argv)
         if (localSpace != XR_NULL_HANDLE) xrDestroySpace(localSpace);
         if (session != XR_NULL_HANDLE) xrDestroySession(session);
         if (instance != XR_NULL_HANDLE) xrDestroyInstance(instance);
+        const auto* xr = dynamic_cast<const XrCallFailure*>(&e);
+        const auto* gfx = dynamic_cast<const GraphicsCallFailure*>(&e);
+        const HRESULT removed = d3d.device ? d3d.device->GetDeviceRemovedReason() : S_OK;
+        const auto isDeviceLoss = [](HRESULT hr) noexcept {
+            return hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET ||
+                hr == DXGI_ERROR_DEVICE_HUNG || hr == DXGI_ERROR_DRIVER_INTERNAL_ERROR;
+        };
+        const bool recoverable = (xr && (xr->result == XR_ERROR_SESSION_LOST ||
+            xr->result == XR_ERROR_INSTANCE_LOST || xr->result == XR_SESSION_LOSS_PENDING ||
+            xr->result == XR_ERROR_GRAPHICS_DEVICE_INVALID)) ||
+            (gfx && isDeviceLoss(gfx->result)) || isDeviceLoss(removed);
+        // Graphics binding remains alive through xrDestroySession above.
+        // A replacement process starts with entirely fresh static GPU caches.
+        if (recoverable) return restartHost();
         return 1;
     }
 }

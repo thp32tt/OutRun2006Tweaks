@@ -101,4 +101,13 @@ assert "return savedRt&&attempt();" in ring
 assert "R23NativeBackbufferRestored(device)" in renderer23
 assert "RendererRequiresNativeReset = true;" in renderer23
 assert "RendererRequiresNativeReset = false;" in renderer13
+assert "r == XR_SESSION_LOSS_PENDING" in host_base
+assert "void SuspendSession() noexcept" in host_base
+assert "state_->hostInteropProbeAckToken = 0;" in host_base
+assert "mapped.pData && mapped.RowPitch >= 4" in host_base
+assert "reconnectAttempt >= 3" in main
+assert "QueryProcessLiveness(expectedGamePid)" in main
+assert "CheckXr(pollResult, \"xrPollEvent\")" in main
+assert "XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING" in main
+assert "if (recoverable) return restartHost();" in main
 print("v0.03 failure-path source guards PASS (not a runtime test)")
