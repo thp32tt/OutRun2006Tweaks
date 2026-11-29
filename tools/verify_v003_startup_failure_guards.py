@@ -64,4 +64,12 @@ assert "pending.fence = candidate;" in ack
 assert "CopyFence = candidate;" in host
 assert "Keep this slot quarantined until resource retirement/Reset." in ring
 assert "ReleaseCom(newBackBuffer);return false;" in ring
+r14 = read("src/vr/d3d9/ex_device_upgrade_r14.cpp")
+track = r14.split("bool R14Track(", 1)[1].split("bool R14TrackDirectOnly(", 1)[0]
+assert track.index("R14ReserveShadowBytes(bytes)") < track.index("entry->shadowBytes = bytes;")
+assert track.index("device->AddRef();") < track.index("entry->device = device;")
+assert track.index("R14ReserveShadowBytes(bytes)") < track.index("entry->device = device;")
+direct = r14.split("bool R14TrackDirectOnly(", 1)[1].split("bool R14TrackDirectLockable(", 1)[0]
+assert direct.index("device->AddRef();") < direct.index("entry->device = device;")
+assert "return FAILED(hr) ? hr : E_FAIL;" in r14
 print("v0.03 failure-path source guards PASS (not a runtime test)")

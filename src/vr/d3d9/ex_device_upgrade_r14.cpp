@@ -404,18 +404,20 @@ namespace OutRunVRD3D9ExUpgradeR13
             {
                 auto entry = std::make_shared<R14ShadowEntry>();
                 entry->gpu = gpu;
-                entry->device = device;
-                entry->shadowBytes = R14EstimateShadowBytes(gpu);
-                if (!R14ReserveShadowBytes(entry->shadowBytes))
+                // Destructor releases only references and budget actually owned.
+                // A budget rejection must not Release the game's borrowed device.
+                const auto bytes = R14EstimateShadowBytes(gpu);
+                if (!R14ReserveShadowBytes(bytes))
                 {
-                    entry->shadowBytes = 0;
                     ++R14ShadowBudgetRejects;
                     return false;
                 }
+                entry->shadowBytes = bytes;
                 const UINT levels = gpu->GetLevelCount();
                 entry->validMask = levels >= R14MaxTrackedLevels
                     ? 0xFFFFFFFFu : ((1u << levels) - 1u);
                 device->AddRef();
+                entry->device = device;
 
                 std::lock_guard<std::mutex> lock(R14RegistryMutex);
                 if (!R14RegistryDevice)
@@ -451,10 +453,10 @@ namespace OutRunVRD3D9ExUpgradeR13
             {
                 auto entry = std::make_shared<R14ShadowEntry>();
                 entry->gpu = gpu;
-                entry->device = device;
                 entry->mode = R14ShadowMode::DirectOnly;
                 entry->validMask = 0;
                 device->AddRef();
+                entry->device = device;
 
                 std::lock_guard<std::mutex> lock(R14RegistryMutex);
                 if (!R14RegistryDevice)
@@ -520,7 +522,13 @@ namespace OutRunVRD3D9ExUpgradeR13
             const HRESULT hr = device->CreateTexture(
                 desc.Width, desc.Height, levels, 0, desc.Format,
                 D3DPOOL_SYSTEMMEM, &shadow, nullptr);
-            return SUCCEEDED(hr) && shadow ? D3D_OK : hr;
+            if (FAILED(hr) || !shadow)
+            {
+                if (shadow) shadow->Release();
+                shadow = nullptr;
+                return FAILED(hr) ? hr : E_FAIL;
+            }
+            return D3D_OK;
         }
 
         ULONG __stdcall TextureReleaseDestR14(IDirect3DTexture9* texture)
