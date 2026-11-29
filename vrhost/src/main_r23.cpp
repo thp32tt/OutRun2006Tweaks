@@ -3445,6 +3445,30 @@ namespace
 
 int main(int argc, char** argv)
 {
+    // A replacement waits for its predecessor's entire process lifetime,
+    // including static D3D11 caches and named mapping handles, to end.
+    wchar_t parentText[24]{};
+    const DWORD parentLength = GetEnvironmentVariableW(
+        L"OUTRUN_VR_RECONNECT_PARENT_PID", parentText, _countof(parentText));
+    if (parentLength && parentLength < _countof(parentText))
+    {
+        wchar_t* end = nullptr;
+        const DWORD parentPid = static_cast<DWORD>(wcstoul(parentText, &end, 10));
+        if (end && *end == L'\0' && parentPid && parentPid != GetCurrentProcessId())
+        {
+            const HANDLE parent = OpenProcess(SYNCHRONIZE, FALSE, parentPid);
+            if (parent)
+            {
+                const DWORD result = WaitForSingleObject(parent, 10000);
+                CloseHandle(parent);
+                if (result != WAIT_OBJECT_0) return 1;
+            }
+            else if (GetLastError() != ERROR_INVALID_PARAMETER)
+                return 1;
+        }
+        SetEnvironmentVariableW(L"OUTRUN_VR_RECONNECT_PARENT_PID", nullptr);
+    }
+
     // The pose/frame mappings are session-wide single-writer channels.
     // Reject a duplicate prewarm/AutoLaunchHost instance before XR or IPC.
     const HANDLE singleton = CreateMutexW(nullptr, FALSE,
@@ -3488,8 +3512,10 @@ int main(int argc, char** argv)
         {
             const auto pidText = std::to_wstring(pid);
             const auto attemptText = std::to_wstring(reconnectAttempt + 1);
+            const auto parentText = std::to_wstring(GetCurrentProcessId());
             if (!SetEnvironmentVariableW(L"OUTRUN_VR_RECONNECT_GAME_PID", pidText.c_str()) ||
-                !SetEnvironmentVariableW(L"OUTRUN_VR_RECONNECT_ATTEMPT", attemptText.c_str()))
+                !SetEnvironmentVariableW(L"OUTRUN_VR_RECONNECT_ATTEMPT", attemptText.c_str()) ||
+                !SetEnvironmentVariableW(L"OUTRUN_VR_RECONNECT_PARENT_PID", parentText.c_str()))
                 return 1;
             std::wstring command = GetCommandLineW();
             STARTUPINFOW startup{};
@@ -3497,9 +3523,8 @@ int main(int argc, char** argv)
             startup.dwFlags = STARTF_USESHOWWINDOW;
             startup.wShowWindow = SW_HIDE;
             PROCESS_INFORMATION process{};
-            // All XR/session/IPC owners have been retired before this handoff.
-            CloseHandle(singletonLifetime.handle);
-            singletonLifetime.handle = nullptr;
+            // Keep the singleton until this process exits. The replacement
+            // waits on our process before acquiring it and opening IPC.
             if (!CreateProcessW(executable, command.data(), nullptr, nullptr,
                     FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process))
                 return 1;

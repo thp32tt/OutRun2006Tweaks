@@ -404,23 +404,40 @@ namespace OutRunVRD3D9ExUpgradeR13
             }
         }
 
-        bool R14Track(IDirect3DDevice9* device, IDirect3DTexture9* gpu,
-            IDirect3DTexture9* cpu) noexcept
+        struct R14ShadowReservation
         {
-            if (!device || !gpu || !cpu) return false;
+            std::uint64_t bytes = 0;
+            R14ShadowReservation() = default;
+            R14ShadowReservation(const R14ShadowReservation&) = delete;
+            R14ShadowReservation& operator=(const R14ShadowReservation&) = delete;
+            ~R14ShadowReservation()
+            {
+                if (bytes) R14ShadowBytes.fetch_sub(bytes, std::memory_order_acq_rel);
+            }
+            bool Acquire(std::uint64_t estimate) noexcept
+            {
+                if (bytes || !R14ReserveShadowBytes(estimate)) return false;
+                bytes = estimate;
+                return true;
+            }
+            std::uint64_t Transfer() noexcept
+            {
+                const auto owned = bytes;
+                bytes = 0;
+                return owned;
+            }
+        };
+
+        bool R14Track(IDirect3DDevice9* device, IDirect3DTexture9* gpu,
+            IDirect3DTexture9* cpu, R14ShadowReservation& reservation) noexcept
+        {
+            if (!device || !gpu || !cpu || !reservation.bytes) return false;
             try
             {
                 auto entry = std::make_shared<R14ShadowEntry>();
                 entry->gpu = gpu;
-                // Destructor releases only references and budget actually owned.
-                // A budget rejection must not Release the game's borrowed device.
-                const auto bytes = R14EstimateShadowBytes(gpu);
-                if (!R14ReserveShadowBytes(bytes))
-                {
-                    ++R14ShadowBudgetRejects;
-                    return false;
-                }
-                entry->shadowBytes = bytes;
+                // Reservation remains owned by the caller until insertion
+                // succeeds. Failed registry allocation releases no borrowed ref.
                 const UINT levels = gpu->GetLevelCount();
                 entry->validMask = levels >= R14MaxTrackedLevels
                     ? 0xFFFFFFFFu : ((1u << levels) - 1u);
@@ -438,6 +455,7 @@ namespace OutRunVRD3D9ExUpgradeR13
                 // Ownership transfers only after insertion succeeds. On every
                 // failure path the caller still owns and releases cpu exactly once.
                 entry->cpu = cpu;
+                entry->shadowBytes = reservation.Transfer();
             }
             catch (...)
             {
@@ -505,7 +523,8 @@ namespace OutRunVRD3D9ExUpgradeR13
         }
 
         HRESULT R14CreateCpuShadow(IDirect3DDevice9* device,
-            IDirect3DTexture9* gpu, IDirect3DTexture9*& shadow) noexcept
+            IDirect3DTexture9* gpu, IDirect3DTexture9*& shadow,
+            R14ShadowReservation& reservation) noexcept
         {
             shadow = nullptr;
             if (!device || !gpu) return D3DERR_INVALIDCALL;
@@ -518,10 +537,9 @@ namespace OutRunVRD3D9ExUpgradeR13
                 return D3DERR_NOTAVAILABLE;
 
             const std::uint64_t estimate = R14EstimateShadowBytes(gpu);
-            const std::uint64_t current =
-                R14ShadowBytes.load(std::memory_order_acquire);
-            if (!estimate || estimate > R14ShadowBudgetBytes ||
-                current > R14ShadowBudgetBytes - estimate)
+            // Reserve before SYSTEMMEM allocation; concurrent texture loads
+            // must not each allocate against the same unreserved budget.
+            if (!reservation.Acquire(estimate))
             {
                 ++R14ShadowBudgetRejects;
                 return D3DERR_OUTOFVIDEOMEMORY;
@@ -896,11 +914,12 @@ namespace OutRunVRD3D9ExUpgradeR13
             }
 
             IDirect3DTexture9* shadow = nullptr;
+            R14ShadowReservation reservation;
             const HRESULT shadowHr = R14CreateCpuShadow(
-                device, *texture, shadow);
+                device, *texture, shadow, reservation);
 
             if (SUCCEEDED(shadowHr) && shadow && hooksReady &&
-                R14Track(device, *texture, shadow))
+                R14Track(device, *texture, shadow, reservation))
             {
                 return hr; // registry owns shadow on success
             }
@@ -1099,7 +1118,13 @@ namespace OutRunVRD3D9ExUpgradeR13
                         static_cast<std::uint64_t>(rows - 1u) <=
                             (maxOffset - rowBytes) / pitch;
                 };
+                // DXT payload must fit both pitches. Uncompressed/legacy
+                // formats keep the existing row copy behavior.
+                const std::uint64_t compressedRowBytes = R14BlockCompressed(desc.Format)
+                    ? ((static_cast<std::uint64_t>(desc.Width) + 3u) / 4u) *
+                        (desc.Format == D3DFMT_DXT1 ? 8u : 16u) : 0u;
                 if (!source.pBits || !destination.pBits || rowBytes == 0 ||
+                    compressedRowBytes > rowBytes ||
                     !safeSpan(sourcePitch) || !safeSpan(destinationPitch))
                 {
                     hr = E_FAIL;
