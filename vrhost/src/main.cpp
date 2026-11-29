@@ -2776,6 +2776,8 @@ int main(int argc, char** argv)
     XrSession session = XR_NULL_HANDLE;
     XrSpace localSpace = XR_NULL_HANDLE;
     XrSpace viewSpace = XR_NULL_HANDLE;
+    // Keep the graphics binding alive during exception-path session destruction.
+    D3DObjects d3d;
 
     try
     {
@@ -2827,8 +2829,10 @@ int main(int argc, char** argv)
         CheckXr(xrGetInstanceProcAddr(instance, "xrGetD3D11GraphicsRequirementsKHR",
             reinterpret_cast<PFN_xrVoidFunction*>(&getReq)), "xrGetInstanceProcAddr");
         XrGraphicsRequirementsD3D11KHR req{ XR_TYPE_GRAPHICS_REQUIREMENTS_D3D11_KHR };
+        if (!getReq)
+            throw std::runtime_error("OpenXR returned a null D3D11 requirements function");
         CheckXr(getReq(instance, system, &req), "xrGetD3D11GraphicsRequirementsKHR");
-        D3DObjects d3d = CreateD3D11Device(req);
+        d3d = CreateD3D11Device(req);
 
         XrGraphicsBindingD3D11KHR binding{ XR_TYPE_GRAPHICS_BINDING_D3D11_KHR };
         binding.device = d3d.device;

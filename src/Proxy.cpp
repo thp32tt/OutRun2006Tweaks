@@ -1125,6 +1125,8 @@ bool on_attach(HMODULE ourModule)
         return false;
 
     DirectInput8Create_orig = (DirectInput8Create_ptr)GetProcAddress(origModule, "DirectInput8Create");
+    if (_wcsicmp(exeName, L"dinput8") == 0 && !DirectInput8Create_orig)
+        return false;
 
     DXGIDumpJournal_orig = (DXGIDumpJournal_ptr)GetProcAddress(origModule, "DXGIDumpJournal");
     CreateDXGIFactory_orig = (CreateDXGIFactory_ptr)GetProcAddress(origModule, "CreateDXGIFactory");

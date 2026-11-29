@@ -236,10 +236,9 @@ void Plugin_Init()
 
 BOOL APIENTRY DllMain(HMODULE hModule, int ul_reason_for_call, LPVOID lpReserved)
 {
-	DisableThreadLibraryCalls(hModule);
-
 	if (ul_reason_for_call == DLL_PROCESS_ATTACH)
 	{
+		DisableThreadLibraryCalls(hModule);
 		Module::DllHandle = hModule;
 		if (!proxy::on_attach(Module::DllHandle))
 			return FALSE; // Never initialize hooks with an unavailable system proxy.
@@ -250,7 +249,10 @@ BOOL APIENTRY DllMain(HMODULE hModule, int ul_reason_for_call, LPVOID lpReserved
 	else if (ul_reason_for_call == DLL_PROCESS_DETACH)
 	{
 		OutRunVR::IpcV3::RequestRegisteredShadowBridgeStop();
-		proxy::on_detach();
+		// Process termination already releases system DLLs. Avoid an extra
+		// loader operation during process-wide teardown.
+		if (!lpReserved)
+			proxy::on_detach();
 	}
 
 	return TRUE;

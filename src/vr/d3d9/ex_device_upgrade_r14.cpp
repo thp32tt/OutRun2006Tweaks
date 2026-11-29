@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <limits>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -981,8 +982,18 @@ namespace OutRunVRD3D9ExUpgradeR13
                         return R14TextureLockR13Hook.stdcall<HRESULT>(
                             texture, level, locked, rect, flags);
                     }
+                    if (!entry->cpu || !locked || (entry->lockedMask & bit) != 0)
+                        return D3DERR_INVALIDCALL;
                     shadowHr = entry->cpu->LockRect(
                         level, locked, rect, R14SanitizeLockFlags(flags));
+                    if (SUCCEEDED(shadowHr) && (!locked->pBits || locked->Pitch == 0))
+                    {
+                        // A successful HRESULT without writable storage must
+                        // never be exposed to the game's texture loader.
+                        entry->cpu->UnlockRect(level);
+                        *locked = {};
+                        shadowHr = E_FAIL;
+                    }
                     if (SUCCEEDED(shadowHr))
                     {
                         entry->lockedMask |= bit;
@@ -1032,8 +1043,14 @@ namespace OutRunVRD3D9ExUpgradeR13
         HRESULT R14CopyWholeLevelByLock(R14ShadowEntry& entry,
             UINT level) noexcept
         {
-            D3DSURFACE_DESC desc{};
-            if (FAILED(entry.cpu->GetLevelDesc(level, &desc)))
+            if (!entry.cpu || !entry.gpu)
+                return D3DERR_INVALIDCALL;
+            D3DSURFACE_DESC desc{}, gpuDesc{};
+            if (FAILED(entry.cpu->GetLevelDesc(level, &desc)) ||
+                FAILED(entry.gpu->GetLevelDesc(level, &gpuDesc)) ||
+                !desc.Width || !desc.Height ||
+                desc.Width != gpuDesc.Width || desc.Height != gpuDesc.Height ||
+                desc.Format != gpuDesc.Format)
                 return D3DERR_INVALIDCALL;
 
             D3DLOCKED_RECT source{};
@@ -1057,7 +1074,7 @@ namespace OutRunVRD3D9ExUpgradeR13
             if (destinationLocked)
             {
                 const UINT rows = R14BlockCompressed(desc.Format)
-                    ? std::max<UINT>(1, (desc.Height + 3) / 4)
+                    ? 1u + (desc.Height - 1u) / 4u
                     : desc.Height;
                 const std::size_t sourcePitch = static_cast<std::size_t>(
                     source.Pitch < 0 ? -static_cast<std::int64_t>(source.Pitch)
@@ -1068,7 +1085,15 @@ namespace OutRunVRD3D9ExUpgradeR13
                         : destination.Pitch);
                 const std::size_t rowBytes =
                     std::min(sourcePitch, destinationPitch);
-                if (!source.pBits || !destination.pBits || rowBytes == 0)
+                const auto maxOffset = static_cast<std::uint64_t>(
+                    (std::numeric_limits<std::ptrdiff_t>::max)());
+                const auto safeSpan = [&](std::size_t pitch) noexcept {
+                    return pitch != 0 && rowBytes <= maxOffset &&
+                        static_cast<std::uint64_t>(rows - 1u) <=
+                            (maxOffset - rowBytes) / pitch;
+                };
+                if (!source.pBits || !destination.pBits || rowBytes == 0 ||
+                    !safeSpan(sourcePitch) || !safeSpan(destinationPitch))
                 {
                     hr = E_FAIL;
                 }

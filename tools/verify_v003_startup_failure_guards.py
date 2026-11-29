@@ -72,4 +72,15 @@ assert track.index("R14ReserveShadowBytes(bytes)") < track.index("entry->device 
 direct = r14.split("bool R14TrackDirectOnly(", 1)[1].split("bool R14TrackDirectLockable(", 1)[0]
 assert direct.index("device->AddRef();") < direct.index("entry->device = device;")
 assert "return FAILED(hr) ? hr : E_FAIL;" in r14
+assert "if (!entry->cpu || !locked || (entry->lockedMask & bit) != 0)" in r14
+assert "!locked->pBits || locked->Pitch == 0" in r14
+assert "desc.Format != gpuDesc.Format" in r14
+assert "!safeSpan(sourcePitch) || !safeSpan(destinationPitch)" in r14
+for source in (main, host_base):
+    assert source.index("D3DObjects d3d;") < source.index("d3d = CreateD3D11Device(req);")
+    assert "if (!getReq)" in source
+assert "OutRun2006Tweaks.VR.Host.Singleton" in main
+assert "singletonError == ERROR_ALREADY_EXISTS" in main
+assert 'if (_wcsicmp(exeName, L"dinput8") == 0 && !DirectInput8Create_orig)' in proxy
+assert "if (!lpReserved)" in dll
 print("v0.03 failure-path source guards PASS (not a runtime test)")
