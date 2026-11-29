@@ -228,7 +228,7 @@ namespace OutRunVRStereo
             if (!frameId)
                 return false;
             if (R13DirectCopyPathRejected)
-                return false;
+                return false; // Producer GPU faults require native reset, not just a host restart.
             if (!EnsureDirectTransportResources(device) ||
                 !BackBuffer || !RightEyeSurface)
                 return false;

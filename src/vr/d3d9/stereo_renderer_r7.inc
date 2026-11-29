@@ -158,6 +158,7 @@ namespace OutRunVRStereo
 		std::uint32_t ActiveDirectTransportSlot = 0;
 		D3DFORMAT DirectTransportFormat = D3DFMT_UNKNOWN;
 		std::uint32_t DirectTransportGeneration = 0;
+        std::uint32_t DirectTransportHostPid = 0;
 		std::uint32_t DirectTransportWidth = 0;
 		std::uint32_t DirectTransportHeight = 0;
 		bool DirectTransportResourcesReady = false;
@@ -1511,6 +1512,7 @@ namespace OutRunVRStereo
 			StereoResourcesReady=false;
 			RetireDirectTransportFramePublications();
 			DirectTransportResourcesReady=false;
+            DirectTransportHostPid=0;
             DirectTransportWidth=0;DirectTransportHeight=0;
             DirectEyeExtentGeneration.Reset();
 			ReleaseDirectTransportSlotObjects();
@@ -1643,9 +1645,39 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
 		{
 			if(!device||!source||!target)return D3DERR_INVALIDCALL;HRESULT hr=device->StretchRect(source,nullptr,target,nullptr,D3DTEXF_LINEAR);if(FAILED(hr))hr=device->StretchRect(source,nullptr,target,nullptr,D3DTEXF_NONE);return hr;
 		}
+        bool EnsureDirectTransportHostEpoch() noexcept
+        {
+            if (!EnsureSharedState() || !SharedState->hostPid) return false;
+            const std::uint32_t hostPid = SharedState->hostPid;
+            if (!DirectTransportHostPid)
+            {
+                DirectTransportHostPid = hostPid;
+                return true;
+            }
+            if (hostPid == DirectTransportHostPid) return true;
+
+            // Never treat inability to query a live consumer as an ACK.
+            // Only confirmed termination permits retiring its old ring.
+            HANDLE previous = OpenProcess(SYNCHRONIZE, FALSE, DirectTransportHostPid);
+            bool terminated = false;
+            if (previous)
+            {
+                terminated = WaitForSingleObject(previous, 0) == WAIT_OBJECT_0;
+                CloseHandle(previous);
+            }
+            else terminated = GetLastError() == ERROR_INVALID_PARAMETER;
+            if (!terminated) return false;
+
+            ReleaseDirectTransportSlots();
+            ReleaseDirectInteropProbe();
+            DirectTransportHostPid = hostPid;
+            // Fresh probe and generation are allocated by the existing path.
+            return true;
+        }
+
 		bool EnsureDirectTransportResources(IDirect3DDevice9* device)
 		{
-			if(!device||!BackBufferDesc.Width||!BackBufferDesc.Height||!EnsureRenderFrameState()||!EnsureDirectInteropProbe(device))return false;UINT targetWidth=0,targetHeight=0;if(!DirectTransportTargetSize(device,targetWidth,targetHeight))return false;if(DirectTransportResourcesReady&&DirectEyeExtentGeneration.Matches({targetWidth,targetHeight})&&DirectTransportWidth==targetWidth&&DirectTransportHeight==targetHeight)return true;if(DirectTransportResourcesReady)ReleaseDirectTransportSlots();DirectTransportFormat=ChooseDirectTransportFormat(BackBufferDesc.Format);if(!CanConvertForDirectTransport(device,BackBufferDesc.Format,DirectTransportFormat))return false;for(auto&slot:DirectTransportSlots){HANDLE leftHandle=nullptr,rightHandle=nullptr;const HRESULT leftHr=device->CreateTexture(targetWidth,targetHeight,1,D3DUSAGE_RENDERTARGET,DirectTransportFormat,D3DPOOL_DEFAULT,&slot.leftTexture,&leftHandle);const HRESULT rightHr=SUCCEEDED(leftHr)?device->CreateTexture(targetWidth,targetHeight,1,D3DUSAGE_RENDERTARGET,DirectTransportFormat,D3DPOOL_DEFAULT,&slot.rightTexture,&rightHandle):E_FAIL;if(FAILED(leftHr)||FAILED(rightHr)||!slot.leftTexture||!slot.rightTexture||!leftHandle||!rightHandle||FAILED(slot.leftTexture->GetSurfaceLevel(0,&slot.leftSurface))||!slot.leftSurface||FAILED(slot.rightTexture->GetSurfaceLevel(0,&slot.rightSurface))||!slot.rightSurface||FAILED(device->CreateQuery(D3DQUERYTYPE_EVENT,&slot.fence))||!slot.fence){ReleaseDirectTransportSlots();return false;}slot.leftHandle=leftHandle;slot.rightHandle=rightHandle;}DirectTransportWidth=targetWidth;DirectTransportHeight=targetHeight;DirectEyeExtentGeneration.Commit({targetWidth,targetHeight});if(!DirectTransportGeneration)DirectTransportGeneration=RenderFrameRunGeneration;if(++DirectTransportGeneration==0)++DirectTransportGeneration;DirectTransportResourcesReady=true;spdlog::info("VR stereo: verified 4-slot D3D9Ex shared eye ring ready {}x{} from desktop {}x{} (VDXR/OpenXR recommended) format={} generation={}",DirectTransportWidth,DirectTransportHeight,BackBufferDesc.Width,BackBufferDesc.Height,static_cast<int>(DirectTransportFormat),DirectTransportGeneration);return true;
+			if(!device||!BackBufferDesc.Width||!BackBufferDesc.Height||!EnsureRenderFrameState()||!EnsureDirectTransportHostEpoch()||!EnsureDirectInteropProbe(device))return false;UINT targetWidth=0,targetHeight=0;if(!DirectTransportTargetSize(device,targetWidth,targetHeight))return false;if(DirectTransportResourcesReady&&DirectEyeExtentGeneration.Matches({targetWidth,targetHeight})&&DirectTransportWidth==targetWidth&&DirectTransportHeight==targetHeight)return true;if(DirectTransportResourcesReady)ReleaseDirectTransportSlots();DirectTransportFormat=ChooseDirectTransportFormat(BackBufferDesc.Format);if(!CanConvertForDirectTransport(device,BackBufferDesc.Format,DirectTransportFormat))return false;for(auto&slot:DirectTransportSlots){HANDLE leftHandle=nullptr,rightHandle=nullptr;const HRESULT leftHr=device->CreateTexture(targetWidth,targetHeight,1,D3DUSAGE_RENDERTARGET,DirectTransportFormat,D3DPOOL_DEFAULT,&slot.leftTexture,&leftHandle);const HRESULT rightHr=SUCCEEDED(leftHr)?device->CreateTexture(targetWidth,targetHeight,1,D3DUSAGE_RENDERTARGET,DirectTransportFormat,D3DPOOL_DEFAULT,&slot.rightTexture,&rightHandle):E_FAIL;if(FAILED(leftHr)||FAILED(rightHr)||!slot.leftTexture||!slot.rightTexture||!leftHandle||!rightHandle||FAILED(slot.leftTexture->GetSurfaceLevel(0,&slot.leftSurface))||!slot.leftSurface||FAILED(slot.rightTexture->GetSurfaceLevel(0,&slot.rightSurface))||!slot.rightSurface||FAILED(device->CreateQuery(D3DQUERYTYPE_EVENT,&slot.fence))||!slot.fence){ReleaseDirectTransportSlots();return false;}slot.leftHandle=leftHandle;slot.rightHandle=rightHandle;}DirectTransportWidth=targetWidth;DirectTransportHeight=targetHeight;DirectEyeExtentGeneration.Commit({targetWidth,targetHeight});if(!DirectTransportGeneration)DirectTransportGeneration=RenderFrameRunGeneration;if(++DirectTransportGeneration==0)++DirectTransportGeneration;DirectTransportResourcesReady=true;spdlog::info("VR stereo: verified 4-slot D3D9Ex shared eye ring ready {}x{} from desktop {}x{} (VDXR/OpenXR recommended) format={} generation={}",DirectTransportWidth,DirectTransportHeight,BackBufferDesc.Width,BackBufferDesc.Height,static_cast<int>(DirectTransportFormat),DirectTransportGeneration);return true;
 		}
 		bool ResolveDirectTransport(IDirect3DDevice9* device,std::uint32_t frameId)
 		{

@@ -115,4 +115,8 @@ assert "if (recoverable) return restartHost();" in main
 assert "compressedRowBytes > rowBytes" in r14
 assert "OUTRUN_VR_RECONNECT_PARENT_PID" in main
 assert "WaitForSingleObject(parent, 10000)" in main
+assert "EnsureDirectTransportHostEpoch()" in ring
+assert "WaitForSingleObject(previous, 0) == WAIT_OBJECT_0" in ring
+assert "else terminated = GetLastError() == ERROR_INVALID_PARAMETER;" in ring
+assert "DirectTransportHostPid = hostPid;" in ring
 print("v0.03 failure-path source guards PASS (not a runtime test)")
