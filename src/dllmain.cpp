@@ -3,6 +3,8 @@
 #include <shellapi.h>
 #include <filesystem>
 #include <cwchar>
+#include <cstring>
+#include <cstdint>
 
 #include "hook_mgr.hpp"
 #include "resource.h"
@@ -234,17 +236,164 @@ void Plugin_Init()
 
 #include "Proxy.hpp"
 
+namespace
+{
+    bool InitializePluginOutsideLoader() noexcept
+    {
+        try
+        {
+            if (!proxy::ensure_attached())
+                return false;
+            static std::once_flag flag;
+            std::call_once(flag, Plugin_Init);
+            return true;
+        }
+        catch (...)
+        {
+            OutputDebugStringW(L"OutRun2006Tweaks: startup initialization failed.");
+            return false;
+        }
+    }
+
+#if defined(_M_IX86) && defined(_MSC_VER)
+    // Static-import startup only: a one-shot entrypoint jump runs after the
+    // loader has finished DLL_PROCESS_ATTACH, before the original CRT/game
+    // entrypoint. No worker race with Direct3DCreate9 or game initialization.
+    BYTE* BootstrapEntry = nullptr;
+    BYTE BootstrapOriginal[5]{};
+    BYTE BootstrapJump[5]{};
+
+    void __cdecl BootstrapRun() noexcept
+    {
+        DWORD protection = 0;
+        if (!BootstrapEntry ||
+            std::memcmp(BootstrapEntry, BootstrapJump, sizeof(BootstrapJump)) != 0 ||
+            !VirtualProtect(BootstrapEntry, sizeof(BootstrapOriginal),
+                PAGE_EXECUTE_READWRITE, &protection))
+            ExitProcess(ERROR_INVALID_FUNCTION);
+
+        std::memcpy(BootstrapEntry, BootstrapOriginal, sizeof(BootstrapOriginal));
+        const BOOL flushed = FlushInstructionCache(GetCurrentProcess(),
+            BootstrapEntry, sizeof(BootstrapOriginal));
+        DWORD ignored = 0;
+        const BOOL restored = VirtualProtect(BootstrapEntry,
+            sizeof(BootstrapOriginal), protection, &ignored);
+        if (!flushed || !restored || !InitializePluginOutsideLoader())
+            ExitProcess(ERROR_DLL_INIT_FAILED);
+    }
+
+    __declspec(naked) void BootstrapThunk()
+    {
+        __asm {
+            pushfd
+            pushad
+            call BootstrapRun
+            popad
+            popfd
+            jmp dword ptr [BootstrapEntry]
+        }
+    }
+
+    bool MatchesImageName(HMODULE module, const wchar_t* expected) noexcept
+    {
+        wchar_t path[MAX_PATH]{};
+        const DWORD count = GetModuleFileNameW(module, path, _countof(path));
+        if (!count || count >= _countof(path)) return false;
+        const wchar_t* name = wcsrchr(path, L'\\');
+        return _wcsicmp(name ? name + 1 : path, expected) == 0;
+    }
+
+    bool ArmStaticGameBootstrap(HMODULE dll) noexcept
+    {
+        const HMODULE exe = GetModuleHandleW(nullptr);
+        if (!exe || !MatchesImageName(exe, L"OR2006C2C.exe") ||
+            !MatchesImageName(dll, L"dinput8.dll"))
+            return false;
+        auto* base = reinterpret_cast<BYTE*>(exe);
+        MEMORY_BASIC_INFORMATION header{};
+        if (!VirtualQuery(base, &header, sizeof(header)) ||
+            header.AllocationBase != base || header.State != MEM_COMMIT ||
+            (header.Protect & (PAGE_GUARD | PAGE_NOACCESS)) ||
+            header.RegionSize < sizeof(IMAGE_DOS_HEADER))
+            return false;
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0 ||
+            static_cast<std::size_t>(dos->e_lfanew) > header.RegionSize ||
+            header.RegionSize - static_cast<std::size_t>(dos->e_lfanew) < sizeof(IMAGE_NT_HEADERS32))
+            return false;
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(base + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE ||
+            nt->FileHeader.Machine != IMAGE_FILE_MACHINE_I386 ||
+            nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC)
+            return false;
+        const DWORD rva = nt->OptionalHeader.AddressOfEntryPoint;
+        const DWORD size = nt->OptionalHeader.SizeOfImage;
+        if (!rva || rva >= size || size - rva < sizeof(BootstrapOriginal))
+            return false;
+        auto* entry = base + rva;
+        MEMORY_BASIC_INFORMATION code{};
+        if (!VirtualQuery(entry, &code, sizeof(code)) ||
+            code.AllocationBase != base || code.State != MEM_COMMIT ||
+            (code.Protect & (PAGE_GUARD | PAGE_NOACCESS)))
+            return false;
+        const DWORD access = code.Protect & 0xff;
+        if (access != PAGE_EXECUTE_READ && access != PAGE_EXECUTE_READWRITE &&
+            access != PAGE_EXECUTE_WRITECOPY)
+            return false;
+        const auto offset = reinterpret_cast<std::uintptr_t>(entry) -
+            reinterpret_cast<std::uintptr_t>(code.BaseAddress);
+        if (offset >= code.RegionSize || code.RegionSize - offset < sizeof(BootstrapOriginal))
+            return false;
+
+        std::memcpy(BootstrapOriginal, entry, sizeof(BootstrapOriginal));
+        BootstrapJump[0] = 0xE9;
+        const std::uint32_t displacement =
+            static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&BootstrapThunk) -
+                (reinterpret_cast<std::uintptr_t>(entry) + sizeof(BootstrapJump)));
+        std::memcpy(BootstrapJump + 1, &displacement, sizeof(displacement));
+        DWORD protection = 0;
+        if (!VirtualProtect(entry, sizeof(BootstrapJump), PAGE_EXECUTE_READWRITE, &protection))
+            return false;
+        BootstrapEntry = entry;
+        std::memcpy(entry, BootstrapJump, sizeof(BootstrapJump));
+        const BOOL flushed = FlushInstructionCache(GetCurrentProcess(), entry, sizeof(BootstrapJump));
+        DWORD ignored = 0;
+        if (!flushed)
+        {
+            std::memcpy(entry, BootstrapOriginal, sizeof(BootstrapOriginal));
+            FlushInstructionCache(GetCurrentProcess(), entry, sizeof(BootstrapOriginal));
+            VirtualProtect(entry, sizeof(BootstrapOriginal), protection, &ignored);
+            BootstrapEntry = nullptr;
+            return false;
+        }
+        if (!VirtualProtect(entry, sizeof(BootstrapJump), protection, &ignored))
+        {
+            std::memcpy(entry, BootstrapOriginal, sizeof(BootstrapOriginal));
+            FlushInstructionCache(GetCurrentProcess(), entry, sizeof(BootstrapOriginal));
+            VirtualProtect(entry, sizeof(BootstrapOriginal), protection, &ignored);
+            BootstrapEntry = nullptr;
+            return false;
+        }
+        return true;
+    }
+#endif
+}
+
 BOOL APIENTRY DllMain(HMODULE hModule, int ul_reason_for_call, LPVOID lpReserved)
 {
 	if (ul_reason_for_call == DLL_PROCESS_ATTACH)
 	{
 		DisableThreadLibraryCalls(hModule);
 		Module::DllHandle = hModule;
-		if (!proxy::on_attach(Module::DllHandle))
-			return FALSE; // Never initialize hooks with an unavailable system proxy.
-
-		static std::once_flag flag;
-		std::call_once(flag, Plugin_Init);
+        proxy::set_module(hModule);
+#if defined(_M_IX86) && defined(_MSC_VER)
+        if (lpReserved && ArmStaticGameBootstrap(hModule))
+            return TRUE;
+#endif
+        // Keep the preexisting order for dynamic injection/other proxy aliases.
+        // Those cases cannot safely assume the EXE entrypoint is still ahead.
+        if (!InitializePluginOutsideLoader())
+            return FALSE;
 	}
 	else if (ul_reason_for_call == DLL_PROCESS_DETACH)
 	{

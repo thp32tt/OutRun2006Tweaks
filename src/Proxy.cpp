@@ -39,7 +39,7 @@ DirectInput8Create_ptr DirectInput8Create_orig;
 
 PLUGIN_API HRESULT WINAPI DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, REFIID riidltf, LPVOID* ppvOut, void* punkOuter)
 {
-    if (!DirectInput8Create_orig)
+    if (!proxy::ensure_attached() || !DirectInput8Create_orig)
     {
         if (ppvOut) *ppvOut = nullptr;
         return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
@@ -1093,6 +1093,21 @@ PLUGIN_API void wod32Message()
 namespace proxy
 {
 HMODULE origModule = NULL;
+namespace
+{
+    INIT_ONCE attachOnce = INIT_ONCE_STATIC_INIT;
+    HMODULE proxyModule = nullptr;
+    BOOL CALLBACK AttachProxyOnce(PINIT_ONCE, PVOID, PVOID*) noexcept
+    {
+        return proxyModule && on_attach(proxyModule) ? TRUE : FALSE;
+    }
+}
+
+void set_module(HMODULE module) noexcept { proxyModule = module; }
+bool ensure_attached() noexcept
+{
+    return InitOnceExecuteOnce(&attachOnce, AttachProxyOnce, nullptr, nullptr) != FALSE;
+}
 
 bool on_attach(HMODULE ourModule)
 {
@@ -1126,7 +1141,11 @@ bool on_attach(HMODULE ourModule)
 
     DirectInput8Create_orig = (DirectInput8Create_ptr)GetProcAddress(origModule, "DirectInput8Create");
     if (_wcsicmp(exeName, L"dinput8") == 0 && !DirectInput8Create_orig)
+    {
+        FreeLibrary(origModule);
+        origModule = nullptr;
         return false;
+    }
 
     DXGIDumpJournal_orig = (DXGIDumpJournal_ptr)GetProcAddress(origModule, "DXGIDumpJournal");
     CreateDXGIFactory_orig = (CreateDXGIFactory_ptr)GetProcAddress(origModule, "CreateDXGIFactory");

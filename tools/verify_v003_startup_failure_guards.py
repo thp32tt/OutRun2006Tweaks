@@ -10,9 +10,13 @@ mono = read("src/vr/d3d9/stereo_renderer.cpp")
 host = read("vrhost/src/runtime/d3d9ex_direct_passthrough.hpp")
 r32 = read("vrhost/src/runtime/d3d9ex_direct_passthrough_r32.hpp")
 launcher = read("Start-OutRun.cmd")
-assert "if (!proxy::on_attach(Module::DllHandle))" in dll
-assert dll.index("if (!proxy::on_attach") < dll.index("std::call_once(flag, Plugin_Init)")
-assert proxy.index("if (!DirectInput8Create_orig)") < proxy.index("return DirectInput8Create_orig(")
+assert "if (!proxy::ensure_attached())" in dll
+assert dll.index("if (!proxy::ensure_attached())") < dll.index("std::call_once(flag, Plugin_Init)")
+assert "if (lpReserved && ArmStaticGameBootstrap(hModule))" in dll
+assert dll.index("std::memcpy(BootstrapEntry, BootstrapOriginal") < dll.index("!InitializePluginOutsideLoader()")
+assert "jmp dword ptr [BootstrapEntry]" in dll
+assert "InitOnceExecuteOnce(&attachOnce" in proxy
+assert proxy.index("if (!proxy::ensure_attached() || !DirectInput8Create_orig)") < proxy.index("return DirectInput8Create_orig(")
 assert "systemPathLength >= _countof(modulePath)" in proxy
 assert "modulePathLength >= _countof(ourModulePath)" in proxy
 for guard in ("!slot.leftTexture||!slot.rightTexture", "!slot.leftSurface", "!slot.rightSurface", "!DirectInteropProbeSurface", "!LeftResolveTexture", "!RightResolveTexture", "!LeftResolveSurface", "!RightResolveSurface", "!RightEyeSurface||!CreateRightDepthForTracked", "&& RightEyeDepth != nullptr", "ReleaseCom(currentRt);ReleaseStereoResources();return false;", "ReleaseCom(currentDepth);ReleaseStereoResources();return false;"):
