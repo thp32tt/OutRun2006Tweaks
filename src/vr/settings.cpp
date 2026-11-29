@@ -266,7 +266,7 @@ namespace OutRunVR
 				si.dwFlags = STARTF_USESHOWWINDOW;
 				si.wShowWindow = SW_HIDE;
 				PROCESS_INFORMATION pi{};
-				if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE,
+				if (!CreateProcessW(hostPath.c_str(), command.data(), nullptr, nullptr, FALSE,
 					CREATE_NO_WINDOW, nullptr, workingDir.c_str(), &si, &pi))
 				{
 					spdlog::warn("VR AUTO HOST: CreateProcess failed error={}", GetLastError());

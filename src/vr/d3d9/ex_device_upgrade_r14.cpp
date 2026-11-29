@@ -327,6 +327,7 @@ namespace OutRunVRD3D9ExUpgradeR13
         {
             if (!gpu) return 0;
             const UINT levels = gpu->GetLevelCount();
+            if (!levels || levels > R14MaxTrackedLevels) return 0;
             std::uint64_t total = 0;
             for (UINT level = 0;
                  level < levels && level < R14MaxTrackedLevels; ++level)
@@ -336,6 +337,12 @@ namespace OutRunVRD3D9ExUpgradeR13
                     d.Width == 0 || d.Height == 0)
                     return 0;
 
+                // Keep all multiplications within the existing budget. Even
+                // malformed UINT-sized driver descriptors cannot wrap to a
+                // deceptively small allocation estimate.
+                if (static_cast<std::uint64_t>(d.Width) >
+                    R14ShadowBudgetBytes / d.Height)
+                    return R14ShadowBudgetBytes + 1;
                 std::uint64_t bytes = 0;
                 if (d.Format == D3DFMT_DXT1)
                 {

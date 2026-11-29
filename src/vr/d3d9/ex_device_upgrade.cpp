@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstddef>
 #include <cstring>
 #include <cwchar>
 #include <new>
@@ -1163,33 +1164,100 @@ namespace OutRunVRD3D9ExUpgrade
         {
             auto* base = reinterpret_cast<std::uint8_t*>(Module::ExeHandle);
             if (!base) return false;
-            auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
-            if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0) return false;
-            auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
-            if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
-            const auto& importDirectory = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-            if (!importDirectory.VirtualAddress || !importDirectory.Size) return false;
 
-            auto* descriptor = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + importDirectory.VirtualAddress);
-            for (; descriptor->Name; ++descriptor)
+            // The original executable's import layout is unchanged. Validate
+            // every mapped range before dereferencing a damaged/modified IAT.
+            const auto mapped = [&](std::uint64_t offset, std::size_t bytes) noexcept {
+                const auto start = reinterpret_cast<std::uintptr_t>(base);
+                if (!bytes || offset > UINTPTR_MAX - start ||
+                    bytes - 1u > UINTPTR_MAX - start - offset)
+                    return false;
+                auto address = start + static_cast<std::uintptr_t>(offset);
+                std::size_t remaining = bytes;
+                while (remaining)
+                {
+                    MEMORY_BASIC_INFORMATION info{};
+                    if (!VirtualQuery(reinterpret_cast<const void*>(address),
+                            &info, sizeof(info)) ||
+                        info.AllocationBase != base || info.State != MEM_COMMIT ||
+                        (info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) ||
+                        (info.Protect & 0xffu) == PAGE_EXECUTE)
+                        return false;
+                    const auto region = reinterpret_cast<std::uintptr_t>(info.BaseAddress);
+                    if (address < region || address - region >= info.RegionSize)
+                        return false;
+                    const auto available = info.RegionSize - (address - region);
+                    const auto step = (std::min)(remaining, available);
+                    remaining -= step;
+                    if (remaining) address += step;
+                }
+                return true;
+            };
+
+            if (!mapped(0, sizeof(IMAGE_DOS_HEADER))) return false;
+            auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
+            if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0 ||
+                !mapped(static_cast<std::uint64_t>(dos->e_lfanew),
+                    sizeof(IMAGE_NT_HEADERS)))
+                return false;
+            auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+            if (nt->Signature != IMAGE_NT_SIGNATURE ||
+                nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR_MAGIC ||
+                nt->FileHeader.SizeOfOptionalHeader < sizeof(IMAGE_OPTIONAL_HEADER) ||
+                nt->OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_IMPORT)
+                return false;
+            const std::uint64_t imageSize = nt->OptionalHeader.SizeOfImage;
+            const auto valid = [&](std::uint64_t offset, std::size_t bytes) noexcept {
+                return offset < imageSize && bytes <= imageSize - offset &&
+                    mapped(offset, bytes);
+            };
+            const auto nameMatches = [&](std::uint64_t offset, const char* name,
+                bool ignoreCase) noexcept {
+                const std::size_t bytes = std::strlen(name) + 1u;
+                if (!valid(offset, bytes)) return false;
+                const auto* candidate = reinterpret_cast<const char*>(base + offset);
+                return ignoreCase ? _strnicmp(candidate, name, bytes) == 0 :
+                    std::memcmp(candidate, name, bytes) == 0;
+            };
+
+            const auto& imports = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+            if (!imports.VirtualAddress ||
+                imports.Size < sizeof(IMAGE_IMPORT_DESCRIPTOR) ||
+                !valid(imports.VirtualAddress, imports.Size))
+                return false;
+            const std::uint64_t end = static_cast<std::uint64_t>(imports.VirtualAddress) +
+                imports.Size;
+            for (std::uint64_t rva = imports.VirtualAddress;
+                 rva + sizeof(IMAGE_IMPORT_DESCRIPTOR) <= end;
+                 rva += sizeof(IMAGE_IMPORT_DESCRIPTOR))
             {
-                const char* moduleName = reinterpret_cast<const char*>(base + descriptor->Name);
-                if (_stricmp(moduleName, "d3d9.dll") != 0) continue;
+                auto* descriptor = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + rva);
+                if (!descriptor->Name) break;
+                if (!nameMatches(descriptor->Name, "d3d9.dll", true)) continue;
                 if (!descriptor->FirstThunk || !descriptor->OriginalFirstThunk) return false;
 
-                auto* names = reinterpret_cast<IMAGE_THUNK_DATA*>(base + descriptor->OriginalFirstThunk);
-                auto* thunks = reinterpret_cast<IMAGE_THUNK_DATA*>(base + descriptor->FirstThunk);
-                for (; names->u1.AddressOfData; ++names, ++thunks)
+                std::uint64_t nameRva = descriptor->OriginalFirstThunk;
+                std::uint64_t thunkRva = descriptor->FirstThunk;
+                for (; valid(nameRva, sizeof(IMAGE_THUNK_DATA)) &&
+                       valid(thunkRva, sizeof(IMAGE_THUNK_DATA));
+                     nameRva += sizeof(IMAGE_THUNK_DATA), thunkRva += sizeof(IMAGE_THUNK_DATA))
                 {
+                    auto* names = reinterpret_cast<IMAGE_THUNK_DATA*>(base + nameRva);
+                    auto* thunks = reinterpret_cast<IMAGE_THUNK_DATA*>(base + thunkRva);
+                    if (!names->u1.AddressOfData) break;
                     if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
-                    auto* import = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData);
-                    if (std::strcmp(reinterpret_cast<const char*>(import->Name), "Direct3DCreate9") != 0)
+                    const auto importRva = static_cast<std::uint64_t>(names->u1.AddressOfData);
+                    if (!valid(importRva, sizeof(IMAGE_IMPORT_BY_NAME)) ||
+                        !nameMatches(importRva + offsetof(IMAGE_IMPORT_BY_NAME, Name),
+                            "Direct3DCreate9", false))
                         continue;
-
-                    OriginalDirect3DCreate9 = reinterpret_cast<Direct3DCreate9Fn>(thunks->u1.Function);
+                    const auto original = reinterpret_cast<Direct3DCreate9Fn>(thunks->u1.Function);
+                    if (!original || original == &HookedDirect3DCreate9)
+                        return false;
                     DWORD oldProtect = 0;
                     if (!VirtualProtect(&thunks->u1.Function, sizeof(thunks->u1.Function), PAGE_READWRITE, &oldProtect))
                         return false;
+                    OriginalDirect3DCreate9 = original;
                     thunks->u1.Function = reinterpret_cast<ULONG_PTR>(&HookedDirect3DCreate9);
                     FlushInstructionCache(GetCurrentProcess(), &thunks->u1.Function, sizeof(thunks->u1.Function));
                     DWORD ignored = 0;

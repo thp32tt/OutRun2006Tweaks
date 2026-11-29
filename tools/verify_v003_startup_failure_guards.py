@@ -83,4 +83,10 @@ assert "OutRun2006Tweaks.VR.Host.Singleton" in main
 assert "singletonError == ERROR_ALREADY_EXISTS" in main
 assert 'if (_wcsicmp(exeName, L"dinput8") == 0 && !DirectInput8Create_orig)' in proxy
 assert "if (!lpReserved)" in dll
+assert "VirtualQuery(reinterpret_cast<const void*>(address)" in device
+assert "bytes <= imageSize - offset" in device
+assert "original == &HookedDirect3DCreate9" in device
+assert "R14ShadowBudgetBytes / d.Height" in r14
+assert "if (!levels || levels > R14MaxTrackedLevels) return 0;" in r14
+assert "CreateProcessW(hostPath.c_str(), command.data()" in read("src/vr/settings.cpp")
 print("v0.03 failure-path source guards PASS (not a runtime test)")
