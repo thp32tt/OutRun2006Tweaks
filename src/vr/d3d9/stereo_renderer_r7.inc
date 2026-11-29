@@ -24,6 +24,7 @@
 #include "vr/ui/vr_mirror_aspect_fit.hpp"
 #include "vr/state/state_block_tracker.hpp"
 #include "vr/d3d9/direct_gpu_hold_policy.hpp"
+#include "vr/runtime_eligibility.hpp"
 
 // True-stereo D3D9 renderer.
 //
@@ -186,6 +187,9 @@ namespace OutRunVRStereo
 
 		D3DSURFACE_DESC BackBufferDesc{};
 		bool StereoResourcesReady = false;
+        bool RendererRestorePending = false;
+        bool RendererDeviceLossPending = false;
+        bool RendererRequiresNativeReset = false;
 		thread_local bool InternalStereoPass = false;
 		std::array<bool, 3> AuxRenderTargetActive{};
 
@@ -419,6 +423,7 @@ namespace OutRunVRStereo
 		{
 			const bool hostEligible = HostRenderEligible();
 			const bool wanted = Settings::VRStereo && GameplayActive() && hostEligible &&
+                !OutRunVR::RuntimeEligibility::RendererSafetyBlock.load(std::memory_order_acquire) &&
 				(Settings::VREnabled || Settings::VRAutoEnableWhenHostPresent);
 			if (wanted && !LastStereoWanted && TrackedDepthStencil)
 			{
@@ -1754,8 +1759,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			bool initOk=true;{InternalPassScope guard;if(FAILED(SetRenderTargetHook.stdcall<HRESULT>(device,0u,RightEyeSurface)))initOk=false;if(initOk){const HRESULT depthHr=SetDepthStencilSurfaceHook?SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,RightEyeDepth):device->SetDepthStencilSurface(RightEyeDepth);if(FAILED(depthHr))initOk=false;}if(initOk&&FAILED(device->SetViewport(&initViewport)))initOk=false;DWORD clearFlags=D3DCLEAR_TARGET;if(RightEyeDepth){D3DSURFACE_DESC depthDesc{};if(FAILED(RightEyeDepth->GetDesc(&depthDesc)))initOk=false;else{clearFlags|=D3DCLEAR_ZBUFFER;if(FormatHasStencil(depthDesc.Format))clearFlags|=D3DCLEAR_STENCIL;}}if(initOk&&FAILED(ClearHook.stdcall<HRESULT>(device,0u,static_cast<const D3DRECT*>(nullptr),clearFlags,D3DCOLOR_XRGB(0,0,0),1.0f,0u)))initOk=false;bool restoreOk=TrackedRenderTarget&&SUCCEEDED(SetRenderTargetHook.stdcall<HRESULT>(device,0u,TrackedRenderTarget));const HRESULT restoreDepthHr=SetDepthStencilSurfaceHook?SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,TrackedDepthStencil):device->SetDepthStencilSurface(TrackedDepthStencil);if(FAILED(restoreDepthHr))restoreOk=false;if(FAILED(device->SetViewport(&savedViewport)))restoreOk=false;if(!restoreOk){NoteRestoreFailure("EnsureStereoResources/init");initOk=false;}}if(!initOk){ReleaseStereoResources();return false;}StereoResourcesReady=true;spdlog::info("VR stereo: full-size eye surfaces ready {}x{} format={} msaa={} quality={}",desc.Width,desc.Height,static_cast<int>(desc.Format),static_cast<int>(desc.MultiSampleType),desc.MultiSampleQuality);return true;
 		}
 
-		void NoteRestoreFailure(const char* what){FrameRightDrawFailed=true;PoisonFrame(OutRunVR::StereoFailureRestoreFailed);++RestoreFailures;if(!FirstRestoreFailureLogged){FirstRestoreFailureLogged=true;spdlog::warn("VR stereo: renderer state restore failed at {}; frame forced to mono fallback",what);}}
-		bool RestoreRightPassState(IDirect3DDevice9* device,IDirect3DSurface9* savedRt,IDirect3DSurface9* savedDepth,const D3DVIEWPORT9& savedViewport,const float* originalConstants,bool restoreWvp){bool ok=savedRt!=nullptr;if(savedRt&&FAILED(SetRenderTargetHook.stdcall<HRESULT>(device,0u,savedRt)))ok=false;const HRESULT depthHr=SetDepthStencilSurfaceHook?SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,savedDepth):device->SetDepthStencilSurface(savedDepth);if(FAILED(depthHr))ok=false;if(FAILED(device->SetViewport(&savedViewport)))ok=false;if(restoreWvp&&!SetWvpOneRegisterAtATime(device,originalConstants))ok=false;return ok;}
+		void NoteRestoreFailure(const char* what){RendererRestorePending=true;OutRunVR::RuntimeEligibility::SetRendererSafetyBlock(true);FrameRightDrawFailed=true;PoisonFrame(OutRunVR::StereoFailureRestoreFailed);++RestoreFailures;if(!FirstRestoreFailureLogged){FirstRestoreFailureLogged=true;spdlog::warn("VR stereo: renderer state restore failed at {}; frame forced to mono fallback",what);}}
+		bool RestoreRightPassState(IDirect3DDevice9* device,IDirect3DSurface9* savedRt,IDirect3DSurface9* savedDepth,const D3DVIEWPORT9& savedViewport,const float* originalConstants,bool restoreWvp){const auto attempt=[&](){bool ok=savedRt!=nullptr;if(savedRt&&FAILED(SetRenderTargetHook.stdcall<HRESULT>(device,0u,savedRt)))ok=false;const HRESULT depthHr=SetDepthStencilSurfaceHook?SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,savedDepth):device->SetDepthStencilSurface(savedDepth);if(FAILED(depthHr))ok=false;if(FAILED(device->SetViewport(&savedViewport)))ok=false;if(restoreWvp&&!SetWvpOneRegisterAtATime(device,originalConstants))ok=false;return ok;};if(attempt())return true;return savedRt&&attempt();}
 		bool TryBootstrapRightDepthFromRecentClear(IDirect3DDevice9*device)
 		{
 			++DepthBootstrapAttempts;

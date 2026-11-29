@@ -729,6 +729,27 @@ namespace OutRunVRStereo
                 R23LastHostReason);
         }
 
+        // Only the native game owns Reset/ResetEx. On loss, retire private
+        // resources once and wait for a successful native Present or Reset.
+        bool R23NativeBackbufferRestored(IDirect3DDevice9* device) noexcept
+        {
+            IDirect3DSurface9* back = nullptr;
+            IDirect3DSurface9* target = nullptr;
+            D3DVIEWPORT9 viewport{};
+            D3DSURFACE_DESC desc{};
+            const bool valid = device &&
+                SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)) &&
+                back && SUCCEEDED(device->GetRenderTarget(0, &target)) &&
+                target == back && SUCCEEDED(back->GetDesc(&desc)) &&
+                SUCCEEDED(device->GetViewport(&viewport)) &&
+                viewport.Width && viewport.Height &&
+                viewport.X <= desc.Width && viewport.Width <= desc.Width - viewport.X &&
+                viewport.Y <= desc.Height && viewport.Height <= desc.Height - viewport.Y;
+            if (target) target->Release();
+            if (back) back->Release();
+            return valid;
+        }
+
         HRESULT __stdcall PresentDestR23(IDirect3DDevice9* device,
             const RECT* sourceRect, const RECT* destRect,
             HWND destWindowOverride, const RGNDATA* dirtyRegion)
@@ -739,10 +760,58 @@ namespace OutRunVRStereo
             if (!gameDevice)
                 return hr;
 
+            const bool lost = hr == D3DERR_DEVICELOST || hr == D3DERR_DEVICENOTRESET ||
+                hr == D3DERR_DEVICEHUNG || hr == D3DERR_DEVICEREMOVED ||
+                hr == D3DERR_DRIVERINTERNALERROR;
+            if (lost)
+            {
+                if (!RendererDeviceLossPending)
+                {
+                    RendererDeviceLossPending = true;
+                    OutRunVR::RuntimeEligibility::SetRendererSafetyBlock(true);
+                    FailClosedResetBaselineState();
+                    R23ArmWarmupAtPresent = false;
+                    R9ReleaseMonoResources();
+                    R9ReleaseDepthIdentity();
+                    ReleaseStereoResources();
+                    OutRunVRRenderer::NotifyGameReset();
+                    spdlog::warn("VR R23: native device lost; private GPU resources retired hr=0x{:08X}",
+                        static_cast<unsigned>(hr));
+                }
+                if (hr == D3DERR_DEVICEHUNG || hr == D3DERR_DEVICEREMOVED ||
+                    hr == D3DERR_DRIVERINTERNALERROR)
+                    RendererRequiresNativeReset = true;
+                return hr;
+            }
+
+            if (RendererRestorePending || RendererDeviceLossPending)
+            {
+                FailClosedResetBaselineState();
+                R23ArmWarmupAtPresent = false;
+                if (FAILED(hr) || RendererRequiresNativeReset ||
+                    !R23NativeBackbufferRestored(device) ||
+                    OutRunVR::RuntimeEligibility::ExternalSafetyBlock.load(std::memory_order_acquire))
+                    return hr;
+
+                // No speculative game-state setters. Rebuild only when the
+                // game has restored its own native target and viewport.
+                R9ReleaseMonoResources();
+                R9ReleaseDepthIdentity();
+                ReleaseStereoResources();
+                R23DepthClearEpoch = 0;
+                R23StencilClearEpoch = 0;
+                RendererRestorePending = false;
+                RendererDeviceLossPending = false;
+                OutRunVR::RuntimeEligibility::SetRendererSafetyBlock(false);
+                // The existing two-stage passive baseline remains mandatory.
+            }
+
             // R23 is the final effective Present owner in the layered hook chain.
             // Keep CreateDeviceEx pre-exposure state untouched: initialize private
             // stereo/backbuffer resources only after a real game Present succeeds.
-            if (SUCCEEDED(hr) && !StereoResourcesReady)
+            if (SUCCEEDED(hr) && !StereoResourcesReady &&
+                !OutRunVR::RuntimeEligibility::ExternalSafetyBlock.load(std::memory_order_acquire) &&
+                !OutRunVR::RuntimeEligibility::RendererSafetyBlock.load(std::memory_order_acquire))
             {
                 if (EnsureStereoResources(device))
                 {

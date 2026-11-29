@@ -89,4 +89,12 @@ assert "original == &HookedDirect3DCreate9" in device
 assert "R14ShadowBudgetBytes / d.Height" in r14
 assert "if (!levels || levels > R14MaxTrackedLevels) return 0;" in r14
 assert "CreateProcessW(hostPath.c_str(), command.data()" in read("src/vr/settings.cpp")
+eligibility = read("src/vr/runtime_eligibility.hpp")
+renderer23 = read("src/vr/d3d9/stereo_renderer_r23.cpp")
+assert "RendererSafetyBlock" in eligibility
+assert "SetRendererSafetyBlock(true)" in ring
+assert "return savedRt&&attempt();" in ring
+assert "R23NativeBackbufferRestored(device)" in renderer23
+assert "RendererRequiresNativeReset = true;" in renderer23
+assert "RendererRequiresNativeReset = false;" in renderer13
 print("v0.03 failure-path source guards PASS (not a runtime test)")

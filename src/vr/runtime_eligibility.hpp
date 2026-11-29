@@ -42,10 +42,23 @@ namespace OutRunVR::RuntimeEligibility
     // and baseline recovery. ResetEx replay health uses this gate so a later
     // BaselineVerified() cannot reopen injection while classic state is unsafe.
     inline std::atomic<bool> ExternalSafetyBlock{ false };
+    // Separate renderer recovery from the compatibility ResetEx replay gate.
+    inline std::atomic<bool> RendererSafetyBlock{ false };
 
     inline void SetExternalSafetyBlock(bool blocked) noexcept
     {
         ExternalSafetyBlock.store(blocked, std::memory_order_release);
+        if (blocked)
+        {
+            StereoAllowed.store(false, std::memory_order_release);
+            RecoveryPending.store(true, std::memory_order_release);
+            RecoveryPoseWarmup.store(false, std::memory_order_release);
+        }
+    }
+
+    inline void SetRendererSafetyBlock(bool blocked) noexcept
+    {
+        RendererSafetyBlock.store(blocked, std::memory_order_release);
         if (blocked)
         {
             StereoAllowed.store(false, std::memory_order_release);
@@ -111,6 +124,7 @@ namespace OutRunVR::RuntimeEligibility
             !HostFresh.load(std::memory_order_acquire) ||
             !HostRenderable.load(std::memory_order_acquire) ||
             ExternalSafetyBlock.load(std::memory_order_acquire) ||
+            RendererSafetyBlock.load(std::memory_order_acquire) ||
             !RecoveryPending.load(std::memory_order_acquire))
             return;
         RecoveryPoseWarmup.store(true, std::memory_order_release);
@@ -122,6 +136,7 @@ namespace OutRunVR::RuntimeEligibility
             HostFresh.load(std::memory_order_acquire) &&
             HostRenderable.load(std::memory_order_acquire) &&
             !ExternalSafetyBlock.load(std::memory_order_acquire) &&
+            !RendererSafetyBlock.load(std::memory_order_acquire) &&
             RecoveryPending.load(std::memory_order_acquire) &&
             RecoveryPoseWarmup.load(std::memory_order_acquire) &&
             !StereoAllowed.load(std::memory_order_acquire);
@@ -132,7 +147,8 @@ namespace OutRunVR::RuntimeEligibility
         if (!SafetyOverlayReady.load(std::memory_order_acquire) ||
             !HostFresh.load(std::memory_order_acquire) ||
             !HostRenderable.load(std::memory_order_acquire) ||
-            ExternalSafetyBlock.load(std::memory_order_acquire))
+            ExternalSafetyBlock.load(std::memory_order_acquire) ||
+            RendererSafetyBlock.load(std::memory_order_acquire))
             return;
         RecoveryPoseWarmup.store(false, std::memory_order_release);
         RecoveryPending.store(false, std::memory_order_release);
@@ -145,6 +161,7 @@ namespace OutRunVR::RuntimeEligibility
             HostFresh.load(std::memory_order_acquire) &&
             HostRenderable.load(std::memory_order_acquire) &&
             !ExternalSafetyBlock.load(std::memory_order_acquire) &&
+            !RendererSafetyBlock.load(std::memory_order_acquire) &&
             StereoAllowed.load(std::memory_order_acquire) &&
             !RecoveryPending.load(std::memory_order_acquire);
     }

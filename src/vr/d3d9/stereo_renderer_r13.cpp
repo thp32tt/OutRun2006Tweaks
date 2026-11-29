@@ -459,6 +459,10 @@ namespace OutRunVRStereo
                 !OutRunVR::RuntimeEligibility::ExternalSafetyBlock.load(
                     std::memory_order_acquire))
             {
+                RendererRestorePending = false;
+                RendererDeviceLossPending = false;
+                RendererRequiresNativeReset = false;
+                OutRunVR::RuntimeEligibility::SetRendererSafetyBlock(false);
                 // Never allocate/clear new VR surfaces on an incomplete reset
                 // replay. Keep the native game result and wait for recovery.
                 if (EnsureStereoResources(device) && TrackedDepthStencil &&
