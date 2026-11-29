@@ -204,8 +204,15 @@ namespace OutRunVrR32DirectSubmit
             return true;
         D3D11_QUERY_DESC desc{};
         desc.Query = D3D11_QUERY_EVENT;
-        return SUCCEEDED(OutRunVrFinalTest::Device->CreateQuery(
-            &desc, &pending.fence)) && pending.fence;
+        ID3D11Query* candidate = nullptr;
+        const HRESULT hr = OutRunVrFinalTest::Device->CreateQuery(&desc, &candidate);
+        if (FAILED(hr) || !candidate)
+        {
+            if (candidate) candidate->Release();
+            return false;
+        }
+        pending.fence = candidate;
+        return true;
     }
 
     inline void PollCompletedAcks() noexcept

@@ -44,7 +44,7 @@ int main()
     if (!rejected(mutation)) return 3;
     mutation = source; mutation.uploadDrawSerial = 44;
     if (!rejected(mutation)) return 4; // stale vehicle / preceding draw
-    mutation = source; mutation.nextDrawSerial = 0;
+    mutation = source; mutation.currentDrawSerial = 0;
     if (!rejected(mutation)) return 5; // draw serial wrap
     mutation = source; mutation.uploadShader = 0x200;
     if (!rejected(mutation)) return 6;

@@ -506,8 +506,15 @@ namespace OutRunVrD3D9ExDirectPassthrough
             return false;
         D3D11_QUERY_DESC desc{};
         desc.Query = D3D11_QUERY_EVENT;
-        return SUCCEEDED(OutRunVrFinalTest::Device->CreateQuery(&desc, &CopyFence)) &&
-            CopyFence;
+        ID3D11Query* candidate = nullptr;
+        const HRESULT hr = OutRunVrFinalTest::Device->CreateQuery(&desc, &candidate);
+        if (FAILED(hr) || !candidate)
+        {
+            if (candidate) candidate->Release();
+            return false;
+        }
+        CopyFence = candidate;
+        return true;
     }
 
     inline bool WaitForCopyFence() noexcept

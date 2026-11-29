@@ -57,4 +57,11 @@ assert 'set "VR_FILE_LOG_ARG=-VR.FileLogging=false"' in launcher
 assert 'set "VR_FILE_LOG_ARG=-VR.FileLogging=true"' in launcher
 assert 'if /I "%~2"=="diag"' in launcher
 assert 'call "%~dp0Start-OutRun.cmd" vr diag' in read("Start-OutRun-VR.cmd")
+shadow_test = read("vrhost/tests/car_base_shadow_stereo_smoke.cpp")
+assert "mutation.currentDrawSerial = 0" in shadow_test
+assert "mutation.nextDrawSerial" not in shadow_test
+assert "pending.fence = candidate;" in ack
+assert "CopyFence = candidate;" in host
+assert "Keep this slot quarantined until resource retirement/Reset." in ring
+assert "ReleaseCom(newBackBuffer);return false;" in ring
 print("v0.03 failure-path source guards PASS (not a runtime test)")
