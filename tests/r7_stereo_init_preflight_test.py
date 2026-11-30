@@ -648,6 +648,26 @@ assert "ExternalAtomicReplayEpoch=0;" in clear
 # injection; unknown source/depth/private writes cannot retain a receipt.
 seal=source[source.index("void R7InvalidateSealedContent()"):source.index("void RevokeDepthClearReplayBeforeLeftDraw(")]
 copy_owner=source[source.index("template<class Write>\n        HRESULT R7ExecuteAtomicSurfaceWrite("):source.index("HRESULT __stdcall StretchRectDest(")]
+sem=Path("src/vr/game/render_semantics.hpp").read_text()
+cmd=sem[sem.index("    struct PhysicalDrawCommand final"):sem.index("    // An ambiguous screen draw")]
+native_header=Path("src/vr/game/external_car_native_stock_replay.hpp").read_text()
+transaction=Path("src/vr/game/external_car_isolated_transaction.hpp").read_text()
+native_types=transaction.replace('#pragma once','')+native_header.replace('#pragma once','').replace('#include "external_car_isolated_transaction.hpp"','')
+semantic=r'''namespace OutRunVR::GameSemantic {
+ enum class RenderScope : std::uint8_t { None,SceneEffect,SkyGlow,WorldParticle,WorldBillboard,ProjectedWorldMarker2D,ProjectedScreenEffect2D,ReflectionCube,ScreenOverlay2D,ScreenHud,WorldSky };
+ enum class ProducerToken : std::uint8_t { None,CarBaseShadow,OutRunHudText,RankMarkerSprani,LensFlareCentre };
+ constexpr bool CanReprojectFiniteResultHudPlane(RenderScope,ProducerToken){return false;}
+ // The actual production command predicates are appended here.
+}
+'''+ "namespace OutRunVR::GameSemantic {\n"+cmd+r'''
+ PhysicalDrawCommand currentCommand{};
+ PhysicalDrawCommand CapturePhysicalDrawCommand(){return currentCommand;}
+}
+namespace OutRunVR::QuestCockpitV2 {
+ bool passenger=false;bool ExactPassengerRenderActive(){return passenger;}
+}
+'''
+native_stamp=source[source.index("bool R7NativeNonBodyCommand("):source.index("bool R7CandidateOffscreenRasterAdmission(")]
 copy_stub=r'''
 #include <cassert>
 #include <atomic>
@@ -673,6 +693,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
 struct Stamp{unsigned count=0;void Invalidate(){++count;}} LastMainDepthClearStamp;
 std::atomic<bool> StereoBaseCallbacksArmed{true};
 std::uint64_t ExternalAtomicReplayEpoch=9,PresentEpoch=9,R7CandidateBoundarySerial=0;
+std::uint64_t FrameStereoPoseSequence=7;bool R7CandidateReadbackCovered=true;
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 bool FrameStereoIncomplete=false,FrameRightDrawFailed=false;
 bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
@@ -769,7 +790,7 @@ assert "FrameStereoMetadata={};ExternalAtomicReplayEpoch=0;if(++PresentEpoch" in
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"explicit_surface.cpp"
     exe=Path(temp)/"explicit_surface"
-    cpp.write_text(copy_stub+seal+source[source.index("int R7SceneAuxiliarySource("):source.index("bool R7SceneStandaloneProof(")]+copy_owner+copy_cases)
+    cpp.write_text(native_types+semantic+copy_stub+seal+native_stamp+source[source.index("int R7SceneAuxiliarySource("):source.index("bool R7SceneStandaloneProof(")]+copy_owner+copy_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 

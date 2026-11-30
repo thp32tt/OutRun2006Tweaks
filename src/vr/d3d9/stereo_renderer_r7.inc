@@ -3721,6 +3721,7 @@ namespace OutRunVRStereo
             bool auxiliary,Bind&& bind) noexcept
         {
             if(!auxiliary)return bind();
+            const R7NativeAuxiliaryStamp nativeStamp{};
             const R7SceneBindingProof proof{device,ExternalAtomicCandidates.generation,PresentEpoch,
                 R7CandidateBoundarySerial,R7AuxiliaryContentSerial};
             auto* rt=TrackedRenderTarget;auto* previous=TrackedDepthStencil;
@@ -3746,10 +3747,10 @@ namespace OutRunVRStereo
             const HRESULT hr=bind();
             if(ExternalAtomicCandidates.generation==proof.generation&&PresentEpoch==proof.epoch&&
                 R7CandidateBoundarySerial==proof.boundary){
-                const bool unchanged=R7AuxiliaryContentSerial==serial;
+                const bool unchanged=R7AuxiliaryContentSerial==serial&&nativeStamp.Allowed();
                 const auto after=++R7AuxiliaryContentSerial;
                 if((carry||carryMrt)&&unchanged&&serial==proof.serial+1&&SUCCEEDED(hr)&&
-                    (carry?proof.Matches(rt,requested,after):proof.MatchesMrt(rt,requested,after,colors))){
+                    (carry?proof.Matches(rt,requested,after):proof.MatchesMrt(rt,requested,after,colors))&&nativeStamp.Allowed()){
                     proof.Carry(after);
                     if(preserveClear){
                         clear.serial=after;
@@ -3757,7 +3758,7 @@ namespace OutRunVRStereo
                     }
                 }
                 if(preserveMono&&unchanged&&serial==proof.serial+1&&SUCCEEDED(hr)&&
-                    proof.Matches(rt,requested,after)){
+                    proof.Matches(rt,requested,after)&&nativeStamp.Allowed()){
                     clear.serial=after;
                     if(requested!=previous){
                         clear.depth=nullptr;clear.depthFlags=0;
@@ -3767,7 +3768,7 @@ namespace OutRunVRStereo
                 }
                 if(preserveIndependent&&unchanged&&serial==proof.serial+1&&SUCCEEDED(hr)){
                     clear.serial=after;
-                    if(R7IndependentMrtMatches(device,clear,requested)){
+                    if(R7IndependentMrtMatches(device,clear,requested)&&nativeStamp.Allowed()){
                         clear.independentDepth=requested;
                         if(requested!=previous){
                             clear.depth=nullptr;clear.depthFlags=0;
@@ -3778,8 +3779,10 @@ namespace OutRunVRStereo
                 }
                 if(preserveGraph&&unchanged&&serial==proof.serial+1&&SUCCEEDED(hr)){
                     clear.serial=after;
-                    if(R7DeferredGraphMatches(device,clear))R7AuxiliaryFill=clear;
+                    if(R7DeferredGraphMatches(device,clear)&&nativeStamp.Allowed())R7AuxiliaryFill=clear;
                 }
+                if(!nativeStamp.Current()&&ExternalAtomicCandidates.generation==proof.generation&&
+                    PresentEpoch==proof.epoch&&R7CandidateBoundarySerial==proof.boundary)ExternalAtomicReplayEpoch=0;
             }
             return hr;
         }
@@ -3793,6 +3796,7 @@ namespace OutRunVRStereo
             if(!IsGameDevice(device))return bind();
             auto& pair=ExternalAtomicCandidates;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            const R7NativeAuxiliaryStamp nativeStamp{};
             auto proof=R7AuxiliaryFill;
             const bool transfer=proof.Current()&&proof.awaitingUnbind&&!index&&!InternalStereoPass;
             const R7SceneBindingProof binding{device,generation,epoch,boundary,R7AuxiliaryContentSerial};
@@ -3847,14 +3851,14 @@ namespace OutRunVRStereo
                 // attachment transition; no-op binds retain bound color.
                 const bool verifiedTransfer=!verifyRequest||
                     (monoBound&&requested!=previous&&binding.Matches(requested,depth,serial));
-                if(transfer&&!preserveClear&&!preserveGraph&&!preserveMono&&
+                if(nativeStamp.Allowed()&&transfer&&!preserveClear&&!preserveGraph&&!preserveMono&&
                     verifiedTransfer&&R7DeferredGraphHasMonoColor(proof)&&
                     SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
                     ++proof.serial;proof.awaitingUnbind=false;proof.deferredClear=nullptr;proof.deferredGraphSlots=0;
                     if(proof.Current()){R7AuxiliaryFill=proof;R7PublishSharedSamplerProof(proof);}
                 }
                 if((carry||carryMrt)&&serial==binding.serial+1&&SUCCEEDED(hr)&&
-                    (carry?binding.Matches(requested,depth,serial):binding.MatchesMrt(index?previous:requested,depth,serial,colors))){
+                    (carry?binding.Matches(requested,depth,serial):binding.MatchesMrt(index?previous:requested,depth,serial,colors))&&nativeStamp.Allowed()){
                     binding.Carry(serial);
                     if(preserveClear){
                         proof.serial=serial;
@@ -3862,13 +3866,13 @@ namespace OutRunVRStereo
                     }
                 }
                 if(preserveMono&&serial==binding.serial+1&&SUCCEEDED(hr)&&
-                    binding.Matches(previous,depth,serial)){
+                    binding.Matches(previous,depth,serial)&&nativeStamp.Allowed()){
                     proof.serial=serial;
                     if(proof.Current())R7AuxiliaryFill=proof;
                 }
                 if(independent&&serial==binding.serial+1&&R7AuxiliaryContentSerial==serial&&SUCCEEDED(hr)){
                     proof.serial=serial;
-                    if(R7IndependentMrtMatches(device,proof,depth,index,requested)){
+                    if(R7IndependentMrtMatches(device,proof,depth,index,requested)&&nativeStamp.Allowed()){
                         auto* previousSlot=index?detached:(detached?detached:proof.independentReplacement);
                         if(previousSlot!=requested){
                             if(detached&&detachedId){
@@ -3889,8 +3893,10 @@ namespace OutRunVRStereo
                 }
                 if(preserveGraph&&serial==binding.serial+1&&R7AuxiliaryContentSerial==serial&&SUCCEEDED(hr)){
                     proof.serial=serial;
-                    if(R7DeferredGraphMatches(device,proof))R7AuxiliaryFill=proof;
+                    if(R7DeferredGraphMatches(device,proof)&&nativeStamp.Allowed())R7AuxiliaryFill=proof;
                 }
+                if(!nativeStamp.Current()&&pair.generation==generation&&PresentEpoch==epoch&&
+                    R7CandidateBoundarySerial==boundary)ExternalAtomicReplayEpoch=0;
             }
             return hr;
         }
@@ -4709,10 +4715,13 @@ namespace OutRunVRStereo
             const int dstEye=destination&&destination==BackBuffer?0:destination&&destination==RightEyeSurface?1:-1;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto before=R7AuxiliaryContentSerial;
+            const R7NativeAuxiliaryStamp nativeStamp{};
             auto owner=[&](){return pair.generation==generation&&pair.device==device&&
                 epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
-            auto current=[&](std::uint64_t serial){return owner()&&ExternalAtomicReplayEpoch==epoch&&
-                R7AuxiliaryContentSerial==serial&&!FrameStereoIncomplete&&!FrameRightDrawFailed;};
+            auto current=[&](std::uint64_t serial){return owner()&&nativeStamp.Allowed()&&ExternalAtomicReplayEpoch==epoch&&
+                R7AuxiliaryContentSerial==serial&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
+                !OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
+                ActiveOcclusionQueries.load(std::memory_order_acquire)==0;};
             auto stock=[&](){return StretchRectHook.stdcall<HRESULT>(device,source,sourceRect,
                 destination,destinationRect,filter);};
             auto copy=[&](IDirect3DSurface9* s,IDirect3DSurface9* d){
@@ -4730,10 +4739,14 @@ namespace OutRunVRStereo
             if(tainted>=0&&dstEye>=0){
                 // A scene snapshot may composite only into its exact live eye.
                 int selected=tainted;
-                if(dstEye>=0)for(unsigned i=static_cast<unsigned>(dstEye);i<copyCount;i+=2)
-                    if(pair.sceneCopies[i].stock==source){selected=static_cast<int>(i);break;}
+                bool found=false,ambiguous=false;
+                for(unsigned i=static_cast<unsigned>(dstEye);i<copyCount;i+=2)
+                    if(pair.sceneCopies[i].stock==source){
+                        if(found)ambiguous=true;
+                        selected=static_cast<int>(i);found=true;
+                    }
                 const auto proof=pair.sceneCopies[selected];
-                const bool admitted=!InternalStereoPass&&dstEye>=0&&dstEye==selected%2&&
+                const bool admitted=!InternalStereoPass&&found&&!ambiguous&&dstEye==selected%2&&
                     proof.mirror&&proof.epoch==epoch&&proof.boundary==boundary&&(proof.stockTexture||proof.serial==before)&&
                     pair.provenLiveColor[dstEye]==destination&&pair.eyes[dstEye].color&&
                     R7AuxiliaryCreationCovered&&R7CandidateReadbackCovered&&current(before)&&
@@ -4783,7 +4796,8 @@ namespace OutRunVRStereo
                 if(upstream<0)return reject();
                 srcEye=upstream%2;
             }
-            if(srcEye<0||dstEye>=0||sourceRect||destinationRect||InternalStereoPass||
+            const bool partial=sourceRect||destinationRect;
+            if(srcEye<0||dstEye>=0||InternalStereoPass||
                 !source||source==destination||!current(before))
                 return reject();
             auto* const input=upstream>=0?pair.sceneCopies[upstream].mirror:pair.eyes[srcEye].color;
@@ -4808,6 +4822,12 @@ namespace OutRunVRStereo
             }
             if(selected==copyCount)return reject(); // retain all tainted identities; never evict one
             const auto existing=pair.sceneCopies[selected];
+            // Partial writes may extend only a fully initialized current
+            // same-eye snapshot. Never seed a fresh or opposite-eye RTT
+            // from a subrectangle: the untouched pixels are not proven.
+            if(partial&&(!existing.stock||!existing.mirror||existing.epoch!=epoch||
+                existing.boundary!=boundary||(!existing.stockTexture&&existing.serial!=before)))
+                return reject();
             D3DSURFACE_DESC desc{},actual{};
             if(FAILED(destination->GetDesc(&desc))||!current(before)||!desc.Width||!desc.Height||
                 desc.Usage!=D3DUSAGE_RENDERTARGET||desc.Pool!=D3DPOOL_DEFAULT||
@@ -4928,10 +4948,11 @@ namespace OutRunVRStereo
                 !IsGameDevice(device))
                 return write(source,destination);
             const auto writeGeneration=ExternalAtomicCandidates.generation;
+            const R7NativeAuxiliaryStamp nativeStamp{};
             R7InvalidateSealedContent();
             const auto expectedSharedSerial=sharedSerial?*sharedSerial:0;
             R7ForgetSharedSurface(device,destination);
-            if(writeGeneration!=ExternalAtomicCandidates.generation||
+            if(writeGeneration!=ExternalAtomicCandidates.generation||!nativeStamp.Allowed()||
                 (sharedSerial&&*sharedSerial!=expectedSharedSerial))ExternalAtomicReplayEpoch=0;
             auto sharedCurrent=[&](){return sharedSerial&&*sharedSerial==expectedSharedSerial;};
             if(destination&&destination==TrackedDepthStencil)
@@ -4950,9 +4971,10 @@ namespace OutRunVRStereo
             const auto boundary=R7CandidateBoundarySerial;
             const int dstEye=eyeFor(destination);
             const int srcEye=eyeFor(source);
-            auto current=[&](){return pair.generation==generation&&pair.device==device&&
+            const auto writeSerial=R7AuxiliaryContentSerial;
+            auto current=[&](){return pair.generation==generation&&pair.device==device&&nativeStamp.Allowed()&&
                 PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch&&
-                R7CandidateBoundarySerial==boundary;};
+                R7CandidateBoundarySerial==boundary&&R7AuxiliaryContentSerial==writeSerial;};
             auto liveMatches=[&](int eye,IDirect3DSurface9* surface){
                 return eye>=0&&pair.provenLiveColor[eye]==surface&&eyeFor(surface)==eye;
             };
@@ -4975,7 +4997,6 @@ namespace OutRunVRStereo
                 ExternalAtomicReplayEpoch=0;
             // Preserve the original operation and HRESULT exactly once. The
             // private replay cannot change bindings, viewport or input state.
-            const auto writeSerial=R7AuxiliaryContentSerial;
             const HRESULT hr=write(source,destination);
             if(dstEye<0){
                 // An outer copy/fill may physically overwrite a receipt
@@ -4983,7 +5004,7 @@ namespace OutRunVRStereo
                 if(pair.generation==generation&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary){
                     R7ForgetSharedSurface(device,destination);
                     if(writeSerial!=R7AuxiliaryContentSerial){pair.ClearSharedSamples();R7InvalidateSealedContent();}
-                    if(R7SceneAuxiliarySource(destination)>=0||R7SceneAuxiliaryPrivateSurface(destination))
+                    if(!nativeStamp.Allowed()||R7SceneAuxiliarySource(destination)>=0||R7SceneAuxiliaryPrivateSurface(destination))
                         ExternalAtomicReplayEpoch=0;
                 }
                 return hr;
@@ -5007,6 +5028,7 @@ namespace OutRunVRStereo
             IDirect3DSurface9* destination,const RECT* destinationRect,
             D3DTEXTUREFILTERTYPE filter)
         {
+            const R7NativeAuxiliaryStamp nativeStamp{};
             HRESULT sceneResult=E_FAIL;
             if(R7TrySceneAuxiliaryStretch(device,source,sourceRect,destination,destinationRect,filter,sceneResult))
                 return sceneResult;
@@ -5030,7 +5052,7 @@ namespace OutRunVRStereo
                 },shared?&R7AuxiliaryContentSerial:nullptr);
             // A successful copy to a live eye does not mutate the unbound
             // shared source. Allow the other eye to consume the same proof.
-            if(shared&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
+            if(shared&&nativeStamp.Allowed()&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
                 if(destination==BackBuffer||destination==RightEyeSurface){
                     ++proof.serial;if(proof.Current()){R7AuxiliaryFill=proof;R7PublishSharedSamplerProof(proof);}
                 }else if(propagated.id&&propagated.serial==proof.serial&&
@@ -5038,7 +5060,7 @@ namespace OutRunVRStereo
                     propagated.boundary==proof.boundary){
                     ++propagated.serial;
                     propagated.samplerIndependent=proof.samplerIndependent;
-                    if(R7RevalidateAuxiliaryWrite(device,destination,propagated)){
+                    if(R7RevalidateAuxiliaryWrite(device,destination,propagated)&&nativeStamp.Allowed()){
                         R7AuxiliaryFill=propagated;R7PublishSharedSamplerProof(propagated);
                     }
                 }
@@ -5049,14 +5071,15 @@ namespace OutRunVRStereo
         HRESULT __stdcall ColorFillDest(IDirect3DDevice9* device,
             IDirect3DSurface9* destination,const RECT* rect,D3DCOLOR color)
         {
+            const R7NativeAuxiliaryStamp nativeStamp{};
             auto proof=rect?R7AuxiliaryFillProof{}:R7CaptureAuxiliaryFill(device,destination);
             const HRESULT hr=R7ExecuteAtomicSurfaceWrite(device,nullptr,destination,true,
                 [&](IDirect3DSurface9*,IDirect3DSurface9* d){
                     return ColorFillHook.stdcall<HRESULT>(device,d,rect,color);
                 });
-            if(proof.id&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
+            if(proof.id&&nativeStamp.Allowed()&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
                 ++proof.serial;
-                if(R7RevalidateAuxiliaryWrite(device,destination,proof)){
+                if(R7RevalidateAuxiliaryWrite(device,destination,proof)&&nativeStamp.Allowed()){
                     proof.samplerIndependent=true;R7AuxiliaryFill=proof;R7PublishSharedSamplerProof(proof);
                 }
             }

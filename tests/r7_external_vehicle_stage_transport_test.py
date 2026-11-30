@@ -32,6 +32,9 @@ a=r7.index("const char* NativeVehicleReplacementBlockReason()",a)
 native_api=r7[a:r7.index("void R7SetDirectResetRasterOwner(",a)]
 a=r7.index("bool R7NativeStockOnlyDraw()")
 native_omit=r7[a:r7.index("template<class DrawCall>",a)]
+native_predicate=r7[r7.index("bool R7NativeNonBodyCommand("):r7.index("bool R7SameNativeAuxCommand(")]
+sem=(root/"src/vr/game/render_semantics.hpp").read_text()
+command=sem[sem.index("    struct PhysicalDrawCommand final"):sem.index("    // An ambiguous screen draw")]
 r13=(root/"src/vr/d3d9/stereo_renderer_r13.cpp").read_text()
 r29=(root/"src/vr/d3d9/stereo_renderer_r29.cpp").read_text()
 a=r13.index("bool ResolveDirectTransportR13(")
@@ -204,11 +207,20 @@ void R7ReportNativePair(const OutRunVR::DinoSidecar::IsolatedVehicleKey&,const c
 namespace OutRunVR::State::StateBlockTracker {bool Recording(){return false;}}
 namespace OutRunVR::GameSemantic {
     unsigned auxSemantic=0;
-    struct PhysicalDrawCommand {
-        bool IsDirectCarBaseShadow()const{return auxSemantic==1;}
-        bool NeedsScreenStereoOrOriginal()const{return auxSemantic==2||auxSemantic==3;}
-    };
-    PhysicalDrawCommand CapturePhysicalDrawCommand(){return {};}
+    enum class RenderScope : std::uint8_t { None,WorldParticle,WorldBillboard,ScreenHud,ScreenOverlay2D,ProjectedWorldMarker2D,ProjectedScreenEffect2D,SkyGlow };
+    enum class ProducerToken : std::uint8_t { None,CarBaseShadow,OutRunHudText,RankMarkerSprani,LensFlareCentre };
+    constexpr bool CanReprojectFiniteResultHudPlane(RenderScope,ProducerToken){return false;}
+'''+command+r'''
+    PhysicalDrawCommand CapturePhysicalDrawCommand(){
+        switch(auxSemantic){
+        case 1:return {RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+        case 2:return {RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+        case 3:return {RenderScope::ProjectedWorldMarker2D,ProducerToken::RankMarkerSprani,&auxSemantic,1,true};
+        case 5:return {RenderScope::ScreenOverlay2D,ProducerToken::None};
+        case 6:return {RenderScope::WorldBillboard,ProducerToken::LensFlareCentre,nullptr,0,false,1};
+        default:return {};
+        }
+    }
 }
 namespace OutRunVR::QuestCockpitV2 {
     bool ExactPassengerRenderActive(){return OutRunVR::GameSemantic::auxSemantic==4;}
@@ -441,6 +453,15 @@ int main(){
         }
         replay.LeavePhysical();replay.Close(true);
         assert(!replay.failed&&replay.omitted[0]==1&&replay.omitted[1]==1);++cases;
+    }
+    for(unsigned semantic=5;semantic<=6;++semantic){
+        Fixture f;NativeVehicleStockReplay replay{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,replay));
+        ScopedNativeVehicleStockReplay scope(replay);replay.Open(true);replay.EnterPhysical(true);
+        OutRunVR::GameSemantic::auxSemantic=semantic;
+        assert(!R7CaptureNativeStockOmission().owner&&replay.failed&&!ExternalAtomicReplayEpoch);
+        OutRunVR::GameSemantic::auxSemantic=0;
+        replay.LeavePhysical();replay.Close(true);++cases;
     }
     // An omission proof from another native queue entry, owner, or
     // presentation may never be credited to the active transaction.
@@ -712,6 +733,6 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+native_omit+stock_copy+transfer+resolve+completion+publisher+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+native_predicate+native_omit+stock_copy+transfer+resolve+completion+publisher+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

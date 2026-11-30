@@ -63,7 +63,7 @@ struct IDirect3DVertexBuffer9{unsigned refs=0;};
 struct IDirect3DIndexBuffer9{unsigned refs=0;};
 IDirect3DVertexBuffer9 vb;IDirect3DIndexBuffer9 ib;
 struct IDirect3DSurface9{
- std::uint64_t id=0,textureId=0;unsigned refs=0;bool tagFail=false;unsigned pixels=0;D3DSURFACE_DESC desc{};bool textureParent=false,containerFail=false;
+ std::uint64_t id=0,textureId=0;unsigned refs=0;bool tagFail=false;unsigned pixels=0,edge=0;D3DSURFACE_DESC desc{};bool textureParent=false,containerFail=false;
  void AddRef(){++refs;}
  HRESULT GetContainer(const GUID&,void**);
  HRESULT GetDesc(D3DSURFACE_DESC* d){*d=desc;return S_OK;}
@@ -193,9 +193,12 @@ struct FillHook{
   ++fills;if(fillReentry)R7InvalidateSealedContent();if(fillFail)return E_FAIL;d->pixels=color;return S_OK;
  }
 } ColorFillHook;
+unsigned copyCallbackAt=0;void (*onCopy)()=nullptr;
 struct CopyHook{
- template<class H> H stdcall(IDirect3DDevice9*,IDirect3DSurface9* src,const RECT*,IDirect3DSurface9* dst,const RECT*,D3DTEXTUREFILTERTYPE){
-  ++copies;if(copies==copyReentry)R7InvalidateSealedContent();if(copies==copyFail)return E_FAIL;dst->pixels=src->pixels;return S_OK;
+ template<class H> H stdcall(IDirect3DDevice9*,IDirect3DSurface9* src,const RECT*,IDirect3DSurface9* dst,const RECT* rect,D3DTEXTUREFILTERTYPE){
+  ++copies;if(copies==copyReentry)R7InvalidateSealedContent();if(copies==copyCallbackAt&&onCopy)onCopy();
+  if(copies==copyFail)return E_FAIL;
+  dst->pixels=src->pixels;if(!rect)dst->edge=src->edge;return S_OK;
  }
 } StretchRectHook;
 '''
@@ -216,7 +219,7 @@ void reset(){
  game.stream=&vb;game.indices=&ib;game.offset=16;game.stride=32;
  game.failStreamGet=game.failIndexGet=game.failStreamSet=game.failIndexSet=game.skipStreamSet=game.skipIndexSet=false;
  game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
- creates=copies=fills=composes=copyFail=copyReentry=0;createFail=fillFail=fillReentry=delegateBase=false;
+ copyCallbackAt=0;onCopy=nullptr;creates=copies=fills=composes=copyFail=copyReentry=0;createFail=fillFail=fillReentry=delegateBase=false;
  cl.pixels=cr.pixels=left.pixels=right.pixels=0;
 }
 void create(){
@@ -1831,6 +1834,69 @@ int main(){
   assert(replay.omitted[0]==unsigned(fault==0)&&replay.omitted[1]==unsigned(fault==0));
   assert(!texture.refs&&!thirdTexture.refs);
   game.onSample=nullptr;currentCommand={};OutRunVR::QuestCockpitV2::passenger=false;TrackedDepthStencil=&ld;++cases;
+ }
+ // Native scene-derived partial copies preserve the already initialized
+ // untouched pixels on both physical and private attachments.
+ for(unsigned fault=0;fault<9;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;
+  left.pixels=11;left.edge=12;cl.pixels=21;cl.edge=22;
+  right.pixels=31;right.edge=32;cr.pixels=41;cr.edge=42;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  left.pixels=13;cl.pixels=23;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+  if(fault==1)currentCommand={};
+  if(fault==2)copyCallbackAt=3;
+  if(fault==3)copyCallbackAt=4;
+  if(fault==2||fault==3)onCopy=[](){currentCommand={};};
+  if(fault==4)copyFail=4;
+  if(fault==5)copyReentry=3;
+  if(fault==6)ActiveOcclusionQueries=1;
+  if(fault==7)++aux.textureId;
+  RECT part{0,0,100,100};
+  {
+   ScopedNativeVehicleStockReplay owner(replay);replay.Open(true);
+   assert(StretchRectDest(&game,fault==8?&right:&left,nullptr,&aux,&part,0)==S_OK);
+   replay.Close(true);
+  }
+  assert(aux.pixels==(fault==8?31u:13u)&&aux.edge==12);
+  assert((ExternalAtomicReplayEpoch==PresentEpoch)==(fault==0));
+  assert(copies==(fault==0||fault==3||fault==4?4u:3u));
+  if(!fault){
+   assert(privateAlloc==1&&privateCopies[0].pixels==23&&privateCopies[0].edge==22);
+   game.samples[0]=&texture;bool dirty=false;unsigned draws=0;
+   auto draw=[&](){++draws;assert(game.samples[0]==&privateTextures[0]);return S_OK;};
+   currentCommand={};assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty)==S_OK&&!dirty&&draws==1);
+  }
+  currentCommand={};++cases;
+ }
+ // Binding receipt ownership must not cross a native command change.
+ for(unsigned fault=0;fault<4;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;game.rt[0]=TrackedRenderTarget=&aux;TrackedDepthStencil=nullptr;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{aux.pixels=10;return S_OK;})==S_OK);
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+  {
+   ScopedNativeVehicleStockReplay owner(replay);replay.Open(true);
+   assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[&](){
+    if(fault==1)currentCommand={};return S_OK;
+   })==S_OK);
+   if(fault==2)currentCommand={};
+   assert(R7ExecuteAuxiliaryTargetBind(&game,0,[&](){
+    game.rt[0]=&left;if(fault==3)++replay.physicalEntries;return S_OK;
+   },&left,true)==S_OK);
+   replay.Close(true);
+  }
+  TrackedRenderTarget=&left;game.samples[0]=&texture;currentCommand={};
+  bool dirty=false;unsigned draws=0;auto draw=[&](){++draws;return S_OK;};
+  assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty)==(fault?E_FAIL:S_OK)&&!dirty);
+  assert(draws==unsigned(!fault));TrackedDepthStencil=&ld;++cases;
  }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;
