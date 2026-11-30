@@ -7,6 +7,7 @@ a=s.index("bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9* device) noe
 b=s.index("// Replay one physical draw",a)
 depth=s[s.index("HRESULT __stdcall SetDepthStencilSurfaceDest("):s.index("HRESULT __stdcall QueryIssueDest(")]
 readback=s[s.index("HRESULT __stdcall CandidateReadbackDest("):s.index("HRESULT __stdcall UpdateSurfaceDest(")]
+scene_source=s[s.index("int R7SceneAuxiliarySource("):s.index("bool R7SceneStandaloneProof(")]
 seal=s[s.index("void R7InvalidateSealedContent()"):s.index("void RevokeDepthClearReplayBeforeLeftDraw(")]
 stub=r'''
 #define __stdcall
@@ -46,6 +47,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye eyes[2]{{&pc[0],&pd[0]},{&pc[1],&pd[1]}};
  Eye provenLiveLeases[2]{{&lc,&ld},{&rc,&rd}};
  IDirect3DSurface9* provenLiveColor[2]{&lc,&rc},*provenLiveDepth[2]{&ld,&rd};
+ struct Copy{IDirect3DSurface9* stock=nullptr;} sceneCopies[2]{};
  IDirect3DDevice9* device=&game;unsigned simultaneousTargets=4;std::uint64_t generation=1;
 } ExternalAtomicCandidates;
 IDirect3DSurface9* TrackedRenderTarget=&aux,*TrackedDepthStencil=&auxDepth;
@@ -147,11 +149,13 @@ int main(){
  ExternalAtomicReplayEpoch=R7SubmittedRasterEpoch=PresentEpoch;R7SubmittedRasterSerial=0;
  assert(CandidateReadbackDest(&game,&aux,&aux2)==S_OK&&ExternalAtomicReplayEpoch==PresentEpoch&&!R7SubmittedRasterSerial);
  assert(CandidateReadbackDest(&game,&lc,&aux2)==S_OK&&!ExternalAtomicReplayEpoch&&R7SubmittedRasterSerial==1&&CandidateReadbackHook.calls==2);
+ ExternalAtomicCandidates.sceneCopies[0].stock=&aux;ExternalAtomicReplayEpoch=PresentEpoch;
+ assert(CandidateReadbackDest(&game,&aux,&aux2)==S_OK&&!ExternalAtomicReplayEpoch&&CandidateReadbackHook.calls==3);
  assert(!lc.refs&&!rc.refs&&!ld.refs&&!rd.refs&&!aux.refs&&!aux2.refs&&!aux3.refs&&!auxDepth.refs);
  std::cout<<"R7_DISJOINT_OFFSCREEN_PASS\n";
 }
 '''
 with tempfile.TemporaryDirectory() as d:
- p=Path(d);(p/"probe.cpp").write_text(stub+s[a:b]+seal+depth+readback+cases)
+ p=Path(d);(p/"probe.cpp").write_text(stub+s[a:b]+seal+depth+scene_source+readback+cases)
  subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror",str(p/"probe.cpp"),"-o",str(p/"probe")],check=True)
  subprocess.run([str(p/"probe")],check=True)

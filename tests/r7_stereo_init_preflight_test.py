@@ -655,6 +655,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
     std::uint64_t generation=1;
     IDirect3DSurface9* provenLiveColor[2]{&left,&right};
     IDirect3DSurface9* provenLiveDepth[2]{&ld,&rd};
+    struct Copy{IDirect3DSurface9* stock=nullptr;} sceneCopies[2]{};
 } ExternalAtomicCandidates;
 struct Stamp{unsigned count=0;void Invalidate(){++count;}} LastMainDepthClearStamp;
 std::atomic<bool> StereoBaseCallbacksArmed{true};
@@ -818,13 +819,19 @@ int main(){
     expectedEpoch=9;expectedStamp=0;LastMainDepthClearStamp.count=0;calls=0;
     assert(UpdateSurfaceDest(&game,&unknown,nullptr,nullptr,nullptr)==injected);
     assert(calls==1&&ExternalAtomicReplayEpoch==9);
-    std::cout<<"R7_UPDATE_SURFACE_OWNER_PASS "<<cases+1<<"\n";
+    // A scene-derived standalone surface may not escape through CPU upload.
+    ExternalAtomicCandidates.sceneCopies[0].stock=&unknown;
+    ExternalAtomicReplayEpoch=9;expectedDestination=&unknown;expectedEpoch=0;calls=0;
+    assert(UpdateSurfaceDest(&game,&unknown,nullptr,&unknown,nullptr)==injected);
+    assert(calls==1&&!ExternalAtomicReplayEpoch);
+    std::cout<<"R7_UPDATE_SURFACE_OWNER_PASS "<<cases+2<<"\n";
 }
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"update_surface.cpp"
     exe=Path(temp)/"update_surface"
-    cpp.write_text(copy_stub+seal+upload_stub+upload_owner+upload_cases)
+    scene_source=source[source.index("int R7SceneAuxiliarySource("):source.index("bool R7SceneStandaloneProof(")]
+    cpp.write_text(copy_stub+seal+upload_stub+scene_source+upload_owner+upload_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 

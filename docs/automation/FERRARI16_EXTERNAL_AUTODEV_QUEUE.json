@@ -4600,18 +4600,20 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
-      "iteration": 119,
-      "base_head": "360f755f524435b0465d2a0a958bbb4d4e648af1",
-      "focus": "A2 independent fully initialized RTT raster producer continuation in base and raw owners",
-      "implementation": "R7 actual base ExecuteStereoDraw OFFSCREEN_SINGLE and R29 raw disjoint raster path now share R7ExecuteAuxiliaryRaster. A fully cleared tagged bound RT retains its receipt across successful single physical raster and depth-only Clear if actual RT0/MRT/depth disjointness, generation/epoch/boundary, sampling bindings and mutation serial remain valid. Inspect actual 16 pixel and 5 special sampler bindings, admit ordinary non-RT/non-depth 2D inputs only; unknown or dependent sampling declines. Preserve stock HRESULT, no duplicate auxiliary draw, retire nested proofs before/after draw and Clear; pre-call reset retires IO. Exact single RT0 unbind and both-eye StretchRect consume the updated receipt. R9/R22 direct Clear fallbacks traced; kept unchanged because eligibility/recovery routes cannot certify new proof. No guard activation.",
-      "test": "Actual extracted C++17 auxiliary owner 232 PASS (+38); raw R29 receipt 1714, raw capture 96, unmirrored 1920, R22 fallback 240 PASS; whole-vehicle stage/transport 193 PASS; changed depth bootstrap/initialization and explicit writer/upload regressions PASS. Final focused run green; mocked D3D only.",
-      "ci": "New exact-SHA CI pending; existing automatic push CI unchanged.",
-      "remaining": "A1-A4 IN_PROGRESS. Independent mono producer only; actual scene-derived RTT cannot yet be replayed per eye, and unknown/cube/volume/RT/depth sampler dependencies or unavailable getters deny proof. Real D3D9Ex sampler coverage, added getter cost, HMD and 120fps UNTESTED. R9/R22 raw failed eligibility/restore routes remain conservative.",
-      "next_source_action": "Implement inactive per-eye auxiliary color-copy lineage storage and consumption for explicit stock-eye-to-RTT copies, then physical texture-sampling substitution/restore at candidate draw with fail-closed lifetime and unknown consumers. Optimize actual sampler probes using proven caps/state-block tracking without assuming bindings.",
+      "iteration": 120,
+      "base_head": "ba23043962c2f66a7004c9a8221520e981db5747",
+      "focus": "A2/A4 bounded scene-derived standalone RT copy lineage and exact-eye consumption",
+      "implementation": "R7AtomicCandidatePair owns two bounded scene-copy slots, each retaining exact stock identity and private color mirror, detached/released at pair reset. Actual StretchRect owner handles full exact stock-eye-to-creation-tagged nonshared nonlockable standalone RT copies via private source->private destination mirror; same-eye consumption mirrors using private snapshot, supports interleaved L/R copies and allocation reuse, validates serial/epoch/generation/boundary/descriptor/physical unbinding and identity before/after driver callbacks. Stale/cross-eye/escaping copies and CPU GetRenderTargetData/UpdateSurface reads of tracked scene-derived stock surfaces revoke candidate; stock HRESULT retained and stock copy executes once. No RTT sampling substitution or activation. Previous multicar static failure traced to stale direct-draw count after iter119 moved auxiliary stock draw to common owner; count and actual auxiliary ordering contract updated, no validation gate removed.",
+      "test": "Actual extracted C++17 auxiliary fill/copy 245 PASS (+13), explicit surface write 25625, upload 12802, disjoint offscreen/readback PASS, whole vehicle stage/transport 193 PASS, initialization/restore suite PASS. Driver mocks; Windows/HMD not validated for new SHA.",
+      "ci": "Base ba230439: Build, HUD inspector and exact-SHA package SUCCESS; All-Car Sidecar Regression FAILED in static assertion line 131 (stale direct draw count), corrected with auxiliary call order assertion. New push CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS. Standalone only, one slot per eye retained until resource reset; arbitrary later raster invalidates copy freshness; no scene-derived RTT texture substitution, unknown/CPU consumers or cross-eye copies stay fail-closed. Physical D3D9Ex/VR parity and 120fps cost untested; HMD UNTESTED.",
+      "next_source_action": "Extend bounded scene-derived copy owner to creation-tagged single-level RTT with private texture+surface lifetime; implement actual sampler binding substitution and restoration per candidate eye, explicit stale/unknown texture consumer rejection and verified stock state recovery. Preserve existing guard and stock fallback.",
       "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "d48eeb34b459f4e0027e49ef2ba6692abb73171d",
-        "tests/r7_auxiliary_fill_provenance_test.py": "9aee3ca1b428ab24a50e6ec1a21f6af029cd3e38",
-        "tests/r29_raw_depth_receipt_test.py": "c3ff146c27e5fa63e89827bb599a9c9efcd60cf3"
+        "src/vr/d3d9/stereo_renderer_r7.inc": "260daca51883899e06d761a614e57f03d9bcacbd",
+        "tests/r7_auxiliary_fill_provenance_test.py": "308f5ff68253566077b6eb8da8b891b0d9850803",
+        "tests/r7_stereo_init_preflight_test.py": "4eb13fe028fb92382ebbfeefb70dee91dee88acd",
+        "tests/r7_disjoint_offscreen_raster_test.py": "32c852c29c399154056fd49f72ec74b7486f5142",
+        ".github/workflows/ferrari16-multicar-regression.yml": "87dfe87dce4b5ef357c5d8bc8b812210eb57dd1e"
       }
     }
   },

@@ -1807,6 +1807,14 @@ namespace OutRunVRStereo
             // Keep the exact seed attachments alive across auxiliary target
             // switches. Pointer equality is otherwise vulnerable to COM reuse.
             Eye provenLiveLeases[2]{};
+            // At most one scene-derived standalone RT per eye. Keep the
+            // stock identity alive even after proof expiry: a later escaping
+            // read of its stock pixels must not become an independent source.
+            struct SceneCopy {
+                IDirect3DSurface9* stock=nullptr;
+                IDirect3DSurface9* mirror=nullptr;
+                std::uint64_t id=0,epoch=0,boundary=0,serial=0;
+            } sceneCopies[2]{};
             IDirect3DDevice9* device=nullptr; // non-owning; Reset retires pair
             D3DSURFACE_DESC colorDesc{},depthDesc{};
             UINT simultaneousTargets=0;
@@ -1820,6 +1828,8 @@ namespace OutRunVRStereo
                 // the driver: Release may synchronously reenter retirement.
                 Eye retired[2]{eyes[0],eyes[1]};
                 Eye retiredProof[2]{provenLiveLeases[0],provenLiveLeases[1]};
+                SceneCopy retiredCopies[2]{sceneCopies[0],sceneCopies[1]};
+                sceneCopies[0]=sceneCopies[1]={};
                 eyes[0]=eyes[1]={};
                 provenLiveLeases[0]=provenLiveLeases[1]={};
                 device=nullptr;colorDesc={};depthDesc={};simultaneousTargets=0;
@@ -1829,6 +1839,7 @@ namespace OutRunVRStereo
                 const auto retiredGeneration=generation;
                 for(auto& eye:retired){ReleaseCom(eye.depth);ReleaseCom(eye.color);}
                 for(auto& eye:retiredProof){ReleaseCom(eye.depth);ReleaseCom(eye.color);}
+                for(auto& copy:retiredCopies){ReleaseCom(copy.mirror);ReleaseCom(copy.stock);}
                 return retiredGeneration;
             }
             template<class Current>
@@ -2905,6 +2916,155 @@ namespace OutRunVRStereo
             return hr;
         }
 
+        // Scene-derived copy is deliberately restricted to nonshared,
+        // nonlockable standalone RTs. Texture sampling cannot see this
+        // mirror; RTT substitution needs a separate verified owner.
+        int R7SceneAuxiliarySource(IDirect3DSurface9* surface) noexcept
+        {
+            if(surface)for(int eye=0;eye<2;++eye)
+                if(ExternalAtomicCandidates.sceneCopies[eye].stock==surface)return eye;
+            return -1;
+        }
+        bool R7SceneStandaloneProof(IDirect3DDevice9* device,IDirect3DSurface9* surface,
+            std::uint64_t id) noexcept
+        {
+            if(!surface||!id)return false;
+            std::uint64_t tag=0;DWORD bytes=static_cast<DWORD>(sizeof(tag));
+            if(FAILED(surface->GetPrivateData(R7AuxiliaryCreationGuid,&tag,&bytes))||
+                bytes!=sizeof(tag)||tag!=id)return false;
+            IDirect3DDevice9* owner=nullptr;
+            const bool ok=SUCCEEDED(surface->GetContainer(IID_IDirect3DDevice9,
+                reinterpret_cast<void**>(&owner)))&&owner==device;
+            ReleaseCom(owner);
+            return ok;
+        }
+        bool R7TrySceneAuxiliaryStretch(IDirect3DDevice9* device,
+            IDirect3DSurface9* source,const RECT* sourceRect,
+            IDirect3DSurface9* destination,const RECT* destinationRect,
+            D3DTEXTUREFILTERTYPE filter,HRESULT& result) noexcept
+        {
+            auto& pair=ExternalAtomicCandidates;
+            if(!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||!IsGameDevice(device)||
+                !ExternalAtomicReplayEpoch||ExternalAtomicReplayEpoch!=PresentEpoch)return false;
+            const int tainted=R7SceneAuxiliarySource(source);
+            const int srcEye=source&&source==BackBuffer?0:source&&source==RightEyeSurface?1:-1;
+            const int dstEye=destination&&destination==BackBuffer?0:destination&&destination==RightEyeSurface?1:-1;
+            const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            const auto before=R7AuxiliaryContentSerial;
+            auto owner=[&](){return pair.generation==generation&&pair.device==device&&
+                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            auto current=[&](std::uint64_t serial){return owner()&&ExternalAtomicReplayEpoch==epoch&&
+                R7AuxiliaryContentSerial==serial&&!FrameStereoIncomplete&&!FrameRightDrawFailed;};
+            auto stock=[&](){return StretchRectHook.stdcall<HRESULT>(device,source,sourceRect,
+                destination,destinationRect,filter);};
+            auto copy=[&](IDirect3DSurface9* s,IDirect3DSurface9* d){
+                return StretchRectHook.stdcall<HRESULT>(device,s,sourceRect,d,destinationRect,filter);
+            };
+            auto retire=[&](){if(owner())ExternalAtomicReplayEpoch=0;};
+            auto advanceOther=[&](int eye,std::uint64_t serial){
+                auto& other=pair.sceneCopies[1-eye];
+                if(other.stock&&other.mirror&&other.epoch==epoch&&other.boundary==boundary&&
+                    other.serial==before)other.serial=serial;
+            };
+            if(tainted>=0){
+                // Never let stale/other-eye stock scene pixels escape into
+                // another texture, CPU path, or unrelated render target.
+                const auto proof=pair.sceneCopies[tainted];
+                const bool admitted=!InternalStereoPass&&dstEye==tainted&&
+                    proof.mirror&&proof.epoch==epoch&&proof.boundary==boundary&&proof.serial==before&&
+                    pair.provenLiveColor[tainted]==destination&&pair.eyes[tainted].color&&
+                    R7AuxiliaryCreationCovered&&R7CandidateReadbackCovered&&current(before)&&
+                    R7SceneStandaloneProof(device,source,proof.id)&&current(before)&&
+                    R7AuxiliaryUnbound(device,source)&&current(before);
+                IDirect3DSurface9* mirror=nullptr;
+                IDirect3DSurface9* target=nullptr;
+                if(admitted){
+                    mirror=proof.mirror;mirror->AddRef();
+                    if(current(before)){target=pair.eyes[tainted].color;target->AddRef();}
+                }
+                R7InvalidateSealedContent();
+                const auto serial=before+1;
+                if(!mirror||!target||!current(serial))retire();
+                result=stock();
+                if(SUCCEEDED(result)&&mirror&&target&&current(serial)&&
+                    pair.sceneCopies[tainted].stock==source&&pair.sceneCopies[tainted].mirror==mirror&&
+                    pair.provenLiveColor[tainted]==destination&&pair.eyes[tainted].color==target&&
+                    R7SceneStandaloneProof(device,source,proof.id)&&current(serial)&&
+                    R7AuxiliaryUnbound(device,source)&&current(serial)&&
+                    SUCCEEDED(copy(mirror,target))&&current(serial)&&
+                    R7SceneStandaloneProof(device,source,proof.id)&&current(serial)&&
+                    R7AuxiliaryUnbound(device,source)&&current(serial)){
+                    // The source is still unchanged; another immediate
+                    // same-eye copy can use exactly the same private pixels.
+                    pair.sceneCopies[tainted].serial=serial;
+                    advanceOther(tainted,serial);
+                }else retire();
+                ReleaseCom(target);ReleaseCom(mirror);
+                if(!current(serial))retire();
+                return true;
+            }
+            if(srcEye<0||dstEye>=0||sourceRect||destinationRect||InternalStereoPass||
+                pair.provenLiveColor[srcEye]!=source||!pair.eyes[srcEye].color||!current(before))
+                return false;
+            auto proof=R7CaptureAuxiliaryFill(device,destination);
+            if(!proof.id||!current(before)||!R7SceneStandaloneProof(device,destination,proof.id)||
+                !current(before))return false;
+            const auto existing=pair.sceneCopies[srcEye];
+            if((existing.stock&&existing.stock!=destination)||R7SceneAuxiliarySource(destination)==1-srcEye)
+                return false;
+            D3DSURFACE_DESC desc{},actual{};
+            if(FAILED(destination->GetDesc(&desc))||!current(before)||!desc.Width||!desc.Height||
+                desc.Usage!=D3DUSAGE_RENDERTARGET||desc.Pool!=D3DPOOL_DEFAULT||
+                desc.MultiSampleType!=D3DMULTISAMPLE_NONE||desc.MultiSampleQuality)return false;
+            IDirect3DSurface9* mirror=nullptr;
+            IDirect3DSurface9* stockLease=destination;stockLease->AddRef();
+            if(current(before)){
+                if(existing.mirror){mirror=existing.mirror;mirror->AddRef();}
+                else if(FAILED(CandidateAuxCreateHook.stdcall<HRESULT>(device,desc.Width,desc.Height,
+                    desc.Format,desc.MultiSampleType,desc.MultiSampleQuality,FALSE,&mirror,nullptr)))
+                    ReleaseCom(mirror);
+            }
+            IDirect3DSurface9* candidate=nullptr;
+            if(mirror&&mirror!=destination&&mirror!=source&&R7SceneAuxiliarySource(mirror)<0&&
+                mirror!=pair.eyes[0].color&&mirror!=pair.eyes[1].color&&
+                mirror!=pair.eyes[0].depth&&mirror!=pair.eyes[1].depth&&
+                mirror!=pair.provenLiveColor[0]&&mirror!=pair.provenLiveColor[1]&&
+                mirror!=pair.provenLiveDepth[0]&&mirror!=pair.provenLiveDepth[1]&&
+                mirror!=pair.sceneCopies[1-srcEye].mirror&&current(before)&&
+                SUCCEEDED(mirror->GetDesc(&actual))&&current(before)&&
+                actual.Width==desc.Width&&actual.Height==desc.Height&&actual.Format==desc.Format&&
+                actual.Usage==desc.Usage&&actual.Pool==desc.Pool&&
+                actual.MultiSampleType==desc.MultiSampleType&&actual.MultiSampleQuality==desc.MultiSampleQuality&&
+                R7RevalidateAuxiliaryWrite(device,destination,proof)&&current(before)){
+                candidate=pair.eyes[srcEye].color;candidate->AddRef();
+            }
+            R7InvalidateSealedContent();
+            const auto serial=before+1;
+            if(!candidate||!current(serial))retire();
+            result=stock();
+            proof.serial=serial;
+            bool ok=SUCCEEDED(result)&&candidate&&mirror&&current(serial)&&
+                pair.provenLiveColor[srcEye]==source&&pair.eyes[srcEye].color==candidate&&
+                R7RevalidateAuxiliaryWrite(device,destination,proof)&&current(serial)&&
+                SUCCEEDED(copy(candidate,mirror))&&current(serial)&&
+                R7RevalidateAuxiliaryWrite(device,destination,proof)&&current(serial);
+            ReleaseCom(candidate);
+            ok=ok&&current(serial);
+            if(ok){
+                if(!existing.stock){
+                    pair.sceneCopies[srcEye]={stockLease,mirror,proof.id,epoch,boundary,serial};
+                    stockLease=nullptr;mirror=nullptr;
+                }else if(pair.sceneCopies[srcEye].stock==destination&&
+                    pair.sceneCopies[srcEye].mirror==mirror){
+                    pair.sceneCopies[srcEye]={existing.stock,existing.mirror,proof.id,epoch,boundary,serial};
+                }else retire();
+                if(current(serial))advanceOther(srcEye,serial);
+            }else retire();
+            ReleaseCom(mirror);ReleaseCom(stockLease);
+            if(!current(serial))retire();
+            return true;
+        }
+
         // Copy/fill methods write explicit surfaces without a draw or Clear.
         // Mirror only operations with proven candidate color provenance; never
         // use StretchRect as a scene-depth reconstruction mechanism.
@@ -2987,6 +3147,9 @@ namespace OutRunVRStereo
             IDirect3DSurface9* destination,const RECT* destinationRect,
             D3DTEXTUREFILTERTYPE filter)
         {
+            HRESULT sceneResult=E_FAIL;
+            if(R7TrySceneAuxiliaryStretch(device,source,sourceRect,destination,destinationRect,filter,sceneResult))
+                return sceneResult;
             bool shared=R7SharedAuxiliarySource(device,source);
             auto proof=R7AuxiliaryFill;
             // A full copy/resolve from a proven independent source can
@@ -3045,7 +3208,8 @@ namespace OutRunVRStereo
                 IsGameDevice(device)&&source&&ExternalAtomicReplayEpoch==PresentEpoch)
             {
                 const auto& pair=ExternalAtomicCandidates;
-                if(source==pair.provenLiveColor[0]||source==pair.provenLiveColor[1]||
+                if(R7SceneAuxiliarySource(source)>=0||
+                    source==pair.provenLiveColor[0]||source==pair.provenLiveColor[1]||
                     source==pair.provenLiveDepth[0]||source==pair.provenLiveDepth[1]||
                     source==pair.eyes[0].color||source==pair.eyes[1].color||
                     source==pair.eyes[0].depth||source==pair.eyes[1].depth){
@@ -3067,7 +3231,7 @@ namespace OutRunVRStereo
                 if(destination==TrackedDepthStencil)
                     LastMainDepthClearStamp.Invalidate();
                 const auto& pair=ExternalAtomicCandidates;
-                if(destination==BackBuffer||destination==RightEyeSurface||
+                if(R7SceneAuxiliarySource(source)>=0||destination==BackBuffer||destination==RightEyeSurface||
                     destination==TrackedDepthStencil||destination==RightEyeDepth||
                     destination==pair.provenLiveDepth[0]||destination==pair.provenLiveDepth[1]||
                     destination==pair.eyes[0].color||destination==pair.eyes[1].color||
