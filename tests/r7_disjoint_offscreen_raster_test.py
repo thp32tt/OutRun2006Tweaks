@@ -106,6 +106,14 @@ int main(){
  assert(R7CandidateOffscreenRasterAdmission(&game,&aux));
  assert(!R7CandidateOffscreenRasterAdmission(&game,&aux2));
  game.rt[1]=&aux;assert(!R7CandidateOffscreenRasterAdmission(&game,&aux));game.rt[1]=nullptr;
+ // Only the full scene transaction may admit another retained stock RTT;
+ // independent mono/shadow admission still rejects it.
+ ExternalAtomicCandidates.sceneCopies[4].stock=&aux2;
+ game.rt[2]=&aux2;
+ assert(!R7CandidateOffscreenRasterAdmission(&game,&aux));
+ assert(R7CandidateOffscreenRasterAdmission(&game,&aux,true));
+ assert(!R7CandidateDisjointOffscreenRaster(&game));
+ game.rt[2]=nullptr;ExternalAtomicCandidates.sceneCopies[4]={};
  game.samples[0]=nullptr;
  ExternalAtomicCandidates.sceneCopies[6].stockDepth=&auxDepth;
  assert(!R7CandidateDisjointOffscreenRaster(&game));
