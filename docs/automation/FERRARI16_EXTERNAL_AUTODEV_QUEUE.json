@@ -4389,14 +4389,14 @@
       ],
       "latest_material_sha": "e4c6087fb4c0e8deae8c218ec906b2f6794b2466",
       "latest_static_ci": "Iteration60 strict dashboard PBR test amended after initial exact CI legacy missing-body assertion failure; final exact SHA CI as recorded. Iteration59 all four applicable exact workflows success and credited once.",
-      "next_focus": "Check new exact-SHA CI once. Implement A2 depth-only producer using legal D3D9 RT0 placeholder with proven color write masks, retained depth creation and same-eye consumer/restore; otherwise continue actual native composition coverage. Preserve stock contingency and fail-closed guard."
+      "next_focus": "Check new exact-SHA CI once. Implement ordered bounded multi-draw auxiliary pair receipts for consecutive same-eye native submissions (R7 raw/base/offscreen completion), then connect remaining depth-only standalone placeholder or native compositor consumers with exact ownership; preserve full stock fallback and activation guard."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T04:09:21+09:00",
+  "last_updated_kst": "2026-12-01T04:41:23+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,22 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 144,
+      "base_head": "d8945b3980710529d947cf1579797e1b98a0ff9e",
+      "focus": "A2 depth-only tagged RT0 producer, private depth consumer and physical state recovery",
+      "implementation": "R7TrySceneAuxiliaryRaster now admits a fresh legal tagged single RTT RT0 with full Z/stencil-only Clear and exact current source-eye proof, including deferred depth-only Clear before the first scene sampler. Private Z is replayed through the actual Clear/raw/base draw owners with existing independent allocation and restore; new colorValid=false receipt distinguishes the uninitialized placeholder from actual scene color. Until a full verified color seed, physical COLORWRITEENABLE must be zero for draws; verify before/after raster, restore zero mask after private drift, block stock IO on dirty restore, reject MRT and partial color promotion. R7ExecuteSceneSamplerDraw, scene-eye inference and R7TrySceneAuxiliaryStretch refuse invalid color including partial copy initialization; depth sampler remains eligible only for exact detached same-eye depth. R29 extracted raw regression stub now matches iteration143 auxiliary ticket field, without weakening production guard.",
+      "test": "N100 bounded extracted C++17: R7_AUXILIARY_FILL_PROVENANCE_PASS 724 (+21 immediate/deferred depth-only, mask/restore, wrong-eye/invalid color, partial and MRT negatives); R7_DISJOINT_OFFSCREEN_PASS; full R7 stereo init extracted preflight PASS incl UP 147; R7_RAW_CAPTURE_GENERATION_PASS 96, R7_UNMIRRORED_RASTER_PASS 1920, R29_RAW_DEPTH_RECEIPT_PASS 1714, R22_RAW_FALLBACK_ENTRYPOINTS_PASS 240. No new Windows/GPU/HMD result.",
+      "ci": "Base d8945b39 exact SHA: Build 46492277923 SUCCESS; HUD 46492277658 SUCCESS; Package 46492277798 SUCCESS; All-Car 46492277733 FAILURE. Actual multicar job 142107736152 log confirms r29_raw_depth_receipt_test.py extraction stub missing auxiliary field; corrected and targeted test PASS. New SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS. Depth-only path currently requires tagged texture RT0, one bound color target and exact eye provenance; no null RT0 or arbitrary standalone dummy admission. Physical Quest/GPU depth format behavior, multiple same-eye auxiliary submissions and final opt-in/whole-vehicle publication remain unproven. No guard activation; HMD UNTESTED.",
+      "next_source_action": "Check new exact-SHA CI once. Implement ordered bounded multi-draw auxiliary pair receipts for consecutive same-eye native submissions (R7 raw/base/offscreen completion), then connect remaining depth-only standalone placeholder or native compositor consumers with exact ownership; preserve full stock fallback and activation guard.",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "290cd0233ed41375a6cadefb14386a8b9422686d",
+        "tests/r7_auxiliary_fill_provenance_test.py": "447ff545774d0210247312624c85ebbbc42436b3",
+        "tests/r29_raw_depth_receipt_test.py": "f18e26a0141335e2c9b70d1a3c3969e1d1a5ee86"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 143,
       "base_head": "f8970c0bd0e03c83c32fc65b839df3d9191b8669",
       "focus": "A4/A2 actual native auxiliary pair completion in main and offscreen raster paths",
@@ -4616,17 +4632,6 @@
         "tests/external_car_native_stock_replay_test.cpp": "91458bd4ce713ab4b0df0d8dc80eccc6e57612cc",
         ".github/workflows/ferrari16-multicar-regression.yml": "4dbf79117a48ac9695c2e760f07d3fc5ec11087e"
       }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 142,
-      "base_head": "b2f6fb892543d38c6c8dc8596cd3cf14f8ec0d2f",
-      "focus": "A3 actual pre-Present stock contingency and ACK-safe reserve reuse",
-      "implementation": "R7PrepareAtomicStockReserve reclaims exact unpublished producer-completed slots and published slots only after R13's per-slot GPU-completion ACK plus producer EVENT proof. Validates primary/backup generation, identity, frame, serial, surface/handle aliases; quarantines failed EVENT and continues to another safe spare. R13 ACK reader installed/removed with overlay lifecycle. R7PrepareAtomicPresentFallback wired into actual Present: if no independent reserve, rewrite both stock eyes in never-published primary only after its EVENT has completed, issue a fresh EVENT, otherwise retain last verified descriptor. Selector rejects candidate without exact current stock reserve, shares 1ms completion grace between primary/reserve; stale direct transfer cannot erase busy slot metadata. No guard activation.",
-      "test": "R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 237 (actual extracted C++17 production code, injected mock D3D/ACK/Present). Exercises ACKed/unpublished reuse, missing/old ACK, hard/slow fence, generation changes, aliases, failed copy/Issue and alternate spare, no-spare stock rewrite and hold, stale reserve and busy transfer, shared deadline. New Windows/GPU/HMD untested.",
-      "ci": "Base b2f6fb89 exact SHA all four SUCCESS: All-Car 46481224917; Build 46481225368; HUD 46481224896; Package 46481225378. New SHA CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS. GPU physical timing, actual native shadow/passenger/HUD composite coverage, depth-only graph and final opt-in activation evidence still missing. No-spare primary pending EVENT holds last verified frame, not guaranteed current-frame stock. HMD UNTESTED.",
-      "next_source_action": "Check new exact-SHA CI once. Continue actual native shadow/passenger/HUD composition and ownership restore or A2 depth-only production path. Keep activation guard and stock fallback."
     }
   },
   "development_batch_policy": {

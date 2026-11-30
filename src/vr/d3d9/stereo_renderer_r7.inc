@@ -1824,6 +1824,9 @@ namespace OutRunVRStereo
                 IDirect3DTexture9* stockDepthTexture=nullptr;
                 IDirect3DTexture9* mirrorDepthTexture=nullptr;
                 std::uint64_t depthTextureId=0,depthTextureEpoch=0;
+                // A legal RT0 may exist solely to support a Z-only pass.
+                // Its uninitialized private color is never a scene input.
+                bool colorValid=true;
             } sceneCopies[8]{};
             // Bounded per-resource mono receipts. Identity is never dereferenced
             // without a fresh physical surface lease and creation-tag check.
@@ -4295,7 +4298,7 @@ namespace OutRunVRStereo
                     // immutable snapshot survives ordinary main-eye rasters.
                     // Every explicit writer and offscreen attachment owner
                     // retires the epoch before it can mutate this texture.
-                    ok=c.mirrorTexture&&c.stock&&c.mirror&&c.epoch==epoch&&
+                    ok=c.colorValid&&c.mirrorTexture&&c.stock&&c.mirror&&c.epoch==epoch&&
                         c.boundary==boundary&&c.stockTexture!=c.mirrorTexture;
                     if(ok){
                         auto* surface=c.stock;const auto id=c.id;
@@ -4440,6 +4443,8 @@ namespace OutRunVRStereo
             constexpr unsigned count=sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0]);
             unsigned selected=count,retainedDepth=count;
             const bool fullColor=clear&&fullClear&&(clearFlags&D3DCLEAR_TARGET);
+            const bool fullDepthOnly=clear&&fullClear&&!(clearFlags&D3DCLEAR_TARGET)&&
+                (clearFlags&D3DCLEAR_ZBUFFER)&&expectedDepth;
             bool knownTarget=false,privateAlias=false,hasScene=false,ambiguousDepth=false;
             for(unsigned i=0;i<count;++i){
                 const auto& c=pair.sceneCopies[i];
@@ -4463,10 +4468,14 @@ namespace OutRunVRStereo
             // bound. Promote only an uninterrupted, exact clear-only receipt;
             // any intervening raster, bind, explicit write or Reset revokes it.
             const auto deferred=R7AuxiliaryFill;
-            const bool delayed=selected==count&&!knownTarget&&!clear&&deferred.Current()&&deferred.awaitingUnbind&&
-                deferred.deferredClear&&(deferred.deferredFlags&D3DCLEAR_TARGET)&&deferred.surface==target&&
+            const bool deferredGraph=selected==count&&!knownTarget&&!clear&&deferred.Current()&&deferred.awaitingUnbind&&
+                deferred.deferredClear&&deferred.surface==target&&
                 (deferred.deferredGraphSlots?deferred.deferredGraphDepth:deferred.depth)==expectedDepth&&
                 (!deferred.deferredGraphSlots||R7DeferredGraphMatches(device,deferred));
+            const bool delayedColor=deferredGraph&&(deferred.deferredFlags&D3DCLEAR_TARGET);
+            const bool delayedDepth=deferredGraph&&!delayedColor&&expectedDepth&&
+                deferred.deferredGraphSlots&&(deferred.deferredFlags&D3DCLEAR_ZBUFFER);
+            const bool delayed=delayedColor||delayedDepth;
             // A prior depth-only clear can seed a fresh color producer
             // even when its scene sampler is already bound at this Clear.
             // Replay only missing Z/stencil bits before the current Clear.
@@ -4483,12 +4492,12 @@ namespace OutRunVRStereo
                 return false;
             };
             if(!frameCurrent(before))return decline();
-            if(privateAlias||(selected==count&&((!delayed&&!fullColor)||!hasScene)))return false;
+            if(privateAlias||(selected==count&&((!delayed&&!fullColor&&!fullDepthOnly)||!hasScene)))return false;
             if(!R7CandidateOffscreenRasterAdmission(device,target,true)||!frameCurrent(before))return decline();
             // A full Clear may change the physical producer's eye. The
             // current scene sampler/retained depth identifies the new eye;
             // without that evidence retain only the existing current eye.
-            if(selected==count||fullColor){
+            if(selected==count||fullColor||fullDepthOnly){
                 // A full color Clear can seed a new RTT from the eye of
                 // a current retained depth lease even before a scene
                 // sampler is bound. Any sampled opposite eye vetoes it.
@@ -4497,7 +4506,7 @@ namespace OutRunVRStereo
                 // A full Z reset may legally establish a different eye,
                 // but only if every required depth/stencil bit is cleared.
                 // Validate the actual depth format/full bounds below.
-                const bool mayResetDepth=fullColor&&(clearFlags&D3DCLEAR_ZBUFFER);
+                const bool mayResetDepth=(fullColor||fullDepthOnly)&&(clearFlags&D3DCLEAR_ZBUFFER);
                 int eye=retainedDepth!=count&&!mayResetDepth?static_cast<int>(retainedDepth%2):-1;
                 // The pair owns each source texture until the generation
                 // changes. Repeated slots still get physically queried, but
@@ -4516,10 +4525,10 @@ namespace OutRunVRStereo
                         const bool depth=texture==c.stockDepthTexture;
                         if(!depth&&texture!=c.stockTexture)continue;
                         // The clear does not sample its own bound outputs.
-                        if(fullColor&&(depth?c.stockDepth==expectedDepth:c.stock==target))continue;
+                        if((fullColor||fullDepthOnly)&&(depth?c.stockDepth==expectedDepth:c.stock==target))continue;
                         tainted=true;
                         if(c.stock&&c.mirror&&c.epoch==epoch&&c.boundary==boundary&&
-                            (!depth||c.depthTextureEpoch==epoch)){
+                            (depth?c.depthTextureEpoch==epoch:c.colorValid)){
                             if(match>=0){ok=false;break;}
                             match=static_cast<int>(j);depthMatch=depth;
                         }
@@ -4569,7 +4578,20 @@ namespace OutRunVRStereo
             auto proof=pair.sceneCopies[selected];
             const bool fresh=!proof.stock;
             const bool reseed=!fresh&&(proof.epoch!=epoch||proof.boundary!=boundary);
-            if(reseed&&!fullColor)return decline();
+            if(reseed&&!fullColor&&!fullDepthOnly)return decline();
+            const bool initializedColor=fullColor||delayedColor||(!fresh&&!reseed&&proof.colorValid);
+            // D3D9 requires RT0 even when only depth is written. Reuse the
+            // existing physical/private RTT transaction, but prove zero
+            // color writes around every draw until a full color seed exists.
+            const bool depthOnly=!initializedColor;
+            if(depthOnly&&(!expectedDepth||(clear&&(clearFlags&D3DCLEAR_TARGET))))return decline();
+            auto zeroColorWrites=[&](auto valid){
+                DWORD mask=~0u;
+                return valid()&&SUCCEEDED(device->GetRenderState(D3DRS_COLORWRITEENABLE,&mask))&&
+                    !mask&&valid();
+            };
+            auto beforeCurrent=[&](){return frameCurrent(before);};
+            if(depthOnly&&!clear&&!zeroColorWrites(beforeCurrent))return decline();
             if(!fresh&&(!R7SceneCopyProof(device,target,proof.id,proof.stockTexture)||!frameCurrent(before)||
                 !R7AuxiliaryUnbound(device,proof.mirror)||!frameCurrent(before)))return decline();
             IDirect3DSurface9* stock=target;stock->AddRef();
@@ -4649,7 +4671,8 @@ namespace OutRunVRStereo
                         mrtCaptured=false;break;
                     }
                     o.selected=j;
-                    o.reseed=c.epoch!=epoch;
+                    o.reseed=c.epoch!=epoch||!c.colorValid;
+                    if(o.reseed&&!fullColor){mrtCaptured=false;break;}
                 }
                 if(!mrtCaptured||!pre())break;
                 o.fresh=o.selected==count;
@@ -4676,7 +4699,7 @@ namespace OutRunVRStereo
                 if(o.desc.Usage!=D3DUSAGE_RENDERTARGET||o.desc.Pool!=D3DPOOL_DEFAULT||
                     o.desc.MultiSampleType!=D3DMULTISAMPLE_NONE||o.desc.MultiSampleQuality)mrtCaptured=false;
             }
-            if(!mrtCaptured||!pre()||((delayed||deferredDepthSeed)&&deferred.deferredGraphSlots&&
+            if(!mrtCaptured||!pre()||(depthOnly&&multi)||((delayed||deferredDepthSeed)&&deferred.deferredGraphSlots&&
                 slots!=deferred.deferredGraphSlots)){cleanup();return decline();}
             auto verify=[&](IDirect3DSurface9* expected,IDirect3DSurface9* expectedZ,auto current){
                 if(!current()||!slots||slots>4)return false;
@@ -4768,7 +4791,8 @@ namespace OutRunVRStereo
                     }else depthSource=retainedDepth;
                 }else if(!seed)captured=false;
             }
-            if(!captured||((fresh||reseed)&&(!fullBounds||desc.Usage!=D3DUSAGE_RENDERTARGET||
+            if(!captured||(!proof.colorValid&&fullColor&&!fullBounds)||
+                (depthOnly&&(fresh||reseed)&&!seed)||((fresh||reseed)&&(!fullBounds||desc.Usage!=D3DUSAGE_RENDERTARGET||
                 desc.Pool!=D3DPOOL_DEFAULT||desc.MultiSampleType!=D3DMULTISAMPLE_NONE||desc.MultiSampleQuality))){
                 cleanup();return decline();
             }
@@ -4815,7 +4839,7 @@ namespace OutRunVRStereo
             }
             // A reused primary allocation is not a proof of its current
             // physical parent or format. Revalidate before any reseed.
-            if(!fresh&&fullColor){
+            if(!fresh&&(fullColor||fullDepthOnly)){
                 IDirect3DTexture9* parent=nullptr;D3DSURFACE_DESC actual{};
                 const bool valid=allocating()&&
                     SUCCEEDED(mirror->GetContainer(IID_IDirect3DTexture9,reinterpret_cast<void**>(&parent)))&&
@@ -4992,12 +5016,15 @@ namespace OutRunVRStereo
                         (SUCCEEDED(deferred.deferredClear(device,delayed?deferred.deferredFlags:deferredDepthFlags,
                             deferred.deferredColor,deferred.deferredZ,deferred.deferredStencil))&&
                          current()&&verify(mirror,mirrorDepth,current));
-                    if(initialized){
-                        auto sampledDraw=[&](){return R7ExecuteSceneSamplerDraw(device,selected%2,draw,
-                            inputDirty,true,proof.stockTexture,forbiddenOutputs,slots-1);};
+                    if(initialized&&(!depthOnly||clear||zeroColorWrites(current))){
+                        auto sampledDraw=[&](){
+                            auto guardedDraw=[&](){return !depthOnly||zeroColorWrites(current)?draw():E_FAIL;};
+                            return R7ExecuteSceneSamplerDraw(device,selected%2,guardedDraw,
+                                inputDirty,true,proof.stockTexture,forbiddenOutputs,slots-1);};
                         const HRESULT hr=clear?draw():R7SceneAuxiliaryInputDraw(device,sampledDraw,
                             up,indexedUp,inputDirty,current);
-                        privateOk=SUCCEEDED(hr)&&!inputDirty&&current()&&verify(mirror,mirrorDepth,current);
+                        privateOk=SUCCEEDED(hr)&&!inputDirty&&current()&&verify(mirror,mirrorDepth,current)&&
+                            (!depthOnly||clear||zeroColorWrites(current));
                     }
                 }
                 // Recover all independently changed bindings; never restore
@@ -5012,7 +5039,12 @@ namespace OutRunVRStereo
                     if(stockDepth&&(!owner()||FAILED(bindZ(stockDepth))))restored=false;
                     if(!owner()||FAILED(device->SetViewport(&viewport)))restored=false;
                     if(!owner()||FAILED(device->SetScissorRect(&clip)))restored=false;
-                    return owner()&&verify(stock,stockDepth,owner)&&restored;
+                    if(depthOnly&&!clear&&!zeroColorWrites(owner)){
+                        if(!owner()||FAILED(device->SetRenderState(D3DRS_COLORWRITEENABLE,0))||
+                            !zeroColorWrites(owner))restored=false;
+                    }
+                    return owner()&&verify(stock,stockDepth,owner)&&restored&&
+                        (!depthOnly||clear||zeroColorWrites(owner));
                 };
                 const bool restored=restore(!privateOk);
                 if(!restored&&owner())restore(true);
@@ -5023,8 +5055,12 @@ namespace OutRunVRStereo
                 result=E_FAIL;
             }else{
                 if(!privateOk||!current())ExternalAtomicReplayEpoch=0;
+                if(!owner()||(depthOnly&&!clear&&!zeroColorWrites(owner))){
+                    if(owner())ExternalAtomicReplayEpoch=0;
+                    dirty=true;cleanup();result=E_FAIL;return true;
+                }
                 result=draw();
-                bool extraProof=current();
+                bool extraProof=current()&&(!depthOnly||clear||zeroColorWrites(current));
                 for(UINT slot=1;extraProof&&slot<slots;++slot){
                     auto& o=outputs[slot];
                     if(o.stock)extraProof=R7SceneCopyProof(device,o.stock,o.id,o.stockTexture)&&current();
@@ -5038,6 +5074,7 @@ namespace OutRunVRStereo
                         stock=mirror=nullptr;newStockTexture=newMirrorTexture=nullptr;
                     }
                     entry.epoch=epoch;entry.boundary=boundary;entry.serial=serial;
+                    entry.colorValid=initializedColor;
                     entry.depthSerial=stockDepth?serial:0;
                     for(UINT slot=1;slot<slots;++slot){
                         auto& o=outputs[slot];
@@ -5047,7 +5084,7 @@ namespace OutRunVRStereo
                             e={o.stock,o.mirror,o.id,epoch,boundary,serial,o.stockTexture,o.mirrorTexture};
                             o.stock=o.mirror=nullptr;o.stockTexture=o.mirrorTexture=nullptr;
                         }
-                        e.epoch=epoch;e.boundary=boundary;e.serial=serial;
+                        e.epoch=epoch;e.boundary=boundary;e.serial=serial;e.colorValid=true;
                         // Only RT0 owns the common private depth lease.
                         e.depthSerial=0;
                     }
@@ -5140,7 +5177,7 @@ namespace OutRunVRStereo
                     }
                 const auto proof=pair.sceneCopies[selected];
                 const bool admitted=!InternalStereoPass&&found&&!ambiguous&&dstEye==selected%2&&
-                    proof.mirror&&proof.epoch==epoch&&proof.boundary==boundary&&(proof.stockTexture||proof.serial==before)&&
+                    proof.colorValid&&proof.mirror&&proof.epoch==epoch&&proof.boundary==boundary&&(proof.stockTexture||proof.serial==before)&&
                     pair.provenLiveColor[dstEye]==destination&&pair.eyes[dstEye].color&&
                     R7AuxiliaryCreationCovered&&R7CandidateReadbackCovered&&current(before)&&
                     R7SceneCopyProof(device,source,proof.id,proof.stockTexture)&&current(before)&&
@@ -5180,7 +5217,7 @@ namespace OutRunVRStereo
             if(tainted>=0){
                 for(unsigned i=0;i<copyCount;++i){
                     const auto& entry=pair.sceneCopies[i];
-                    if(entry.stock==source&&entry.mirror&&entry.epoch==epoch&&
+                    if(entry.colorValid&&entry.stock==source&&entry.mirror&&entry.epoch==epoch&&
                         entry.boundary==boundary&&(entry.stockTexture||entry.serial==before)){
                         if(upstream>=0)return reject();
                         upstream=static_cast<int>(i);
@@ -5198,7 +5235,7 @@ namespace OutRunVRStereo
                 if(!input||!current(serial))return false;
                 if(upstream<0)return pair.provenLiveColor[srcEye]==source&&pair.eyes[srcEye].color==input;
                 const auto entry=pair.sceneCopies[upstream];
-                return entry.stock==source&&entry.mirror==input&&entry.epoch==epoch&&
+                return entry.colorValid&&entry.stock==source&&entry.mirror==input&&entry.epoch==epoch&&
                     entry.boundary==boundary&&(entry.stockTexture||entry.serial==before)&&
                     R7SceneCopyProof(device,source,entry.id,entry.stockTexture)&&current(serial)&&
                     R7AuxiliaryUnbound(device,source)&&current(serial)&&
@@ -5218,7 +5255,7 @@ namespace OutRunVRStereo
             // Partial writes may extend only a fully initialized current
             // same-eye snapshot. Never seed a fresh or opposite-eye RTT
             // from a subrectangle: the untouched pixels are not proven.
-            if(partial&&(!existing.stock||!existing.mirror||existing.epoch!=epoch||
+            if(partial&&(!existing.colorValid||!existing.stock||!existing.mirror||existing.epoch!=epoch||
                 existing.boundary!=boundary||(!existing.stockTexture&&existing.serial!=before)))
                 return reject();
             D3DSURFACE_DESC desc{},actual{};
@@ -5320,7 +5357,7 @@ namespace OutRunVRStereo
                 }else if(pair.sceneCopies[selected].stock==destination&&
                     pair.sceneCopies[selected].mirror==mirror){
                     auto& entry=pair.sceneCopies[selected];
-                    entry.id=proof.id;entry.epoch=epoch;entry.boundary=boundary;entry.serial=serial;
+                    entry.id=proof.id;entry.epoch=epoch;entry.boundary=boundary;entry.serial=serial;entry.colorValid=true;
                     entry.depthSerial=0;entry.depthTextureEpoch=0;
                 }else retire();
                 if(current(serial))advanceOther(selected,serial);
