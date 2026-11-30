@@ -4396,7 +4396,7 @@
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T00:30:00+09:00",
+  "last_updated_kst": "2026-12-01T01:00:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,21 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 137,
+      "base_head": "f05dabde9113e16d2d597d4fc9964cceb72819b7",
+      "focus": "A2/A4 alternating eye-specific MRT full Clear reseed, retained color/depth allocation reuse and live depth ownership reset",
+      "implementation": "Actual R7TrySceneAuxiliaryRaster now identifies the eye from current unbound scene sampler or retained depth on full color Clear, allocates the missing eye or reuses exact stale same-eye primary and sparse MRT outputs after checking creation ID, parent, format, full viewport/scissor and physical bindings. Opposite-eye stock receipts are revoked before overwrite, stale allocations retained, current epoch published only after private and stock success and restoration. Full Z/stencil reset of actual format permits switching a live depth lease with independent source-eye proof, no depth copy; same-eye stale private Z is reused only when seeded, opposite live depth receipt revoked. R7SceneBindingProof::CaptureMrt accepts inactive opposite-eye allocations without carrying their content; actual RT/Z bind and downstream R7ExecuteSceneSamplerDraw tested. Guard/ABI/v0.03 unchanged.",
+      "test": "Bounded N100 extracted production C++17 R7_AUXILIARY_FILL_PROVENANCE_PASS 610 (+18). Alternating left/right/left sparse MRT, full Clear and subsequent raster/composite, no-op real RT/Z binds, same-stock stale color and depth reuse, zero extra allocations on return; negatives incomplete viewport, stale ID, opposite/mixed/unknown source, query provenance, missing stencil, allocation and private bind/raster failure. Windows GPU/HMD new source untested.",
+      "ci": "Base f05dabde exact SHA all four SUCCESS: HUD 46452647811, Build 46452647293, Package 46452647533, All-Car 46452647271. New exact SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS; actual sampleable depth texture parent/format/device capability and ownership not implemented, retail GPU/HMD native shadow/passenger/HUD composition and A3 activation still unverified; HMD UNTESTED, guard closed.",
+      "next_source_action": "Implement creation-proven sampleable depth texture allocation/parent format ownership and exact private sampler substitution only for supported formats; integrate with scene producer clear/raster/attachment lifetime and A3 transport, otherwise continue independent real producer path; check new CI once.",
+      "source_blobs": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "f2ceaf947140fdae238313b016cd6bb33b791404",
+        "tests/r7_auxiliary_fill_provenance_test.py": "11371e9c954cbe2ca2b183b935c88492c5b2c033"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 136,
       "base_head": "1fa38f46d608dba5aa256757c21ae2a989aa9306",
       "focus": "A2/A4 native eye-specific partial RTT composition, explicit surface write and attachment receipt ownership; A3 transport test compatibility",
@@ -4613,22 +4628,6 @@
         "tests/r7_auxiliary_fill_provenance_test.py": "3c403265cdb76309adf2fddb0b0fad54e1276437",
         "tests/r7_external_vehicle_stage_transport_test.py": "876b93af928dad9a229f796eabc64fa295549ee9",
         "tests/r7_stereo_init_preflight_test.py": "ea90f03c53d63fa5b08660d7ca09a34f87f1cad4"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 135,
-      "base_head": "eb55252332ca1ffbbf44780a1d3af8b802e7802e",
-      "focus": "A2/A4 exact native shadow/passenger/HUD producer and independent MRT consumer ownership",
-      "implementation": "R7NativeAuxiliaryStamp captures one native replay/key/group/physical entry/depth and exact semantic command/passenger state; R7CandidateOffscreenRasterAdmission now admits exact non-body auxiliary producer inside open model group only with readback coverage and stable owner. Actual R7ExecuteAuxiliaryClear/Raster, R7TryDeferredRetainedColorClear, R7TrySceneAuxiliaryRaster and R7ExecuteSceneSamplerDraw check same stamp across physical operations. R7NativeStockOnlyDraw separates exact shadow/passenger/HUD/queued marker from body omission even between entries inside group; ambiguous screen or direct lens commands retire candidate rather than omit. Sampler consumer rejects query drift and duplicate same-eye mapping while preserving legitimate alternating stock RTT across eyes. No guard activation or stock/ABI change.",
-      "test": "Bounded N100 C++17 extracted production R7_AUXILIARY_FILL_PROVENANCE_PASS 579 (+21), R7_DISJOINT_OFFSCREEN_PASS (additional 32 native owner combinations and semantic getter drift). Real native replay header and semantic predicates integrated with R7 main-eye caller, actual MRT production/consumption and mock physical attachment owner; tested exact non-body, body omission, owner/semantic drift during physical Clear/raster and sampler capture, query, stale tags and ambiguous same-eye mapping. Physical Windows/GPU/HMD new source not validated.",
-      "ci": "Base eb552523 all four exact SHA SUCCESS: Package 46440981742, Build 46440981934, HUD 46440981863, All-Car 46440981878. New exact SHA CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS. Actual native hook routes now preserve exact non-body producer/consumer ownership in inactive backend; no real retail GPU/HMD trace of shadow/passenger/HUD integrated composition or external activation, arbitrary depth texture sampling or FPS claim. HMD UNTESTED; activation guard unchanged.",
-      "next_source_action": "Extend real eye-specific auxiliary producer graphs and depth texture ownership with format/provenance, verify native body-only and exact non-body sequence against actual render capture, then integrate A3 pair transport with final exact-SHA gate. Review new CI; retain stock fallback and v0.03.",
-      "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "69190f2f619c15626046cd743b4dda60c86ac0db",
-        "tests/r7_auxiliary_fill_provenance_test.py": "785911c0304c5afe2191c54c5df3cdba92357fb6",
-        "tests/r7_disjoint_offscreen_raster_test.py": "8950d3a87368f0abb19dfbd0e652dd095712298e"
       }
     }
   },
