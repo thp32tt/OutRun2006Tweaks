@@ -4600,6 +4600,22 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 146,
+      "base_head": "1248902eda97bc2cb8b6c0c3f5304bc1870f9933",
+      "focus": "A2/A3 tagged standalone RT0 depth-only raster, deferred Clear and same-eye detached consumer",
+      "implementation": "R7TrySceneAuxiliaryRaster now handles tagged standalone nontexture RT0 only with uninitialized color, exact stock creation/device ownership, private standalone RT allocation with matching descriptor and owner, no MRT, zero color writes on every draw, full depth/stencil seed and strict recovery before stock draw. Same-eye detached depth texture routes through actual R7ExecuteSceneSamplerDraw; wrong-eye or uninitialized color copy fails closed. Current retained depth selection accepts depth-only standalone leases, full depth-only reset can select the other eye on real sampler evidence, and stale same-stock dummy receipts retire. R7CaptureDeferredClearGraph and actual Clear/bind owners preserve a standalone-only depth seed before eye proof with exact identity, no color flags or additional bound target; later raster replays only private depth. Fixed three disjoint test resets broken by iter145 NativeVehicleStockReplay aggregate shape; explicit fresh typed value assignment preserves original tests.",
+      "test": "N100 bounded actual extracted C++17: immediate implementation full auxiliary PASS 742; final immediate+deferred standalone focused PASS 15; disjoint PASS (same disjoint owner/test, before deferred-only additions). Final full suite/Windows/HMD not re-run; existing automated CI remains.",
+      "ci": "Base 1248902e exact SHA Build 46506745487 SUCCESS, HUD 46506745522 SUCCESS, Package 46506745446 SUCCESS; All-Car 46506745438 FAILURE, job 142158947989: native={} compile error in disjoint test, corrected with typed fresh value and disjoint PASS. Base native replay 3052 and raw probes passed before failure. New exact SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS; no activation. Standalone supports tagged non-lockable nonshared RT0 with exact descriptor and current eye or deferred seed, not arbitrary untagged/null RT0 or MRT depth-only. Full GPU/HMD validation and complete native compositor/pair publication still required.",
+      "next_source_action": "Check new exact SHA CI once. Extend actual native compositor coverage for detached depth consumers and two-eye reset/reuse fault injection; connect shadow/passenger/HUD physical receipts and remaining whole-vehicle publication; maintain inactive guard and original fallback.",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "ec3957187f211bbde20d361b39ba16331adede78",
+        "tests/r7_auxiliary_fill_provenance_test.py": "12dca13f5eb3538be360a766f6ecb834dd3c4d23",
+        "tests/r7_disjoint_offscreen_raster_test.py": "c255bbb7bac064ea9ea1f875e93296d956c4f393"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 145,
       "base_head": "57d2dd53d38fefb5fb3961e71e422857ea6542a4",
       "focus": "A4/A2 ordered native auxiliary draw bursts and single-use physical completion on actual R7/R29 owners",
@@ -4617,22 +4633,6 @@
         "tests/r7_external_vehicle_stage_transport_test.py": "47ad0618e17c1afe4a3660d82cb3cd87f52339c7",
         "tests/r29_raw_depth_receipt_test.py": "01669694bd798d018100a9fe4f6eb1d9fb1af88b",
         ".github/workflows/ferrari16-multicar-regression.yml": "97a4e0a8d556084fe7e7df34e976683cb226f0b7"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 144,
-      "base_head": "d8945b3980710529d947cf1579797e1b98a0ff9e",
-      "focus": "A2 depth-only tagged RT0 producer, private depth consumer and physical state recovery",
-      "implementation": "R7TrySceneAuxiliaryRaster now admits a fresh legal tagged single RTT RT0 with full Z/stencil-only Clear and exact current source-eye proof, including deferred depth-only Clear before the first scene sampler. Private Z is replayed through the actual Clear/raw/base draw owners with existing independent allocation and restore; new colorValid=false receipt distinguishes the uninitialized placeholder from actual scene color. Until a full verified color seed, physical COLORWRITEENABLE must be zero for draws; verify before/after raster, restore zero mask after private drift, block stock IO on dirty restore, reject MRT and partial color promotion. R7ExecuteSceneSamplerDraw, scene-eye inference and R7TrySceneAuxiliaryStretch refuse invalid color including partial copy initialization; depth sampler remains eligible only for exact detached same-eye depth. R29 extracted raw regression stub now matches iteration143 auxiliary ticket field, without weakening production guard.",
-      "test": "N100 bounded extracted C++17: R7_AUXILIARY_FILL_PROVENANCE_PASS 724 (+21 immediate/deferred depth-only, mask/restore, wrong-eye/invalid color, partial and MRT negatives); R7_DISJOINT_OFFSCREEN_PASS; full R7 stereo init extracted preflight PASS incl UP 147; R7_RAW_CAPTURE_GENERATION_PASS 96, R7_UNMIRRORED_RASTER_PASS 1920, R29_RAW_DEPTH_RECEIPT_PASS 1714, R22_RAW_FALLBACK_ENTRYPOINTS_PASS 240. No new Windows/GPU/HMD result.",
-      "ci": "Base d8945b39 exact SHA: Build 46492277923 SUCCESS; HUD 46492277658 SUCCESS; Package 46492277798 SUCCESS; All-Car 46492277733 FAILURE. Actual multicar job 142107736152 log confirms r29_raw_depth_receipt_test.py extraction stub missing auxiliary field; corrected and targeted test PASS. New SHA CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS. Depth-only path currently requires tagged texture RT0, one bound color target and exact eye provenance; no null RT0 or arbitrary standalone dummy admission. Physical Quest/GPU depth format behavior, multiple same-eye auxiliary submissions and final opt-in/whole-vehicle publication remain unproven. No guard activation; HMD UNTESTED.",
-      "next_source_action": "Check new exact-SHA CI once. Implement ordered bounded multi-draw auxiliary pair receipts for consecutive same-eye native submissions (R7 raw/base/offscreen completion), then connect remaining depth-only standalone placeholder or native compositor consumers with exact ownership; preserve full stock fallback and activation guard.",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "290cd0233ed41375a6cadefb14386a8b9422686d",
-        "tests/r7_auxiliary_fill_provenance_test.py": "447ff545774d0210247312624c85ebbbc42436b3",
-        "tests/r29_raw_depth_receipt_test.py": "f18e26a0141335e2c9b70d1a3c3969e1d1a5ee86"
       }
     }
   },

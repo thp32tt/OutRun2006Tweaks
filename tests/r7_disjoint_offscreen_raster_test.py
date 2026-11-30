@@ -202,7 +202,7 @@ int main(){
  // group, but only with stable command/owner and readback coverage.
  using namespace OutRunVR::GameSemantic;
  for(unsigned mask=0;mask<32;++mask){
-  native={};native.key={1,R7CandidateBoundarySerial,PresentEpoch,1,FrameStereoPoseSequence,1};
+  { OutRunVR::DinoSidecar::NativeVehicleStockReplay fresh{}; native=fresh; }native.key={1,R7CandidateBoundarySerial,PresentEpoch,1,FrameStereoPoseSequence,1};
   native.opened=1;native.group=true;native.physicalDepth=(mask&1)?1:0;
   R7CandidateReadbackCovered=(mask&2)!=0;
   currentCommand={RenderScope::WorldParticle,(mask&4)?ProducerToken::None:ProducerToken::CarBaseShadow};
@@ -211,14 +211,14 @@ int main(){
   assert(R7CandidateDisjointOffscreenRaster(&game)==
     (bool(mask&2)&&(!(mask&4)||bool(mask&8))&&!(mask&16)));
  }
- native={};native.key={1,R7CandidateBoundarySerial,PresentEpoch,1,FrameStereoPoseSequence,1};
+ { OutRunVR::DinoSidecar::NativeVehicleStockReplay fresh{}; native=fresh; }native.key={1,R7CandidateBoundarySerial,PresentEpoch,1,FrameStereoPoseSequence,1};
  native.opened=1;native.group=true;R7CandidateReadbackCovered=true;
  OutRunVR::QuestCockpitV2::passenger=false;
  currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
  game.calls=0;game.semanticAt=3;
  assert(!R7CandidateDisjointOffscreenRaster(&game));game.semanticAt=0;
  currentCommand={};OutRunVR::QuestCockpitV2::passenger=false;
- native={};game.calls=0;game.openAt=3;
+ { OutRunVR::DinoSidecar::NativeVehicleStockReplay fresh{}; native=fresh; }game.calls=0;game.openAt=3;
  assert(!R7CandidateDisjointOffscreenRaster(&game));game.openAt=0;
  ActiveNativeVehicleStockReplay=nullptr;R7CandidateReadbackCovered=false;
  R7StagedVehicle.present=PresentEpoch;assert(!R7CandidateDisjointOffscreenRaster(&game));
