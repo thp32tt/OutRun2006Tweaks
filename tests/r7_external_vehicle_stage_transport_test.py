@@ -93,7 +93,7 @@ struct R7AtomicCandidatePair {
     UINT simultaneousTargets=1;std::uint64_t generation=1;
 } ExternalAtomicCandidates;
 std::uint64_t PresentEpoch=9,ExternalAtomicReplayEpoch=9,R7CandidateBoundarySerial=0,FrameStereoPoseSequence=7,DirectTransportGeneration=4;
-std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 bool FrameStereoIncomplete=false,FrameRightDrawFailed=false,R7CandidateResetInFlight=false,InternalStereoPass=false,R7VehicleStageInFlight=false,DirectTransportResourcesReady=true;
 OutRunVRRenderer::LatchedStereoFrame FrameStereoMetadata;
 using NativeEyeMatrices=float[2][16];

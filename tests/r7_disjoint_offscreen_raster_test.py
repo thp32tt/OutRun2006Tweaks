@@ -55,7 +55,7 @@ bool AnyAuxRenderTargetActive(){return mrt;}
 void ReleaseCom(IDirect3DSurface9*& p){if(p){assert(p->refs>0);--p->refs;p=nullptr;}}
 bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 std::atomic<bool> StereoBaseCallbacksArmed{true};
-std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 bool StereoResourcesReady=true,RightDepthSynchronized=true,RightStencilSynchronized=true;
 bool TrackedStencilFormatKnown=true,FrameHadDuplicatedDraw=false,FrameHadWorldStereo=false,FirstMainDepthReuseLogged=false;
 D3DSURFACE_DESC BackBufferDesc;

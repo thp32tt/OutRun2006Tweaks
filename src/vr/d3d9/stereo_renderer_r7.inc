@@ -139,6 +139,9 @@ namespace OutRunVRStereo
 		SafetyHookInline UpdateSurfaceHook{};
         SafetyHookInline CandidateReadbackHook{};
         bool R7CandidateReadbackCovered=false;
+        SafetyHookInline CandidateAuxCreateHook{},CandidateAuxCreateExHook{},CandidateAuxComposeHook{};
+        bool R7AuxiliaryCreationCovered=false;
+        std::uint64_t R7AuxiliaryContentSerial=0;
 		SafetyHookInline StretchRectHook{};
 		SafetyHookInline ColorFillHook{};
 		SafetyHookInline SetRenderTargetHook{};
@@ -1546,6 +1549,7 @@ namespace OutRunVRStereo
         bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9* device) noexcept;
         void R7InvalidateSealedContent() noexcept
         {
+            ++R7AuxiliaryContentSerial;
             if(R7SubmittedRasterEpoch!=PresentEpoch||!R7SubmittedRasterEpoch)return;
             ++R7SubmittedRasterSerial;
             ExternalAtomicReplayEpoch=0;
@@ -2501,18 +2505,131 @@ namespace OutRunVRStereo
             return result;
         }
 
+        // Narrow shared-source owner: only an explicitly created, nonshared,
+        // nonlockable standalone RT with a successful full ColorFill is
+        // admitted. No arbitrary raster, texture subresource or depth copy.
+        constexpr GUID R7AuxiliaryCreationGuid{0x63bb17e9,0x3f91,0x42f8,{0x9d,0x12,0x26,0x8a,0xfe,0x05,0x41,0xc7}};
+        std::uint64_t R7AuxiliaryCreationId=0;
+        struct R7AuxiliaryFillProof {
+            std::uint64_t id=0,epoch=0,generation=0,boundary=0,serial=0;
+            bool Current() const noexcept {
+                return id&&epoch&&epoch==PresentEpoch&&ExternalAtomicReplayEpoch==epoch&&
+                    generation==ExternalAtomicCandidates.generation&&boundary==R7CandidateBoundarySerial&&
+                    serial==R7AuxiliaryContentSerial&&R7AuxiliaryCreationCovered&&R7CandidateReadbackCovered;
+            }
+        } R7AuxiliaryFill{};
+        thread_local unsigned R7AuxiliaryCreationNesting=0;
+        struct R7AuxiliaryCreationScope {
+            bool outer;
+            R7AuxiliaryCreationScope() noexcept:outer(R7AuxiliaryCreationNesting++==0){}
+            ~R7AuxiliaryCreationScope(){--R7AuxiliaryCreationNesting;}
+        };
+        void R7TagAuxiliaryCreation(IDirect3DDevice9* device,IDirect3DSurface9** out,
+            bool eligible,HRESULT hr) noexcept
+        {
+            if(!eligible||FAILED(hr)||!out||!*out||!R7AuxiliaryCreationCovered||
+                !StereoBaseCallbacksArmed.load(std::memory_order_acquire)||!IsGameDevice(device))return;
+            if(++R7AuxiliaryCreationId==0)++R7AuxiliaryCreationId;
+            const auto id=R7AuxiliaryCreationId;
+            (*out)->SetPrivateData(R7AuxiliaryCreationGuid,&id,static_cast<DWORD>(sizeof(id)),0);
+        }
+        HRESULT __stdcall R7AuxiliaryCreateDest(IDirect3DDevice9* device,UINT w,UINT h,
+            D3DFORMAT format,D3DMULTISAMPLE_TYPE samples,DWORD quality,BOOL lockable,
+            IDirect3DSurface9** out,HANDLE* shared)
+        {
+            R7AuxiliaryCreationScope scope;
+            const HRESULT hr=CandidateAuxCreateHook.stdcall<HRESULT>(device,w,h,format,samples,quality,lockable,out,shared);
+            R7TagAuxiliaryCreation(device,out,scope.outer&&!lockable&&!shared,hr);
+            return hr;
+        }
+        HRESULT __stdcall R7AuxiliaryCreateExDest(IDirect3DDevice9Ex* device,UINT w,UINT h,
+            D3DFORMAT format,D3DMULTISAMPLE_TYPE samples,DWORD quality,BOOL lockable,
+            IDirect3DSurface9** out,HANDLE* shared,DWORD usage)
+        {
+            R7AuxiliaryCreationScope scope;
+            const HRESULT hr=CandidateAuxCreateExHook.stdcall<HRESULT>(device,w,h,format,samples,quality,lockable,out,shared,usage);
+            R7TagAuxiliaryCreation(device,out,scope.outer&&!lockable&&!shared&&!usage,hr);
+            return hr;
+        }
+        // ComposeRects is an independent Ex writer and reader. It is not
+        // mirrored; retire before even a failed/ambiguous physical operation.
+        HRESULT __stdcall R7AuxiliaryComposeDest(IDirect3DDevice9Ex* device,
+            IDirect3DSurface9* source,IDirect3DSurface9* dest,IDirect3DVertexBuffer9* sourceRects,
+            UINT count,IDirect3DVertexBuffer9* destRects,D3DCOMPOSERECTSOP op,INT x,INT y)
+        {
+            if(StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&IsGameDevice(device)){
+                R7InvalidateSealedContent();
+                ExternalAtomicReplayEpoch=0;
+            }
+            return CandidateAuxComposeHook.stdcall<HRESULT>(device,source,dest,sourceRects,count,destRects,op,x,y);
+        }
+        bool R7ReadAuxiliaryCreation(IDirect3DSurface9* surface,std::uint64_t& id) noexcept
+        {
+            DWORD bytes=static_cast<DWORD>(sizeof(id));id=0;
+            return surface&&SUCCEEDED(surface->GetPrivateData(R7AuxiliaryCreationGuid,&id,&bytes))&&
+                bytes==sizeof(id)&&id;
+        }
+        bool R7AuxiliaryUnbound(IDirect3DDevice9* device,IDirect3DSurface9* surface) noexcept
+        {
+            const auto& pair=ExternalAtomicCandidates;
+            if(!surface||surface==BackBuffer||surface==RightEyeSurface||
+                surface==TrackedDepthStencil||surface==RightEyeDepth||!pair.simultaneousTargets||
+                pair.simultaneousTargets>4)return false;
+            for(unsigned eye=0;eye<2;++eye)
+                if(surface==pair.provenLiveColor[eye]||surface==pair.provenLiveDepth[eye]||
+                    surface==pair.eyes[eye].color||surface==pair.eyes[eye].depth)return false;
+            const UINT count=pair.simultaneousTargets;
+            const auto epoch=PresentEpoch,generation=pair.generation,boundary=R7CandidateBoundarySerial,serial=R7AuxiliaryContentSerial;
+            auto current=[&](){return epoch==PresentEpoch&&ExternalAtomicReplayEpoch==epoch&&
+                generation==pair.generation&&boundary==R7CandidateBoundarySerial&&
+                serial==R7AuxiliaryContentSerial&&pair.device==device;};
+            for(UINT slot=0;slot<count;++slot){
+                if(!current())return false;
+                IDirect3DSurface9* bound=nullptr;
+                const HRESULT hr=device->GetRenderTarget(slot,&bound);
+                const bool ok=(SUCCEEDED(hr)&&bound&&bound!=surface)||
+                    (slot!=0&&hr==D3DERR_NOTFOUND&&!bound);
+                ReleaseCom(bound);if(!ok||!current())return false;
+            }
+            return current();
+        }
+        R7AuxiliaryFillProof R7CaptureAuxiliaryFill(IDirect3DDevice9* device,
+            IDirect3DSurface9* surface) noexcept
+        {
+            if(!R7AuxiliaryCreationCovered||!R7CandidateReadbackCovered||InternalStereoPass||
+                !StereoBaseCallbacksArmed.load(std::memory_order_acquire)||!IsGameDevice(device)||
+                ExternalAtomicCandidates.device!=device||!ExternalAtomicReplayEpoch||
+                ExternalAtomicReplayEpoch!=PresentEpoch)return {};
+            R7AuxiliaryFillProof proof{0,PresentEpoch,ExternalAtomicCandidates.generation,
+                R7CandidateBoundarySerial,R7AuxiliaryContentSerial};
+            if(!R7ReadAuxiliaryCreation(surface,proof.id)||!proof.Current()||
+                !R7AuxiliaryUnbound(device,surface)||!proof.Current())return {};
+            return proof;
+        }
+        bool R7SharedAuxiliarySource(IDirect3DDevice9* device,IDirect3DSurface9* surface) noexcept
+        {
+            const auto proof=R7AuxiliaryFill;
+            if(!proof.Current()||InternalStereoPass||!IsGameDevice(device)||
+                ExternalAtomicCandidates.device!=device)return false;
+            std::uint64_t id=0;
+            return R7ReadAuxiliaryCreation(surface,id)&&id==proof.id&&proof.Current()&&
+                R7AuxiliaryUnbound(device,surface)&&proof.Current();
+        }
+
         // Copy/fill methods write explicit surfaces without a draw or Clear.
         // Mirror only operations with proven candidate color provenance; never
         // use StretchRect as a scene-depth reconstruction mechanism.
         template<class Write>
         HRESULT R7ExecuteAtomicSurfaceWrite(IDirect3DDevice9* device,
             IDirect3DSurface9* source,IDirect3DSurface9* destination,
-            bool fill,Write&& write) noexcept
+            bool fill,Write&& write,const std::uint64_t* sharedSerial=nullptr) noexcept
         {
             if(!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||
                 !IsGameDevice(device))
                 return write(source,destination);
             R7InvalidateSealedContent();
+            const auto expectedSharedSerial=sharedSerial?*sharedSerial:0;
+            auto sharedCurrent=[&](){return sharedSerial&&*sharedSerial==expectedSharedSerial;};
             if(destination&&destination==TrackedDepthStencil)
                 LastMainDepthClearStamp.Invalidate();
             const bool active=ExternalAtomicReplayEpoch!=0&&ExternalAtomicReplayEpoch==PresentEpoch;
@@ -2556,12 +2673,14 @@ namespace OutRunVRStereo
             if(dstEye<0)return hr;
             if(FAILED(hr)||!current()||FrameStereoIncomplete||FrameRightDrawFailed||
                 !liveMatches(dstEye,destination)||!pair.eyes[dstEye].color||
-                (!fill&&(!liveMatches(srcEye,source)||!pair.eyes[srcEye].color))){
+                (!fill&&!sharedCurrent()&&(!liveMatches(srcEye,source)||!pair.eyes[srcEye].color))){
                 ExternalAtomicReplayEpoch=0;
                 return hr;
             }
-            if(FAILED(write(fill?nullptr:pair.eyes[srcEye].color,pair.eyes[dstEye].color))||
-                !current()||!liveMatches(dstEye,destination)||(!fill&&!liveMatches(srcEye,source)))
+            const bool shared=!fill&&sharedCurrent();
+            if(FAILED(write(fill?nullptr:(shared?source:pair.eyes[srcEye].color),pair.eyes[dstEye].color))||
+                !current()||!liveMatches(dstEye,destination)||
+                (!fill&&(shared?!sharedCurrent():!liveMatches(srcEye,source))))
                 ExternalAtomicReplayEpoch=0;
             return hr;
         }
@@ -2571,19 +2690,33 @@ namespace OutRunVRStereo
             IDirect3DSurface9* destination,const RECT* destinationRect,
             D3DTEXTUREFILTERTYPE filter)
         {
-            return R7ExecuteAtomicSurfaceWrite(device,source,destination,false,
+            const bool shared=R7SharedAuxiliarySource(device,source);
+            auto proof=R7AuxiliaryFill;
+            const HRESULT hr=R7ExecuteAtomicSurfaceWrite(device,source,destination,false,
                 [&](IDirect3DSurface9* s,IDirect3DSurface9* d){
                     return StretchRectHook.stdcall<HRESULT>(device,s,sourceRect,d,destinationRect,filter);
-                });
+                },shared?&R7AuxiliaryContentSerial:nullptr);
+            // A successful copy to a live eye does not mutate the unbound
+            // shared source. Allow the other eye to consume the same proof.
+            if(shared&&SUCCEEDED(hr)&&(destination==BackBuffer||destination==RightEyeSurface)&&
+                R7AuxiliaryContentSerial==proof.serial+1){
+                ++proof.serial;if(proof.Current())R7AuxiliaryFill=proof;
+            }
+            return hr;
         }
 
         HRESULT __stdcall ColorFillDest(IDirect3DDevice9* device,
             IDirect3DSurface9* destination,const RECT* rect,D3DCOLOR color)
         {
-            return R7ExecuteAtomicSurfaceWrite(device,nullptr,destination,true,
+            auto proof=rect?R7AuxiliaryFillProof{}:R7CaptureAuxiliaryFill(device,destination);
+            const HRESULT hr=R7ExecuteAtomicSurfaceWrite(device,nullptr,destination,true,
                 [&](IDirect3DSurface9*,IDirect3DSurface9* d){
                     return ColorFillHook.stdcall<HRESULT>(device,d,rect,color);
                 });
+            if(proof.id&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
+                ++proof.serial;if(proof.Current())R7AuxiliaryFill=proof;
+            }
+            return hr;
         }
 
         // UpdateSurface can upload CPU pixels straight into a live color
@@ -4691,7 +4824,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }return leftHr;
 		}
 
-		HRESULT __stdcall SetRenderTargetDest(IDirect3DDevice9*device,DWORD index,IDirect3DSurface9*surface){const HRESULT hr=SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr)){if(index==0){/* Binding alone does not mutate a candidate. Raster and copy owners validate actual attachments. */ReplaceSurfaceRef(TrackedRenderTarget,surface);}else if(index>=1&&index<=3){/* A binding alone is not a raster. Preserve only offscreen MRT admission; the draw/Clear owner checks every actual attachment. */if(surface&&TargetIsBackBuffer())ExternalAtomicReplayEpoch=0;AuxRenderTargetActive[index-1]=surface!=nullptr;}}return hr;}
+		HRESULT __stdcall SetRenderTargetDest(IDirect3DDevice9*device,DWORD index,IDirect3DSurface9*surface){if(IsGameDevice(device))++R7AuxiliaryContentSerial;const HRESULT hr=SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr)){if(index==0){/* Binding alone does not mutate a candidate. Raster and copy owners validate actual attachments. */ReplaceSurfaceRef(TrackedRenderTarget,surface);}else if(index>=1&&index<=3){/* A binding alone is not a raster. Preserve only offscreen MRT admission; the draw/Clear owner checks every actual attachment. */if(surface&&TargetIsBackBuffer())ExternalAtomicReplayEpoch=0;AuxRenderTargetActive[index-1]=surface!=nullptr;}}return hr;}
 		HRESULT __stdcall SetDepthStencilSurfaceDest(IDirect3DDevice9*device,IDirect3DSurface9*surface)
 		{
             const auto generation=ExternalAtomicCandidates.generation;
@@ -4998,6 +5131,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			StretchRectHook = {};
 			UpdateSurfaceHook = {};
             R7CandidateReadbackCovered=false;CandidateReadbackHook={};
+            R7AuxiliaryCreationCovered=false;R7AuxiliaryFill={};++R7AuxiliaryContentSerial;
+            CandidateAuxComposeHook={};CandidateAuxCreateExHook={};CandidateAuxCreateHook={};
 			CreateDepthRetentionExHook = {};
 			CreateDepthRetentionHook = {};
 			SetRenderTargetHook = {};
@@ -5130,6 +5265,35 @@ if(WaitForEventQuery(slot.fence,1,0u))
                         if(CandidateResetExHook&&!CandidateResetExHook.enable().has_value())
                             CandidateResetExHook={};
                         R7CandidateResetBoundaryCovered=static_cast<bool>(CandidateResetExHook);
+                    }
+                }
+                // Optional writer coverage: base 28, Ex 129 and ComposeRects 120.
+                // Reject incompatible vtable aliases; any installation failure
+                // leaves the established renderer and unknown-source fallback intact.
+                auto uniqueTarget=[](void** table,unsigned index,unsigned count)->void*{
+                    if(!table||!table[index])return nullptr;
+                    void* p=table[index];
+                    for(unsigned i=0;i<count;++i)if(i!=index&&table[i]==p)return nullptr;
+                    return p;
+                };
+                const bool classic=exQuery==E_NOINTERFACE&&!ex;
+                const bool sameEx=SUCCEEDED(exQuery)&&ex&&static_cast<IDirect3DDevice9*>(ex)==device;
+                void** auxTable=sameEx?*reinterpret_cast<void***>(ex):vtable;
+                void* baseAux=(classic||sameEx)?uniqueTarget(auxTable,28,sameEx?134u:119u):nullptr;
+                void* exAux=sameEx?uniqueTarget(auxTable,129,134):nullptr;
+                void* compose=sameEx?uniqueTarget(auxTable,120,134):nullptr;
+                if(baseAux&&(!sameEx||(exAux&&compose&&baseAux==vtable[28]))){
+                    CandidateAuxCreateHook=safetyhook::create_inline(baseAux,R7AuxiliaryCreateDest,disabled);
+                    if(sameEx){
+                        CandidateAuxCreateExHook=safetyhook::create_inline(exAux,R7AuxiliaryCreateExDest,disabled);
+                        CandidateAuxComposeHook=safetyhook::create_inline(compose,R7AuxiliaryComposeDest,disabled);
+                    }
+                    R7AuxiliaryCreationCovered=CandidateAuxCreateHook&&
+                        (classic||(CandidateAuxCreateExHook&&CandidateAuxComposeHook))&&
+                        CandidateAuxCreateHook.enable().has_value()&&
+                        (classic||(CandidateAuxCreateExHook.enable().has_value()&&CandidateAuxComposeHook.enable().has_value()));
+                    if(!R7AuxiliaryCreationCovered){
+                        CandidateAuxComposeHook={};CandidateAuxCreateExHook={};CandidateAuxCreateHook={};
                     }
                 }
                 ReleaseCom(ex);

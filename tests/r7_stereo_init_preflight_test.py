@@ -659,7 +659,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
 struct Stamp{unsigned count=0;void Invalidate(){++count;}} LastMainDepthClearStamp;
 std::atomic<bool> StereoBaseCallbacksArmed{true};
 std::uint64_t ExternalAtomicReplayEpoch=9,PresentEpoch=9,R7CandidateBoundarySerial=0;
-std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 bool FrameStereoIncomplete=false,FrameRightDrawFailed=false;
 bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 '''
@@ -833,7 +833,7 @@ with tempfile.TemporaryDirectory() as temp:
 retention=source[source.index("constexpr GUID R7DepthRetentionGuid"):
                  source.index("// EXT16-011 A1: an inactive")]
 entry=source[source.index("R7CandidateSeedResult R7BeginExternalAtomicResourceTransaction("):
-             source.index("// Copy/fill methods write explicit surfaces")]
+             source.index("// Narrow shared-source owner:")]
 # The auxiliary raster owner has its own actual-body regression fixture.
 a=entry.index("// A verified auxiliary pass may preserve")
 b=entry.index("// Replay one physical draw",a)
@@ -938,7 +938,7 @@ struct Pair{
     // CAPTURE_LIVE_PROOF
 } ExternalAtomicCandidates;
 std::uint64_t PresentEpoch=9,ExternalAtomicAllocationAttemptEpoch=0,ExternalAtomicReplayEpoch=0;
-std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 std::uint64_t R7CandidateBoundarySerial=0;
 bool R7CandidatePresentBoundaryCovered=true;
 bool R7CandidateResetBoundaryCovered=true;

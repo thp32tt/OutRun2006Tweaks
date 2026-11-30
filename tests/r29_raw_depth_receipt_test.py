@@ -17,9 +17,11 @@ helper = r7[r7.index("void R7InvalidateSealedContent()"):
 raw_vb = r7[r7.index("template<class DrawCall>\n        R7CandidateSeedResult R7ReplayInactiveDraw("):r7.index("bool RestoreRightPassState(")]
 # Both base R7 eye calls must route through the very helper compiled below.
 base_draw = r7[r7.index("HRESULT ExecuteStereoDraw("):r7.index("HRESULT __stdcall DrawPrimitiveDest(")]
-assert "R7ReplayInactiveDraw(device,0,TrackedRenderTarget,\n                    TrackedDepthStencil,drawCall,up,indexedUp)" in base_draw
-assert "R7ReplayInactiveDraw(device,1,RightEyeSurface,RightEyeDepth,\n                        drawCall,up,indexedUp)" in base_draw
+assert "R7ReplayInactiveDraw(device,0,TrackedRenderTarget,\n                    TrackedDepthStencil,drawCall,up,indexedUp,true,&leftOmission)" in base_draw
+assert "R7ReplayInactiveDraw(device,1,RightEyeSurface,RightEyeDepth,\n                        drawCall,up,indexedUp,true,&rightOmission)" in base_draw
 assert base_draw.count("replay==R7CandidateSeedResult::DirtyRestore") == 2
+assert base_draw.index("const HRESULT leftHr=drawCall();") < base_draw.index("R7CompleteNativeStockOmission(leftOmission,0,leftHr);")
+assert base_draw.index("rightHr=drawCall();") < base_draw.index("R7CompleteNativeStockOmission(rightOmission,1,rightHr);")
 base_up = r7[r7.index("HRESULT __stdcall DrawPrimitiveUPDest("):r7.index("HRESULT __stdcall DrawIndexedPrimitiveUPDest(")]
 base_iup = r7[r7.index("HRESULT __stdcall DrawIndexedPrimitiveUPDest("):r7.index("HRESULT __stdcall ClearDest(")]
 assert "ExecuteStereoDraw(device,call,true,true);" in base_up
@@ -95,7 +97,7 @@ std::uint64_t R7CandidateBoundarySerial=0;
 bool InternalStereoPass = false;
 std::uint64_t PresentEpoch = 77;
 std::uint64_t ExternalAtomicReplayEpoch=0;
-std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 OutRunVR::DepthClearReplayStamp LastMainDepthClearStamp{};
 DWORD writes = 0, expectedAtCall = 0;
 unsigned reads = 0, calls = 0, expectedHook = 0;
@@ -490,7 +492,7 @@ int main() {
 '''
 with tempfile.TemporaryDirectory() as directory:
     p = Path(directory)
-    (p / "probe.cpp").write_text(prefix + "bool disjointRaw=false;\nbool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*){return disjointRaw;}\n" + helper + "struct R7NativeOmissionTicket {void* owner=nullptr;};\nR7NativeOmissionTicket R7CaptureNativeStockOmission(){return {};}\nvoid R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult){}\n"+raw_vb + raw + base_dispatch_stub + base_entrypoints + suffix)
+    (p / "probe.cpp").write_text(prefix + "bool disjointRaw=false;\nbool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*){return disjointRaw;}\n" + helper + "struct R7NativeOmissionTicket {void* owner=nullptr;};\nR7NativeOmissionTicket R7CaptureNativeStockOmission(){return {};}\nvoid R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult){}\nvoid R7CompleteNativeStockOmission(const R7NativeOmissionTicket&,unsigned,HRESULT){}\n"+raw_vb + raw + base_dispatch_stub + base_entrypoints + suffix)
     subprocess.run(["g++", "-std=c++17", "-O2", "-Wall", "-Wextra",
                     "-Werror", "-pedantic", "-I", str(root / "src/vr/d3d9"),
                     str(p / "probe.cpp"), "-o", str(p / "probe")], check=True)
@@ -524,7 +526,7 @@ bool InternalStereoPass=false,eligible=true,captured=true;
 bool R9StereoSeeded=true,RightDepthSynchronized=true,RightStencilSynchronized=true;
 unsigned R22GameScissor=0;
 std::uint64_t ExternalAtomicReplayEpoch=77,PresentEpoch=77;
-std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 OutRunVR::DepthClearReplayStamp LastMainDepthClearStamp{};
 bool IsGameDevice(IDirect3DDevice9* d){return d&&d->game;}
 bool LeftDrawMayWriteDepth(IDirect3DDevice9*){return true;}

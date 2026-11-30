@@ -257,7 +257,7 @@ std::atomic<bool> StereoBaseCallbacksArmed{true};
 bool InternalStereoPass=false, wanted=true, backbuffer=true,
     mrt=false, resources=true, coverage=true, FrameRightDrawFailed=false,FrameStereoIncomplete=false;
 unsigned coverageCalls=0, poisons=0, candidateCalls=0;
-std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 unsigned internalClearCalls=0;
 DWORD internalClearFlags=0;
 template<class Call> HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9*,Call&& call,bool up,bool indexed,DWORD flags){
