@@ -16,31 +16,47 @@ stub=r'''
 using HRESULT=int;using UINT=unsigned;using DWORD=unsigned;using BOOL=int;using INT=int;
 using HANDLE=void*;using D3DFORMAT=unsigned;using D3DMULTISAMPLE_TYPE=unsigned;
 using D3DCOMPOSERECTSOP=unsigned;using D3DCOLOR=unsigned;using D3DTEXTUREFILTERTYPE=unsigned;
+using D3DPOOL=unsigned;constexpr DWORD D3DUSAGE_RENDERTARGET=1,D3DPOOL_DEFAULT=0,D3DMULTISAMPLE_NONE=0;
 constexpr HRESULT S_OK=0,E_FAIL=-1,D3DERR_NOTFOUND=-2;
 bool FAILED(HRESULT hr){return hr<0;}bool SUCCEEDED(HRESULT hr){return hr>=0;}
 struct GUID{unsigned a;unsigned short b,c;unsigned char d[8];};
+constexpr GUID IID_IDirect3DDevice9{1,0,0,{}},IID_IDirect3DTexture9{2,0,0,{}};
 struct RECT{int left=0,top=0,right=800,bottom=600;};
 struct D3DRECT{};struct D3DRECTPATCH_INFO{};struct D3DTRIPATCH_INFO{};
-struct D3DSURFACE_DESC{UINT Width=800,Height=600;};
+struct D3DSURFACE_DESC{UINT Width=800,Height=600;DWORD Usage=1;D3DPOOL Pool=0;D3DMULTISAMPLE_TYPE MultiSampleType=0;};
 struct D3DVIEWPORT9{UINT X=0,Y=0,Width=800,Height=600;};
 constexpr DWORD D3DCLEAR_TARGET=1;
 struct IDirect3DVertexBuffer9{};
 struct IDirect3DSurface9{
- std::uint64_t id=0;unsigned refs=0;bool tagFail=false;unsigned pixels=0;
- HRESULT GetDesc(D3DSURFACE_DESC* d){*d={};return S_OK;}
- HRESULT SetPrivateData(const GUID&,const void* p,DWORD n,DWORD){assert(n==8);if(tagFail)return E_FAIL;std::memcpy(&id,p,8);return S_OK;}
- HRESULT GetPrivateData(const GUID&,void* p,DWORD* n){if(!id)return E_FAIL;std::memcpy(p,&id,8);*n=8;return S_OK;}
+ std::uint64_t id=0,textureId=0;unsigned refs=0;bool tagFail=false;unsigned pixels=0;D3DSURFACE_DESC desc{};bool textureParent=false,containerFail=false;
+ HRESULT GetContainer(const GUID&,void**);
+ HRESULT GetDesc(D3DSURFACE_DESC* d){*d=desc;return S_OK;}
+ HRESULT SetPrivateData(const GUID& guid,const void* p,DWORD n,DWORD){assert(n==8);if(tagFail)return E_FAIL;auto& value=guid.a==0xb7e28f62?textureId:id;std::memcpy(&value,p,8);return S_OK;}
+ HRESULT GetPrivateData(const GUID& guid,void* p,DWORD* n){auto value=guid.a==0xb7e28f62?textureId:id;if(!value)return E_FAIL;std::memcpy(p,&value,8);*n=8;return S_OK;}
 };
 IDirect3DSurface9 left,right,ld,rd,cl,cr,czl,czr,aux,unknown;
+struct IDirect3DBaseTexture9{};
+struct IDirect3DTexture9:IDirect3DBaseTexture9{
+ UINT count=1,refs=0;bool getFail=false;
+ UINT GetLevelCount(){return count;}
+ HRESULT GetSurfaceLevel(UINT i,IDirect3DSurface9** p){assert(i==0);*p=&aux;++aux.refs;return getFail?E_FAIL:S_OK;}
+} texture;
 struct IDirect3DDevice9{
  IDirect3DSurface9* rt[4]{&left,nullptr,nullptr,nullptr};
- D3DVIEWPORT9 vp{};RECT clip{};
+ D3DVIEWPORT9 vp{};RECT clip{};unsigned refs=0;
  HRESULT GetViewport(D3DVIEWPORT9* v){*v=vp;return S_OK;}
  HRESULT GetScissorRect(RECT* r){*r=clip;return S_OK;}
  HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** out){*out=rt[slot];if(*out){++(*out)->refs;return S_OK;}return D3DERR_NOTFOUND;}
 } game,other;
 using IDirect3DDevice9Ex=IDirect3DDevice9;
-void ReleaseCom(IDirect3DSurface9*& p){if(p){assert(p->refs);--p->refs;p=nullptr;}}
+HRESULT IDirect3DSurface9::GetContainer(const GUID& g,void** out){
+ *out=nullptr;
+ if(containerFail)return E_FAIL;
+ if(textureParent&&g.a==IID_IDirect3DTexture9.a){*out=&texture;++texture.refs;return S_OK;}
+ if(!textureParent&&g.a==IID_IDirect3DDevice9.a){*out=&game;++game.refs;return S_OK;}
+ return E_FAIL;
+}
+template<class T>void ReleaseCom(T*& p){if(p){assert(p->refs);--p->refs;p=nullptr;}}
 auto* BackBuffer=&left;auto* RightEyeSurface=&right;auto* TrackedDepthStencil=&ld;auto* RightEyeDepth=&rd;
 IDirect3DSurface9* TrackedRenderTarget=&left;
 bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9* d) noexcept{return d==&game&&d->rt[0]==&aux;}
@@ -52,7 +68,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
 std::atomic<bool> StereoBaseCallbacksArmed{true};
 std::uint64_t PresentEpoch=9,ExternalAtomicReplayEpoch=9,R7CandidateBoundarySerial=0;
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
-bool R7AuxiliaryCreationCovered=true,R7CandidateReadbackCovered=true,InternalStereoPass=false;
+bool R7AuxiliaryCreationCovered=true,R7AuxiliaryTextureCovered=true,R7CandidateReadbackCovered=true,InternalStereoPass=false;
 bool FrameStereoIncomplete=false,FrameRightDrawFailed=false;
 bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 struct Stamp{void Invalidate(){}} LastMainDepthClearStamp;
@@ -72,6 +88,20 @@ struct CreateExHook{
   return createFail?E_FAIL:S_OK;
  }
 } CandidateAuxCreateExHook;
+struct TextureCreateHook{
+ template<class H> H stdcall(IDirect3DDevice9* d,UINT w,UINT h,UINT,DWORD,D3DFORMAT f,D3DPOOL,IDirect3DTexture9** out,HANDLE*){
+  ++creates;if(delegateBase){IDirect3DSurface9* level=nullptr;R7AuxiliaryCreateDest(d,w,h,f,0,0,0,&level,nullptr);}
+  aux.textureParent=true;
+  if(out)*out=&texture;
+  return createFail?E_FAIL:S_OK;
+ }
+} CandidateAuxTextureCreateHook;
+unsigned uploads=0;bool uploadReentry=false;void (*nestedUpload)()=nullptr;
+struct TextureUpdateHook{
+ template<class H> H stdcall(IDirect3DDevice9*,IDirect3DBaseTexture9*,IDirect3DBaseTexture9*){
+  ++uploads;if(uploadReentry&&nestedUpload)nestedUpload();return E_FAIL;
+ }
+} CandidateAuxTextureUpdateHook;
 struct ComposeHook{
  template<class H> H stdcall(IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,IDirect3DVertexBuffer9*,UINT,IDirect3DVertexBuffer9*,D3DCOMPOSERECTSOP,INT,INT){++composes;return E_FAIL;}
 } CandidateAuxComposeHook;
@@ -90,7 +120,8 @@ struct CopyHook{
 cases=r'''
 void reset(){
  ExternalAtomicReplayEpoch=PresentEpoch=9;R7CandidateBoundarySerial=0;ExternalAtomicCandidates.generation=1;
- R7AuxiliaryFill={};R7AuxiliaryContentSerial=0;R7AuxiliaryCreationCovered=R7CandidateReadbackCovered=true;
+ R7AuxiliaryFill={};R7AuxiliaryContentSerial=0;R7AuxiliaryTextureCovered=R7AuxiliaryCreationCovered=R7CandidateReadbackCovered=true;
+ texture={};uploads=0;uploadReentry=false;nestedUpload=nullptr;
  InternalStereoPass=FrameStereoIncomplete=FrameRightDrawFailed=false;StereoBaseCallbacksArmed=true;
  aux={};unknown={};game.rt[0]=TrackedRenderTarget=&left;game.rt[1]=game.rt[2]=game.rt[3]=nullptr;
  game.vp={};game.clip={};
@@ -214,7 +245,46 @@ int main(){
       R7AuxiliaryRectPatchDest(&game,1,nullptr,nullptr);
   assert(hr==E_FAIL&&!ExternalAtomicReplayEpoch&&!R7AuxiliaryFill.Current());++cases;
  }
- assert(!left.refs&&!right.refs&&!aux.refs&&!cl.refs&&!cr.refs);
+ // Texture level ownership, full initialization, both-eye consumption,
+ // disabled coverage, shared/mip/dynamic/failed creation and uploads.
+ for(unsigned fault=0;fault<19;++fault){
+  reset();IDirect3DTexture9* out=nullptr;HANDLE handle=nullptr;
+  delegateBase=true;
+  if(fault==1)texture.count=2;
+  if(fault==2)texture.getFail=true;
+  if(fault==3)aux.desc.Usage=2;
+  if(fault==4)aux.desc.Pool=1;
+  if(fault==5)aux.desc.MultiSampleType=1;
+  if(fault==6)aux.desc.Width=400;
+  if(fault==7)aux.tagFail=true;
+  if(fault==8)R7AuxiliaryTextureCovered=false;
+  if(fault==9)createFail=true;
+  if(fault==10)InternalStereoPass=true;
+  if(fault==17)aux.containerFail=true;
+  const auto hr=R7AuxiliaryTextureCreateDest(&game,800,600,fault==11?0:1,
+      fault==12?3:1,1,fault==13?1:0,&out,fault==14?&handle:nullptr);
+  assert(hr==(fault==9?E_FAIL:S_OK)&&creates==2&&!aux.id&&!aux.refs);
+  assert(bool(aux.textureId)==(fault==0||fault==15||fault==16||fault==18));
+  if(fault==18){aux.textureId=0;aux.id=++R7AuxiliaryCreationId;}
+  InternalStereoPass=false;
+  assert(ColorFillDest(&game,&aux,nullptr,55)==S_OK);
+  if(fault==15)assert(R7AuxiliaryTextureUpdateDest(&game,&texture,&texture)==E_FAIL&&uploads==1);
+  if(fault==16){uploadReentry=true;nestedUpload=[](){ColorFillDest(&game,&aux,nullptr,77);};
+      assert(R7AuxiliaryTextureUpdateDest(&game,&texture,&texture)==E_FAIL&&uploads==1);}
+  assert(StretchRectDest(&game,&aux,nullptr,&left,nullptr,0)==S_OK);
+  assert(copies==(fault?1u:2u)&&ExternalAtomicReplayEpoch==(fault?0u:PresentEpoch));
+  if(!fault){assert(StretchRectDest(&game,&aux,nullptr,&right,nullptr,0)==S_OK&&copies==4);
+      assert(cl.pixels==55&&cr.pixels==55);}
+  ++cases;
+ }
+ // Same source path through bound Clear and target transition for RTT.
+ reset();IDirect3DTexture9* out=nullptr;
+ assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+ game.rt[0]=TrackedRenderTarget=&aux;
+ assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{aux.pixels=81;return S_OK;})==S_OK);
+ assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=TrackedRenderTarget=&left;return S_OK;})==S_OK);
+ assert(StretchRectDest(&game,&aux,nullptr,&right,nullptr,0)==S_OK&&copies==2&&cr.pixels==81);++cases;
+ assert(!left.refs&&!right.refs&&!aux.refs&&!cl.refs&&!cr.refs&&!game.refs&&!texture.refs);
  std::cout<<"R7_AUXILIARY_FILL_PROVENANCE_PASS "<<cases<<"\n";
 }
 '''

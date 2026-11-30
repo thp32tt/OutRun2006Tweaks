@@ -4600,18 +4600,17 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
-      "iteration": 117,
-      "base_head": "c23b617a2fad7cd94f7458a78e6451443ff2c545",
-      "focus": "A2 bound full auxiliary Clear, exact one RT0 transition and independent standalone copy/resolve propagation",
-      "implementation": "R7 actual offscreen ClearDest now captures generation, actual RT0 creation identity, full viewport/scissor, single MRT, disjoint physical attachments before and after successful Clear. R7 SetRenderTargetDest transfers only one current bound proof into unbound source eligibility; actual shared copy rechecks unbinding. Full StretchRect between separately tagged standalone targets propagates the same-frame proof; partial, unknown, bound, reentrant and failed writes fail closed. Optional DrawRectPatch/DrawTriPatch owners retire before stock raster; optional installation requires both unique covered base/Ex targets and rolls back without affecting stock on failure.",
-      "test": "Actual extracted C++17 auxiliary creation/fill/clear/unbind/copy/patch 174 PASS (+27); vehicle stage/transport 193 PASS; changed depth bootstrap/clear and initialization/explicit surface/reset ownership regressions PASS (explicit writes 25625, uploads 12801). Mock driver only; no Windows/HMD claim.",
-      "ci": "Final exact SHA Windows build/HUD/all-car/package pending; existing push CI preserved. No old SHA CI rerun.",
-      "remaining": "A1-A4 IN_PROGRESS. Only standalone, nonshared/nonlockable creation-tagged surfaces with proven full ColorFill/Clear or complete independent copy admitted; arbitrary draw-generated auxiliary textures, texture subresources, unproven raw Clear producers remain fail closed. Real game coverage, optional hook installation and 120fps untested.",
-      "next_source_action": "Implement conservative producer/consumer lifetime for actual render-to-texture resources, track physical writes and sampling/readback dependence before admitting any scene-derived auxiliary source; trace actual R29 raw Clear owner and avoid broad proof bypass.",
+      "iteration": 118,
+      "base_head": "2b27e61048229137c520727ba3485650ca0f2cf7",
+      "focus": "A2 single-level render-to-texture auxiliary producer/consumer lifetime and writer coverage",
+      "implementation": "Actual R7 optional CreateTexture/UpdateTexture hooks require unique base/Ex targets, independently roll back without disabling standalone coverage. Only explicit single-level, nonshared, non-dynamic DEFAULT render-target textures with verified level descriptor and physical parent receive texture-specific creation ID. Standalone tag additionally requires actual device container. Existing full ColorFill/Clear/unbind/full StretchRect propagate proof to/from tagged level zero; physical UpdateTexture invalidates receipts even on failure or reentry. Offscreen copy/fill retires nested overwritten proof and rechecks destination identity/unbinding after successful writes. No arbitrary raster, cube/mipped/shared sources or guard activation.",
+      "test": "Actual extracted C++17 auxiliary producer/consumer owner 194 PASS (+20); whole-vehicle isolated stage/transport 193 PASS; changed depth bootstrap, initialization, explicit surface writer (25625), upload owner (12801), reset/Present tests PASS. Initial mock indentation warning corrected; final run green. Mock driver only.",
+      "ci": "New exact SHA Windows build/HUD/all-car/package pending; existing automatic push CI unchanged.",
+      "remaining": "A1-A4 IN_PROGRESS. Texture proof admits only proven full initialization/copy; arbitrary raster-produced and scene-dependent sources still fail closed for shared copies. R29 has raw draw owners but no raw Clear wrapper in its source; continue actual other-module raw Clear callsite trace. Real GPU hook coverage, HMD and 120fps UNTESTED.",
+      "next_source_action": "Trace actual render-to-texture raster consumers and raw Clear callsites across R30/R33/device wrappers; implement conservative scene-derived producer dependency and exact per-eye replay rather than treating arbitrary shared textures as equivalent.",
       "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "49ee9e895f37267a4b62bd94436bf6d67740faf7",
-        "tests/r7_auxiliary_fill_provenance_test.py": "5626cd82ffc906ff06149ae8613e32a9d5a7aae4",
-        "tests/r7_depth_bootstrap_restore_test.py": "2a29c6c897390521c1a697bfed5f1527343be3e7"
+        "src/vr/d3d9/stereo_renderer_r7.inc": "a3ef8b0890fcbb140224d90f78b0e8a4c2cfd8a3",
+        "tests/r7_auxiliary_fill_provenance_test.py": "1a1c17b67195f354af6a65b2675a3abda1f217d5"
       }
     }
   },

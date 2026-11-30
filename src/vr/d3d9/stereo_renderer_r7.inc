@@ -141,6 +141,8 @@ namespace OutRunVRStereo
         bool R7CandidateReadbackCovered=false;
         SafetyHookInline CandidateAuxCreateHook{},CandidateAuxCreateExHook{},CandidateAuxComposeHook{};
         SafetyHookInline CandidateAuxRectPatchHook{},CandidateAuxTriPatchHook{};
+        SafetyHookInline CandidateAuxTextureCreateHook{},CandidateAuxTextureUpdateHook{};
+        bool R7AuxiliaryTextureCovered=false;
         bool R7AuxiliaryCreationCovered=false;
         std::uint64_t R7AuxiliaryContentSerial=0;
 		SafetyHookInline StretchRectHook{};
@@ -2507,9 +2509,11 @@ namespace OutRunVRStereo
         }
 
         // Narrow shared-source owner: only an explicitly created, nonshared,
-        // nonlockable standalone RT with a successful full ColorFill is
-        // admitted. No arbitrary raster, texture subresource or depth copy.
+        // nonlockable standalone RT or strictly single-level nonshared RT
+        // texture with a proven full write is admitted. No arbitrary raster,
+        // mip/cube subresource, shared texture or depth copy.
         constexpr GUID R7AuxiliaryCreationGuid{0x63bb17e9,0x3f91,0x42f8,{0x9d,0x12,0x26,0x8a,0xfe,0x05,0x41,0xc7}};
+        constexpr GUID R7AuxiliaryTextureGuid{0xb7e28f62,0x49da,0x4123,{0x9a,0xf1,0x18,0x7b,0x33,0x6d,0x80,0x25}};
         std::uint64_t R7AuxiliaryCreationId=0;
         struct R7AuxiliaryFillProof {
             std::uint64_t id=0,epoch=0,generation=0,boundary=0,serial=0;
@@ -2553,6 +2557,52 @@ namespace OutRunVRStereo
             R7TagAuxiliaryCreation(device,out,scope.outer&&!lockable&&!shared&&!usage,hr);
             return hr;
         }
+        // The texture owner is independently optional. The outer scope also
+        // prevents a runtime's nested standalone CreateRenderTarget call
+        // from tagging a shared/mipped/dynamic texture as standalone.
+        HRESULT __stdcall R7AuxiliaryTextureCreateDest(IDirect3DDevice9* device,UINT w,UINT h,
+            UINT levels,DWORD usage,D3DFORMAT format,D3DPOOL pool,IDirect3DTexture9** out,HANDLE* shared)
+        {
+            R7AuxiliaryCreationScope scope;
+            const HRESULT hr=CandidateAuxTextureCreateHook.stdcall<HRESULT>(device,w,h,levels,usage,format,pool,out,shared);
+            if(!scope.outer||FAILED(hr)||!out||!*out||shared||levels!=1||
+                usage!=D3DUSAGE_RENDERTARGET||pool!=D3DPOOL_DEFAULT||!w||!h||
+                InternalStereoPass||!R7AuxiliaryTextureCovered||!R7AuxiliaryCreationCovered||
+                !StereoBaseCallbacksArmed.load(std::memory_order_acquire)||!IsGameDevice(device))return hr;
+            const auto generation=ExternalAtomicCandidates.generation;
+            IDirect3DSurface9* level=nullptr;
+            IDirect3DTexture9* parent=nullptr;
+            D3DSURFACE_DESC desc{};
+            if((*out)->GetLevelCount()==1&&SUCCEEDED((*out)->GetSurfaceLevel(0,&level))&&level&&
+                SUCCEEDED(level->GetContainer(IID_IDirect3DTexture9,reinterpret_cast<void**>(&parent)))&&parent==*out&&
+                SUCCEEDED(level->GetDesc(&desc))&&desc.Width==w&&desc.Height==h&&
+                desc.Usage==D3DUSAGE_RENDERTARGET&&desc.Pool==D3DPOOL_DEFAULT&&
+                desc.MultiSampleType==D3DMULTISAMPLE_NONE&&generation==ExternalAtomicCandidates.generation&&
+                R7AuxiliaryTextureCovered&&R7AuxiliaryCreationCovered&&IsGameDevice(device)){
+                if(++R7AuxiliaryCreationId==0)++R7AuxiliaryCreationId;
+                const auto id=R7AuxiliaryCreationId;
+                level->SetPrivateData(R7AuxiliaryTextureGuid,&id,static_cast<DWORD>(sizeof(id)),0);
+            }
+            ReleaseCom(parent);ReleaseCom(level);
+            return hr;
+        }
+        // UpdateTexture can write the level without visiting UpdateSurface.
+        // Never preserve a full-write receipt across such a physical call,
+        // including a failed upload or a receipt minted by nested callbacks.
+        HRESULT __stdcall R7AuxiliaryTextureUpdateDest(IDirect3DDevice9* device,
+            IDirect3DBaseTexture9* source,IDirect3DBaseTexture9* destination)
+        {
+            const bool owned=StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&IsGameDevice(device);
+            const auto generation=ExternalAtomicCandidates.generation;
+            const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            if(owned)R7InvalidateSealedContent();
+            const auto serial=R7AuxiliaryContentSerial;
+            const HRESULT hr=CandidateAuxTextureUpdateHook.stdcall<HRESULT>(device,source,destination);
+            if(owned&&generation==ExternalAtomicCandidates.generation&&epoch==PresentEpoch&&
+                boundary==R7CandidateBoundarySerial&&serial!=R7AuxiliaryContentSerial)
+                R7InvalidateSealedContent();
+            return hr;
+        }
         // ComposeRects is an independent Ex writer and reader. It is not
         // mirrored; retire before even a failed/ambiguous physical operation.
         HRESULT __stdcall R7AuxiliaryComposeDest(IDirect3DDevice9Ex* device,
@@ -2586,8 +2636,23 @@ namespace OutRunVRStereo
         bool R7ReadAuxiliaryCreation(IDirect3DSurface9* surface,std::uint64_t& id) noexcept
         {
             DWORD bytes=static_cast<DWORD>(sizeof(id));id=0;
-            return surface&&SUCCEEDED(surface->GetPrivateData(R7AuxiliaryCreationGuid,&id,&bytes))&&
-                bytes==sizeof(id)&&id;
+            if(!surface)return false;
+            if(SUCCEEDED(surface->GetPrivateData(R7AuxiliaryCreationGuid,&id,&bytes))&&
+                bytes==sizeof(id)&&id){
+                IDirect3DDevice9* owner=nullptr;
+                const HRESULT hr=surface->GetContainer(IID_IDirect3DDevice9,reinterpret_cast<void**>(&owner));
+                const bool standalone=SUCCEEDED(hr)&&owner&&owner==ExternalAtomicCandidates.device;
+                ReleaseCom(owner);
+                if(standalone)return true;
+            }
+            bytes=static_cast<DWORD>(sizeof(id));id=0;
+            if(!R7AuxiliaryTextureCovered||
+                FAILED(surface->GetPrivateData(R7AuxiliaryTextureGuid,&id,&bytes))||bytes!=sizeof(id)||!id)return false;
+            IDirect3DTexture9* parent=nullptr;
+            const HRESULT hr=surface->GetContainer(IID_IDirect3DTexture9,reinterpret_cast<void**>(&parent));
+            const bool texture=SUCCEEDED(hr)&&parent&&parent->GetLevelCount()==1;
+            ReleaseCom(parent);
+            return texture;
         }
         bool R7AuxiliaryUnbound(IDirect3DDevice9* device,IDirect3DSurface9* surface) noexcept
         {
@@ -2634,6 +2699,14 @@ namespace OutRunVRStereo
             std::uint64_t id=0;
             return R7ReadAuxiliaryCreation(surface,id)&&id==proof.id&&proof.Current()&&
                 R7AuxiliaryUnbound(device,surface)&&proof.Current();
+        }
+
+        bool R7RevalidateAuxiliaryWrite(IDirect3DDevice9* device,IDirect3DSurface9* surface,
+            const R7AuxiliaryFillProof& proof) noexcept
+        {
+            std::uint64_t id=0;
+            return proof.Current()&&R7ReadAuxiliaryCreation(surface,id)&&id==proof.id&&
+                proof.Current()&&R7AuxiliaryUnbound(device,surface)&&proof.Current();
         }
 
         // Clear is clipped by BOTH viewport and scissor. Require full actual
@@ -2775,8 +2848,16 @@ namespace OutRunVRStereo
                 ExternalAtomicReplayEpoch=0;
             // Preserve the original operation and HRESULT exactly once. The
             // private replay cannot change bindings, viewport or input state.
+            const auto writeSerial=R7AuxiliaryContentSerial;
             const HRESULT hr=write(source,destination);
-            if(dstEye<0)return hr;
+            if(dstEye<0){
+                // An outer copy/fill may physically overwrite a receipt
+                // minted inside a nested driver callback. Revoke it on exit.
+                if(pair.generation==generation&&PresentEpoch==epoch&&
+                    R7CandidateBoundarySerial==boundary&&writeSerial!=R7AuxiliaryContentSerial)
+                    R7InvalidateSealedContent();
+                return hr;
+            }
             if(FAILED(hr)||!current()||FrameStereoIncomplete||FrameRightDrawFailed||
                 !liveMatches(dstEye,destination)||!pair.eyes[dstEye].color||
                 (!fill&&!sharedCurrent()&&(!liveMatches(srcEye,source)||!pair.eyes[srcEye].color))){
@@ -2800,7 +2881,8 @@ namespace OutRunVRStereo
             auto proof=R7AuxiliaryFill;
             // A full copy/resolve from a proven independent source can
             // initialize a second standalone target, without reading either
-            // stock eye. Texture subresources and partial writes stay unknown.
+            // stock eye. Only creation-tagged level zero or standalone
+            // surfaces qualify; all partial writes stay unknown.
             R7AuxiliaryFillProof propagated{};
             if(shared&&source!=destination&&!sourceRect&&!destinationRect&&
                 destination!=BackBuffer&&destination!=RightEyeSurface){
@@ -2819,7 +2901,8 @@ namespace OutRunVRStereo
                 }else if(propagated.id&&propagated.serial==proof.serial&&
                     propagated.generation==proof.generation&&propagated.epoch==proof.epoch&&
                     propagated.boundary==proof.boundary){
-                    ++propagated.serial;if(propagated.Current())R7AuxiliaryFill=propagated;
+                    ++propagated.serial;
+                    if(R7RevalidateAuxiliaryWrite(device,destination,propagated))R7AuxiliaryFill=propagated;
                 }
             }
             return hr;
@@ -2834,7 +2917,8 @@ namespace OutRunVRStereo
                     return ColorFillHook.stdcall<HRESULT>(device,d,rect,color);
                 });
             if(proof.id&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
-                ++proof.serial;if(proof.Current())R7AuxiliaryFill=proof;
+                ++proof.serial;
+                if(R7RevalidateAuxiliaryWrite(device,destination,proof))R7AuxiliaryFill=proof;
             }
             return hr;
         }
@@ -5253,6 +5337,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			UpdateSurfaceHook = {};
             R7CandidateReadbackCovered=false;CandidateReadbackHook={};
             R7AuxiliaryCreationCovered=false;R7AuxiliaryFill={};++R7AuxiliaryContentSerial;
+            R7AuxiliaryTextureCovered=false;
+            CandidateAuxTextureUpdateHook={};CandidateAuxTextureCreateHook={};
             CandidateAuxRectPatchHook={};CandidateAuxTriPatchHook={};
             CandidateAuxComposeHook={};CandidateAuxCreateExHook={};CandidateAuxCreateHook={};
 			CreateDepthRetentionExHook = {};
@@ -5422,6 +5508,20 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     if(!R7AuxiliaryCreationCovered){
                         CandidateAuxRectPatchHook={};CandidateAuxTriPatchHook={};
                         CandidateAuxComposeHook={};CandidateAuxCreateExHook={};CandidateAuxCreateHook={};
+                    }
+                }
+                // Base CreateTexture=23, UpdateTexture=31. Keep the old
+                // standalone path usable if these optional hooks are absent.
+                void* textureCreate=(classic||sameEx)?uniqueTarget(auxTable,23,sameEx?134u:119u):nullptr;
+                void* textureUpdate=(classic||sameEx)?uniqueTarget(auxTable,31,sameEx?134u:119u):nullptr;
+                if(R7AuxiliaryCreationCovered&&textureCreate&&textureUpdate&&
+                    textureCreate==vtable[23]&&textureUpdate==vtable[31]){
+                    CandidateAuxTextureCreateHook=safetyhook::create_inline(textureCreate,R7AuxiliaryTextureCreateDest,disabled);
+                    CandidateAuxTextureUpdateHook=safetyhook::create_inline(textureUpdate,R7AuxiliaryTextureUpdateDest,disabled);
+                    R7AuxiliaryTextureCovered=CandidateAuxTextureCreateHook&&CandidateAuxTextureUpdateHook&&
+                        CandidateAuxTextureCreateHook.enable().has_value()&&CandidateAuxTextureUpdateHook.enable().has_value();
+                    if(!R7AuxiliaryTextureCovered){
+                        CandidateAuxTextureUpdateHook={};CandidateAuxTextureCreateHook={};
                     }
                 }
                 ReleaseCom(ex);
