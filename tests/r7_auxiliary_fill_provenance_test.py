@@ -6,6 +6,17 @@ s=Path("src/vr/d3d9/stereo_renderer_r7.inc").read_text()
 a=s.index("constexpr GUID R7AuxiliaryCreationGuid")
 b=s.index("// UpdateSurface can upload",a)
 seal=s[s.index("void R7InvalidateSealedContent()"):s.index("void RevokeDepthClearReplayBeforeLeftDraw(")]
+main_replay=s[s.index("        template<class DrawCall>\n        R7CandidateSeedResult R7ReplayInactiveDraw("):s.index("        // Raw R29/R30 owners")]
+main_stub=r'''
+enum class R7CandidateSeedResult { Seeded,Unavailable,DirtyRestore };
+struct R7NativeOmissionTicket{void* owner=nullptr;};
+R7NativeOmissionTicket R7CaptureNativeStockOmission(){return {};}
+void R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult){}
+template<class Draw>
+R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9*,unsigned,IDirect3DSurface9*,IDirect3DSurface9*,Draw& draw,bool stockOnly){
+ assert(!stockOnly);return SUCCEEDED(draw())?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
+}
+'''
 stub=r'''
 #define __stdcall
 #include <cassert>
@@ -916,6 +927,68 @@ int main(){
   }
   TrackedDepthStencil=&ld;reset();assert(!auxZ.refs&&!privateZ[0].refs);++cases;
  }
+ // A new same-eye color RTT (including a sparse fresh secondary)
+ // can be cleared without clearing an already-current retained depth.
+ for(unsigned fault=0;fault<14;++fault){
+  reset();IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;left.pixels=11;cl.pixels=21;right.pixels=12;cr.pixels=22;
+  const bool rightEye=fault==10;
+  assert(StretchRectDest(&game,rightEye?&right:&left,nullptr,&aux,nullptr,0)==S_OK);
+  game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=&auxZ;
+  auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;
+  bool dirty=false;HRESULT hr=E_FAIL;
+  auto clear=[](){game.depth->pixels=30;return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true)&&!dirty&&hr==S_OK);
+  auto& a=ExternalAtomicCandidates.sceneCopies[rightEye?1:0];
+  auto& b=ExternalAtomicCandidates.sceneCopies[rightEye?3:2];
+  unknown.textureParent=third.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;third.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;thirdTexture.level=&third;secondTexture.usage=thirdTexture.usage=1;
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=TrackedRenderTarget=&unknown;return S_OK;},&unknown,true)==S_OK);
+  assert(a.depthSerial==R7AuxiliaryContentSerial);
+  if(fault==12)game.samples[0]=&texture;
+  if(fault==13){
+   // Inject an actual opposite-eye scene sample with matching provenance.
+   third.textureParent=true;thirdTexture.level=&third;thirdTexture.usage=1;
+   auto& other=ExternalAtomicCandidates.sceneCopies[1];
+   other.stock=&third;third.AddRef();other.mirror=&privateCopies[3];privateCopies[3].AddRef();
+   other.stockTexture=&thirdTexture;thirdTexture.AddRef();other.mirrorTexture=&privateTextures[3];privateTextures[3].AddRef();
+   other.id=third.textureId;other.epoch=PresentEpoch;other.boundary=R7CandidateBoundarySerial;
+   game.samples[0]=&thirdTexture;
+  }
+  if(fault==1)R7InvalidateSealedContent();
+  if(fault==2)depthTagged=false;
+  if(fault==3)unknown.textureId=0;
+  if(fault==4)game.vp.Width=700;
+  if(fault==5)game.samples[0]=&privateTextures[0];
+  if(fault==6)createFail=true;
+  if(fault==9||fault==11)game.rt[3]=&third;
+  if(fault==11)third.textureId=0;
+  unsigned stock=0,replay=0;
+  auto colorClear=[&](){
+   if(InternalStereoPass){++replay;assert(game.rt[0]==&privateCopies[1]&&game.depth==&privateZ[0]);
+    if(fault==9)assert(game.rt[3]==&privateCopies[2]);}
+   else{++stock;assert(game.rt[0]==&unknown&&game.depth==&auxZ);}
+   game.rt[0]->pixels=40;if(game.rt[3])game.rt[3]->pixels=41;
+   return (fault==7&&InternalStereoPass)||(fault==8&&!InternalStereoPass)?E_FAIL:S_OK;
+  };
+  const bool handled=R7TrySceneAuxiliaryRaster(&game,colorClear,true,hr,dirty,1,true);
+  if((fault>=1&&fault<=6)||fault==11||fault==13){
+   assert(!handled&&!dirty&&!stock&&!replay&&!b.stock);
+  }else if(fault==7||fault==8){
+   assert(handled&&!dirty&&stock==1&&replay==1&&!ExternalAtomicReplayEpoch&&!b.stock&&a.stockDepth==&auxZ);
+  }else{
+   assert(handled&&!dirty&&hr==S_OK&&stock==1&&replay==1&&game.depthCreates==1);
+   assert(!a.stockDepth&&!a.depthSerial&&b.stock==&unknown&&b.stockDepth==&auxZ&&
+      b.mirrorDepth==&privateZ[0]&&b.depthSerial==R7AuxiliaryContentSerial);
+   assert(auxZ.pixels==30&&privateZ[0].pixels==30&&auxZ.refs==1&&privateZ[0].refs==1);
+   auto draw=[](){++game.depth->pixels;return S_OK;};
+   assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty)&&!dirty&&hr==S_OK);
+   assert(auxZ.pixels==31&&privateZ[0].pixels==31&&game.depthCreates==1);
+  }
+  TrackedDepthStencil=&ld;reset();assert(!auxZ.refs&&!privateZ[0].refs);++cases;
+ }
  // Fresh scene-dependent output: actual clear establishes both images
  // before any sampler consumer, including retained depth when present.
  for(unsigned fault=0;fault<10;++fault){
@@ -1345,6 +1418,30 @@ int main(){
  assert(StretchRectDest(&game,&unknown,nullptr,&right,nullptr,0)==S_OK&&cr.pixels==25&&copies==4);
  assert(game.rtGets==2*ExternalAtomicCandidates.simultaneousTargets);
  ++cases;
+ // Actual main-eye caller delegates to the same checked UP input owner.
+ // The attachment owner is mocked here; actual input and sampler calls
+ // are extracted production functions.
+ for(unsigned fault=0;fault<10;++fault){
+  reset();const bool indexed=fault!=0;
+  game.failStreamGet=fault==2;game.failIndexGet=fault==3;
+  game.failStreamSet=fault==4;game.failIndexSet=fault==5;
+  game.skipStreamSet=fault==6;game.skipIndexSet=fault==7;
+  unsigned draws=0;
+  auto draw=[&](){
+   ++draws;game.stream=nullptr;if(indexed)game.indices=nullptr;
+   if(fault==8)++PresentEpoch;
+   return fault==9?E_FAIL:S_OK;
+  };
+  R7NativeOmissionTicket pending{};
+  const auto result=R7ReplayInactiveDraw(&game,0,&left,&ld,draw,true,indexed,true,&pending);
+  if(fault<2){assert(result==R7CandidateSeedResult::Seeded&&draws==1);}
+  else if(fault<4){assert(result==R7CandidateSeedResult::Unavailable&&!draws&&!ExternalAtomicReplayEpoch);}
+  else if(fault<8){assert(result==R7CandidateSeedResult::DirtyRestore&&draws==1&&!ExternalAtomicReplayEpoch);}
+  else{assert(result==R7CandidateSeedResult::Unavailable&&draws==1&&!ExternalAtomicReplayEpoch);}
+  if(fault!=6)assert(game.stream==&vb&&game.offset==16&&game.stride==32);
+  if(fault!=7)assert(game.indices==&ib);
+  assert(!vb.refs&&!ib.refs&&!pending.owner);++cases;
+ }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;
  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&filled,nullptr)==S_OK);
@@ -1358,6 +1455,6 @@ int main(){
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
- p=Path(tmp);(p/"test.cpp").write_text(stub+seal+s[a:b]+cases)
+ p=Path(tmp);(p/"test.cpp").write_text(stub+seal+s[a:b]+main_stub+main_replay+cases)
  subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror",str(p/"test.cpp"),"-o",str(p/"test")],check=True)
  subprocess.run([str(p/"test")],check=True)

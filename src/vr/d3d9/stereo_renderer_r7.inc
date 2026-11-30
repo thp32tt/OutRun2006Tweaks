@@ -3853,12 +3853,18 @@ namespace OutRunVRStereo
                 ActiveOcclusionQueries.load(std::memory_order_acquire)==0;};
             if(!frameCurrent(before))return false;
             constexpr unsigned count=sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0]);
-            unsigned selected=count;
-            bool knownTarget=false,hasScene=false;
+            unsigned selected=count,retainedDepth=count;
+            bool knownTarget=false,hasScene=false,ambiguousDepth=false;
             for(unsigned i=0;i<count;++i){
                 const auto& c=pair.sceneCopies[i];
                 knownTarget|=c.stock==target||c.mirror==target||c.stockDepth==target||c.mirrorDepth==target;
                 hasScene|=c.stockTexture&&c.epoch==epoch&&c.boundary==boundary;
+                if(expectedDepth&&c.stockDepth==expectedDepth&&c.depthSerial&&c.depthSerial==before&&
+                    c.epoch==epoch&&c.boundary==boundary){
+                    if(retainedDepth!=count||!c.stock||!c.mirror||!c.stockTexture||
+                        !c.mirrorTexture||!c.mirrorDepth)ambiguousDepth=true;
+                    else retainedDepth=i;
+                }
                 if(c.stock==target&&c.mirror&&c.stockTexture&&c.mirrorTexture&&
                     c.epoch==epoch&&c.boundary==boundary){
                     if(selected!=count)return false;
@@ -3885,7 +3891,12 @@ namespace OutRunVRStereo
                 knownTarget||!hasScene))return false;
             if(!R7CandidateOffscreenRasterAdmission(device,target,true)||!frameCurrent(before))return decline();
             if(fresh){
-                int eye=-1;
+                // A full color Clear can seed a new RTT from the eye of
+                // a current retained depth lease even before a scene
+                // sampler is bound. Any sampled opposite eye vetoes it.
+                // Do not infer the eye from a stale or ambiguous lease.
+                if(ambiguousDepth)return decline();
+                int eye=retainedDepth!=count?static_cast<int>(retainedDepth%2):-1;
                 // The pair owns each source texture until the generation
                 // changes. Repeated slots still get physically queried, but
                 // need only one parent/unbound proof per source in this scan.
@@ -4081,21 +4092,13 @@ namespace OutRunVRStereo
             // another already-proven color producer of the SAME eye. Never
             // clone depth pixels or use a stale/cross-eye/ambiguous lease.
             unsigned depthSource=selected;
-            if(captured&&stockDepth&&!seed&&!fresh){
-                depthSource=count;
-                for(unsigned j=0;j<count;++j){
-                    const auto& c=pair.sceneCopies[j];
-                    if(c.stockDepth!=stockDepth||!c.depthSerial||c.depthSerial!=before||
-                        c.epoch!=epoch||c.boundary!=boundary)continue;
-                    if(depthSource!=count||j%2!=selected%2||!c.stock||!c.mirror||
-                        !c.stockTexture||!c.mirrorTexture||!c.mirrorDepth){
-                        captured=false;break;
-                    }
-                    depthSource=j;
-                }
-                if(depthSource==count)captured=false;
+            if(captured&&stockDepth){
+                if(ambiguousDepth)captured=false;
+                else if(retainedDepth!=count&&retainedDepth%2==selected%2)
+                    depthSource=retainedDepth;
+                else if(!seed)captured=false;
             }
-            if(!captured||(fresh&&(!fullBounds||(stockDepth&&!seed)||desc.Usage!=D3DUSAGE_RENDERTARGET||
+            if(!captured||(fresh&&(!fullBounds||desc.Usage!=D3DUSAGE_RENDERTARGET||
                 desc.Pool!=D3DPOOL_DEFAULT||desc.MultiSampleType!=D3DMULTISAMPLE_NONE||desc.MultiSampleQuality))){
                 cleanup();return decline();
             }
@@ -5637,33 +5640,16 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(stockOnly)return E_FAIL;
                 auto sampledDraw=[&](){return allowStockOnly?
                     R7ExecuteSceneSamplerDraw(device,eye,drawCall,inputRestoreFailed):drawCall();};
-                if(!up)return sampledDraw();
-                IDirect3DVertexBuffer9* vb=nullptr;
-                IDirect3DIndexBuffer9* ib=nullptr;
-                UINT offset=0,stride=0;
-                // UP draws clear stream zero (and the index binding for
-                // indexed UP). Do not restore pre-reset COM objects into a
-                // retired device generation, even if the draw returned S_OK.
                 const auto generation=ExternalAtomicCandidates.generation;
-                const auto boundary=R7CandidateBoundarySerial;
+                const auto boundary=R7CandidateBoundarySerial,epoch=PresentEpoch;
                 auto current=[&](){return ExternalAtomicCandidates.generation==generation&&
-                    ExternalAtomicCandidates.device==device;};
-                auto rasterCurrent=[&](){return current()&&R7CandidateBoundarySerial==boundary;};
-                const bool captured=SUCCEEDED(device->GetStreamSource(0,&vb,&offset,&stride))&&
-                    rasterCurrent()&&(!indexedUp||SUCCEEDED(device->GetIndices(&ib)))&&
-                    rasterCurrent();
-                if(!captured){ReleaseCom(ib);ReleaseCom(vb);return E_FAIL;}
-                const HRESULT hr=sampledDraw();
-                // A Present alone interrupts raster but does not invalidate
-                // saved input ownership. Still restore on that boundary.
-                // Check again between independent recovery operations.
-                if(!current()||FAILED(device->SetStreamSource(0,vb,vb?offset:0u,vb?stride:0u)))
-                    inputRestoreFailed=true;
-                if(indexedUp&&(!current()||FAILED(device->SetIndices(ib))))
-                    inputRestoreFailed=true;
-                if(!current())inputRestoreFailed=true;
-                ReleaseCom(ib);ReleaseCom(vb);
-                return inputRestoreFailed?E_FAIL:hr;
+                    ExternalAtomicCandidates.device==device&&R7CandidateBoundarySerial==boundary&&
+                    PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch;};
+                // Same physical stream/index restoration contract as the
+                // offscreen RTT path, including verification after a
+                // driver reports S_OK without actually restoring a slot.
+                return R7SceneAuxiliaryInputDraw(device,sampledDraw,up,indexedUp,
+                    inputRestoreFailed,current);
             };
             const auto result=R7ReplayInactiveEye(device,eye,color,depth,candidateDraw,stockOnly);
             if(stockOnly){
