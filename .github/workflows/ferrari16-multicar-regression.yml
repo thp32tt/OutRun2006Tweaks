@@ -250,11 +250,15 @@ jobs:
           assert 'isolated->draw(isolated->context,m.vertexCount,m.indexCount/3)' in native
           assert 'StageWholeIsolatedVehicle(current,' in r7
           stage=r7[r7.index('IsolatedStageResult StageExternalVehiclePair('):r7.index('const char* NativeVehicleReplacementBlockReason()')]
+          admission=r7[r7.index('bool R7PrepareVehicleEyeTransforms('):r7.index('IsolatedStageResult StageExternalVehiclePair(')]
+          begin=r7[r7.index('bool BeginNativeVehicleReplacement('):r7.index('IsolatedStageResult FinishNativeVehicleReplacement(')]
+          assert 'R7PrepareVehicleEyeTransforms(input,eyeView,eyeProjection)' in stage and 'R7PrepareVehicleEyeTransforms(input,eyeView,eyeProjection)' in begin
+          assert 'R7VehicleStageAssetsReady(device,input,epoch)' in stage and 'R7VehicleStageAssetsReady(device,input,key.present)' in begin
           assert 'R7SeedInactivePair(ExternalAtomicCandidates,device,' in stage
           assert 'DrawIndexedPrimitiveHook.stdcall<HRESULT>(' in stage
           assert 'body.DrawNativeScene(' in stage and 'dash.DrawNativeScene(' in stage
-          assert 'ReadyForCandidateSeed(device,input.slot,input.carId)' in stage
-          assert '!body.HasGlassMeshes()' in stage and '!GlobalGpu().HasGlassMeshes()' in model
+          assert 'ReadyForCandidateSeed(device,input.slot,input.carId)' in admission
+          assert '&&body.HasGlassMeshes()' in admission and '!GlobalGpu().HasGlassMeshes()' in model
           assert 'BODY_GLASS_NOT_TAGGED' in model
           assert 'EnsureResources(' not in stage
           seed_ready=r7[r7.index('bool R7NativeAssetsSeedReady('):r7.index('R7CandidateSeedResult R7BeginExternalAtomicResourceTransaction(')]
@@ -265,7 +269,7 @@ jobs:
           assert 'return bodyAllowed&&(bodyComplete||dashAllowed);' in seed_ready
           assert 'if(isolated&&current())isolatedRetry_.OnCleanStageFailure();' in gpu
           assert 'if(stateOk&&!interleaveFailed&&!result.isolatedEyeComplete&&current())' in gpu
-          assert 'IsolatedCandidateSeedAdmitted(epoch)' in stage
+          assert 'IsolatedCandidateSeedAdmitted(epoch)' in admission
           assert stage.index('dash.DrawNativeScene(') < stage.index('const IsolatedMeshInterleave between') < stage.index('body.DrawNativeScene(')
           assert 'IsolatedMeshPass::All,input.includeDashboard?&between:nullptr' in stage
           assert native.index('pass==1u&&between') < native.index('between->draw(between->context,interleaveDirty)') < native.index('for(unsigned order=0;order<')

@@ -26,7 +26,7 @@ a=r7.index("template<class Current>\n        HRESULT StretchDirectEye(")
 stock_copy=r7[a:r7.index("bool EnsureDirectTransportResources(",a)]
 a=r7.index("struct R7AtomicPresentTicket")
 completion=r7[a:r7.index("bool DirectTransportFrameReadyAfterPresent(",a)]
-a=r7.index("OutRunVR::DinoSidecar::IsolatedStageResult StageExternalVehiclePair(")
+a=r7.index("bool R7PrepareVehicleEyeTransforms(")
 stage=r7[a:r7.index("const char* NativeVehicleReplacementBlockReason()",a)]
 a=r7.index("const char* NativeVehicleReplacementBlockReason()",a)
 native_api=r7[a:r7.index("void R7SetDirectResetRasterOwner(",a)]
@@ -110,7 +110,7 @@ IDirect3DSurface9 *BackBuffer=nullptr,*TrackedRenderTarget=nullptr,*TrackedDepth
 struct Stamp {unsigned invalidated=0;void Invalidate(){++invalidated;}} LastMainDepthClearStamp;
 bool RightDepthSynchronized=true,RightStencilSynchronized=true;
 unsigned restoreErrors=0,rawCalls=0,rawFail=0,rawReset=0,rawPresent=0,copyCalls=0,copyFail=0,fenceCalls=0,fenceRevoke=0;
-unsigned auxAt=0;bool restoreMismatch=false;
+unsigned auxAt=0,viewportAt=0,scissorAt=0;bool restoreMismatch=false;
 IDirect3DSurface9 unexpectedAux{};
 bool nativeValid=true,allowPublication=true,overlayDirty=false,overlayGlass=false,publishValid=true;
 bool bodyAdmission=true,dashAdmission=true;
@@ -144,6 +144,8 @@ struct DrawHook {
         if(rawCalls==rawFail)return E_FAIL;
         ++d->rt->draws;++d->depth->draws;
         if(rawCalls==auxAt)d->aux=&unexpectedAux;
+        if(rawCalls==viewportAt)++d->vp.X;
+        if(rawCalls==scissorAt)--d->scissor.right;
         if(rawCalls==rawAssetRetire)++(retireDashboard?dashGeneration:bodyGeneration);
         return S_OK;
     }
@@ -342,7 +344,7 @@ struct Fixture {
         PresentEpoch=ExternalAtomicReplayEpoch=9;R7CandidateBoundarySerial=0;FrameStereoPoseSequence=7;R7StagedVehicle={};
         FrameStereoIncomplete=FrameRightDrawFailed=R7CandidateResetInFlight=InternalStereoPass=R7VehicleStageInFlight=false;
         FrameStereoMetadata.valid=true;FrameStereoMetadata.poseSequence=7;FrameStereoMetadata.eyeFov[0].angleLeft=-1;FrameStereoMetadata.eyeFov[1].angleLeft=1;DirectTransportResourcesReady=true;
-        rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=fenceCalls=fenceRevoke=restoreErrors=auxAt=0;restoreMismatch=false;
+        rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
         R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
         nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};
@@ -487,6 +489,26 @@ int main(){
     {Fixture f;nativeEyes[1][12]=0.f;assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
     {Fixture f;nativeEyesAvailable=false;assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
     {Fixture f;FrameStereoMetadata.poseSequence=8;assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
+    // Decline before stock omission if transform/material order is invalid.
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        if(fault==0)nativeEyes[1][12]=0.f;
+        if(fault==1)nativeEyesAvailable=false;
+        if(fault==2)FrameStereoMetadata.poseSequence=8;
+        if(fault==3)overlayGlass=true;
+        if(fault==4)f.input.world.m[0][0]=std::nanf("");
+        assert(!BeginNativeVehicleReplacement(&f.d,f.input,receipt)&&!rawCalls);
+        assert(ExternalAtomicReplayEpoch==PresentEpoch);
+        f.LiveUnchanged();f.Restored();++cases;
+    }
+    // Stop immediately on a driver callback changing clip state in either eye.
+    for(unsigned draw=1;draw<=10;++draw)for(unsigned fault=0;fault<2;++fault){
+        Fixture f;if(fault)scissorAt=draw;else viewportAt=draw;
+        const auto vp=f.d.vp;const auto clip=f.d.scissor;
+        assert(f.Stage()==IsolatedStageResult::Unavailable&&rawCalls==draw&&!ExternalAtomicReplayEpoch);
+        assert(std::memcmp(&vp,&f.d.vp,sizeof(vp))==0&&std::memcmp(&clip,&f.d.scissor,sizeof(clip))==0);
+        f.Restored();f.LiveUnchanged();assert(!f.Transfer().handled);++cases;
+    }
     // Actual A4 begin/finish and stock-only decision with A2/A3.
     for(unsigned fault=0;fault<=5;++fault){
         Fixture f;const auto r=f.NativeStage(fault);

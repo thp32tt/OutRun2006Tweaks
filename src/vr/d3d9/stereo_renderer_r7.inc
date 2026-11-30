@@ -5209,6 +5209,41 @@ if(WaitForEventQuery(slot.fence,1,0u))
     // A1/A2 production transaction: use the already replayed scene pair,
     // run the ENTIRE body (and requested dashboard) once per explicit eye,
     // then retain both private depth attachments for subsequent scene replay.
+    // Shared A2/A4 admission: reject an unusable pair before native omission.
+    bool R7PrepareVehicleEyeTransforms(const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,
+        D3DMATRIX (&eyeView)[2],D3DMATRIX (&eyeProjection)[2]) noexcept
+    {
+        using namespace OutRunVR::DinoSidecar;
+        const auto stereo=FrameStereoMetadata;
+        if(!stereo.valid||stereo.poseSequence!=input.pose||
+            !MatrixFinite(input.world)||!MatrixFinite(input.centerView)||
+            !MatrixFinite(input.centerProjection))return false;
+        const auto* nativePair=GetQuestNativeEyePairForPresent(stereo.poseSequence);
+        if(!nativePair)return false;
+        // Snapshot both eyes before any subsequent native/current callback.
+        D3DMATRIX nativeView[2]{};
+        for(unsigned eye=0;eye<2;++eye)
+            std::memcpy(&nativeView[eye],(*nativePair)[eye],sizeof(nativeView[eye]));
+        for(unsigned eye=0;eye<2;++eye){
+            if(!MatrixFinite(nativeView[eye]))return false;
+            eyeView[eye]=MultiplyMatrix(input.centerView,nativeView[eye]);
+            eyeProjection[eye]=ProjectionFromFov(input.centerProjection,stereo.eyeFov[eye]);
+        }
+        return DistinctFiniteExternalEyeTransforms(&eyeView[0].m[0][0],&eyeView[1].m[0][0],
+            &eyeProjection[0].m[0][0],&eyeProjection[1].m[0][0]);
+    }
+
+    bool R7VehicleStageAssetsReady(IDirect3DDevice9* device,
+        const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,std::uint64_t epoch) noexcept
+    {
+        using namespace OutRunVR::DinoSidecar;
+        auto& body=GlobalGpu();auto& dash=GlobalDashboardGpu();
+        return body.ReadyForCandidateSeed(device,input.slot,input.carId)&&body.HasGlassMeshes()&&
+            body.IsolatedCandidateSeedAdmitted(epoch)&&
+            (!input.includeDashboard||(dash.ReadyForCandidateSeed(device,FerrariModelSlot::GenericId,input.carId)&&
+                dash.IsolatedCandidateSeedAdmitted(epoch)&&!dash.HasGlassMeshes()));
+    }
+
     OutRunVR::DinoSidecar::IsolatedStageResult StageExternalVehiclePair(
         IDirect3DDevice9* device,
         const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input) noexcept
@@ -5263,29 +5298,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
         // The prepared callback supplies only native center matrices.
         // Reuse R7's verified Quest native inverse pair for the SAME pose,
         // not caller-supplied arbitrary eye offsets or per-mesh relatching.
-        const auto stereo=FrameStereoMetadata;
-        if(!current()||!stereo.valid||stereo.poseSequence!=input.pose)
-            return abort(IsolatedStageResult::Unavailable);
-        const auto* nativePair=GetQuestNativeEyePairForPresent(stereo.poseSequence);
-        if(!nativePair||!current())return abort(IsolatedStageResult::Unavailable);
         D3DMATRIX eyeView[2]{},eyeProjection[2]{};
-        for(unsigned eye=0;eye<2;++eye){
-            D3DMATRIX nativeView{};
-            std::memcpy(&nativeView,(*nativePair)[eye],sizeof(nativeView));
-            if(!MatrixFinite(nativeView))return abort(IsolatedStageResult::Unavailable);
-            eyeView[eye]=MultiplyMatrix(input.centerView,nativeView);
-            eyeProjection[eye]=ProjectionFromFov(input.centerProjection,stereo.eyeFov[eye]);
-        }
-        if(!DistinctFiniteExternalEyeTransforms(&eyeView[0].m[0][0],&eyeView[1].m[0][0],
-            &eyeProjection[0].m[0][0],&eyeProjection[1].m[0][0])||!current())
+        if(!current()||!R7PrepareVehicleEyeTransforms(input,eyeView,eyeProjection)||!current())
             return abort(IsolatedStageResult::Unavailable);
         auto& body=GlobalGpu();auto& dash=GlobalDashboardGpu();
-        // Asset loading is forbidden after original body omission. A stale
-        // selection or GPU generation aborts, never starts a new upload here.
-        if(!current()||!body.ReadyForCandidateSeed(device,input.slot,input.carId)||!body.HasGlassMeshes()||
-            !body.IsolatedCandidateSeedAdmitted(epoch)||
-            (input.includeDashboard&&(!dash.ReadyForCandidateSeed(device,FerrariModelSlot::GenericId,input.carId)||
-                !dash.IsolatedCandidateSeedAdmitted(epoch)||dash.HasGlassMeshes()))||!current())
+        // Asset loading is forbidden after original body omission.
+        if(!R7VehicleStageAssetsReady(device,input,epoch)||!current())
             return abort(IsolatedStageResult::Unavailable);
         auto* const liveColor=TrackedRenderTarget;
         auto* const liveDepth=TrackedDepthStencil;
@@ -5332,7 +5350,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // Non-capturing raster thunk shares the physical attachment
             // proof with the final live-state readback.
             auto verifyPrivate=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth){
-                return verifyAttachments(color,depth,current);
+                D3DVIEWPORT9 vp{};RECT scissor{};
+                return verifyAttachments(color,depth,current)&&
+                    SUCCEEDED(device->GetViewport(&vp))&&current()&&
+                    SUCCEEDED(device->GetScissorRect(&scissor))&&current()&&
+                    std::memcmp(&vp,&originalViewport,sizeof(vp))==0&&
+                    std::memcmp(&scissor,&originalScissor,sizeof(scissor))==0;
             };
             using Verify=decltype(verifyPrivate);
             struct RasterContext {
@@ -5460,12 +5483,11 @@ if(WaitForEventQuery(slot.fence,1,0u))
         // The native sample may need a gear overlay that the initial Clear
         // did not need. Never start stock omission when either participating
         // asset was not admitted at the same Present's seed.
-        if(!GlobalGpu().ReadyForCandidateSeed(device,input.slot,input.carId)||
-            !GlobalGpu().IsolatedCandidateSeedAdmitted(PresentEpoch)||
-            (input.includeDashboard&&(!GlobalDashboardGpu().ReadyForCandidateSeed(
-                device,FerrariModelSlot::GenericId,input.carId)||
-                !GlobalDashboardGpu().IsolatedCandidateSeedAdmitted(PresentEpoch)))||
-            !R7VehicleResourcesCurrent(device,input,PresentEpoch)||!sameOwner())
+        D3DMATRIX eyeView[2]{},eyeProjection[2]{};
+        if(!R7PrepareVehicleEyeTransforms(input,eyeView,eyeProjection)||
+            !sameOwner()||!R7VehicleStageAssetsReady(device,input,key.present)||
+            !R7VehicleResourcesCurrent(device,input,key.present)||!sameOwner()||
+            !NativeVehicleReplacementBackendReady())
             return false;
         replay={};
         replay.key=key;

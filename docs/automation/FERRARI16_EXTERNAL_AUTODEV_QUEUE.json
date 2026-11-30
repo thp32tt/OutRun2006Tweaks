@@ -4396,7 +4396,7 @@
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-11-26T20:53+09:00",
+  "last_updated_kst": "2026-11-30T14:00:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,20 +4600,14 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
-      "iteration": 114,
-      "base_head": "7bca41eb9fc51410e231cda827ebd355a7ec4d6b",
-      "focus": "A2 physical scene/vehicle replay verification; A4 post-stock-raster native omission ownership",
-      "source_blobs": {
-        "tests/r7_external_vehicle_stage_transport_test.py": "80d161fb783e70b9f61cf71abb9dc9e66f8a0ee8",
-        "tests/r7_stereo_init_preflight_test.py": "fc2929c125d8f6130be6dc6eaf77d3f60a3585da",
-        "src/vr/d3d9/stereo_renderer_r7.inc": "8d99262fa224950d8cdd0c5a6cded92e550eb732",
-        ".github/workflows/ferrari16-multicar-regression.yml": "1196d49c81553290cb95ebd0ceaa8d5d13484517"
-      },
-      "implementation": "R7SeedInactivePair production callers (initial scene clear, subsequent scene replay including passenger/shadow/HUD raw draws, whole vehicle stage) now verify physical RT0/depth/MRT and viewport/scissor before and after private raster and after restoring live bindings. False-success private setters cannot submit raster to stock attachments. R7ReplayInactiveDraw emits a pending omission ticket only after successful private omission proof; R7 regular LEFT/RIGHT and raw R29/R30 paths commit it only after actual successful stock trampoline HRESULT, with generation/epoch/boundary/exact entry checks. No ticket is credited to a replacement frame. Existing native guard and public IPC untouched; CI assertions follow actual deferred ownership path.",
-      "test": "Actual extracted C++17 stereo initialization/physical false-success pre-raster and restore, UP/pending receipt 147 PASS; whole-vehicle stage/transport 168 PASS including failed stock draw receipt; disjoint offscreen PASS. Mock driver, not Windows/HMD proof.",
-      "ci": "Previous exact SHA 7bca41eb: Build, HUD Inspector, All-Car Regression and Exact SHA Isolated Package all SUCCESS. New push CI pending; CI source contract updated for deferred receipt, no required gate removed.",
-      "remaining": "A1-A4 IN_PROGRESS. Shared auxiliary composite from arbitrary offscreen surfaces remains fail-closed: full provenance and untracked LockRect/other writes are not established. Physical shadow/passenger/HUD scene parity, GPU depth/state restore and 120fps cost unproven; HMD UNTESTED.",
-      "next_source_action": "Implement bounded per-frame auxiliary source provenance with exact full initialization and invalidation on physical raster/copy/upload/CPU access; connect proven shared-source StretchRect to private eye composite, retaining stock HRESULT and generation ownership. Measure additional physical getter cost before activation."
+      "iteration": 115,
+      "base_head": "07b8e741f57b95d61cf855a27375d4f98817a0c0",
+      "focus": "A2 per-mesh physical clip state and A4 pre-omission admission",
+      "implementation": "Share exact native eye matrix snapshot and material admission between BeginNativeVehicleReplacement and StageExternalVehiclePair; reject invalid pose/mono/nonfinite transforms or unsupported dashboard glass before native omission. Verify actual viewport/scissor together with RT/depth/MRT before and after every raw vehicle mesh; mismatch aborts pair, existing seed restores stock clip. Preserve guard, stock and transport ABI.",
+      "test": "Extend actual extracted stage/native/transport C++17 regression with five early decline cases and 20 per-mesh clip fault cases. Execution pending.",
+      "ci": "New exact SHA CI pending; no previous SHA revalidation.",
+      "remaining": "A1-A4 IN_PROGRESS; arbitrary offscreen source composite still fail closed. Need nonlockable nonshared creation provenance (including Ex), write/CPU access coverage, and proof of shared source before allowing copy; GPU/HMD and cost untested.",
+      "next_source_action": "Implement safe shared auxiliary provenance or independent A2 post-stage scene owner; verify changed Windows build and targeted tests. Keep native guard and original fallback."
     }
   },
   "development_batch_policy": {
