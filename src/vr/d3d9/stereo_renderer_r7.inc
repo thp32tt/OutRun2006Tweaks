@@ -1807,7 +1807,7 @@ namespace OutRunVRStereo
             // Keep the exact seed attachments alive across auxiliary target
             // switches. Pointer equality is otherwise vulnerable to COM reuse.
             Eye provenLiveLeases[2]{};
-            // At most one scene-derived standalone RT per eye. Keep the
+            // Four scene-derived RT snapshots per eye (even/odd slots). Keep the
             // stock identity alive even after proof expiry: a later escaping
             // read of its stock pixels must not become an independent source.
             struct SceneCopy {
@@ -1816,7 +1816,7 @@ namespace OutRunVRStereo
                 std::uint64_t id=0,epoch=0,boundary=0,serial=0;
                 IDirect3DTexture9* stockTexture=nullptr;
                 IDirect3DTexture9* mirrorTexture=nullptr;
-            } sceneCopies[2]{};
+            } sceneCopies[8]{};
             // Bounded per-resource mono receipts. Identity is never dereferenced
             // without a fresh physical surface lease and creation-tag check.
             struct SharedSample {std::uint64_t id=0,epoch=0,boundary=0;
@@ -1837,8 +1837,9 @@ namespace OutRunVRStereo
                 // the driver: Release may synchronously reenter retirement.
                 Eye retired[2]{eyes[0],eyes[1]};
                 Eye retiredProof[2]{provenLiveLeases[0],provenLiveLeases[1]};
-                SceneCopy retiredCopies[2]{sceneCopies[0],sceneCopies[1]};
-                sceneCopies[0]=sceneCopies[1]={};ClearSharedSamples();sceneTransferInFlight=false;
+                SceneCopy retiredCopies[8]{};
+                for(unsigned i=0;i<8;++i){retiredCopies[i]=sceneCopies[i];sceneCopies[i]={};}
+                ClearSharedSamples();sceneTransferInFlight=false;
                 eyes[0]=eyes[1]={};
                 provenLiveLeases[0]=provenLiveLeases[1]={};
                 device=nullptr;colorDesc={};depthDesc={};simultaneousTargets=0;sceneSamplerMask=0;
@@ -2449,8 +2450,9 @@ namespace OutRunVRStereo
                 if(!surface)return true;
                 for(unsigned eye=0;eye<2;++eye)
                     if(surface==pair.provenLiveColor[eye]||surface==pair.provenLiveDepth[eye]||
-                        surface==pair.eyes[eye].color||surface==pair.eyes[eye].depth||
-                        surface==pair.sceneCopies[eye].stock||surface==pair.sceneCopies[eye].mirror)return false;
+                        surface==pair.eyes[eye].color||surface==pair.eyes[eye].depth)return false;
+                for(const auto& copy:pair.sceneCopies)
+                    if(surface==copy.stock||surface==copy.mirror)return false;
                 return true;
             };
             IDirect3DSurface9* rt=nullptr;
@@ -2477,7 +2479,9 @@ namespace OutRunVRStereo
             // Disjoint attachments alone do not prove independent pixels:
             // a stock offscreen pass could sample a scene-derived RTT and
             // subsequently hide that dependency in another target/readback.
-            if(pair.sceneCopies[0].stockTexture||pair.sceneCopies[1].stockTexture){
+            bool hasSceneTexture=false;
+            for(const auto& copy:pair.sceneCopies)if(copy.stockTexture)hasSceneTexture=true;
+            if(hasSceneTexture){
                 const auto serial=R7AuxiliaryContentSerial;
                 const DWORD mask=pair.sceneSamplerMask;
                 if((mask&0xffffu)!=0xffffu||(mask&~0x1fffffu))return false;
@@ -3181,8 +3185,8 @@ namespace OutRunVRStereo
         // identities. A tagged one-level RTT also owns both parent textures.
         int R7SceneAuxiliarySource(IDirect3DSurface9* surface) noexcept
         {
-            if(surface)for(int eye=0;eye<2;++eye)
-                if(ExternalAtomicCandidates.sceneCopies[eye].stock==surface)return eye;
+            if(surface)for(unsigned i=0;i<sizeof(ExternalAtomicCandidates.sceneCopies)/sizeof(ExternalAtomicCandidates.sceneCopies[0]);++i)
+                if(ExternalAtomicCandidates.sceneCopies[i].stock==surface)return static_cast<int>(i);
             return -1;
         }
         bool R7SceneAuxiliaryPrivateSurface(IDirect3DSurface9* surface) noexcept
@@ -3318,9 +3322,15 @@ namespace OutRunVRStereo
                     alreadyProven=true;break;
                 }
                 if(alreadyProven){ok=current();continue;}
-                const auto& c=pair.sceneCopies[eye];
-                const auto& other=pair.sceneCopies[1-eye];
-                if(b.stock==c.stockTexture&&c.stockTexture){
+                const auto* selected=&pair.sceneCopies[0];
+                bool matched=false,tainted=false,privateInput=false;
+                for(unsigned j=0;j<sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0]);++j){
+                    const auto& entry=pair.sceneCopies[j];
+                    if(b.stock==entry.stockTexture){tainted=true;if(j%2==eye){selected=&entry;matched=true;}}
+                    if(b.stock==entry.mirrorTexture)privateInput=true;
+                }
+                const auto& c=*selected;
+                if(matched&&!privateInput){
                     // Unlike the standalone immediate-copy serial, this
                     // immutable snapshot survives ordinary main-eye rasters.
                     // Every explicit writer and offscreen attachment owner
@@ -3336,8 +3346,7 @@ namespace OutRunVRStereo
                         ok=ok&&current();
                     }
                     if(ok){b.replacement=c.mirrorTexture;b.replacement->AddRef();ok=current();}
-                }else if(b.stock==other.stockTexture||b.stock==c.mirrorTexture||
-                    b.stock==other.mirrorTexture)ok=false;
+                }else if(tainted||privateInput)ok=false;
                 else{
                     // Ordinary sampled cube/volume assets need no eye
                     // substitution. Reject renderable/depth and unknown types.
@@ -3439,19 +3448,24 @@ namespace OutRunVRStereo
                 return StretchRectHook.stdcall<HRESULT>(device,s,sourceRect,d,destinationRect,filter);
             };
             auto retire=[&](){if(owner())ExternalAtomicReplayEpoch=0;};
-            auto advanceOther=[&](int eye,std::uint64_t serial){
-                auto& other=pair.sceneCopies[1-eye];
-                if(other.stock&&other.mirror&&other.epoch==epoch&&other.boundary==boundary&&
-                    other.serial==before)other.serial=serial;
+            constexpr unsigned copyCount=sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0]);
+            auto advanceOther=[&](unsigned selected,std::uint64_t serial){
+                for(unsigned i=0;i<copyCount;++i){
+                    auto& other=pair.sceneCopies[i];
+                    if(i!=selected&&other.stock&&other.mirror&&other.epoch==epoch&&other.boundary==boundary&&
+                        other.serial==before)other.serial=serial;
+                }
             };
             if(tainted>=0){
                 // Never let stale/other-eye stock scene pixels escape into
                 // another texture, CPU path, or unrelated render target.
-                const int selected=dstEye>=0&&pair.sceneCopies[dstEye].stock==source?dstEye:tainted;
+                int selected=tainted;
+                if(dstEye>=0)for(unsigned i=static_cast<unsigned>(dstEye);i<copyCount;i+=2)
+                    if(pair.sceneCopies[i].stock==source){selected=static_cast<int>(i);break;}
                 const auto proof=pair.sceneCopies[selected];
-                const bool admitted=!InternalStereoPass&&dstEye==selected&&
+                const bool admitted=!InternalStereoPass&&dstEye>=0&&dstEye==selected%2&&
                     proof.mirror&&proof.epoch==epoch&&proof.boundary==boundary&&proof.serial==before&&
-                    pair.provenLiveColor[selected]==destination&&pair.eyes[selected].color&&
+                    pair.provenLiveColor[dstEye]==destination&&pair.eyes[dstEye].color&&
                     R7AuxiliaryCreationCovered&&R7CandidateReadbackCovered&&current(before)&&
                     R7SceneCopyProof(device,source,proof.id,proof.stockTexture)&&current(before)&&
                     R7AuxiliaryUnbound(device,source)&&current(before);
@@ -3459,7 +3473,7 @@ namespace OutRunVRStereo
                 IDirect3DSurface9* target=nullptr;
                 if(admitted){
                     mirror=proof.mirror;mirror->AddRef();
-                    if(current(before)){target=pair.eyes[selected].color;target->AddRef();}
+                    if(current(before)){target=pair.eyes[dstEye].color;target->AddRef();}
                 }
                 R7InvalidateSealedContent();
                 const auto serial=before+1;
@@ -3467,7 +3481,7 @@ namespace OutRunVRStereo
                 result=stock();
                 if(SUCCEEDED(result)&&mirror&&target&&current(serial)&&
                     pair.sceneCopies[selected].stock==source&&pair.sceneCopies[selected].mirror==mirror&&
-                    pair.provenLiveColor[selected]==destination&&pair.eyes[selected].color==target&&
+                    pair.provenLiveColor[dstEye]==destination&&pair.eyes[dstEye].color==target&&
                     R7SceneCopyProof(device,source,proof.id,proof.stockTexture)&&current(serial)&&
                     R7AuxiliaryUnbound(device,source)&&current(serial)&&
                     SUCCEEDED(copy(mirror,target))&&current(serial)&&
@@ -3488,8 +3502,13 @@ namespace OutRunVRStereo
             auto proof=R7CaptureAuxiliaryFill(device,destination);
             if(!proof.id||!current(before)||!R7SceneSurfaceProof(device,destination,proof.id)||
                 !current(before))return false;
-            const auto existing=pair.sceneCopies[srcEye];
-            if(existing.stock&&existing.stock!=destination)return false;
+            unsigned selected=copyCount;
+            for(unsigned i=static_cast<unsigned>(srcEye);i<copyCount;i+=2){
+                if(pair.sceneCopies[i].stock==destination){selected=i;break;}
+                if(selected==copyCount&&!pair.sceneCopies[i].stock)selected=i;
+            }
+            if(selected==copyCount)return false; // retain all tainted identities; never evict one
+            const auto existing=pair.sceneCopies[selected];
             D3DSURFACE_DESC desc{},actual{};
             if(FAILED(destination->GetDesc(&desc))||!current(before)||!desc.Width||!desc.Height||
                 desc.Usage!=D3DUSAGE_RENDERTARGET||desc.Pool!=D3DPOOL_DEFAULT||
@@ -3498,11 +3517,18 @@ namespace OutRunVRStereo
             IDirect3DTexture9* stockTexture=nullptr;
             IDirect3DTexture9* mirrorTexture=nullptr;
             if(!R7SceneSurfaceProof(device,destination,proof.id,&stockTexture)||!current(before)||
-                (existing.stock&&existing.stockTexture!=stockTexture)||
-                (pair.sceneCopies[1-srcEye].stock==destination&&
-                    (!stockTexture||pair.sceneCopies[1-srcEye].stockTexture!=stockTexture||
-                    pair.sceneCopies[1-srcEye].id!=proof.id))){
+                (existing.stock&&(existing.stockTexture!=stockTexture||existing.id!=proof.id))){
                 ReleaseCom(stockTexture);return false;
+            }
+            for(unsigned i=0;i<copyCount;++i){
+                const auto& entry=pair.sceneCopies[i];
+                if(i==selected)continue;
+                if(entry.stock==destination&&(!stockTexture||entry.stockTexture!=stockTexture||entry.id!=proof.id)){
+                    ReleaseCom(stockTexture);return false;
+                }
+                if(destination==entry.mirror||(stockTexture&&stockTexture==entry.mirrorTexture)){
+                    ReleaseCom(stockTexture);return false;
+                }
             }
             IDirect3DSurface9* stockLease=destination;stockLease->AddRef();
             if(current(before)){
@@ -3516,8 +3542,6 @@ namespace OutRunVRStereo
                     if(FAILED(CandidateAuxTextureCreateHook.stdcall<HRESULT>(device,desc.Width,desc.Height,
                         1u,D3DUSAGE_RENDERTARGET,desc.Format,D3DPOOL_DEFAULT,&mirrorTexture,nullptr))||
                         !mirrorTexture||!current(before)||mirrorTexture==stockTexture||
-                        mirrorTexture==pair.sceneCopies[1-srcEye].stockTexture||
-                        mirrorTexture==pair.sceneCopies[1-srcEye].mirrorTexture||
                         mirrorTexture->GetLevelCount()!=1||!current(before)||
                         FAILED(mirrorTexture->GetSurfaceLevel(0,&mirror))||!current(before))
                         ReleaseCom(mirror);
@@ -3534,13 +3558,20 @@ namespace OutRunVRStereo
                     parent==mirrorTexture&&current(before);
                 ReleaseCom(parent);if(!valid)ReleaseCom(mirror);
             }
+            bool distinctMirror=true;
+            for(unsigned i=0;i<copyCount;++i){
+                if(i==selected)continue;
+                const auto& entry=pair.sceneCopies[i];
+                if((mirror&&mirror==entry.mirror)||(mirrorTexture&&
+                    (mirrorTexture==entry.stockTexture||mirrorTexture==entry.mirrorTexture)))distinctMirror=false;
+            }
             IDirect3DSurface9* candidate=nullptr;
-            if(mirror&&mirror!=destination&&mirror!=source&&R7SceneAuxiliarySource(mirror)<0&&
+            if(distinctMirror&&mirror&&mirror!=destination&&mirror!=source&&R7SceneAuxiliarySource(mirror)<0&&
                 mirror!=pair.eyes[0].color&&mirror!=pair.eyes[1].color&&
                 mirror!=pair.eyes[0].depth&&mirror!=pair.eyes[1].depth&&
                 mirror!=pair.provenLiveColor[0]&&mirror!=pair.provenLiveColor[1]&&
                 mirror!=pair.provenLiveDepth[0]&&mirror!=pair.provenLiveDepth[1]&&
-                mirror!=pair.sceneCopies[1-srcEye].mirror&&current(before)&&
+                current(before)&&
                 SUCCEEDED(mirror->GetDesc(&actual))&&current(before)&&
                 actual.Width==desc.Width&&actual.Height==desc.Height&&actual.Format==desc.Format&&
                 actual.Usage==desc.Usage&&actual.Pool==desc.Pool&&
@@ -3569,14 +3600,14 @@ namespace OutRunVRStereo
             ok=ok&&current(serial);
             if(ok){
                 if(!existing.stock){
-                    pair.sceneCopies[srcEye]={stockLease,mirror,proof.id,epoch,boundary,serial,stockTexture,mirrorTexture};
+                    pair.sceneCopies[selected]={stockLease,mirror,proof.id,epoch,boundary,serial,stockTexture,mirrorTexture};
                     stockLease=nullptr;mirror=nullptr;stockTexture=nullptr;mirrorTexture=nullptr;
-                }else if(pair.sceneCopies[srcEye].stock==destination&&
-                    pair.sceneCopies[srcEye].mirror==mirror){
-                    pair.sceneCopies[srcEye]={existing.stock,existing.mirror,proof.id,epoch,boundary,serial,
+                }else if(pair.sceneCopies[selected].stock==destination&&
+                    pair.sceneCopies[selected].mirror==mirror){
+                    pair.sceneCopies[selected]={existing.stock,existing.mirror,proof.id,epoch,boundary,serial,
                         existing.stockTexture,existing.mirrorTexture};
                 }else retire();
-                if(current(serial))advanceOther(srcEye,serial);
+                if(current(serial))advanceOther(selected,serial);
             }else retire();
             ReleaseCom(mirror);ReleaseCom(stockLease);ReleaseCom(mirrorTexture);ReleaseCom(stockTexture);
             if(!current(serial))retire();

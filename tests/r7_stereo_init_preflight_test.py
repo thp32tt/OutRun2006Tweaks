@@ -659,7 +659,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
     std::uint64_t generation=1;
     IDirect3DSurface9* provenLiveColor[2]{&left,&right};
     IDirect3DSurface9* provenLiveDepth[2]{&ld,&rd};
-    struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;} sceneCopies[2]{};
+    struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;} sceneCopies[8]{};
     struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0;} sharedSamples[8]{};
  void ClearSharedSamples(){for(auto& e:sharedSamples)e={};}
 } ExternalAtomicCandidates;

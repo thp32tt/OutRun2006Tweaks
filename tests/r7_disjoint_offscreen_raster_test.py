@@ -53,7 +53,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye eyes[2]{{&pc[0],&pd[0]},{&pc[1],&pd[1]}};
  Eye provenLiveLeases[2]{{&lc,&ld},{&rc,&rd}};
  IDirect3DSurface9* provenLiveColor[2]{&lc,&rc},*provenLiveDepth[2]{&ld,&rd};
- struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;} sceneCopies[2]{};
+ struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;} sceneCopies[8]{};
  struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0;} sharedSamples[8]{};
  void ClearSharedSamples(){for(auto& e:sharedSamples)e={};}
  bool sceneTransferInFlight=false;DWORD sceneSamplerMask=0x1fffff;
@@ -92,13 +92,13 @@ int main(){
  ExternalAtomicCandidates.sharedSamples[0]={1,PresentEpoch,0,&aux};ExternalAtomicCandidates.sharedSamples[1]={2,PresentEpoch,0,&aux2};
  assert(R7CandidateDisjointOffscreenRaster(&game));assert(game.calls==5);
  assert(!ExternalAtomicCandidates.sharedSamples[0].id&&ExternalAtomicCandidates.sharedSamples[1].id==2);
- ExternalAtomicCandidates.sceneCopies[0].stockTexture=&stockTex;ExternalAtomicCandidates.sceneCopies[0].mirrorTexture=&privateTex;
+ ExternalAtomicCandidates.sceneCopies[6].stockTexture=&stockTex;ExternalAtomicCandidates.sceneCopies[6].mirrorTexture=&privateTex;
  for(unsigned slot:{0u,16u,20u}){
   game.samples[slot]=&stockTex;assert(!R7CandidateDisjointOffscreenRaster(&game));
   game.samples[slot]=&privateTex;assert(!R7CandidateDisjointOffscreenRaster(&game));game.samples[slot]=nullptr;
  }
  assert(R7CandidateDisjointOffscreenRaster(&game));assert(!stockTex.refs&&!privateTex.refs);
- ExternalAtomicCandidates.sceneCopies[0]={};
+ ExternalAtomicCandidates.sceneCopies[6]={};
  ExternalAtomicCandidates.sceneTransferInFlight=true;assert(!R7CandidateDisjointOffscreenRaster(&game));ExternalAtomicCandidates.sceneTransferInFlight=false;
  for(auto* surface:{&lc,&rc,&ld,&rd,&pc[0],&pc[1],&pd[0],&pd[1]}){
   game.rt[0]=TrackedRenderTarget=surface;assert(!R7CandidateDisjointOffscreenRaster(&game));
@@ -170,7 +170,7 @@ int main(){
  ExternalAtomicReplayEpoch=R7SubmittedRasterEpoch=PresentEpoch;R7SubmittedRasterSerial=0;
  assert(CandidateReadbackDest(&game,&aux,&aux2)==S_OK&&ExternalAtomicReplayEpoch==PresentEpoch&&!R7SubmittedRasterSerial);
  assert(CandidateReadbackDest(&game,&lc,&aux2)==S_OK&&!ExternalAtomicReplayEpoch&&R7SubmittedRasterSerial==1&&CandidateReadbackHook.calls==2);
- ExternalAtomicCandidates.sceneCopies[0].stock=&aux;ExternalAtomicReplayEpoch=PresentEpoch;
+ ExternalAtomicCandidates.sceneCopies[6].stock=&aux;ExternalAtomicReplayEpoch=PresentEpoch;
  assert(CandidateReadbackDest(&game,&aux,&aux2)==S_OK&&!ExternalAtomicReplayEpoch&&CandidateReadbackHook.calls==3);
  assert(!lc.refs&&!rc.refs&&!ld.refs&&!rd.refs&&!aux.refs&&!aux2.refs&&!aux3.refs&&!auxDepth.refs);
  std::cout<<"R7_DISJOINT_OFFSCREEN_PASS\n";
