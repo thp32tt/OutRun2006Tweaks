@@ -4600,6 +4600,22 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 129,
+      "base_head": "dd16cb29c70ec53ad703fd56410adc38943e5e02",
+      "focus": "A2 deferred same-eye MRT graph, split full Clear color/depth/stencil, binding retention and MSVC repair",
+      "implementation": "R7CaptureDeferredClearGraph captures exact sparse tagged level-zero RTT graph, non-discard depth and full viewport/scissor before and after actual ClearDest stock Clear. R7PublishDeferredClearGraph merges latest component values across successive full clears only with unchanged serial/owner/graph, and R7DeferredGraphMatches revalidates on verified no-op RT/depth binds and first sampled raster. R7TrySceneAuxiliaryRaster allocates the private graph after scene eye identification, replays combined clear only on private attachments, then sampled draw and exactly one stock draw using existing restoration/publication owner. Depth-only and MRT receipts cannot escape as legacy shared-color proofs. R7SceneTextureProof combines fresh creation ID and exact level-zero parent into one COM walk. Explicit MrtOutput slot initialization removes MSVC C2512 from iter128. No activation/ABI/stock changes.",
+      "test": "N100 scratch extracted production C++17 auxiliary 446 PASS (+24); sparse deferred MRT, both eye identities, full/split component clear including depth-first and repeated Z, no-op binds, wrong tag/size/slot/depth, partial/failed clear, serial/reset, allocation/private Clear failure, and mono-proof escape rejection. R7_DISJOINT_OFFSCREEN_PASS. Windows full build and real GPU/HMD UNTESTED for new SHA.",
+      "ci": "Base dd16cb29 All-Car 46411572801 SUCCESS; Build 46411572674, HUD 46411572712, Package 46411572682 FAILURE; Build job 141823539252 log confirms MSVC C2512 MrtOutput default constructor. Replaced enclosing-count default initializer with explicit slot loop. New exact SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS; fresh deferred graph limited to tagged single-level non-MSAA RTTs with same full bounds, matching retained depth and an existing unambiguous eye-specific sampler. No mixed-eye or arbitrary depth-texture sampling; native shadow/passenger/HUD integration and actual vehicle activation remain unproven. No performance/HMD claim.",
+      "next_source_action": "Implement actual native shadow/passenger/HUD auxiliary composition ownership and remaining same-stock independent-eye scene paths, including depth-aware sampling only where resource format and provenance are established. Continue lossless sampler/resource optimization; inspect new exact SHA CI for MSVC correction. Keep activation guard closed.",
+      "source_blobs": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "d72dfd97c195f7c339d2ee5a36e5975573bf6314",
+        "tests/r7_auxiliary_fill_provenance_test.py": "523a261f4c587437f243c2812f4bf726c619ef82",
+        "tests/r7_disjoint_offscreen_raster_test.py": "40b6099150df01ce0e0f7bb2ca49fa8066effe50"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 128,
       "base_head": "288478df6c4615df0bd7f056f75e2a4d900c8efc",
       "focus": "A2 same-eye scene MRT raster, fresh full-clear MRT allocation and retained depth no-op bindings",
@@ -4612,23 +4628,6 @@
         "src/vr/d3d9/stereo_renderer_r7.inc": "525beb400b4789c99501e828dfb3026db5918998",
         "tests/r7_auxiliary_fill_provenance_test.py": "1879c02c6c558bfc69ce2adb840a553fa9a87953",
         "tests/r7_disjoint_offscreen_raster_test.py": "8514438de59aecef08072b6d9fb5d279897ea400"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 127,
-      "base_head": "da554d78b2b90b4a244ae83d73c05c7f893a93df",
-      "focus": "A2 retained private scene depth across verified bindings and UP/indexed UP scene RTT replay",
-      "implementation": "R7SceneBindingProof carries only current non-discard scene depth receipts across real successful RT0/depth binds with physical pre/post RT0, secondary slots and depth identity readback plus exact owner/serial checks; rejects failed, false-success, reentrant, unknown MRT and private-alias transitions. Actual SetRenderTargetDest and SetDepthStencilSurfaceDest use these owners, retired generation cannot overwrite tracked RT; same-attachment binds also preserve deferred full-clear-only receipts. R7SceneAuxiliaryInputDraw captures stream zero and index buffer for UP replay, independently restores and physically verifies input binding and offsets before stock call. Actual ExecuteStereoDraw and raw R7ExecuteRawCandidateVb forward UP modes to scene raster owner; dirty recovery vetoes stock call, unavailable clean replay retires candidate and executes stock once. No ABI/activation change.",
-      "test": "N100 scratch extracted production C++17: auxiliary 404 PASS (+19), verified binding transitions, false-success/failure/reentry/MRT/write denial, deferred same-target/depth, UP and indexed UP input restore/capture/set/false-success failures. Raw 1714, generation 96, unmirrored 1920 and raw forwarding PASS; disjoint offscreen, bootstrap/clear 410, R23 1536, UP generation 147, pair allocation/reset, explicit write 25625, upload 12802, depth 1408, PresentEx 2048, ResetEx 8192, attachment transaction 205 PASS. GPU/HMD UNTESTED.",
-      "ci": "Base da554d78 all four workflows SUCCESS. New commit CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS. Binding retention is limited to verified no-write serial continuity and empty secondary slots; subsequent scene depth use still revalidates tag/descriptor. Scene-dependent UP supports single RT only. General scene MRT, depth sampling, split-clear seed, same-stock simultaneous two-eye outputs, production vehicle activation and real GPU visual/performance proof remain.",
-      "next_source_action": "Implement same-eye multi-RTT scene raster transaction using exact per-slot stock/private identities and full MRT/depth/viewport/scissor/sampler/UP restoration; connect fresh multi-target full-clear seed when proven. Keep unknown graphs fail-closed, then extend native shadow/passenger/HUD composition and lossless resource optimization.",
-      "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "2f007b40b24fbb0a4ba7c6e2b6d96612b166282c",
-        "tests/r7_auxiliary_fill_provenance_test.py": "cf549d73c7f97fb5db66566cb000640f2b649a92",
-        "tests/r7_disjoint_offscreen_raster_test.py": "5f119b05da63e1cf7dd36988d82d8394ca5f5106",
-        "tests/r29_raw_depth_receipt_test.py": "54a375a933289c78584b763b7616d53cb4a12467"
       }
     }
   },

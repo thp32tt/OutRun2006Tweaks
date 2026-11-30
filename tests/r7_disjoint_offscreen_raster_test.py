@@ -70,7 +70,8 @@ bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 void R7ForgetSharedSurface(IDirect3DDevice9*,IDirect3DSurface9* surface) noexcept{for(auto& e:ExternalAtomicCandidates.sharedSamples)if(e.surface==surface)e={};}
 std::atomic<bool> StereoBaseCallbacksArmed{true};
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
-struct ClearReceipt{bool Current()const{return false;}bool awaitingUnbind=false,deferredClear=false;IDirect3DSurface9* surface=nullptr,*depth=nullptr;std::uint64_t serial=0;} R7AuxiliaryFill;
+struct ClearReceipt{bool Current()const{return false;}bool awaitingUnbind=false,deferredClear=false;IDirect3DSurface9* surface=nullptr,*depth=nullptr;std::uint64_t serial=0;UINT deferredGraphSlots=0;IDirect3DSurface9* deferredGraphDepth=nullptr;} R7AuxiliaryFill;
+bool R7DeferredGraphMatches(IDirect3DDevice9*,const ClearReceipt&){return false;}
 bool StereoResourcesReady=true,RightDepthSynchronized=true,RightStencilSynchronized=true;
 bool TrackedStencilFormatKnown=true,FrameHadDuplicatedDraw=false,FrameHadWorldStereo=false,FirstMainDepthReuseLogged=false;
 D3DSURFACE_DESC BackBufferDesc;

@@ -1080,6 +1080,124 @@ int main(){
   for(unsigned n=0;n<4;++n)assert(!privateCopies[n].refs&&!privateTextures[n].refs);
   ++cases;
  }
+ // Deferred MRT Clear uses the exact sparse physical graph. Split
+ // depth/stencil clears can be merged only before any intervening write.
+ for(unsigned fault=0;fault<24;++fault){
+  reset();IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  privateCreate=true;left.pixels=11;cl.pixels=21;right.pixels=12;cr.pixels=22;
+  const bool rightEye=fault==12;
+  assert(StretchRectDest(&game,rightEye?&right:&left,nullptr,&aux,nullptr,0)==S_OK);
+  const bool single=fault==16||fault==23;
+  unknown.textureParent=third.textureParent=fourth.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;thirdTexture.level=&third;fourthTexture.level=&fourth;
+  secondTexture.usage=thirdTexture.usage=fourthTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&unknown;
+  if(!single){game.rt[1]=&third;game.rt[3]=&fourth;}
+  const bool withDepth=fault==1||fault==2||fault==3||fault==4||fault==10||fault==16||fault==18||fault==19||fault==20||fault==23;
+  TrackedDepthStencil=nullptr;
+  if(withDepth){
+   game.depth=TrackedDepthStencil=&auxZ;auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;
+   auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;
+  }
+  if(fault==21)fourth.desc.Width=799;
+  if(fault==22)third.textureId=0;
+  static unsigned seedCalls;static bool seedFails,seedSingle,seedDepth;static float privateDepth;
+  seedCalls=0;seedFails=fault==14;seedSingle=single;seedDepth=withDepth;privateDepth=-1.0f;
+  auto seed=+[](IDirect3DDevice9* d,DWORD flags,D3DCOLOR c,float z,DWORD st)->HRESULT{
+   assert(InternalStereoPass&&d->rt[0]==&privateCopies[1]&&!d->rt[2]);
+   assert(d->rt[1]==(seedSingle?nullptr:&privateCopies[2])&&d->rt[3]==(seedSingle?nullptr:&privateCopies[3]));
+   assert(flags==(seedDepth?7u:1u)&&c==70);
+   ++seedCalls;
+   if(seedFails)return E_FAIL;
+   for(auto* rt:d->rt)if(rt)rt->pixels=c;
+   if(seedDepth){assert(d->depth==&privateZ[0]&&z==0.125f&&st==9);privateDepth=z;d->depth->pixels=st;}
+   return S_OK;
+  };
+  unsigned stockClears=0;float stockDepth=-1.0f;
+  auto clear=[&](DWORD flags,D3DCOLOR color,float z,DWORD st,bool fail=false,bool partial=false){
+   D3DRECT rect{};
+   return R7ExecuteAuxiliaryClear(&game,partial?1u:0u,partial?&rect:nullptr,flags,[&](){
+    assert(!InternalStereoPass&&game.rt[0]==&unknown);++stockClears;
+    if(fail)return E_FAIL;
+    if(flags&1)for(auto* rt:game.rt)if(rt)rt->pixels=color;
+    if(flags&2)stockDepth=z;
+    if(flags&4)game.depth->pixels=st;
+    return S_OK;
+   },seed,color,z,st);
+  };
+  if(fault==2||fault==3||fault==18||fault==23){
+   if(fault==3)assert(clear(2,0,0.125f,0)==S_OK);
+   assert(clear(1,70,0.9f,0)==S_OK);
+   if(fault==18)R7InvalidateSealedContent();
+   if(fault!=3){
+    assert(clear(2,0,0.5f,0)==S_OK);
+    assert(clear(2,0,0.125f,0)==S_OK);
+   }
+   assert(clear(4,0,0.8f,9)==S_OK);
+  }else if(fault==4)assert(clear(3,70,0.125f,0)==S_OK);
+  else if(fault==16)assert(clear(6,0,0.125f,9)==S_OK);
+  else if(fault==20)assert(clear(1,70,0.125f,9)==S_OK);
+  else assert(clear(withDepth?7u:1u,70,0.125f,9)==S_OK);
+  if(fault==5)assert(clear(1,80,0,0,false,true)==S_OK);
+  if(fault==6)++third.textureId;
+  if(fault==7)game.rt[3]=nullptr;
+  if(fault==8){
+   assert(R7ExecuteAuxiliaryTargetBind(&game,1,[]{game.rt[1]=nullptr;return S_OK;},&third,true)==S_OK);
+   game.rt[1]=&third;
+  }
+  if(fault==9)++ExternalAtomicCandidates.generation;
+  if(fault==10)assert(clear(2,0,0.25f,0,true)==E_FAIL);
+  if(fault==13)createFail=true;
+  if(fault==3||fault==15){
+   assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{return S_OK;},&unknown,true)==S_OK);
+   assert(R7ExecuteAuxiliaryTargetBind(&game,1,[]{return S_OK;},&third,true)==S_OK);
+   assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{return S_OK;},nullptr,true)==S_OK);
+   if(withDepth)assert(R7ExecuteAuxiliaryDepthBind(&game,&auxZ,true,[]{return S_OK;})==S_OK);
+   assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredGraphSlots==4);
+  }
+  if(fault==16||fault==17){
+   assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
+   TrackedRenderTarget=&left;
+   assert(!R7SharedAuxiliarySource(&game,&unknown));
+   for(const auto& e:ExternalAtomicCandidates.sharedSamples)assert(e.surface!=&unknown);
+  }
+  if(fault==19){
+   auxZ2.desc=auxZ.desc;game.depth=TrackedDepthStencil=&auxZ2;
+  }
+  if(fault!=11)game.samples[0]=&texture;
+  unsigned stock=0,replay=0;bool dirty=false;HRESULT hr=E_FAIL;
+  auto draw=[&](){
+   if(InternalStereoPass){
+    ++replay;assert(seedCalls==1&&game.samples[0]==&privateTextures[0]);
+    assert(game.rt[0]==&privateCopies[1]&&(!withDepth||privateDepth==0.125f));
+   }else{++stock;assert(game.rt[0]==&unknown);}
+   for(auto* rt:game.rt)if(rt)rt->pixels+=InternalStereoPass?(rightEye?22:21):(rightEye?12:11);
+   if(game.depth)++game.depth->pixels;
+   return S_OK;
+  };
+  const bool handled=R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty);
+  const bool good=fault==0||fault==1||fault==2||fault==3||fault==12||fault==15||fault==23;
+  if(good){
+   assert(handled&&!dirty&&hr==S_OK&&stock==1&&replay==1&&seedCalls==1&&ExternalAtomicReplayEpoch==PresentEpoch);
+   assert(unknown.pixels==(rightEye?82u:81u)&&privateCopies[1].pixels==(rightEye?92u:91u));
+   const unsigned primary=rightEye?3u:2u;
+   assert(ExternalAtomicCandidates.sceneCopies[primary].stock==&unknown);
+   if(!single)assert(ExternalAtomicCandidates.sceneCopies[primary+2].stock==&third&&ExternalAtomicCandidates.sceneCopies[primary+4].stock==&fourth);
+   if(withDepth)assert(stockDepth==0.125f&&auxZ.pixels==10&&privateZ[0].pixels==10);
+  }else if(fault==14){
+   assert(handled&&!dirty&&hr==S_OK&&stock==1&&!replay&&seedCalls==1&&!ExternalAtomicReplayEpoch);
+  }else{
+   assert(!handled&&!dirty&&!stock&&!replay&&!seedCalls);
+   assert(!ExternalAtomicCandidates.sceneCopies[2].stock&&!ExternalAtomicCandidates.sceneCopies[4].stock);
+  }
+  assert(stockClears>=1);
+  TrackedDepthStencil=&ld;reset();
+  assert(!unknown.refs&&!third.refs&&!fourth.refs&&!auxZ.refs&&!privateZ[0].refs);
+  for(unsigned n=0;n<4;++n)assert(!privateCopies[n].refs&&!privateTextures[n].refs);
+  ++cases;
+ }
  // Capacity is bounded: the fifth same-eye standalone producer
  // must execute stock exactly once, retire candidate, and keep taint leases.
  {
