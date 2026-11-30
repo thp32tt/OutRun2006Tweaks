@@ -4600,23 +4600,19 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
-      "iteration": 112,
-      "base_head": "03c5e100d282bb028b2477dcddfc06c12dd247a7",
-      "focus": "A2 post-raster physical attachment proof; A3 R29/R30/R32 generation-bound frame submission",
+      "iteration": 113,
+      "base_head": "4f2bb8d270b7ee5da16c5bcefaede54e76916622",
+      "focus": "A2/A4 independent auxiliary raster, retained seed depth ownership and native readback",
       "source_blobs": {
-        "src/vr/core/r29_owner_api.hpp": "e01f25df92a17931e6cf66709557ce0cfcd8680d",
-        "src/vr/d3d9/stereo_renderer_r29.cpp": "f41f2286fce9f0b7767f1e5f1877c4a99de19c2f",
-        "src/vr/d3d9/stereo_renderer_r30.cpp": "47313ace57c9ab535d23efd566ae1f642b2dcb40",
-        "src/vr/core/r30_support_api.hpp": "a49baf80f8e6dddaf2c19c50045290d04a7acdc6",
-        "src/vr/d3d9/stereo_renderer_r32.cpp": "72898f1ad673221da1301f7e70d4a511b93b06fc",
-        "tests/r7_external_vehicle_stage_transport_test.py": "5e180464971ffc87348d10aeb2d8e7c8638ba0fa",
-        "src/vr/d3d9/stereo_renderer_r7.inc": "1745c6fc3fe98145da4da3e1f5bfd1a8586b0710"
+        "tests/r7_stereo_init_preflight_test.py": "6fe5f922117d5b6cffb9fab852e2d0abae6a1905",
+        "src/vr/d3d9/stereo_renderer_r7.inc": "700bfdc31bb3074a16ce77d827872ac0d7bb5115",
+        "tests/r7_disjoint_offscreen_raster_test.py": "085635baa4ad9b0866fbd23dfdb087cdb4dc3254"
       },
-      "implementation": "R7 checks physical RT/depth/MRT after every successful private mesh raster, including final glass/dashboard draws, before stage admission. R29 owns a generation/boundary stamp and commits EVENT-backed slot pending/frame/active ownership inside one submit call, checks exact prior ACKed publication and source/destination identity, and retains existing API. R30 typed facade forwards stamp and submission; R32 rejects same-epoch stale ring results and clears old generation rejection before submission to new ring. Existing public Frame.v2 ABI and inactive runtime guard unchanged.",
-      "test": "Actual extracted R7/R13/R29/R32 C++17 -Wall -Wextra -Werror suite 167 PASS (same-epoch ring recreation, stale prior owner, exact owner commit and rejection rearm). Mock driver; R30 forwarder/Windows link and physical HMD not validated yet.",
-      "ci": "Previous exact SHA 03c5e100: Build, HUD Inspector, multicar regression and isolated test package all SUCCESS. New push CI pending. R29/R32 and typed bridge pins updated, no gate removed.",
-      "remaining": "A1-A4 IN_PROGRESS; real GPU auxiliary/shadow/HUD scene parity and physical depth/state-block behavior, integration and measured 120fps timing unproven. HMD UNTESTED.",
-      "next_source_action": "Audit A2/A4 native omission and candidate readback with stock-only auxiliary draws; implement replay ownership for independent shadow/passenger/HUD dependencies without guard relaxation."
+      "implementation": "R7 candidate pair retains exact four seed live surface COM identities across auxiliary target switches; capture and retirement detach old references before Release. SetDepthStencilSurfaceDest resumes main depth only with exact generation/epoch/boundary, retained seed identity and actual RT0/depth/empty MRT readback, preserving existing right-depth sync only for this proof. Old setter/probe callbacks cannot update new owner. Independent offscreen raster rechecks native group scope and readback coverage across driver calls; failed actual offscreen draw revokes candidate. Protected scene readback revokes post-transfer raster seal. Stock operation remains once; guard and IPC unchanged.",
+      "test": "Actual extracted C++17 disjoint offscreen+real depth setter/readback hook PASS; stereo init preflight suite PASS (live proof COM reference capture/replacement/reset, explicit surface write 25625, upload 12801, depth retention 1408, existing boundary and restore checks); whole vehicle stage/transport 167 PASS. Driver mocks only.",
+      "ci": "Previous exact SHA 4f2bb8d: Build, HUD Inspector, All-Car Regression, Exact SHA Isolated Package all SUCCESS. New push CI pending; no workflow or guard changes.",
+      "remaining": "A1-A4 IN_PROGRESS. Actual game shadow/passenger/HUD content parity, full native queue-to-scene depth and unsupported readback paths (e.g. surface locking), physical Windows D3D9Ex and 120fps/HMD evidence unproven; HMD UNTESTED.",
+      "next_source_action": "Trace native queue omission versus per-entry shadow/passenger ownership and shared auxiliary texture consumers; implement proven stock-only readback/texture provenance or mirrored composite path, keep fail-closed for unproven sources."
     }
   },
   "development_batch_policy": {

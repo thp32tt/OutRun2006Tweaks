@@ -5,14 +5,20 @@ import subprocess, tempfile
 s=Path("src/vr/d3d9/stereo_renderer_r7.inc").read_text()
 a=s.index("bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9* device) noexcept\n")
 b=s.index("// Replay one physical draw",a)
+depth=s[s.index("HRESULT __stdcall SetDepthStencilSurfaceDest("):s.index("HRESULT __stdcall QueryIssueDest(")]
+readback=s[s.index("HRESULT __stdcall CandidateReadbackDest("):s.index("HRESULT __stdcall UpdateSurfaceDest(")]
+seal=s[s.index("void R7InvalidateSealedContent()"):s.index("void RevokeDepthClearReplayBeforeLeftDraw(")]
 stub=r'''
+#define __stdcall
 #include <cassert>
+#include <atomic>
 #include <cstdint>
 #include <iostream>
 using UINT=unsigned;using HRESULT=int;
 constexpr HRESULT S_OK=0,D3DERR_NOTFOUND=-1,E_FAIL=-2;
 bool SUCCEEDED(HRESULT h){return h>=0;}
-struct IDirect3DSurface9{int refs=0;};
+struct D3DSURFACE_DESC{UINT Width=800,Height=600,Format=1,MultiSampleType=0,MultiSampleQuality=0;};
+struct IDirect3DSurface9{int refs=0;HRESULT GetDesc(D3DSURFACE_DESC* d){*d={};return S_OK;}};
 IDirect3DSurface9 lc,rc,ld,rd,pc[2],pd[2],aux,aux2,aux3,auxDepth;
 std::uint64_t PresentEpoch=3,ExternalAtomicReplayEpoch=3,R7CandidateBoundarySerial=0;
 bool R7CandidateReadbackCovered=false;
@@ -24,9 +30,11 @@ Replay* ActiveNativeVehicleStockReplay=nullptr;
 }
 struct IDirect3DDevice9{
  IDirect3DSurface9* rt[4]{&aux,nullptr,nullptr,nullptr};IDirect3DSurface9* depth=&auxDepth;
- unsigned calls=0,retireAt=0,failAt=0;
+ unsigned calls=0,retireAt=0,failAt=0,openAt=0;
  HRESULT get(IDirect3DSurface9* p,IDirect3DSurface9** out){
   ++calls;if(calls==retireAt)++R7CandidateBoundarySerial;
+  if(calls==openAt&&OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay)
+      OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay->group=true;
   *out=nullptr;if(calls==failAt)return E_FAIL;
   if(!p)return D3DERR_NOTFOUND;
   *out=p;++p->refs;return S_OK;
@@ -36,13 +44,35 @@ struct IDirect3DDevice9{
 } game;
 struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye eyes[2]{{&pc[0],&pd[0]},{&pc[1],&pd[1]}};
+ Eye provenLiveLeases[2]{{&lc,&ld},{&rc,&rd}};
  IDirect3DSurface9* provenLiveColor[2]{&lc,&rc},*provenLiveDepth[2]{&ld,&rd};
  IDirect3DDevice9* device=&game;unsigned simultaneousTargets=4;std::uint64_t generation=1;
 } ExternalAtomicCandidates;
 IDirect3DSurface9* TrackedRenderTarget=&aux,*TrackedDepthStencil=&auxDepth;
+IDirect3DSurface9* RightEyeSurface=&rc,*RightEyeDepth=&rd;
 bool TargetIsBackBuffer(){return mainTarget;}
 bool AnyAuxRenderTargetActive(){return mrt;}
 void ReleaseCom(IDirect3DSurface9*& p){if(p){assert(p->refs>0);--p->refs;p=nullptr;}}
+bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
+std::atomic<bool> StereoBaseCallbacksArmed{true};
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
+bool StereoResourcesReady=true,RightDepthSynchronized=true,RightStencilSynchronized=true;
+bool TrackedStencilFormatKnown=true,FrameHadDuplicatedDraw=false,FrameHadWorldStereo=false,FirstMainDepthReuseLogged=false;
+D3DSURFACE_DESC BackBufferDesc;
+struct Stamp{unsigned bindings=0;void OnBindingChange(bool changed){bindings+=changed;}} LastMainDepthClearStamp;
+void ReplaceSurfaceRef(IDirect3DSurface9*& p,IDirect3DSurface9* s){p=s;}
+bool FormatHasStencil(UINT){return true;}
+bool CreateRightDepthForTracked(IDirect3DDevice9*){return false;}
+namespace OutRunVR{enum Failure{StereoFailureDepthStateChanged};}
+void PoisonFrame(OutRunVR::Failure){}
+namespace spdlog{template<class... A>void info(A...){}}
+struct DepthHook{
+ bool mismatch=false;unsigned calls=0;
+ template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* p){
+ ++calls;d->depth=mismatch?&auxDepth:p;return S_OK;
+ }
+} SetDepthStencilSurfaceHook;
+struct ReadbackHook{unsigned calls=0;template<class H>H stdcall(IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*){++calls;return S_OK;}} CandidateReadbackHook;
 '''
 cases=r'''
 int main(){
@@ -81,16 +111,47 @@ int main(){
       ((!native.omitted[0]&&!native.omitted[1])||R7CandidateReadbackCovered);
   assert(R7CandidateDisjointOffscreenRaster(&game)==expected);
  }
+ native={};game.calls=0;game.openAt=3;
+ assert(!R7CandidateDisjointOffscreenRaster(&game));game.openAt=0;
  ActiveNativeVehicleStockReplay=nullptr;R7CandidateReadbackCovered=false;
  R7StagedVehicle.present=PresentEpoch;assert(!R7CandidateDisjointOffscreenRaster(&game));
  R7CandidateReadbackCovered=true;assert(R7CandidateDisjointOffscreenRaster(&game));
  R7StagedVehicle.present=0;
  game.depth=TrackedDepthStencil=nullptr;assert(R7CandidateDisjointOffscreenRaster(&game));
+ // Rebind original main depth after shadow pass; only retained exact
+ // attachment identity and actual RT/MRT/depth readback admit resume.
+ mainTarget=true;game.rt[0]=TrackedRenderTarget=&lc;game.depth=&ld;
+ assert(R7ResumeProvenMainDepth(&game,&ld,1,PresentEpoch,R7CandidateBoundarySerial));
+ assert(!R7ResumeProvenMainDepth(&game,&auxDepth,1,PresentEpoch,R7CandidateBoundarySerial));
+ assert(!R7ResumeProvenMainDepth(&game,&ld,2,PresentEpoch,R7CandidateBoundarySerial));
+ game.rt[1]=&aux;assert(!R7ResumeProvenMainDepth(&game,&ld,1,PresentEpoch,R7CandidateBoundarySerial));game.rt[1]=nullptr;
+ game.depth=&auxDepth;assert(!R7ResumeProvenMainDepth(&game,&ld,1,PresentEpoch,R7CandidateBoundarySerial));game.depth=&ld;
+ ExternalAtomicCandidates.provenLiveLeases[0].depth=nullptr;
+ assert(!R7ResumeProvenMainDepth(&game,&ld,1,PresentEpoch,R7CandidateBoundarySerial));
+ ExternalAtomicCandidates.provenLiveLeases[0].depth=&ld;
+ for(unsigned n=1;n<=5;++n){game.calls=0;game.retireAt=n;
+  assert(!R7ResumeProvenMainDepth(&game,&ld,1,PresentEpoch,R7CandidateBoundarySerial));}
+ game.retireAt=0;
+ // Actual D3D9 hook must preserve sync for a proven return and revoke
+ // on false-success or a different surface; preserve stock-only semantics.
+ TrackedDepthStencil=&auxDepth;game.depth=&auxDepth;
+ assert(SetDepthStencilSurfaceDest(&game,&ld)==S_OK&&TrackedDepthStencil==&ld&&
+   ExternalAtomicReplayEpoch==PresentEpoch&&RightDepthSynchronized&&RightStencilSynchronized);
+ TrackedDepthStencil=&auxDepth;game.depth=&auxDepth;SetDepthStencilSurfaceHook.mismatch=true;
+ assert(SetDepthStencilSurfaceDest(&game,&ld)==S_OK&&!ExternalAtomicReplayEpoch&&!RightDepthSynchronized);
+ SetDepthStencilSurfaceHook.mismatch=false;
+ TrackedDepthStencil=&auxDepth;game.depth=&auxDepth;RightDepthSynchronized=true;
+ assert(SetDepthStencilSurfaceDest(&game,&ld)==S_OK&&!RightDepthSynchronized);
+ // A protected readback after transfer must invalidate the sealed receipt;
+ // reading an independent shadow surface must not.
+ ExternalAtomicReplayEpoch=R7SubmittedRasterEpoch=PresentEpoch;R7SubmittedRasterSerial=0;
+ assert(CandidateReadbackDest(&game,&aux,&aux2)==S_OK&&ExternalAtomicReplayEpoch==PresentEpoch&&!R7SubmittedRasterSerial);
+ assert(CandidateReadbackDest(&game,&lc,&aux2)==S_OK&&!ExternalAtomicReplayEpoch&&R7SubmittedRasterSerial==1&&CandidateReadbackHook.calls==2);
  assert(!lc.refs&&!rc.refs&&!ld.refs&&!rd.refs&&!aux.refs&&!aux2.refs&&!aux3.refs&&!auxDepth.refs);
  std::cout<<"R7_DISJOINT_OFFSCREEN_PASS\n";
 }
 '''
 with tempfile.TemporaryDirectory() as d:
- p=Path(d);(p/"probe.cpp").write_text(stub+s[a:b]+cases)
+ p=Path(d);(p/"probe.cpp").write_text(stub+s[a:b]+seal+depth+readback+cases)
  subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror",str(p/"probe.cpp"),"-o",str(p/"probe")],check=True)
  subprocess.run([str(p/"probe")],check=True)

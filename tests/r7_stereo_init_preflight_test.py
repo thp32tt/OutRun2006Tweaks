@@ -160,6 +160,7 @@ struct IDirect3DSurface9 {
     int refs=0;
     void (*onDesc)()=nullptr;
     void (*onRelease)()=nullptr;
+    void AddRef(){++refs;}
     HRESULT GetDesc(D3DSURFACE_DESC* d){*d=desc;if(onDesc)onDesc();return S_OK;}
     void Release(){assert(refs>0);--refs;if(onRelease)onRelease();}
 };
@@ -218,6 +219,11 @@ int main(){
     IDirect3DDevice9 d;
     R7AtomicCandidatePair pair;
     auto ensure=[&](){return pair.Ensure(&d,&lc,&ld,&rc,&rd,vp,[]{return true;});};
+    assert(pair.CaptureLiveProof(&lc,&ld,&rc,&rd,[]{return true;}));
+    assert(lc.refs==1&&ld.refs==1&&rc.refs==1&&rd.refs==1);
+    assert(pair.CaptureLiveProof(&lc,&ld,&rc,&rd,[]{return true;}));
+    assert(lc.refs==1&&ld.refs==1&&rc.refs==1&&rd.refs==1);
+    pair.Reset();assert(!lc.refs&&!ld.refs&&!rc.refs&&!rd.refs);
     assert(ensure()&&d.calls==4);
     assert(pair.eyes[0].color!=pair.eyes[1].color&&pair.eyes[0].depth!=pair.eyes[1].depth);
     assert(pair.eyes[0].color!=&lc&&pair.eyes[1].depth!=&rd);
@@ -608,7 +614,8 @@ assert "R7ExecuteRawCandidateVb(device,call,true);" in up
 assert "R7ExecuteRawCandidateVb(device,call,true,true);" in iup
 assert "InternalStereoPass&&!OutRunVR::DinoSidecar::ActiveExternalStereoMesh" in up and "InternalStereoPass&&!OutRunVR::DinoSidecar::ActiveExternalStereoMesh" in iup
 assert "[&](){return drawCall();},eye,1,false,omitRaster);" in source
-assert "if(changed&&TargetIsBackBuffer())ExternalAtomicReplayEpoch=0;" in source
+assert "if(changed&&TargetIsBackBuffer()&&!resumed)ExternalAtomicReplayEpoch=0;" in source
+assert "if(changed&&!resumed&&StereoResourcesReady&&TargetIsBackBuffer())" in source
 assert "ExternalAtomicReplayEpoch=0;" in clear
 
 # Iter72: execute the actual raw explicit-surface write owner with fault
@@ -844,6 +851,7 @@ struct IDirect3DSurface9{
         if(!marked||readFail)return E_FAIL;
         std::memcpy(p,&proof,8);*n=size;if(onRead)onRead();return S_OK;
     }
+    void AddRef(){++refs;}
     void Release(){assert(refs);--refs;}
 };
 struct IDirect3DSwapChain9{
@@ -900,6 +908,8 @@ struct Pair{
     struct Desc{D3DFORMAT Format=3;}depthDesc;
     IDirect3DSurface9* provenLiveColor[2]{};
     IDirect3DSurface9* provenLiveDepth[2]{};
+    struct Eye{IDirect3DSurface9 *color=nullptr,*depth=nullptr;};
+    Eye provenLiveLeases[2]{};
     std::uint64_t generation=1;
     unsigned allocations=0,resets=0;bool allow=true;
     void (*onEnsure)()=nullptr;
@@ -908,7 +918,9 @@ struct Pair{
         IDirect3DSurface9*,IDirect3DSurface9*,const D3DVIEWPORT9&,LiveCurrent current){
         assert(current());++allocations;if(onEnsure)onEnsure();return allow&&current();
     }
-    void Reset(){++resets;++generation;provenLiveColor[0]=provenLiveColor[1]=nullptr;provenLiveDepth[0]=provenLiveDepth[1]=nullptr;}
+    void Reset(){++resets;++generation;provenLiveColor[0]=provenLiveColor[1]=nullptr;provenLiveDepth[0]=provenLiveDepth[1]=nullptr;
+        for(auto& e:provenLiveLeases){ReleaseCom(e.depth);ReleaseCom(e.color);}}
+    // CAPTURE_LIVE_PROOF
 } ExternalAtomicCandidates;
 std::uint64_t PresentEpoch=9,ExternalAtomicAllocationAttemptEpoch=0,ExternalAtomicReplayEpoch=0;
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
@@ -938,6 +950,7 @@ template<class C,class D,class R>R7CandidateSeedResult R7SeedInactivePair(
     return seedResult;
 }
 '''
+entry_stub=entry_stub.replace("// CAPTURE_LIVE_PROOF",source[source.index("template<class Current>\n            bool CaptureLiveProof("):source.index("static bool Same(const D3DSURFACE_DESC&")])
 retention_cases=r'''
 int main(){
     // Same-frame clean Clear failure is retryable, unlike a physical boundary.

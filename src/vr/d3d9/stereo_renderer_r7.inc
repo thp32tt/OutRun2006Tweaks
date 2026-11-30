@@ -1796,7 +1796,10 @@ namespace OutRunVRStereo
             // Both attachments belong to the same eye/epoch. A matching depth
             // alone cannot identify a color target with equivalent scene pixels.
             IDirect3DSurface9* provenLiveColor[2]{};
-            IDirect3DSurface9* provenLiveDepth[2]{}; // borrowed from tracked live owners, same replay epoch only
+            IDirect3DSurface9* provenLiveDepth[2]{};
+            // Keep the exact seed attachments alive across auxiliary target
+            // switches. Pointer equality is otherwise vulnerable to COM reuse.
+            Eye provenLiveLeases[2]{};
             IDirect3DDevice9* device=nullptr; // non-owning; Reset retires pair
             D3DSURFACE_DESC colorDesc{},depthDesc{};
             UINT simultaneousTargets=0;
@@ -1809,14 +1812,47 @@ namespace OutRunVRStereo
                 // Detach ownership and invalidate receipts before entering
                 // the driver: Release may synchronously reenter retirement.
                 Eye retired[2]{eyes[0],eyes[1]};
+                Eye retiredProof[2]{provenLiveLeases[0],provenLiveLeases[1]};
                 eyes[0]=eyes[1]={};
+                provenLiveLeases[0]=provenLiveLeases[1]={};
                 device=nullptr;colorDesc={};depthDesc={};simultaneousTargets=0;
                 provenLiveColor[0]=provenLiveColor[1]=nullptr;
                 provenLiveDepth[0]=provenLiveDepth[1]=nullptr;
                 if(++generation==0)++generation;
                 const auto retiredGeneration=generation;
                 for(auto& eye:retired){ReleaseCom(eye.depth);ReleaseCom(eye.color);}
+                for(auto& eye:retiredProof){ReleaseCom(eye.depth);ReleaseCom(eye.color);}
                 return retiredGeneration;
+            }
+            template<class Current>
+            bool CaptureLiveProof(IDirect3DSurface9* lc,IDirect3DSurface9* ld,
+                IDirect3DSurface9* rc,IDirect3DSurface9* rd,Current current) noexcept {
+                const auto owner=generation;
+                auto valid=[&](){return generation==owner&&current()&&generation==owner;};
+                Eye acquired[2]{};
+                auto acquire=[&](IDirect3DSurface9*& out,IDirect3DSurface9* source){
+                    if(!source||!valid())return false;
+                    source->AddRef();out=source;return valid();
+                };
+                auto release=[](Eye (&items)[2]){
+                    for(auto& e:items){ReleaseCom(e.depth);ReleaseCom(e.color);}
+                };
+                if(!acquire(acquired[0].color,lc)||!acquire(acquired[0].depth,ld)||
+                    !acquire(acquired[1].color,rc)||!acquire(acquired[1].depth,rd)){
+                    release(acquired);return false;
+                }
+                Eye old[2]{provenLiveLeases[0],provenLiveLeases[1]};
+                provenLiveLeases[0]=provenLiveLeases[1]={};
+                provenLiveColor[0]=provenLiveColor[1]=nullptr;
+                provenLiveDepth[0]=provenLiveDepth[1]=nullptr;
+                release(old);
+                if(!valid()){release(acquired);return false;}
+                for(unsigned n=0;n<2;++n){
+                    provenLiveLeases[n]=acquired[n];
+                    provenLiveColor[n]=acquired[n].color;
+                    provenLiveDepth[n]=acquired[n].depth;
+                }
+                return true;
             }
             static bool Same(const D3DSURFACE_DESC& a,const D3DSURFACE_DESC& b) noexcept {
                 return a.Width==b.Width && a.Height==b.Height && a.Format==b.Format &&
@@ -2298,10 +2334,9 @@ namespace OutRunVRStereo
                     ExternalAtomicReplayEpoch=0;
                     return cleanDecline();
                 }
-                ExternalAtomicCandidates.provenLiveColor[0]=lc;
-                ExternalAtomicCandidates.provenLiveColor[1]=rc;
-                ExternalAtomicCandidates.provenLiveDepth[0]=ld;
-                ExternalAtomicCandidates.provenLiveDepth[1]=rd;
+                if(!ExternalAtomicCandidates.CaptureLiveProof(lc,ld,rc,rd,ownershipCurrent)||
+                    ExternalAtomicCandidates.generation!=generation)
+                    return cleanDecline();
                 ExternalAtomicReplayEpoch=epoch;
             }
             if(result==R7CandidateSeedResult::DirtyRestore){
@@ -2325,22 +2360,25 @@ namespace OutRunVRStereo
             // Between closed native model queues, independent shadows may
             // execute once. Inside a queue, or after an untracked readback
             // risk, the candidate cannot survive an unrelated physical draw.
-            const bool nativeAuxBlocked=nativeReplay&&
-                (nativeReplay->group||nativeReplay->physicalDepth||nativeReplay->failed||
-                 ((nativeReplay->omitted[0]||nativeReplay->omitted[1])&&!R7CandidateReadbackCovered));
+            auto nativeAuxAllowed=[&](){
+                return nativeReplay==OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay&&
+                    (!nativeReplay||(!nativeReplay->group&&!nativeReplay->physicalDepth&&!nativeReplay->failed&&
+                    ((!nativeReplay->omitted[0]&&!nativeReplay->omitted[1])||R7CandidateReadbackCovered)));
+            };
             if(!device||InternalStereoPass||TargetIsBackBuffer()||
                 ExternalAtomicReplayEpoch!=PresentEpoch||pair.device!=device||
                 R7CandidateResetInFlight||
                 R7VehicleStageInFlight||
                 (R7StagedVehicle.present==PresentEpoch&&!R7CandidateReadbackCovered)||
-                nativeAuxBlocked||
+                !nativeAuxAllowed()||
                 !pair.provenLiveColor[0]||!pair.provenLiveDepth[0]||
                 !pair.simultaneousTargets||pair.simultaneousTargets>4)
                 return false;
             const auto epoch=PresentEpoch,generation=pair.generation,boundary=R7CandidateBoundarySerial;
             auto current=[&](){return PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch&&
                 pair.generation==generation&&R7CandidateBoundarySerial==boundary&&
-                pair.device==device&&!R7CandidateResetInFlight;};
+                pair.device==device&&!R7CandidateResetInFlight&&!R7VehicleStageInFlight&&
+                (R7StagedVehicle.present!=epoch||R7CandidateReadbackCovered)&&nativeAuxAllowed();};
             auto distinct=[&](IDirect3DSurface9* surface){
                 if(!surface)return true;
                 for(unsigned eye=0;eye<2;++eye)
@@ -2366,6 +2404,32 @@ namespace OutRunVRStereo
             ok=current()&&((SUCCEEDED(hr)&&depth&&depth==TrackedDepthStencil&&distinct(depth))||
                 (hr==D3DERR_NOTFOUND&&!depth&&!TrackedDepthStencil));
             ReleaseCom(depth);
+            return ok&&current();
+        }
+
+        // Returning from an independent shadow/auxiliary pass is not a
+        // new scene depth allocation. Resume only the exact retained seed
+        // attachments, never just an equal descriptor or recycled pointer.
+        bool R7ResumeProvenMainDepth(IDirect3DDevice9* device,IDirect3DSurface9* surface,
+            std::uint64_t generation,std::uint64_t epoch,std::uint64_t boundary) noexcept
+        {
+            auto& p=ExternalAtomicCandidates;
+            auto current=[&](){return epoch&&PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch&&
+                p.generation==generation&&R7CandidateBoundarySerial==boundary&&p.device==device&&
+                !R7CandidateResetInFlight&&!R7VehicleStageInFlight&&TargetIsBackBuffer()&&
+                p.provenLiveColor[0]==TrackedRenderTarget&&p.provenLiveColor[1]==RightEyeSurface&&
+                p.provenLiveDepth[0]==surface&&surface&&p.provenLiveDepth[1]==RightEyeDepth&&
+                p.provenLiveLeases[0].depth==surface&&p.provenLiveLeases[1].depth==RightEyeDepth;};
+            if(!current()||!p.simultaneousTargets||p.simultaneousTargets>4)return false;
+            IDirect3DSurface9* rt=nullptr;IDirect3DSurface9* ds=nullptr;
+            bool ok=SUCCEEDED(device->GetRenderTarget(0,&rt))&&current()&&rt==TrackedRenderTarget&&
+                SUCCEEDED(device->GetDepthStencilSurface(&ds))&&current()&&ds==surface;
+            ReleaseCom(ds);ReleaseCom(rt);
+            for(UINT n=1;ok&&current()&&n<p.simultaneousTargets;++n){
+                const HRESULT hr=device->GetRenderTarget(n,&rt);
+                ok=!rt&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
+                ReleaseCom(rt);
+            }
             return ok&&current();
         }
 
@@ -2511,8 +2575,10 @@ namespace OutRunVRStereo
                 if(source==pair.provenLiveColor[0]||source==pair.provenLiveColor[1]||
                     source==pair.provenLiveDepth[0]||source==pair.provenLiveDepth[1]||
                     source==pair.eyes[0].color||source==pair.eyes[1].color||
-                    source==pair.eyes[0].depth||source==pair.eyes[1].depth)
+                    source==pair.eyes[0].depth||source==pair.eyes[1].depth){
+                    R7InvalidateSealedContent();
                     ExternalAtomicReplayEpoch=0;
+                }
             }
             return CandidateReadbackHook.stdcall<HRESULT>(device,source,destination);
         }
@@ -4027,8 +4093,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
 						spdlog::info("VR stereo: verified auxiliary/offscreen world pass kept mono; stereo backbuffer remains eligible. rt={}x{} fmt={} msaa={} depthFmt={} depthMsaa={}",rtOk?rtDesc.Width:0u,rtOk?rtDesc.Height:0u,rtOk?static_cast<int>(rtDesc.Format):-1,rtOk?static_cast<int>(rtDesc.MultiSampleType):-1,depthOk?static_cast<int>(depthDesc.Format):-1,depthOk?static_cast<int>(depthDesc.MultiSampleType):-1);
 					}
 				}
+                const auto auxGeneration=ExternalAtomicCandidates.generation;
+                const auto auxEpoch=PresentEpoch,auxBoundary=R7CandidateBoundarySerial;
 				RevokeDepthClearReplayBeforeLeftDraw(device);
 				const HRESULT hr=drawCall();
+                if(ExternalAtomicCandidates.generation==auxGeneration&&PresentEpoch==auxEpoch&&
+                    R7CandidateBoundarySerial==auxBoundary&&FAILED(hr))ExternalAtomicReplayEpoch=0;
 				R7TraceVisualEyes(visualTrace,"OFFSCREEN_SINGLE",false,false,false,0,
 					true,hr,false,E_PENDING,OutRunVR::StereoFailureNone,true,
 					failureAtEntry,FrameFailureReason);
@@ -4569,15 +4639,26 @@ if(WaitForEventQuery(slot.fence,1,0u))
 		HRESULT __stdcall SetRenderTargetDest(IDirect3DDevice9*device,DWORD index,IDirect3DSurface9*surface){const HRESULT hr=SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr)){if(index==0){/* Binding alone does not mutate a candidate. Raster and copy owners validate actual attachments. */ReplaceSurfaceRef(TrackedRenderTarget,surface);}else if(index>=1&&index<=3){/* A binding alone is not a raster. Preserve only offscreen MRT admission; the draw/Clear owner checks every actual attachment. */if(surface&&TargetIsBackBuffer())ExternalAtomicReplayEpoch=0;AuxRenderTargetActive[index-1]=surface!=nullptr;}}return hr;}
 		HRESULT __stdcall SetDepthStencilSurfaceDest(IDirect3DDevice9*device,IDirect3DSurface9*surface)
 		{
+            const auto generation=ExternalAtomicCandidates.generation;
+            const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            const bool candidateActive=ExternalAtomicReplayEpoch&&ExternalAtomicReplayEpoch==epoch;
+            auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
+                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
 			const HRESULT hr=SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,surface);
+            if(candidateActive&&!sameOwner())return hr;
 			if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr))
 			{
 				const bool changed=TrackedDepthStencil!=surface;
-                if(changed&&TargetIsBackBuffer())ExternalAtomicReplayEpoch=0;
+                const bool resumed=changed&&TargetIsBackBuffer()&&
+                    R7ResumeProvenMainDepth(device,surface,generation,epoch,boundary);
+                if(candidateActive&&!sameOwner())return hr;
+                if(changed&&TargetIsBackBuffer()&&!resumed)ExternalAtomicReplayEpoch=0;
 				LastMainDepthClearStamp.OnBindingChange(changed);
 				if(changed) TrackedStencilFormatKnown=false;
 				ReplaceSurfaceRef(TrackedDepthStencil,surface);
-				if(changed&&StereoResourcesReady&&TargetIsBackBuffer())
+                // The retained pair has not allowed an intervening raster
+                // into either main depth. Keep the pre-auxiliary right sync.
+				if(changed&&!resumed&&StereoResourcesReady&&TargetIsBackBuffer())
 				{
 					if(!surface)
 					{
