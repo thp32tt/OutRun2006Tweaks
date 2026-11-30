@@ -271,6 +271,14 @@ template<class Clear> bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Clear& cl
     assert(isClear&&flags==7&&full);++sceneClearCalls;
     dirty=sceneClearDirty;hr=dirty?E_FAIL:clear();return true;
 }
+// Deferred retained-depth implementation is exercised in the auxiliary
+// production extraction test; this ClearDest probe checks dispatch.
+bool deferredClearRoute=false,deferredClearDirty=false;unsigned deferredClearCalls=0;
+template<class Clear,class Replay> bool R7TryDeferredRetainedColorClear(IDirect3DDevice9*,DWORD count,const D3DRECT* rect,DWORD flags,Clear& clear,HRESULT& hr,bool& dirty,Replay replay,D3DCOLOR color,float z,DWORD stencil){
+    if(!deferredClearRoute)return false;
+    assert(!count&&!rect&&flags==1&&replay&&color==0&&z==1.f&&stencil==0);
+    ++deferredClearCalls;dirty=deferredClearDirty;hr=dirty?E_FAIL:clear();return true;
+}
 template<class Clear,class Replay> HRESULT R7ExecuteAuxiliaryClear(IDirect3DDevice9*,DWORD,const D3DRECT*,DWORD,Clear&& clear,Replay,D3DCOLOR,float,DWORD){return clear();}
 namespace Settings { bool VRExternalFerrariTest=false,VRF50ExternalModel=false; }
 R7CandidateSeedResult candidateResult=R7CandidateSeedResult::Unavailable;
@@ -378,6 +386,13 @@ int main(){
         ExternalAtomicReplayEpoch=PresentEpoch;
         assert(ClearDest(&dev,0,nullptr,7,0,1.f,0)==(dirty?E_FAIL:D3D_OK));
         assert(sceneClearCalls==1&&step==unsigned(!dirty)&&notes==unsigned(dirty));
+    }
+    for(bool dirty:{false,true}){
+        ResetProbe(0);sceneClearRoute=false;deferredClearRoute=true;deferredClearDirty=dirty;
+        deferredClearCalls=0;ExternalAtomicReplayEpoch=PresentEpoch;
+        assert(ClearDest(&dev,0,nullptr,1,0,1.f,0)==(dirty?E_FAIL:D3D_OK));
+        assert(deferredClearCalls==1&&step==unsigned(!dirty)&&notes==unsigned(dirty));
+        deferredClearRoute=false;
     }
     // Actual follow-up Clear path: each eye is replayed before its live Clear.
     // The stock clear count and HRESULT must survive unavailable candidates.

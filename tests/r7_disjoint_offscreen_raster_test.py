@@ -20,7 +20,8 @@ using UINT=unsigned;using HRESULT=int;using DWORD=unsigned;
 constexpr DWORD D3DDMAPSAMPLER=256;
 constexpr HRESULT S_OK=0,D3DERR_NOTFOUND=-1,E_FAIL=-2;
 bool SUCCEEDED(HRESULT h){return h>=0;}
-struct D3DSURFACE_DESC{UINT Width=800,Height=600,Format=1,MultiSampleType=0,MultiSampleQuality=0;};
+constexpr DWORD D3DUSAGE_RENDERTARGET=1,D3DPOOL_DEFAULT=0,D3DMULTISAMPLE_NONE=0;
+struct D3DSURFACE_DESC{UINT Width=800,Height=600,Format=1,MultiSampleType=0,MultiSampleQuality=0,Usage=1,Pool=0;};
 struct IDirect3DSurface9{int refs=0;HRESULT GetDesc(D3DSURFACE_DESC* d){*d={};return S_OK;}};
 IDirect3DSurface9 lc,rc,ld,rd,pc[2],pd[2],aux,aux2,aux3,auxDepth;
 std::uint64_t PresentEpoch=3,ExternalAtomicReplayEpoch=3,R7CandidateBoundarySerial=0;
@@ -66,6 +67,9 @@ bool TargetIsBackBuffer(){return mainTarget;}
 bool AnyAuxRenderTargetActive(){return mrt;}
 void ReleaseCom(IDirect3DSurface9*& p){if(p){assert(p->refs>0);--p->refs;p=nullptr;}}
 void ReleaseCom(IDirect3DBaseTexture9*& p){if(p){assert(p->refs>0);--p->refs;p=nullptr;}}
+// Fresh RTT provenance is tested with actual production helper in the
+// auxiliary test; this admission probe models no creation-tagged surfaces.
+bool R7SceneTextureProof(IDirect3DSurface9*,std::uint64_t&,IDirect3DTexture9**) noexcept{return false;}
 bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 void R7ForgetSharedSurface(IDirect3DDevice9*,IDirect3DSurface9* surface) noexcept{for(auto& e:ExternalAtomicCandidates.sharedSamples)if(e.surface==surface)e={};}
 std::atomic<bool> StereoBaseCallbacksArmed{true};

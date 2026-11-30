@@ -2058,6 +2058,7 @@ assert reset_ex.index("notification.Notify();") < reset_ex.index("R7RetireDirect
 # attachment owner mock that reports retired generation as DirtyRestore.
 up_start=source.index("template<class DrawCall>\n        R7CandidateSeedResult R7ReplayInactiveDraw(")
 up_owner=source[up_start:source.index("// Raw R29/R30 owners",up_start)]
+input_owner=source[source.index("template<class Draw,class Current>\n        HRESULT R7SceneAuxiliaryInputDraw("):source.index("        // Extend an exact scene RTT")]
 up_input_stub=r'''
 #include <cassert>
 #include <cstdint>
@@ -2074,7 +2075,7 @@ using IDirect3DIndexBuffer9=Buffer;
 template<class T>void ReleaseCom(T*& p){if(p){p->Release();p=nullptr;}}
 struct IDirect3DDevice9;
 struct Pair {std::uint64_t generation=1;IDirect3DDevice9* device=nullptr;} ExternalAtomicCandidates;
-std::uint64_t R7CandidateBoundarySerial=0,ExternalAtomicReplayEpoch=9;
+std::uint64_t R7CandidateBoundarySerial=0,ExternalAtomicReplayEpoch=9,PresentEpoch=9;
 struct IDirect3DDevice9{
     Buffer vb,ib;
     unsigned phase=0,mode=0,streamGets=0,indexGets=0,draws=0,streamSets=0,indexSets=0;
@@ -2131,7 +2132,8 @@ int main(){
         const bool drawExpected=!captureAbort;
         const bool streamExpected=drawExpected&&!(reset&&phase==3);
         const bool indexExpected=streamExpected&&indexed&&!(reset&&phase==4);
-        assert(d.streamGets==1&&d.indexGets==unsigned(indexed&&!(captureAbort&&phase==1)));
+        assert(d.streamGets==1u+unsigned(drawExpected&&!reset)&&
+               d.indexGets==unsigned(indexed&&!(captureAbort&&phase==1))+unsigned(indexed&&drawExpected&&!reset));
         assert(d.draws==unsigned(drawExpected)&&d.streamSets==unsigned(streamExpected)&&d.indexSets==unsigned(indexExpected));
         const bool dirty=reset||(reached&&mode==3&&phase>=4);
         const auto expected=dirty?R7CandidateSeedResult::DirtyRestore:
@@ -2158,7 +2160,7 @@ int main(){
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"up_generation.cpp"
     exe=Path(temp)/"up_generation"
-    cpp.write_text(up_input_stub+up_owner+up_input_cases)
+    cpp.write_text(up_input_stub+input_owner+up_owner+up_input_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
