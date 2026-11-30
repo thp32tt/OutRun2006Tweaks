@@ -2716,6 +2716,37 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             R7TransferLease(const R7TransferLease&)=delete;
         };
         struct R7StagedTransfer {bool handled=false;HRESULT hr=E_FAIL;bool copyFailed=true;};
+        template<class Current>
+        R7StagedTransfer R7SubmitStockTransport(IDirect3DDevice9* device,DirectTransportSlot& slot,
+            IDirect3DSurface9* stockLeft,IDirect3DSurface9* stockRight,bool exact,Current&& owner) noexcept
+        {
+            auto* const left=slot.leftSurface;auto* const right=slot.rightSurface;
+            auto* const fence=slot.fence;
+            if(!device||!stockLeft||!stockRight||!left||!right||!fence||!owner()||
+                slot.published||slot.producerPending||slot.atomicCopyQuarantined)return {true,E_FAIL,true};
+            slot.atomicCopyQuarantined=true;
+            auto same=[&](){return owner()&&slot.leftSurface==left&&slot.rightSurface==right&&
+                slot.fence==fence&&slot.atomicCopyQuarantined&&!slot.published&&!slot.producerPending&&
+                BackBuffer==stockLeft&&RightEyeSurface==stockRight;};
+            HRESULT hr=E_FAIL;bool copied=false;
+            {
+                R7TransferLease leftLease(left),rightLease(right),stockLeftLease(stockLeft),stockRightLease(stockRight);
+                R7TransferLease fenceLease(fence);
+                auto copy=[&](IDirect3DSurface9* src,IDirect3DSurface9* dst)->HRESULT{
+                    if(!same())return E_FAIL;
+                    return exact?device->StretchRect(src,nullptr,dst,nullptr,D3DTEXF_NONE):
+                        StretchDirectEye(device,src,dst,same);
+                };
+                hr=copy(stockLeft,left);
+                if(SUCCEEDED(hr)&&same())hr=copy(stockRight,right);
+                copied=SUCCEEDED(hr)&&same();
+                if(copied)hr=fence->Issue(D3DISSUE_END);
+            }
+            if(!same())return {true,E_FAIL,true};
+            if(!copied||FAILED(hr))return {true,FAILED(hr)?hr:E_FAIL,!copied};
+            slot.atomicCopyQuarantined=false;
+            return {true,S_OK,false};
+        }
         bool R7VehicleResourcesCurrent(IDirect3DDevice9* device,
             const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,
             std::uint64_t epoch) noexcept
@@ -2791,14 +2822,16 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             slot.atomicCopyQuarantined=reserved=true;
             // Lease all participants before the first copy. A synchronous reset can
             // retire their global owners while the driver is still on this stack.
+            HRESULT last=E_FAIL;
+            auto result=IsolatedPairTransfer::FenceFailed;
+            {
             R7TransferLease leftLease(left),rightLease(right),stockLeftLease(stockLeft),stockRightLease(stockRight);
             R7TransferLease eventLease(event);
             auto* const candidateLeft=ExternalAtomicCandidates.eyes[0].color;
             auto* const candidateRight=ExternalAtomicCandidates.eyes[1].color;
             if(!ownerCurrent()||!candidateLeft||!candidateRight)return {true,E_FAIL,true};
             R7TransferLease candidateLeftLease(candidateLeft),candidateRightLease(candidateRight);
-            HRESULT last=E_FAIL;
-            const auto result=TransferIsolatedPair(ownerCurrent,candidateCurrent,
+            result=TransferIsolatedPair(ownerCurrent,candidateCurrent,
                 [&](bool candidate,unsigned eye){
                     auto* src=candidate?(eye?candidateRight:candidateLeft):
                         (eye?stockRight:stockLeft);
@@ -2810,6 +2843,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     return SUCCEEDED(last);
                 },
                 [&](){last=event->Issue(D3DISSUE_END);return SUCCEEDED(last);});
+            }
             if(result==IsolatedPairTransfer::Candidate&&ownerCurrent()){
                 slot.atomicCopyQuarantined=false;
                 slot.atomicPresentEpoch=epoch;slot.atomicTransportGeneration=transport;
@@ -2918,15 +2952,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 if(staged.handled){
                     if(FAILED(staged.hr)){R7StagedTransportFaultGeneration=resolveGeneration;return false;}
                 } else {
-                    // Legacy stock copies retain their existing filter policy.
-                    // A driver reset between commands must not target the new ring.
-                    auto* const stockLeft=BackBuffer;auto* const stockRight=RightEyeSurface;
-                    R7TransferLease leftLease(selectedLeft),rightLease(selectedRight),stockLeftLease(stockLeft),stockRightLease(stockRight);
-                    R7TransferLease eventLease(selectedFence);
-                    auto current=[&](){return selectedCurrent()&&BackBuffer==stockLeft&&RightEyeSurface==stockRight;};
-                    if(!current()||!selectedFence||FAILED(StretchDirectEye(device,stockLeft,selectedLeft,current))||
-                        !current()||FAILED(StretchDirectEye(device,stockRight,selectedRight,current))||
-                        !current()||FAILED(selectedFence->Issue(D3DISSUE_END)))return false;
+                    const auto stock=R7SubmitStockTransport(device,slot,BackBuffer,RightEyeSurface,false,selectedCurrent);
+                    if(FAILED(stock.hr))return false;
                 }
 			}
             if(!selectedCurrent())return false;
@@ -3011,11 +3038,13 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     if(FAILED(hr)&&current())hr=StretchRectHook.stdcall<HRESULT>(device,src,nullptr,dst,nullptr,D3DTEXF_LINEAR);
                     return SUCCEEDED(hr)&&current();
                 };
-                R7TransferLease leftLease(left),rightLease(right),stockLeftLease(stockLeft),stockRightLease(stockRight);
-                R7TransferLease eventLease(event);
-                const bool copied=copy(stockLeft,left)&&copy(stockRight,right);
-                if(!owned())return {};
-                const HRESULT fenceHr=event->Issue(D3DISSUE_END);
+                bool copied=false;HRESULT fenceHr=E_FAIL;
+                {
+                    R7TransferLease leftLease(left),rightLease(right),stockLeftLease(stockLeft),stockRightLease(stockRight);
+                    R7TransferLease eventLease(event);
+                    copied=copy(stockLeft,left)&&copy(stockRight,right);
+                    if(owned())fenceHr=event->Issue(D3DISSUE_END);
+                }
                 if(!owned()||FAILED(fenceHr))return {};
                 // Even failed copy commands are now covered by an EVENT.
                 // Leave them pending but unpublishable for the ordinary scan.
@@ -3127,7 +3156,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 slot.atomicTransportGeneration=0;slot.atomicFenceComplete=false;
                 return false;
             }
-            slot.published=true;
+            // Ownership is transferred only by the final shared descriptor writer.
             return true;
         }
 
@@ -3621,9 +3650,54 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(!atomicTicket&&directTransport&&R7CaptureAtomicPresent(frameId))return false;
             if(!EnsureRenderFrameState())return false;
             if(atomicTicket&&(!directTransport||presentInFlight||state!=OutRunVR::StereoSbsActive||
-                atomicTicket->frame!=frameId||!stereo||!stereo->valid||
-                !R7AuthorizeAtomicDescriptor(ExternalAtomicCandidates.device,*atomicTicket,sourcePoseSequence)))return false;
-            const std::uint32_t slotIndex=frameId?(frameId-1u)%OutRunVR::RenderFrameRingSize:(RenderFrameRing->latestSlot+1u)%OutRunVR::RenderFrameRingSize;auto&frame=RenderFrameRing->slots[slotIndex];LONG seq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));if((seq&1)==0)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));MemoryBarrier();frame.magic=OutRunVR::RenderFrameMagic;frame.protocolVersion=OutRunVR::RenderFrameProtocolVersion;frame.structSize=sizeof(frame);frame.clientPid=GetCurrentProcessId();frame.state=state;frame.frameId=frameId;frame.sourcePoseSequence=sourcePoseSequence;frame.presentationMode=GameplayActive()?OutRunVR::PresentationGameplay:OutRunVR::PresentationTheater;frame.flags=presentInFlight?OutRunVR::RenderFramePresentInFlight:0;frame.failureReason=static_cast<std::uint32_t>(failureReason);const bool directSizedFrame=directTransport&&DirectTransportResourcesReady&&DirectTransportWidth&&DirectTransportHeight;frame.backbufferWidth=directSizedFrame?DirectTransportWidth:BackBufferDesc.Width;frame.backbufferHeight=directSizedFrame?DirectTransportHeight:BackBufferDesc.Height;frame.presentQpc=presentQpc;std::memset(frame.eye,0,sizeof(frame.eye));std::memset(frame.reserved,0,sizeof(frame.reserved));frame.reserved[OutRunVR::RenderFrameRunGenerationIndex]=RenderFrameRunGeneration;WriteGameBuildTag(frame);WriteGameMirrorClientRect(frame);frame.reserved[OutRunVR::RenderFrameCadenceRequestIndex]=OutRunVRRenderer::GetActiveCadenceRequestId();if(OutRunVR::Pacing::Enabled()&&!presentInFlight&&frameId){LARGE_INTEGER published{};QueryPerformanceCounter(&published);OutRunVR::Pacing::StampPublished(frame,published.QuadPart,false);}if(directTransport&&DirectTransportResourcesReady&&ActiveDirectTransportSlot<DirectTransportSlots.size()){const auto&transport=DirectTransportSlots[ActiveDirectTransportSlot];if(transport.leftHandle&&transport.rightHandle&&transport.frameId==frameId){frame.flags|=OutRunVR::RenderFrameDirectGpuTransport;frame.reserved[OutRunVR::RenderFrameDirectLeftHandleIndex]=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.leftHandle));frame.reserved[OutRunVR::RenderFrameDirectRightHandleIndex]=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.rightHandle));frame.reserved[OutRunVR::RenderFrameDirectWidthIndex]=DirectTransportWidth;frame.reserved[OutRunVR::RenderFrameDirectHeightIndex]=DirectTransportHeight;frame.reserved[OutRunVR::RenderFrameDirectFormatIndex]=static_cast<std::uint32_t>(DirectTransportFormat);frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex]=DirectTransportGeneration;frame.reserved[OutRunVR::RenderFrameDirectSlotIndex]=ActiveDirectTransportSlot;}}if(!presentInFlight&&state==OutRunVR::StereoSbsActive&&stereo&&stereo->valid&&frameId){const std::uint32_t transportFlag=frame.flags&OutRunVR::RenderFrameDirectGpuTransport;frame.flags=transportFlag|OutRunVR::RenderFrameStereoComplete|OutRunVR::RenderFrameWorldStereo|OutRunVR::RenderFrameDrawDuplicated|OutRunVR::RenderFrameEffectivePoseValid;for(int eye=0;eye<2;++eye){std::memcpy(frame.eye[eye].orientation,stereo->effectiveEyeOrientation[eye],sizeof(frame.eye[eye].orientation));std::memcpy(frame.eye[eye].position,stereo->effectiveEyePosition[eye],sizeof(frame.eye[eye].position));frame.eye[eye].fov=stereo->eyeFov[eye];}}MemoryBarrier();seq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));if(seq&1)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));LONG ringSeq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));if((ringSeq&1)==0)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));MemoryBarrier();RenderFrameRing->clientPid=GetCurrentProcessId();RenderFrameRing->latestSlot=slotIndex;MemoryBarrier();ringSeq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));if(ringSeq&1)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));
+                atomicTicket->frame!=frameId||!stereo||!stereo->valid||!R7AtomicTicketFrameCurrent(*atomicTicket)))return false;
+            auto* const ring=RenderFrameRing;
+            const auto run=RenderFrameRunGeneration;
+            const auto ringSequence=ring->publishSequence;
+            const auto self=GetCurrentProcessId();
+            const auto stereoSnapshot=stereo?*stereo:OutRunVRRenderer::LatchedStereoFrame{};
+            if(stereo)stereo=&stereoSnapshot;
+            OutRunVR::SharedRenderFrameState frame{};
+            const std::uint32_t slotIndex=frameId?(frameId-1u)%OutRunVR::RenderFrameRingSize:(ring->latestSlot+1u)%OutRunVR::RenderFrameRingSize;
+            frame.magic=OutRunVR::RenderFrameMagic;frame.protocolVersion=OutRunVR::RenderFrameProtocolVersion;frame.structSize=sizeof(frame);frame.clientPid=self;frame.state=state;frame.frameId=frameId;frame.sourcePoseSequence=sourcePoseSequence;frame.presentationMode=GameplayActive()?OutRunVR::PresentationGameplay:OutRunVR::PresentationTheater;frame.flags=presentInFlight?static_cast<std::uint32_t>(OutRunVR::RenderFramePresentInFlight):0u;frame.failureReason=static_cast<std::uint32_t>(failureReason);const bool directSizedFrame=directTransport&&DirectTransportResourcesReady&&DirectTransportWidth&&DirectTransportHeight;frame.backbufferWidth=directSizedFrame?DirectTransportWidth:BackBufferDesc.Width;frame.backbufferHeight=directSizedFrame?DirectTransportHeight:BackBufferDesc.Height;frame.presentQpc=presentQpc;std::memset(frame.eye,0,sizeof(frame.eye));std::memset(frame.reserved,0,sizeof(frame.reserved));frame.reserved[OutRunVR::RenderFrameRunGenerationIndex]=RenderFrameRunGeneration;WriteGameBuildTag(frame);WriteGameMirrorClientRect(frame);frame.reserved[OutRunVR::RenderFrameCadenceRequestIndex]=OutRunVRRenderer::GetActiveCadenceRequestId();if(OutRunVR::Pacing::Enabled()&&!presentInFlight&&frameId){LARGE_INTEGER published{};QueryPerformanceCounter(&published);OutRunVR::Pacing::StampPublished(frame,published.QuadPart,false);}if(directTransport&&DirectTransportResourcesReady&&ActiveDirectTransportSlot<DirectTransportSlots.size()){const auto&transport=DirectTransportSlots[ActiveDirectTransportSlot];if(transport.leftHandle&&transport.rightHandle&&transport.frameId==frameId){frame.flags|=OutRunVR::RenderFrameDirectGpuTransport;frame.reserved[OutRunVR::RenderFrameDirectLeftHandleIndex]=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.leftHandle));frame.reserved[OutRunVR::RenderFrameDirectRightHandleIndex]=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.rightHandle));frame.reserved[OutRunVR::RenderFrameDirectWidthIndex]=DirectTransportWidth;frame.reserved[OutRunVR::RenderFrameDirectHeightIndex]=DirectTransportHeight;frame.reserved[OutRunVR::RenderFrameDirectFormatIndex]=static_cast<std::uint32_t>(DirectTransportFormat);frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex]=DirectTransportGeneration;frame.reserved[OutRunVR::RenderFrameDirectSlotIndex]=ActiveDirectTransportSlot;}}if(!presentInFlight&&state==OutRunVR::StereoSbsActive&&stereo&&stereo->valid&&frameId){const std::uint32_t transportFlag=frame.flags&OutRunVR::RenderFrameDirectGpuTransport;frame.flags=transportFlag|OutRunVR::RenderFrameStereoComplete|OutRunVR::RenderFrameWorldStereo|OutRunVR::RenderFrameDrawDuplicated|OutRunVR::RenderFrameEffectivePoseValid;for(int eye=0;eye<2;++eye){std::memcpy(frame.eye[eye].orientation,stereo->effectiveEyeOrientation[eye],sizeof(frame.eye[eye].orientation));std::memcpy(frame.eye[eye].position,stereo->effectiveEyePosition[eye],sizeof(frame.eye[eye].position));frame.eye[eye].fov=stereo->eyeFov[eye];}}
+            // Window queries, cadence and native validation can reenter the renderer.
+            // No shared sequence is opened until the descriptor and exact owner are final.
+            auto ringCurrent=[&](){return RenderFrameRing==ring&&RenderFrameRingClaimed&&
+                RenderFrameRunGeneration==run&&ring->reserved0==run&&ring->clientPid==self&&
+                ring->publishSequence==ringSequence&&!(ringSequence&1u);};
+            if(!ringCurrent())return false;
+            if(atomicTicket){
+                if(!(frame.flags&OutRunVR::RenderFrameDirectGpuTransport)||
+                    frame.reserved[OutRunVR::RenderFrameDirectSlotIndex]!=atomicTicket->index||
+                    frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex]!=atomicTicket->generation||
+                    !R7AuthorizeAtomicDescriptor(ExternalAtomicCandidates.device,*atomicTicket,sourcePoseSequence)||
+                    !ringCurrent())return false;
+                auto& transport=DirectTransportSlots[atomicTicket->index];
+                if(!R7AtomicTicketFrameCurrent(*atomicTicket)||ActiveDirectTransportSlot!=atomicTicket->index||
+                    !transport.atomicFenceComplete||transport.published||transport.producerPending||
+                    transport.frameId!=frameId||transport.atomicCopyQuarantined||
+                    frame.reserved[OutRunVR::RenderFrameDirectLeftHandleIndex]!=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.leftHandle))||
+                    frame.reserved[OutRunVR::RenderFrameDirectRightHandleIndex]!=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.rightHandle)))return false;
+                // No callbacks between this ownership transfer and shared commit.
+                transport.published=true;
+            }
+            auto& destination=ring->slots[slotIndex];
+            LONG seq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&destination.sequence));
+            if((seq&1)==0)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&destination.sequence));
+            MemoryBarrier();
+            destination.magic=frame.magic;destination.protocolVersion=frame.protocolVersion;destination.structSize=frame.structSize;
+            destination.clientPid=frame.clientPid;
+            constexpr auto payloadOffset=offsetof(OutRunVR::SharedRenderFrameState,state);
+            std::memcpy(reinterpret_cast<unsigned char*>(&destination)+payloadOffset,
+                reinterpret_cast<const unsigned char*>(&frame)+payloadOffset,sizeof(frame)-payloadOffset);
+            MemoryBarrier();
+            seq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&destination.sequence));
+            if(seq&1)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&destination.sequence));
+            LONG ringSeq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&ring->publishSequence));
+            if((ringSeq&1)==0)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&ring->publishSequence));
+            MemoryBarrier();ring->clientPid=self;ring->latestSlot=slotIndex;MemoryBarrier();
+            ringSeq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&ring->publishSequence));
+            if(ringSeq&1)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&ring->publishSequence));
             // Only the real shared-frame publisher may label a candidate
             // as published. Queued copies or a successful Issue are not
             // equivalent to GPU completion or headset display.
@@ -5084,16 +5158,55 @@ if(WaitForEventQuery(slot.fence,1,0u))
             RightEyeSurface!=ExternalAtomicCandidates.provenLiveColor[1]||
             RightEyeDepth!=ExternalAtomicCandidates.provenLiveDepth[1])
             return abort(IsolatedStageResult::Unavailable);
+        // Capture the physical viewport/scissor once for the whole vehicle.
+        // The per-eye seed restores both; a successful setter alone does not
+        // prove that a reentrant state-block callback left them installed.
+        D3DVIEWPORT9 originalViewport{};RECT originalScissor{};
+        if(!current()||FAILED(device->GetViewport(&originalViewport))||!current()||
+            FAILED(device->GetScissorRect(&originalScissor))||!current())
+            return abort(IsolatedStageResult::Unavailable);
+        const UINT targetCount=ExternalAtomicCandidates.simultaneousTargets;
+        if(!targetCount||targetCount>4)return abort(IsolatedStageResult::Unavailable);
+        auto verifyAttachments=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth,auto&& check){
+            IDirect3DSurface9* rt=nullptr;IDirect3DSurface9* ds=nullptr;
+            bool ok=check()&&SUCCEEDED(device->GetRenderTarget(0,&rt))&&check()&&rt==color&&
+                SUCCEEDED(device->GetDepthStencilSurface(&ds))&&check()&&ds==depth;
+            ReleaseCom(ds);ReleaseCom(rt);
+            if(!ok||!check())return false;
+            for(UINT i=1;i<targetCount;++i){
+                const HRESULT hr=device->GetRenderTarget(i,&rt);
+                ok=!rt&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
+                ReleaseCom(rt);
+                if(!ok||!check())return false;
+            }
+            return check();
+        };
+        auto restoreCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+        auto verifyLiveRestore=[&](){
+            D3DVIEWPORT9 vp{};RECT scissor{};
+            return verifyAttachments(liveColor,liveDepth,restoreCurrent)&&
+                SUCCEEDED(device->GetViewport(&vp))&&restoreCurrent()&&
+                SUCCEEDED(device->GetScissorRect(&scissor))&&restoreCurrent()&&
+                std::memcmp(&vp,&originalViewport,sizeof(vp))==0&&
+                std::memcmp(&scissor,&originalScissor,sizeof(scissor))==0;
+        };
         const auto result=StageWholeIsolatedVehicle(current,[&](unsigned eye){
             using Check=decltype(current);
             using OwnerCheck=decltype(ownerCurrent);
+            // Non-capturing raster thunk shares the physical attachment
+            // proof with the final live-state readback.
+            auto verifyPrivate=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth){
+                return verifyAttachments(color,depth,current);
+            };
+            using Verify=decltype(verifyPrivate);
             struct RasterContext {
                 IDirect3DDevice9* device;
                 IDirect3DSurface9 *color,*depth;
                 Check* check;
                 OwnerCheck* owner;
+                Verify* verify;
             } ctx{device,ExternalAtomicCandidates.eyes[eye].color,
-                ExternalAtomicCandidates.eyes[eye].depth,&current,&ownerCurrent};
+                ExternalAtomicCandidates.eyes[eye].depth,&current,&ownerCurrent,&verifyPrivate};
             IsolatedEyeRaster raster{&ctx,
                 [](void* opaque) noexcept {
                     auto& c=*static_cast<RasterContext*>(opaque);
@@ -5106,23 +5219,18 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 [](void* opaque,UINT vertices,UINT triangles) noexcept -> HRESULT {
                     auto& c=*static_cast<RasterContext*>(opaque);
                     if(!(*c.check)()||!vertices||!triangles)return E_FAIL;
-                    IDirect3DSurface9* rt=nullptr;IDirect3DSurface9* depth=nullptr;
-                    const bool bound=SUCCEEDED(c.device->GetRenderTarget(0,&rt))&&
-                        (*c.check)()&&rt==c.color&&
-                        SUCCEEDED(c.device->GetDepthStencilSurface(&depth))&&
-                        (*c.check)()&&depth==c.depth;
-                    ReleaseCom(depth);ReleaseCom(rt);
-                    if(!bound||!(*c.check)())return E_FAIL;
+                    if(!(*c.verify)(c.color,c.depth))return E_FAIL;
                     return DrawIndexedPrimitiveHook.stdcall<HRESULT>(
                         c.device,D3DPT_TRIANGLELIST,0,0,vertices,0,triangles);
                 }};
-            bool stateDirty=false;
+            bool stateDirty=false,rasterEntered=false;
             InternalPassScope guard;
             const auto seeded=R7SeedInactivePair(ExternalAtomicCandidates,device,
                 liveColor,liveDepth,
                 [&](IDirect3DSurface9* s){return SetRenderTargetHook.stdcall<HRESULT>(device,0u,s);},
                 [&](IDirect3DSurface9* s){return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,s);},
                 [&]() -> HRESULT {
+                    rasterEntered=true;
                     if(!current())return E_FAIL;
                     // Keep one body state block across opaque and glass.
                     // The dashboard is independently saved/restored while
@@ -5146,6 +5254,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     return S_OK;
                 },eye,1,false);
             if(stateDirty||seeded==R7CandidateSeedResult::DirtyRestore)
+                return IsolatedStageResult::DirtyRestore;
+            // Same-generation Present is a clean candidate retirement, not a
+            // license to inspect or modify the next frame's live attachments.
+            if(rasterEntered&&restoreCurrent()&&!verifyLiveRestore())
                 return IsolatedStageResult::DirtyRestore;
             return seeded==R7CandidateSeedResult::Seeded&&current()?
                 IsolatedStageResult::Complete:IsolatedStageResult::Unavailable;

@@ -244,6 +244,10 @@ namespace OutRunVRStereo
                 !BackBuffer || !RightEyeSurface)
                 return false;
 
+            const auto generation=DirectTransportGeneration;
+            const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            auto current=[&](){return DirectTransportResourcesReady&&DirectTransportGeneration==generation&&
+                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&!R7CandidateResetInFlight;};
             const std::uint32_t preferred =
                 (frameId - 1u) % OutRunVR::RenderFrameRingSize;
             std::uint32_t selected = OutRunVR::RenderFrameRingSize;
@@ -279,6 +283,7 @@ namespace OutRunVRStereo
                             R13ReadGpuCompletionSnapshotWithRebind(ackSnapshot);
                         ackSnapshotRead = true;
                     }
+                    if(!current())return false;
 
                     const std::uint32_t gpuCompleted = ackSnapshotValid
                         ? ackSnapshot.completedFrameId[index] : 0;
@@ -295,8 +300,11 @@ namespace OutRunVRStereo
                 // and hard errors preserve quarantine even with a valid ACK.
                 if (slot.producerPending)
                 {
-                    const HRESULT ready =
-                        slot.fence ? slot.fence->GetData(nullptr, 0, 0) : E_FAIL;
+                    auto* const query=slot.fence;
+                    HRESULT ready=E_FAIL;
+                    {R7TransferLease lease(query);if(!current()||slot.fence!=query)return false;
+                     if(query)ready=query->GetData(nullptr,0,0);}
+                    if(!current()||slot.fence!=query)return false;
                     if (ready == S_OK)
                     {
                         slot.producerPending = false;
@@ -347,16 +355,18 @@ namespace OutRunVRStereo
             }
 
             auto& slot = DirectTransportSlots[selected];
+            auto* const left=slot.leftSurface;auto* const right=slot.rightSurface;auto* const fence=slot.fence;
+            auto selectedCurrent=[&](){return current()&&slot.leftSurface==left&&slot.rightSurface==right&&slot.fence==fence;};
             {
                 InternalPassScope guard;
                 const auto staged=R7TransferStagedVehicle(
                     device,slot,BackBuffer,RightEyeSurface,D3DTEXF_LINEAR);
-                const HRESULT leftCopy = staged.handled ?
-                    (staged.copyFailed?staged.hr:S_OK) :
-                    StretchDirectEye(device, BackBuffer, slot.leftSurface);
-                const HRESULT rightCopy = staged.handled ? leftCopy : SUCCEEDED(leftCopy)
-                    ? StretchDirectEye(device, RightEyeSurface, slot.rightSurface)
-                    : leftCopy;
+                if(!selectedCurrent())return false;
+                const auto submitted=staged.handled?staged:
+                    R7SubmitStockTransport(device,slot,BackBuffer,RightEyeSurface,false,selectedCurrent);
+                if(!selectedCurrent())return false;
+                const HRESULT leftCopy=submitted.copyFailed?submitted.hr:S_OK;
+                const HRESULT rightCopy=leftCopy;
                 if (FAILED(leftCopy) || FAILED(rightCopy))
                 {
                     // A partial shared-eye copy can already be queued without
@@ -371,7 +381,7 @@ namespace OutRunVRStereo
                     return false;
                 }
 
-                const HRESULT issueHr = staged.handled?staged.hr:slot.fence->Issue(D3DISSUE_END);
+                const HRESULT issueHr = submitted.hr;
                 if (FAILED(issueHr))
                 {
                     // Copies are already queued, so failure to arm the EVENT
@@ -385,6 +395,7 @@ namespace OutRunVRStereo
                 }
             }
 
+            if(!selectedCurrent())return false;
             slot.producerPending = true;
             slot.pendingFrameId = frameId;
             slot.frameId = frameId;

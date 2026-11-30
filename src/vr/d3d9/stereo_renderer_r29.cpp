@@ -1764,8 +1764,15 @@ namespace OutRunVRStereo
         if(target.atomicCopyQuarantined)return S_FALSE;
         if (!target.producerPending)
             return S_OK;
-        const HRESULT ready = target.fence
-            ? target.fence->GetData(nullptr, 0, 0) : E_FAIL;
+        const auto generation=DirectTransportGeneration;
+        const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+        auto* const query=target.fence;
+        auto current=[&](){return DirectTransportResourcesReady&&DirectTransportGeneration==generation&&
+            PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&!R7CandidateResetInFlight&&target.fence==query;};
+        HRESULT ready=E_FAIL;
+        {R7TransferLease lease(query);if(!current())return E_FAIL;
+         if(query)ready=query->GetData(nullptr,0,0);}
+        if(!current())return E_FAIL;
         if (ready == S_OK)
         {
             target.producerPending = false;
@@ -1807,17 +1814,18 @@ namespace OutRunVRStereo
         auto& slot = DirectTransportSlots[index];
         if (!slot.leftSurface || !slot.rightSurface || !slot.fence)
             return {D3DERR_INVALIDCALL, true};
+        const auto generation=DirectTransportGeneration;
+        const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+        auto* const dstLeft=slot.leftSurface;auto* const dstRight=slot.rightSurface;auto* const fence=slot.fence;
+        auto current=[&](){return DirectTransportResourcesReady&&DirectTransportGeneration==generation&&
+            PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&!R7CandidateResetInFlight&&
+            slot.leftSurface==dstLeft&&slot.rightSurface==dstRight&&slot.fence==fence;};
         const auto staged=R7TransferStagedVehicle(device,slot,left,right,D3DTEXF_NONE);
-        if(staged.handled)return {staged.hr,staged.copyFailed};
-        const HRESULT leftCopy = device->StretchRect(
-            left, nullptr, slot.leftSurface, nullptr, D3DTEXF_NONE);
-        const HRESULT rightCopy = SUCCEEDED(leftCopy)
-            ? device->StretchRect(
-                right, nullptr, slot.rightSurface, nullptr, D3DTEXF_NONE)
-            : leftCopy;
-        if (FAILED(leftCopy) || FAILED(rightCopy))
-            return {FAILED(leftCopy) ? leftCopy : rightCopy, true};
-        return {slot.fence->Issue(D3DISSUE_END), false};
+        if(!current())return {E_FAIL,true};
+        const auto submitted=staged.handled?staged:
+            R7SubmitStockTransport(device,slot,left,right,true,current);
+        if(!current())return {E_FAIL,true};
+        return {submitted.hr,submitted.copyFailed};
     }
     bool R29OwnerTryGetEffectTelemetrySnapshot(
         R29OwnerEffectTelemetrySnapshot& out) noexcept

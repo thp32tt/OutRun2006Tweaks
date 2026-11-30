@@ -506,6 +506,11 @@ namespace OutRunVRStereo
             if (R32DirectCopyPathRejected)
                 return false;
 
+            const auto epoch=R30SupportPresentEpoch();
+            const auto hostPid=R32DirectHostPid,hostLow=R32DirectHostLuidLow,hostHigh=R32DirectHostLuidHigh;
+            auto current=[&](){return epoch==R30SupportPresentEpoch()&&
+                R30SupportDirectTransportResourcesReady()&&R32DirectHostPid==hostPid&&
+                R32DirectHostLuidLow==hostLow&&R32DirectHostLuidHigh==hostHigh;};
             const std::uint32_t preferred =
                 (frameId - 1u) % OutRunVR::RenderFrameRingSize;
             std::uint32_t selected = OutRunVR::RenderFrameRingSize;
@@ -541,6 +546,7 @@ namespace OutRunVRStereo
                             R30SupportTryGetGpuCompletionSnapshot(ackSnapshot);
                         ackSnapshotRead = true;
                     }
+                    if(!current())return false;
 
                     const std::uint32_t gpuCompleted = ackSnapshotValid
                         ? ackSnapshot.completedFrameId[index] : 0;
@@ -557,6 +563,7 @@ namespace OutRunVRStereo
                 // before being reused. A hard query error remains fail-closed.
                 const HRESULT ready =
                     R30SupportPollDirectTransportSlotProducer(index);
+                if(!current())return false;
                 if (ready == S_FALSE)
                 {
                     continue;
@@ -587,7 +594,7 @@ namespace OutRunVRStereo
             // Only snapshot on an ACK/fence-safe slot. A failed snapshot
             // must not retire the prior host-owned frame publication.
             R30SupportDirectTransportSourceSurfaces sourceSurfaces{};
-            if (!R30SupportTryGetDirectTransportSourceSurfaces(sourceSurfaces))
+            if (!R30SupportTryGetDirectTransportSourceSurfaces(sourceSurfaces)||!current())
                 return false;
             if (selectedPublication.published && selectedPublication.frameId)
             {
@@ -597,6 +604,9 @@ namespace OutRunVRStereo
             const R30SupportDirectTransportCopyResult copy =
                 R30SupportCopyDirectTransportEyesAndIssueFence(
                 device, selected, sourceSurfaces);
+            // A retired lower producer cannot poison or mark the replacement
+            // transport generation. Reset/interop owner has already rearmed it.
+            if(!current())return false;
             if (FAILED(copy.hr))
             {
                 // StretchRect commands are already queued when an EVENT
