@@ -4600,6 +4600,24 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 151,
+      "base_head": "0ae5fbc609f668961bae8d6a97debd54d9931c14",
+      "focus": "A2/A3/A4 native mixed sampler graph pairing and independent MRT shared physical ownership",
+      "implementation": "NativeAuxiliaryInputGraph now carries per-slot scene color/depth/shared masks and duplicate-source topology without comparing eye-specific COM addresses. Actual R7ExecuteSceneSamplerDraw emits captured graph only after successful raster, attachment verification and sampler restoration; R7ReplayInactiveDraw retains it in the native omission ticket and R7TrySceneAuxiliaryRaster carries it across private/stock draw and exact lease publication. Native FIFO matches API shape, output role, semantic and input graph before FinishNativeVehicleReplacement can stage/publish. Added actual three-group body omission plus L/R shadow offscreen color+INTZ clear/reuse and HUD composite sequence through real R7 functions, with asymmetric graph, reset and physical failure negatives; stage transport test separately injects graph receipts to exercise actual finish/transfer gate. Expanded shared physical receipt to independently initialized disjoint MRT graphs with exact bound/independent sampler/depth proof and known shape; each color still becomes a separate shared input only upon verified detach. Updated stale CI source assertion to require the actual right-eye restore and physical-attempt guarded completion, not weaken the guard.",
+      "test": "Bounded N100 actual extracted C++17: EXT16_A4_NATIVE_STOCK_REPLAY_PASS 3057; R7_AUXILIARY_FILL_PROVENANCE_PASS 792; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 250. No Windows/GPU/HMD verification of new SHA. Stage test uses injected graph receipts and mocked D3D9, not full real hardware integration.",
+      "ci": "Base 0ae5fbc6 exact SHA Build 46529772687 SUCCESS, HUD 46529772839 SUCCESS, Package 46529772713 SUCCESS, All-Car 46529772613 FAILURE; job 142240300835 static assertion at Python line 78 required obsolete unguarded rightHr string; corrected to actual restoreOk/rightDrawAttempted guard. New exact-SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS, EXT16-011 ACTIVE. Shared MRT receipt is physical single execution, not synthetic stereo counts; unsupported depth/unknown input/replaced graph remain fail-closed. Mixed producer/consumer and stage gate tested in separate extracted harnesses, no single complete physical Windows/Quest3 proof. Existing activation guard, ABI, stock fallback and v0.03 unchanged. No measured performance claims.",
+      "next_source_action": "Extend native mixed graph lifetime across explicit surface copy/resolve and raw auxiliary consumers (including stock-call input identity where needed); combine actual producer/consumer with isolated stage/transport in one integration harness, continue real GPU coverage without relaxing guard.",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "3ba715824f5673d06b4e9820077a941c988310dc",
+        "src/vr/game/external_car_native_stock_replay.hpp": "f4061bc37591d178375d019853d7fbbf53593dc6",
+        "tests/r7_auxiliary_fill_provenance_test.py": "cd34f534f9b0cc689294154470b1db5cc1cc2b33",
+        "tests/r7_external_vehicle_stage_transport_test.py": "9f7a6afc620c6a22486c4ea839b907f2161df9e2",
+        ".github/workflows/ferrari16-multicar-regression.yml": "ab09b9e9e6e1259888b2e90c4f4e299fad48edf0"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 150,
       "base_head": "b877adb5e93b0658b859666c2433d3b7401fc3ba",
       "focus": "A2/A3/A4 mixed color/depth/shared HUD physical sampler graph and native compositor restore",
@@ -4612,25 +4630,6 @@
         "src/vr/d3d9/stereo_renderer_r7.inc": "3a08ee2d9afed3c015d333972af4ad88de7f20a8",
         "tests/r7_auxiliary_fill_provenance_test.py": "929780a4e59d385840f328e77356ed9a4e4eb648",
         "tests/r7_stereo_init_preflight_test.py": "e0d01bb00519baf5967d7f0055a692c2a1dbac91"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 149,
-      "base_head": "94df95cfd619f1bd6d3fa1efa31730219502bc1a",
-      "focus": "A2/A4 shared independent auxiliary native receipt and physical offscreen single-use ownership",
-      "implementation": "R7ExecuteAuxiliaryRaster now records a single physical shared auxiliary receipt only for known API shape and exact full independently initialized single-color graph with successful stock draw and verified retained sampler independence, without synthetic L/R counts. NativeVehicleStockReplay permits a proven shared-only physical entry but still requires body omissions across both eyes and rejects shared completion during an unmatched eye FIFO or outstanding ticket. R7TrySceneAuxiliaryRaster now reserves a single-use native physical ticket across private/stock raster, restoration and lease publication; consumes before paired offscreen credit. Connected existing raw/base callers through real owners and existing FinishNativeVehicleReplacement/StageExternalVehiclePair/transfer admission. Added real shared HUD producer -> both sampler consumers, rejection and reentrant ticket tests, plus actual stage transport shared receipt and duplicate/semantic failure cases. Fixed preexisting disjoint extraction range ending at earlier forward declaration.",
-      "test": "Final bounded N100 actual extracted C++17: native replay PASS 3057, auxiliary fill provenance PASS 761, disjoint offscreen PASS, actual isolated stage transport PASS 246. No new Windows/GPU/HMD pass.",
-      "ci": "Base 94df95cf exact SHA Build 46518582286 SUCCESS, HUD 46518582251 SUCCESS, Package 46518582334 SUCCESS; All-Car 46518582180 FAILURE, job 142200831517 actual log confirms disjoint test extraction omitted R7SceneAuxiliarySource and R7SceneAuxiliaryPrivateSurface; corrected and focused disjoint PASS. New SHA CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS, EXT16-011 ACTIVE. Shared native credit only for verified single-color initialized independent raster with known shape; no arbitrary mono or MRT credit, no crossing unpaired eye submissions. Native GPU scene coverage and whole-vehicle physical publication/Quest3 acceptance remain unproven. Guard and original fallback unchanged.",
-      "next_source_action": "Implement exact mixed color/depth native compositor reset/reuse transaction and remaining shadow/passenger/HUD physical coverage; continue full vehicle publication with actual runtime evidence, preserve inactive guard.",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "aad5e4aaf1fff95fcf7034fffba45cbaf12618ae",
-        "src/vr/game/external_car_native_stock_replay.hpp": "7039d7a99e53991b1452ca3eb0da026ab68f55f3",
-        "tests/r7_auxiliary_fill_provenance_test.py": "6549a95774cba1460a94c9aad1593e460adc1fdd",
-        "tests/external_car_native_stock_replay_test.cpp": "569b745bd4ebf9ed6711844fdd02da6df566f25d",
-        "tests/r7_external_vehicle_stage_transport_test.py": "135c8f2d50c0242205a54cac621d8b7ed56379dc",
-        "tests/r7_disjoint_offscreen_raster_test.py": "8b75e22396eb25f871177f768335d5cadccdf8c0"
       }
     }
   },

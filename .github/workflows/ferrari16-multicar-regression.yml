@@ -119,7 +119,7 @@ jobs:
           assert '*pendingOmission=omission;' in r7
           assert 'R7CompleteNativeStockOmission(pendingOmission,' in r7
           assert 'R7CompleteNativeStockOmission(leftOmission,0,leftHr);' in r7
-          assert 'R7CompleteNativeStockOmission(rightOmission,1,rightHr);' in r7
+          assert 'R7CompleteNativeStockOmission(rightOmission,1,restoreOk&&rightDrawAttempted?rightHr:E_FAIL);' in r7
           assert 'replay->physicalEntries!=ticket.entry' in r7 and 'replay!=ticket.owner' in r7
           safe=Path('src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp').read_text()
           assert safe.count('return R30SafeCandidateRaw(device,') == 17

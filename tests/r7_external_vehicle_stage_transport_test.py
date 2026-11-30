@@ -410,7 +410,31 @@ struct Fixture {
                         else {++stock[eye].draws;++stockZ[eye].draws;}
                     }
                 }
-                if(fault>=9&&group==2){
+                if(fault>=12&&group==2){
+                    ScopedNativeVehiclePhysical aux(true);
+                    OutRunVR::GameSemantic::auxSemantic=2;
+                    for(unsigned eye=0;eye<2;++eye)for(unsigned pass=0;pass<2;++pass){
+                        ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,pass,1}});
+                        NativeAuxiliaryInputGraph inputs{};inputs.captured=true;
+                        inputs.color=1u|(1u<<20);inputs.aliases[0]=inputs.aliases[20]=1;
+                        if(pass){inputs.depth=2;inputs.aliases[1]=2;}
+                        if(eye&&pass&&fault==13){inputs.depth=0;inputs.aliases[1]=0;}
+                        if(eye&&pass&&fault==14)inputs.aliases[20]=21;
+                        if(!pass){
+                            const R7NativeAuxiliaryStamp stamp{};
+                            const auto token=stamp.ReservePhysical();assert(token);
+                            assert(stamp.CompletePhysical(token));
+                            assert(stamp.RecordEye(eye,NativeAuxiliaryRasterDomain::Offscreen,17,inputs));
+                        }else{
+                            auto ticket=R7CaptureNativeStockOmission();assert(ticket.owner);
+                            ticket.inputs=inputs;
+                            ++stock[eye].draws;
+                            R7CompleteNativeStockOmission(ticket,eye,fault==15&&eye?E_FAIL:S_OK);
+                        }
+                    }
+                    OutRunVR::GameSemantic::auxSemantic=0;
+                }
+                if(fault>=9&&fault<=11&&group==2){
                     ScopedNativeVehiclePhysical aux(true);
                     OutRunVR::GameSemantic::auxSemantic=2;
                     ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,0,1}});
@@ -453,11 +477,11 @@ struct Fixture {
 };
 int main(){
     unsigned cases=0;
-    for(unsigned fault=6;fault<=11;++fault){
+    for(unsigned fault=6;fault<=15;++fault){
         Fixture f;
         const auto result=f.NativeStage(fault);
-        assert((result==IsolatedStageResult::Complete)==(fault==6||fault==9));
-        if(fault==6||fault==9){f.Restored();auto t=f.Transfer();assert(t.handled&&SUCCEEDED(t.hr));}
+        assert((result==IsolatedStageResult::Complete)==(fault==6||fault==9||fault==12));
+        if(fault==6||fault==9||fault==12){f.Restored();auto t=f.Transfer();assert(t.handled&&SUCCEEDED(t.hr));}
         else assert(!f.Transfer().handled&&!ExternalAtomicReplayEpoch);
         ++cases;
     }

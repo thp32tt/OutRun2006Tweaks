@@ -102,6 +102,19 @@ struct ScopedNativeAuxiliaryRasterShape {
 };
 // Distinct eye-specific RTT objects may serve the same attachment role.
 enum class NativeAuxiliaryRasterDomain : unsigned { Main,Offscreen };
+// Compare the logical input graph, not eye-specific COM addresses.
+struct NativeAuxiliaryInputGraph {
+    std::uint32_t color=0,depth=0,shared=0;
+    // For each scene-dependent sampler, one-based index of its first
+    // occurrence. Distinguishes a duplicate binding from a second RTT.
+    std::uint8_t aliases[21]{};
+    bool captured=false;
+    bool Same(const NativeAuxiliaryInputGraph& rhs) const noexcept {
+        if(captured!=rhs.captured||color!=rhs.color||depth!=rhs.depth||shared!=rhs.shared)return false;
+        for(unsigned i=0;i<21;++i)if(aliases[i]!=rhs.aliases[i])return false;
+        return true;
+    }
+};
 struct NativeAuxiliaryDrawIdentity {
     unsigned scope=0,producer=0;
     const void* queueNode=nullptr;
@@ -110,11 +123,12 @@ struct NativeAuxiliaryDrawIdentity {
     NativeAuxiliaryRasterShape shape{};
     NativeAuxiliaryRasterDomain domain=NativeAuxiliaryRasterDomain::Main;
     unsigned attachmentRole=0;
+    NativeAuxiliaryInputGraph inputs{};
     bool Same(const NativeAuxiliaryDrawIdentity& rhs) const noexcept {
         return scope==rhs.scope&&producer==rhs.producer&&queueNode==rhs.queueNode&&
             queueEpoch==rhs.queueEpoch&&lensEpoch==rhs.lensEpoch&&
             queued==rhs.queued&&passenger==rhs.passenger&&shape.Same(rhs.shape)&&
-            domain==rhs.domain&&attachmentRole==rhs.attachmentRole;
+            domain==rhs.domain&&attachmentRole==rhs.attachmentRole&&inputs.Same(rhs.inputs);
     }
 };
 struct NativeVehicleStockReplay {

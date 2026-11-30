@@ -2476,14 +2476,15 @@ namespace OutRunVRStereo
             // Commit only after the physical AND isolated raster succeeded
             // and the original attachments/input state were restored.
             bool RecordEye(unsigned eye,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain domain=
-                OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Main,unsigned attachmentRole=0) const noexcept {
+                OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Main,unsigned attachmentRole=0,
+                const OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph& inputs={}) const noexcept {
                 if(!Current())return false;
                 if(!nested||!depth)return true;
                 auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
                 if(depth!=1||!active||!R7NativeNonBodyCommand(command,passenger))return false;
                 active->RecordAuxiliary(eye,{static_cast<unsigned>(command.scope),
                     static_cast<unsigned>(command.producer),command.queueNode,command.queueEpoch,
-                    command.lensCentreCallEpoch,command.queued,passenger,shape,domain,attachmentRole});
+                    command.lensCentreCallEpoch,command.queued,passenger,shape,domain,attachmentRole,inputs});
                 return !active->failed;
             }
             // Offscreen operations do not use the main-eye omission ticket.
@@ -3290,11 +3291,16 @@ namespace OutRunVRStereo
             // optional proof is unavailable. Never duplicate an auxiliary pass.
             if(!retain&&sameOwner()&&R7AuxiliaryFill.Current())R7InvalidateSealedContent();
             const auto callSerial=R7AuxiliaryContentSerial;
-            // Only the full, independently initialized single-color graph
-            // can receive shared native credit. Unknown/disjoint raster still
-            // runs stock once without an invented pair receipt.
+            // A fully initialized disjoint MRT graph uses the same single
+            // physical shared receipt as a mono producer. Every active output
+            // was captured and verified by R7IndependentMrtMatches; consumers
+            // still receive individual receipts only after physical detach.
+            // A partially replaced RT0, deferred-only graph, or unproven
+            // input never receives native credit.
+            const bool sharedMrt=proof.independentSlots>=2&&proof.independentSlots<=4&&
+                !proof.independentReplacement&&proof.independentColors[0]==proof.surface;
             const bool sharedNative=retain&&proof.samplerIndependent&&
-                R7DeferredGraphHasMonoColor(proof)&&nativeStamp.NeedsPhysicalTicket()&&
+                (R7DeferredGraphHasMonoColor(proof)||sharedMrt)&&nativeStamp.NeedsPhysicalTicket()&&
                 nativeStamp.shape.Known();
             const auto nativeTicket=sharedNative?nativeStamp.ReservePhysical():0;
             if(sharedNative&&!nativeTicket)ExternalAtomicReplayEpoch=0;
@@ -4340,8 +4346,10 @@ namespace OutRunVRStereo
         template<class Draw>
         HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9* device,unsigned eye,
             Draw& draw,bool& dirty,bool auxiliary=false,IDirect3DBaseTexture9* forbidden=nullptr,
-            IDirect3DBaseTexture9* const* otherOutputs=nullptr,unsigned outputCount=0) noexcept
+            IDirect3DBaseTexture9* const* otherOutputs=nullptr,unsigned outputCount=0,
+            OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph* nativeInputs=nullptr) noexcept
         {
+            if(nativeInputs)*nativeInputs={};
             auto& pair=ExternalAtomicCandidates;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto serial=R7AuxiliaryContentSerial;
@@ -4475,6 +4483,24 @@ namespace OutRunVRStereo
                 return current();
             };
             const bool completeCapture=ok&&current();
+            OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph inputs{};
+            if(nativeInputs&&completeCapture){
+                inputs.captured=true;
+                for(unsigned i=0;i<21;++i){
+                    const auto& b=bindings[i];
+                    if(!b.captured||!b.stock)continue;
+                    unsigned first=i;
+                    for(unsigned j=0;j<i;++j)
+                        if(bindings[j].captured&&bindings[j].stock==b.stock){first=j;break;}
+                    const auto& source=bindings[first];
+                    if(!source.source)continue;
+                    const auto bit=std::uint32_t{1}<<i;
+                    if(source.shared)inputs.shared|=bit;
+                    else if(source.depth)inputs.depth|=bit;
+                    else inputs.color|=bit;
+                    inputs.aliases[i]=static_cast<std::uint8_t>(first+1);
+                }
+            }
             bool substitutes=false;
             for(const auto& b:bindings)substitutes|=b.replacement!=nullptr;
             ok=completeCapture&&(!substitutes||detached());
@@ -4531,7 +4557,9 @@ namespace OutRunVRStereo
                 ReleaseCom(b.replacement);ReleaseCom(b.stock);
             }
             if(!owner())dirty=true;
-            return !dirty&&rasterOk&&current()?hr:E_FAIL;
+            if(dirty||!rasterOk||!current())return E_FAIL;
+            if(nativeInputs)*nativeInputs=inputs;
+            return hr;
         }
         // UP raster changes stream zero (and indexed UP changes indices).
         // Restore and physically verify those inputs before the stock call.
@@ -5139,6 +5167,7 @@ namespace OutRunVRStereo
             // stock raster and all lease publication/Release callbacks.
             const bool nativePhysical=!clear&&nativeStamp.NeedsPhysicalTicket();
             const auto nativeTicket=nativePhysical?nativeStamp.ReservePhysical():0;
+            OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph nativeInputs{};
             if(nativePhysical&&!nativeTicket){
                 if(owner())ExternalAtomicReplayEpoch=0;
                 cleanup();return decline();
@@ -5198,7 +5227,8 @@ namespace OutRunVRStereo
                         auto sampledDraw=[&](){
                             auto guardedDraw=[&](){return !depthOnly||zeroColorWrites(current)?draw():E_FAIL;};
                             return R7ExecuteSceneSamplerDraw(device,selected%2,guardedDraw,
-                                inputDirty,true,proof.stockTexture,forbiddenOutputs,slots-1);};
+                                inputDirty,true,proof.stockTexture,forbiddenOutputs,slots-1,
+                                nativePhysical?&nativeInputs:nullptr);};
                         const HRESULT hr=clear?draw():R7SceneAuxiliaryInputDraw(device,sampledDraw,
                             up,indexedUp,inputDirty,current);
                         privateOk=SUCCEEDED(hr)&&!inputDirty&&current()&&verify(mirror,mirrorDepth,current)&&
@@ -5299,7 +5329,7 @@ namespace OutRunVRStereo
             // The exact offscreen color/depth lease identifies the eye.
             // Clears/copies are initialization, not physical draw receipts.
             if(!current()||(!clear&&(!nativeStamp.CompletePhysical(nativeTicket)||
-                !nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole))))
+                !nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole,nativeInputs))))
                 ExternalAtomicReplayEpoch=0;
             return true;
         }
@@ -6709,6 +6739,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             bool auxiliary=false;
             R7NativeAuxiliaryStamp native{};
             std::uint64_t token=0;
+            OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph inputs{};
         };
         R7NativeOmissionTicket R7CaptureNativeStockOmission() noexcept
         {
@@ -6749,7 +6780,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 replay->failed=true;ExternalAtomicReplayEpoch=0;return;
             }
             if(ticket.auxiliary){
-                if(!ticket.native.RecordEye(eye)){
+                if(!ticket.native.RecordEye(eye,NativeAuxiliaryRasterDomain::Main,0,ticket.inputs)){
                     replay->failed=true;ExternalAtomicReplayEpoch=0;
                 }
             }else ++replay->omitted[eye];
@@ -6770,7 +6801,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             R7NativeOmissionTicket* pendingOmission=nullptr) noexcept
         {
             if(pendingOmission)*pendingOmission={};
-            const auto omission=allowStockOnly?R7CaptureNativeStockOmission():R7NativeOmissionTicket{};
+            auto omission=allowStockOnly?R7CaptureNativeStockOmission():R7NativeOmissionTicket{};
             if(omission.owner&&!pendingOmission){
                 R7RecordNativeStockOmission(omission,eye,R7CandidateSeedResult::Unavailable);
                 return R7CandidateSeedResult::Unavailable;
@@ -6782,7 +6813,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 // never invokes this raster callback.
                 if(stockOnly)return E_FAIL;
                 auto sampledDraw=[&](){return allowStockOnly?
-                    R7ExecuteSceneSamplerDraw(device,eye,drawCall,inputRestoreFailed):drawCall();};
+                    R7ExecuteSceneSamplerDraw(device,eye,drawCall,inputRestoreFailed,false,nullptr,nullptr,0,
+                        omission.auxiliary?&omission.inputs:nullptr):drawCall();};
                 const auto generation=ExternalAtomicCandidates.generation;
                 const auto boundary=R7CandidateBoundarySerial,epoch=PresentEpoch;
                 auto current=[&](){return ExternalAtomicCandidates.generation==generation&&
