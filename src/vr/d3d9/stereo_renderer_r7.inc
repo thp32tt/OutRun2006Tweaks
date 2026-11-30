@@ -3177,17 +3177,105 @@ namespace OutRunVRStereo
                 R7InvalidateSealedContent();
             return hr;
         }
+        // Carry only receipts that were current before a physically verified
+        // bind. Non-discard private/stock depth is re-proved on raster use.
+        // No raster/copy/clear is admitted between the two serial checks.
+        struct R7SceneBindingProof {
+            IDirect3DDevice9* device;
+            std::uint64_t generation,epoch,boundary,serial;
+            bool Current(std::uint64_t expected) const noexcept {
+                const auto& pair=ExternalAtomicCandidates;
+                return device==pair.device&&generation==pair.generation&&epoch&&
+                    epoch==PresentEpoch&&epoch==ExternalAtomicReplayEpoch&&
+                    boundary==R7CandidateBoundarySerial&&expected==R7AuxiliaryContentSerial&&
+                    !InternalStereoPass&&!pair.sceneTransferInFlight;
+            }
+            bool HasDepth() const noexcept {
+                if(!Current(serial))return false;
+                for(const auto& c:ExternalAtomicCandidates.sceneCopies)
+                    if(c.depthSerial&&c.depthSerial==serial&&c.epoch==epoch&&c.boundary==boundary&&
+                        c.stock&&c.mirror&&c.stockDepth&&c.mirrorDepth)return true;
+                return false;
+            }
+            bool Matches(IDirect3DSurface9* rt,IDirect3DSurface9* depth,std::uint64_t expected) const noexcept {
+                const auto& pair=ExternalAtomicCandidates;
+                const UINT slots=pair.simultaneousTargets;
+                if(!rt||!slots||slots>4||!Current(expected))return false;
+                for(const auto& c:pair.sceneCopies)
+                    if(rt==c.mirror||rt==c.mirrorDepth||(depth&&(depth==c.mirror||depth==c.mirrorDepth)))return false;
+                for(unsigned eye=0;eye<2;++eye)
+                    if(rt==pair.eyes[eye].color||rt==pair.eyes[eye].depth||
+                        (depth&&(depth==pair.eyes[eye].color||depth==pair.eyes[eye].depth)))return false;
+                IDirect3DSurface9* actual=nullptr;
+                bool ok=SUCCEEDED(device->GetRenderTarget(0,&actual))&&actual==rt&&Current(expected);
+                ReleaseCom(actual);
+                for(UINT slot=1;ok&&Current(expected)&&slot<slots;++slot){
+                    const auto hr=device->GetRenderTarget(slot,&actual);
+                    ok=!actual&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
+                    ReleaseCom(actual);
+                }
+                if(!ok||!Current(expected))return false;
+                const auto hr=device->GetDepthStencilSurface(&actual);
+                ok=depth?(SUCCEEDED(hr)&&actual==depth):(!actual&&hr==D3DERR_NOTFOUND);
+                ReleaseCom(actual);
+                return ok&&Current(expected);
+            }
+            void Carry(std::uint64_t after) const noexcept {
+                if(!Current(after))return;
+                for(auto& c:ExternalAtomicCandidates.sceneCopies)
+                    if(c.depthSerial&&c.depthSerial==serial&&c.epoch==epoch&&c.boundary==boundary&&
+                        c.stock&&c.mirror&&c.stockDepth&&c.mirrorDepth)c.depthSerial=after;
+            }
+        };
+        template<class Bind>
+        HRESULT R7ExecuteAuxiliaryDepthBind(IDirect3DDevice9* device,IDirect3DSurface9* requested,
+            bool auxiliary,Bind&& bind) noexcept
+        {
+            if(!auxiliary)return bind();
+            const R7SceneBindingProof proof{device,ExternalAtomicCandidates.generation,PresentEpoch,
+                R7CandidateBoundarySerial,R7AuxiliaryContentSerial};
+            auto* rt=TrackedRenderTarget;auto* previous=TrackedDepthStencil;
+            auto clear=R7AuxiliaryFill;
+            const bool preserveClear=clear.Current()&&clear.awaitingUnbind&&clear.deferredClear&&
+                clear.surface==rt&&clear.depth==previous&&requested==previous;
+            const bool carry=(proof.HasDepth()||preserveClear)&&proof.Matches(rt,previous,proof.serial);
+            if(ExternalAtomicCandidates.generation!=proof.generation)return E_FAIL;
+            const auto serial=++R7AuxiliaryContentSerial;
+            const HRESULT hr=bind();
+            if(ExternalAtomicCandidates.generation==proof.generation&&PresentEpoch==proof.epoch&&
+                R7CandidateBoundarySerial==proof.boundary){
+                const bool unchanged=R7AuxiliaryContentSerial==serial;
+                const auto after=++R7AuxiliaryContentSerial;
+                if(carry&&unchanged&&serial==proof.serial+1&&SUCCEEDED(hr)&&
+                    proof.Matches(rt,requested,after)){
+                    proof.Carry(after);
+                    if(preserveClear){
+                        clear.serial=after;
+                        if(clear.Current())R7AuxiliaryFill=clear;
+                    }
+                }
+            }
+            return hr;
+        }
         // A full bound Clear may survive exactly one successful RT0 bind.
         // A second bind or any intervening raster/copy/upload retires proof.
         // The shared-source owner independently proves physical unbinding.
         template<class Bind>
-        HRESULT R7ExecuteAuxiliaryTargetBind(IDirect3DDevice9* device,DWORD index,Bind&& bind) noexcept
+        HRESULT R7ExecuteAuxiliaryTargetBind(IDirect3DDevice9* device,DWORD index,Bind&& bind,
+            IDirect3DSurface9* requested=nullptr,bool verifyRequest=false) noexcept
         {
             if(!IsGameDevice(device))return bind();
             auto& pair=ExternalAtomicCandidates;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             auto proof=R7AuxiliaryFill;
             const bool transfer=proof.Current()&&proof.awaitingUnbind&&!index&&!InternalStereoPass;
+            const R7SceneBindingProof binding{device,generation,epoch,boundary,R7AuxiliaryContentSerial};
+            auto* previous=TrackedRenderTarget;auto* depth=TrackedDepthStencil;
+            const bool preserveClear=transfer&&verifyRequest&&proof.deferredClear&&
+                requested==previous&&proof.surface==previous&&proof.depth==depth;
+            const bool carry=verifyRequest&&!index&&requested&&(binding.HasDepth()||preserveClear)&&
+                binding.Matches(previous,depth,binding.serial);
+            if(pair.generation!=generation)return E_FAIL;
             const auto serial=++R7AuxiliaryContentSerial;
             const HRESULT hr=bind();
             if(pair.generation==generation&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary){
@@ -3205,9 +3293,17 @@ namespace OutRunVRStereo
                 }
                 if(pair.generation!=generation||PresentEpoch!=epoch||R7CandidateBoundarySerial!=boundary)return hr;
                 if(R7AuxiliaryContentSerial!=serial)pair.ClearSharedSamples();
-                if(transfer&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
+                if(transfer&&!preserveClear&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
                     ++proof.serial;proof.awaitingUnbind=false;
                     if(proof.Current()){R7AuxiliaryFill=proof;R7PublishSharedSamplerProof(proof);}
+                }
+                if(carry&&serial==binding.serial+1&&SUCCEEDED(hr)&&
+                    binding.Matches(requested,depth,serial)){
+                    binding.Carry(serial);
+                    if(preserveClear){
+                        proof.serial=serial;
+                        if(proof.Current())R7AuxiliaryFill=proof;
+                    }
                 }
             }
             return hr;
@@ -3451,13 +3547,44 @@ namespace OutRunVRStereo
             if(!owner())dirty=true;
             return !dirty&&rasterOk&&current()?hr:E_FAIL;
         }
+        // UP raster changes stream zero (and indexed UP changes indices).
+        // Restore and physically verify those inputs before the stock call.
+        template<class Draw,class Current>
+        HRESULT R7SceneAuxiliaryInputDraw(IDirect3DDevice9* device,Draw& draw,bool up,bool indexed,
+            bool& dirty,Current current) noexcept
+        {
+            if(!up)return draw();
+            auto& pair=ExternalAtomicCandidates;const auto generation=pair.generation;
+            auto owner=[&](){return pair.device==device&&pair.generation==generation;};
+            IDirect3DVertexBuffer9* vb=nullptr;IDirect3DIndexBuffer9* ib=nullptr;
+            UINT offset=0,stride=0;
+            const bool captured=current()&&SUCCEEDED(device->GetStreamSource(0,&vb,&offset,&stride))&&
+                current()&&(!indexed||SUCCEEDED(device->GetIndices(&ib)))&&current();
+            if(!captured){ReleaseCom(ib);ReleaseCom(vb);return E_FAIL;}
+            const HRESULT hr=draw();
+            if(!owner()||FAILED(device->SetStreamSource(0,vb,vb?offset:0u,vb?stride:0u)))dirty=true;
+            if(indexed&&(!owner()||FAILED(device->SetIndices(ib))))dirty=true;
+            IDirect3DVertexBuffer9* actual=nullptr;UINT actualOffset=0,actualStride=0;
+            if(!owner()||FAILED(device->GetStreamSource(0,&actual,&actualOffset,&actualStride))||
+                actual!=vb||(vb&&(offset!=actualOffset||stride!=actualStride)))dirty=true;
+            ReleaseCom(actual);
+            if(indexed){
+                IDirect3DIndexBuffer9* actualIb=nullptr;
+                if(!owner()||FAILED(device->GetIndices(&actualIb))||actualIb!=ib)dirty=true;
+                ReleaseCom(actualIb);
+            }
+            ReleaseCom(ib);ReleaseCom(vb);
+            if(!owner())dirty=true;
+            return dirty||!current()?E_FAIL:hr;
+        }
         // Extend an exact scene RTT with its matching physical private
         // color/depth pair. Depth is established ONLY by a full Clear on
         // both non-discard attachments. The content serial limits retention
         // to uninterrupted bound draws; no depth copy or inference.
         template<class Draw>
         bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9* device,Draw& draw,
-            bool clear,HRESULT& result,bool& dirty,DWORD clearFlags=0,bool fullClear=false) noexcept
+            bool clear,HRESULT& result,bool& dirty,DWORD clearFlags=0,bool fullClear=false,
+            bool up=false,bool indexedUp=false) noexcept
         {
             auto& pair=ExternalAtomicCandidates;
             auto* target=TrackedRenderTarget;
@@ -3709,8 +3836,10 @@ namespace OutRunVRStereo
                             deferred.deferredColor,deferred.deferredZ,deferred.deferredStencil))&&
                          current()&&verify(mirror,mirrorDepth,current));
                     if(initialized){
-                        const HRESULT hr=clear?draw():R7ExecuteSceneSamplerDraw(device,selected%2,draw,
-                            inputDirty,true,proof.stockTexture);
+                        auto sampledDraw=[&](){return R7ExecuteSceneSamplerDraw(device,selected%2,draw,
+                            inputDirty,true,proof.stockTexture);};
+                        const HRESULT hr=clear?draw():R7SceneAuxiliaryInputDraw(device,sampledDraw,
+                            up,indexedUp,inputDirty,current);
                         privateOk=SUCCEEDED(hr)&&!inputDirty&&current()&&verify(mirror,mirrorDepth,current);
                     }
                 }
@@ -5137,11 +5266,11 @@ if(WaitForEventQuery(slot.fence,1,0u))
             auto rasterCurrent=[&](){return current()&&R7CandidateBoundarySerial==boundary&&
                 PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch;};
             // An already-proven scene-derived RTT may be extended by the
-            // actual non-UP raw caller, not an inferred main-eye projection.
+            // actual raw caller, including UP input restoration, not an inferred main-eye projection.
             HRESULT auxResult=E_FAIL;bool auxDirty=false;
-            if(!up&&!OutRunVR::DinoSidecar::ActiveExternalStereoMesh&&
+            if(!OutRunVR::DinoSidecar::ActiveExternalStereoMesh&&
                 (!clearFlags||clearFlags==D3DCLEAR_TARGET)&&
-                R7TrySceneAuxiliaryRaster(device,drawCall,clearFlags!=0,auxResult,auxDirty)){
+                R7TrySceneAuxiliaryRaster(device,drawCall,clearFlags!=0,auxResult,auxDirty,clearFlags,false,up,indexedUp)){
                 if(auxDirty){
                     LastMainDepthClearStamp.Invalidate();
                     RightDepthSynchronized=false;RightStencilSynchronized=false;
@@ -5737,7 +5866,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 					}
 				}
                 HRESULT hr=E_FAIL;bool auxDirty=false;
-                if(!candidateVb||up||!R7TrySceneAuxiliaryRaster(device,drawCall,false,hr,auxDirty))
+                if(!candidateVb||!R7TrySceneAuxiliaryRaster(device,drawCall,false,hr,auxDirty,0,false,up,indexedUp))
                     hr=R7ExecuteAuxiliaryRaster(device,drawCall,false);
                 if(auxDirty)NoteRestoreFailure("R7 auxiliary scene raster restore");
 				R7TraceVisualEyes(visualTrace,"OFFSCREEN_SINGLE",false,false,false,0,
@@ -6291,7 +6420,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }return leftHr;
 		}
 
-		HRESULT __stdcall SetRenderTargetDest(IDirect3DDevice9*device,DWORD index,IDirect3DSurface9*surface){const HRESULT hr=R7ExecuteAuxiliaryTargetBind(device,index,[&](){return SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);});if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr)){if(index==0){/* Binding alone does not mutate a candidate. Raster and copy owners validate actual attachments. */ReplaceSurfaceRef(TrackedRenderTarget,surface);}else if(index>=1&&index<=3){/* A binding alone is not a raster. Preserve only offscreen MRT admission; the draw/Clear owner checks every actual attachment. */if(surface&&TargetIsBackBuffer())ExternalAtomicReplayEpoch=0;AuxRenderTargetActive[index-1]=surface!=nullptr;}}return hr;}
+		HRESULT __stdcall SetRenderTargetDest(IDirect3DDevice9*device,DWORD index,IDirect3DSurface9*surface){const auto generation=ExternalAtomicCandidates.generation;const HRESULT hr=R7ExecuteAuxiliaryTargetBind(device,index,[&](){return SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);},surface,true);if(generation==ExternalAtomicCandidates.generation&&!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr)){if(index==0){/* Binding alone does not mutate a candidate. Raster and copy owners validate actual attachments. */ReplaceSurfaceRef(TrackedRenderTarget,surface);}else if(index>=1&&index<=3){/* A binding alone is not a raster. Preserve only offscreen MRT admission; the draw/Clear owner checks every actual attachment. */if(surface&&TargetIsBackBuffer())ExternalAtomicReplayEpoch=0;AuxRenderTargetActive[index-1]=surface!=nullptr;}}return hr;}
 		HRESULT __stdcall SetDepthStencilSurfaceDest(IDirect3DDevice9*device,IDirect3DSurface9*surface)
 		{
             const auto generation=ExternalAtomicCandidates.generation;
@@ -6299,13 +6428,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const bool candidateActive=ExternalAtomicReplayEpoch&&ExternalAtomicReplayEpoch==epoch;
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
                 epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
-            // A physical auxiliary depth bind (even failed) ends the bound
-            // producer's retained-depth receipt. Independent unbound color
-            // outputs remain valid; no depth is copied or inferred.
-            const bool auxiliaryBind=candidateActive&&!InternalStereoPass&&IsGameDevice(device)&&!TargetIsBackBuffer();
-            if(auxiliaryBind)++R7AuxiliaryContentSerial;
-			const HRESULT hr=SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,surface);
-            if(auxiliaryBind&&sameOwner())++R7AuxiliaryContentSerial;
+            // Depth bind advances the content serial, carrying only an
+            // exact physically verified non-writing attachment transition.
+            const bool auxiliaryBind=candidateActive&&!InternalStereoPass&&IsGameDevice(device)&&
+                (!TargetIsBackBuffer()||R7SceneBindingProof{device,generation,epoch,boundary,
+                    R7AuxiliaryContentSerial}.HasDepth());
+            const HRESULT hr=R7ExecuteAuxiliaryDepthBind(device,surface,auxiliaryBind,[&](){
+                return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,surface);
+            });
             if(candidateActive&&!sameOwner())return hr;
 			if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr))
 			{

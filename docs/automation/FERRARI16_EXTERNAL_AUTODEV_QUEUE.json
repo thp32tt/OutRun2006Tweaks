@@ -4600,6 +4600,23 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 127,
+      "base_head": "da554d78b2b90b4a244ae83d73c05c7f893a93df",
+      "focus": "A2 retained private scene depth across verified bindings and UP/indexed UP scene RTT replay",
+      "implementation": "R7SceneBindingProof carries only current non-discard scene depth receipts across real successful RT0/depth binds with physical pre/post RT0, secondary slots and depth identity readback plus exact owner/serial checks; rejects failed, false-success, reentrant, unknown MRT and private-alias transitions. Actual SetRenderTargetDest and SetDepthStencilSurfaceDest use these owners, retired generation cannot overwrite tracked RT; same-attachment binds also preserve deferred full-clear-only receipts. R7SceneAuxiliaryInputDraw captures stream zero and index buffer for UP replay, independently restores and physically verifies input binding and offsets before stock call. Actual ExecuteStereoDraw and raw R7ExecuteRawCandidateVb forward UP modes to scene raster owner; dirty recovery vetoes stock call, unavailable clean replay retires candidate and executes stock once. No ABI/activation change.",
+      "test": "N100 scratch extracted production C++17: auxiliary 404 PASS (+19), verified binding transitions, false-success/failure/reentry/MRT/write denial, deferred same-target/depth, UP and indexed UP input restore/capture/set/false-success failures. Raw 1714, generation 96, unmirrored 1920 and raw forwarding PASS; disjoint offscreen, bootstrap/clear 410, R23 1536, UP generation 147, pair allocation/reset, explicit write 25625, upload 12802, depth 1408, PresentEx 2048, ResetEx 8192, attachment transaction 205 PASS. GPU/HMD UNTESTED.",
+      "ci": "Base da554d78 all four workflows SUCCESS. New commit CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS. Binding retention is limited to verified no-write serial continuity and empty secondary slots; subsequent scene depth use still revalidates tag/descriptor. Scene-dependent UP supports single RT only. General scene MRT, depth sampling, split-clear seed, same-stock simultaneous two-eye outputs, production vehicle activation and real GPU visual/performance proof remain.",
+      "next_source_action": "Implement same-eye multi-RTT scene raster transaction using exact per-slot stock/private identities and full MRT/depth/viewport/scissor/sampler/UP restoration; connect fresh multi-target full-clear seed when proven. Keep unknown graphs fail-closed, then extend native shadow/passenger/HUD composition and lossless resource optimization.",
+      "source_blobs": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "2f007b40b24fbb0a4ba7c6e2b6d96612b166282c",
+        "tests/r7_auxiliary_fill_provenance_test.py": "cf549d73c7f97fb5db66566cb000640f2b649a92",
+        "tests/r7_disjoint_offscreen_raster_test.py": "5f119b05da63e1cf7dd36988d82d8394ca5f5106",
+        "tests/r29_raw_depth_receipt_test.py": "54a375a933289c78584b763b7616d53cb4a12467"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 126,
       "base_head": "d4a1c5c2d8aefcf34576f4bc10dce90b6cfe8833",
       "focus": "A2 deferred scene RTT full clear and isolated first sampler raster",
@@ -4612,24 +4629,6 @@
         "src/vr/d3d9/stereo_renderer_r7.inc": "11b05f0c13198ebc62f708445e015a1461390860",
         "tests/r7_auxiliary_fill_provenance_test.py": "2f6a2756fb4c968b43d86d77a798c4827b159fda",
         "tests/r7_depth_bootstrap_restore_test.py": "34a9543da9d5c0130fc548bdc1dc3a346e948f6b"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 125,
-      "base_head": "5de167a84667bdc2dc25b94f1a9b7cbda0969832",
-      "focus": "A2 scene RTT depth seed/lifetime and fresh full-Clear producer",
-      "implementation": "SceneCopy owns stock/mirror auxiliary depth COM leases and a per-content-serial retention receipt; Reset detaches/releases all eight slots, color overwrite invalidates depth receipt without losing allocation leases. Actual R7TrySceneAuxiliaryRaster accepts exact creation-proven non-discard standalone depth with matching size/samples/supported format, independently allocates or reuses descriptor-matched non-discard private depth; only full physical Z/stencil clear establishes initial private depth. Subsequent uninterrupted raw/base non-UP draws preserve exact private depth and restore actual stock RT/depth/viewport/scissor/samplers, detach unexpected secondary RT/depth on failure, reject dirty/retired owner. Actual ClearDest forwards flags and zero-rectangle coverage. Fresh creation-proven single-level color RTT can now seed directly through full color (and full depth/stencil if bound) Clear when actual scene sampler identities establish one unambiguous eye; distinct private allocation and physical bindings verified, leases published only after both clears succeed. Existing scene-dependent sampler draw and explicit copy/composition consume the new receipt. Depth surfaces protected against explicit writers/readbacks and disjoint offscreen misuse. Guard, ABI, stock fallback retained.",
-      "test": "Extracted actual C++17 owners on N100 scratch only: auxiliary 375 PASS (+24), disjoint admission PASS, real pair allocation/reset including later-slot depth lease retirement PASS, raw 1714 and generation 96 PASS, explicit surface 25625, upload 12802, depth retention 1408, PresentEx 2048, ResetEx 8192 PASS. Previous All-Car CI failed because ClearDest extracted fixture lacked new auxiliary dispatch stub; updated fixture with actual ClearDest route/flags/dirty cases, bootstrap restore PASS, follow-up Clear 410 PASS, Clear generation 14 PASS, R23 baseline 1536 PASS, other changed fixture regressions PASS. No GPU/HMD.",
-      "ci": "Base 5de167a8 Build/HUD/Package SUCCESS; All-Car FAILURE (job 141759631296: missing R7TrySceneAuxiliaryRaster declaration in extracted ClearDest test fixture). Fixture corrected and targeted compile passed. New commit CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS. Private depth retained only across uninterrupted same-bound-content serial; any intervening external binding/write requires new full depth clear. Fresh RTT requires full clear with current scene sampler evidence for exactly one eye. No general arbitrary MRT/UP/depth-sampling graph, ambiguous eye inference, or simultaneous two-eye contents for same stock RTT. GPU visual parity/performance and HMD UNTESTED.",
-      "next_source_action": "Extend fresh scene RTT producer admission to common Clear-before-sampler sequences using deferred per-eye initialization without inventing depth, preserve exact depth across verified harmless binding transitions, and connect proven MRT/UP paths with full state and input restoration. Keep unsupported graphs fail-closed and activation guard unchanged.",
-      "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "81deea2ab628454f9e82ca10cd323e5cece6b7c2",
-        "tests/r7_auxiliary_fill_provenance_test.py": "a21c52167d8ac3edb716201a6d65f1e2547484e7",
-        "tests/r7_disjoint_offscreen_raster_test.py": "b5ac061fb24c08d5354825c578a1dcf2c514b411",
-        "tests/r7_stereo_init_preflight_test.py": "d6bbf63eaa2d1c72f1697551b920a9c01f8f9eef",
-        "tests/r7_depth_bootstrap_restore_test.py": "e8690f0fc4f18fa456c332ffb7757f251c4b7699"
       }
     }
   },

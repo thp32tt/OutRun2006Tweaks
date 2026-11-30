@@ -6,6 +6,7 @@ s=Path("src/vr/d3d9/stereo_renderer_r7.inc").read_text()
 a=s.index("bool R7CandidateOffscreenRasterAdmission(")
 b=s.index("// Replay one physical draw",a)
 depth=s[s.index("HRESULT __stdcall SetDepthStencilSurfaceDest("):s.index("HRESULT __stdcall QueryIssueDest(")]
+binding=s[s.index("struct R7SceneBindingProof {"):s.index("// A full bound Clear may survive")]
 readback=s[s.index("HRESULT __stdcall CandidateReadbackDest("):s.index("HRESULT __stdcall UpdateSurfaceDest(")]
 scene_source=s[s.index("int R7SceneAuxiliarySource("):s.index("bool R7SceneStandaloneProof(")]
 seal=s[s.index("void R7InvalidateSealedContent()"):s.index("void RevokeDepthClearReplayBeforeLeftDraw(")]
@@ -53,7 +54,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye eyes[2]{{&pc[0],&pd[0]},{&pc[1],&pd[1]}};
  Eye provenLiveLeases[2]{{&lc,&ld},{&rc,&rd}};
  IDirect3DSurface9* provenLiveColor[2]{&lc,&rc},*provenLiveDepth[2]{&ld,&rd};
- struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;IDirect3DSurface9* stockDepth=nullptr,*mirrorDepth=nullptr;} sceneCopies[8]{};
+ struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;IDirect3DSurface9* stockDepth=nullptr,*mirrorDepth=nullptr;std::uint64_t depthSerial=0,epoch=0,boundary=0;} sceneCopies[8]{};
  struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0;} sharedSamples[8]{};
  void ClearSharedSamples(){for(auto& e:sharedSamples)e={};}
  bool sceneTransferInFlight=false;DWORD sceneSamplerMask=0x1fffff;
@@ -69,6 +70,7 @@ bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 void R7ForgetSharedSurface(IDirect3DDevice9*,IDirect3DSurface9* surface) noexcept{for(auto& e:ExternalAtomicCandidates.sharedSamples)if(e.surface==surface)e={};}
 std::atomic<bool> StereoBaseCallbacksArmed{true};
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
+struct ClearReceipt{bool Current()const{return false;}bool awaitingUnbind=false,deferredClear=false;IDirect3DSurface9* surface=nullptr,*depth=nullptr;std::uint64_t serial=0;} R7AuxiliaryFill;
 bool StereoResourcesReady=true,RightDepthSynchronized=true,RightStencilSynchronized=true;
 bool TrackedStencilFormatKnown=true,FrameHadDuplicatedDraw=false,FrameHadWorldStereo=false,FirstMainDepthReuseLogged=false;
 D3DSURFACE_DESC BackBufferDesc;
@@ -190,6 +192,6 @@ int main(){
 }
 '''
 with tempfile.TemporaryDirectory() as d:
- p=Path(d);(p/"probe.cpp").write_text(stub+s[a:b]+seal+depth+scene_source+readback+cases)
+ p=Path(d);(p/"probe.cpp").write_text(stub+s[a:b]+seal+binding+depth+scene_source+readback+cases)
  subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror",str(p/"probe.cpp"),"-o",str(p/"probe")],check=True)
  subprocess.run([str(p/"probe")],check=True)
