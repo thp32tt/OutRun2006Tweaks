@@ -37,7 +37,7 @@ sem=(root/"src/vr/game/render_semantics.hpp").read_text()
 command=sem[sem.index("    struct PhysicalDrawCommand final"):sem.index("    // An ambiguous screen draw")]
 r13=(root/"src/vr/d3d9/stereo_renderer_r13.cpp").read_text()
 r29=(root/"src/vr/d3d9/stereo_renderer_r29.cpp").read_text()
-a=r13.index("bool ResolveDirectTransportR13(")
+a=r13.index("bool R13ReadAtomicReserveAcks(")
 r13_resolve=r13[a:r13.index("void R13ResetCommonPre(",a)]
 a=r29.index("bool R29OwnerGetDirectTransportStamp(")
 r29_poll=r29[a:r29.index("void R29OwnerRetireDirectTransportSlotPublication(",a)]
@@ -112,7 +112,7 @@ bool HostDirectTransportReady(){return true;}
 IDirect3DSurface9 *BackBuffer=nullptr,*TrackedRenderTarget=nullptr,*TrackedDepthStencil=nullptr,*RightEyeSurface=nullptr,*RightEyeDepth=nullptr;
 struct Stamp {unsigned invalidated=0;void Invalidate(){++invalidated;}} LastMainDepthClearStamp;
 bool RightDepthSynchronized=true,RightStencilSynchronized=true;
-unsigned restoreErrors=0,rawCalls=0,rawFail=0,rawReset=0,rawPresent=0,copyCalls=0,copyFail=0,fenceCalls=0,fenceRevoke=0;
+unsigned restoreErrors=0,rawCalls=0,rawFail=0,rawReset=0,rawPresent=0,copyCalls=0,copyFail=0,copyFailSecond=0,fenceCalls=0,fenceRevoke=0;
 unsigned auxAt=0,viewportAt=0,scissorAt=0;bool restoreMismatch=false;
 IDirect3DSurface9 unexpectedAux{};
 bool nativeValid=true,allowPublication=true,overlayDirty=false,overlayGlass=false,publishValid=true;
@@ -157,7 +157,7 @@ void R7InvalidateSealedContent() noexcept;
 extern unsigned copyMutationAt,copyResetAt,copyRecreateAt;
 struct StretchHook {
     template<class H>H stdcall(IDirect3DDevice9*,IDirect3DSurface9* s,const RECT*,IDirect3DSurface9* dst,const RECT*,D3DTEXTUREFILTERTYPE){
-        assert(s&&dst);++copyCalls;if(copyCalls==copyFail)return E_FAIL;
+        assert(s&&dst);++copyCalls;if(copyCalls==copyFail||copyCalls==copyFailSecond)return E_FAIL;
         dst->pixels=s->pixels;
         if(copyCalls==copyMutationAt)R7InvalidateSealedContent();
         if(copyCalls==copyResetAt){++DirectTransportGeneration;DirectTransportResourcesReady=false;}
@@ -304,7 +304,12 @@ bool R13DirectCopyPathRejected=false,R13FirstSafeAckBlockLogged=false;
 HRESULT R13DirectCopyRejectHr=0;
 unsigned R13SafeAckBackpressure=0;
 struct R13GpuCompletionSnapshot {std::uint32_t completedFrameId[OutRunVR::RenderFrameRingSize]{};};
-bool R13ReadGpuCompletionSnapshotWithRebind(R13GpuCompletionSnapshot&){return false;}
+unsigned ackReads=0,ackFault=0;std::uint32_t ackFrame[OutRunVR::RenderFrameRingSize]{};
+bool R13ReadGpuCompletionSnapshotWithRebind(R13GpuCompletionSnapshot& s){++ackReads;
+ if(ackFault==1)return false;
+ if(ackFault==2)++DirectTransportGeneration;
+ if(ackFault==3)DirectTransportSlots[1].frameId=42;
+ for(unsigned i=0;i<OutRunVR::RenderFrameRingSize;++i){s.completedFrameId[i]=ackFrame[i];}return true;}
 namespace spdlog {template<class... T>void warn(const char*,T...){} template<class... T>void info(const char*,T...){}}
 struct R29OwnerDirectTransportCopyResult {HRESULT hr;bool copyFailed;};
 '''
@@ -348,6 +353,8 @@ struct Fixture {
         testRing={};otherRing={};RenderFrameRing=&testRing;RenderFrameRingClaimed=true;
         testRing.clientPid=123;testRing.reserved0=RenderFrameRunGeneration;
         descriptorFault=0;R13DirectCopyPathRejected=R32DirectCopyPathRejected=false;
+        ackReads=ackFault=0;for(auto& x:ackFrame)x=0;
+        R7AtomicReserveAckReader.store(R13ReadAtomicReserveAcks);R13OverlayReady.store(true);
         slot.leftHandle=&output[0];slot.rightHandle=&output[1];
         auto& backup=DirectTransportSlots[1];backup.leftSurface=&reserveOutput[0];backup.rightSurface=&reserveOutput[1];
         backup.leftHandle=&reserveOutput[0];backup.rightHandle=&reserveOutput[1];backup.fence=&reserveEvent;
@@ -367,7 +374,7 @@ struct Fixture {
         PresentEpoch=ExternalAtomicReplayEpoch=9;R7CandidateBoundarySerial=0;FrameStereoPoseSequence=7;R7StagedVehicle={};
         FrameStereoIncomplete=FrameRightDrawFailed=R7CandidateResetInFlight=InternalStereoPass=R7VehicleStageInFlight=false;
         FrameStereoMetadata.valid=true;FrameStereoMetadata.poseSequence=7;FrameStereoMetadata.eyeFov[0].angleLeft=-1;FrameStereoMetadata.eyeFov[1].angleLeft=1;DirectTransportResourcesReady=true;
-        rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
+        rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=copyFailSecond=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
         R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
         nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};
@@ -622,6 +629,110 @@ int main(){
      assert(R7ExpectedPhysicalPresentDevice==&f.d);{R7ExpectedPhysicalPresentScope inner(&f.d,false);
      assert(!R7ExpectedPhysicalPresentDevice);}assert(R7ExpectedPhysicalPresentDevice==&f.d);}
      assert(!R7ExpectedPhysicalPresentDevice);++cases;}
+    // Reclaim only exact producer and host GPU-completion ownership.
+    // Old global consumed IDs never authorize published reuse.
+    for(unsigned fault=0;fault<16;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto primary=f.Queue();
+        auto& backup=DirectTransportSlots[1];
+        const bool published=fault<8||fault==15;
+        backup.published=published;backup.frameId=39;
+        backup.producerPending=fault!=0;backup.pendingFrameId=fault!=0?39:0;
+        ackFrame[1]=39;
+        if(fault==1)ackFrame[1]=38;
+        if(fault==2)ackFault=1;
+        if(fault==3)ackFault=2;
+        if(fault==4)ackFault=3;
+        if(fault==5)R7AtomicReserveAckReader.store(nullptr);
+        if(fault==6)pollFault=1;
+        if(fault==7)pollFault=2;
+        if(fault==9)pollFault=1;
+        if(fault==10)pollFault=2;
+        if(fault==11)pollFault=4;
+        if(fault==12)backup.leftHandle=f.slot.leftHandle;
+        if(fault==13)backup.rightSurface=&f.priv[1];
+        if(fault==14)backup.pendingFrameId=71;
+        shared.hostDirectConsumedFrameId=100;
+        const auto result=R7PrepareAtomicStockReserve(&f.d,primary);
+        const bool ok=fault==0||fault==8||fault==15;
+        assert(bool(result)==ok);
+        assert(copyCalls==(ok?4u:2u)&&!f.reserveEvent.refs);
+        if(ok){
+            assert(backup.frameId==71&&backup.producerPending&&!backup.published);
+            ++bodyGeneration;
+            assert(R7PublishAtomicPairOrStock(&f.d,primary,result,7,0)&&backup.published);
+        }else if(fault==7||fault==10)assert(backup.atomicCopyQuarantined);
+        else if(published)assert(backup.published);
+        if(fault==1||fault==2||fault==4||fault==5)assert(!fencePolls);
+        shared.hostDirectConsumedFrameId=0;++cases;
+    }
+    // If an isolated spare's copy or EVENT fails, a second free slot can
+    // preserve stock fallback; the failed slot is not exposed or recycled.
+    for(unsigned fault=0;fault<3;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto primary=f.Queue();
+        IDirect3DSurface9 extra[2];Event extraEvent;
+        auto& extraSlot=DirectTransportSlots[2];extraSlot={&extra[0],&extra[1],&extraEvent,false,false};
+        extraSlot.leftHandle=&extra[0];extraSlot.rightHandle=&extra[1];
+        if(fault==0)issueFailAt=2;else copyFail=3;
+        if(fault==2)copyFailSecond=4;
+        auto result=R7PrepareAtomicStockReserve(&f.d,primary);
+        assert(result&&result.index==(fault==1?1u:2u)&&!extraEvent.refs);
+        if(fault==0)assert(DirectTransportSlots[1].atomicCopyQuarantined);
+        if(fault==2)assert(DirectTransportSlots[1].producerPending&&!DirectTransportSlots[1].frameId&&!DirectTransportSlots[1].atomicCopyQuarantined);
+        ++bodyGeneration;
+        assert(R7PublishAtomicPairOrStock(&f.d,primary,result,7,0));
+        ++cases;
+    }
+    // The pre-Present caller must either own an independent stock reserve,
+    // rewrite a completed private primary to stock, or retain the last frame.
+    for(unsigned fault=0;fault<9;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto primary=f.Queue();
+        auto& backup=DirectTransportSlots[1];backup.published=true;backup.frameId=40;
+        if(fault==1)pollFault=1;
+        if(fault==2)pollFault=2;
+        if(fault==3)pollFault=4;
+        if(fault==4)copyFail=3;
+        if(fault==5)issueFailAt=2;
+        if(fault==6)copyMutationAt=3;
+        if(fault==7)++bodyGeneration;
+        if(fault==8)ackFrame[1]=40;
+        const auto reserve=R7PrepareAtomicPresentFallback(&f.d,primary);
+        const bool stock=fault==0||fault==7;
+        assert(bool(reserve)==(fault==8));
+        assert(primary.nativeVehicle.Same(primary.nativeVehicle)==!stock);
+        if(stock){
+            assert(f.output[0].pixels==1&&f.output[1].pixels==1&&fenceCalls==2&&f.slot.producerPending);
+            assert(R7PublishAtomicPairOrStock(&f.d,primary,reserve,7,0)&&f.slot.published);
+        }else if(fault==8){
+            assert(R7PublishAtomicPairOrStock(&f.d,primary,reserve,7,0)&&f.slot.published);
+        }else{
+            assert(!R7PublishAtomicPairOrStock(&f.d,primary,reserve,7,0)&&!f.slot.published&&backup.published);
+            if(fault==1)assert(f.slot.producerPending&&!f.slot.atomicCopyQuarantined);
+            if(fault==2||fault==4||fault==5||fault==6)assert(f.slot.atomicCopyQuarantined);
+        }
+        assert(!f.event.refs&&!f.reserveEvent.refs);++cases;
+    }
+    // A stale direct call cannot erase the active pair ticket or its fence.
+    for(unsigned fault=0;fault<3;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto primary=f.Queue();
+        if(fault==1){f.slot.producerPending=false;f.slot.published=true;}
+        if(fault==2){f.slot.producerPending=false;f.slot.atomicCopyQuarantined=true;}
+        assert(FAILED(f.Transfer().hr)&&copyCalls==2&&fenceCalls==1&&
+            f.slot.nativeVehicle.Same(primary.nativeVehicle)&&f.slot.atomicPresentEpoch==primary.epoch&&
+            f.slot.atomicTransportGeneration==primary.generation&&f.slot.frameId==primary.frame);
+        ++cases;
+    }
+    // A stale reserve ticket must not authorize a live candidate descriptor.
+    for(unsigned fault=0;fault<4;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto primary=f.Queue();
+        auto reserve=R7PrepareAtomicStockReserve(&f.d,primary);assert(reserve);
+        auto& backup=DirectTransportSlots[1];
+        if(fault==0)backup.pendingFrameId=72;
+        if(fault==1)backup.atomicCopyQuarantined=true;
+        if(fault==2)backup.nativeVehicle=primary.nativeVehicle;
+        if(fault==3)backup.atomicRasterSerial++;
+        assert(!R7PublishAtomicPairOrStock(&f.d,primary,reserve,7,0)&&!f.slot.published&&!fencePolls);
+        ++cases;
+    }
     // Actual reservation and final selector: one published pair, never mix eyes.
     for(unsigned fault=0;fault<7;++fault){
         Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
@@ -660,7 +771,11 @@ int main(){
     {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto primary=f.Queue();
      auto backup=R7PrepareAtomicStockReserve(&f.d,primary);assert(backup);
      ++bodyGeneration;pollFault=1;
-     assert(!R7PublishAtomicPairOrStock(&f.d,primary,backup,7,0)&&!f.slot.published&&!DirectTransportSlots[1].published);++cases;}
+     assert(!R7PublishAtomicPairOrStock(&f.d,primary,backup,7,0)&&!f.slot.published&&!DirectTransportSlots[1].published&&fakeTicks==1);++cases;}
+    // A stalled candidate and stock backup share the same bounded grace.
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto primary=f.Queue();
+     auto backup=R7PrepareAtomicStockReserve(&f.d,primary);assert(backup);pollFault=1;
+     assert(!R7PublishAtomicPairOrStock(&f.d,primary,backup,7,0)&&fakeTicks==1&&fencePolls==3);++cases;}
     {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);copyMutationAt=1;
      assert(FAILED(f.Transfer().hr)&&!f.slot.nativeVehicle.Same(f.slot.nativeVehicle));++cases;}
     {Fixture f;auto initial=R7SubmittedRasterSerial;R7InvalidateSealedContent();

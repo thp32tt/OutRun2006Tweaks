@@ -231,6 +231,16 @@ namespace OutRunVRStereo
                 R13GpuCompletionReadResult::Ready;
         }
 
+        bool R13ReadAtomicReserveAcks(std::uint32_t (&completed)[OutRunVR::RenderFrameRingSize]) noexcept
+        {
+            if(!R13OverlayReady.load(std::memory_order_acquire))return false;
+            R13GpuCompletionSnapshot snapshot{};
+            if(!R13ReadGpuCompletionSnapshotWithRebind(snapshot)||
+                !R13OverlayReady.load(std::memory_order_acquire))return false;
+            std::memcpy(completed,snapshot.completedFrameId,sizeof(completed));
+            return true;
+        }
+
         bool ResolveDirectTransportR13(IDirect3DDevice9* device, std::uint32_t frameId)
         {
             if (!R13OverlayReady.load(std::memory_order_acquire))
@@ -784,6 +794,7 @@ namespace OutRunVRStereo
         {
             R13OverlayReady.store(false, std::memory_order_release);
             R7DirectResetTransportOwner.store(nullptr, std::memory_order_release);
+            R7AtomicReserveAckReader.store(nullptr, std::memory_order_release);
             R13ResetR9Hook = {};
             R13ResolveDirectHook = {};
             R13PresentR9Hook = {};
@@ -855,6 +866,7 @@ namespace OutRunVRStereo
                     {
                         R7DirectResetTransportOwner.store(
                             R13RetireDirectResetTransport, std::memory_order_release);
+                        R7AtomicReserveAckReader.store(R13ReadAtomicReserveAcks, std::memory_order_release);
                         R13OverlayReady.store(true, std::memory_order_release);
                         R13InstallState.store(R13InstallReady, std::memory_order_release);
                         spdlog::info(

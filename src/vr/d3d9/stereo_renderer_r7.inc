@@ -5773,6 +5773,9 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             IDirect3DSurface9* stockRight,D3DTEXTUREFILTERTYPE filter) noexcept
         {
             using namespace OutRunVR::DinoSidecar;
+            // Direct callers must not clear a still-owned slot's receipt.
+            if(slot.published||slot.producerPending||slot.atomicCopyQuarantined)
+                return {true,E_FAIL,true};
             slot.nativeVehicle={};
             slot.atomicPresentEpoch=0;slot.atomicTransportGeneration=0;slot.atomicFenceComplete=false;
             slot.atomicBoundary=slot.atomicRasterSerial=0;
@@ -5975,6 +5978,10 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 !FrameStereoIncomplete&&!FrameRightDrawFailed&&FrameStereoMetadata.valid&&
                 FrameStereoMetadata.poseSequence==FrameStereoPoseSequence;
         }
+        // Only the R13 GPU-completion mapping owner may authorize reuse
+        // of a published slot. Legacy global consumed-frame IDs are not ACKs.
+        using R7ReserveAckReader=bool(*)(std::uint32_t (&)[OutRunVR::RenderFrameRingSize]) noexcept;
+        std::atomic<R7ReserveAckReader> R7AtomicReserveAckReader{nullptr};
         // D3DSWAPEFFECT_DISCARD does not preserve the live backbuffer after
         // Present. Reserve a distinct, never-host-owned slot BEFORE Present.
         // No extra slot is required on the ordinary stock/legacy path.
@@ -5985,23 +5992,81 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 !R7AtomicTicketFrameCurrent(primary)||primary.index>=DirectTransportSlots.size()||
                 ActiveDirectTransportSlot!=primary.index||!BackBuffer||!RightEyeSurface)return {};
             const auto& selected=DirectTransportSlots[primary.index];
-            if(!selected.producerPending||selected.frameId!=primary.frame||
-                selected.pendingFrameId!=primary.frame||selected.published)return {};
             auto* const stockLeft=BackBuffer;auto* const stockRight=RightEyeSurface;
+            auto* const selectedLeft=selected.leftSurface;auto* const selectedRight=selected.rightSurface;
+            auto* const selectedEvent=selected.fence;
+            const auto selectedLH=selected.leftHandle,selectedRH=selected.rightHandle;
+            auto primaryCurrent=[&](){return R7AtomicTicketFrameCurrent(primary)&&
+                ActiveDirectTransportSlot==primary.index&&BackBuffer==stockLeft&&RightEyeSurface==stockRight&&
+                selected.producerPending&&!selected.published&&!selected.atomicCopyQuarantined&&
+                selected.frameId==primary.frame&&selected.pendingFrameId==primary.frame&&
+                selected.atomicPresentEpoch==primary.epoch&&selected.atomicTransportGeneration==primary.generation&&
+                selected.atomicBoundary==primary.boundary&&selected.atomicRasterSerial==primary.rasterSerial&&
+                primary.nativeVehicle.Same(selected.nativeVehicle)&&selectedLeft&&selectedRight&&selectedEvent&&
+                selectedLH&&selectedRH&&selected.leftSurface==selectedLeft&&selected.rightSurface==selectedRight&&
+                selected.fence==selectedEvent&&selected.leftHandle==selectedLH&&selected.rightHandle==selectedRH;};
+            if(!primaryCurrent())return {};
+            bool ackRead=false,ackValid=false;
+            std::uint32_t completed[OutRunVR::RenderFrameRingSize]{};
+            const auto ackReader=R7AtomicReserveAckReader.load(std::memory_order_acquire);
             for(std::uint32_t index=0;index<DirectTransportSlots.size();++index){
+                if(!primaryCurrent())return {};
                 if(index==primary.index)continue;
                 auto& slot=DirectTransportSlots[index];
-                if(slot.published||slot.producerPending||slot.atomicCopyQuarantined||
+                if(slot.atomicCopyQuarantined||
                     !slot.leftSurface||!slot.rightSurface||!slot.fence||
                     !slot.leftHandle||!slot.rightHandle||
                     slot.leftSurface==slot.rightSurface||slot.leftHandle==slot.rightHandle||
-                    slot.leftSurface==selected.leftSurface||slot.leftSurface==selected.rightSurface||
-                    slot.rightSurface==selected.leftSurface||slot.rightSurface==selected.rightSurface||
+                    slot.leftHandle==selectedLH||slot.leftHandle==selectedRH||
+                    slot.rightHandle==selectedLH||slot.rightHandle==selectedRH||
+                    slot.leftSurface==selectedLeft||slot.leftSurface==selectedRight||
+                    slot.rightSurface==selectedLeft||slot.rightSurface==selectedRight||
                     slot.leftSurface==stockLeft||slot.leftSurface==stockRight||
                     slot.rightSurface==stockLeft||slot.rightSurface==stockRight||
-                    slot.fence==selected.fence)continue;
+                    slot.fence==selectedEvent)continue;
+                bool privateAlias=false;
+                for(const auto& eye:ExternalAtomicCandidates.eyes)
+                    privateAlias|=slot.leftSurface==eye.color||slot.rightSurface==eye.color||
+                        slot.leftSurface==eye.depth||slot.rightSurface==eye.depth;
+                if(privateAlias)continue;
                 auto* const left=slot.leftSurface;auto* const right=slot.rightSurface;
                 auto* const event=slot.fence;
+                const auto lh=slot.leftHandle,rh=slot.rightHandle;
+                const auto priorFrame=slot.frameId,priorPending=slot.pendingFrameId;
+                const bool wasPublished=slot.published,wasPending=slot.producerPending;
+                const bool wasComplete=slot.atomicFenceComplete;
+                const auto oldEpoch=slot.atomicPresentEpoch,oldBoundary=slot.atomicBoundary,oldRaster=slot.atomicRasterSerial;
+                const auto oldGeneration=slot.atomicTransportGeneration;
+                auto unchanged=[&](){return primaryCurrent()&&slot.leftSurface==left&&slot.rightSurface==right&&
+                    slot.leftHandle==lh&&slot.rightHandle==rh&&slot.fence==event&&!slot.atomicCopyQuarantined&&
+                    slot.published==wasPublished&&slot.producerPending==wasPending&&
+                    slot.frameId==priorFrame&&slot.pendingFrameId==priorPending&&
+                    slot.atomicFenceComplete==wasComplete&&slot.atomicPresentEpoch==oldEpoch&&
+                    slot.atomicTransportGeneration==oldGeneration&&slot.atomicBoundary==oldBoundary&&
+                    slot.atomicRasterSerial==oldRaster;};
+                if(wasPublished){
+                    if(!priorFrame||priorFrame==primary.frame||!ackReader)continue;
+                    if(!ackRead){
+                        ackRead=true;ackValid=ackReader(completed);
+                    }
+                    if(!primaryCurrent())return {};
+                    if(!unchanged()||R7AtomicReserveAckReader.load(std::memory_order_acquire)!=ackReader||
+                        !ackValid||!completed[index]||!FrameIdAtOrAfter(completed[index],priorFrame))continue;
+                }
+                if(wasPending){
+                    if(!priorPending||priorPending==primary.frame||
+                        (priorFrame&&priorFrame!=priorPending))continue;
+                    HRESULT ready=E_FAIL;
+                    {R7TransferLease eventLease(event);if(unchanged())ready=event->GetData(nullptr,0,0);}
+                    if(!primaryCurrent())return {};
+                    if(!unchanged())continue;
+                    if(ready==S_FALSE)continue;
+                    if(ready!=S_OK){slot.atomicCopyQuarantined=true;continue;}
+                }else if(priorPending)continue;
+                if(!unchanged())continue;
+                // Both owners are now released. No callback between retiring
+                // this exact publication and reserving it for the stock copy.
+                slot.published=false;slot.producerPending=false;
                 slot.nativeVehicle={};slot.atomicFenceComplete=false;
                 slot.atomicPresentEpoch=0;slot.atomicTransportGeneration=0;
                 slot.atomicBoundary=slot.atomicRasterSerial=0;
@@ -6009,10 +6074,10 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 slot.producerPending=true;slot.atomicCopyQuarantined=true;
                 auto owned=[&](){return primary.generation==DirectTransportGeneration&&
                     DirectTransportResourcesReady&&slot.leftSurface==left&&slot.rightSurface==right&&
-                    slot.fence==event&&slot.producerPending&&slot.atomicCopyQuarantined&&
+                    slot.fence==event&&slot.leftHandle==lh&&slot.rightHandle==rh&&
+                    slot.producerPending&&slot.atomicCopyQuarantined&&
                     slot.pendingFrameId==primary.frame&&!slot.published;};
-                auto current=[&](){return owned()&&R7AtomicTicketFrameCurrent(primary)&&
-                    ActiveDirectTransportSlot==primary.index&&BackBuffer==stockLeft&&RightEyeSurface==stockRight;};
+                auto current=[&](){return owned()&&primaryCurrent();};
                 // Pending+quarantine precede all driver calls. A failed EVENT
                 // must never allow a stale prior query result to recycle this slot.
                 InternalPassScope guard;
@@ -6029,12 +6094,13 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     copied=copy(stockLeft,left)&&copy(stockRight,right);
                     if(owned())fenceHr=event->Issue(D3DISSUE_END);
                 }
-                if(!owned()||FAILED(fenceHr))return {};
+                if(!owned())return {};
+                if(FAILED(fenceHr)){if(!primaryCurrent())return {};continue;} // Keep this slot quarantined; try another free slot.
                 // Even failed copy commands are now covered by an EVENT.
                 // Leave them pending but unpublishable for the ordinary scan.
                 const bool ready=copied&&current();
                 slot.atomicCopyQuarantined=false;
-                if(!ready)return {};
+                if(!ready){if(!primaryCurrent())return {};continue;}
                 slot.atomicPresentEpoch=primary.epoch;slot.atomicTransportGeneration=primary.generation;
                 slot.atomicBoundary=primary.boundary;slot.atomicRasterSerial=primary.rasterSerial;
                 slot.frameId=primary.frame;
@@ -6042,6 +6108,65 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     primary.boundary,primary.rasterSerial};
             }
             return {};
+        }
+        // If every distinct spare is still owned by the GPU/host, do not
+        // publish a candidate with no stock contingency. A signaled primary
+        // EVENT permits a same-slot stock rewrite BEFORE the physical Present;
+        // an outstanding or failed EVENT must leave that slot untouched.
+        R7AtomicPresentTicket R7PrepareAtomicStockWithoutReserve(IDirect3DDevice9* device,
+            const R7AtomicPresentTicket& primary) noexcept
+        {
+            if(!device||!primary.nativeVehicle.Same(primary.nativeVehicle)||
+                !R7AtomicTicketFrameCurrent(primary)||primary.index>=DirectTransportSlots.size()||
+                ActiveDirectTransportSlot!=primary.index||!BackBuffer||!RightEyeSurface)return {};
+            auto& slot=DirectTransportSlots[primary.index];
+            auto* const left=slot.leftSurface;auto* const right=slot.rightSurface;auto* const event=slot.fence;
+            auto* const stockLeft=BackBuffer;auto* const stockRight=RightEyeSurface;
+            const auto lh=slot.leftHandle,rh=slot.rightHandle;
+            auto owner=[&](){return R7AtomicTicketFrameCurrent(primary)&&
+                ActiveDirectTransportSlot==primary.index&&BackBuffer==stockLeft&&RightEyeSurface==stockRight&&
+                slot.frameId==primary.frame&&slot.atomicPresentEpoch==primary.epoch&&
+                slot.atomicTransportGeneration==primary.generation&&slot.atomicBoundary==primary.boundary&&
+                slot.atomicRasterSerial==primary.rasterSerial&&left&&right&&event&&lh&&rh&&
+                slot.leftSurface==left&&slot.rightSurface==right&&slot.fence==event&&
+                slot.leftHandle==lh&&slot.rightHandle==rh&&!slot.published&&!slot.atomicFenceComplete;};
+            auto pending=[&](){return owner()&&slot.producerPending&&!slot.atomicCopyQuarantined&&
+                slot.pendingFrameId==primary.frame&&primary.nativeVehicle.Same(slot.nativeVehicle);};
+            if(!pending()||left==right||lh==rh||left==stockLeft||left==stockRight||
+                right==stockLeft||right==stockRight)return {};
+            for(const auto& eye:ExternalAtomicCandidates.eyes)
+                if(left==eye.color||right==eye.color||left==eye.depth||right==eye.depth)return {};
+            HRESULT ready=E_FAIL;
+            {R7TransferLease lease(event);if(pending())ready=event->GetData(nullptr,0,0);}
+            if(!pending())return {};
+            if(ready==S_FALSE)return {};
+            if(ready!=S_OK){slot.atomicCopyQuarantined=true;return {};}
+            // Completion of the old candidate is not a publication. Reuse
+            // only this private, never-host-owned slot and issue a NEW EVENT.
+            slot.producerPending=false;slot.pendingFrameId=0;slot.nativeVehicle={};
+            auto rewriting=[&](){return owner()&&!slot.nativeVehicle.Same(slot.nativeVehicle)&&
+                !slot.producerPending&&!slot.pendingFrameId;};
+            InternalPassScope guard;
+            const auto stock=R7SubmitStockTransport(device,slot,stockLeft,stockRight,
+                DirectTransportWidth==BackBufferDesc.Width&&DirectTransportHeight==BackBufferDesc.Height,rewriting);
+            if(FAILED(stock.hr)||!rewriting()||slot.atomicCopyQuarantined)return {};
+            slot.producerPending=true;slot.pendingFrameId=primary.frame;
+            R7ReportNativePair(primary.nativeVehicle,"STOCK_NO_RESERVE_EVENT_QUEUED",S_OK);
+            return {primary.epoch,primary.generation,primary.frame,primary.index,{},
+                primary.boundary,primary.rasterSerial};
+        }
+        // This runs on the actual pre-Present path. If no backup or safe
+        // same-slot rewrite exists, the selector must hold the last frame.
+        R7AtomicPresentTicket R7PrepareAtomicPresentFallback(IDirect3DDevice9* device,
+            R7AtomicPresentTicket& primary) noexcept
+        {
+            if(!primary.nativeVehicle.Same(primary.nativeVehicle))return {};
+            const auto reserve=R7PrepareAtomicStockReserve(device,primary);
+            if(!reserve){
+                const auto stock=R7PrepareAtomicStockWithoutReserve(device,primary);
+                if(stock)primary=stock;
+            }
+            return reserve;
         }
         struct R7ExpectedPhysicalPresentScope {
             IDirect3DDevice9* previous;
@@ -6068,7 +6193,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             R7ExpectedPhysicalPresentScope(const R7ExpectedPhysicalPresentScope&)=delete;
         };
         bool R7CompleteAtomicPairAfterPresent(IDirect3DDevice9* device,
-            const R7AtomicPresentTicket& ticket) noexcept
+            const R7AtomicPresentTicket& ticket,std::uint64_t deadline=0) noexcept
         {
             if(!ticket||ticket.index>=DirectTransportSlots.size())return false;
             auto& slot=DirectTransportSlots[ticket.index];
@@ -6090,7 +6215,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             // Local COM lease: a GetData callback may retire the ring. Never
             // poll that retired query again or write into its replacement slot.
             fence->AddRef();
-            const auto deadline=GetTickCount64()+1;
+            if(!deadline)deadline=GetTickCount64()+1;
             bool ready=false;
             while(current()){
                 const HRESULT hr=fence->GetData(nullptr,0,0);
@@ -6742,17 +6867,31 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const R7AtomicPresentTicket& primary,const R7AtomicPresentTicket& reserve,
             std::uint32_t pose,std::int64_t presentQpc) noexcept
         {
+            // Candidate and stock reserve share one post-Present grace period.
+            // Even after expiry the reserve may receive one nonblocking poll.
+            const auto deadline=GetTickCount64()+1;
             auto publish=[&](const R7AtomicPresentTicket& ticket){
-                return R7CompleteAtomicPairAfterPresent(device,ticket)&&
+                return R7CompleteAtomicPairAfterPresent(device,ticket,deadline)&&
                     PublishRenderFrame(OutRunVR::StereoSbsActive,ticket.frame,pose,presentQpc,
                         OutRunVR::StereoFailureNone,&FrameStereoMetadata,false,true,&ticket);
             };
+            auto reserveCurrent=[&](){
+                if(!reserve||reserve.index==primary.index||reserve.index>=DirectTransportSlots.size()||
+                    reserve.frame!=primary.frame||reserve.epoch!=primary.epoch||
+                    reserve.generation!=primary.generation||reserve.boundary!=primary.boundary||
+                    reserve.rasterSerial!=primary.rasterSerial||reserve.nativeVehicle.Same(reserve.nativeVehicle)||
+                    ActiveDirectTransportSlot!=primary.index||!R7AtomicTicketFrameCurrent(reserve))return false;
+                const auto& backup=DirectTransportSlots[reserve.index];
+                return backup.producerPending&&!backup.published&&!backup.atomicCopyQuarantined&&
+                    !backup.atomicFenceComplete&&backup.frameId==reserve.frame&&backup.pendingFrameId==reserve.frame&&
+                    backup.atomicPresentEpoch==reserve.epoch&&backup.atomicTransportGeneration==reserve.generation&&
+                    backup.atomicBoundary==reserve.boundary&&backup.atomicRasterSerial==reserve.rasterSerial&&
+                    !backup.nativeVehicle.Same(backup.nativeVehicle)&&backup.leftSurface&&backup.rightSurface&&
+                    backup.leftHandle&&backup.rightHandle&&backup.fence;
+            };
+            if(primary.nativeVehicle.Same(primary.nativeVehicle)&&!reserveCurrent())return false;
             if(publish(primary))return true;
-            if(!reserve||reserve.index==primary.index||reserve.index>=DirectTransportSlots.size()||
-                reserve.frame!=primary.frame||reserve.epoch!=primary.epoch||
-                reserve.generation!=primary.generation||reserve.boundary!=primary.boundary||
-                reserve.rasterSerial!=primary.rasterSerial||reserve.nativeVehicle.Same(reserve.nativeVehicle)||
-                ActiveDirectTransportSlot!=primary.index||!R7AtomicTicketFrameCurrent(reserve))return false;
+            if(!reserveCurrent())return false;
             // The backup was never exposed and cannot require a consumer ACK.
             ActiveDirectTransportSlot=reserve.index;
             if(!publish(reserve))return false;
@@ -7845,7 +7984,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 					stereoRequested,directTransport,directOnlyHold))
 				PublishRenderFrame(OutRunVR::StereoSbsFallbackMono,pendingFrameId,pendingPoseSequence,presentStart.QuadPart,FrameFailureReason,nullptr,true,false);
 
-            const auto stockReserve=R7PrepareAtomicStockReserve(device,atomicPair);
+            const auto stockReserve=R7PrepareAtomicPresentFallback(device,atomicPair);
 			const HRESULT hr=[&](){
                 R7ExpectedPhysicalPresentScope scope(device,static_cast<bool>(atomicPair));
                 return PresentHook.stdcall<HRESULT>(device,sourceRect,destRect,destWindowOverride,dirtyRegion);

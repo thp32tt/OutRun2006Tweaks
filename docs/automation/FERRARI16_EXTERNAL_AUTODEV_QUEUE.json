@@ -4396,7 +4396,7 @@
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T03:00:00+09:00",
+  "last_updated_kst": "2026-12-01T03:30:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,17 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 142,
+      "base_head": "b2f6fb892543d38c6c8dc8596cd3cf14f8ec0d2f",
+      "focus": "A3 actual pre-Present stock contingency and ACK-safe reserve reuse",
+      "implementation": "R7PrepareAtomicStockReserve reclaims exact unpublished producer-completed slots and published slots only after R13's per-slot GPU-completion ACK plus producer EVENT proof. Validates primary/backup generation, identity, frame, serial, surface/handle aliases; quarantines failed EVENT and continues to another safe spare. R13 ACK reader installed/removed with overlay lifecycle. R7PrepareAtomicPresentFallback wired into actual Present: if no independent reserve, rewrite both stock eyes in never-published primary only after its EVENT has completed, issue a fresh EVENT, otherwise retain last verified descriptor. Selector rejects candidate without exact current stock reserve, shares 1ms completion grace between primary/reserve; stale direct transfer cannot erase busy slot metadata. No guard activation.",
+      "test": "R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 237 (actual extracted C++17 production code, injected mock D3D/ACK/Present). Exercises ACKed/unpublished reuse, missing/old ACK, hard/slow fence, generation changes, aliases, failed copy/Issue and alternate spare, no-spare stock rewrite and hold, stale reserve and busy transfer, shared deadline. New Windows/GPU/HMD untested.",
+      "ci": "Base b2f6fb89 exact SHA all four SUCCESS: All-Car 46481224917; Build 46481225368; HUD 46481224896; Package 46481225378. New SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS. GPU physical timing, actual native shadow/passenger/HUD composite coverage, depth-only graph and final opt-in activation evidence still missing. No-spare primary pending EVENT holds last verified frame, not guaranteed current-frame stock. HMD UNTESTED.",
+      "next_source_action": "Check new exact-SHA CI once. Continue actual native shadow/passenger/HUD composition and ownership restore or A2 depth-only production path. Keep activation guard and stock fallback."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 141,
       "base_head": "238d5287af6cffb7725a03567dc4c1cfef2aa93b",
       "focus": "A2/A4 retained-depth deferred graph attachment transitions and dependent raster CI",
@@ -4608,21 +4619,6 @@
       "ci": "Base 238d5287 exact SHA: Build 46475202536 SUCCESS; HUD 46475202407 SUCCESS; Package 46475202258 SUCCESS; All-Car 46475202247 FAILURE in disjoint extraction (missing prior carry helper stub and receipt field), addressed by current code/test batch and disjoint local PASS. New SHA pending.",
       "remaining": "A1-A4 IN_PROGRESS. Unproven switches to another retained depth owner, depth-only graph without color, native shadow/passenger/HUD integration and final A3 transport activation remain open. HMD UNTESTED; guard unchanged.",
       "next_source_action": "Check latest exact-SHA CI once. Continue native shadow/passenger/HUD or A3 final descriptor/transport integration; prove actual retained depth owner switch only where physical same-eye ownership and initialization are exact. No activation without real transaction evidence."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 140,
-      "base_head": "666402aafac57fe511c72facff8d805b2c4089dc",
-      "focus": "A2/A4 component-preserving deferred graph binding and immediate private depth seed",
-      "implementation": "R7CaptureDeferredClearGraph accepts explicit post-hook RT/Z expectations without relying on delayed tracked pointer update. New R7CarryDeferredGraphBinding verifies every physical color slot and creation ID, depth format/INTZ ID, epoch, serial, native scope and exact requested transition. On fresh graphs, removal of MRT preserves coverage of surviving targets; adding/replacing color drops color seed but retains exact unchanged depth; changing Z drops depth seed but keeps proven color. No detached-resource history or inferred initialization. R7ExecuteAuxiliaryTargetBind/DepthBind connect this owner, preserve independent MRT detach receipt separately. R7TrySceneAuxiliaryRaster immediate full color Clear consumes only missing prior Z/stencil bits for fresh producer even when scene sampler already bound, validates deferred graph IDs and replays seed only on private attachments before actual Clear. Failed private initialization falls back to stock and revokes replay epoch. Guard and ABI unchanged.",
-      "test": "Extracted actual production C++17 R7_AUXILIARY_FILL_PROVENANCE_PASS 678 (+18). Positive RT0 change, MRT removal/re-addition, INTZ to standalone/null depth, split depth/stencil merged with immediate color Clear, exact restore. Negative failed/false-success bind, unrequested MRT change, stale creation ID, intervening write, failed private seed. Windows/GPU/HMD untested.",
-      "ci": "Base 666402aa exact SHA four SUCCESS: All-Car 46469404529, HUD 46469404667, Build 46469404610, Package 46469404344. New SHA pending.",
-      "remaining": "A1-A4 IN_PROGRESS. Changed graph carry limited to fresh tagged color graph; retained-depth owner change, arbitrary detached resource history and independent depth-only RT without color not supported. Actual native shadow/passenger/HUD and A3 pair transport/activation remain unverified. HMD UNTESTED; guard closed.",
-      "next_source_action": "Connect next actual native shadow/passenger/HUD or A3 transport owner; for missing graph prerequisites implement same-eye retained depth transition only with exact physical owner. Check new CI once. No activation without real transaction evidence.",
-      "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "a62a87bf4a605fd1f26a54cb5b0e93fe560853df",
-        "tests/r7_auxiliary_fill_provenance_test.py": "f834014933ddf81615365e10bd438c45d32e2a7c"
-      }
     }
   },
   "development_batch_policy": {
