@@ -4600,6 +4600,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 149,
+      "base_head": "94df95cfd619f1bd6d3fa1efa31730219502bc1a",
+      "focus": "A2/A4 shared independent auxiliary native receipt and physical offscreen single-use ownership",
+      "implementation": "R7ExecuteAuxiliaryRaster now records a single physical shared auxiliary receipt only for known API shape and exact full independently initialized single-color graph with successful stock draw and verified retained sampler independence, without synthetic L/R counts. NativeVehicleStockReplay permits a proven shared-only physical entry but still requires body omissions across both eyes and rejects shared completion during an unmatched eye FIFO or outstanding ticket. R7TrySceneAuxiliaryRaster now reserves a single-use native physical ticket across private/stock raster, restoration and lease publication; consumes before paired offscreen credit. Connected existing raw/base callers through real owners and existing FinishNativeVehicleReplacement/StageExternalVehiclePair/transfer admission. Added real shared HUD producer -> both sampler consumers, rejection and reentrant ticket tests, plus actual stage transport shared receipt and duplicate/semantic failure cases. Fixed preexisting disjoint extraction range ending at earlier forward declaration.",
+      "test": "Final bounded N100 actual extracted C++17: native replay PASS 3057, auxiliary fill provenance PASS 761, disjoint offscreen PASS, actual isolated stage transport PASS 246. No new Windows/GPU/HMD pass.",
+      "ci": "Base 94df95cf exact SHA Build 46518582286 SUCCESS, HUD 46518582251 SUCCESS, Package 46518582334 SUCCESS; All-Car 46518582180 FAILURE, job 142200831517 actual log confirms disjoint test extraction omitted R7SceneAuxiliarySource and R7SceneAuxiliaryPrivateSurface; corrected and focused disjoint PASS. New SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS, EXT16-011 ACTIVE. Shared native credit only for verified single-color initialized independent raster with known shape; no arbitrary mono or MRT credit, no crossing unpaired eye submissions. Native GPU scene coverage and whole-vehicle physical publication/Quest3 acceptance remain unproven. Guard and original fallback unchanged.",
+      "next_source_action": "Implement exact mixed color/depth native compositor reset/reuse transaction and remaining shadow/passenger/HUD physical coverage; continue full vehicle publication with actual runtime evidence, preserve inactive guard.",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "aad5e4aaf1fff95fcf7034fffba45cbaf12618ae",
+        "src/vr/game/external_car_native_stock_replay.hpp": "7039d7a99e53991b1452ca3eb0da026ab68f55f3",
+        "tests/r7_auxiliary_fill_provenance_test.py": "6549a95774cba1460a94c9aad1593e460adc1fdd",
+        "tests/external_car_native_stock_replay_test.cpp": "569b745bd4ebf9ed6711844fdd02da6df566f25d",
+        "tests/r7_external_vehicle_stage_transport_test.py": "135c8f2d50c0242205a54cac621d8b7ed56379dc",
+        "tests/r7_disjoint_offscreen_raster_test.py": "8b75e22396eb25f871177f768335d5cadccdf8c0"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 148,
       "base_head": "04f0602bdd4c5e22c4e5c7d9506421fc5499cd4e",
       "focus": "A2/A3 detached scene color/depth sampler composite and paired attachment-read optimization",
@@ -4611,22 +4630,6 @@
       "source_blob_sha1": {
         "src/vr/d3d9/stereo_renderer_r7.inc": "bfb7fac7ce6ea523a93fad0ac657c812730570b1",
         "tests/r7_auxiliary_fill_provenance_test.py": "c0d3ab9aaf98c379592de97a9945d6836f377612"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 146,
-      "base_head": "1248902eda97bc2cb8b6c0c3f5304bc1870f9933",
-      "focus": "A2/A3 tagged standalone RT0 depth-only raster, deferred Clear and same-eye detached consumer",
-      "implementation": "R7TrySceneAuxiliaryRaster now handles tagged standalone nontexture RT0 only with uninitialized color, exact stock creation/device ownership, private standalone RT allocation with matching descriptor and owner, no MRT, zero color writes on every draw, full depth/stencil seed and strict recovery before stock draw. Same-eye detached depth texture routes through actual R7ExecuteSceneSamplerDraw; wrong-eye or uninitialized color copy fails closed. Current retained depth selection accepts depth-only standalone leases, full depth-only reset can select the other eye on real sampler evidence, and stale same-stock dummy receipts retire. R7CaptureDeferredClearGraph and actual Clear/bind owners preserve a standalone-only depth seed before eye proof with exact identity, no color flags or additional bound target; later raster replays only private depth. Fixed three disjoint test resets broken by iter145 NativeVehicleStockReplay aggregate shape; explicit fresh typed value assignment preserves original tests.",
-      "test": "N100 bounded actual extracted C++17: immediate implementation full auxiliary PASS 742; final immediate+deferred standalone focused PASS 15; disjoint PASS (same disjoint owner/test, before deferred-only additions). Final full suite/Windows/HMD not re-run; existing automated CI remains.",
-      "ci": "Base 1248902e exact SHA Build 46506745487 SUCCESS, HUD 46506745522 SUCCESS, Package 46506745446 SUCCESS; All-Car 46506745438 FAILURE, job 142158947989: native={} compile error in disjoint test, corrected with typed fresh value and disjoint PASS. Base native replay 3052 and raw probes passed before failure. New exact SHA CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS; no activation. Standalone supports tagged non-lockable nonshared RT0 with exact descriptor and current eye or deferred seed, not arbitrary untagged/null RT0 or MRT depth-only. Full GPU/HMD validation and complete native compositor/pair publication still required.",
-      "next_source_action": "Check new exact SHA CI once. Extend actual native compositor coverage for detached depth consumers and two-eye reset/reuse fault injection; connect shadow/passenger/HUD physical receipts and remaining whole-vehicle publication; maintain inactive guard and original fallback.",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "ec3957187f211bbde20d361b39ba16331adede78",
-        "tests/r7_auxiliary_fill_provenance_test.py": "12dca13f5eb3538be360a766f6ecb834dd3c4d23",
-        "tests/r7_disjoint_offscreen_raster_test.py": "c255bbb7bac064ea9ea1f875e93296d956c4f393"
       }
     }
   },

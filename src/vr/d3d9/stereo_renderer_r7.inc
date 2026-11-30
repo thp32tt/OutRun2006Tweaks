@@ -2486,6 +2486,23 @@ namespace OutRunVRStereo
                     command.lensCentreCallEpoch,command.queued,passenger,shape,domain,attachmentRole});
                 return !active->failed;
             }
+            // Offscreen operations do not use the main-eye omission ticket.
+            // Reserve the same single-use physical owner before either draw.
+            bool NeedsPhysicalTicket() const noexcept {return nested&&depth!=0;}
+            std::uint64_t ReservePhysical() const noexcept {
+                if(!NeedsPhysicalTicket()||!Allowed())return 0;
+                return OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay->ReserveRasterTicket();
+            }
+            bool CompletePhysical(std::uint64_t token) const noexcept {
+                return Current()&&(!NeedsPhysicalTicket()?token==0:
+                    OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay->ConsumeRasterTicket(token));
+            }
+            bool RecordShared(std::uint64_t token) const noexcept {
+                if(!NeedsPhysicalTicket()||!shape.Known()||!Allowed()||!CompletePhysical(token))return false;
+                auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
+                active->RecordSharedAuxiliary();
+                return !active->failed;
+            }
             bool Allowed() const noexcept {
                 return Current()&&(!replay||
                     (((!replay->omitted[0]&&!replay->omitted[1])||R7CandidateReadbackCovered)&&
@@ -3272,6 +3289,15 @@ namespace OutRunVRStereo
             // optional proof is unavailable. Never duplicate an auxiliary pass.
             if(!retain&&sameOwner()&&R7AuxiliaryFill.Current())R7InvalidateSealedContent();
             const auto callSerial=R7AuxiliaryContentSerial;
+            // Only the full, independently initialized single-color graph
+            // can receive shared native credit. Unknown/disjoint raster still
+            // runs stock once without an invented pair receipt.
+            const bool sharedNative=retain&&proof.samplerIndependent&&
+                R7DeferredGraphHasMonoColor(proof)&&nativeStamp.NeedsPhysicalTicket()&&
+                nativeStamp.shape.Known();
+            const auto nativeTicket=sharedNative?nativeStamp.ReservePhysical():0;
+            if(sharedNative&&!nativeTicket)ExternalAtomicReplayEpoch=0;
+            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
             const HRESULT hr=draw();
             if(!sameOwner()){
                 if(raw&&generation==ExternalAtomicCandidates.generation)ExternalAtomicReplayEpoch=0;
@@ -3295,7 +3321,11 @@ namespace OutRunVRStereo
             }
             else if(verified){
                 proof.samplerIndependent=R7AuxiliarySamplerRasterIndependent(device,proof);
-                if(proof.Current()&&R7AuxiliaryBoundCurrent(device,proof)&&nativeStamp.Allowed())R7AuxiliaryFill=proof;
+                if(proof.Current()&&R7AuxiliaryBoundCurrent(device,proof)&&nativeStamp.Allowed()){
+                    R7AuxiliaryFill=proof;
+                    if(sharedNative&&(!proof.samplerIndependent||!nativeStamp.RecordShared(nativeTicket)))
+                        ExternalAtomicReplayEpoch=0;
+                }
                 if(sameOwner()&&!nativeStamp.Allowed())ExternalAtomicReplayEpoch=0;
                 if(sameOwner()&&callSerial!=R7AuxiliaryContentSerial){
                     ExternalAtomicCandidates.ClearSharedSamples();R7InvalidateSealedContent();
@@ -5034,6 +5064,14 @@ namespace OutRunVRStereo
                     cleanup();return decline();
                 }
             }
+            // Hold one physical ticket across private raster, restoration,
+            // stock raster and all lease publication/Release callbacks.
+            const bool nativePhysical=!clear&&nativeStamp.NeedsPhysicalTicket();
+            const auto nativeTicket=nativePhysical?nativeStamp.ReservePhysical():0;
+            if(nativePhysical&&!nativeTicket){
+                if(owner())ExternalAtomicReplayEpoch=0;
+                cleanup();return decline();
+            }
             // Before a physical overwrite retire every other eye receipt
             // for these exact stock colors. Keep the COM allocations for a
             // later full Clear; do not let an old snapshot become mono.
@@ -5189,7 +5227,8 @@ namespace OutRunVRStereo
             if(!owner()){dirty=true;return true;}
             // The exact offscreen color/depth lease identifies the eye.
             // Clears/copies are initialization, not physical draw receipts.
-            if(!current()||(!clear&&!nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole)))
+            if(!current()||(!clear&&(!nativeStamp.CompletePhysical(nativeTicket)||
+                !nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole))))
                 ExternalAtomicReplayEpoch=0;
             return true;
         }

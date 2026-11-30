@@ -28,7 +28,8 @@ b=s.index("// Replay one physical draw",a)
 depth=s[s.index("HRESULT __stdcall SetDepthStencilSurfaceDest("):s.index("HRESULT __stdcall QueryIssueDest(")]
 binding=s[s.index("struct R7SceneBindingProof {"):s.index("// A full bound Clear may survive")]
 readback=s[s.index("HRESULT __stdcall CandidateReadbackDest("):s.index("HRESULT __stdcall UpdateSurfaceDest(")]
-scene_source=s[s.index("int R7SceneAuxiliarySource("):s.index("bool R7SceneStandaloneProof(")]
+scene_start=s.index("int R7SceneAuxiliarySource(")
+scene_source=s[scene_start:s.index("bool R7SceneStandaloneProof(",scene_start)]
 seal=s[s.index("void R7InvalidateSealedContent()"):s.index("void RevokeDepthClearReplayBeforeLeftDraw(")]
 stub=r'''
 #define __stdcall

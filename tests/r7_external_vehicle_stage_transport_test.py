@@ -410,7 +410,19 @@ struct Fixture {
                         else {++stock[eye].draws;++stockZ[eye].draws;}
                     }
                 }
-                if(fault>=6&&group==2){
+                if(fault>=9&&group==2){
+                    ScopedNativeVehiclePhysical aux(true);
+                    OutRunVR::GameSemantic::auxSemantic=2;
+                    ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,0,1}});
+                    const R7NativeAuxiliaryStamp shared{};
+                    const auto token=shared.ReservePhysical();
+                    assert(token);
+                    if(fault==10)OutRunVR::GameSemantic::auxSemantic=0;
+                    assert(shared.RecordShared(token)==(fault!=10));
+                    if(fault==11)assert(!shared.RecordShared(token));
+                    OutRunVR::GameSemantic::auxSemantic=0;
+                }
+                if(fault>=6&&fault<=8&&group==2){
                     ScopedNativeVehiclePhysical aux(true);
                     OutRunVR::GameSemantic::auxSemantic=2;
                     for(unsigned n=0;n<4;++n){
@@ -441,11 +453,11 @@ struct Fixture {
 };
 int main(){
     unsigned cases=0;
-    for(unsigned fault=6;fault<=8;++fault){
+    for(unsigned fault=6;fault<=11;++fault){
         Fixture f;
         const auto result=f.NativeStage(fault);
-        assert((result==IsolatedStageResult::Complete)==(fault==6));
-        if(fault==6){f.Restored();auto t=f.Transfer();assert(t.handled&&SUCCEEDED(t.hr));}
+        assert((result==IsolatedStageResult::Complete)==(fault==6||fault==9));
+        if(fault==6||fault==9){f.Restored();auto t=f.Transfer();assert(t.handled&&SUCCEEDED(t.hr));}
         else assert(!f.Transfer().handled&&!ExternalAtomicReplayEpoch);
         ++cases;
     }

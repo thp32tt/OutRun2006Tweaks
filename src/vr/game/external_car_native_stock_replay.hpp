@@ -131,6 +131,13 @@ struct NativeVehicleStockReplay {
         openRasterTicket=0;return true;
     }
     unsigned auxiliary[2]{},entryAuxiliary[2]{};
+    // A proven eye-independent stock producer executes once and is
+    // shared by both candidate scenes. It is not a synthetic eye pair.
+    unsigned sharedAuxiliary=0,entrySharedAuxiliary=0;
+    void RecordSharedAuxiliary() noexcept {
+        if(!StockOnly()||openRasterTicket||pendingAuxCount){failed=true;return;}
+        if(++sharedAuxiliary==0)failed=true;
+    }
     // Bounded FIFO of completed physical submissions. Never match across
     // entries or reorder draws. No allocation on the native render path.
     static constexpr unsigned AuxiliaryCapacity=64;
@@ -178,6 +185,7 @@ struct NativeVehicleStockReplay {
             if(openRasterTicket||pendingAuxCount||pendingAuxEye!=2)failed=true;
             entryOmitted[0]=omitted[0];entryOmitted[1]=omitted[1];
             entryAuxiliary[0]=auxiliary[0];entryAuxiliary[1]=auxiliary[1];
+            entrySharedAuxiliary=sharedAuxiliary;
         }
     }
     void LeavePhysical() noexcept {
@@ -189,7 +197,7 @@ struct NativeVehicleStockReplay {
             const auto al=auxiliary[0]-entryAuxiliary[0],ar=auxiliary[1]-entryAuxiliary[1];
             // An owned entry may contain only proven native auxiliary
             // draws, but never an empty/unobserved or one-eye entry.
-            if((!l&&!al)||l!=r||al!=ar||openRasterTicket||pendingAuxCount||pendingAuxEye!=2)failed=true;
+            if((!l&&!al&&sharedAuxiliary==entrySharedAuxiliary)||l!=r||al!=ar||openRasterTicket||pendingAuxCount||pendingAuxEye!=2)failed=true;
         }
     }
     bool StockOnly() const noexcept {return group&&physicalDepth==1&&!failed;}

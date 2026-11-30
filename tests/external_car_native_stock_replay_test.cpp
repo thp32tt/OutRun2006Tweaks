@@ -124,6 +124,26 @@ int main(){
         }
         assert(a.Ready()==(fault==0));++cases;
     }
+    // A shared producer is distinct from both-eye replay. It cannot
+    // bridge unmatched per-eye work or substitute for vehicle body omission.
+    for(unsigned fault=0;fault<5;++fault){
+        NativeVehicleStockReplay a{};a.key={1,2,3,4,5,6};
+        ScopedNativeVehicleStockReplay owner(a);
+        for(unsigned group=0;group<3;++group){
+            a.Open(true);
+            if(fault!=4){ScopedNativeVehiclePhysical body(true);++a.omitted[0];++a.omitted[1];}
+            {ScopedNativeVehiclePhysical aux(true);
+             NativeAuxiliaryDrawIdentity id{1,2,&a,3,0,true,false};
+             id.shape={NativeAuxiliaryRasterKind::Primitive,{4,0,1}};
+             if(fault==1)a.RecordAuxiliary(0,id);
+             if(fault==2)a.ReserveRasterTicket();
+             if(fault!=3)a.RecordSharedAuxiliary();
+             if(fault==1)a.RecordAuxiliary(1,id);
+            }
+            a.Close(true);
+        }
+        assert(a.Ready()==(!fault));++cases;
+    }
     // Ordered runs, unequal shapes, wrong domains and capacity overflow.
     for(unsigned fault=0;fault<10;++fault){
         NativeVehicleStockReplay a{};a.key={1,2,3,4,5,6};

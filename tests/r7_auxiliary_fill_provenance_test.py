@@ -1961,9 +1961,44 @@ int main(){
   if(!fault)assert(draws==4&&replay.auxiliary[0]==2&&replay.auxiliary[1]==2&&!replay.pendingAuxCount);
   currentCommand={};++cases;
  }
+ // A shared native auxiliary-only entry needs one real independently
+ // initialized raster, not a fabricated left/right receipt.
+ for(unsigned fault=0;fault<6;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=nullptr;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{aux.pixels=10;return S_OK;})==S_OK);
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+  unsigned draws=0;
+  {
+   ScopedNativeVehicleStockReplay owner(replay);replay.Open(true);replay.EnterPhysical(true);
+   ScopedNativeAuxiliaryRasterShape shape(fault==4?NativeAuxiliaryRasterShape{}:
+       NativeAuxiliaryRasterShape{NativeAuxiliaryRasterKind::Primitive,{4,0,1}});
+   if(fault==1)game.samples[0]=&texture;
+   if(fault==5)assert(replay.ReserveRasterTicket());
+   auto draw=[&](){++draws;++aux.pixels;
+    if(fault==2)currentCommand={};
+    if(fault==3)return E_FAIL;
+    return S_OK;};
+   assert(R7ExecuteAuxiliaryRaster(&game,draw,false)==(fault==3?E_FAIL:S_OK));
+   replay.LeavePhysical();replay.Close(true);
+  }
+  assert(draws==1&&replay.sharedAuxiliary==unsigned(!fault)&&replay.failed==bool(fault));
+  assert(!replay.auxiliary[0]&&!replay.auxiliary[1]);
+  if(!fault){
+   assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
+   TrackedRenderTarget=&left;game.samples[0]=&texture;bool dirty=false;
+   auto composite=[&](){assert(game.samples[0]==&texture&&aux.pixels==11);return S_OK;};
+   assert(R7ExecuteSceneSamplerDraw(&game,0,composite,dirty)==S_OK&&!dirty);
+   assert(R7ExecuteSceneSamplerDraw(&game,1,composite,dirty)==S_OK&&!dirty);
+  }
+  currentCommand={};TrackedDepthStencil=&ld;++cases;
+ }
  // Native shadow/HUD offscreen raster: two separately seeded exact eye
  // outputs, physical/private draw and restore, followed by entry closure.
- for(unsigned fault=0;fault<5;++fault){
+ for(unsigned fault=0;fault<6;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
@@ -1981,7 +2016,9 @@ int main(){
     if(eye&&fault==1)break;
     game.rt[0]=TrackedRenderTarget=eye&&fault!=2?&unknown:&aux;
     if(eye&&fault==3)currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
-    auto draw=[&](){if(InternalStereoPass)++mirrored;else ++stock;
+    auto draw=[&](){assert(replay.openRasterTicket);
+      if(InternalStereoPass)++mirrored;else ++stock;
+      if(eye&&fault==5&&!InternalStereoPass)assert(!replay.ReserveRasterTicket());
       return eye&&fault==4&&!InternalStereoPass?E_FAIL:S_OK;};
     assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty)&&!dirty);
     assert(hr==(eye&&fault==4?E_FAIL:S_OK));
