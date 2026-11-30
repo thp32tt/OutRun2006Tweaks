@@ -3380,7 +3380,8 @@ namespace OutRunVRStereo
         // Capture all actual slots, including holes. Only creation-proven
         // single-level RTTs and retained, non-discard depth are replayable.
         R7AuxiliaryFillProof R7CaptureDeferredClearGraph(IDirect3DDevice9* device,
-            std::uint64_t retainedSerial=0) noexcept
+            std::uint64_t retainedSerial=0,bool explicitBinding=false,
+            IDirect3DSurface9* expectedRT=nullptr,IDirect3DSurface9* expectedZ=nullptr) noexcept
         {
             auto& pair=ExternalAtomicCandidates;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
@@ -3403,7 +3404,7 @@ namespace OutRunVRStereo
                 const auto hr=device->GetRenderTarget(slot,&rt);
                 bool ok=current()&&(rt?SUCCEEDED(hr):(slot&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND)));
                 if(ok&&rt){
-                    if(!slot&&rt!=TrackedRenderTarget)ok=false;
+                    if(!slot&&rt!=(explicitBinding?expectedRT:TrackedRenderTarget))ok=false;
                     for(unsigned eye=0;eye<2;++eye)
                         if(rt==pair.eyes[eye].color||rt==pair.eyes[eye].depth||
                             rt==pair.provenLiveColor[eye]||rt==pair.provenLiveDepth[eye])ok=false;
@@ -3433,7 +3434,7 @@ namespace OutRunVRStereo
                 static_cast<UINT>(clip.bottom)!=primary.Height)return {};
             IDirect3DSurface9* depth=nullptr;
             const auto hr=device->GetDepthStencilSurface(&depth);
-            bool ok=current()&&depth==TrackedDepthStencil&&
+            bool ok=current()&&depth==(explicitBinding?expectedZ:TrackedDepthStencil)&&
                 (depth?SUCCEEDED(hr):hr==D3DERR_NOTFOUND);
             if(ok&&depth){
                 D3DSURFACE_DESC z{};
@@ -3491,6 +3492,64 @@ namespace OutRunVRStereo
         {
             return proof.Current()&&proof.awaitingUnbind&&proof.deferredClear&&
                 R7SameDeferredGraph(proof,R7CaptureDeferredClearGraph(device))&&proof.Current();
+        }
+        // A verified binding changes no pixels. Carry only the clear
+        // components whose complete physical coverage remains proven.
+        // No history of detached targets, no inferred new color/depth.
+        bool R7CarryDeferredGraphBinding(IDirect3DDevice9* device,const R7AuxiliaryFillProof& previous,
+            UINT changedSlot,IDirect3DSurface9* requested,std::uint64_t serial,
+            const R7NativeAuxiliaryStamp& nativeStamp) noexcept
+        {
+            if(!previous.deferredGraphSlots||previous.deferredGraphSlots>4||
+                previous.deferredDepthOwner||!previous.deferredClear||!previous.awaitingUnbind)return false;
+            const bool depthBind=changedSlot==4;
+            if(!depthBind&&changedSlot>=previous.deferredGraphSlots)return false;
+            auto* rt=!depthBind&&!changedSlot?requested:previous.surface;
+            auto* depth=depthBind?requested:previous.deferredGraphDepth;
+            auto graph=R7CaptureDeferredClearGraph(device,0,true,rt,depth);
+            if(!graph.Current()||graph.serial!=serial||graph.generation!=previous.generation||
+                graph.epoch!=previous.epoch||graph.boundary!=previous.boundary||
+                graph.deferredGraphSlots!=previous.deferredGraphSlots||graph.deferredDepthOwner)return false;
+            bool colorIntact=true;
+            for(UINT n=0;n<graph.deferredGraphSlots;++n){
+                auto* wanted=!depthBind&&n==changedSlot?requested:previous.deferredColors[n];
+                if(graph.deferredColors[n]!=wanted)return false;
+                if(graph.deferredColors[n]&&
+                    (graph.deferredColors[n]!=previous.deferredColors[n]||
+                     graph.deferredIds[n]!=previous.deferredIds[n])){
+                    if(depthBind||n!=changedSlot||graph.deferredColors[n]==previous.deferredColors[n])return false;
+                    colorIntact=false;
+                }
+            }
+            const bool sameDepth=graph.deferredGraphDepth==previous.deferredGraphDepth&&
+                graph.deferredDepthFormat==previous.deferredDepthFormat&&
+                graph.deferredDepthTextureId==previous.deferredDepthTextureId;
+            if(!sameDepth&&(!depthBind||requested==previous.deferredGraphDepth))return false;
+            graph.deferredFlags=previous.deferredFlags&
+                ((colorIntact?D3DCLEAR_TARGET:0u)|
+                 (sameDepth&&depth?(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL):0u));
+            if(!graph.deferredFlags)return false;
+            graph.deferredClear=previous.deferredClear;
+            graph.deferredColor=previous.deferredColor;
+            graph.deferredZ=previous.deferredZ;
+            graph.deferredStencil=previous.deferredStencil;
+            // Preserve a separately proved independent MRT detach receipt;
+            // never turn this deferred graph itself into a shared producer.
+            const auto mono=R7AuxiliaryFill;
+            if(mono.Current()&&mono.independentSlots&&mono.samplerIndependent&&
+                R7IndependentMrtMatches(device,mono,depth)&&graph.Current()){
+                graph.samplerIndependent=true;
+                graph.independentSlots=mono.independentSlots;
+                graph.independentDepth=mono.independentDepth;
+                graph.independentReplacement=mono.independentReplacement;
+                for(UINT n=0;n<mono.independentSlots;++n){
+                    graph.independentColors[n]=mono.independentColors[n];
+                    graph.independentIds[n]=mono.independentIds[n];
+                }
+            }
+            if(!graph.Current()||!nativeStamp.Allowed())return false;
+            R7AuxiliaryFill=graph;
+            return true;
         }
         // Merge only full clears of the exact same untouched graph. Each
         // component retains its latest value; no inferred depth/stencil.
@@ -3816,8 +3875,10 @@ namespace OutRunVRStereo
                 R7CandidateBoundarySerial,R7AuxiliaryContentSerial};
             auto* rt=TrackedRenderTarget;auto* previous=TrackedDepthStencil;
             auto clear=R7AuxiliaryFill;
-            const bool preserveGraph=clear.deferredGraphSlots&&requested==previous&&
-                clear.deferredGraphDepth==previous&&R7DeferredGraphMatches(device,clear);
+            const bool graphCurrent=clear.deferredGraphSlots&&clear.deferredGraphDepth==previous&&
+                R7DeferredGraphMatches(device,clear);
+            const bool preserveGraph=graphCurrent&&requested==previous;
+            const bool changeGraph=graphCurrent&&requested!=previous&&!clear.deferredDepthOwner;
             const bool preserveClear=clear.Current()&&clear.awaitingUnbind&&clear.deferredClear&&
                 !clear.deferredGraphSlots&&clear.surface==rt&&clear.depth==previous&&requested==previous;
             // A depth-only bind cannot change the already rendered color.
@@ -3871,6 +3932,8 @@ namespace OutRunVRStereo
                     clear.serial=after;
                     if(R7DeferredGraphMatches(device,clear)&&nativeStamp.Allowed())R7AuxiliaryFill=clear;
                 }
+                if(changeGraph&&unchanged&&serial==proof.serial+1&&SUCCEEDED(hr)&&nativeStamp.Allowed())
+                    R7CarryDeferredGraphBinding(device,clear,4,requested,after,nativeStamp);
                 if(!nativeStamp.Current()&&ExternalAtomicCandidates.generation==proof.generation&&
                     PresentEpoch==proof.epoch&&R7CandidateBoundarySerial==proof.boundary)ExternalAtomicReplayEpoch=0;
             }
@@ -3891,8 +3954,11 @@ namespace OutRunVRStereo
             const bool transfer=proof.Current()&&proof.awaitingUnbind&&!index&&!InternalStereoPass;
             const R7SceneBindingProof binding{device,generation,epoch,boundary,R7AuxiliaryContentSerial};
             auto* previous=TrackedRenderTarget;auto* depth=TrackedDepthStencil;
-            const bool preserveGraph=verifyRequest&&proof.deferredGraphSlots&&index<proof.deferredGraphSlots&&
-                proof.deferredColors[index]==requested&&R7DeferredGraphMatches(device,proof);
+            const bool graphCurrent=verifyRequest&&proof.deferredGraphSlots&&index<proof.deferredGraphSlots&&
+                R7DeferredGraphMatches(device,proof);
+            const bool preserveGraph=graphCurrent&&proof.deferredColors[index]==requested;
+            const bool changeGraph=graphCurrent&&!preserveGraph&&!proof.deferredDepthOwner;
+            const auto previousGraph=proof;
             const bool preserveClear=transfer&&verifyRequest&&proof.deferredClear&&!proof.deferredGraphSlots&&
                 requested==previous&&proof.surface==previous&&proof.depth==depth;
             const bool monoBound=transfer&&verifyRequest&&R7DeferredGraphHasMonoColor(proof)&&
@@ -3985,6 +4051,8 @@ namespace OutRunVRStereo
                     proof.serial=serial;
                     if(R7DeferredGraphMatches(device,proof)&&nativeStamp.Allowed())R7AuxiliaryFill=proof;
                 }
+                if(changeGraph&&serial==binding.serial+1&&R7AuxiliaryContentSerial==serial&&SUCCEEDED(hr)&&nativeStamp.Allowed())
+                    R7CarryDeferredGraphBinding(device,previousGraph,index,requested,serial,nativeStamp);
                 if(!nativeStamp.Current()&&pair.generation==generation&&PresentEpoch==epoch&&
                     R7CandidateBoundarySerial==boundary)ExternalAtomicReplayEpoch=0;
             }
@@ -4381,6 +4449,15 @@ namespace OutRunVRStereo
                 deferred.deferredClear&&(deferred.deferredFlags&D3DCLEAR_TARGET)&&deferred.surface==target&&
                 (deferred.deferredGraphSlots?deferred.deferredGraphDepth:deferred.depth)==expectedDepth&&
                 (!deferred.deferredGraphSlots||R7DeferredGraphMatches(device,deferred));
+            // A prior depth-only clear can seed a fresh color producer
+            // even when its scene sampler is already bound at this Clear.
+            // Replay only missing Z/stencil bits before the current Clear.
+            const DWORD missingDepth=(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)&~clearFlags;
+            const DWORD deferredDepthFlags=fullColor&&selected==count&&!knownTarget&&expectedDepth&&
+                deferred.Current()&&deferred.deferredGraphSlots&&!deferred.deferredDepthOwner&&
+                deferred.deferredGraphDepth==expectedDepth&&R7DeferredGraphMatches(device,deferred)?
+                deferred.deferredFlags&missingDepth:0u;
+            const bool deferredDepthSeed=deferredDepthFlags!=0;
             auto decline=[&](){
                 if(!owner()){
                     dirty=true;result=E_FAIL;return true;
@@ -4515,7 +4592,7 @@ namespace OutRunVRStereo
                     cleanup();return decline();
                 }
                 proof.stockTexture=newStockTexture;
-                if(delayed&&(proof.id!=deferred.id||!deferred.Current())){cleanup();return decline();}
+                if((delayed||deferredDepthSeed)&&(proof.id!=deferred.id||!deferred.Current())){cleanup();return decline();}
             }
             D3DVIEWPORT9 viewport{};RECT clip{};D3DSURFACE_DESC desc{},depthDesc{};
             const UINT slots=pair.simultaneousTargets;
@@ -4526,7 +4603,7 @@ namespace OutRunVRStereo
                 auto& o=outputs[slot];
                 const HRESULT hr=device->GetRenderTarget(slot,&o.stock);
                 if(!pre()){mrtCaptured=false;break;}
-                if(delayed&&deferred.deferredGraphSlots&&o.stock!=deferred.deferredColors[slot]){
+                if((delayed||deferredDepthSeed)&&deferred.deferredGraphSlots&&o.stock!=deferred.deferredColors[slot]){
                     mrtCaptured=false;break;
                 }
                 if(!o.stock){mrtCaptured=hr==D3DERR_NOTFOUND||SUCCEEDED(hr);continue;}
@@ -4563,7 +4640,7 @@ namespace OutRunVRStereo
                     for(unsigned j=selected%2;j<count;j+=2)
                         if(!(reserved&(1u<<j))&&!pair.sceneCopies[j].stock){o.selected=j;break;}
                     if(o.selected==count||!R7SceneTextureProof(o.stock,o.id,&o.stockTexture)||
-                        !o.stockTexture||!pre()||(delayed&&o.id!=deferred.deferredIds[slot])){
+                        !o.stockTexture||!pre()||((delayed||deferredDepthSeed)&&o.id!=deferred.deferredIds[slot])){
                         mrtCaptured=false;break;
                     }
                 }else{
@@ -4581,7 +4658,7 @@ namespace OutRunVRStereo
                 if(o.desc.Usage!=D3DUSAGE_RENDERTARGET||o.desc.Pool!=D3DPOOL_DEFAULT||
                     o.desc.MultiSampleType!=D3DMULTISAMPLE_NONE||o.desc.MultiSampleQuality)mrtCaptured=false;
             }
-            if(!mrtCaptured||!pre()||(delayed&&deferred.deferredGraphSlots&&
+            if(!mrtCaptured||!pre()||((delayed||deferredDepthSeed)&&deferred.deferredGraphSlots&&
                 slots!=deferred.deferredGraphSlots)){cleanup();return decline();}
             auto verify=[&](IDirect3DSurface9* expected,IDirect3DSurface9* expectedZ,auto current){
                 if(!current()||!slots||slots>4)return false;
@@ -4629,8 +4706,8 @@ namespace OutRunVRStereo
                 captured=SUCCEEDED(device->GetDepthStencilSurface(&stockDepth))&&stockDepth==expectedDepth&&pre()&&
                     R7AuxiliaryDepthIdentity(device,depthProof,stockDepth,depthDesc,true)&&pre();
                 if(captured&&R7IsSampleableDepthFormat(depthDesc.Format)){
-                    if(delayed)depthTextureId=deferred.deferredDepthTextureId;
-                    captured=(!delayed||depthTextureId)&&
+                    if(delayed||deferredDepthSeed)depthTextureId=deferred.deferredDepthTextureId;
+                    captured=(!(delayed||deferredDepthSeed)||depthTextureId)&&
                         R7DepthTextureStockProof(device,stockDepth,depthTextureId,&stockDepthTexture,depthDesc)&&pre();
                     // The other eye may retain the same physical Z parent.
                     // Its creation ID must still agree before allocating a
@@ -4641,7 +4718,7 @@ namespace OutRunVRStereo
                             (c.stockDepthTexture!=stockDepthTexture||c.depthTextureId!=depthTextureId))captured=false;
                     }
                 }
-                captured=captured&&(!delayed||!deferred.deferredGraphSlots||
+                captured=captured&&(!(delayed||deferredDepthSeed)||!deferred.deferredGraphSlots||
                     (depthDesc.Format==deferred.deferredDepthFormat&&
                      depthTextureId==deferred.deferredDepthTextureId))&&depthIdentity()&&pre();
             }
@@ -4654,7 +4731,7 @@ namespace OutRunVRStereo
                     o.desc.MultiSampleType!=desc.MultiSampleType||o.desc.MultiSampleQuality!=desc.MultiSampleQuality||
                     ((o.fresh||o.reseed)&&!fullBounds)))captured=false;
             }
-            const DWORD seedFlags=delayed?deferred.deferredFlags:clearFlags;
+            const DWORD seedFlags=delayed?deferred.deferredFlags:(clearFlags|deferredDepthFlags);
             const bool seed=stockDepth&&(delayed||(clear&&fullClear))&&fullBounds&&(seedFlags&D3DCLEAR_ZBUFFER)&&
                 (!(FormatHasStencil(depthDesc.Format)||R7IsSampleableDepthFormat(depthDesc.Format))||
                     (seedFlags&D3DCLEAR_STENCIL));
@@ -4893,8 +4970,8 @@ namespace OutRunVRStereo
                     SUCCEEDED(device->SetScissorRect(&clip))&&current()&&verify(mirror,mirrorDepth,current)){
                     // Only the private attachments receive the deferred
                     // Clear. The original stock Clear already ran once.
-                    const bool initialized=!delayed||
-                        (SUCCEEDED(deferred.deferredClear(device,deferred.deferredFlags,
+                    const bool initialized=(!delayed&&!deferredDepthSeed)||
+                        (SUCCEEDED(deferred.deferredClear(device,delayed?deferred.deferredFlags:deferredDepthFlags,
                             deferred.deferredColor,deferred.deferredZ,deferred.deferredStencil))&&
                          current()&&verify(mirror,mirrorDepth,current));
                     if(initialized){
