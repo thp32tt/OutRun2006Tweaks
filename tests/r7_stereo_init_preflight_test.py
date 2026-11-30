@@ -144,6 +144,7 @@ assert "SetRenderTarget" not in owner and "SetDepthStencilSurface" not in owner 
 atomic_stub=r'''
 #include <cassert>
 #include <cstdint>
+#include <cstring>
 std::uint64_t R7CandidateBoundarySerial=0;
 #include <initializer_list>
 using HRESULT=int;
@@ -266,6 +267,20 @@ int main(){
         }
         if(fail>=1&&fail<=4)assert(d.clearCalls==0);
         if(fail>=5&&fail<=16)assert(d.io==fail+5);
+    }
+    // False-success private binding must prevent the first raster.
+    // False-success live restore must never admit the caller's next raster.
+    for(unsigned fault=0;fault<=2;++fault){
+        d.io=d.clearCalls=d.liveWrites=0;d.ioFail=0;
+        d.rt=d.liveRt=&lc;d.depth=d.liveDepth=&ld;d.viewport=vp;
+        d.scissor={4,5,1800,1000};
+        const auto result=R7SeedInactivePair(pair,&d,&lc,&ld,
+            [&](IDirect3DSurface9* s){return d.bindColor(fault==1&&s!=&lc?&lc:fault==2&&s==&lc?pair.eyes[0].color:s);},
+            [&](IDirect3DSurface9* s){return d.bindDepth(s);},
+            [&](){return d.clear();},0,1,false,false,true);
+        assert(result==(fault==1?R7CandidateSeedResult::Unavailable:fault==2?
+            R7CandidateSeedResult::DirtyRestore:R7CandidateSeedResult::Seeded));
+        assert(d.clearCalls==unsigned(fault!=1)&&!d.liveWrites&&!lc.refs&&!ld.refs);
     }
     // Single-eye operation must not touch the other candidate.
     d.io=d.clearCalls=d.liveWrites=0;d.ioFail=0;
@@ -613,7 +628,7 @@ assert "ExecuteStereoDraw(device,call,true,true,true);" in iup
 assert "R7ExecuteRawCandidateVb(device,call,true);" in up
 assert "R7ExecuteRawCandidateVb(device,call,true,true);" in iup
 assert "InternalStereoPass&&!OutRunVR::DinoSidecar::ActiveExternalStereoMesh" in up and "InternalStereoPass&&!OutRunVR::DinoSidecar::ActiveExternalStereoMesh" in iup
-assert "[&](){return drawCall();},eye,1,false,omitRaster);" in source
+assert "[&](){return drawCall();},eye,1,false,omitRaster,true);" in source
 assert "if(changed&&TargetIsBackBuffer()&&!resumed)ExternalAtomicReplayEpoch=0;" in source
 assert "if(changed&&!resumed&&StereoResourcesReady&&TargetIsBackBuffer())" in source
 assert "ExternalAtomicReplayEpoch=0;" in clear
@@ -940,7 +955,7 @@ unsigned interruptRaster=0;
 R7CandidateSeedResult seedResult=R7CandidateSeedResult::Seeded;
 template<class C,class D,class R>R7CandidateSeedResult R7SeedInactivePair(
     Pair&,IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,C,D,R raster,
-    unsigned=0,unsigned=2,bool=true,bool omit=false){
+    unsigned=0,unsigned=2,bool=true,bool omit=false,bool=false){
     ++rasterCalls;if(seedResult==R7CandidateSeedResult::Seeded&&!omit)raster();
     if(interruptRaster==1)++PresentEpoch;
     if(interruptRaster==2)ExternalAtomicCandidates.Reset();
@@ -2073,7 +2088,7 @@ template<class DrawCall>R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevic
     return R7CandidateSeedResult::Seeded;
 }
 '''
-up_input_stub += "struct R7NativeOmissionTicket {void* owner=nullptr;};\nR7NativeOmissionTicket R7CaptureNativeStockOmission(){return {};}\nvoid R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult){}\n"
+up_input_stub += "struct R7NativeOmissionTicket {void* owner=nullptr;};\nbool omitNative=false;unsigned omissionFailures=0;\nR7NativeOmissionTicket R7CaptureNativeStockOmission(){return {omitNative?&omitNative:nullptr};}\nvoid R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult r){assert(r!=R7CandidateSeedResult::Seeded);++omissionFailures;}\n"
 up_input_cases=r'''
 int main(){
     unsigned cases=0;
@@ -2106,7 +2121,14 @@ int main(){
     auto draw=[&](){return d.Draw();};
     assert(R7ReplayInactiveDraw(&d,0,nullptr,nullptr,draw,false,false)==R7CandidateSeedResult::Seeded);
     assert(d.draws==1&&!d.streamGets&&!d.indexGets&&!d.streamSets&&!d.indexSets);
-    std::cout<<"R7_UP_GENERATION_RESTORE_PASS "<<cases+1<<"\n";
+    // Actual replay owner must leave a pending ticket, not credit a
+    // physical omission before the stock trampoline runs.
+    omitNative=true;R7NativeOmissionTicket pending{};
+    assert(R7ReplayInactiveDraw(&d,0,nullptr,nullptr,draw,false,false,true,&pending)==R7CandidateSeedResult::Seeded);
+    assert(pending.owner==&omitNative&&d.draws==1&&!omissionFailures);
+    assert(R7ReplayInactiveDraw(&d,0,nullptr,nullptr,draw,false,false)==R7CandidateSeedResult::Unavailable);
+    assert(d.draws==1&&omissionFailures==1);
+    std::cout<<"R7_UP_GENERATION_RESTORE_PASS "<<cases+3<<"\n";
 }
 '''
 with tempfile.TemporaryDirectory() as temp:

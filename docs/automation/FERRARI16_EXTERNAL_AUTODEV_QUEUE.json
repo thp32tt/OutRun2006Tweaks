@@ -4600,19 +4600,20 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
-      "iteration": 113,
-      "base_head": "4f2bb8d270b7ee5da16c5bcefaede54e76916622",
-      "focus": "A2/A4 independent auxiliary raster, retained seed depth ownership and native readback",
+      "iteration": 114,
+      "base_head": "7bca41eb9fc51410e231cda827ebd355a7ec4d6b",
+      "focus": "A2 physical scene/vehicle replay verification; A4 post-stock-raster native omission ownership",
       "source_blobs": {
-        "tests/r7_stereo_init_preflight_test.py": "6fe5f922117d5b6cffb9fab852e2d0abae6a1905",
-        "src/vr/d3d9/stereo_renderer_r7.inc": "700bfdc31bb3074a16ce77d827872ac0d7bb5115",
-        "tests/r7_disjoint_offscreen_raster_test.py": "085635baa4ad9b0866fbd23dfdb087cdb4dc3254"
+        "tests/r7_external_vehicle_stage_transport_test.py": "80d161fb783e70b9f61cf71abb9dc9e66f8a0ee8",
+        "tests/r7_stereo_init_preflight_test.py": "fc2929c125d8f6130be6dc6eaf77d3f60a3585da",
+        "src/vr/d3d9/stereo_renderer_r7.inc": "8d99262fa224950d8cdd0c5a6cded92e550eb732",
+        ".github/workflows/ferrari16-multicar-regression.yml": "1196d49c81553290cb95ebd0ceaa8d5d13484517"
       },
-      "implementation": "R7 candidate pair retains exact four seed live surface COM identities across auxiliary target switches; capture and retirement detach old references before Release. SetDepthStencilSurfaceDest resumes main depth only with exact generation/epoch/boundary, retained seed identity and actual RT0/depth/empty MRT readback, preserving existing right-depth sync only for this proof. Old setter/probe callbacks cannot update new owner. Independent offscreen raster rechecks native group scope and readback coverage across driver calls; failed actual offscreen draw revokes candidate. Protected scene readback revokes post-transfer raster seal. Stock operation remains once; guard and IPC unchanged.",
-      "test": "Actual extracted C++17 disjoint offscreen+real depth setter/readback hook PASS; stereo init preflight suite PASS (live proof COM reference capture/replacement/reset, explicit surface write 25625, upload 12801, depth retention 1408, existing boundary and restore checks); whole vehicle stage/transport 167 PASS. Driver mocks only.",
-      "ci": "Previous exact SHA 4f2bb8d: Build, HUD Inspector, All-Car Regression, Exact SHA Isolated Package all SUCCESS. New push CI pending; no workflow or guard changes.",
-      "remaining": "A1-A4 IN_PROGRESS. Actual game shadow/passenger/HUD content parity, full native queue-to-scene depth and unsupported readback paths (e.g. surface locking), physical Windows D3D9Ex and 120fps/HMD evidence unproven; HMD UNTESTED.",
-      "next_source_action": "Trace native queue omission versus per-entry shadow/passenger ownership and shared auxiliary texture consumers; implement proven stock-only readback/texture provenance or mirrored composite path, keep fail-closed for unproven sources."
+      "implementation": "R7SeedInactivePair production callers (initial scene clear, subsequent scene replay including passenger/shadow/HUD raw draws, whole vehicle stage) now verify physical RT0/depth/MRT and viewport/scissor before and after private raster and after restoring live bindings. False-success private setters cannot submit raster to stock attachments. R7ReplayInactiveDraw emits a pending omission ticket only after successful private omission proof; R7 regular LEFT/RIGHT and raw R29/R30 paths commit it only after actual successful stock trampoline HRESULT, with generation/epoch/boundary/exact entry checks. No ticket is credited to a replacement frame. Existing native guard and public IPC untouched; CI assertions follow actual deferred ownership path.",
+      "test": "Actual extracted C++17 stereo initialization/physical false-success pre-raster and restore, UP/pending receipt 147 PASS; whole-vehicle stage/transport 168 PASS including failed stock draw receipt; disjoint offscreen PASS. Mock driver, not Windows/HMD proof.",
+      "ci": "Previous exact SHA 7bca41eb: Build, HUD Inspector, All-Car Regression and Exact SHA Isolated Package all SUCCESS. New push CI pending; CI source contract updated for deferred receipt, no required gate removed.",
+      "remaining": "A1-A4 IN_PROGRESS. Shared auxiliary composite from arbitrary offscreen surfaces remains fail-closed: full provenance and untracked LockRect/other writes are not established. Physical shadow/passenger/HUD scene parity, GPU depth/state restore and 120fps cost unproven; HMD UNTESTED.",
+      "next_source_action": "Implement bounded per-frame auxiliary source provenance with exact full initialization and invalidation on physical raster/copy/upload/CPU access; connect proven shared-source StretchRect to private eye composite, retaining stock HRESULT and generation ownership. Measure additional physical getter cost before activation."
     }
   },
   "development_batch_policy": {

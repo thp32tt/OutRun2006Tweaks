@@ -2140,7 +2140,7 @@ namespace OutRunVRStereo
             IDirect3DDevice9* d,IDirect3DSurface9* expectedRt,
             IDirect3DSurface9* expectedDepth,BindColor bindColor,
             BindDepth bindDepth,ClearEye clearEye,unsigned firstEye=0,unsigned eyeCount=2,
-            bool requireFullViewport=true,bool omitRaster=false) noexcept
+            bool requireFullViewport=true,bool omitRaster=false,bool verifyPhysical=false) noexcept
         {
             if(firstEye>=2||!eyeCount||eyeCount>2-firstEye||
                 !d||pair.device!=d||!expectedRt||!expectedDepth||
@@ -2195,6 +2195,28 @@ namespace OutRunVRStereo
                 if(!current())return R7CandidateSeedResult::DirtyRestore;
                 return rasterCurrent()?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
             }
+            // D3D setters can return success while a callback changes the
+            // actual binding. Probe before raster (not just after pixels have
+            // escaped) and after recovery, for all production scene replay.
+            auto verify=[&](IDirect3DSurface9* expectedColor,IDirect3DSurface9* expectedZ,auto check){
+                if(!verifyPhysical)return true;
+                IDirect3DSurface9* color=nullptr;IDirect3DSurface9* z=nullptr;
+                D3DVIEWPORT9 vp{};RECT clip{};
+                bool ok=check()&&SUCCEEDED(d->GetRenderTarget(0,&color))&&check()&&color==expectedColor&&
+                    SUCCEEDED(d->GetDepthStencilSurface(&z))&&check()&&z==expectedZ;
+                ReleaseCom(z);ReleaseCom(color);
+                if(!ok||!check())return false;
+                for(UINT slot=1;slot<pair.simultaneousTargets;++slot){
+                    const HRESULT hr=d->GetRenderTarget(slot,&color);
+                    ok=!color&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
+                    ReleaseCom(color);
+                    if(!ok||!check())return false;
+                }
+                return SUCCEEDED(d->GetViewport(&vp))&&check()&&
+                    SUCCEEDED(d->GetScissorRect(&clip))&&check()&&
+                    std::memcmp(&vp,&viewport,sizeof(vp))==0&&
+                    std::memcmp(&clip,&scissor,sizeof(clip))==0;
+            };
             bool seeded=true;
             for(unsigned i=firstEye;i<firstEye+eyeCount;++i){
                 const auto& eye=pair.eyes[i];
@@ -2202,7 +2224,9 @@ namespace OutRunVRStereo
                     FAILED(bindColor(eye.color))||!rasterCurrent()||
                     FAILED(bindDepth(eye.depth))||!rasterCurrent()||
                     FAILED(d->SetViewport(&viewport))||!rasterCurrent()||
-                    FAILED(d->SetScissorRect(&scissor))||!rasterCurrent()||FAILED(clearEye())||!rasterCurrent()){
+                    FAILED(d->SetScissorRect(&scissor))||!rasterCurrent()||
+                    !verify(eye.color,eye.depth,rasterCurrent)||FAILED(clearEye())||!rasterCurrent()||
+                    !verify(eye.color,eye.depth,rasterCurrent)){
                     seeded=false;break;
                 }
             }
@@ -2216,6 +2240,7 @@ namespace OutRunVRStereo
             if(!current()||FAILED(d->SetViewport(&viewport)))restored=false;
             if(!current()||FAILED(d->SetScissorRect(&scissor)))restored=false;
             if(!current())restored=false;
+            if(restored&&!verify(rt,depth,current))restored=false;
             ReleaseCom(depth);ReleaseCom(rt);
             // Even the final restore setter or Release can retire ownership.
             // Present alone keeps saved attachments valid but ends the raster
@@ -2327,7 +2352,8 @@ namespace OutRunVRStereo
                 lc,ld,
                 [&](IDirect3DSurface9* s){return SetRenderTargetHook.stdcall<HRESULT>(device,0u,s);},
                 [&](IDirect3DSurface9* s){return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,s);},
-                [&](){return ClearHook.stdcall<HRESULT>(device,0u,static_cast<const D3DRECT*>(nullptr),flags,color,z,stencil);});
+                [&](){return ClearHook.stdcall<HRESULT>(device,0u,static_cast<const D3DRECT*>(nullptr),flags,color,z,stencil);},
+                0,2,true,false,true);
             if(result==R7CandidateSeedResult::Seeded){
                 if(ExternalAtomicCandidates.generation!=generation||!current()||
                     ExternalAtomicCandidates.generation!=generation){
@@ -2459,7 +2485,7 @@ namespace OutRunVRStereo
                 liveColor,liveDepth,
                 [&](IDirect3DSurface9* s){return SetRenderTargetHook.stdcall<HRESULT>(device,0u,s);},
                 [&](IDirect3DSurface9* s){return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,s);},
-                [&](){return drawCall();},eye,1,false,omitRaster);
+                [&](){return drawCall();},eye,1,false,omitRaster,true);
             if(result!=R7CandidateSeedResult::Seeded){
                 ExternalAtomicReplayEpoch=0;
                 return result;
@@ -3435,6 +3461,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // Driver getters/Release can synchronously cross native callback
             // or Present boundaries. Credit only the exact PMT entry captured
             // BEFORE that proof, never whichever receipt is active afterward.
+            const bool sameFrame=ticket.key.resource==ExternalAtomicCandidates.generation&&
+                ticket.key.boundary==R7CandidateBoundarySerial&&ticket.key.present==PresentEpoch;
+            if(!sameFrame)return;
             if(!ticket.owner||replay!=ticket.owner){
                 ExternalAtomicReplayEpoch=0;return;
             }
@@ -3446,12 +3475,27 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             ++replay->omitted[eye];
         }
+        // The private omission proof is not a receipt for the physical
+        // stock draw. Commit only after its exact trampoline has succeeded.
+        void R7CompleteNativeStockOmission(const R7NativeOmissionTicket& ticket,
+            unsigned eye,HRESULT stockHr) noexcept
+        {
+            if(!ticket.owner)return;
+            R7RecordNativeStockOmission(ticket,eye,SUCCEEDED(stockHr)?
+                R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable);
+        }
         template<class DrawCall>
         R7CandidateSeedResult R7ReplayInactiveDraw(IDirect3DDevice9* device,
             unsigned eye,IDirect3DSurface9* color,IDirect3DSurface9* depth,
-            DrawCall& drawCall,bool up,bool indexedUp,bool allowStockOnly=true) noexcept
+            DrawCall& drawCall,bool up,bool indexedUp,bool allowStockOnly=true,
+            R7NativeOmissionTicket* pendingOmission=nullptr) noexcept
         {
+            if(pendingOmission)*pendingOmission={};
             const auto omission=allowStockOnly?R7CaptureNativeStockOmission():R7NativeOmissionTicket{};
+            if(omission.owner&&!pendingOmission){
+                R7RecordNativeStockOmission(omission,eye,R7CandidateSeedResult::Unavailable);
+                return R7CandidateSeedResult::Unavailable;
+            }
             const bool stockOnly=omission.owner!=nullptr;
             bool inputRestoreFailed=false;
             auto candidateDraw=[&]() -> HRESULT {
@@ -3487,7 +3531,11 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 return inputRestoreFailed?E_FAIL:hr;
             };
             const auto result=R7ReplayInactiveEye(device,eye,color,depth,candidateDraw,stockOnly);
-            if(stockOnly)R7RecordNativeStockOmission(omission,eye,result);
+            if(stockOnly){
+                if(result==R7CandidateSeedResult::Seeded&&!inputRestoreFailed)
+                    *pendingOmission=omission;
+                else R7RecordNativeStockOmission(omission,eye,R7CandidateSeedResult::Unavailable);
+            }
             if(inputRestoreFailed||result!=R7CandidateSeedResult::Seeded)
                 ExternalAtomicReplayEpoch=0;
             return inputRestoreFailed?R7CandidateSeedResult::DirtyRestore:result;
@@ -3534,6 +3582,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 else if(rt==RightEyeSurface&&depth==RightEyeDepth)eye=1;
             }
             auto result=R7CandidateSeedResult::Unavailable;
+            R7NativeOmissionTicket pendingOmission{};
             if(current()){
                 RevokeDepthClearReplayBeforeLeftDraw(device,eye>=0);
                 // Depth/stencil write-mask queries may themselves retire
@@ -3543,7 +3592,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     LastMainDepthClearStamp.OnPotentialWrite(clearFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL));
                 if(eye>=0&&rasterCurrent())
                     result=R7ReplayInactiveDraw(device,
-                        static_cast<unsigned>(eye),rt,depth,drawCall,up,indexedUp,clearFlags==0);
+                        static_cast<unsigned>(eye),rt,depth,drawCall,up,indexedUp,clearFlags==0,&pendingOmission);
             }
             ReleaseCom(depth);ReleaseCom(rt);
             if(result!=R7CandidateSeedResult::Seeded||!rasterCurrent())
@@ -3558,6 +3607,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // A same-generation Present invalidates replay, not the stock
             // operation. A retirement before this point vetoes all live IO.
             const HRESULT hr=drawCall();
+            if(pendingOmission.owner)R7CompleteNativeStockOmission(pendingOmission,
+                static_cast<unsigned>(eye),hr);
             if(FAILED(hr)||!rasterCurrent())ExternalAtomicReplayEpoch=0;
             return hr;
         }
@@ -4250,9 +4301,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 ExternalAtomicReplayEpoch==PresentEpoch;
             RevokeDepthClearReplayBeforeLeftDraw(device,mirrorCandidate);
             if(!leftCurrent())return retiredLeft();
+            R7NativeOmissionTicket leftOmission{};
             if(mirrorCandidate){
                 const auto replay=R7ReplayInactiveDraw(device,0,TrackedRenderTarget,
-                    TrackedDepthStencil,drawCall,up,indexedUp);
+                    TrackedDepthStencil,drawCall,up,indexedUp,true,&leftOmission);
                 if(!leftCurrent())return retiredLeft();
                 if(replay==R7CandidateSeedResult::DirtyRestore){
                     if(draw.worldStereo){
@@ -4270,6 +4322,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             if(!leftCurrent())return retiredLeft();
 			const HRESULT leftHr=drawCall();
+            R7CompleteNativeStockOmission(leftOmission,0,leftHr);
             if(!leftCurrent()){retiredLeft();return leftHr;}
 			if(FAILED(leftHr))
 			{
@@ -4331,9 +4384,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
 					}
 				}
                 if(!rightCurrent())rightHr=E_FAIL;
+                R7NativeOmissionTicket rightOmission{};
                 if(SUCCEEDED(rightHr)&&mirrorCandidate&&ExternalAtomicReplayEpoch==PresentEpoch){
                     const auto replay=R7ReplayInactiveDraw(device,1,RightEyeSurface,RightEyeDepth,
-                        drawCall,up,indexedUp);
+                        drawCall,up,indexedUp,true,&rightOmission);
                     if(replay==R7CandidateSeedResult::DirtyRestore){
                         rightFailure=OutRunVR::StereoFailureRestoreFailed;
                         rightHr=E_FAIL;
@@ -4348,6 +4402,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 					rightFailure=OutRunVR::StereoFailureRightDrawFailed;
 					rightDrawAttempted=true;
 					rightHr=drawCall();
+                    R7CompleteNativeStockOmission(rightOmission,1,rightHr);
 				}
 				restoreOk=RestoreRightPassState(device,savedRt,savedDepth,
 					savedViewport,draw.originalConstants,
@@ -5334,7 +5389,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     stateDirty=drawn.receipt.stateMayBeDirty;
                     if(!drawn.isolatedEyeComplete||!current())return E_FAIL;
                     return S_OK;
-                },eye,1,false);
+                },eye,1,false,false,true);
             if(stateDirty||seeded==R7CandidateSeedResult::DirtyRestore)
                 return IsolatedStageResult::DirtyRestore;
             // Same-generation Present is a clean candidate retirement, not a
