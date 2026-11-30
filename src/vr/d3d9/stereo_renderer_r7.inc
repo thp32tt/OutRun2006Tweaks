@@ -2929,12 +2929,28 @@ namespace OutRunVRStereo
                 const HRESULT hr=device->GetTexture(slot,&texture);
                 bool ok=SUCCEEDED(hr)&&proof.Current();
                 if(ok&&texture){
-                    D3DSURFACE_DESC desc{};
-                    ok=texture->GetType()==D3DRTYPE_TEXTURE&&proof.Current()&&
-                        SUCCEEDED(static_cast<IDirect3DTexture9*>(texture)->GetLevelDesc(0,&desc))&&
-                        proof.Current()&&!(desc.Usage&D3DUSAGE_DEPTHSTENCIL);
-                    if(ok&&(desc.Usage&D3DUSAGE_RENDERTARGET))
-                        ok=R7SharedSamplerTextureCurrent(device,static_cast<IDirect3DTexture9*>(texture))&&proof.Current();
+                    // Static environment/volume textures are independent
+                    // inputs too; renderable cube/volume and depth remain
+                    // unsupported because their subresources lack receipts.
+                    const auto type=texture->GetType();
+                    DWORD usage=0;ok=proof.Current();
+                    if(ok&&type==D3DRTYPE_TEXTURE){
+                        D3DSURFACE_DESC desc{};
+                        ok=SUCCEEDED(static_cast<IDirect3DTexture9*>(texture)->GetLevelDesc(0,&desc));
+                        usage=desc.Usage;
+                    }else if(ok&&type==D3DRTYPE_CUBETEXTURE){
+                        D3DSURFACE_DESC desc{};
+                        ok=SUCCEEDED(static_cast<IDirect3DCubeTexture9*>(texture)->GetLevelDesc(0,&desc));
+                        usage=desc.Usage;
+                    }else if(ok&&type==D3DRTYPE_VOLUMETEXTURE){
+                        D3DVOLUME_DESC desc{};
+                        ok=SUCCEEDED(static_cast<IDirect3DVolumeTexture9*>(texture)->GetLevelDesc(0,&desc));
+                        usage=desc.Usage;
+                    }else ok=false;
+                    ok=ok&&proof.Current()&&!(usage&D3DUSAGE_DEPTHSTENCIL);
+                    if(ok&&(usage&D3DUSAGE_RENDERTARGET))
+                        ok=type==D3DRTYPE_TEXTURE&&R7SharedSamplerTextureCurrent(device,
+                            static_cast<IDirect3DTexture9*>(texture))&&proof.Current();
                 }
                 ReleaseCom(texture);
                 if(!ok||!proof.Current())return false;
@@ -3528,6 +3544,11 @@ namespace OutRunVRStereo
                 clear.deferredGraphDepth==previous&&R7DeferredGraphMatches(device,clear);
             const bool preserveClear=clear.Current()&&clear.awaitingUnbind&&clear.deferredClear&&
                 !clear.deferredGraphSlots&&clear.surface==rt&&clear.depth==previous&&requested==previous;
+            // A depth-only bind cannot change the already rendered color.
+            // Keep its mono receipt across verified attachment transitions,
+            // but never carry depth content or a deferred Clear to a new Z.
+            const bool preserveMono=!clear.deferredGraphSlots&&clear.samplerIndependent&&
+                R7AuxiliaryBoundCurrent(device,clear)&&proof.Matches(rt,previous,proof.serial);
             const bool hasDepth=proof.HasDepth();
             const bool carry=(hasDepth||preserveClear)&&proof.Matches(rt,previous,proof.serial);
             IDirect3DSurface9* colors[4]{};
@@ -3547,6 +3568,15 @@ namespace OutRunVRStereo
                         clear.serial=after;
                         if(clear.Current())R7AuxiliaryFill=clear;
                     }
+                }
+                if(preserveMono&&unchanged&&serial==proof.serial+1&&SUCCEEDED(hr)&&
+                    proof.Matches(rt,requested,after)){
+                    clear.serial=after;
+                    if(requested!=previous){
+                        clear.depth=nullptr;clear.depthFlags=0;
+                        clear.deferredClear=nullptr;clear.deferredFlags=0;
+                    }
+                    if(clear.Current())R7AuxiliaryFill=clear;
                 }
                 if(preserveGraph&&unchanged&&serial==proof.serial+1&&SUCCEEDED(hr)){
                     clear.serial=after;
@@ -3573,6 +3603,10 @@ namespace OutRunVRStereo
                 proof.deferredColors[index]==requested&&R7DeferredGraphMatches(device,proof);
             const bool preserveClear=transfer&&verifyRequest&&proof.deferredClear&&!proof.deferredGraphSlots&&
                 requested==previous&&proof.surface==previous&&proof.depth==depth;
+            const bool monoBound=transfer&&verifyRequest&&R7DeferredGraphHasMonoColor(proof)&&
+                proof.samplerIndependent&&R7AuxiliaryBoundCurrent(device,proof)&&
+                binding.Matches(previous,depth,binding.serial);
+            const bool preserveMono=monoBound&&!proof.deferredGraphSlots&&requested==previous;
             const bool hasDepth=verifyRequest&&binding.HasDepth();
             const bool carry=verifyRequest&&!index&&requested&&(hasDepth||preserveClear)&&
                 binding.Matches(previous,depth,binding.serial);
@@ -3600,7 +3634,13 @@ namespace OutRunVRStereo
                 }
                 if(pair.generation!=generation||PresentEpoch!=epoch||R7CandidateBoundarySerial!=boundary)return hr;
                 if(R7AuxiliaryContentSerial!=serial)pair.ClearSharedSamples();
-                if(transfer&&!preserveClear&&!preserveGraph&&R7DeferredGraphHasMonoColor(proof)&&
+                // The production RT0 hook supplies the requested surface.
+                // Do not publish on a false-success no-op or an unverified
+                // attachment transition; no-op binds retain bound color.
+                const bool verifiedTransfer=!verifyRequest||
+                    (monoBound&&requested!=previous&&binding.Matches(requested,depth,serial));
+                if(transfer&&!preserveClear&&!preserveGraph&&!preserveMono&&
+                    verifiedTransfer&&R7DeferredGraphHasMonoColor(proof)&&
                     SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
                     ++proof.serial;proof.awaitingUnbind=false;proof.deferredClear=nullptr;proof.deferredGraphSlots=0;
                     if(proof.Current()){R7AuxiliaryFill=proof;R7PublishSharedSamplerProof(proof);}
@@ -3612,6 +3652,11 @@ namespace OutRunVRStereo
                         proof.serial=serial;
                         if(proof.Current())R7AuxiliaryFill=proof;
                     }
+                }
+                if(preserveMono&&serial==binding.serial+1&&SUCCEEDED(hr)&&
+                    binding.Matches(previous,depth,serial)){
+                    proof.serial=serial;
+                    if(proof.Current())R7AuxiliaryFill=proof;
                 }
                 if(preserveGraph&&serial==binding.serial+1&&R7AuxiliaryContentSerial==serial&&SUCCEEDED(hr)){
                     proof.serial=serial;

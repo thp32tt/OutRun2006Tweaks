@@ -1546,6 +1546,55 @@ int main(){
  assert(StretchRectDest(&game,&unknown,nullptr,&right,nullptr,0)==S_OK&&cr.pixels==25&&copies==4);
  assert(game.rtGets==2*ExternalAtomicCandidates.simultaneousTargets);
  ++cases;
+ // Real mono producer: verified redundant RT0 bind, depth switch,
+ // then a fresh depth clear and both-eye sampler consumption.
+ for(unsigned fault=0;fault<10;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;game.rt[0]=TrackedRenderTarget=&aux;TrackedDepthStencil=nullptr;
+  auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{aux.pixels=11;return S_OK;})==S_OK);
+  cube.type=D3DRTYPE_CUBETEXTURE;cube.usage=fault==1?1:0;
+  volume.type=D3DRTYPE_VOLUMETEXTURE;volume.usage=fault==2?2:0;
+  game.samples[0]=&cube;game.samples[1]=&volume;
+  auto raster=[](){++aux.pixels;return S_OK;};
+  assert(R7ExecuteAuxiliaryRaster(&game,raster,false)==S_OK);
+  assert(R7AuxiliaryFill.Current()==(fault!=1&&fault!=2));
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[&](){
+    if(fault==3)game.rt[0]=&left;
+    return fault==4?E_FAIL:S_OK;
+  },&aux,true)==(fault==4?E_FAIL:S_OK));
+  if(fault==3)game.rt[0]=&aux;
+  const bool beforeDepth=fault!=1&&fault!=2&&fault!=3&&fault!=4;
+  assert(R7AuxiliaryFill.Current()==beforeDepth);
+  game.depth=nullptr;TrackedDepthStencil=nullptr;
+  assert(R7ExecuteAuxiliaryDepthBind(&game,&auxZ,true,[&](){
+    if(fault!=5)game.depth=&auxZ;
+    return fault==6?E_FAIL:S_OK;
+  })==(fault==6?E_FAIL:S_OK));
+  TrackedDepthStencil=game.depth;
+  const bool afterDepth=beforeDepth&&fault!=5&&fault!=6;
+  assert(R7AuxiliaryFill.Current()==afterDepth);
+  game.z=1;
+  if(afterDepth){
+    assert(!R7AuxiliaryFill.depth&&!R7AuxiliaryFill.depthFlags);
+    if(fault!=7)assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,2|4,[]{return S_OK;})==S_OK);
+    assert(R7ExecuteAuxiliaryRaster(&game,raster,false)==S_OK);
+  }
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[&](){
+    if(fault!=8)game.rt[0]=&left;
+    return fault==9?E_FAIL:S_OK;
+  },&left,true)==(fault==9?E_FAIL:S_OK));
+  TrackedRenderTarget=game.rt[0];
+  if(fault==8)game.rt[0]=TrackedRenderTarget=&left;
+  game.samples[0]=&texture;game.samples[1]=nullptr;
+  bool dirty=false;unsigned draws=0;
+  auto consume=[&](){++draws;return S_OK;};
+  const bool admitted=afterDepth&&fault<7;
+  for(unsigned eye=0;eye<2;++eye)
+    assert(R7ExecuteSceneSamplerDraw(&game,eye,consume,dirty)==(admitted?S_OK:E_FAIL)&&!dirty);
+  assert(draws==(admitted?2u:0u)&&!cube.refs&&!volume.refs&&!texture.refs);TrackedDepthStencil=&ld;++cases;
+ }
  // Actual main-eye caller delegates to the same checked UP input owner.
  // The attachment owner is mocked here; actual input and sampler calls
  // are extracted production functions.
