@@ -3231,8 +3231,13 @@ namespace OutRunVRStereo
         }
 
         bool R7SharedSurfaceCurrent(IDirect3DDevice9* device,IDirect3DSurface9* surface,
-            IDirect3DTexture9* texture=nullptr) noexcept
+            IDirect3DTexture9* texture=nullptr,R7AuxiliaryFillProof* selected=nullptr) noexcept
         {
+            if(selected){
+                *selected={};
+                if(InternalStereoPass||!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||
+                    !IsGameDevice(device))return false;
+            }
             auto& pair=ExternalAtomicCandidates;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto serial=R7AuxiliaryContentSerial;
@@ -3255,7 +3260,17 @@ namespace OutRunVRStereo
                 (!texture||parent==texture)&&current();
             ReleaseCom(parent);
             if(!textureOk||!current())return false;
-            return R7AuxiliaryUnbound(device,surface)&&current()&&registered();
+            if(!R7AuxiliaryUnbound(device,surface)||!current()||!registered())return false;
+            // One physical proof is enough for the explicit copy owner.
+            // Return the exact stamp while still inside the validated
+            // driver-call boundary; no second full MRT/parent walk.
+            if(selected){
+                R7AuxiliaryFillProof proof{id,epoch,generation,boundary,serial,false,true};
+                proof.surface=surface;
+                if(!proof.Current())return false;
+                *selected=proof;
+            }
+            return true;
         }
         bool R7SharedSamplerTextureCurrent(IDirect3DDevice9* device,IDirect3DTexture9* texture) noexcept
         {
@@ -3664,11 +3679,8 @@ namespace OutRunVRStereo
                 return sceneResult;
             bool shared=R7SharedAuxiliarySource(device,source);
             auto proof=R7AuxiliaryFill;
-            if(!shared&&R7SharedSurfaceCurrent(device,source)){
-                proof=R7CaptureAuxiliaryFill(device,source);
-                shared=proof.Current()&&R7SharedSurfaceCurrent(device,source)&&proof.Current();
-                proof.samplerIndependent=shared;
-            }
+            if(!shared)
+                shared=R7SharedSurfaceCurrent(device,source,nullptr,&proof);
             // A full copy/resolve from a proven independent source can
             // initialize a second standalone target, without reading either
             // stock eye. Only creation-tagged level zero or standalone

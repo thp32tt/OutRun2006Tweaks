@@ -69,7 +69,8 @@ struct IDirect3DDevice9{
  }
  HRESULT GetViewport(D3DVIEWPORT9* v){*v=vp;return S_OK;}
  HRESULT GetScissorRect(RECT* r){*r=clip;return S_OK;}
- HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** out){*out=rt[slot];if(*out){++(*out)->refs;return S_OK;}return D3DERR_NOTFOUND;}
+ unsigned rtGets=0;
+ HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** out){++rtGets;*out=rt[slot];if(*out){++(*out)->refs;return S_OK;}return D3DERR_NOTFOUND;}
 } game,other;
 using IDirect3DDevice9Ex=IDirect3DDevice9;
 HRESULT IDirect3DSurface9::GetContainer(const GUID& g,void** out){
@@ -644,6 +645,20 @@ int main(){
   assert(R7ExecuteSceneSamplerDraw(&game,0,consume,dirty)==(fault?E_FAIL:S_OK)&&!dirty);
   assert(draws==unsigned(!fault)&&!auxZ.refs&&!auxZ2.refs);++cases;
  }
+ // Persistent explicit copy obtains a single physical attachment proof
+ // rather than re-walking all MRT bindings for a second source receipt.
+ reset();IDirect3DTexture9* first=nullptr;
+ assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+ texture.usage=1;unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+ secondTexture.level=&unknown;secondTexture.usage=1;
+ assert(ColorFillDest(&game,&aux,nullptr,15)==S_OK);
+ assert(ColorFillDest(&game,&unknown,nullptr,25)==S_OK);
+ game.rtGets=0;
+ assert(StretchRectDest(&game,&aux,nullptr,&left,nullptr,0)==S_OK&&cl.pixels==15&&copies==2);
+ assert(game.rtGets==ExternalAtomicCandidates.simultaneousTargets);
+ assert(StretchRectDest(&game,&unknown,nullptr,&right,nullptr,0)==S_OK&&cr.pixels==25&&copies==4);
+ assert(game.rtGets==2*ExternalAtomicCandidates.simultaneousTargets);
+ ++cases;
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;
  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&filled,nullptr)==S_OK);
