@@ -4396,7 +4396,7 @@
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T02:30:00+09:00",
+  "last_updated_kst": "2026-12-01T03:00:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,17 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 141,
+      "base_head": "238d5287af6cffb7725a03567dc4c1cfef2aa93b",
+      "focus": "A2/A4 retained-depth deferred graph attachment transitions and dependent raster CI",
+      "implementation": "R7CarryDeferredGraphBinding now admits physically verified retained depth graph changes after the binding owner has carried the exact current lease. MRT removal keeps the surviving full color seed and the same depth owner; new/replaced RT invalidates color. Depth detach or fresh Z replacement keeps only proven color; changed retained owner, stale creation ID/format and unrequested slot changes fail closed. The depth and target bind callers both use this path. Fresh standalone Z requires explicit complete depth/stencil clear before private replay; detached Z has no depth attachment. Disjoint extraction harness updated to compile the new unreachable deferred-graph branch without fabricating proof.",
+      "test": "Actual production C++17 extraction R7_AUXILIARY_FILL_PROVENANCE_PASS 694 (+16); R7_DISJOINT_OFFSCREEN_PASS. Includes ordinary non-discard and INTZ retained owners, MRT removal, null/fresh Z replacement, missing stencil, failed/false graph binding, stale tag/format, new RT invalidating color. Test mock allocators separated only for mixed INTZ/standalone Z to avoid false alias. Windows/GPU/HMD untested for new SHA.",
+      "ci": "Base 238d5287 exact SHA: Build 46475202536 SUCCESS; HUD 46475202407 SUCCESS; Package 46475202258 SUCCESS; All-Car 46475202247 FAILURE in disjoint extraction (missing prior carry helper stub and receipt field), addressed by current code/test batch and disjoint local PASS. New SHA pending.",
+      "remaining": "A1-A4 IN_PROGRESS. Unproven switches to another retained depth owner, depth-only graph without color, native shadow/passenger/HUD integration and final A3 transport activation remain open. HMD UNTESTED; guard unchanged.",
+      "next_source_action": "Check latest exact-SHA CI once. Continue native shadow/passenger/HUD or A3 final descriptor/transport integration; prove actual retained depth owner switch only where physical same-eye ownership and initialization are exact. No activation without real transaction evidence."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 140,
       "base_head": "666402aafac57fe511c72facff8d805b2c4089dc",
       "focus": "A2/A4 component-preserving deferred graph binding and immediate private depth seed",
@@ -4611,21 +4622,6 @@
       "source_blobs": {
         "src/vr/d3d9/stereo_renderer_r7.inc": "a62a87bf4a605fd1f26a54cb5b0e93fe560853df",
         "tests/r7_auxiliary_fill_provenance_test.py": "f834014933ddf81615365e10bd438c45d32e2a7c"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 139,
-      "base_head": "7e4655ab2471b634577107fb04975c599e5473b9",
-      "focus": "A2/A4 deferred INTZ full clear graph and retained depth transfer",
-      "implementation": "R7CaptureDeferredClearGraph now admits creation-proven same-device INTZ depth parents and records exact level-zero creation ID, dimensions, format and retained parent/epoch. Split color/Z/stencil full clears merge only across exact unchanged graph; no-op RT/Z bind revalidates depth identity via R7DeferredGraphMatches. R7TrySceneAuxiliaryRaster validates the deferred format and ID before allocation, replays only private attachments, publishes exact depth parent only after stock/private draw and restoration. Existing R7TryDeferredRetainedColorClear now carries INTZ lease through fresh single/MRT color producer, transfers ownership without cloning depth. Original fallback and activation guard unchanged.",
-      "test": "Extracted actual C++17 R7_AUXILIARY_FILL_PROVENANCE_PASS 660 (+26). Fresh INTZ split full clears, sparse MRT and no-op binds, private seed/draw, physical detach and depth sampler; retained INTZ single/MRT color seed and exact depth parent transfer; negatives invalid tag/device/size, missing stencil, changed attachment, allocation/seed failure, feedback, intervening write, failed stock Clear, query and stale serial. Windows/GPU/HMD not tested.",
-      "ci": "Base 7e4655ab exact SHA all four SUCCESS: Build 46464564570, HUD 46464564530, All-Car 46464564709, Package 46464564565. New SHA pending.",
-      "remaining": "A1-A4 IN_PROGRESS; no GPU retail INTZ trace or HMD evidence. Deferred full-clear graph requires uninterrupted full compatible RT/Z graph; arbitrary rebind, depth-only graph without a color target, other depth formats/RESZ remain unsupported. Native shadow/passenger/HUD trace and A3 final transport/activation still unverified; guard closed.",
-      "next_source_action": "Implement exact safe deferred graph continuation for attachment changes where untouched color/Z components can be proved; alternatively connect native shadow/passenger/HUD consumer and A3 pair transport. Do not relax physical binding/creation ID or original fallback. Check new CI once.",
-      "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "fd793c784108ab985dfaf3d30322b72063d740da",
-        "tests/r7_auxiliary_fill_provenance_test.py": "7c986f3195f0c348f99c22bec4a1c2525a335e3a"
       }
     }
   },

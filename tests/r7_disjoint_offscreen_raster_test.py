@@ -96,6 +96,10 @@ std::atomic<bool> StereoBaseCallbacksArmed{true};
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 struct ClearReceipt{bool Current()const{return false;}bool awaitingUnbind=false,samplerIndependent=false;void* deferredClear=nullptr;DWORD depthFlags=0,deferredFlags=0;IDirect3DSurface9* surface=nullptr,*depth=nullptr;std::uint64_t serial=0;UINT deferredGraphSlots=0,independentSlots=0;IDirect3DSurface9* deferredGraphDepth=nullptr,*independentDepth=nullptr;} R7AuxiliaryFill;
 bool R7DeferredGraphMatches(IDirect3DDevice9*,const ClearReceipt&){return false;}
+// No deferred graph is admitted in this disjoint-only extraction. The
+// production binding/clear owner is executed by the provenance test.
+struct R7NativeAuxiliaryStamp;
+bool R7CarryDeferredGraphBinding(IDirect3DDevice9*,const ClearReceipt&,UINT,IDirect3DSurface9*,std::uint64_t,const R7NativeAuxiliaryStamp&){assert(false);return false;}
 // The independent color receipt owner is exercised in the auxiliary probe.
 bool R7AuxiliaryBoundCurrent(IDirect3DDevice9*,const ClearReceipt&){return false;}
 bool R7IndependentMrtMatches(IDirect3DDevice9*,const ClearReceipt&,IDirect3DSurface9*){return false;}

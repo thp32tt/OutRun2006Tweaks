@@ -119,8 +119,8 @@ struct IDirect3DDevice9{
  HRESULT SetStreamSource(UINT,IDirect3DVertexBuffer9* v,UINT o,UINT s){if(!skipStreamSet){stream=v;offset=o;stride=s;}return failStreamSet?E_FAIL:S_OK;}
  HRESULT SetIndices(IDirect3DIndexBuffer9* i){if(!skipIndexSet)indices=i;return failIndexSet?E_FAIL:S_OK;}
  unsigned binds=0,failBind=0,skipBind=0;unsigned viewportSets=0,failViewport=0;
- unsigned depthCreates=0,depthBinds=0,failDepthBind=0;bool failDepthCreate=false,aliasDepth=false,badDepthDesc=false;
- HRESULT CreateDepthStencilSurface(UINT w,UINT h,D3DFORMAT f,D3DMULTISAMPLE_TYPE m,DWORD q,BOOL discard,IDirect3DSurface9** out,HANDLE*){assert(!discard);if(failDepthCreate)return E_FAIL;assert(depthCreates<8);auto* p=aliasDepth?depth:&privateZ[depthCreates];++depthCreates;p->desc={w,h,D3DUSAGE_DEPTHSTENCIL,D3DPOOL_DEFAULT,m,f,q};if(badDepthDesc)++p->desc.Width;p->AddRef();*out=p;return S_OK;}
+ unsigned depthCreates=0,depthCreateOffset=0,depthBinds=0,failDepthBind=0;bool failDepthCreate=false,aliasDepth=false,badDepthDesc=false;
+ HRESULT CreateDepthStencilSurface(UINT w,UINT h,D3DFORMAT f,D3DMULTISAMPLE_TYPE m,DWORD q,BOOL discard,IDirect3DSurface9** out,HANDLE*){assert(!discard);if(failDepthCreate)return E_FAIL;assert(depthCreates+depthCreateOffset<8);auto* p=aliasDepth?depth:&privateZ[depthCreates+depthCreateOffset];++depthCreates;p->desc={w,h,D3DUSAGE_DEPTHSTENCIL,D3DPOOL_DEFAULT,m,f,q};if(badDepthDesc)++p->desc.Width;p->AddRef();*out=p;return S_OK;}
  HRESULT SetViewport(const D3DVIEWPORT9* v){++viewportSets;vp=*v;return viewportSets==failViewport?E_FAIL:S_OK;}
  HRESULT SetScissorRect(const RECT* r){clip=*r;return S_OK;}
  HRESULT GetViewport(D3DVIEWPORT9* v){*v=vp;return S_OK;}
@@ -242,7 +242,7 @@ void reset(){
  InternalStereoPass=FrameStereoIncomplete=FrameRightDrawFailed=false;StereoBaseCallbacksArmed=true;
  aux={};unknown={};third={};fourth={};auxZ={};auxZ2={};depthTagged=false;game.rt[0]=TrackedRenderTarget=&left;game.rt[1]=game.rt[2]=game.rt[3]=nullptr;
  for(auto& z:privateZ){z={};}
- game.depthCreates=game.depthBinds=game.failDepthBind=0;game.failDepthCreate=game.aliasDepth=game.badDepthDesc=false;
+ game.depthCreates=game.depthCreateOffset=game.depthBinds=game.failDepthBind=0;game.failDepthCreate=game.aliasDepth=game.badDepthDesc=false;
  game.stream=&vb;game.indices=&ib;game.offset=16;game.stride=32;
  game.failStreamGet=game.failIndexGet=game.failStreamSet=game.failIndexSet=game.skipStreamSet=game.skipIndexSet=false;
  game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
@@ -1097,8 +1097,8 @@ int main(){
  }
  // After an immediate private allocation decline, a deferred full
  // stock color Clear keeps the old depth lease and seeds on first raster.
- for(unsigned iteration=0;iteration<28;++iteration){
-  const unsigned fault=iteration%14;const bool intz=iteration>=14;
+ for(unsigned iteration=0;iteration<44;++iteration){
+  const unsigned fault=iteration%22;const bool intz=iteration>=22;
   reset();IDirect3DTexture9* first=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
   texture.usage=1;
@@ -1121,13 +1121,17 @@ int main(){
    },rt,true);
   };
   assert(bind(0,&unknown)==S_OK);
-  const bool mrt=fault==9||fault==10;
+  const bool mrt=fault==9||fault==10||(fault>=14&&fault<=17);
   if(mrt)assert(bind(3,&third)==S_OK);
   assert(a.depthSerial==R7AuxiliaryContentSerial);
-  static unsigned privateClears;privateClears=0;
+  static unsigned privateClears;static bool detachedZ,freshZ;static IDirect3DSurface9* seedZ;
+  privateClears=0;detachedZ=fault==18;freshZ=fault>=20;seedZ=detachedZ?nullptr:&privateZ[0];
+  // The mock's INTZ texture and standalone Z allocators share privateZ[].
+  // Use a distinct standalone slot when INTZ already owns privateZ[0].
+  if(freshZ){seedZ=&privateZ[1];if(intz)game.depthCreateOffset=1;}
   auto seed=+[](IDirect3DDevice9* d,DWORD flags,D3DCOLOR c,float,DWORD)->HRESULT{
-   assert(InternalStereoPass&&flags==1&&d->depth==&privateZ[0]&&c==50);
-   ++privateClears;for(auto* rt:d->rt)if(rt)rt->pixels=c;return S_OK;
+   assert(InternalStereoPass&&flags==(freshZ?7u:1u)&&d->depth==seedZ&&c==50);
+   ++privateClears;for(auto* rt:d->rt)if(rt)rt->pixels=c;if(freshZ)d->depth->pixels=41;return S_OK;
   };
   unsigned stockClears=0;
   auto stockClear=[&](){++stockClears;assert(!InternalStereoPass&&game.depth==&auxZ);
@@ -1147,7 +1151,7 @@ int main(){
   D3DRECT rect{};
   const bool handled=R7TryDeferredRetainedColorClear(&game,fault==4?1u:0u,fault==4?&rect:nullptr,
     fault==11?3u:1u,stockClear,hr,dirty,seed,50,1.f,0);
-  if((fault>=1&&fault<=4)||fault>=11){
+  if((fault>=1&&fault<=4)||(fault>=11&&fault<=13)){
    assert(!handled&&!dirty&&!stockClears&&!privateClears&&!b.stock);
   }else if(fault>=5&&fault<=7){
    assert(handled&&!dirty&&stockClears==1&&!ExternalAtomicReplayEpoch&&!b.stock&&!privateClears);
@@ -1159,15 +1163,57 @@ int main(){
    if(fault==8)assert(bind(0,&unknown)==S_OK&&R7AuxiliaryFill.Current());
    if(fault==9)assert(R7ExecuteAuxiliaryDepthBind(&game,&auxZ,true,[]{return S_OK;})==S_OK&&R7AuxiliaryFill.Current());
    if(fault==10)assert(bind(3,&third)==S_OK&&R7AuxiliaryFill.Current());
+   if(fault>=14&&fault<=17){
+    auto h=R7ExecuteAuxiliaryTargetBind(&game,3,[&](){
+     if(fault==15)return E_FAIL;
+     game.rt[3]=nullptr;
+     if(fault==16)game.rt[2]=&third;
+     if(fault==17){if(intz)++auxZ.depthTextureId;else auxZ.desc.Format=D3DFMT_D16;}
+     return S_OK;
+    },nullptr,true);
+    assert(h==(fault==15?E_FAIL:S_OK));
+    if(fault==14)assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredFlags==1&&
+      R7AuxiliaryFill.deferredDepthOwner==1&&!R7AuxiliaryFill.deferredColors[3]);
+    else assert(!R7AuxiliaryFill.Current());
+   }
+   if(fault==18){
+    assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
+    TrackedDepthStencil=nullptr;game.samples[0]=&texture;
+    assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredFlags==1&&!R7AuxiliaryFill.deferredDepthOwner);
+   }
+   if(fault==19){assert(bind(0,&third)==S_OK);assert(!R7AuxiliaryFill.Current());}
+   if(freshZ){
+    auxZ2.desc=auxZ.desc;auxZ2.desc.Format=D3DFMT_D24S8;depthTagged=true;
+    assert(R7ExecuteAuxiliaryDepthBind(&game,&auxZ2,true,[]{game.depth=&auxZ2;return S_OK;})==S_OK);
+    TrackedDepthStencil=&auxZ2;game.samples[0]=&texture;
+    assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredFlags==1&&!R7AuxiliaryFill.deferredDepthOwner);
+    assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,2,[]{return S_OK;},seed,0,0.5f,0)==S_OK);
+    if(fault==20)assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,4,[]{auxZ2.pixels=41;return S_OK;},seed,0,0.5f,41)==S_OK);
+    else{
+     auto reject=[](){assert(false);return E_FAIL;};
+     assert(!R7TrySceneAuxiliaryRaster(&game,reject,false,hr,dirty)&&!dirty&&!privateClears);
+     TrackedDepthStencil=&ld;reset();++cases;continue;
+    }
+    assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredFlags==7);
+   }
+   if((fault>=15&&fault<=17)||fault==19){
+    auto reject=[](){assert(false);return E_FAIL;};
+    assert(!R7TrySceneAuxiliaryRaster(&game,reject,false,hr,dirty)&&!dirty&&!privateClears);
+    TrackedDepthStencil=&ld;reset();++cases;continue;
+   }
    unsigned stock=0,replay=0;
-   auto draw=[&](){if(InternalStereoPass){++replay;assert(game.depth==&privateZ[0]);}
-    else{++stock;assert(game.depth==&auxZ);}
-    assert(game.rt[0]->pixels==50);++game.depth->pixels;return S_OK;};
+   auto draw=[&](){if(InternalStereoPass){++replay;assert(game.depth==seedZ);}
+    else{++stock;assert(game.depth==(detachedZ?nullptr:freshZ?&auxZ2:&auxZ));}
+    assert(game.rt[0]->pixels==50);if(game.depth)++game.depth->pixels;return S_OK;};
    assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty)&&!dirty&&hr==S_OK);
-   assert(stock==1&&replay==1&&privateClears==1&&stockClears==1&&game.depthCreates==unsigned(!intz)&&depthTextureAlloc==unsigned(intz)&&
-     auxZ.pixels==33&&privateZ[0].pixels==33&&b.stockDepth==&auxZ&&!a.stockDepth);
-   if(intz){assert(b.stockDepthTexture==&depthTexture&&b.mirrorDepthTexture==&privateDepthTextures[0]&&
+   assert(stock==1&&replay==1&&privateClears==1&&stockClears==1&&game.depthCreates==unsigned(!intz)+unsigned(freshZ)&&depthTextureAlloc==unsigned(intz));
+   if(freshZ){assert(b.stockDepth==&auxZ2&&b.mirrorDepth==seedZ&&auxZ2.pixels==42&&seedZ->pixels==42);}
+   else if(detachedZ){assert(!b.stockDepth&&!b.mirrorDepth&&auxZ.pixels==32&&privateZ[0].pixels==32);}
+   else{
+    assert(auxZ.pixels==33&&privateZ[0].pixels==33&&b.stockDepth==&auxZ&&!a.stockDepth);
+    if(intz){assert(b.stockDepthTexture==&depthTexture&&b.mirrorDepthTexture==&privateDepthTextures[0]&&
       b.depthTextureEpoch==PresentEpoch&&!a.stockDepthTexture&&!a.depthTextureEpoch);}
+   }
   }
   TrackedDepthStencil=&ld;reset();assert(!auxZ.refs&&!privateZ[0].refs&&!depthTexture.refs&&!privateDepthTextures[0].refs);++cases;
  }

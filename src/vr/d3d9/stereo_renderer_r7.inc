@@ -3501,7 +3501,7 @@ namespace OutRunVRStereo
             const R7NativeAuxiliaryStamp& nativeStamp) noexcept
         {
             if(!previous.deferredGraphSlots||previous.deferredGraphSlots>4||
-                previous.deferredDepthOwner||!previous.deferredClear||!previous.awaitingUnbind)return false;
+                !previous.deferredClear||!previous.awaitingUnbind)return false;
             const bool depthBind=changedSlot==4;
             if(!depthBind&&changedSlot>=previous.deferredGraphSlots)return false;
             auto* rt=!depthBind&&!changedSlot?requested:previous.surface;
@@ -3509,7 +3509,11 @@ namespace OutRunVRStereo
             auto graph=R7CaptureDeferredClearGraph(device,0,true,rt,depth);
             if(!graph.Current()||graph.serial!=serial||graph.generation!=previous.generation||
                 graph.epoch!=previous.epoch||graph.boundary!=previous.boundary||
-                graph.deferredGraphSlots!=previous.deferredGraphSlots||graph.deferredDepthOwner)return false;
+                graph.deferredGraphSlots!=previous.deferredGraphSlots)return false;
+            // The binding owner must already have carried the exact current
+            // retained lease. A new retained owner is not inferred from a
+            // detached surface; a fresh/nonexistent Z may retain color only.
+            if(graph.deferredDepthOwner&&graph.deferredDepthOwner!=previous.deferredDepthOwner)return false;
             bool colorIntact=true;
             for(UINT n=0;n<graph.deferredGraphSlots;++n){
                 auto* wanted=!depthBind&&n==changedSlot?requested:previous.deferredColors[n];
@@ -3525,6 +3529,8 @@ namespace OutRunVRStereo
                 graph.deferredDepthFormat==previous.deferredDepthFormat&&
                 graph.deferredDepthTextureId==previous.deferredDepthTextureId;
             if(!sameDepth&&(!depthBind||requested==previous.deferredGraphDepth))return false;
+            if(sameDepth&&graph.deferredDepthOwner!=previous.deferredDepthOwner)return false;
+            if(!sameDepth&&graph.deferredDepthOwner)return false;
             graph.deferredFlags=previous.deferredFlags&
                 ((colorIntact?D3DCLEAR_TARGET:0u)|
                  (sameDepth&&depth?(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL):0u));
@@ -3878,7 +3884,7 @@ namespace OutRunVRStereo
             const bool graphCurrent=clear.deferredGraphSlots&&clear.deferredGraphDepth==previous&&
                 R7DeferredGraphMatches(device,clear);
             const bool preserveGraph=graphCurrent&&requested==previous;
-            const bool changeGraph=graphCurrent&&requested!=previous&&!clear.deferredDepthOwner;
+            const bool changeGraph=graphCurrent&&requested!=previous;
             const bool preserveClear=clear.Current()&&clear.awaitingUnbind&&clear.deferredClear&&
                 !clear.deferredGraphSlots&&clear.surface==rt&&clear.depth==previous&&requested==previous;
             // A depth-only bind cannot change the already rendered color.
@@ -3957,7 +3963,7 @@ namespace OutRunVRStereo
             const bool graphCurrent=verifyRequest&&proof.deferredGraphSlots&&index<proof.deferredGraphSlots&&
                 R7DeferredGraphMatches(device,proof);
             const bool preserveGraph=graphCurrent&&proof.deferredColors[index]==requested;
-            const bool changeGraph=graphCurrent&&!preserveGraph&&!proof.deferredDepthOwner;
+            const bool changeGraph=graphCurrent&&!preserveGraph;
             const auto previousGraph=proof;
             const bool preserveClear=transfer&&verifyRequest&&proof.deferredClear&&!proof.deferredGraphSlots&&
                 requested==previous&&proof.surface==previous&&proof.depth==depth;
