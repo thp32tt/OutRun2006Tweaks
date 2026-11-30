@@ -234,7 +234,14 @@ int main(){
     assert(pair.eyes[0].color!=&lc&&pair.eyes[1].depth!=&rd);
     const auto gen=pair.generation;
     assert(ensure()&&d.calls==4&&pair.generation==gen&&d.capsCalls==1);
+    // Real owner retires scene depth leases, even from a later eye slot.
+    IDirect3DSurface9 sceneStockZ,scenePrivateZ;
+    sceneStockZ.AddRef();scenePrivateZ.AddRef();
+    pair.sceneCopies[7].stockDepth=&sceneStockZ;
+    pair.sceneCopies[7].mirrorDepth=&scenePrivateZ;
+    pair.sceneCopies[7].depthSerial=42;
     pair.Reset();d.empty();assert(pair.generation!=gen&&!pair.device);
+    assert(!sceneStockZ.refs&&!scenePrivateZ.refs&&!pair.sceneCopies[7].depthSerial);
     assert(ensure()&&d.calls==8);pair.Reset();d.empty();
     for(unsigned k=1;k<=4;++k){
         IDirect3DDevice9 fail;fail.failAt=k;
@@ -659,7 +666,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
     std::uint64_t generation=1;
     IDirect3DSurface9* provenLiveColor[2]{&left,&right};
     IDirect3DSurface9* provenLiveDepth[2]{&ld,&rd};
-    struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;} sceneCopies[8]{};
+    struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DSurface9* stockDepth=nullptr,*mirrorDepth=nullptr;} sceneCopies[8]{};
     struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0;} sharedSamples[8]{};
  void ClearSharedSamples(){for(auto& e:sharedSamples)e={};}
 } ExternalAtomicCandidates;

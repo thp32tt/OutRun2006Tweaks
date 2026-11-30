@@ -4600,6 +4600,24 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 125,
+      "base_head": "5de167a84667bdc2dc25b94f1a9b7cbda0969832",
+      "focus": "A2 scene RTT depth seed/lifetime and fresh full-Clear producer",
+      "implementation": "SceneCopy owns stock/mirror auxiliary depth COM leases and a per-content-serial retention receipt; Reset detaches/releases all eight slots, color overwrite invalidates depth receipt without losing allocation leases. Actual R7TrySceneAuxiliaryRaster accepts exact creation-proven non-discard standalone depth with matching size/samples/supported format, independently allocates or reuses descriptor-matched non-discard private depth; only full physical Z/stencil clear establishes initial private depth. Subsequent uninterrupted raw/base non-UP draws preserve exact private depth and restore actual stock RT/depth/viewport/scissor/samplers, detach unexpected secondary RT/depth on failure, reject dirty/retired owner. Actual ClearDest forwards flags and zero-rectangle coverage. Fresh creation-proven single-level color RTT can now seed directly through full color (and full depth/stencil if bound) Clear when actual scene sampler identities establish one unambiguous eye; distinct private allocation and physical bindings verified, leases published only after both clears succeed. Existing scene-dependent sampler draw and explicit copy/composition consume the new receipt. Depth surfaces protected against explicit writers/readbacks and disjoint offscreen misuse. Guard, ABI, stock fallback retained.",
+      "test": "Extracted actual C++17 owners on N100 scratch only: auxiliary 375 PASS (+24), disjoint admission PASS, real pair allocation/reset including later-slot depth lease retirement PASS, raw 1714 and generation 96 PASS, explicit surface 25625, upload 12802, depth retention 1408, PresentEx 2048, ResetEx 8192 PASS. Previous All-Car CI failed because ClearDest extracted fixture lacked new auxiliary dispatch stub; updated fixture with actual ClearDest route/flags/dirty cases, bootstrap restore PASS, follow-up Clear 410 PASS, Clear generation 14 PASS, R23 baseline 1536 PASS, other changed fixture regressions PASS. No GPU/HMD.",
+      "ci": "Base 5de167a8 Build/HUD/Package SUCCESS; All-Car FAILURE (job 141759631296: missing R7TrySceneAuxiliaryRaster declaration in extracted ClearDest test fixture). Fixture corrected and targeted compile passed. New commit CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS. Private depth retained only across uninterrupted same-bound-content serial; any intervening external binding/write requires new full depth clear. Fresh RTT requires full clear with current scene sampler evidence for exactly one eye. No general arbitrary MRT/UP/depth-sampling graph, ambiguous eye inference, or simultaneous two-eye contents for same stock RTT. GPU visual parity/performance and HMD UNTESTED.",
+      "next_source_action": "Extend fresh scene RTT producer admission to common Clear-before-sampler sequences using deferred per-eye initialization without inventing depth, preserve exact depth across verified harmless binding transitions, and connect proven MRT/UP paths with full state and input restoration. Keep unsupported graphs fail-closed and activation guard unchanged.",
+      "source_blobs": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "81deea2ab628454f9e82ca10cd323e5cece6b7c2",
+        "tests/r7_auxiliary_fill_provenance_test.py": "a21c52167d8ac3edb716201a6d65f1e2547484e7",
+        "tests/r7_disjoint_offscreen_raster_test.py": "b5ac061fb24c08d5354825c578a1dcf2c514b411",
+        "tests/r7_stereo_init_preflight_test.py": "d6bbf63eaa2d1c72f1697551b920a9c01f8f9eef",
+        "tests/r7_depth_bootstrap_restore_test.py": "e8690f0fc4f18fa456c332ffb7757f251c4b7699"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 124,
       "base_head": "ccf68854e6a79a9b1a855ca6710883aa7e218490",
       "focus": "A2 scene-dependent RTT chain and actual no-depth raster/Clear owner",
@@ -4613,23 +4631,6 @@
         "tests/r7_auxiliary_fill_provenance_test.py": "42b20aa5a7f0574dc5ae3fe7262c0e3898bb3b88",
         "tests/r7_disjoint_offscreen_raster_test.py": "a414ef9af07bcd8a0deacce7fc48777ecb35f45d",
         "tests/r29_raw_depth_receipt_test.py": "661c841a971c2270890526dba026d16a8de57818"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 123,
-      "base_head": "25b7998add4cfc95d1b069c1ffecbd9a8b9d514d",
-      "focus": "A2/A4 multi-scene RTT copy/consumer ownership",
-      "implementation": "Expanded scene-derived snapshot ownership from one per eye to four per eye (eight total). Actual StretchRect producer selects exact same-eye stock identity or vacant parity slot; allocations and parent textures must be distinct from every other slot and live/private attachments. All matching stock receipts retire on overwrite; same-stock alternating eyes still admit only latest physical producer. Explicit same-eye composites preserve serial for all unaffected receipts. Actual R7ExecuteSceneSamplerDraw classifies every captured sampler against all slots, substitutes exact same-eye private texture, rejects other-eye/expired/private inputs, and restores original sampler bindings. Disjoint MRT/depth/raster, readback, upload and reset owners cover all slots. Capacity overflow executes stock once and retires without eviction. Existing mono RTT/depth proof and shadow/passenger/HUD semantics retained; no activation or ABI change.",
-      "test": "N100 scratch-only extracted production C++17 owner tests: auxiliary 327 PASS (+7), disjoint offscreen PASS with later slot, inactive pair allocation/reset and initialization PASS, explicit surface 25625, UpdateSurface 12802, depth retention 1408, PresentEx 2048, ResetEx 8192, UP restoration 147 and attachment transaction 205 PASS. Positive multi-RTT simultaneous sampler/copy and negative other-eye, retag, setter failure, capacity overflow and later slot writer cases. No GPU/HMD.",
-      "ci": "Base 25b7998a all four GitHub Actions SUCCESS. New commit CI not yet verified.",
-      "remaining": "A1-A4 IN_PROGRESS. Scene-derived explicit copies support four distinct resources per eye; scene-dependent offscreen raster producer/consumer graph and private per-eye auxiliary depth clear/restore still not implemented. Same-stock alternating eye latest-only retained. No arbitrary depth sampling, multi-level/cube RTT, actual GPU scene parity or performance measurement. Original shadow/passenger/HUD visual parity and HMD UNTESTED.",
-      "next_source_action": "Connect eye-specific offscreen raster production to this multi-scene registry: isolated actual bound RT and retained depth ownership, full per-eye Clear, raw/base draw and sampler transaction, exact recovery and stock fallback. Support verified same-eye scene-derived inputs without promoting them to mono; keep guard and unknown graphs fail-closed.",
-      "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "5cc91be4fd12db2d33e1d3524b11663d873a1491",
-        "tests/r7_auxiliary_fill_provenance_test.py": "afa6c641b4da703b2f5d0ac25ab35f25b45a3315",
-        "tests/r7_disjoint_offscreen_raster_test.py": "376ec08b9f9e154fafb73975055c3015373926ba",
-        "tests/r7_stereo_init_preflight_test.py": "6dc90eaebd7f7fe4066f516296ac8f4a22397433"
       }
     }
   },

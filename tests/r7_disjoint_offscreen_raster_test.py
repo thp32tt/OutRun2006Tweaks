@@ -53,7 +53,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye eyes[2]{{&pc[0],&pd[0]},{&pc[1],&pd[1]}};
  Eye provenLiveLeases[2]{{&lc,&ld},{&rc,&rd}};
  IDirect3DSurface9* provenLiveColor[2]{&lc,&rc},*provenLiveDepth[2]{&ld,&rd};
- struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;} sceneCopies[8]{};
+ struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;IDirect3DSurface9* stockDepth=nullptr,*mirrorDepth=nullptr;} sceneCopies[8]{};
  struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0;} sharedSamples[8]{};
  void ClearSharedSamples(){for(auto& e:sharedSamples)e={};}
  bool sceneTransferInFlight=false;DWORD sceneSamplerMask=0x1fffff;
@@ -105,6 +105,12 @@ int main(){
  assert(!R7CandidateOffscreenRasterAdmission(&game,&aux2));
  game.rt[1]=&aux;assert(!R7CandidateOffscreenRasterAdmission(&game,&aux));game.rt[1]=nullptr;
  game.samples[0]=nullptr;
+ ExternalAtomicCandidates.sceneCopies[6].stockDepth=&auxDepth;
+ assert(!R7CandidateDisjointOffscreenRaster(&game));
+ assert(R7CandidateOffscreenRasterAdmission(&game,&aux));
+ ExternalAtomicCandidates.sceneCopies[6].stockDepth=nullptr;
+ ExternalAtomicCandidates.sceneCopies[6].mirrorDepth=&auxDepth;
+ assert(!R7CandidateOffscreenRasterAdmission(&game,&aux));
  ExternalAtomicCandidates.sceneCopies[6]={};
  ExternalAtomicCandidates.sceneTransferInFlight=true;assert(!R7CandidateDisjointOffscreenRaster(&game));ExternalAtomicCandidates.sceneTransferInFlight=false;
  for(auto* surface:{&lc,&rc,&ld,&rd,&pc[0],&pc[1],&pd[0],&pd[1]}){

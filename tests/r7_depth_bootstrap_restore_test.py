@@ -265,6 +265,12 @@ template<class Call> HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9*,Call&& ca
     return call();
 }
 bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept {return false;}
+bool sceneClearRoute=false,sceneClearDirty=false;unsigned sceneClearCalls=0;
+template<class Clear> bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Clear& clear,bool isClear,HRESULT& hr,bool& dirty,DWORD flags,bool full){
+    if(!sceneClearRoute)return false;
+    assert(isClear&&flags==7&&full);++sceneClearCalls;
+    dirty=sceneClearDirty;hr=dirty?E_FAIL:clear();return true;
+}
 template<class Clear> HRESULT R7ExecuteAuxiliaryClear(IDirect3DDevice9*,DWORD,const D3DRECT*,DWORD,Clear&& clear){return clear();}
 namespace Settings { bool VRExternalFerrariTest=false,VRF50ExternalModel=false; }
 R7CandidateSeedResult candidateResult=R7CandidateSeedResult::Unavailable;
@@ -304,6 +310,7 @@ void ResetProbe(unsigned failure){
     wanted=backbuffer=resources=coverage=true;mrt=false;
     InternalStereoPass=false;StereoBaseCallbacksArmed=true;
     internalClearCalls=internalClearFlags=0;ExternalAtomicReplayEpoch=0;
+    sceneClearRoute=sceneClearDirty=false;sceneClearCalls=0;
     R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;
 }
 int main(){
@@ -365,6 +372,13 @@ int main(){
     ResetProbe(0);StereoBaseCallbacksArmed=false;ExternalAtomicReplayEpoch=7;
     assert(ClearDest(&dev,0,nullptr,7,0,1.f,0)==D3D_OK);
     assert(step==1&&internalClearCalls==0&&ExternalAtomicReplayEpoch==0);
+    // Actual ClearDest dispatch supplies exact full-clear flags to the scene owner.
+    for(bool dirty:{false,true}){
+        ResetProbe(0);sceneClearRoute=true;sceneClearDirty=dirty;
+        ExternalAtomicReplayEpoch=PresentEpoch;
+        assert(ClearDest(&dev,0,nullptr,7,0,1.f,0)==(dirty?E_FAIL:D3D_OK));
+        assert(sceneClearCalls==1&&step==unsigned(!dirty)&&notes==unsigned(dirty));
+    }
     // Actual follow-up Clear path: each eye is replayed before its live Clear.
     // The stock clear count and HRESULT must survive unavailable candidates.
     unsigned cases=0;
