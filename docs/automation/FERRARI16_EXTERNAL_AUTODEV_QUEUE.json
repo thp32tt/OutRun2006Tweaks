@@ -4600,6 +4600,21 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 130,
+      "base_head": "2a4cbd44e41e35a18941b0e8fae891a2022e4d44",
+      "focus": "A2 retained same-eye depth lease transfer, sparse MRT slot transitions and fresh sampler proof deduplication",
+      "implementation": "R7TrySceneAuxiliaryRaster locates a unique current same-eye retained depth lease across already-proven RTTs, uses the existing private depth surface with no extra allocation, validates actual attachment/format and transfers ownership only after both private and stock draws succeed. Retires previous owner references before COM Release; stale, mixed-eye, ambiguous or failed passes cannot publish. R7SceneBindingProof CaptureMrt/MatchesMrt and actual R7ExecuteAuxiliaryTargetBind now verify every physical slot across requested sparse MRT add/remove/RT0 transitions and carry non-discard depth only for the same-eye known graph. Fresh eye inference physically queries every sampler but deduplicates parent/unbound proof for repeated owned inputs; private raster still revalidates samplers. No guard, stock, ABI or release changes.",
+      "test": "N100 bounded extracted production C++17 auxiliary 462 PASS (+16) and R7_DISJOINT_OFFSCREEN_PASS. Added same-eye depth transfer/backtransfer, no reallocation, cross-eye/stale/untagged/wrong-depth rejection, private/stock failure, mono->MRT add/remove and primary switch, unknown output, unrequested slot change, false success/reentry/failed bind, COM lease cleanup. Full new Windows/GPU/HMD untested.",
+      "ci": "Base 2a4cbd44 all four exact-SHA workflows SUCCESS: All-Car 46416123561, HUD 46416123837, Build 46416123476, Package 46416123460. New exact SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS; known single-level tagged same-eye color producers and physically retained non-discard depth only. Arbitrary depth-texture sampling, unknown/mixed-eye graph, native shadow/passenger/HUD end-to-end and actual external activation remain unproven. No measured performance or HMD claim.",
+      "next_source_action": "Connect actual native shadow/passenger/HUD auxiliary ownership to the inactive pair replay, then extend supported same-stock independent-eye producer paths and sampler resource lifetime optimization. Review exact SHA build on next dispatch; keep activation guard closed.",
+      "source_blobs": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "09572cd8df4c96680a89185cd4d1ef19204a7a89",
+        "tests/r7_auxiliary_fill_provenance_test.py": "9899e169d568578e1c87b7ce4cd834c608c4393a"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 129,
       "base_head": "dd16cb29c70ec53ad703fd56410adc38943e5e02",
       "focus": "A2 deferred same-eye MRT graph, split full Clear color/depth/stencil, binding retention and MSVC repair",
@@ -4612,22 +4627,6 @@
         "src/vr/d3d9/stereo_renderer_r7.inc": "d72dfd97c195f7c339d2ee5a36e5975573bf6314",
         "tests/r7_auxiliary_fill_provenance_test.py": "523a261f4c587437f243c2812f4bf726c619ef82",
         "tests/r7_disjoint_offscreen_raster_test.py": "40b6099150df01ce0e0f7bb2ca49fa8066effe50"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 128,
-      "base_head": "288478df6c4615df0bd7f056f75e2a4d900c8efc",
-      "focus": "A2 same-eye scene MRT raster, fresh full-clear MRT allocation and retained depth no-op bindings",
-      "implementation": "R7TrySceneAuxiliaryRaster captures every physical MRT slot, admits exact same-eye retained RTTs or creation-tagged fresh secondaries on full color Clear, allocates/validates distinct private textures, binds sparse MRT graph and common RT0-owned depth, rejects sampler feedback across all outputs, restores and reads back all RT/depth/viewport/scissor/sampler/UP inputs before exactly one stock raster. All output receipts publish only after verified private and stock success; dirty restore vetoes stock raster, clean decline retires candidate. Existing ClearDest/ExecuteStereoDraw/raw R7ExecuteRawCandidateVb call the extended owner. R7SceneBindingProof now carries exact retained MRT depth through verified no-op RT/depth binds, rejects changed graphs and false success. Independent mono/shadow admission remains strict. No ABI or activation change.",
-      "test": "N100 scratch extracted production C++17 auxiliary 422 PASS (+18), including retained and fresh multi-output full-clear, sparse slots, shared depth, indexed UP, same-slot/depth no-op binds, false success, sampler feedback, opposite-eye/alias/capacity, allocation/setup/restore failures and unexpected slot mutation. R7_DISJOINT_OFFSCREEN_PASS. Real Windows GPU/HMD UNTESTED.",
-      "ci": "Base 288478df all four exact-SHA workflows SUCCESS (46406420813,46406420863,46406420933,46406420793). New commit CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS. Same-eye MRT limited to tagged single-level non-MSAA RTTs, max four entries per eye, fresh full clear with known eye, common retained or fully cleared non-discard depth; no deferred multi-target seed, depth texture sampling, arbitrary cross-bind depth or same-stock simultaneous two-eye outputs. Native vehicle activation, shadow/passenger/HUD full integration and real GPU performance remain unproven.",
-      "next_source_action": "Implement deferred full-clear MRT graph receipt (exact per-slot tags and no intervening writes) and same-eye first sampled raster, then native shadow/passenger/HUD integration and lossless sampler/resource optimization. Keep candidate activation guard closed.",
-      "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "525beb400b4789c99501e828dfb3026db5918998",
-        "tests/r7_auxiliary_fill_provenance_test.py": "1879c02c6c558bfc69ce2adb840a553fa9a87953",
-        "tests/r7_disjoint_offscreen_raster_test.py": "8514438de59aecef08072b6d9fb5d279897ea400"
       }
     }
   },

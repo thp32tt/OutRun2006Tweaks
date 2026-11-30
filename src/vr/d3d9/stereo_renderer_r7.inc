@@ -3371,9 +3371,10 @@ namespace OutRunVRStereo
                 ReleaseCom(actual);
                 return ok&&Current(expected);
             }
-            // A no-op bind in a retained MRT pass must prove the whole
-            // physical graph, not just RT0 or the requested slot. Only the
-            // RT0 entry owns this pass's depth contents.
+            // A bind in a retained pass must prove the whole physical
+            // graph, including empty slots. All attached colors must be
+            // already-owned by the same eye as the single depth lease.
+            // RT0 can change without invalidating non-discard depth.
             bool CaptureMrt(IDirect3DSurface9* rt,IDirect3DSurface9* depth,
                 std::uint64_t expected,IDirect3DSurface9* (&colors)[4]) const noexcept {
                 const auto& pair=ExternalAtomicCandidates;
@@ -3383,7 +3384,7 @@ namespace OutRunVRStereo
                 unsigned primary=count;
                 for(unsigned j=0;j<count;++j){
                     const auto& c=pair.sceneCopies[j];
-                    if(c.stock==rt&&c.mirror&&c.stockTexture&&c.mirrorTexture&&
+                    if(c.stock&&c.mirror&&c.stockTexture&&c.mirrorTexture&&
                         c.stockDepth==depth&&c.mirrorDepth&&c.depthSerial==serial&&
                         c.epoch==epoch&&c.boundary==boundary){
                         if(primary!=count)return false;
@@ -3391,7 +3392,6 @@ namespace OutRunVRStereo
                     }
                 }
                 if(primary==count)return false;
-                bool multi=false;
                 for(UINT slot=0;slot<slots;++slot){
                     if(!Current(expected))return false;
                     IDirect3DSurface9* actual=nullptr;
@@ -3413,13 +3413,12 @@ namespace OutRunVRStereo
                         for(unsigned eye=0;eye<2;++eye)
                             if(actual==pair.eyes[eye].color||actual==pair.eyes[eye].depth||
                                 actual==pair.provenLiveColor[eye]||actual==pair.provenLiveDepth[eye])ok=false;
-                        multi|=slot!=0;
                     }
                     colors[slot]=actual;
                     ReleaseCom(actual);
                     if(!ok||!Current(expected))return false;
                 }
-                if(!multi||!Current(expected))return false;
+                if(!Current(expected))return false;
                 IDirect3DSurface9* actual=nullptr;
                 const auto hr=device->GetDepthStencilSurface(&actual);
                 const bool ok=SUCCEEDED(hr)&&actual==depth&&Current(expected);
@@ -3503,7 +3502,10 @@ namespace OutRunVRStereo
                 binding.Matches(previous,depth,binding.serial);
             IDirect3DSurface9* colors[4]{};
             const bool carryMrt=!carry&&hasDepth&&index<pair.simultaneousTargets&&index<4&&
-                binding.CaptureMrt(previous,depth,binding.serial,colors)&&colors[index]==requested;
+                (index||requested)&&binding.CaptureMrt(previous,depth,binding.serial,colors);
+            // Admit exactly the requested slot change; every other physical
+            // slot must still match and the new graph must be same-eye.
+            if(carryMrt)colors[index]=requested;
             if(pair.generation!=generation)return E_FAIL;
             const auto serial=++R7AuxiliaryContentSerial;
             const HRESULT hr=bind();
@@ -3532,7 +3534,7 @@ namespace OutRunVRStereo
                     if(R7DeferredGraphMatches(device,proof))R7AuxiliaryFill=proof;
                 }
                 if((carry||carryMrt)&&serial==binding.serial+1&&SUCCEEDED(hr)&&
-                    (carry?binding.Matches(requested,depth,serial):binding.MatchesMrt(previous,depth,serial,colors))){
+                    (carry?binding.Matches(requested,depth,serial):binding.MatchesMrt(index?previous:requested,depth,serial,colors))){
                     binding.Carry(serial);
                     if(preserveClear){
                         proof.serial=serial;
@@ -3884,6 +3886,10 @@ namespace OutRunVRStereo
             if(!R7CandidateOffscreenRasterAdmission(device,target,true)||!frameCurrent(before))return decline();
             if(fresh){
                 int eye=-1;
+                // The pair owns each source texture until the generation
+                // changes. Repeated slots still get physically queried, but
+                // need only one parent/unbound proof per source in this scan.
+                unsigned provenSources=0;
                 const DWORD mask=pair.sceneSamplerMask;
                 if((mask&0xffffu)!=0xffffu||(mask&~0x1fffffu))return decline();
                 for(DWORD k=0;k<21;++k){
@@ -3905,11 +3911,15 @@ namespace OutRunVRStereo
                         ok=match>=0&&(eye<0||eye==match%2);
                         if(ok&&frameCurrent(before)){
                             const auto c=pair.sceneCopies[match];
-                            auto* surface=c.stock;surface->AddRef();
-                            ok=frameCurrent(before)&&R7SceneCopyProof(device,surface,c.id,c.stockTexture)&&
-                                frameCurrent(before)&&R7AuxiliaryUnbound(device,surface)&&frameCurrent(before);
-                            ReleaseCom(surface);
-                            if(ok)eye=match%2;
+                            const unsigned bit=1u<<static_cast<unsigned>(match);
+                            if(!(provenSources&bit)){
+                                auto* surface=c.stock;surface->AddRef();
+                                ok=frameCurrent(before)&&R7SceneCopyProof(device,surface,c.id,c.stockTexture)&&
+                                    frameCurrent(before)&&R7AuxiliaryUnbound(device,surface)&&frameCurrent(before);
+                                ReleaseCom(surface);
+                                if(ok&&frameCurrent(before))provenSources|=bit;
+                            }
+                            if(ok&&frameCurrent(before))eye=match%2;
                         }
                     }
                     ReleaseCom(texture);
@@ -4067,10 +4077,26 @@ namespace OutRunVRStereo
             const DWORD seedFlags=delayed?deferred.deferredFlags:clearFlags;
             const bool seed=stockDepth&&(delayed||(clear&&fullClear))&&fullBounds&&(seedFlags&D3DCLEAR_ZBUFFER)&&
                 (!FormatHasStencil(depthDesc.Format)||(seedFlags&D3DCLEAR_STENCIL));
+            // A verified RT bind may carry retained non-discard depth to
+            // another already-proven color producer of the SAME eye. Never
+            // clone depth pixels or use a stale/cross-eye/ambiguous lease.
+            unsigned depthSource=selected;
+            if(captured&&stockDepth&&!seed&&!fresh){
+                depthSource=count;
+                for(unsigned j=0;j<count;++j){
+                    const auto& c=pair.sceneCopies[j];
+                    if(c.stockDepth!=stockDepth||!c.depthSerial||c.depthSerial!=before||
+                        c.epoch!=epoch||c.boundary!=boundary)continue;
+                    if(depthSource!=count||j%2!=selected%2||!c.stock||!c.mirror||
+                        !c.stockTexture||!c.mirrorTexture||!c.mirrorDepth){
+                        captured=false;break;
+                    }
+                    depthSource=j;
+                }
+                if(depthSource==count)captured=false;
+            }
             if(!captured||(fresh&&(!fullBounds||(stockDepth&&!seed)||desc.Usage!=D3DUSAGE_RENDERTARGET||
-                desc.Pool!=D3DPOOL_DEFAULT||desc.MultiSampleType!=D3DMULTISAMPLE_NONE||desc.MultiSampleQuality))||
-                (stockDepth&&!seed&&
-                (!proof.depthSerial||proof.depthSerial!=before||proof.stockDepth!=stockDepth||!proof.mirrorDepth))){
+                desc.Pool!=D3DPOOL_DEFAULT||desc.MultiSampleType!=D3DMULTISAMPLE_NONE||desc.MultiSampleQuality))){
                 cleanup();return decline();
             }
             struct Scope {
@@ -4154,8 +4180,9 @@ namespace OutRunVRStereo
             }
             if(stockDepth){
                 bool allocated=false;
-                if(proof.stockDepth==stockDepth&&proof.mirrorDepth&&allocating()){
-                    mirrorDepth=proof.mirrorDepth;mirrorDepth->AddRef();allocated=allocating();
+                const auto& lease=pair.sceneCopies[depthSource];
+                if(lease.stockDepth==stockDepth&&lease.mirrorDepth&&allocating()){
+                    mirrorDepth=lease.mirrorDepth;mirrorDepth->AddRef();allocated=allocating();
                 }else if(seed&&allocating()){
                     allocated=SUCCEEDED(device->CreateDepthStencilSurface(depthDesc.Width,depthDesc.Height,
                         depthDesc.Format,depthDesc.MultiSampleType,depthDesc.MultiSampleQuality,FALSE,&mirrorDepth,nullptr))&&
@@ -4168,7 +4195,7 @@ namespace OutRunVRStereo
                 for(unsigned j=0;j<count&&distinct;++j){
                     const auto& c=pair.sceneCopies[j];
                     distinct=mirrorDepth!=c.stock&&mirrorDepth!=c.mirror&&mirrorDepth!=c.stockDepth&&
-                        (j==selected||mirrorDepth!=c.mirrorDepth);
+                        (j==depthSource||mirrorDepth!=c.mirrorDepth);
                 }
                 for(UINT slot=1;slot<slots&&distinct;++slot)
                     distinct=mirrorDepth!=outputs[slot].stock&&mirrorDepth!=outputs[slot].mirror;
@@ -4280,9 +4307,16 @@ namespace OutRunVRStereo
                         // Publish leases before Release can reenter Reset.
                         auto* retiredStock=entry.stockDepth;
                         auto* retiredMirror=entry.mirrorDepth;
+                        IDirect3DSurface9* transferredStock=nullptr,*transferredMirror=nullptr;
+                        if(depthSource!=selected){
+                            auto& previous=pair.sceneCopies[depthSource];
+                            transferredStock=previous.stockDepth;transferredMirror=previous.mirrorDepth;
+                            previous.stockDepth=previous.mirrorDepth=nullptr;previous.depthSerial=0;
+                        }
                         entry.stockDepth=stockDepth;entry.mirrorDepth=mirrorDepth;
                         stockDepth=mirrorDepth=nullptr;
                         ReleaseCom(retiredMirror);ReleaseCom(retiredStock);
+                        ReleaseCom(transferredMirror);ReleaseCom(transferredStock);
                     }
                 }else if(owner())ExternalAtomicReplayEpoch=0;
             }
