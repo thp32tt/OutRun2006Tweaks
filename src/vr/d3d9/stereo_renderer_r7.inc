@@ -2608,6 +2608,15 @@ namespace OutRunVRStereo
             IDirect3DSurface9* deferredGraphDepth=nullptr;
             D3DFORMAT deferredDepthFormat{};
             unsigned deferredDepthOwner=0; // one-based retained lease index, zero for fresh depth
+            // Independently initialized MRT outputs. Non-owning identities:
+            // only physical slot/tag checks can carry or publish them.
+            UINT independentSlots=0;
+            IDirect3DSurface9* independentColors[4]{};
+            std::uint64_t independentIds[4]{};
+            IDirect3DSurface9* independentDepth=nullptr;
+            // After an early RT0 switch, only the remaining outputs can
+            // detach. No raster can extend this partially retired graph.
+            IDirect3DSurface9* independentReplacement=nullptr;
             bool Current() const noexcept {
                 return id&&epoch&&epoch==PresentEpoch&&ExternalAtomicReplayEpoch==epoch&&
                     generation==ExternalAtomicCandidates.generation&&boundary==R7CandidateBoundarySerial&&
@@ -2618,6 +2627,7 @@ namespace OutRunVRStereo
         // single-color receipt, even after a bind or independent raster.
         bool R7DeferredGraphHasMonoColor(const R7AuxiliaryFillProof& proof) noexcept
         {
+            if(proof.independentSlots)return false;
             if(!proof.deferredGraphSlots)return true;
             if(proof.deferredDepthOwner||!(proof.deferredFlags&D3DCLEAR_TARGET)||proof.deferredGraphSlots>4)return false;
             for(UINT slot=1;slot<proof.deferredGraphSlots;++slot)
@@ -2887,15 +2897,63 @@ namespace OutRunVRStereo
                 proof.Current()&&R7AuxiliaryUnbound(device,surface)&&proof.Current();
         }
 
+        // Verify every slot against the initialized graph. A transition
+        // may remove one secondary output or switch RT0 before the remaining detach.
+        // The caller holds the exact content serial through the driver bind.
+        bool R7IndependentMrtMatches(IDirect3DDevice9* device,const R7AuxiliaryFillProof& proof,
+            IDirect3DSurface9* expectedDepth,UINT change=4,IDirect3DSurface9* requested=nullptr) noexcept
+        {
+            const auto& pair=ExternalAtomicCandidates;
+            const UINT slots=proof.independentSlots;
+            auto current=[&](){return proof.Current()&&proof.awaitingUnbind&&pair.device==device&&
+                !InternalStereoPass&&!pair.sceneTransferInFlight&&slots==pair.simultaneousTargets;};
+            if(!slots||slots>4||(!proof.independentColors[0]&&!proof.independentReplacement)||!current())return false;
+            auto* primary=proof.independentColors[0]?proof.independentColors[0]:proof.independentReplacement;
+            if(change<slots&&requested!=(change?proof.independentColors[change]:primary)){
+                if(change&&requested)return false;
+                if(!change){
+                    if(!requested||proof.independentReplacement)return false;
+                    for(UINT n=1;n<slots;++n)if(requested==proof.independentColors[n])return false;
+                    for(unsigned eye=0;eye<2;++eye)
+                        if(requested==pair.eyes[eye].color||requested==pair.eyes[eye].depth||
+                            requested==pair.provenLiveDepth[eye])return false;
+                    for(const auto& c:pair.sceneCopies)
+                        if(requested==c.mirror||requested==c.mirrorDepth||requested==c.stockDepth)return false;
+                }
+            }
+            for(UINT n=0;n<slots;++n){
+                IDirect3DSurface9* actual=nullptr;
+                const auto hr=device->GetRenderTarget(n,&actual);
+                auto* wanted=n==change?requested:(n?proof.independentColors[n]:primary);
+                bool ok=current()&&actual==wanted&&(wanted?SUCCEEDED(hr):
+                    (n&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND)));
+                if(ok&&actual&&actual==proof.independentColors[n]){
+                    std::uint64_t id=0;
+                    ok=R7ReadAuxiliaryCreation(actual,id)&&id==proof.independentIds[n]&&current();
+                }
+                ReleaseCom(actual);
+                if(!ok||!current())return false;
+            }
+            IDirect3DSurface9* depth=nullptr;
+            const auto hr=device->GetDepthStencilSurface(&depth);
+            const bool ok=depth==expectedDepth&&(depth?SUCCEEDED(hr):hr==D3DERR_NOTFOUND);
+            ReleaseCom(depth);
+            return ok&&current();
+        }
+
         // A fully initialized auxiliary color may be extended by a single
-        // physical stock raster, but only on the same disjoint bound target.
-        // This is a shared mono producer, NOT a scene-derived per-eye replay.
+        // physical stock raster, but only on the same disjoint bound graph.
+        // This is a shared independent producer, NOT a scene-derived per-eye replay.
         bool R7AuxiliaryBoundCurrent(IDirect3DDevice9* device,
             const R7AuxiliaryFillProof& proof) noexcept
         {
-            if(!proof.Current()||!proof.awaitingUnbind||!R7DeferredGraphHasMonoColor(proof)||InternalStereoPass||
+            if(!proof.Current()||!proof.awaitingUnbind||InternalStereoPass||
                 ExternalAtomicCandidates.device!=device||!R7CandidateDisjointOffscreenRaster(device)||
                 !proof.Current())return false;
+            if(proof.independentSlots)return !proof.independentReplacement&&
+                proof.independentDepth==TrackedDepthStencil&&proof.surface==TrackedRenderTarget&&
+                R7IndependentMrtMatches(device,proof,proof.independentDepth);
+            if(!R7DeferredGraphHasMonoColor(proof))return false;
             IDirect3DSurface9* rt=nullptr;
             std::uint64_t id=0;
             bool ok=SUCCEEDED(device->GetRenderTarget(0,&rt))&&rt&&proof.Current()&&
@@ -3144,6 +3202,63 @@ namespace OutRunVRStereo
             return proof.Current()?proof:R7AuxiliaryFillProof{};
         }
         bool R7SceneTextureProof(IDirect3DSurface9*,std::uint64_t&,IDirect3DTexture9**) noexcept;
+        // Full color Clear establishes independent MRT pixels even before
+        // any scene-derived producer exists. Require nonaliased single-level
+        // tagged RTTs, matching dimensions, and full physical clear coverage.
+        R7AuxiliaryFillProof R7CaptureIndependentMrt(IDirect3DDevice9* device) noexcept
+        {
+            const auto& pair=ExternalAtomicCandidates;
+            const UINT slots=pair.simultaneousTargets;
+            const auto epoch=PresentEpoch,generation=pair.generation,boundary=R7CandidateBoundarySerial;
+            const auto serial=R7AuxiliaryContentSerial;
+            auto current=[&](){return epoch&&epoch==PresentEpoch&&epoch==ExternalAtomicReplayEpoch&&
+                generation==pair.generation&&boundary==R7CandidateBoundarySerial&&
+                serial==R7AuxiliaryContentSerial&&pair.device==device&&R7AuxiliaryCreationCovered&&
+                R7CandidateReadbackCovered&&StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&
+                IsGameDevice(device)&&!InternalStereoPass&&!pair.sceneTransferInFlight;};
+            if(slots<2||slots>4||!current()||!R7CandidateDisjointOffscreenRaster(device)||!current())return {};
+            R7AuxiliaryFillProof proof{0,epoch,generation,boundary,serial,true};
+            D3DSURFACE_DESC primary{};
+            unsigned bound=0;
+            for(UINT n=0;n<slots;++n){
+                IDirect3DSurface9* rt=nullptr;
+                const auto hr=device->GetRenderTarget(n,&rt);
+                bool ok=current()&&(rt?SUCCEEDED(hr):(n&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND)));
+                if(ok&&rt){
+                    if(!n&&rt!=TrackedRenderTarget)ok=false;
+                    for(UINT k=0;k<n;++k)if(rt==proof.independentColors[k])ok=false;
+                    IDirect3DTexture9* parent=nullptr;D3DSURFACE_DESC desc{};std::uint64_t id=0;
+                    ok=ok&&current()&&R7SceneTextureProof(rt,id,&parent)&&parent&&current()&&
+                        SUCCEEDED(rt->GetDesc(&desc))&&current()&&desc.Width&&desc.Height&&
+                        desc.Usage==D3DUSAGE_RENDERTARGET&&desc.Pool==D3DPOOL_DEFAULT&&
+                        desc.MultiSampleType==D3DMULTISAMPLE_NONE&&!desc.MultiSampleQuality;
+                    ReleaseCom(parent);
+                    for(UINT k=0;k<n;++k)if(id&&id==proof.independentIds[k])ok=false;
+                    if(!n){primary=desc;proof.id=id;proof.surface=rt;}
+                    else if(desc.Width!=primary.Width||desc.Height!=primary.Height)ok=false;
+                    proof.independentColors[n]=rt;proof.independentIds[n]=id;++bound;
+                }
+                ReleaseCom(rt);if(!ok||!current())return {};
+            }
+            if(bound<2||!proof.Current())return {};
+            proof.independentSlots=slots;proof.independentDepth=TrackedDepthStencil;
+            D3DVIEWPORT9 vp{};RECT clip{};
+            if(!R7IndependentMrtMatches(device,proof,proof.independentDepth)||
+                FAILED(device->GetViewport(&vp))||!current()||FAILED(device->GetScissorRect(&clip))||
+                !current()||vp.X||vp.Y||vp.Width!=primary.Width||vp.Height!=primary.Height||
+                clip.left||clip.top||clip.right<=0||clip.bottom<=0||
+                static_cast<UINT>(clip.right)!=primary.Width||static_cast<UINT>(clip.bottom)!=primary.Height)return {};
+            return proof;
+        }
+        bool R7SameIndependentMrt(const R7AuxiliaryFillProof& a,const R7AuxiliaryFillProof& b) noexcept
+        {
+            if(!a.independentSlots||a.independentSlots!=b.independentSlots||
+                a.independentDepth!=b.independentDepth||a.id!=b.id||a.surface!=b.surface||
+                a.epoch!=b.epoch||a.generation!=b.generation||a.boundary!=b.boundary)return false;
+            for(UINT n=0;n<a.independentSlots;++n)
+                if(a.independentColors[n]!=b.independentColors[n]||a.independentIds[n]!=b.independentIds[n])return false;
+            return true;
+        }
         // The deferred graph is independent of the shared mono receipt.
         // Capture all actual slots, including holes. Only creation-proven
         // single-level RTTs and retained, non-discard depth are replayable.
@@ -3272,6 +3387,23 @@ namespace OutRunVRStereo
             if(mono.Current()&&mono.surface==graph.surface&&mono.awaitingUnbind){
                 graph.samplerIndependent=mono.samplerIndependent;
                 graph.depth=mono.depth;graph.depthFlags=mono.depthFlags;
+                // The same full independent Clear can also seed a later
+                // eye-specific replay. Keep the two claims distinct.
+                if(mono.independentSlots==graph.deferredGraphSlots&&
+                    mono.independentDepth==graph.deferredGraphDepth){
+                    bool same=true;
+                    for(UINT n=0;n<mono.independentSlots;++n)
+                        same&=mono.independentColors[n]==graph.deferredColors[n]&&
+                            mono.independentIds[n]==graph.deferredIds[n];
+                    if(same){
+                        graph.independentSlots=mono.independentSlots;
+                        graph.independentDepth=mono.independentDepth;
+                        for(UINT n=0;n<mono.independentSlots;++n){
+                            graph.independentColors[n]=mono.independentColors[n];
+                            graph.independentIds[n]=mono.independentIds[n];
+                        }
+                    }
+                }
             }
             R7AuxiliaryFill=graph;
         }
@@ -3339,6 +3471,9 @@ namespace OutRunVRStereo
             if(graph.deferredDepthOwner||
                 (graph.Current()&&!graph.deferredGraphDepth&&(flags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL))))graph={};
             auto proof=color?R7CaptureAuxiliaryClear(device,count,rects,flags):R7AuxiliaryFill;
+            if(color&&!proof.Current()&&!count&&!rects&&
+                !(flags&~(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)))
+                proof=R7CaptureIndependentMrt(device);
             if(!color&&!R7AuxiliaryBoundCurrent(device,proof))proof={};
             proof.deferredClear=nullptr;
             // Getters can reenter the renderer. Recheck physical isolation
@@ -3378,12 +3513,14 @@ namespace OutRunVRStereo
                     }
                 }
                 if(color){
-                    const auto after=R7CaptureAuxiliaryClear(device,count,rects,flags);
-                    if(after.id==proof.id&&proof.Current()&&after.Current()){
+                    const auto after=proof.independentSlots?R7CaptureIndependentMrt(device):
+                        R7CaptureAuxiliaryClear(device,count,rects,flags);
+                    if(after.id==proof.id&&proof.Current()&&after.Current()&&
+                        (!proof.independentSlots||R7SameIndependentMrt(proof,after))){
                         proof.samplerIndependent=true;
                         // No inferred depth: record only the same full physical
                         // Clear with a matching retained depth (or no depth).
-                        if(deferred&&!(flags&~(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL))&&
+                        if(!proof.independentSlots&&deferred&&!(flags&~(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL))&&
                             ((!TrackedDepthStencil&&!depthWrite)||
                              (proof.depth&&proof.depth==TrackedDepthStencil&&
                               (proof.depthFlags&D3DCLEAR_ZBUFFER)))){
@@ -3549,6 +3686,8 @@ namespace OutRunVRStereo
             // but never carry depth content or a deferred Clear to a new Z.
             const bool preserveMono=!clear.deferredGraphSlots&&clear.samplerIndependent&&
                 R7AuxiliaryBoundCurrent(device,clear)&&proof.Matches(rt,previous,proof.serial);
+            const bool preserveIndependent=clear.independentSlots&&clear.samplerIndependent&&
+                clear.independentDepth==previous&&R7AuxiliaryBoundCurrent(device,clear);
             const bool hasDepth=proof.HasDepth();
             const bool carry=(hasDepth||preserveClear)&&proof.Matches(rt,previous,proof.serial);
             IDirect3DSurface9* colors[4]{};
@@ -3577,6 +3716,17 @@ namespace OutRunVRStereo
                         clear.deferredClear=nullptr;clear.deferredFlags=0;
                     }
                     if(clear.Current())R7AuxiliaryFill=clear;
+                }
+                if(preserveIndependent&&unchanged&&serial==proof.serial+1&&SUCCEEDED(hr)){
+                    clear.serial=after;
+                    if(R7IndependentMrtMatches(device,clear,requested)){
+                        clear.independentDepth=requested;
+                        if(requested!=previous){
+                            clear.depth=nullptr;clear.depthFlags=0;
+                            clear.deferredClear=nullptr;clear.deferredFlags=0;clear.deferredGraphSlots=0;
+                        }
+                        if(clear.Current())R7AuxiliaryFill=clear;
+                    }
                 }
                 if(preserveGraph&&unchanged&&serial==proof.serial+1&&SUCCEEDED(hr)){
                     clear.serial=after;
@@ -3607,6 +3757,16 @@ namespace OutRunVRStereo
                 proof.samplerIndependent&&R7AuxiliaryBoundCurrent(device,proof)&&
                 binding.Matches(previous,depth,binding.serial);
             const bool preserveMono=monoBound&&!proof.deferredGraphSlots&&requested==previous;
+            const bool independent=verifyRequest&&proof.independentSlots&&index<proof.independentSlots&&
+                proof.samplerIndependent&&proof.independentDepth==depth&&
+                (proof.independentReplacement?
+                    (previous==proof.independentReplacement&&
+                     R7IndependentMrtMatches(device,proof,depth)):
+                    R7AuxiliaryBoundCurrent(device,proof));
+            // Capture the exact detached identity before the physical bind.
+            // No dereference of the old pointer after it may have been released.
+            auto* detached=independent?proof.independentColors[index]:nullptr;
+            const auto detachedId=independent?proof.independentIds[index]:0;
             const bool hasDepth=verifyRequest&&binding.HasDepth();
             const bool carry=verifyRequest&&!index&&requested&&(hasDepth||preserveClear)&&
                 binding.Matches(previous,depth,binding.serial);
@@ -3657,6 +3817,27 @@ namespace OutRunVRStereo
                     binding.Matches(previous,depth,serial)){
                     proof.serial=serial;
                     if(proof.Current())R7AuxiliaryFill=proof;
+                }
+                if(independent&&serial==binding.serial+1&&R7AuxiliaryContentSerial==serial&&SUCCEEDED(hr)){
+                    proof.serial=serial;
+                    if(R7IndependentMrtMatches(device,proof,depth,index,requested)){
+                        auto* previousSlot=index?detached:(detached?detached:proof.independentReplacement);
+                        if(previousSlot!=requested){
+                            if(detached&&detachedId){
+                                R7AuxiliaryFillProof published{detachedId,epoch,generation,boundary,serial,false,true};
+                                published.surface=detached;
+                                // Consumer re-proves creation tag, exact parent
+                                // and physical unbinding before sampling/copy.
+                                R7PublishSharedSamplerProof(published);
+                            }
+                            proof.independentColors[index]=nullptr;proof.independentIds[index]=0;
+                            if(!index)proof.independentReplacement=requested;
+                            proof.deferredClear=nullptr;proof.deferredFlags=0;proof.deferredGraphSlots=0;
+                        }
+                        bool remaining=false;
+                        for(UINT n=0;n<proof.independentSlots;++n)remaining|=proof.independentColors[n]!=nullptr;
+                        if(remaining&&proof.Current())R7AuxiliaryFill=proof;
+                    }
                 }
                 if(preserveGraph&&serial==binding.serial+1&&R7AuxiliaryContentSerial==serial&&SUCCEEDED(hr)){
                     proof.serial=serial;

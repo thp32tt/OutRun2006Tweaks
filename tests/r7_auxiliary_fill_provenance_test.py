@@ -1466,7 +1466,14 @@ int main(){
    assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
    TrackedRenderTarget=&left;
    assert(!R7SharedAuxiliarySource(&game,&unknown));
-   for(const auto& e:ExternalAtomicCandidates.sharedSamples)assert(e.surface!=&unknown);
+   // A full independent MRT color Clear can now publish just the
+   // physically detached primary; a depth-only deferred seed cannot.
+   bool detachedPrimary=false;
+   for(const auto& e:ExternalAtomicCandidates.sharedSamples){
+    detachedPrimary|=e.surface==&unknown;
+    assert(e.surface!=&third&&e.surface!=&fourth);
+   }
+   assert(detachedPrimary==(fault==17));
   }
   if(fault==19){
    auxZ2.desc=auxZ.desc;game.depth=TrackedDepthStencil=&auxZ2;
@@ -1546,6 +1553,82 @@ int main(){
  assert(StretchRectDest(&game,&unknown,nullptr,&right,nullptr,0)==S_OK&&cr.pixels==25&&copies==4);
  assert(game.rtGets==2*ExternalAtomicCandidates.simultaneousTargets);
  ++cases;
+ // Independent sparse MRT producer: full Clear, raw/base raster,
+ // verified depth transition and sequential detach into both eyes.
+ for(bool raw:{false,true})for(unsigned fault=0;fault<18;++fault){
+  reset();TrackedDepthStencil=nullptr;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;third.textureParent=fourth.textureParent=true;
+  third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;fourthTexture.level=&fourth;thirdTexture.usage=fourthTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&aux;game.rt[1]=&third;game.rt[3]=&fourth;
+  if(fault==1)third.textureId=0;
+  if(fault==2)game.rt[3]=&third;
+  if(fault==3)fourth.desc.Width=799;
+  if(fault==4)game.clip.right=799;
+  unsigned clears=0,draws=0;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[&](){
+    ++clears;for(auto* rt:game.rt)if(rt)rt->pixels=10;return S_OK;
+  })==S_OK&&clears==1);
+  assert(bool(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.independentSlots)==(fault==0||fault>=5));
+  if(fault==5)game.samples[0]=&thirdTexture; // feedback is not independent
+  if(fault==6)++fourth.textureId;
+  if(fault==7)game.onSample=[](){R7InvalidateSealedContent();};
+  auto draw=[&](){++draws;for(auto* rt:game.rt)if(rt)++rt->pixels;return fault==8?E_FAIL:S_OK;};
+  assert(R7ExecuteAuxiliaryRaster(&game,draw,raw)==(fault==8?E_FAIL:S_OK)&&draws==1);
+  game.onSample=nullptr;game.samples[0]=nullptr;
+  if(fault==2)game.rt[3]=&fourth;
+  const bool produced=fault==0||fault>=9;
+  assert(bool(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.independentSlots)==produced);
+  if(produced){
+   auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;
+   assert(R7ExecuteAuxiliaryDepthBind(&game,&auxZ,true,[&](){
+     if(fault!=9)game.depth=&auxZ;
+     return S_OK;
+   })==S_OK);
+   TrackedDepthStencil=game.depth;
+   assert(R7AuxiliaryFill.Current()==(fault!=9));
+   if(fault!=9){
+    game.z=1;
+    if(fault!=10)assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,2|4,[]{return S_OK;})==S_OK);
+    assert(R7ExecuteAuxiliaryRaster(&game,draw,raw)==S_OK&&draws==2);
+   }
+  }
+  // Production hooks supply requested identity; detach the sparse slots
+  // before RT0. False-success, failed bind and unexpected replacement
+  // cannot manufacture a receipt.
+  auto detach=[&](UINT slot,IDirect3DSurface9* next,bool change,bool fail=false){
+   const auto hr=R7ExecuteAuxiliaryTargetBind(&game,slot,[&](){
+    if(change)game.rt[slot]=next;
+    return fail?E_FAIL:S_OK;
+   },next,true);
+   if(!slot)TrackedRenderTarget=game.rt[0];
+   return hr;
+  };
+  if(fault==11||fault>=15){
+   assert(detach(0,&left,true)==S_OK);
+   assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.independentReplacement==&left);
+   if(fault==15)R7InvalidateSealedContent(); // intervening physical raster boundary
+   if(fault==16)assert(detach(0,&left,true)==S_OK); // redundant main RT bind
+   if(fault==17)assert(detach(0,&right,true)==S_OK); // second RT0 switch unsupported
+   assert(detach(1,nullptr,true)==S_OK);
+  }else if(fault==12)assert(detach(1,nullptr,false)==S_OK);
+  else if(fault==13)assert(detach(1,nullptr,true,true)==E_FAIL);
+  else if(fault==14)assert(detach(1,&unknown,true)==S_OK);
+  else assert(detach(1,nullptr,true)==S_OK);
+  if(fault==12||fault==14)game.rt[1]=nullptr;
+  assert(detach(3,nullptr,true)==S_OK);
+  assert(detach(0,&left,true)==S_OK);
+  game.samples[0]=&texture;game.samples[1]=&thirdTexture;game.samples[2]=&fourthTexture;
+  bool dirty=false;unsigned consumers=0;
+  auto consume=[&](){++consumers;assert(aux.pixels==12&&third.pixels==12&&fourth.pixels==12);return S_OK;};
+  const bool accepted=fault==0||fault==11||fault==16;
+  for(unsigned eye=0;eye<2;++eye)
+   assert(R7ExecuteSceneSamplerDraw(&game,eye,consume,dirty)==(accepted?S_OK:E_FAIL)&&!dirty);
+  assert(consumers==(accepted?2u:0u)&&!texture.refs&&!thirdTexture.refs&&!fourthTexture.refs);
+  TrackedDepthStencil=&ld;++cases;
+ }
  // Real mono producer: verified redundant RT0 bind, depth switch,
  // then a fresh depth clear and both-eye sampler consumption.
  for(unsigned fault=0;fault<10;++fault){

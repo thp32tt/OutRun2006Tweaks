@@ -4396,7 +4396,7 @@
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-11-30T23:00:00+09:00",
+  "last_updated_kst": "2026-11-30T23:36:43+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,22 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 134,
+      "base_head": "0d49ca1166abc14d0d2f67fef38b528cf431b6a3",
+      "focus": "A2 independent sparse MRT producer graph and actual sequential output detach/consumption",
+      "implementation": "Actual R7ExecuteAuxiliaryClear admits full color initialization of multiple nonaliased creation-tagged single-level non-MSAA RTTs with equal extents and exact physical slots/depth; R7ExecuteAuxiliaryRaster carries independent graph only across checked input/depth provenance and single stock draw. R7ExecuteAuxiliaryDepthBind preserves color through verified depth switch, resets inherited depth proof; R7ExecuteAuxiliaryTargetBind publishes each physically detached color separately into existing shared sampler registry. Supports secondary-first and RT0-first detach including verified no-op binds, no further raster on partially retired graph. Deferred scene-dependent Clear remains distinct; any changed graph, failed bind, invalid input or serial change cannot certify remaining outputs. Actual R7ExecuteSceneSamplerDraw consumes detached outputs in both eyes with exact parent/unbound proof, stock call/activation unchanged.",
+      "test": "Bounded N100 extracted production C++17 R7_AUXILIARY_FILL_PROVENANCE_PASS 558 (+36), R7_DISJOINT_OFFSCREEN_PASS. Raw/base sparse MRT Clear/Draw, depth transition/full Z+stencil Clear, sequential detach both orders, no-op RT0, both-eye consumption; negatives alias/untagged/dimension/partial clear, feedback, stale tag, nested invalidation, failed raster, false-success/failed bind, missing depth seed, interleaved serial boundary and second RT0 switch. Windows/GPU/HMD new source not validated.",
+      "ci": "Base 0d49ca11 exact SHA all four SUCCESS: All-Car 46435423193, HUD 46435423230, Build 46435423336, Package 46435423265. New exact SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS. Independent MRT color producer only; no claim of arbitrary depth-texture support, mixed-eye outputs, native shadow/passenger/HUD end-to-end integration or physical GPU performance. HMD UNTESTED; activation guard closed.",
+      "next_source_action": "Connect actual native shadow/passenger/HUD composition ownership with independently proven MRT inputs, then extend eye-specific producer graph and depth sampling only where actual format/provenance permits. Review new exact SHA CI; keep stock fallback and v0.03 unchanged.",
+      "source_blobs": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "805049d20ded8c400f67ba937c1bd4dd44185d47",
+        "tests/r7_auxiliary_fill_provenance_test.py": "f5407dda6479ba3c945487a7d2447d00a1bcba14",
+        "tests/r7_disjoint_offscreen_raster_test.py": "5323824626223cb60e139320b18ab6e3b331cdd2"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 133,
       "base_head": "78b1a9363546daf95b654428fb276fe249bed6b3",
       "focus": "A2 shared independent auxiliary producer color/depth lifetime and actual sampler composition",
@@ -4612,25 +4628,6 @@
         "src/vr/d3d9/stereo_renderer_r7.inc": "c4b682c5cc88d90335308d7f1d1b76e1890a86b9",
         "tests/r7_auxiliary_fill_provenance_test.py": "87c873e90c50ee697cf13aaefa14f79090c891b7",
         "tests/r7_disjoint_offscreen_raster_test.py": "bcb014fb3f837a8fcb188b6a9512894ae9b79623"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 132,
-      "base_head": "6fb49cab9a73bbef0440f699c9e1e86b5f02e84f",
-      "focus": "A2 sequential fresh MRT bindings, deferred retained-depth full color Clear with real caller, and UP extraction integration",
-      "implementation": "R7SceneBindingProof CaptureMrt admits exact creation-tagged fresh non-MSAA RTT slots across sequential physical bindings, carrying only the retained depth lease, not fresh color pixels; same-eye known outputs remain mandatory and alias/unexpected slot/failed bind invalidates. R7TrySceneAuxiliaryRaster rejects competing opposite-eye retained depth ownership even for a full depth seed. R7CaptureDeferredClearGraph records a unique retained depth owner; actual ClearDest routes immediate allocation declines through R7TryDeferredRetainedColorClear for full color-only stock Clear, checks exact graph before/after, advances lease serial only on success, then first sampled raster seeds private outputs while retaining depth. No-op RT/depth binds carry lease before revalidating deferred graph; no deferred retained receipt escapes as shared mono. Existing stock path and activation guard unchanged. Repair R29 raw and R7 preflight extraction to compile actual shared UP input owner, plus disjoint/clear probe dependencies.",
-      "test": "N100 bounded extracted production C++17 auxiliary 512 PASS (+26): sequential fresh sparse MRT binds, no-op depth, removal, unknown tag/format/MSAA, alias, false success/reentry/failure; allocation-decline deferred full color Clear with exact retained depth, mono/MRT first raster, no-op binds, stock failure and changed attachment/serial/query/frame veto. R29_RAW_DEPTH_RECEIPT_PASS 1714; R22_RAW_FALLBACK_ENTRYPOINTS_PASS 240; R7_DISJOINT_OFFSCREEN_PASS; R7_UP_GENERATION_RESTORE_PASS 147 and stereo preflight suite; R7_CLEAR_RESTORE_RECEIPT_PASS and actual ClearDest dispatch probe, depth bootstrap suite. Full new Windows/GPU/HMD not yet validated.",
-      "ci": "Base 6fb49cab Build 46424701302, HUD 46424701328, Package 46424701321 SUCCESS; All-Car 46424701353 FAILURE (job 141868560924: missing R7SceneAuxiliaryInputDraw in R29 extracted probe), repaired extraction and related preflight mocks; new exact SHA CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS. Deferred retained depth supports only exact full color-only Clear, fresh tagged single-level non-MSAA RTTs, unique current retained non-discard depth, same-eye proven sampler path; no mixed-eye graph or arbitrary depth texture sampling. Native shadow/passenger/HUD full composition and actual external activation remain unproven; HMD UNTESTED.",
-      "next_source_action": "Connect native shadow/passenger/HUD actual auxiliary composition ownership and independent two-eye producer paths; extend supported depth sampling only with actual format/provenance. Review new exact SHA CI; preserve activation guard, original fallback and v0.03.",
-      "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "9169eede9e65a9666b3f11eab7f7c016284e0275",
-        "tests/r7_auxiliary_fill_provenance_test.py": "2b22cdea213e6449296e20003438378e44952463",
-        "tests/r29_raw_depth_receipt_test.py": "83c05186141b14084ac80169faae40ce0eaee656",
-        "tests/r7_disjoint_offscreen_raster_test.py": "f38b91ac0fca24c58f4af9a799baca5102ee225e",
-        "tests/r7_stereo_init_preflight_test.py": "8556b3da9efaad14b862e33a1351f54ad6b4e8a4",
-        "tests/r7_depth_bootstrap_restore_test.py": "b979b203789c73f031bc9fe009e61a2ce08c08d3"
       }
     }
   },
