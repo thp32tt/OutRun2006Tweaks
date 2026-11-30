@@ -4396,7 +4396,7 @@
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T01:00:00+09:00",
+  "last_updated_kst": "2026-12-01T01:30:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,23 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 138,
+      "base_head": "e20f4a50b625b0fc4c05a02013ee872cc551fdb4",
+      "focus": "A2/A4 actual INTZ sampleable depth texture producer, capability/parent ownership, eye-specific sampler and resource lifetime",
+      "implementation": "Actual R7AuxiliaryTextureCreateDest tags only successful same-device single-level unshared DEFAULT INTZ depth textures with physical level-zero identity, format and CheckDeviceFormat capability. R7TrySceneAuxiliaryRaster creates/reuses matching independent private INTZ parent+surface, requires full depth/stencil seed, verifies exact retained ID/parent across eye switching, restores original attachments, revokes competing depth receipts and publishes only on successful stock/private transaction. R7ExecuteSceneSamplerDraw and fresh producer inference consume exact current-eye depth parent only after physical RT/Z detach, replace/restore all actual sampler slots, reject private/foreign/stale/mixed/feedback inputs. R7AuxiliaryTextureUpdateDest and disjoint admission cover depth parents, explicit copy/write paths retain fail-closed behavior, pair Reset and transfer release both parent and surface references. Existing standalone depth and activation guard unchanged.",
+      "test": "Bounded N100 extracted actual C++17 R7_AUXILIARY_FILL_PROVENANCE_PASS 634 (+24), R7_DISJOINT_OFFSCREEN_PASS (including six depth-only sampler cases), actual R7AtomicCandidatePair reset/allocator probe PASS. Positive same-eye seed/raster/detach/pixel+vertex sampler substitution, depth-derived downstream RTT, alternating L/R/L private texture reuse, actual parent release. Negative capability, creation ownership, shared/mipped, stale ID, missing stencil, bound stock/private depth, format mismatch, sampler and depth bind failures, uploads and wrong eye. Windows/GPU/HMD on new SHA untested.",
+      "ci": "Base e20f4a50 exact SHA four SUCCESS: All-Car 46458106518, HUD 46458106594, Build 46458106423, Package 46458106486. New SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS; supported INTZ source/consumer implementation is inactive, no actual retail GPU INTZ capture or HMD proof; other vendor depth formats/RESZ and deferred sampleable-depth initialization not supported. Native shadow/passenger/HUD exact scene trace and A3 final transport/activation still unverified. Guard closed.",
+      "next_source_action": "Extend actual sampleable-depth deferred full-clear producer and compatible attachment binding graph when color allocation is not yet available; preserve independent eye proof and actual parent/format/physical detach gates; connect native shadow/passenger/HUD consumers and A3 pair transport. Check new exact SHA CI once.",
+      "source_blobs": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "f0fdbfb52b9d777c657662e679f792ceea06e8dd",
+        "tests/r7_auxiliary_fill_provenance_test.py": "2bbb292c8eb800f6ba9e532e1ceba39568e411a9",
+        "tests/r7_disjoint_offscreen_raster_test.py": "2503d132e98a87acfc5e1f561635683f60d07b3e",
+        "tests/r7_stereo_init_preflight_test.py": "3c288afc734d80e737065c591acea1815f8142cf"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 137,
       "base_head": "f05dabde9113e16d2d597d4fc9964cceb72819b7",
       "focus": "A2/A4 alternating eye-specific MRT full Clear reseed, retained color/depth allocation reuse and live depth ownership reset",
@@ -4611,23 +4628,6 @@
       "source_blobs": {
         "src/vr/d3d9/stereo_renderer_r7.inc": "f2ceaf947140fdae238313b016cd6bb33b791404",
         "tests/r7_auxiliary_fill_provenance_test.py": "11371e9c954cbe2ca2b183b935c88492c5b2c033"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 136,
-      "base_head": "1fa38f46d608dba5aa256757c21ae2a989aa9306",
-      "focus": "A2/A4 native eye-specific partial RTT composition, explicit surface write and attachment receipt ownership; A3 transport test compatibility",
-      "implementation": "R7TrySceneAuxiliaryStretch accepts partial source/destination rect only for a fully initialized current same-eye retained output (never fresh or stale opposite-eye); preserves untouched private pixels, reuses allocation, rejects ambiguous same-eye source and checks native semantic/key/entry/readback/query owner across stock/private copies. Actual R7ExecuteAtomicSurfaceWrite, StretchRectDest and ColorFillDest gate private writes and publication on stable owner/content serial; actual R7ExecuteAuxiliaryDepthBind/TargetBind gate retained graph/mono/depth receipts on native owner, preserving verified non-discard detach/rebind. Stage transport and explicit-write extracted tests now compile actual semantic predicates; ambiguous screen/lens omission denied. No activation or ABI change.",
-      "test": "Bounded N100 C++17: R7_AUXILIARY_FILL_PROVENANCE_PASS 592 (+13), R7_DISJOINT_OFFSCREEN_PASS, R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 201, R7_EXPLICIT_SURFACE_WRITE_PASS 25625 (only changed probe). Positive untouched partial stock/private regions and allocation reuse, exact native producer + bind receipt; negatives semantic/entry drift, private failure, content serial reentry, query, stale ID and opposite eye. Preserved existing depth detach/rebind test. Windows/GPU/HMD new source not validated.",
-      "ci": "Base 1fa38f46 Build 46446882970, HUD 46446883006, Package 46446883046 SUCCESS; All-Car 46446882964 FAILURE at extracted stage transport compile (missing R7NativeNonBodyCommand and semantic predicates); repaired and targeted stage test PASS. New exact SHA CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS; actual GPU shadow/passenger/HUD trace, sampleable depth texture format/provenance and A3 transport activation not certified. HMD UNTESTED; existing guard, stock fallback and v0.03 unchanged.",
-      "next_source_action": "Extend per-eye producer graph to reseed exact stale color allocation via explicit full Clear with current source eye; add sampleable depth texture support only for verified physical format/capability/provenance, and continue A3 pair transport with final exact-SHA gate; inspect new CI once.",
-      "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "87f2b5ba445fe7ae99fc21015f680a0adc880fec",
-        "tests/r7_auxiliary_fill_provenance_test.py": "3c403265cdb76309adf2fddb0b0fad54e1276437",
-        "tests/r7_external_vehicle_stage_transport_test.py": "876b93af928dad9a229f796eabc64fa295549ee9",
-        "tests/r7_stereo_init_preflight_test.py": "ea90f03c53d63fa5b08660d7ca09a34f87f1cad4"
       }
     }
   },

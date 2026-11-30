@@ -75,7 +75,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye eyes[2]{{&pc[0],&pd[0]},{&pc[1],&pd[1]}};
  Eye provenLiveLeases[2]{{&lc,&ld},{&rc,&rd}};
  IDirect3DSurface9* provenLiveColor[2]{&lc,&rc},*provenLiveDepth[2]{&ld,&rd};
- struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;IDirect3DSurface9* stockDepth=nullptr,*mirrorDepth=nullptr;std::uint64_t depthSerial=0,epoch=0,boundary=0;} sceneCopies[8]{};
+ struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;IDirect3DSurface9* stockDepth=nullptr,*mirrorDepth=nullptr;std::uint64_t depthSerial=0,epoch=0,boundary=0;IDirect3DTexture9* stockDepthTexture=nullptr,*mirrorDepthTexture=nullptr;std::uint64_t depthTextureId=0,depthTextureEpoch=0;} sceneCopies[8]{};
  struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0;} sharedSamples[8]{};
  void ClearSharedSamples(){for(auto& e:sharedSamples)e={};}
  bool sceneTransferInFlight=false;DWORD sceneSamplerMask=0x1fffff;
@@ -149,6 +149,15 @@ int main(){
  ExternalAtomicCandidates.sceneCopies[6].stockDepth=nullptr;
  ExternalAtomicCandidates.sceneCopies[6].mirrorDepth=&auxDepth;
  assert(!R7CandidateOffscreenRasterAdmission(&game,&aux));
+ ExternalAtomicCandidates.sceneCopies[6]={};
+ // A depth-only receipt cannot be silently consumed by a mono shadow.
+ ExternalAtomicCandidates.sceneCopies[6].stockDepthTexture=&stockTex;
+ ExternalAtomicCandidates.sceneCopies[6].mirrorDepthTexture=&privateTex;
+ for(unsigned slot:{0u,16u,20u}){
+  game.samples[slot]=&stockTex;assert(!R7CandidateDisjointOffscreenRaster(&game));
+  game.samples[slot]=&privateTex;assert(!R7CandidateDisjointOffscreenRaster(&game));game.samples[slot]=nullptr;
+ }
+ assert(R7CandidateDisjointOffscreenRaster(&game)&&!stockTex.refs&&!privateTex.refs);
  ExternalAtomicCandidates.sceneCopies[6]={};
  ExternalAtomicCandidates.sceneTransferInFlight=true;assert(!R7CandidateDisjointOffscreenRaster(&game));ExternalAtomicCandidates.sceneTransferInFlight=false;
  for(auto* surface:{&lc,&rc,&ld,&rd,&pc[0],&pc[1],&pd[0],&pd[1]}){

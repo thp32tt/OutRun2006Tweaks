@@ -240,8 +240,15 @@ int main(){
     pair.sceneCopies[7].stockDepth=&sceneStockZ;
     pair.sceneCopies[7].mirrorDepth=&scenePrivateZ;
     pair.sceneCopies[7].depthSerial=42;
+    IDirect3DTexture9 sceneStockDepthTexture,scenePrivateDepthTexture;
+    sceneStockDepthTexture.AddRef();scenePrivateDepthTexture.AddRef();
+    pair.sceneCopies[7].stockDepthTexture=&sceneStockDepthTexture;
+    pair.sceneCopies[7].mirrorDepthTexture=&scenePrivateDepthTexture;
+    pair.sceneCopies[7].depthTextureId=17;pair.sceneCopies[7].depthTextureEpoch=9;
     pair.Reset();d.empty();assert(pair.generation!=gen&&!pair.device);
     assert(!sceneStockZ.refs&&!scenePrivateZ.refs&&!pair.sceneCopies[7].depthSerial);
+    assert(!sceneStockDepthTexture.refs&&!scenePrivateDepthTexture.refs&&
+        !pair.sceneCopies[7].depthTextureId&&!pair.sceneCopies[7].depthTextureEpoch);
     assert(ensure()&&d.calls==8);pair.Reset();d.empty();
     for(unsigned k=1;k<=4;++k){
         IDirect3DDevice9 fail;fail.failAt=k;
