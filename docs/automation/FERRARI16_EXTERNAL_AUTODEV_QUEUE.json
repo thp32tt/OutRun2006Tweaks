@@ -4600,6 +4600,22 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 126,
+      "base_head": "d4a1c5c2d8aefcf34576f4bc10dce90b6cfe8833",
+      "focus": "A2 deferred scene RTT full clear and isolated first sampler raster",
+      "implementation": "Actual ClearDest supplies the original full-clear color, Z, stencil, flags and replay callback. R7ExecuteAuxiliaryClear records a replayable seed only after successful full physical clear with exact retained depth or no depth. R7TrySceneAuxiliaryRaster promotes a fresh tagged one-level scene RTT on the first non-UP raw/base draw after unambiguous scene sampler evidence appears; replays the original clear on private attachments only, then same-eye sampler draw, exact restore and one stock draw. Color/depth allocation aliases rejected, serial/creation/bounds/depth/owner checks invalidate intervening writes and unproven inputs; a mono raster removes clear-only proof. No ABI or activation guard change.",
+      "test": "N100 scratch extracted actual C++17: auxiliary 385 PASS (+10 including color/depth seed, serial/tag/coverage/alloc/bind/restore/depth/mono-write faults), depth bootstrap/clear 410 and generation 14 PASS, R23 1536 PASS, disjoint offscreen PASS, inactive pair init/reset PASS, explicit write 25625, upload 12802, retention 1408, PresentEx 2048, ResetEx 8192, UP restore 147, attachment transaction 205 PASS. GPU/HMD UNTESTED.",
+      "ci": "Base d4a1c5c2 All-Car, Build, HUD, Exact SHA Package SUCCESS. New SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS. Deferred seed only uninterrupted full Clear followed by first same-bound non-UP draw with full bounds and unambiguous scene eye. No arbitrary MRT/UP, split clears, cross-bind retained depth or same-stock simultaneous both eyes; production vehicle activation still guarded.",
+      "next_source_action": "Support exact harmless binding retention (only after proving physical attachment and unchanged contents), then add scene-dependent UP/MRT owners with complete input/attachment restoration. Preserve stock fallback, guard and ABI.",
+      "source_blobs": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "11b05f0c13198ebc62f708445e015a1461390860",
+        "tests/r7_auxiliary_fill_provenance_test.py": "2f6a2756fb4c968b43d86d77a798c4827b159fda",
+        "tests/r7_depth_bootstrap_restore_test.py": "34a9543da9d5c0130fc548bdc1dc3a346e948f6b"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 125,
       "base_head": "5de167a84667bdc2dc25b94f1a9b7cbda0969832",
       "focus": "A2 scene RTT depth seed/lifetime and fresh full-Clear producer",
@@ -4614,23 +4630,6 @@
         "tests/r7_disjoint_offscreen_raster_test.py": "b5ac061fb24c08d5354825c578a1dcf2c514b411",
         "tests/r7_stereo_init_preflight_test.py": "d6bbf63eaa2d1c72f1697551b920a9c01f8f9eef",
         "tests/r7_depth_bootstrap_restore_test.py": "e8690f0fc4f18fa456c332ffb7757f251c4b7699"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 124,
-      "base_head": "ccf68854e6a79a9b1a855ca6710883aa7e218490",
-      "focus": "A2 scene-dependent RTT chain and actual no-depth raster/Clear owner",
-      "implementation": "R7TrySceneAuxiliaryStretch propagates exact current same-eye scene RTT through full stock/private copy into another creation-proven distinct RTT; verifies source and mirror physical unbinding, creation identity, generation and boundary, refuses aliases/capacity/unknown graphs. Texture-backed receipts survive ordinary serial increments while standalone remains immediate-only. R7TrySceneAuxiliaryRaster extends a previously proven single-level scene RTT via actual base VB, eligible raw VB and target-only Clear callers. Physical single RT0 and absent depth/MRT are required, along with native admission, no active query or UP. Private mirror raster executes with same-eye sampler substitutions; exact stock RT, viewport, scissor and samplers restored and verified before original draw executes once. Unexpected secondary RT/depth bindings are detached during failure recovery; dirty or retired owner vetoes stock draw and caller marks restore failure. Guard, ABI and stock-only default unchanged.",
-      "test": "Focused N100 scratch C++17 extracted owner tests: auxiliary 351 PASS (+24), disjoint admission PASS, raw receipt 1714, raw generation 96, unmirrored 1920, R22 raw fallback 240 PASS; explicit surface 25625, upload 12802, depth retention 1408, PresentEx 2048, ResetEx 8192, UP restore 147, attachment transaction 205 PASS. New tests exercise chain, downstream sampler and composition, exact RT binding and restore, target-only Clear, alias/retag/fault/bound/other-eye denial, unexpected MRT/depth recovery and boundary/generation interruption. Mock driver only; GPU/HMD not tested.",
-      "ci": "Base ccf68854 four Actions SUCCESS. New HEAD CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS. Scene-dependent raster is limited to already-proven texture RTT with no bound depth and one RT. Fresh per-eye auxiliary raster/depth allocation and full Clear seed, retained private depth through subsequent draws, UP/MRT scene graphs and physical shader parity not implemented. Same-stock latest eye only; depth sampling and unknown resource graphs remain fail-closed. Actual GPU timing and shadow/passenger/HUD visual parity/HMD UNTESTED.",
-      "next_source_action": "Implement scene RTT private depth lifetime and full color+depth/stencil Clear seed; prove non-discard stock depth, allocate descriptor-matched per-eye depth, bind/restore exact RT0+depth and preserve across actual raw/base draws, then support fresh scene-dependent raster outputs without unsafe depth reconstruction.",
-      "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "8d7f10b984adee3f6586665d318bdf9c8f3da5ba",
-        "tests/r7_auxiliary_fill_provenance_test.py": "42b20aa5a7f0574dc5ae3fe7262c0e3898bb3b88",
-        "tests/r7_disjoint_offscreen_raster_test.py": "a414ef9af07bcd8a0deacce7fc48777ecb35f45d",
-        "tests/r29_raw_depth_receipt_test.py": "661c841a971c2270890526dba026d16a8de57818"
       }
     }
   },

@@ -271,7 +271,7 @@ template<class Clear> bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Clear& cl
     assert(isClear&&flags==7&&full);++sceneClearCalls;
     dirty=sceneClearDirty;hr=dirty?E_FAIL:clear();return true;
 }
-template<class Clear> HRESULT R7ExecuteAuxiliaryClear(IDirect3DDevice9*,DWORD,const D3DRECT*,DWORD,Clear&& clear){return clear();}
+template<class Clear,class Replay> HRESULT R7ExecuteAuxiliaryClear(IDirect3DDevice9*,DWORD,const D3DRECT*,DWORD,Clear&& clear,Replay,D3DCOLOR,float,DWORD){return clear();}
 namespace Settings { bool VRExternalFerrariTest=false,VRF50ExternalModel=false; }
 R7CandidateSeedResult candidateResult=R7CandidateSeedResult::Unavailable;
 R7CandidateSeedResult R7BeginExternalAtomicResourceTransaction(IDirect3DDevice9*,

@@ -2592,6 +2592,12 @@ namespace OutRunVRStereo
             IDirect3DSurface9* surface=nullptr; // identity only, never dereference
             IDirect3DSurface9* depth=nullptr; // same bound retained depth, never dereference
             DWORD depthFlags=0;
+            // Replayable only while the exact full Clear is the last write.
+            HRESULT (*deferredClear)(IDirect3DDevice9*,DWORD,D3DCOLOR,float,DWORD)=nullptr;
+            DWORD deferredFlags=0;
+            D3DCOLOR deferredColor=0;
+            float deferredZ=1.0f;
+            DWORD deferredStencil=0;
             bool Current() const noexcept {
                 return id&&epoch&&epoch==PresentEpoch&&ExternalAtomicReplayEpoch==epoch&&
                     generation==ExternalAtomicCandidates.generation&&boundary==R7CandidateBoundarySerial&&
@@ -3007,6 +3013,8 @@ namespace OutRunVRStereo
             if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
             bool retain=admitted&&sameOwner()&&serial==proof.serial+1&&serial==R7AuxiliaryContentSerial;
             const bool sampled=retain;
+            // Even a proven mono raster changes the exact clear-only seed.
+            proof.deferredClear=nullptr;
             if(retain){
                 proof.serial=serial;
                 retain=R7AuxiliaryBoundCurrent(device,proof)&&R7AuxiliaryRasterInputsIndependent(device,proof)&&
@@ -3100,13 +3108,16 @@ namespace OutRunVRStereo
         }
         template<class Clear>
         HRESULT R7ExecuteAuxiliaryClear(IDirect3DDevice9* device,DWORD count,
-            const D3DRECT* rects,DWORD flags,Clear&& clear) noexcept
+            const D3DRECT* rects,DWORD flags,Clear&& clear,
+            HRESULT (*deferred)(IDirect3DDevice9*,DWORD,D3DCOLOR,float,DWORD)=nullptr,
+            D3DCOLOR colorValue=0,float zValue=1.0f,DWORD stencilValue=0) noexcept
         {
             const auto generation=ExternalAtomicCandidates.generation;
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const bool color=(flags&D3DCLEAR_TARGET)!=0;
             auto proof=color?R7CaptureAuxiliaryClear(device,count,rects,flags):R7AuxiliaryFill;
             if(!color&&!R7AuxiliaryBoundCurrent(device,proof))proof={};
+            proof.deferredClear=nullptr;
             // Getters can reenter the renderer. Recheck physical isolation
             // before the stock write, even if full coverage was declined.
             if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
@@ -3146,7 +3157,18 @@ namespace OutRunVRStereo
                 if(color){
                     const auto after=R7CaptureAuxiliaryClear(device,count,rects,flags);
                     if(after.id==proof.id&&proof.Current()&&after.Current()){
-                        proof.samplerIndependent=true;R7AuxiliaryFill=proof;
+                        proof.samplerIndependent=true;
+                        // No inferred depth: record only the same full physical
+                        // Clear with a matching retained depth (or no depth).
+                        if(deferred&&!(flags&~(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL))&&
+                            ((!TrackedDepthStencil&&!depthWrite)||
+                             (proof.depth&&proof.depth==TrackedDepthStencil&&
+                              (proof.depthFlags&D3DCLEAR_ZBUFFER)))){
+                            proof.deferredClear=deferred;proof.deferredFlags=flags;
+                            proof.deferredColor=colorValue;proof.deferredZ=zValue;
+                            proof.deferredStencil=stencilValue;
+                        }
+                        R7AuxiliaryFill=proof;
                     }
                 }else if(R7AuxiliaryBoundCurrent(device,proof))R7AuxiliaryFill=proof;
             }
@@ -3470,9 +3492,14 @@ namespace OutRunVRStereo
                 }
             }
             const bool fresh=selected==count;
-            // Fresh producer needs a full color clear and an exact existing
-            // scene sampler from one eye. Never infer eye from target size.
-            if(fresh&&(!clear||!fullClear||!(clearFlags&D3DCLEAR_TARGET)||knownTarget||!hasScene))return false;
+            // A fresh producer may be cleared before its scene sampler is
+            // bound. Promote only an uninterrupted, exact clear-only receipt;
+            // any intervening raster, bind, explicit write or Reset revokes it.
+            const auto deferred=R7AuxiliaryFill;
+            const bool delayed=fresh&&!clear&&deferred.Current()&&deferred.awaitingUnbind&&
+                deferred.deferredClear&&deferred.surface==target&&deferred.depth==expectedDepth;
+            if(fresh&&((!delayed&&(!clear||!fullClear||!(clearFlags&D3DCLEAR_TARGET)))||
+                knownTarget||!hasScene))return false;
             auto decline=[&](){
                 if(!owner()){
                     dirty=true;result=E_FAIL;return true;
@@ -3535,6 +3562,7 @@ namespace OutRunVRStereo
                     cleanup();return decline();
                 }
                 proof.stockTexture=newStockTexture;
+                if(delayed&&(proof.id!=deferred.id||!deferred.Current())){cleanup();return decline();}
             }
             D3DVIEWPORT9 viewport{};RECT clip{};D3DSURFACE_DESC desc{},depthDesc{};
             const UINT slots=pair.simultaneousTargets;
@@ -3580,8 +3608,9 @@ namespace OutRunVRStereo
             const bool fullBounds=!viewport.X&&!viewport.Y&&viewport.Width==desc.Width&&viewport.Height==desc.Height&&
                 !clip.left&&!clip.top&&clip.right>0&&clip.bottom>0&&
                 static_cast<UINT>(clip.right)==desc.Width&&static_cast<UINT>(clip.bottom)==desc.Height;
-            const bool seed=stockDepth&&clear&&fullClear&&fullBounds&&(clearFlags&D3DCLEAR_ZBUFFER)&&
-                (!FormatHasStencil(depthDesc.Format)||(clearFlags&D3DCLEAR_STENCIL));
+            const DWORD seedFlags=delayed?deferred.deferredFlags:clearFlags;
+            const bool seed=stockDepth&&(delayed||(clear&&fullClear))&&fullBounds&&(seedFlags&D3DCLEAR_ZBUFFER)&&
+                (!FormatHasStencil(depthDesc.Format)||(seedFlags&D3DCLEAR_STENCIL));
             if(!captured||(fresh&&(!fullBounds||(stockDepth&&!seed)||desc.Usage!=D3DUSAGE_RENDERTARGET||
                 desc.Pool!=D3DPOOL_DEFAULT||desc.MultiSampleType!=D3DMULTISAMPLE_NONE||desc.MultiSampleQuality))||
                 (stockDepth&&!seed&&
@@ -3605,6 +3634,9 @@ namespace OutRunVRStereo
                         SUCCEEDED(newMirrorTexture->GetSurfaceLevel(0,&mirror))&&mirror&&allocating();
                 }
                 bool distinct=made&&mirror!=stock&&mirror!=stockDepth;
+                for(unsigned eye=0;eye<2&&distinct;++eye)
+                    distinct=mirror!=pair.eyes[eye].color&&mirror!=pair.eyes[eye].depth&&
+                        mirror!=pair.provenLiveColor[eye]&&mirror!=pair.provenLiveDepth[eye];
                 for(unsigned j=0;j<count&&distinct;++j){
                     const auto& c=pair.sceneCopies[j];
                     distinct=mirror!=c.stock&&mirror!=c.mirror&&mirror!=c.stockDepth&&mirror!=c.mirrorDepth&&
@@ -3670,9 +3702,17 @@ namespace OutRunVRStereo
                     (!mirrorDepth||(SUCCEEDED(bindZ(mirrorDepth))&&current()))&&
                     SUCCEEDED(device->SetViewport(&viewport))&&current()&&
                     SUCCEEDED(device->SetScissorRect(&clip))&&current()&&verify(mirror,mirrorDepth,current)){
-                    const HRESULT hr=clear?draw():R7ExecuteSceneSamplerDraw(device,selected%2,draw,
-                        inputDirty,true,proof.stockTexture);
-                    privateOk=SUCCEEDED(hr)&&!inputDirty&&current()&&verify(mirror,mirrorDepth,current);
+                    // Only the private attachments receive the deferred
+                    // Clear. The original stock Clear already ran once.
+                    const bool initialized=!delayed||
+                        (SUCCEEDED(deferred.deferredClear(device,deferred.deferredFlags,
+                            deferred.deferredColor,deferred.deferredZ,deferred.deferredStencil))&&
+                         current()&&verify(mirror,mirrorDepth,current));
+                    if(initialized){
+                        const HRESULT hr=clear?draw():R7ExecuteSceneSamplerDraw(device,selected%2,draw,
+                            inputDirty,true,proof.stockTexture);
+                        privateOk=SUCCEEDED(hr)&&!inputDirty&&current()&&verify(mirror,mirrorDepth,current);
+                    }
                 }
                 // Recover all independently changed bindings; never restore
                 // retired objects to a post-Reset device.
@@ -6140,7 +6180,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             if(R7CandidateDisjointOffscreenRaster(device)){
                 const HRESULT hr=R7ExecuteAuxiliaryClear(device,count,rects,flags,
-                    [&](){return ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);});
+                    [&](){return ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);},
+                    +[](IDirect3DDevice9* d,DWORD f,D3DCOLOR c,float depth,DWORD st)->HRESULT{
+                        return ClearHook.stdcall<HRESULT>(d,0u,static_cast<const D3DRECT*>(nullptr),f,c,depth,st);
+                    },color,z,stencil);
                 if(FAILED(hr))ExternalAtomicReplayEpoch=0;
                 if(ExternalAtomicCandidates.generation!=admissionGeneration)retiredClear();
                 return hr;

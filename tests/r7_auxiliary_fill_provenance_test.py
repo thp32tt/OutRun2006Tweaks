@@ -840,6 +840,49 @@ int main(){
   }
   TrackedDepthStencil=&ld;reset();assert(!unknown.refs&&!secondTexture.refs&&!privateCopies[1].refs&&!privateTextures[1].refs);++cases;
  }
+ // Clear-before-sampler: actual stock clear receipt seeds private target
+ // once, on the first eye-specific draw, without re-clearing stock.
+ for(unsigned fault=0;fault<10;++fault){
+  reset();IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;left.pixels=11;cl.pixels=21;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&unknown;TrackedDepthStencil=nullptr;
+  const bool withDepth=fault==1||fault==8;
+  if(withDepth){game.depth=TrackedDepthStencil=&auxZ;auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;}
+  const DWORD flags=withDepth?7u:1u;
+  auto seed=+[](IDirect3DDevice9* d,DWORD f,D3DCOLOR c,float z,DWORD st)->HRESULT{
+    assert(InternalStereoPass&&d->rt[0]==&privateCopies[1]&&c==100&&z==0.25f&&st==3);
+    if(f&1){d->rt[0]->pixels=c;}if(f&2){d->depth->pixels=st;}return S_OK;};
+  auto stockClear=[&](){assert(!InternalStereoPass);unknown.pixels=100;if(withDepth)auxZ.pixels=3;return S_OK;};
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,flags,stockClear,seed,100,0.25f,3)==S_OK);
+  assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredClear);
+  if(fault==2)R7InvalidateSealedContent();
+  if(fault==3)++unknown.textureId;
+  if(fault==4)game.vp.Width=700;
+  if(fault==5)createFail=true;
+  if(fault==6)game.failBind=1;
+  if(fault==7)game.failBind=2;
+  if(fault==8)depthTagged=false;
+  if(fault==9)assert(R7ExecuteAuxiliaryRaster(&game,[]{unknown.pixels+=1;return S_OK;},true)==S_OK);
+  game.samples[0]=&texture;
+  unsigned stock=0,replay=0;bool dirty=false;HRESULT hr=E_FAIL;
+  auto draw=[&](){if(InternalStereoPass)++replay;else ++stock;
+    game.rt[0]->pixels+=InternalStereoPass?privateCopies[0].pixels:aux.pixels;
+    if(game.depth){++game.depth->pixels;}return S_OK;};
+  const bool handled=R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty);
+  if(fault==0||fault==1){
+    assert(handled&&!dirty&&hr==S_OK&&stock==1&&replay==1);
+    assert(unknown.pixels==111&&privateCopies[1].pixels==121);
+    if(withDepth)assert(auxZ.pixels==4&&privateZ[0].pixels==4);
+    assert(ExternalAtomicCandidates.sceneCopies[2].stock==&unknown);
+  }else if(fault==6)assert(handled&&!dirty&&stock==1&&!replay&&!ExternalAtomicReplayEpoch);
+  else if(fault==7)assert(handled&&dirty&&!stock&&replay==1&&!ExternalAtomicReplayEpoch);
+  else assert(!handled&&!dirty&&!stock&&!replay&&!ExternalAtomicCandidates.sceneCopies[2].stock);
+  TrackedDepthStencil=&ld;reset();++cases;
+ }
  // Capacity is bounded: the fifth same-eye standalone producer
  // must execute stock exactly once, retire candidate, and keep taint leases.
  {
