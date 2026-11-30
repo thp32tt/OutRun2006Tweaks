@@ -22,7 +22,7 @@ assert "R7ReplayInactiveDraw(device,0,TrackedRenderTarget,\n                    
 assert "R7ReplayInactiveDraw(device,1,RightEyeSurface,RightEyeDepth,\n                        drawCall,up,indexedUp,true,&rightOmission)" in base_draw
 assert base_draw.count("replay==R7CandidateSeedResult::DirtyRestore") == 2
 assert base_draw.index("const HRESULT leftHr=drawCall();") < base_draw.index("R7CompleteNativeStockOmission(leftOmission,0,leftHr);")
-assert base_draw.index("rightHr=drawCall();") < base_draw.index("R7CompleteNativeStockOmission(rightOmission,1,rightHr);")
+assert base_draw.index("rightHr=drawCall();") < base_draw.index("restoreOk=RestoreRightPassState") < base_draw.index("R7CompleteNativeStockOmission(rightOmission,1,restoreOk&&rightDrawAttempted?rightHr:E_FAIL);")
 base_up = r7[r7.index("HRESULT __stdcall DrawPrimitiveUPDest("):r7.index("HRESULT __stdcall DrawIndexedPrimitiveUPDest(")]
 base_iup = r7[r7.index("HRESULT __stdcall DrawIndexedPrimitiveUPDest("):r7.index("HRESULT __stdcall ClearDest(")]
 assert "ExecuteStereoDraw(device,call,true,true);" in base_up
@@ -35,6 +35,7 @@ assert 'R7TrySceneAuxiliaryRaster(device,drawCall,false,hr,auxDirty,0,false,up,i
 prefix = r'''
 #define __stdcall
 #include "depth_clear_replay_stamp.hpp"
+#include "../game/external_car_native_stock_replay.hpp"
 #include <cassert>
 #include <atomic>
 #include <cstdint>
@@ -118,6 +119,8 @@ struct Hook {
     unsigned id;
     template<class R, class... Args> R stdcall(IDirect3DDevice9* d,Args...) {
         assert(id == expectedHook);
+        const auto shape=OutRunVR::DinoSidecar::ActiveNativeAuxiliaryRasterShape;
+        if(shape.Known())assert(static_cast<unsigned>(shape.kind)==id+1);
         assert(LastMainDepthClearStamp.flags == expectedAtCall);
         if(!inReplay&&checkLiveInput){
             assert(d->vb==expectedVb&&d->ib==expectedIb);
@@ -178,6 +181,7 @@ int main() {
         case 3: actual=R29OwnerCallRawDrawIndexedPrimitiveUP(d,0,0,3,1,nullptr,0,nullptr,0); break;
         }
         assert(actual==failure && calls==1);
+        assert(!OutRunVR::DinoSidecar::ActiveNativeAuxiliaryRasterShape.Known());
         assert(ExternalAtomicReplayEpoch==(correctDevice?0u:77u));
         assert(LastMainDepthClearStamp.flags==expectedAtCall);
         assert(reads==(relevant?unsigned(bool(cleared&2))+unsigned(bool(cleared&4)):0u));

@@ -78,31 +78,80 @@ inline bool NativeModelLayoutMatches(int model,const std::uint32_t* layout,unsig
     }
     return true;
 }
-// Exact source identity for a preserved non-body physical draw. One
-// outstanding eye is allowed per entry; an unmatched or changed source
-// cannot qualify the native vehicle replacement.
+// Actual API shape, not inferred pixel equality. Unknown legacy shapes
+// can pair individually but may never accumulate a same-eye burst.
+enum class NativeAuxiliaryRasterKind : unsigned { Unknown,Primitive,Indexed,PrimitiveUP,IndexedUP };
+struct NativeAuxiliaryRasterShape {
+    NativeAuxiliaryRasterKind kind=NativeAuxiliaryRasterKind::Unknown;
+    std::uint32_t args[6]{};
+    bool Known() const noexcept {return kind!=NativeAuxiliaryRasterKind::Unknown;}
+    bool Same(const NativeAuxiliaryRasterShape& rhs) const noexcept {
+        if(kind!=rhs.kind)return false;
+        for(unsigned i=0;i<6;++i)if(args[i]!=rhs.args[i])return false;
+        return true;
+    }
+};
+inline thread_local NativeAuxiliaryRasterShape ActiveNativeAuxiliaryRasterShape{};
+struct ScopedNativeAuxiliaryRasterShape {
+    NativeAuxiliaryRasterShape previous;
+    explicit ScopedNativeAuxiliaryRasterShape(NativeAuxiliaryRasterShape shape) noexcept:
+        previous(ActiveNativeAuxiliaryRasterShape){ActiveNativeAuxiliaryRasterShape=shape;}
+    ~ScopedNativeAuxiliaryRasterShape(){ActiveNativeAuxiliaryRasterShape=previous;}
+    ScopedNativeAuxiliaryRasterShape(const ScopedNativeAuxiliaryRasterShape&)=delete;
+    ScopedNativeAuxiliaryRasterShape& operator=(const ScopedNativeAuxiliaryRasterShape&)=delete;
+};
+// Distinct eye-specific RTT objects may serve the same attachment role.
+enum class NativeAuxiliaryRasterDomain : unsigned { Main,Offscreen };
 struct NativeAuxiliaryDrawIdentity {
     unsigned scope=0,producer=0;
     const void* queueNode=nullptr;
     std::uint64_t queueEpoch=0,lensEpoch=0;
     bool queued=false,passenger=false;
+    NativeAuxiliaryRasterShape shape{};
+    NativeAuxiliaryRasterDomain domain=NativeAuxiliaryRasterDomain::Main;
+    unsigned attachmentRole=0;
     bool Same(const NativeAuxiliaryDrawIdentity& rhs) const noexcept {
         return scope==rhs.scope&&producer==rhs.producer&&queueNode==rhs.queueNode&&
             queueEpoch==rhs.queueEpoch&&lensEpoch==rhs.lensEpoch&&
-            queued==rhs.queued&&passenger==rhs.passenger;
+            queued==rhs.queued&&passenger==rhs.passenger&&shape.Same(rhs.shape)&&
+            domain==rhs.domain&&attachmentRole==rhs.attachmentRole;
     }
 };
 struct NativeVehicleStockReplay {
     IsolatedVehicleKey key{};
     unsigned opened=0,closed=0,physicalDepth=0,physicalEntries=0;
     unsigned omitted[2]{},entryOmitted[2]{};
-    unsigned auxiliary[2]{},entryAuxiliary[2]{},pendingAuxEye=2;
-    NativeAuxiliaryDrawIdentity pendingAux{};
+    std::uint64_t nextRasterTicket=0,openRasterTicket=0;
+    std::uint64_t ReserveRasterTicket() noexcept {
+        if(!StockOnly()||openRasterTicket||++nextRasterTicket==0){failed=true;return 0;}
+        return openRasterTicket=nextRasterTicket;
+    }
+    bool ConsumeRasterTicket(std::uint64_t token) noexcept {
+        if(!StockOnly()||!token||openRasterTicket!=token){failed=true;return false;}
+        openRasterTicket=0;return true;
+    }
+    unsigned auxiliary[2]{},entryAuxiliary[2]{};
+    // Bounded FIFO of completed physical submissions. Never match across
+    // entries or reorder draws. No allocation on the native render path.
+    static constexpr unsigned AuxiliaryCapacity=64;
+    unsigned pendingAuxEye=2,pendingAuxHead=0,pendingAuxCount=0;
+    NativeAuxiliaryDrawIdentity pendingAux[AuxiliaryCapacity]{};
     void RecordAuxiliary(unsigned eye,const NativeAuxiliaryDrawIdentity& source) noexcept {
-        if(!StockOnly()||eye>=2){failed=true;return;}
-        if(pendingAuxEye==2){pendingAuxEye=eye;pendingAux=source;}
-        else if(pendingAuxEye!=eye&&pendingAux.Same(source)){pendingAuxEye=2;pendingAux={};}
-        else {failed=true;return;}
+        if(!StockOnly()||eye>=2||openRasterTicket){failed=true;return;}
+        if(!pendingAuxCount||pendingAuxEye==eye){
+            if(pendingAuxCount==AuxiliaryCapacity||
+                (pendingAuxCount&&(!source.shape.Known()||!pendingAux[pendingAuxHead].shape.Known()))){
+                failed=true;return;
+            }
+            if(!pendingAuxCount)pendingAuxEye=eye;
+            pendingAux[(pendingAuxHead+pendingAuxCount)%AuxiliaryCapacity]=source;
+            ++pendingAuxCount;
+        }else{
+            if(!pendingAux[pendingAuxHead].Same(source)){failed=true;return;}
+            pendingAux[pendingAuxHead]={};
+            pendingAuxHead=(pendingAuxHead+1)%AuxiliaryCapacity;
+            if(!--pendingAuxCount){pendingAuxEye=2;pendingAuxHead=0;}
+        }
         ++auxiliary[eye];
     }
     int model=-1;
@@ -126,7 +175,7 @@ struct NativeVehicleStockReplay {
         if(!group||physicalDepth||!owned)failed=true;
         ++physicalDepth;++physicalEntries;
         if(physicalDepth==1){
-            if(pendingAuxEye!=2)failed=true;
+            if(openRasterTicket||pendingAuxCount||pendingAuxEye!=2)failed=true;
             entryOmitted[0]=omitted[0];entryOmitted[1]=omitted[1];
             entryAuxiliary[0]=auxiliary[0];entryAuxiliary[1]=auxiliary[1];
         }
@@ -140,14 +189,14 @@ struct NativeVehicleStockReplay {
             const auto al=auxiliary[0]-entryAuxiliary[0],ar=auxiliary[1]-entryAuxiliary[1];
             // An owned entry may contain only proven native auxiliary
             // draws, but never an empty/unobserved or one-eye entry.
-            if((!l&&!al)||l!=r||al!=ar||pendingAuxEye!=2)failed=true;
+            if((!l&&!al)||l!=r||al!=ar||openRasterTicket||pendingAuxCount||pendingAuxEye!=2)failed=true;
         }
     }
     bool StockOnly() const noexcept {return group&&physicalDepth==1&&!failed;}
     bool Ready() const noexcept {
         return !failed&&!group&&!physicalDepth&&opened==3&&closed==3&&
             physicalEntries&&omitted[0]&&omitted[0]==omitted[1]&&
-            auxiliary[0]==auxiliary[1]&&pendingAuxEye==2&&key.Same(key);
+            auxiliary[0]==auxiliary[1]&&!openRasterTicket&&!pendingAuxCount&&pendingAuxEye==2&&key.Same(key);
     }
 };
 inline thread_local NativeVehicleStockReplay* ActiveNativeVehicleStockReplay=nullptr;

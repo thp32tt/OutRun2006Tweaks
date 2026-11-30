@@ -1517,6 +1517,7 @@ namespace OutRunVRStereo
     HRESULT R29OwnerCallRawDrawPrimitive(
         IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT s, UINT p) noexcept
     {
+        OutRunVR::DinoSidecar::ScopedNativeAuxiliaryRasterShape nativeShape({OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::Primitive,{static_cast<unsigned>(t),s,p}});
         return R7ExecuteRawCandidateVb(d,[&](){
             return DrawPrimitiveHook.stdcall<HRESULT>(d, t, s, p);
         });
@@ -1525,6 +1526,7 @@ namespace OutRunVRStereo
         IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT b,
         UINT m, UINT n, UINT s, UINT p) noexcept
     {
+        OutRunVR::DinoSidecar::ScopedNativeAuxiliaryRasterShape nativeShape({OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::Indexed,{static_cast<unsigned>(t),static_cast<unsigned>(b),m,n,s,p}});
         return R7ExecuteRawCandidateVb(d,[&](){
             return DrawIndexedPrimitiveHook.stdcall<HRESULT>(d,t,b,m,n,s,p);
         });
@@ -1533,6 +1535,7 @@ namespace OutRunVRStereo
         IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT p,
         const void* data, UINT st) noexcept
     {
+        OutRunVR::DinoSidecar::ScopedNativeAuxiliaryRasterShape nativeShape({OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::PrimitiveUP,{static_cast<unsigned>(t),p,st}});
         return R7ExecuteRawCandidateVb(d,[&](){
             return DrawPrimitiveUPHook.stdcall<HRESULT>(d,t,p,data,st);
         },true);
@@ -1542,6 +1545,7 @@ namespace OutRunVRStereo
         UINT n, UINT p, const void* idx, D3DFORMAT f,
         const void* v, UINT st) noexcept
     {
+        OutRunVR::DinoSidecar::ScopedNativeAuxiliaryRasterShape nativeShape({OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::IndexedUP,{static_cast<unsigned>(t),m,n,p,static_cast<unsigned>(f),st}});
         return R7ExecuteRawCandidateVb(d,[&](){
             return DrawIndexedPrimitiveUPHook.stdcall<HRESULT>(
                 d,t,m,n,p,idx,f,v,st);

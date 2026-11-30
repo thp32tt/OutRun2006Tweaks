@@ -2456,6 +2456,7 @@ namespace OutRunVRStereo
             OutRunVR::GameSemantic::PhysicalDrawCommand command=nested?
                 OutRunVR::GameSemantic::CapturePhysicalDrawCommand():OutRunVR::GameSemantic::PhysicalDrawCommand{};
             bool passenger=nested&&OutRunVR::QuestCockpitV2::ExactPassengerRenderActive();
+            OutRunVR::DinoSidecar::NativeAuxiliaryRasterShape shape=OutRunVR::DinoSidecar::ActiveNativeAuxiliaryRasterShape;
             OutRunVR::DinoSidecar::IsolatedVehicleKey key=replay?replay->key:OutRunVR::DinoSidecar::IsolatedVehicleKey{};
             unsigned group=replay?replay->opened:0,entry=replay?replay->physicalEntries:0,
                 depth=replay?replay->physicalDepth:0;
@@ -2469,18 +2470,20 @@ namespace OutRunVRStereo
                     key.boundary==R7CandidateBoundarySerial&&key.present==PresentEpoch&&
                     key.pose==FrameStereoPoseSequence&&
                     passenger==OutRunVR::QuestCockpitV2::ExactPassengerRenderActive()&&
+                    shape.Same(OutRunVR::DinoSidecar::ActiveNativeAuxiliaryRasterShape)&&
                     R7SameNativeAuxCommand(command,OutRunVR::GameSemantic::CapturePhysicalDrawCommand());
             }
             // Commit only after the physical AND isolated raster succeeded
             // and the original attachments/input state were restored.
-            bool RecordEye(unsigned eye) const noexcept {
+            bool RecordEye(unsigned eye,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain domain=
+                OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Main,unsigned attachmentRole=0) const noexcept {
                 if(!Current())return false;
                 if(!nested||!depth)return true;
                 auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
                 if(depth!=1||!active||!R7NativeNonBodyCommand(command,passenger))return false;
                 active->RecordAuxiliary(eye,{static_cast<unsigned>(command.scope),
                     static_cast<unsigned>(command.producer),command.queueNode,command.queueEpoch,
-                    command.lensCentreCallEpoch,command.queued,passenger});
+                    command.lensCentreCallEpoch,command.queued,passenger,shape,domain,attachmentRole});
                 return !active->failed;
             }
             bool Allowed() const noexcept {
@@ -4614,6 +4617,7 @@ namespace OutRunVRStereo
             // constructor when its initializer refers to the enclosing count.
             for(auto& o:outputs)o.selected=count;
             bool multi=false;
+            unsigned auxiliaryRole=1u|(expectedDepth?16u:0u)|(depthOnly?32u:0u);
             IDirect3DBaseTexture9* forbiddenOutputs[3]{};
             if(!fresh&&frameCurrent(before)){mirror=proof.mirror;mirror->AddRef();}
             auto cleanup=[&](){
@@ -4647,7 +4651,7 @@ namespace OutRunVRStereo
                     mrtCaptured=false;break;
                 }
                 if(!o.stock){mrtCaptured=hr==D3DERR_NOTFOUND||SUCCEEDED(hr);continue;}
-                multi=true;
+                multi=true;auxiliaryRole|=1u<<slot;
                 if(FAILED(hr)||(delayed&&!deferred.deferredGraphSlots)||o.stock==stock||o.stock==expectedDepth||
                     !pre()||FAILED(o.stock->GetDesc(&o.desc))||!pre()){
                     mrtCaptured=false;break;
@@ -5120,7 +5124,7 @@ namespace OutRunVRStereo
             if(!owner()){dirty=true;return true;}
             // The exact offscreen color/depth lease identifies the eye.
             // Clears/copies are initialization, not physical draw receipts.
-            if(!current()||(!clear&&!nativeStamp.RecordEye(selected%2)))
+            if(!current()||(!clear&&!nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole)))
                 ExternalAtomicReplayEpoch=0;
             return true;
         }
@@ -6529,19 +6533,24 @@ if(WaitForEventQuery(slot.fence,1,0u))
             unsigned group=0,entry=0;
             bool auxiliary=false;
             R7NativeAuxiliaryStamp native{};
+            std::uint64_t token=0;
         };
         R7NativeOmissionTicket R7CaptureNativeStockOmission() noexcept
         {
             using namespace OutRunVR::DinoSidecar;
             if(R7NativeStockOnlyDraw()){
                 auto* replay=ActiveNativeVehicleStockReplay;
-                return {replay,replay->key,replay->opened,replay->physicalEntries};
+                const auto token=replay->ReserveRasterTicket();
+                if(!token){ExternalAtomicReplayEpoch=0;return {};}
+                return {replay,replay->key,replay->opened,replay->physicalEntries,false,{},token};
             }
             const R7NativeAuxiliaryStamp native{};
             auto* replay=ActiveNativeVehicleStockReplay;
             if(!replay||!replay->StockOnly()||!native.Current()||
                 !R7NativeNonBodyCommand(native.command,native.passenger))return {};
-            return {replay,replay->key,replay->opened,replay->physicalEntries,true,native};
+            const auto token=replay->ReserveRasterTicket();
+            if(!token){ExternalAtomicReplayEpoch=0;return {};}
+            return {replay,replay->key,replay->opened,replay->physicalEntries,true,native,token};
         }
         void R7RecordNativeStockOmission(const R7NativeOmissionTicket& ticket,
             unsigned eye,R7CandidateSeedResult result) noexcept
@@ -6561,7 +6570,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 !replay->key.Same(ticket.key)||replay->opened!=ticket.group||
                 replay->physicalEntries!=ticket.entry||
                 !(ticket.auxiliary?(ticket.native.Current()&&replay->StockOnly()):R7NativeStockOnlyDraw())||
-                ExternalAtomicReplayEpoch!=PresentEpoch){
+                ExternalAtomicReplayEpoch!=PresentEpoch||!replay->ConsumeRasterTicket(ticket.token)){
                 replay->failed=true;ExternalAtomicReplayEpoch=0;return;
             }
             if(ticket.auxiliary){
@@ -7510,7 +7519,6 @@ if(WaitForEventQuery(slot.fence,1,0u))
 					rightFailure=OutRunVR::StereoFailureRightDrawFailed;
 					rightDrawAttempted=true;
 					rightHr=drawCall();
-                    R7CompleteNativeStockOmission(rightOmission,1,rightHr);
 				}
 				restoreOk=RestoreRightPassState(device,savedRt,savedDepth,
 					savedViewport,draw.originalConstants,
@@ -7522,6 +7530,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                           !RestoreFixedFunctionTransforms(device,draw))
                     restoreOk=false;
                 if(!rightCurrent())restoreOk=false;
+                R7CompleteNativeStockOmission(rightOmission,1,restoreOk&&rightDrawAttempted?rightHr:E_FAIL);
 			}
 			if(FAILED(rightHr)||!restoreOk)ExternalAtomicReplayEpoch=0;
 			FrameHadDuplicatedDraw=true;
@@ -7595,9 +7604,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 ? leftHr : E_FAIL;
 		}
 
-		HRESULT __stdcall DrawPrimitiveDest(IDirect3DDevice9*device,D3DPRIMITIVETYPE type,UINT startVertex,UINT primitiveCount){auto call=[&](){return DrawPrimitiveHook.stdcall<HRESULT>(device,type,startVertex,primitiveCount);};return ExecuteStereoDraw(device,call,true);}
+		HRESULT __stdcall DrawPrimitiveDest(IDirect3DDevice9*device,D3DPRIMITIVETYPE type,UINT startVertex,UINT primitiveCount){OutRunVR::DinoSidecar::ScopedNativeAuxiliaryRasterShape nativeShape({OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::Primitive,{static_cast<unsigned>(type),startVertex,primitiveCount}});auto call=[&](){return DrawPrimitiveHook.stdcall<HRESULT>(device,type,startVertex,primitiveCount);};return ExecuteStereoDraw(device,call,true);}
 		HRESULT __stdcall DrawIndexedPrimitiveDest(IDirect3DDevice9*device,D3DPRIMITIVETYPE type,INT baseVertexIndex,UINT minVertexIndex,UINT numVertices,UINT startIndex,UINT primitiveCount)
 		{
+            OutRunVR::DinoSidecar::ScopedNativeAuxiliaryRasterShape nativeShape({OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::Indexed,{static_cast<unsigned>(type),static_cast<unsigned>(baseVertexIndex),minVertexIndex,numVertices,startIndex,primitiveCount}});
 			const auto pmt=OutRunVR::GameSemantic::CurrentLensOpaquePmtEntry;
 			if(Settings::VRTelemetry&&pmt.serial!=0)
 			{
@@ -7658,6 +7668,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 		}
         HRESULT __stdcall DrawPrimitiveUPDest(IDirect3DDevice9*device,D3DPRIMITIVETYPE type,UINT primitiveCount,const void*data,UINT stride)
         {
+            OutRunVR::DinoSidecar::ScopedNativeAuxiliaryRasterShape nativeShape({OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::PrimitiveUP,{static_cast<unsigned>(type),primitiveCount,stride}});
             auto call=[&](){return DrawPrimitiveUPHook.stdcall<HRESULT>(device,type,primitiveCount,data,stride);};
             if(InternalStereoPass&&!OutRunVR::DinoSidecar::ActiveExternalStereoMesh)
                 return R7ExecuteRawCandidateVb(device,call,true);
@@ -7665,6 +7676,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         }
         HRESULT __stdcall DrawIndexedPrimitiveUPDest(IDirect3DDevice9*device,D3DPRIMITIVETYPE type,UINT minVertexIndex,UINT numVertices,UINT primitiveCount,const void*indexData,D3DFORMAT indexFormat,const void*vertexData,UINT stride)
         {
+            OutRunVR::DinoSidecar::ScopedNativeAuxiliaryRasterShape nativeShape({OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::IndexedUP,{static_cast<unsigned>(type),minVertexIndex,numVertices,primitiveCount,static_cast<unsigned>(indexFormat),stride}});
             auto call=[&](){return DrawIndexedPrimitiveUPHook.stdcall<HRESULT>(device,type,minVertexIndex,numVertices,primitiveCount,indexData,indexFormat,vertexData,stride);};
             if(InternalStereoPass&&!OutRunVR::DinoSidecar::ActiveExternalStereoMesh)
                 return R7ExecuteRawCandidateVb(device,call,true,true);
@@ -8673,7 +8685,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             !R7VehicleResourcesCurrent(device,input,key.present)||!sameOwner()||
             !NativeVehicleReplacementBackendReady())
             return false;
-        replay={};
+        replay=OutRunVR::DinoSidecar::NativeVehicleStockReplay{};
         replay.key=key;
         return true;
     }

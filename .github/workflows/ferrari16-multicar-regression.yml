@@ -534,7 +534,7 @@ jobs:
               assert expected29.count(before) == 1
               expected29 = expected29.replace(before,after,1)
           # A3 batch: pin the exact reviewed R29 direct-ring transfer integration.
-          assert subprocess.check_output(['git','hash-object',r29path]).strip() == b'f41f2286fce9f0b7767f1e5f1877c4a99de19c2f', 'Unreviewed R29 change'
+          assert subprocess.check_output(['git','hash-object',r29path]).strip() == b'36a37783d84611b9e8f18f8fc72501a38c2bee8f', 'Unreviewed R29 change'
           paths = {
               'src/vr/d3d9/stereo_renderer_r32.cpp': ('R32Review', False),
               'src/vr/core/r32_review_api.hpp': ('R32Review', True),

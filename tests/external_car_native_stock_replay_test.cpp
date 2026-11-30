@@ -124,6 +124,46 @@ int main(){
         }
         assert(a.Ready()==(fault==0));++cases;
     }
+    // Ordered runs, unequal shapes, wrong domains and capacity overflow.
+    for(unsigned fault=0;fault<10;++fault){
+        NativeVehicleStockReplay a{};a.key={1,2,3,4,5,6};
+        ScopedNativeVehicleStockReplay owner(a);
+        for(unsigned group=0;group<3;++group){
+            a.Open(true);
+            {ScopedNativeVehiclePhysical body(true);++a.omitted[0];++a.omitted[1];}
+            {ScopedNativeVehiclePhysical aux(true);
+             const unsigned lead=fault==9?1:0;
+             NativeAuxiliaryDrawIdentity x{1,2,&a,3,0,true,false};
+             x.shape={NativeAuxiliaryRasterKind::Indexed,{4,0,0,100,0,20}};
+             auto y=x;y.shape.args[4]=60;
+             a.RecordAuxiliary(lead,x);a.RecordAuxiliary(lead,y);
+             if(fault==1){a.RecordAuxiliary(1-lead,y);a.RecordAuxiliary(1-lead,x);}
+             else{
+                auto match=x;
+                if(fault==2)++match.shape.args[5];
+                if(fault==3)match.domain=NativeAuxiliaryRasterDomain::Offscreen;
+                if(fault==4)++match.attachmentRole;
+                if(fault==5)++match.queueEpoch;
+                a.RecordAuxiliary(1-lead,match);
+                if(fault!=6)a.RecordAuxiliary(1-lead,y);
+             }
+             if(fault==7)for(unsigned n=0;n<=a.AuxiliaryCapacity;++n)a.RecordAuxiliary(lead,x);
+             if(fault==8){a.RecordAuxiliary(lead,{});a.RecordAuxiliary(lead,{});}
+             if(!fault||fault==9){
+                a.RecordAuxiliary(lead,x);
+                for(unsigned n=0;n<130;++n){a.RecordAuxiliary(lead,x);a.RecordAuxiliary(1-lead,x);}
+                a.RecordAuxiliary(1-lead,x);
+             }}
+            a.Close(true);
+        }
+        assert(a.Ready()==(!fault||fault==9));++cases;
+    }
+    {NativeAuxiliaryRasterShape x{NativeAuxiliaryRasterKind::Primitive,{4,0,3}};
+     ScopedNativeAuxiliaryRasterShape outer(x);
+     {ScopedNativeAuxiliaryRasterShape inner({NativeAuxiliaryRasterKind::Indexed,{4,0,0,10,0,3}});
+      assert(!ActiveNativeAuxiliaryRasterShape.Same(x));}
+     assert(ActiveNativeAuxiliaryRasterShape.Same(x));++cases;}
+    assert(!ActiveNativeAuxiliaryRasterShape.Known());
     NativeVehicleStockReplay r{};r.key={1,2,3,4,5,6};
     {ScopedNativeVehicleStockReplay owner(r);r.Open(true);
      {ScopedNativeVehiclePhysical p(false);assert(!r.StockOnly());}

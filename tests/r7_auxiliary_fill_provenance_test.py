@@ -1922,6 +1922,36 @@ int main(){
   assert(!texture.refs&&!thirdTexture.refs);
   game.onSample=nullptr;currentCommand={};OutRunVR::QuestCockpitV2::passenger=false;TrackedDepthStencil=&ld;++cases;
  }
+ // Main-eye actual receipt sequence with exact API shapes.
+ for(unsigned fault=0;fault<6;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+  unsigned draws=0;
+  auto draw=[&](){++draws;return S_OK;};
+  {
+   ScopedNativeVehicleStockReplay owner(replay);replay.Open(true);replay.EnterPhysical(true);
+   for(unsigned n=0;n<4;++n){
+    const unsigned eye=n/2;
+    if(n==3&&fault==3)break;
+    const unsigned ordinal=n%2;
+    const unsigned start=fault==1&&eye?(1-ordinal)*3:ordinal*3;
+    ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,start,1}});
+    R7NativeOmissionTicket ticket{};
+    auto result=R7ReplayInactiveDraw(&game,eye,eye?&right:&left,eye?&rd:&ld,draw,false,false,true,&ticket);
+    if(!ExternalAtomicReplayEpoch)break;
+    assert(result==R7CandidateSeedResult::Seeded&&ticket.owner);
+    if(n==2&&fault==4)currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+    if(n==2&&fault==5)ActiveNativeAuxiliaryRasterShape.args[1]++;
+    R7CompleteNativeStockOmission(ticket,eye,n==2&&fault==2?E_FAIL:S_OK);
+    if(replay.failed)break;
+   }
+   replay.LeavePhysical();replay.Close(true);
+  }
+  assert(replay.failed==bool(fault));
+  if(!fault)assert(draws==4&&replay.auxiliary[0]==2&&replay.auxiliary[1]==2&&!replay.pendingAuxCount);
+  currentCommand={};++cases;
+ }
  // Native shadow/HUD offscreen raster: two separately seeded exact eye
  // outputs, physical/private draw and restore, followed by entry closure.
  for(unsigned fault=0;fault<5;++fault){
@@ -1951,6 +1981,37 @@ int main(){
   }
   assert(replay.auxiliary[0]==1&&replay.auxiliary[1]==unsigned(!fault));
   assert(replay.failed==bool(fault)&&stock==(fault==1?1u:2u)&&mirrored==stock);
+  currentCommand={};TrackedDepthStencil=&ld;++cases;
+ }
+ // Actual offscreen per-eye outputs, consecutive physical submissions.
+ for(unsigned fault=0;fault<3;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;unknown.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;secondTexture.level=&unknown;secondTexture.usage=1;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  assert(StretchRectDest(&game,&right,nullptr,&unknown,nullptr,0)==S_OK);
+  TrackedDepthStencil=nullptr;game.depth=nullptr;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+  unsigned stock=0,mirrored=0;bool dirty=false;HRESULT hr=E_FAIL;
+  {
+   ScopedNativeVehicleStockReplay owner(replay);replay.Open(true);replay.EnterPhysical(true);
+   for(unsigned n=0;n<4;++n){
+    const unsigned eye=n/2,ordinal=n%2;
+    game.rt[0]=TrackedRenderTarget=eye?&unknown:&aux;
+    ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,{4,0,0,12,
+       fault==1&&eye?(1-ordinal)*3:ordinal*3,1}});
+    auto draw=[&](){if(InternalStereoPass)++mirrored;else ++stock;
+      return n==2&&fault==2&&!InternalStereoPass?E_FAIL:S_OK;};
+    assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty)&&!dirty);
+    if(!ExternalAtomicReplayEpoch)break;
+   }
+   replay.LeavePhysical();replay.Close(true);
+  }
+  assert(replay.failed==bool(fault));
+  if(!fault)assert(stock==4&&mirrored==4&&replay.auxiliary[0]==2&&replay.auxiliary[1]==2);
   currentCommand={};TrackedDepthStencil=&ld;++cases;
  }
  // Native scene-derived partial copies preserve the already initialized

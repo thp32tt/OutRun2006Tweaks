@@ -32,7 +32,7 @@ a=r7.index("const char* NativeVehicleReplacementBlockReason()",a)
 native_api=r7[a:r7.index("void R7SetDirectResetRasterOwner(",a)]
 a=r7.index("bool R7NativeStockOnlyDraw()")
 native_omit=r7[a:r7.index("template<class DrawCall>",a)]
-native_predicate=r7[r7.index("bool R7NativeNonBodyCommand("):r7.index("bool R7SameNativeAuxCommand(")]
+native_predicate=r7[r7.index("bool R7NativeNonBodyCommand("):r7.index("bool R7CandidateOffscreenRasterAdmission(")]
 sem=(root/"src/vr/game/render_semantics.hpp").read_text()
 command=sem[sem.index("    struct PhysicalDrawCommand final"):sem.index("    // An ambiguous screen draw")]
 r13=(root/"src/vr/d3d9/stereo_renderer_r13.cpp").read_text()
@@ -121,6 +121,7 @@ std::uint64_t bodyGeneration=1,dashGeneration=1;
 unsigned rawAssetRetire=0,copyAssetRetire=0;bool retireDashboard=false;
 unsigned stageTags[16]{},stageTagCount=0;
 bool IsGameDevice(IDirect3DDevice9* d){return d&&d==ExternalAtomicCandidates.device;}
+bool R7CandidateReadbackCovered=true;
 bool GameplayActive(){return true;}
 bool AnyAuxRenderTargetActive(){return false;}
 bool TargetIsBackBuffer(){return BackBuffer&&TrackedRenderTarget==BackBuffer;}
@@ -409,6 +410,19 @@ struct Fixture {
                         else {++stock[eye].draws;++stockZ[eye].draws;}
                     }
                 }
+                if(fault>=6&&group==2){
+                    ScopedNativeVehiclePhysical aux(true);
+                    OutRunVR::GameSemantic::auxSemantic=2;
+                    for(unsigned n=0;n<4;++n){
+                        const unsigned eye=n/2,ordinal=n%2;
+                        ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,
+                            {4,0,0,12,fault==7&&eye?(1-ordinal)*3:ordinal*3,1}});
+                        const auto ticket=R7CaptureNativeStockOmission();
+                        if(ticket.owner){++stock[eye].draws;
+                            R7CompleteNativeStockOmission(ticket,eye,fault==8&&n==2?E_FAIL:S_OK);}
+                    }
+                    OutRunVR::GameSemantic::auxSemantic=0;
+                }
                 receipt.Close(true);
             }
         }
@@ -427,6 +441,14 @@ struct Fixture {
 };
 int main(){
     unsigned cases=0;
+    for(unsigned fault=6;fault<=8;++fault){
+        Fixture f;
+        const auto result=f.NativeStage(fault);
+        assert((result==IsolatedStageResult::Complete)==(fault==6));
+        if(fault==6){f.Restored();auto t=f.Transfer();assert(t.handled&&SUCCEEDED(t.hr));}
+        else assert(!f.Transfer().handled&&!ExternalAtomicReplayEpoch);
+        ++cases;
+    }
     {Fixture f;ExternalAtomicCandidates.sceneTransferInFlight=true;
      NativeVehicleStockReplay receipt{};assert(!BeginNativeVehicleReplacement(&f.d,f.input,receipt));
      assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
@@ -450,8 +472,10 @@ int main(){
         ScopedNativeVehicleStockReplay scope(replay);replay.Open(true);replay.EnterPhysical(true);
         OutRunVR::GameSemantic::auxSemantic=semantic;
         for(unsigned eye=0;eye<2;++eye){
-            assert(!R7CaptureNativeStockOmission().owner);
-            assert(!replay.omitted[eye]&&!replay.failed);
+            const auto ticket=R7CaptureNativeStockOmission();
+            assert(ticket.owner==&replay&&ticket.auxiliary);
+            R7CompleteNativeStockOmission(ticket,eye,S_OK);
+            assert(!replay.omitted[eye]&&replay.auxiliary[eye]==1&&!replay.failed);
         }
         OutRunVR::GameSemantic::auxSemantic=0;
         for(unsigned eye=0;eye<2;++eye){
@@ -488,6 +512,30 @@ int main(){
             (fault==3?ExternalAtomicReplayEpoch==PresentEpoch:!ExternalAtomicReplayEpoch));
         if(fault==4)ActiveNativeVehicleStockReplay=&replay;
         ++cases;
+    }
+    // A copied completion ticket must never stand for another physical draw.
+    for(unsigned fault=0;fault<3;++fault){
+        Fixture f;NativeVehicleStockReplay replay{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,replay));
+        ScopedNativeVehicleStockReplay owner(replay);replay.Open(true);replay.EnterPhysical(true);
+        OutRunVR::GameSemantic::auxSemantic=2;
+        ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,0,1}});
+        const auto ticket=R7CaptureNativeStockOmission();assert(ticket.owner==&replay&&ticket.token);
+        if(fault==1){assert(!R7CaptureNativeStockOmission().owner&&replay.failed);}
+        else {
+            R7CompleteNativeStockOmission(ticket,0,S_OK);
+            if(fault==2){const auto copy=ticket;R7CompleteNativeStockOmission(copy,0,S_OK);}
+            else{
+                const auto next=R7CaptureNativeStockOmission();
+                assert(next.token!=ticket.token);
+                R7CompleteNativeStockOmission(next,1,S_OK);
+            }
+        }
+        replay.LeavePhysical();replay.Close(true);
+        assert(replay.failed==bool(fault));
+        if(!fault)assert(replay.auxiliary[0]==1&&replay.auxiliary[1]==1);
+        if(fault==2)assert(replay.auxiliary[0]==1&&!ExternalAtomicReplayEpoch);
+        OutRunVR::GameSemantic::auxSemantic=0;++cases;
     }
     {Fixture f;NativeVehicleStockReplay receipt{};
      assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
