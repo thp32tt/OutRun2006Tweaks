@@ -19,21 +19,31 @@ using D3DCOMPOSERECTSOP=unsigned;using D3DCOLOR=unsigned;using D3DTEXTUREFILTERT
 constexpr HRESULT S_OK=0,E_FAIL=-1,D3DERR_NOTFOUND=-2;
 bool FAILED(HRESULT hr){return hr<0;}bool SUCCEEDED(HRESULT hr){return hr>=0;}
 struct GUID{unsigned a;unsigned short b,c;unsigned char d[8];};
-struct RECT{int x=0;};
+struct RECT{int left=0,top=0,right=800,bottom=600;};
+struct D3DRECT{};struct D3DRECTPATCH_INFO{};struct D3DTRIPATCH_INFO{};
+struct D3DSURFACE_DESC{UINT Width=800,Height=600;};
+struct D3DVIEWPORT9{UINT X=0,Y=0,Width=800,Height=600;};
+constexpr DWORD D3DCLEAR_TARGET=1;
 struct IDirect3DVertexBuffer9{};
 struct IDirect3DSurface9{
  std::uint64_t id=0;unsigned refs=0;bool tagFail=false;unsigned pixels=0;
+ HRESULT GetDesc(D3DSURFACE_DESC* d){*d={};return S_OK;}
  HRESULT SetPrivateData(const GUID&,const void* p,DWORD n,DWORD){assert(n==8);if(tagFail)return E_FAIL;std::memcpy(&id,p,8);return S_OK;}
  HRESULT GetPrivateData(const GUID&,void* p,DWORD* n){if(!id)return E_FAIL;std::memcpy(p,&id,8);*n=8;return S_OK;}
 };
 IDirect3DSurface9 left,right,ld,rd,cl,cr,czl,czr,aux,unknown;
 struct IDirect3DDevice9{
  IDirect3DSurface9* rt[4]{&left,nullptr,nullptr,nullptr};
+ D3DVIEWPORT9 vp{};RECT clip{};
+ HRESULT GetViewport(D3DVIEWPORT9* v){*v=vp;return S_OK;}
+ HRESULT GetScissorRect(RECT* r){*r=clip;return S_OK;}
  HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** out){*out=rt[slot];if(*out){++(*out)->refs;return S_OK;}return D3DERR_NOTFOUND;}
 } game,other;
 using IDirect3DDevice9Ex=IDirect3DDevice9;
 void ReleaseCom(IDirect3DSurface9*& p){if(p){assert(p->refs);--p->refs;p=nullptr;}}
 auto* BackBuffer=&left;auto* RightEyeSurface=&right;auto* TrackedDepthStencil=&ld;auto* RightEyeDepth=&rd;
+IDirect3DSurface9* TrackedRenderTarget=&left;
+bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9* d) noexcept{return d==&game&&d->rt[0]==&aux;}
 struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye eyes[2]{{&cl,&czl},{&cr,&czr}};
  IDirect3DSurface9* provenLiveColor[2]{&left,&right},*provenLiveDepth[2]{&ld,&rd};
@@ -65,6 +75,7 @@ struct CreateExHook{
 struct ComposeHook{
  template<class H> H stdcall(IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,IDirect3DVertexBuffer9*,UINT,IDirect3DVertexBuffer9*,D3DCOMPOSERECTSOP,INT,INT){++composes;return E_FAIL;}
 } CandidateAuxComposeHook;
+struct PatchHook{unsigned calls=0;template<class H,class T>H stdcall(IDirect3DDevice9*,UINT,const float*,const T*){++calls;return E_FAIL;}} CandidateAuxRectPatchHook,CandidateAuxTriPatchHook;
 struct FillHook{
  template<class H> H stdcall(IDirect3DDevice9*,IDirect3DSurface9* d,const RECT*,D3DCOLOR color){
   ++fills;if(fillReentry)R7InvalidateSealedContent();if(fillFail)return E_FAIL;d->pixels=color;return S_OK;
@@ -81,7 +92,8 @@ void reset(){
  ExternalAtomicReplayEpoch=PresentEpoch=9;R7CandidateBoundarySerial=0;ExternalAtomicCandidates.generation=1;
  R7AuxiliaryFill={};R7AuxiliaryContentSerial=0;R7AuxiliaryCreationCovered=R7CandidateReadbackCovered=true;
  InternalStereoPass=FrameStereoIncomplete=FrameRightDrawFailed=false;StereoBaseCallbacksArmed=true;
- aux={};unknown={};game.rt[0]=&left;game.rt[1]=game.rt[2]=game.rt[3]=nullptr;
+ aux={};unknown={};game.rt[0]=TrackedRenderTarget=&left;game.rt[1]=game.rt[2]=game.rt[3]=nullptr;
+ game.vp={};game.clip={};
  creates=copies=fills=composes=copyFail=copyReentry=0;createFail=fillFail=fillReentry=delegateBase=false;
  cl.pixels=cr.pixels=left.pixels=right.pixels=0;
 }
@@ -142,6 +154,66 @@ int main(){
  reset();create();assert(ColorFillDest(&game,&aux,nullptr,42)==S_OK);
  assert(R7AuxiliaryComposeDest(&game,&left,&aux,nullptr,1,nullptr,0,0,0)==E_FAIL);
  assert(composes==1&&!ExternalAtomicReplayEpoch&&!R7AuxiliaryFill.Current());cases++;
+ // Actual full bound Clear -> physical RT0 transition -> shared copy.
+ for(unsigned fault=0;fault<18;++fault){
+  reset();create();game.rt[0]=TrackedRenderTarget=&aux;D3DRECT rect{};
+  if(fault==1)game.vp.Width=400;
+  if(fault==2)game.clip.right=400;
+  if(fault==3)game.rt[1]=&unknown;
+  if(fault==4)aux.id=0;
+  if(fault==5)InternalStereoPass=true;
+  if(fault==6)R7AuxiliaryCreationCovered=false;
+  if(fault==7)TrackedRenderTarget=&unknown;
+  if(fault==8)R7CandidateReadbackCovered=false;
+  unsigned clears=0;
+  R7InvalidateSealedContent();
+  auto hr=R7ExecuteAuxiliaryClear(&game,fault==9?1:0,fault==9?&rect:nullptr,
+      fault==10?2:1,[&](){
+    ++clears;aux.pixels=88;
+    if(fault==11)++R7AuxiliaryContentSerial;
+    if(fault==12)game.clip.right=400;
+    return fault==13?E_FAIL:S_OK;
+  });
+  assert(clears==1&&hr==(fault==13?E_FAIL:S_OK));
+  if(fault>=1&&fault<=13)assert(!R7AuxiliaryFill.Current());
+  else assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.awaitingUnbind);
+  assert(!R7SharedAuxiliarySource(&game,&aux));
+  if(fault==14)R7InvalidateSealedContent();
+  InternalStereoPass=false;
+  auto bind=[&](){
+   game.rt[0]=TrackedRenderTarget=&left;game.rt[1]=nullptr;
+   if(fault==15)++R7AuxiliaryContentSerial;
+   return fault==16?E_FAIL:S_OK;
+  };
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,bind)==(fault==16?E_FAIL:S_OK));
+  if(fault==17)R7ExecuteAuxiliaryTargetBind(&game,0,[]{return S_OK;});
+  assert(StretchRectDest(&game,&aux,nullptr,&left,nullptr,0)==S_OK);
+  assert(copies==(fault?1u:2u));
+  assert(ExternalAtomicReplayEpoch==(fault?0u:PresentEpoch));++cases;
+ }
+ // Full independent copy/resolve propagates proof to another tagged RT.
+ for(unsigned fault=0;fault<7;++fault){
+  reset();create();assert(ColorFillDest(&game,&aux,nullptr,61)==S_OK);
+  unknown.id=++R7AuxiliaryCreationId;RECT partial{};
+  if(fault==1)unknown.id=0;
+  if(fault==2)game.rt[2]=&unknown;
+  if(fault==3)copyFail=1;
+  if(fault==4)copyReentry=1;
+  const auto hr=StretchRectDest(&game,&aux,fault==5?&partial:nullptr,
+      &unknown,fault==6?&partial:nullptr,0);
+  assert(hr==(fault==3?E_FAIL:S_OK)&&copies==1);
+  game.rt[2]=nullptr;
+  assert(StretchRectDest(&game,&unknown,nullptr,&right,nullptr,0)==S_OK);
+  assert(copies==(fault?2u:3u)&&ExternalAtomicReplayEpoch==(fault?0u:PresentEpoch));
+  if(!fault)assert(cr.pixels==61&&right.pixels==61);
+  ++cases;
+ }
+ for(unsigned patch=0;patch<2;++patch){
+  reset();create();assert(ColorFillDest(&game,&aux,nullptr,33)==S_OK);
+  const HRESULT hr=patch?R7AuxiliaryTriPatchDest(&game,1,nullptr,nullptr):
+      R7AuxiliaryRectPatchDest(&game,1,nullptr,nullptr);
+  assert(hr==E_FAIL&&!ExternalAtomicReplayEpoch&&!R7AuxiliaryFill.Current());++cases;
+ }
  assert(!left.refs&&!right.refs&&!aux.refs&&!cl.refs&&!cr.refs);
  std::cout<<"R7_AUXILIARY_FILL_PROVENANCE_PASS "<<cases<<"\n";
 }

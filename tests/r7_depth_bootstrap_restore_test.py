@@ -265,6 +265,7 @@ template<class Call> HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9*,Call&& ca
     return call();
 }
 bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept {return false;}
+template<class Clear> HRESULT R7ExecuteAuxiliaryClear(IDirect3DDevice9*,DWORD,const D3DRECT*,DWORD,Clear&& clear){return clear();}
 namespace Settings { bool VRExternalFerrariTest=false,VRF50ExternalModel=false; }
 R7CandidateSeedResult candidateResult=R7CandidateSeedResult::Unavailable;
 R7CandidateSeedResult R7BeginExternalAtomicResourceTransaction(IDirect3DDevice9*,

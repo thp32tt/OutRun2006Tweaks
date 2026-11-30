@@ -4600,19 +4600,18 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
-      "iteration": 116,
-      "base_head": "5a0e2a0135c089a9ee7a88340ae992855a4004c5",
-      "focus": "A2 shared independent auxiliary color source composite; optional D3D9/Ex writer coverage",
-      "implementation": "Add creation provenance for nonshared, nonlockable standalone CreateRenderTarget and CreateRenderTargetEx, with outer-call identity and optional ComposeRects owner. Admit only exact same-frame unbound full ColorFill source, invalidate via physical mutation serial/target bind/explicit write, mirror original StretchRect to private eye and re-arm proof for the second eye only on successful current ownership. Existing unknown source, partial fill, texture/depth and native guards fail closed.",
-      "test": "Actual extracted C++17 R7 auxiliary creation/fill/StretchRect/ComposeRects 147 PASS; explicit surface write 25625 and UpdateSurface 12801 PASS; full changed preflight extraction, raw receipt, depth bootstrap/clear, disjoint offscreen and whole vehicle stage/transport 193 PASS. Stage/disjoint tests passed before final additional unbound getter ownership fence (not modified stage/disjoint code). Corrected stale raw omission source assertions and extraction boundary; no skipped required CI gates. Mock driver only.",
-      "ci": "Windows Build/HUD/all-car/exact package for final SHA pending; unchanged automatic CI triggers. Prior iter115 targeted stage/transport 193 PASS.",
-      "remaining": "A1-A4 IN_PROGRESS. Proven shared source limited to creation-tagged, unbound, fully ColorFill-initialized standalone RT in same Present. No arbitrary Clear/raster-rendered auxiliary texture provenance, unsupported or untracked copies fail closed. Actual GPU/D3D9Ex optional hooks, HMD and 120fps untested.",
-      "next_source_action": "Trace actual game auxiliary surface creation and Clear/render-to-texture producers; extend only proven independent full-raster sources and measure proof cost.",
+      "iteration": 117,
+      "base_head": "c23b617a2fad7cd94f7458a78e6451443ff2c545",
+      "focus": "A2 bound full auxiliary Clear, exact one RT0 transition and independent standalone copy/resolve propagation",
+      "implementation": "R7 actual offscreen ClearDest now captures generation, actual RT0 creation identity, full viewport/scissor, single MRT, disjoint physical attachments before and after successful Clear. R7 SetRenderTargetDest transfers only one current bound proof into unbound source eligibility; actual shared copy rechecks unbinding. Full StretchRect between separately tagged standalone targets propagates the same-frame proof; partial, unknown, bound, reentrant and failed writes fail closed. Optional DrawRectPatch/DrawTriPatch owners retire before stock raster; optional installation requires both unique covered base/Ex targets and rolls back without affecting stock on failure.",
+      "test": "Actual extracted C++17 auxiliary creation/fill/clear/unbind/copy/patch 174 PASS (+27); vehicle stage/transport 193 PASS; changed depth bootstrap/clear and initialization/explicit surface/reset ownership regressions PASS (explicit writes 25625, uploads 12801). Mock driver only; no Windows/HMD claim.",
+      "ci": "Final exact SHA Windows build/HUD/all-car/package pending; existing push CI preserved. No old SHA CI rerun.",
+      "remaining": "A1-A4 IN_PROGRESS. Only standalone, nonshared/nonlockable creation-tagged surfaces with proven full ColorFill/Clear or complete independent copy admitted; arbitrary draw-generated auxiliary textures, texture subresources, unproven raw Clear producers remain fail closed. Real game coverage, optional hook installation and 120fps untested.",
+      "next_source_action": "Implement conservative producer/consumer lifetime for actual render-to-texture resources, track physical writes and sampling/readback dependence before admitting any scene-derived auxiliary source; trace actual R29 raw Clear owner and avoid broad proof bypass.",
       "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "9d2457e96889f0e69081220e557c3a5aaf499402",
-        "tests/r7_auxiliary_fill_provenance_test.py": "86b26fe572a02451f1b08ae7b144e0733deca596",
-        "tests/r7_stereo_init_preflight_test.py": "ca1721448fa453d1bb96bb7e39a81008c4838bfd",
-        "tests/r29_raw_depth_receipt_test.py": "adf3f4c2486a338cc6960b8e07a8deb2f8ba93db"
+        "src/vr/d3d9/stereo_renderer_r7.inc": "49ee9e895f37267a4b62bd94436bf6d67740faf7",
+        "tests/r7_auxiliary_fill_provenance_test.py": "5626cd82ffc906ff06149ae8613e32a9d5a7aae4",
+        "tests/r7_depth_bootstrap_restore_test.py": "2a29c6c897390521c1a697bfed5f1527343be3e7"
       }
     }
   },

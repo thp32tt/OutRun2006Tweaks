@@ -140,6 +140,7 @@ namespace OutRunVRStereo
         SafetyHookInline CandidateReadbackHook{};
         bool R7CandidateReadbackCovered=false;
         SafetyHookInline CandidateAuxCreateHook{},CandidateAuxCreateExHook{},CandidateAuxComposeHook{};
+        SafetyHookInline CandidateAuxRectPatchHook{},CandidateAuxTriPatchHook{};
         bool R7AuxiliaryCreationCovered=false;
         std::uint64_t R7AuxiliaryContentSerial=0;
 		SafetyHookInline StretchRectHook{};
@@ -2512,6 +2513,7 @@ namespace OutRunVRStereo
         std::uint64_t R7AuxiliaryCreationId=0;
         struct R7AuxiliaryFillProof {
             std::uint64_t id=0,epoch=0,generation=0,boundary=0,serial=0;
+            bool awaitingUnbind=false;
             bool Current() const noexcept {
                 return id&&epoch&&epoch==PresentEpoch&&ExternalAtomicReplayEpoch==epoch&&
                     generation==ExternalAtomicCandidates.generation&&boundary==R7CandidateBoundarySerial&&
@@ -2563,6 +2565,24 @@ namespace OutRunVRStereo
             }
             return CandidateAuxComposeHook.stdcall<HRESULT>(device,source,dest,sourceRects,count,destRects,op,x,y);
         }
+        // Patch draws bypass the normal DrawPrimitive/DIP owners.
+        // Optional admission requires their physical writer coverage too.
+        HRESULT __stdcall R7AuxiliaryRectPatchDest(IDirect3DDevice9* device,UINT handle,
+            const float* segments,const D3DRECTPATCH_INFO* info)
+        {
+            if(StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&IsGameDevice(device)){
+                R7InvalidateSealedContent();ExternalAtomicReplayEpoch=0;
+            }
+            return CandidateAuxRectPatchHook.stdcall<HRESULT>(device,handle,segments,info);
+        }
+        HRESULT __stdcall R7AuxiliaryTriPatchDest(IDirect3DDevice9* device,UINT handle,
+            const float* segments,const D3DTRIPATCH_INFO* info)
+        {
+            if(StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&IsGameDevice(device)){
+                R7InvalidateSealedContent();ExternalAtomicReplayEpoch=0;
+            }
+            return CandidateAuxTriPatchHook.stdcall<HRESULT>(device,handle,segments,info);
+        }
         bool R7ReadAuxiliaryCreation(IDirect3DSurface9* surface,std::uint64_t& id) noexcept
         {
             DWORD bytes=static_cast<DWORD>(sizeof(id));id=0;
@@ -2609,11 +2629,97 @@ namespace OutRunVRStereo
         bool R7SharedAuxiliarySource(IDirect3DDevice9* device,IDirect3DSurface9* surface) noexcept
         {
             const auto proof=R7AuxiliaryFill;
-            if(!proof.Current()||InternalStereoPass||!IsGameDevice(device)||
+            if(!proof.Current()||proof.awaitingUnbind||InternalStereoPass||!IsGameDevice(device)||
                 ExternalAtomicCandidates.device!=device)return false;
             std::uint64_t id=0;
             return R7ReadAuxiliaryCreation(surface,id)&&id==proof.id&&proof.Current()&&
                 R7AuxiliaryUnbound(device,surface)&&proof.Current();
+        }
+
+        // Clear is clipped by BOTH viewport and scissor. Require full actual
+        // bounds and a single creation-tagged RT, not just Clear's HRESULT.
+        R7AuxiliaryFillProof R7CaptureAuxiliaryClear(IDirect3DDevice9* device,
+            DWORD count,const D3DRECT* rects,DWORD flags) noexcept
+        {
+            if(count||rects||!(flags&D3DCLEAR_TARGET)||InternalStereoPass||
+                !R7AuxiliaryCreationCovered||!R7CandidateReadbackCovered||
+                !StereoBaseCallbacksArmed.load(std::memory_order_acquire)||!IsGameDevice(device)||
+                ExternalAtomicCandidates.device!=device||!ExternalAtomicReplayEpoch||
+                ExternalAtomicReplayEpoch!=PresentEpoch)return {};
+            const auto epoch=PresentEpoch,generation=ExternalAtomicCandidates.generation;
+            const auto boundary=R7CandidateBoundarySerial,serial=R7AuxiliaryContentSerial;
+            auto current=[&](){return epoch==PresentEpoch&&ExternalAtomicReplayEpoch==epoch&&
+                generation==ExternalAtomicCandidates.generation&&boundary==R7CandidateBoundarySerial&&
+                serial==R7AuxiliaryContentSerial&&ExternalAtomicCandidates.device==device;};
+            if(!R7CandidateDisjointOffscreenRaster(device)||!current())return {};
+            IDirect3DSurface9* rt=nullptr;
+            R7AuxiliaryFillProof proof{0,epoch,generation,boundary,serial,true};
+            D3DSURFACE_DESC desc{};D3DVIEWPORT9 viewport{};RECT scissor{};
+            bool ok=SUCCEEDED(device->GetRenderTarget(0,&rt))&&rt&&current()&&
+                rt==TrackedRenderTarget&&R7ReadAuxiliaryCreation(rt,proof.id)&&current()&&
+                SUCCEEDED(rt->GetDesc(&desc))&&current()&&desc.Width&&desc.Height&&
+                SUCCEEDED(device->GetViewport(&viewport))&&current()&&
+                viewport.X==0&&viewport.Y==0&&viewport.Width==desc.Width&&viewport.Height==desc.Height&&
+                SUCCEEDED(device->GetScissorRect(&scissor))&&current()&&
+                scissor.left==0&&scissor.top==0&&scissor.right>0&&scissor.bottom>0&&
+                static_cast<UINT>(scissor.right)==desc.Width&&static_cast<UINT>(scissor.bottom)==desc.Height;
+            ReleaseCom(rt);
+            const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
+            if(!ok||!current()||!slots||slots>4)return {};
+            for(UINT slot=1;slot<slots;++slot){
+                const HRESULT hr=device->GetRenderTarget(slot,&rt);
+                ok=!rt&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
+                ReleaseCom(rt);if(!ok||!current())return {};
+            }
+            return proof.Current()?proof:R7AuxiliaryFillProof{};
+        }
+        template<class Clear>
+        HRESULT R7ExecuteAuxiliaryClear(IDirect3DDevice9* device,DWORD count,
+            const D3DRECT* rects,DWORD flags,Clear&& clear) noexcept
+        {
+            const auto generation=ExternalAtomicCandidates.generation;
+            const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            auto proof=R7CaptureAuxiliaryClear(device,count,rects,flags);
+            // Getters can reenter the renderer. Recheck physical isolation
+            // before the stock write, even if full coverage was declined.
+            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            if(ExternalAtomicReplayEpoch==epoch&&PresentEpoch==epoch&&
+                R7CandidateBoundarySerial==boundary&&!R7CandidateDisjointOffscreenRaster(device))
+                ExternalAtomicReplayEpoch=0;
+            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            const bool admitted=proof.Current();
+            const auto serial=++R7AuxiliaryContentSerial;
+            if(admitted)proof.serial=serial;
+            const HRESULT hr=clear();
+            const bool sameOwner=generation==ExternalAtomicCandidates.generation&&
+                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;
+            if(sameOwner&&R7AuxiliaryContentSerial!=serial){
+                // The outer physical write may follow a nested receipt.
+                ++R7AuxiliaryContentSerial;
+                return hr;
+            }
+            if(admitted&&SUCCEEDED(hr)&&proof.Current()){
+                const auto after=R7CaptureAuxiliaryClear(device,count,rects,flags);
+                if(after.id==proof.id&&proof.Current()&&after.Current())R7AuxiliaryFill=proof;
+            }
+            return hr;
+        }
+        // A full bound Clear may survive exactly one successful RT0 bind.
+        // A second bind or any intervening raster/copy/upload retires proof.
+        // The shared-source owner independently proves physical unbinding.
+        template<class Bind>
+        HRESULT R7ExecuteAuxiliaryTargetBind(IDirect3DDevice9* device,DWORD index,Bind&& bind) noexcept
+        {
+            if(!IsGameDevice(device))return bind();
+            auto proof=R7AuxiliaryFill;
+            const bool transfer=proof.Current()&&proof.awaitingUnbind&&!index&&!InternalStereoPass;
+            ++R7AuxiliaryContentSerial;
+            const HRESULT hr=bind();
+            if(transfer&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
+                ++proof.serial;proof.awaitingUnbind=false;
+                if(proof.Current())R7AuxiliaryFill=proof;
+            }
+            return hr;
         }
 
         // Copy/fill methods write explicit surfaces without a draw or Clear.
@@ -2690,17 +2796,31 @@ namespace OutRunVRStereo
             IDirect3DSurface9* destination,const RECT* destinationRect,
             D3DTEXTUREFILTERTYPE filter)
         {
-            const bool shared=R7SharedAuxiliarySource(device,source);
+            bool shared=R7SharedAuxiliarySource(device,source);
             auto proof=R7AuxiliaryFill;
+            // A full copy/resolve from a proven independent source can
+            // initialize a second standalone target, without reading either
+            // stock eye. Texture subresources and partial writes stay unknown.
+            R7AuxiliaryFillProof propagated{};
+            if(shared&&source!=destination&&!sourceRect&&!destinationRect&&
+                destination!=BackBuffer&&destination!=RightEyeSurface){
+                propagated=R7CaptureAuxiliaryFill(device,destination);
+                shared=proof.Current();
+            }
             const HRESULT hr=R7ExecuteAtomicSurfaceWrite(device,source,destination,false,
                 [&](IDirect3DSurface9* s,IDirect3DSurface9* d){
                     return StretchRectHook.stdcall<HRESULT>(device,s,sourceRect,d,destinationRect,filter);
                 },shared?&R7AuxiliaryContentSerial:nullptr);
             // A successful copy to a live eye does not mutate the unbound
             // shared source. Allow the other eye to consume the same proof.
-            if(shared&&SUCCEEDED(hr)&&(destination==BackBuffer||destination==RightEyeSurface)&&
-                R7AuxiliaryContentSerial==proof.serial+1){
-                ++proof.serial;if(proof.Current())R7AuxiliaryFill=proof;
+            if(shared&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
+                if(destination==BackBuffer||destination==RightEyeSurface){
+                    ++proof.serial;if(proof.Current())R7AuxiliaryFill=proof;
+                }else if(propagated.id&&propagated.serial==proof.serial&&
+                    propagated.generation==proof.generation&&propagated.epoch==proof.epoch&&
+                    propagated.boundary==proof.boundary){
+                    ++propagated.serial;if(propagated.Current())R7AuxiliaryFill=propagated;
+                }
             }
             return hr;
         }
@@ -4717,7 +4837,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 NoteRestoreFailure("R7 Clear attachment owner retired");
             };
             if(R7CandidateDisjointOffscreenRaster(device)){
-                const HRESULT hr=ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);
+                const HRESULT hr=R7ExecuteAuxiliaryClear(device,count,rects,flags,
+                    [&](){return ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);});
                 if(FAILED(hr))ExternalAtomicReplayEpoch=0;
                 if(ExternalAtomicCandidates.generation!=admissionGeneration)retiredClear();
                 return hr;
@@ -4824,7 +4945,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }return leftHr;
 		}
 
-		HRESULT __stdcall SetRenderTargetDest(IDirect3DDevice9*device,DWORD index,IDirect3DSurface9*surface){if(IsGameDevice(device))++R7AuxiliaryContentSerial;const HRESULT hr=SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr)){if(index==0){/* Binding alone does not mutate a candidate. Raster and copy owners validate actual attachments. */ReplaceSurfaceRef(TrackedRenderTarget,surface);}else if(index>=1&&index<=3){/* A binding alone is not a raster. Preserve only offscreen MRT admission; the draw/Clear owner checks every actual attachment. */if(surface&&TargetIsBackBuffer())ExternalAtomicReplayEpoch=0;AuxRenderTargetActive[index-1]=surface!=nullptr;}}return hr;}
+		HRESULT __stdcall SetRenderTargetDest(IDirect3DDevice9*device,DWORD index,IDirect3DSurface9*surface){const HRESULT hr=R7ExecuteAuxiliaryTargetBind(device,index,[&](){return SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);});if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr)){if(index==0){/* Binding alone does not mutate a candidate. Raster and copy owners validate actual attachments. */ReplaceSurfaceRef(TrackedRenderTarget,surface);}else if(index>=1&&index<=3){/* A binding alone is not a raster. Preserve only offscreen MRT admission; the draw/Clear owner checks every actual attachment. */if(surface&&TargetIsBackBuffer())ExternalAtomicReplayEpoch=0;AuxRenderTargetActive[index-1]=surface!=nullptr;}}return hr;}
 		HRESULT __stdcall SetDepthStencilSurfaceDest(IDirect3DDevice9*device,IDirect3DSurface9*surface)
 		{
             const auto generation=ExternalAtomicCandidates.generation;
@@ -5132,6 +5253,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			UpdateSurfaceHook = {};
             R7CandidateReadbackCovered=false;CandidateReadbackHook={};
             R7AuxiliaryCreationCovered=false;R7AuxiliaryFill={};++R7AuxiliaryContentSerial;
+            CandidateAuxRectPatchHook={};CandidateAuxTriPatchHook={};
             CandidateAuxComposeHook={};CandidateAuxCreateExHook={};CandidateAuxCreateHook={};
 			CreateDepthRetentionExHook = {};
 			CreateDepthRetentionHook = {};
@@ -5282,17 +5404,23 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 void* baseAux=(classic||sameEx)?uniqueTarget(auxTable,28,sameEx?134u:119u):nullptr;
                 void* exAux=sameEx?uniqueTarget(auxTable,129,134):nullptr;
                 void* compose=sameEx?uniqueTarget(auxTable,120,134):nullptr;
-                if(baseAux&&(!sameEx||(exAux&&compose&&baseAux==vtable[28]))){
+                void* rectPatch=(classic||sameEx)?uniqueTarget(auxTable,115,sameEx?134u:119u):nullptr;
+                void* triPatch=(classic||sameEx)?uniqueTarget(auxTable,116,sameEx?134u:119u):nullptr;
+                if(baseAux&&rectPatch&&triPatch&&(!sameEx||(exAux&&compose&&baseAux==vtable[28]&&rectPatch==vtable[115]&&triPatch==vtable[116]))){
+                    CandidateAuxRectPatchHook=safetyhook::create_inline(rectPatch,R7AuxiliaryRectPatchDest,disabled);
+                    CandidateAuxTriPatchHook=safetyhook::create_inline(triPatch,R7AuxiliaryTriPatchDest,disabled);
                     CandidateAuxCreateHook=safetyhook::create_inline(baseAux,R7AuxiliaryCreateDest,disabled);
                     if(sameEx){
                         CandidateAuxCreateExHook=safetyhook::create_inline(exAux,R7AuxiliaryCreateExDest,disabled);
                         CandidateAuxComposeHook=safetyhook::create_inline(compose,R7AuxiliaryComposeDest,disabled);
                     }
-                    R7AuxiliaryCreationCovered=CandidateAuxCreateHook&&
+                    R7AuxiliaryCreationCovered=CandidateAuxCreateHook&&CandidateAuxRectPatchHook&&CandidateAuxTriPatchHook&&
                         (classic||(CandidateAuxCreateExHook&&CandidateAuxComposeHook))&&
-                        CandidateAuxCreateHook.enable().has_value()&&
+                        CandidateAuxCreateHook.enable().has_value()&&CandidateAuxRectPatchHook.enable().has_value()&&
+                        CandidateAuxTriPatchHook.enable().has_value()&&
                         (classic||(CandidateAuxCreateExHook.enable().has_value()&&CandidateAuxComposeHook.enable().has_value()));
                     if(!R7AuxiliaryCreationCovered){
+                        CandidateAuxRectPatchHook={};CandidateAuxTriPatchHook={};
                         CandidateAuxComposeHook={};CandidateAuxCreateExHook={};CandidateAuxCreateHook={};
                     }
                 }
