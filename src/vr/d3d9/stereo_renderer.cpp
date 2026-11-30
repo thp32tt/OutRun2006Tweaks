@@ -807,6 +807,7 @@ namespace OutRunVRStereo
 			const std::uint32_t pendingFrameId = stereoRequested ? NextStereoFrameId() : 0;
 			bool composedStereo = false;
 			bool directTransport = false;
+            R7AtomicPresentTicket atomicPair{};
 			std::uint32_t pendingPoseSequence = 0;
 
 			const bool frameEligible = stereoRequested && FrameHadWorldStereo && FrameHadDuplicatedDraw &&
@@ -818,7 +819,8 @@ namespace OutRunVRStereo
 				directTransport = ResolveDirectTransport(device, pendingFrameId);
 				if (directTransport)
 				{
-					if(!R7CaptureAtomicPresent(pendingFrameId))++DirectTransportFrames;
+                    atomicPair=R7CaptureAtomicPresent(pendingFrameId);
+					if(!atomicPair)++DirectTransportFrames;
 					composedStereo = true;
 					pendingPoseSequence = FrameStereoPoseSequence;
 					if (!HostDirectTransportReady() && !directOnly)
@@ -894,7 +896,6 @@ namespace OutRunVRStereo
 			MaybeLogSummary();
 			LARGE_INTEGER presentStart{};
 			QueryPerformanceCounter(&presentStart);
-            const auto atomicPair=directTransport?R7CaptureAtomicPresent(pendingFrameId):R7AtomicPresentTicket{};
             const auto stockReserve=R7PrepareAtomicStockReserve(device,atomicPair);
 			if (!atomicPair && stereoRequested && !holdVerifiedStereo && (!directOnly || directTransport))
 				PublishRenderFrame(OutRunVR::StereoSbsFallbackMono, pendingFrameId, pendingPoseSequence,

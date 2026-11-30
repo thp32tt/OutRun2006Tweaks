@@ -2682,10 +2682,15 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             height = exact.height;
             return true;
         }
-		HRESULT StretchDirectEye(IDirect3DDevice9* device,IDirect3DSurface9* source,IDirect3DSurface9* target)
-		{
-			if(!device||!source||!target)return D3DERR_INVALIDCALL;HRESULT hr=device->StretchRect(source,nullptr,target,nullptr,D3DTEXF_LINEAR);if(FAILED(hr))hr=device->StretchRect(source,nullptr,target,nullptr,D3DTEXF_NONE);return hr;
-		}
+		template<class Current>
+        HRESULT StretchDirectEye(IDirect3DDevice9* device,IDirect3DSurface9* source,
+            IDirect3DSurface9* target,Current&& current)
+        {
+            if(!device||!source||!target||!current())return D3DERR_INVALIDCALL;
+            HRESULT hr=device->StretchRect(source,nullptr,target,nullptr,D3DTEXF_LINEAR);
+            if(FAILED(hr)&&current())hr=device->StretchRect(source,nullptr,target,nullptr,D3DTEXF_NONE);
+            return current()?hr:E_FAIL;
+        }
 		bool EnsureDirectTransportResources(IDirect3DDevice9* device)
 		{
 			if(!device||!BackBufferDesc.Width||!BackBufferDesc.Height||!EnsureRenderFrameState()||!EnsureDirectInteropProbe(device))return false;UINT targetWidth=0,targetHeight=0;if(!DirectTransportTargetSize(device,targetWidth,targetHeight))return false;if(DirectTransportResourcesReady&&DirectEyeExtentGeneration.Matches({targetWidth,targetHeight})&&DirectTransportWidth==targetWidth&&DirectTransportHeight==targetHeight)return true;if(DirectTransportResourcesReady)ReleaseDirectTransportSlots();DirectTransportFormat=ChooseDirectTransportFormat(BackBufferDesc.Format);if(!CanConvertForDirectTransport(device,BackBufferDesc.Format,DirectTransportFormat))return false;for(auto&slot:DirectTransportSlots){HANDLE leftHandle=nullptr,rightHandle=nullptr;const HRESULT leftHr=device->CreateTexture(targetWidth,targetHeight,1,D3DUSAGE_RENDERTARGET,DirectTransportFormat,D3DPOOL_DEFAULT,&slot.leftTexture,&leftHandle);const HRESULT rightHr=SUCCEEDED(leftHr)?device->CreateTexture(targetWidth,targetHeight,1,D3DUSAGE_RENDERTARGET,DirectTransportFormat,D3DPOOL_DEFAULT,&slot.rightTexture,&rightHandle):E_FAIL;if(FAILED(leftHr)||FAILED(rightHr)||!leftHandle||!rightHandle||FAILED(slot.leftTexture->GetSurfaceLevel(0,&slot.leftSurface))||FAILED(slot.rightTexture->GetSurfaceLevel(0,&slot.rightSurface))||FAILED(device->CreateQuery(D3DQUERYTYPE_EVENT,&slot.fence))||!slot.fence){ReleaseDirectTransportSlots();return false;}slot.leftHandle=leftHandle;slot.rightHandle=rightHandle;}DirectTransportWidth=targetWidth;DirectTransportHeight=targetHeight;DirectEyeExtentGeneration.Commit({targetWidth,targetHeight});if(!DirectTransportGeneration)DirectTransportGeneration=RenderFrameRunGeneration;if(++DirectTransportGeneration==0)++DirectTransportGeneration;DirectTransportResourcesReady=true;spdlog::info("VR stereo: verified 4-slot D3D9Ex shared eye ring ready {}x{} from desktop {}x{} (VDXR/OpenXR recommended) format={} generation={}",DirectTransportWidth,DirectTransportHeight,BackBufferDesc.Width,BackBufferDesc.Height,static_cast<int>(DirectTransportFormat),DirectTransportGeneration);return true;
@@ -2704,6 +2709,12 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     phase,key.present,key.nativeFrame,key.pose,key.resource,
                     static_cast<unsigned>(hr),OUTRUN_VR_BUILD_SHA);
         }
+        template<class T> struct R7TransferLease {
+            T* object;
+            explicit R7TransferLease(T* p) noexcept:object(p){if(object)object->AddRef();}
+            ~R7TransferLease(){if(object)object->Release();}
+            R7TransferLease(const R7TransferLease&)=delete;
+        };
         struct R7StagedTransfer {bool handled=false;HRESULT hr=E_FAIL;bool copyFailed=true;};
         bool R7VehicleResourcesCurrent(IDirect3DDevice9* device,
             const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,
@@ -2764,19 +2775,32 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             const auto transport=DirectTransportGeneration;
             auto* const left=slot.leftSurface;auto* const right=slot.rightSurface;
             auto* const event=slot.fence;
+            bool reserved=false;
             auto ownerCurrent=[&](){return ExternalAtomicCandidates.generation==generation&&
                 R7CandidateBoundarySerial==boundary&&PresentEpoch==epoch&&
                 R7SubmittedRasterEpoch==epoch&&R7SubmittedRasterSerial==rasterSerial&&
                 DirectTransportGeneration==transport&&DirectTransportResourcesReady&&
-                !slot.published&&!slot.producerPending&&!slot.atomicCopyQuarantined&&left&&right&&event&&
+                !slot.published&&!slot.producerPending&&slot.atomicCopyQuarantined==reserved&&left&&right&&event&&
                 slot.leftSurface==left&&slot.rightSurface==right&&slot.fence==event&&
                 stockLeft==BackBuffer&&stockRight==RightEyeSurface&&
                 !FrameStereoIncomplete&&!FrameRightDrawFailed;};
             auto candidateCurrent=[&](){return R7StagedVehicleCurrent(device);};
+            if(!ownerCurrent())return {true,E_FAIL,true};
+            // Reserve before any driver calls; raw/reentrant ring scans cannot
+            // select this slot while its EVENT has not yet been issued.
+            slot.atomicCopyQuarantined=reserved=true;
+            // Lease all participants before the first copy. A synchronous reset can
+            // retire their global owners while the driver is still on this stack.
+            R7TransferLease leftLease(left),rightLease(right),stockLeftLease(stockLeft),stockRightLease(stockRight);
+            R7TransferLease eventLease(event);
+            auto* const candidateLeft=ExternalAtomicCandidates.eyes[0].color;
+            auto* const candidateRight=ExternalAtomicCandidates.eyes[1].color;
+            if(!ownerCurrent()||!candidateLeft||!candidateRight)return {true,E_FAIL,true};
+            R7TransferLease candidateLeftLease(candidateLeft),candidateRightLease(candidateRight);
             HRESULT last=E_FAIL;
             const auto result=TransferIsolatedPair(ownerCurrent,candidateCurrent,
                 [&](bool candidate,unsigned eye){
-                    auto* src=candidate?ExternalAtomicCandidates.eyes[eye].color:
+                    auto* src=candidate?(eye?candidateRight:candidateLeft):
                         (eye?stockRight:stockLeft);
                     auto* dst=eye?right:left;
                     last=StretchRectHook.stdcall<HRESULT>(device,src,nullptr,dst,nullptr,filter);
@@ -2786,20 +2810,27 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     return SUCCEEDED(last);
                 },
                 [&](){last=event->Issue(D3DISSUE_END);return SUCCEEDED(last);});
-            if(result==IsolatedPairTransfer::Candidate){
+            if(result==IsolatedPairTransfer::Candidate&&ownerCurrent()){
+                slot.atomicCopyQuarantined=false;
                 slot.atomicPresentEpoch=epoch;slot.atomicTransportGeneration=transport;
                 slot.atomicBoundary=boundary;slot.atomicRasterSerial=rasterSerial;
                 slot.nativeVehicle=key;
                 R7ReportNativePair(key,"CANDIDATE_PAIR_EVENT_QUEUED",S_OK);
                 return {true,S_OK,false};
             }
-            if(result==IsolatedPairTransfer::Stock){
+            if(result==IsolatedPairTransfer::Stock&&ownerCurrent()){
+                slot.atomicCopyQuarantined=false;
                 slot.atomicPresentEpoch=epoch;slot.atomicTransportGeneration=transport;
                 slot.atomicBoundary=boundary;slot.atomicRasterSerial=rasterSerial;
                 R7ReportNativePair(key,"STOCK_PAIR_EVENT_QUEUED",S_OK);
                 return {true,S_OK,false};
             }
             const auto hr=FAILED(last)?last:E_FAIL;
+            // Never recycle a slot with a possibly unqueued EVENT. Do not
+            // quarantine a replacement allocated by a reentrant reset.
+            if(DirectTransportGeneration==transport&&DirectTransportResourcesReady&&
+                slot.leftSurface==left&&slot.rightSurface==right&&slot.fence==event)
+                slot.atomicCopyQuarantined=true;
             R7ReportNativePair(key,"PAIR_REJECTED",hr);
             return {true,hr,result!=IsolatedPairTransfer::FenceFailed};
         }
@@ -2807,6 +2838,11 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
 		{
 			if(!frameId||!EnsureDirectTransportResources(device)||!BackBuffer||!RightEyeSurface)return false;
             if(R7StagedTransportFaultGeneration==DirectTransportGeneration)return false;
+            const auto resolveGeneration=DirectTransportGeneration;
+            const auto resolveEpoch=PresentEpoch,resolveBoundary=R7CandidateBoundarySerial;
+            auto resolveCurrent=[&](){return DirectTransportResourcesReady&&
+                DirectTransportGeneration==resolveGeneration&&PresentEpoch==resolveEpoch&&
+                R7CandidateBoundarySerial==resolveBoundary&&!R7CandidateResetInFlight;};
 			const std::uint32_t consumed=SharedState?SharedState->hostDirectConsumedFrameId:0;
 			const std::uint32_t preferred=(frameId-1u)%OutRunVR::RenderFrameRingSize;
 			std::uint32_t selected=OutRunVR::RenderFrameRingSize;
@@ -2821,7 +2857,11 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
 
 				if(slot.producerPending)
 				{
-					const HRESULT ready=slot.fence?slot.fence->GetData(nullptr,0,0):E_FAIL;
+                    auto* const query=slot.fence;
+                    HRESULT ready=E_FAIL;
+                    {R7TransferLease queryLease(query);if(!resolveCurrent()||slot.fence!=query)return false;
+                     if(query)ready=query->GetData(nullptr,0,0);}
+                    if(!resolveCurrent()||slot.fence!=query)return false;
 					if(ready==S_OK)
 					{
 						slot.producerPending=false;
@@ -2863,6 +2903,10 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
 			}
 
 			auto&slot=DirectTransportSlots[selected];
+            auto* const selectedLeft=slot.leftSurface;auto* const selectedRight=slot.rightSurface;
+            auto* const selectedFence=slot.fence;
+            auto selectedCurrent=[&](){return resolveCurrent()&&slot.leftSurface==selectedLeft&&
+                slot.rightSurface==selectedRight&&slot.fence==selectedFence;};
 			{
 				InternalPassScope guard;
                 // Exact-size transfers do not need a scaling filter. Keep
@@ -2870,12 +2914,22 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 const auto stagedFilter=DirectTransportWidth==BackBufferDesc.Width&&
                     DirectTransportHeight==BackBufferDesc.Height?D3DTEXF_NONE:D3DTEXF_LINEAR;
                 const auto staged=R7TransferStagedVehicle(device,slot,BackBuffer,RightEyeSurface,stagedFilter);
+                if(!selectedCurrent())return false;
                 if(staged.handled){
-                    if(FAILED(staged.hr)){R7StagedTransportFaultGeneration=DirectTransportGeneration;return false;}
-                } else if(FAILED(StretchDirectEye(device,BackBuffer,slot.leftSurface))||
-                    FAILED(StretchDirectEye(device,RightEyeSurface,slot.rightSurface))||
-                    FAILED(slot.fence->Issue(D3DISSUE_END)))return false;
+                    if(FAILED(staged.hr)){R7StagedTransportFaultGeneration=resolveGeneration;return false;}
+                } else {
+                    // Legacy stock copies retain their existing filter policy.
+                    // A driver reset between commands must not target the new ring.
+                    auto* const stockLeft=BackBuffer;auto* const stockRight=RightEyeSurface;
+                    R7TransferLease leftLease(selectedLeft),rightLease(selectedRight),stockLeftLease(stockLeft),stockRightLease(stockRight);
+                    R7TransferLease eventLease(selectedFence);
+                    auto current=[&](){return selectedCurrent()&&BackBuffer==stockLeft&&RightEyeSurface==stockRight;};
+                    if(!current()||!selectedFence||FAILED(StretchDirectEye(device,stockLeft,selectedLeft,current))||
+                        !current()||FAILED(StretchDirectEye(device,stockRight,selectedRight,current))||
+                        !current()||FAILED(selectedFence->Issue(D3DISSUE_END)))return false;
+                }
 			}
+            if(!selectedCurrent())return false;
 			slot.producerPending=true;
 			slot.pendingFrameId=frameId;
 			slot.frameId=frameId;
@@ -2957,6 +3011,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     if(FAILED(hr)&&current())hr=StretchRectHook.stdcall<HRESULT>(device,src,nullptr,dst,nullptr,D3DTEXF_LINEAR);
                     return SUCCEEDED(hr)&&current();
                 };
+                R7TransferLease leftLease(left),rightLease(right),stockLeftLease(stockLeft),stockRightLease(stockRight);
+                R7TransferLease eventLease(event);
                 const bool copied=copy(stockLeft,left)&&copy(stockRight,right);
                 if(!owned())return {};
                 const HRESULT fenceHr=event->Issue(D3DISSUE_END);
@@ -4588,6 +4644,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			bool composedStereo=false;
 			bool directTransport=false;
 			bool directOnlyHold=false;
+            R7AtomicPresentTicket atomicPair{};
 			std::uint32_t pendingPoseSequence=0;
 
 			auto markDirectOnlyHold=[&]()
@@ -4604,8 +4661,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
 
 			if(stereoFrameEligible)
 			{
-				if(HostDirectTransportReady())
+				if(HostDirectTransportReady()){
 					directTransport=ResolveDirectTransport(device,pendingFrameId);
+                    if(directTransport)atomicPair=R7CaptureAtomicPresent(pendingFrameId);
+                }
 
 				if(directTransport)
 				{
@@ -4650,7 +4709,6 @@ if(WaitForEventQuery(slot.fence,1,0u))
 					stereoRequested,directTransport,directOnlyHold))
 				PublishRenderFrame(OutRunVR::StereoSbsFallbackMono,pendingFrameId,pendingPoseSequence,presentStart.QuadPart,FrameFailureReason,nullptr,true,false);
 
-            const auto atomicPair=directTransport?R7CaptureAtomicPresent(pendingFrameId):R7AtomicPresentTicket{};
             const auto stockReserve=R7PrepareAtomicStockReserve(device,atomicPair);
 			const HRESULT hr=[&](){
                 R7ExpectedPhysicalPresentScope scope(device,static_cast<bool>(atomicPair));
@@ -4982,11 +5040,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
         auto current=[&](){return frameCurrent()&&R7VehicleResourcesCurrent(device,input,epoch)&&
             input.nativeCurrent(input)&&frameCurrent()&&R7VehicleResourcesCurrent(device,input,epoch);};
         auto abort=[&](IsolatedStageResult result){
-            ExternalAtomicReplayEpoch=0;R7StagedVehicle={};
+            const bool sameFrame=PresentEpoch==epoch&&ExternalAtomicCandidates.generation==generation;
+            if(sameFrame){ExternalAtomicReplayEpoch=0;R7StagedVehicle={};}
             if(result==IsolatedStageResult::DirtyRestore||!ownerCurrent()){
-                LastMainDepthClearStamp.Invalidate();
-                RightDepthSynchronized=false;RightStencilSynchronized=false;
-                NoteRestoreFailure("external whole vehicle private stage");
+                if(sameFrame){LastMainDepthClearStamp.Invalidate();
+                    RightDepthSynchronized=false;RightStencilSynchronized=false;
+                    NoteRestoreFailure("external whole vehicle private stage");}
                 return IsolatedStageResult::DirtyRestore;
             }
             return IsolatedStageResult::Unavailable;

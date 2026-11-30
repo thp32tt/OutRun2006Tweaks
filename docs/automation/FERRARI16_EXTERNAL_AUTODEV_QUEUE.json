@@ -4600,23 +4600,20 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
-      "iteration": 109,
-      "base_head": "58ac2b47dc2a4117f3fb15cc357cd0370171d2ea",
-      "focus": "A2/A3/A4 immutable submitted content, exact physical Present delegation and stock reserve pair recovery",
+      "iteration": 110,
+      "base_head": "ac1ec147f3df7372b3016481f748bc29e921fde7",
+      "focus": "A2/A3/A4 producer resource lifetime across reentrant Reset/Release and exact early Present ticket",
       "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "e664c65ffb845a98750a601556d0857275788713",
-        "src/vr/d3d9/stereo_renderer.cpp": "df8d5a6fafcd27415a072a057099000fb4ae6875",
-        "src/vr/d3d9/stereo_renderer_r13.cpp": "5732931ad5c67610a09936dae5ad721cdc58700a",
-        "src/vr/d3d9/stereo_renderer_r29.cpp": "db4d1417d558b0d31624f1337bf8a0172a3a74b4",
-        "tests/r7_external_vehicle_stage_transport_test.py": "f1fe269cc878894a31d7de021264a171d09e0441",
-        "tests/r7_stereo_init_preflight_test.py": "d4575def28e7891f58ff0e4413e9e3c13e40766b",
-        "tests/r29_raw_depth_receipt_test.py": "2b873a657bf4cf47fecf6277341956e3cc8989e7"
+        "src/vr/d3d9/stereo_renderer_r7.inc": "8861ba7c407e86ffa34c44a16280d251b537473e",
+        "src/vr/d3d9/stereo_renderer.cpp": "8969a9386bf2b19e36373b742063adf7adffef8c",
+        "tests/r7_external_vehicle_stage_transport_test.py": "64b055e2f030918623d85683e1351148735001d0",
+        "tests/r7_depth_bootstrap_restore_test.py": "58415b2d5ee4454fd03c9a0678412b7c502e9d8f"
       },
-      "implementation": "R7/R9 reserve a distinct unpublished stock pair before physical Present, using only a free non-ACK/non-pending slot. Both eyes are copied and EVENT fenced; copy or fence failure cannot publish or recycle an unproven slot. The actual post-Present selector first tries the candidate, then the same-frame stock reserve for late asset revocation or descriptor refusal. Both tickets bind the raster serial, epoch, boundary and transport generation. Actual draw, raw raster and explicit surface write owners revoke sealed content; same-device physical PresentEx and implicit-chain delegation is one-shot with exact chain identity. R13/R29 ring scans exclude quarantined reserve slots; raw lost-device Present retires sealed receipts. Legacy stock paths and inactive safety gate remain unchanged.",
-      "test": "Changed-area C++ extraction tests: R7 stage/transport 127 PASS; R29 raw depth receipt suite PASS; R7 stereo initialization preflight suite PASS (including actual PresentEx 2048, swapchain 2176, surface write 25625, upload 12801 and ResetEx 8192). Prior exact SHA 58ac2b47 all four CI workflows success (46336798787,46336798750,46336798789,46336798803). Current SHA push CI pending; Windows actual driver and HMD UNTESTED.",
-      "ci": "PENDING exact-SHA push CI; reviewed R9/R13/R29 exact blob pins updated without weakening tests",
-      "remaining": "A1-A4 IN_PROGRESS. Reserve adds two stock-eye transfers only when a spare slot exists; no reserve or GPU timeout holds previous verified host pair. Remaining scene replay/auxiliary ownership, hardware timing and physical depth/stock parity not proved. HMD UNTESTED.",
-      "next_source_action": "Audit producer-slot lifetime across reentrant Reset/Release and capture of exact atomic ticket immediately after Resolve, then continue actual whole-vehicle stage state restore/auxiliary raster ownership. Validate reserve slot pressure and same-frame fallback cost; preserve legacy parity and inactive gates."
+      "implementation": "R7 leases candidate, stock and destination surfaces plus EVENT during primary/reserve copies; primary quarantines before submission. Resolve checks exact generation/epoch/boundary and slot pointers before and after EVENT poll, copy, Issue and lease teardown; stock filter retry is ownership checked. R7/R9 capture atomic ticket immediately after Resolve before later callbacks/logging. A2 whole-vehicle stage abort cannot clear or poison replacement generation. Repair previous ClearDest extraction test to include actual seal implementation.",
+      "test": "Actual extracted C++17 -Wall -Wextra -Werror: R7 stage/transport including Resolve 136 PASS; depth bootstrap/actual ClearDest suite PASS (410 follow-up Clear, 14 generation cases and existing bridge checks). D3D9 mocks, Windows and HMD not validated for this SHA.",
+      "ci": "Previous exact SHA: Build, HUD Inspector, isolated package success; multicar failure due missing R7InvalidateSealedContent in ClearDest extraction, fixed in this batch. New push CI pending; reviewed R9 blob pin updated; no gate weakened.",
+      "remaining": "A1-A4 IN_PROGRESS; actual scene replay/auxiliary ownership, physical GPU reset and depth/stock parity, reserve timing and HMD UNTESTED. Runtime guard unchanged.",
+      "next_source_action": "Trace producer retirement after lease release and descriptor publication callbacks; continue native whole-vehicle stage and auxiliary surface replay/readback proof, including scene-depth/stock parity."
     }
   },
   "development_batch_policy": {

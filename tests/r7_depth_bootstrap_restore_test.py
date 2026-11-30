@@ -246,6 +246,7 @@ with tempfile.TemporaryDirectory() as directory:
 # both depth/stencil proofs when restoration is dirty.
 clear_body = r7[r7.index("HRESULT __stdcall ClearDest("):
                 r7.index("HRESULT __stdcall SetRenderTargetDest(")]
+seal = r7[r7.index("void R7InvalidateSealedContent()"):r7.index("void RevokeDepthClearReplayBeforeLeftDraw(")]
 clear_prefix = prefix + r'''
 #include <atomic>
 #define __stdcall
@@ -256,6 +257,7 @@ std::atomic<bool> StereoBaseCallbacksArmed{true};
 bool InternalStereoPass=false, wanted=true, backbuffer=true,
     mrt=false, resources=true, coverage=true, FrameRightDrawFailed=false,FrameStereoIncomplete=false;
 unsigned coverageCalls=0, poisons=0, candidateCalls=0;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
 unsigned internalClearCalls=0;
 DWORD internalClearFlags=0;
 template<class Call> HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9*,Call&& call,bool up,bool indexed,DWORD flags){
@@ -301,6 +303,7 @@ void ResetProbe(unsigned failure){
     wanted=backbuffer=resources=coverage=true;mrt=false;
     InternalStereoPass=false;StereoBaseCallbacksArmed=true;
     internalClearCalls=internalClearFlags=0;ExternalAtomicReplayEpoch=0;
+    R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;
 }
 int main(){
     IDirect3DDevice9 dev;
@@ -423,7 +426,7 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as directory:
     p = Path(directory)
-    (p / "probe.cpp").write_text(clear_prefix + body + clear_body + clear_suffix)
+    (p / "probe.cpp").write_text(clear_prefix + seal + body + clear_body + clear_suffix)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror",
                     "-Wno-unused-variable","-I",str(root / "src/vr/d3d9"),
                     str(p/"probe.cpp"),"-o",str(p/"probe")],check=True)
