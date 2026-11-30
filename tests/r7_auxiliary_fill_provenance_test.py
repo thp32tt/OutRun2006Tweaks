@@ -490,7 +490,7 @@ int main(){
  assert(StretchRectDest(&game,&aux,nullptr,&unknown,nullptr,0)==S_OK);
  assert(!ExternalAtomicReplayEpoch&&copies==11);++cases;
  // Real RTT copy -> private sampler substitution -> stock restoration.
- for(unsigned fault=0;fault<17;++fault){
+ for(unsigned fault=0;fault<23;++fault){
   reset();IDirect3DTexture9* rtt=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&rtt,nullptr)==S_OK);
   texture.usage=1;privateCreate=true;left.pixels=11;cl.pixels=21;
@@ -514,11 +514,20 @@ int main(){
   if(fault==14){cube.type=D3DRTYPE_CUBETEXTURE;cube.usage=1;game.samples[2]=&cube;}
   if(fault==15){volume.type=D3DRTYPE_VOLUMETEXTURE;volume.usage=0;game.samples[3]=&volume;}
   if(fault==16){volume.type=D3DRTYPE_VOLUMETEXTURE;volume.usage=2;game.samples[3]=&volume;}
+  if(fault==17)game.rt[2]=&aux;
+  if(fault==18)game.rt[3]=&privateCopies[0];
+  if(fault==19)privateTextures[0].wrongDevice=true;
+  if(fault==20)privateTextures[0].level=&unknown;
+  if(fault==21)texture.wrongDevice=true;
+  if(fault==22)++privateCopies[0].desc.Width;
   // Serial changes caused by ordinary main-eye replay do not mutate the texture.
   R7InvalidateSealedContent();
   bool dirty=false;unsigned draws=0;
   auto draw=[&](){++draws;assert(game.samples[0]==&privateTextures[0]&&game.samples[20]==&privateTextures[0]&&game.samples[4]==&material);return fault==12?E_FAIL:S_OK;};
+  game.rtGets=0;
   const auto hr=R7ExecuteSceneSamplerDraw(&game,fault==11?1u:0u,draw,dirty);
+  // Duplicate pixel/vertex sampler bindings share one exact physical MRT scan.
+  if(fault==0)assert(game.rtGets==ExternalAtomicCandidates.simultaneousTargets);
   assert(hr==((fault==0||fault==13||fault==15)?S_OK:E_FAIL));
   assert(draws==unsigned(fault==0||fault==7||fault==12||fault==13||fault==15));
   assert(dirty==(fault==7));
