@@ -6,15 +6,33 @@ s=Path("src/vr/d3d9/stereo_renderer_r7.inc").read_text()
 a=s.index("constexpr GUID R7AuxiliaryCreationGuid")
 b=s.index("// UpdateSurface can upload",a)
 seal=s[s.index("void R7InvalidateSealedContent()"):s.index("void RevokeDepthClearReplayBeforeLeftDraw(")]
-main_replay=s[s.index("        template<class DrawCall>\n        R7CandidateSeedResult R7ReplayInactiveDraw("):s.index("        // Raw R29/R30 owners")]
+sem=Path("src/vr/game/render_semantics.hpp").read_text()
+cmd=sem[sem.index("    struct PhysicalDrawCommand final"):sem.index("    // An ambiguous screen draw")]
+native_header=Path("src/vr/game/external_car_native_stock_replay.hpp").read_text()
+transaction=Path("src/vr/game/external_car_isolated_transaction.hpp").read_text()
+native_types=transaction.replace('#pragma once','')+native_header.replace('#pragma once','').replace('#include "external_car_isolated_transaction.hpp"','')
+semantic=r'''namespace OutRunVR::GameSemantic {
+ enum class RenderScope : std::uint8_t { None,SceneEffect,SkyGlow,WorldParticle,WorldBillboard,ProjectedWorldMarker2D,ProjectedScreenEffect2D,ReflectionCube,ScreenOverlay2D,ScreenHud,WorldSky };
+ enum class ProducerToken : std::uint8_t { None,CarBaseShadow,OutRunHudText,RankMarkerSprani,LensFlareCentre };
+ constexpr bool CanReprojectFiniteResultHudPlane(RenderScope,ProducerToken){return false;}
+ // The actual production command predicates are appended here.
+}
+'''+ "namespace OutRunVR::GameSemantic {\n"+cmd+r'''
+ PhysicalDrawCommand currentCommand{};
+ PhysicalDrawCommand CapturePhysicalDrawCommand(){return currentCommand;}
+}
+namespace OutRunVR::QuestCockpitV2 {
+ bool passenger=false;bool ExactPassengerRenderActive(){return passenger;}
+}
+'''
+main_replay=s[s.index("        bool R7NativeStockOnlyDraw()"):s.index("        // Raw R29/R30 owners")]
+native_semantics=s[s.index("        bool R7NativeNonBodyCommand("):s.index("        bool R7CandidateOffscreenRasterAdmission(")]
 main_stub=r'''
 enum class R7CandidateSeedResult { Seeded,Unavailable,DirtyRestore };
-struct R7NativeOmissionTicket{void* owner=nullptr;};
-R7NativeOmissionTicket R7CaptureNativeStockOmission(){return {};}
-void R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult){}
 template<class Draw>
 R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9*,unsigned,IDirect3DSurface9*,IDirect3DSurface9*,Draw& draw,bool stockOnly){
- assert(!stockOnly);return SUCCEEDED(draw())?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
+ if(ExternalAtomicReplayEpoch!=PresentEpoch)return R7CandidateSeedResult::Unavailable;
+ return stockOnly||SUCCEEDED(draw())?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
 }
 '''
 stub=r'''
@@ -124,7 +142,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  IDirect3DDevice9* device=&game;std::uint64_t generation=1;UINT simultaneousTargets=4;DWORD sceneSamplerMask=0x1fffff;
 } ExternalAtomicCandidates;
 std::atomic<bool> StereoBaseCallbacksArmed{true};
-std::uint64_t PresentEpoch=9,ExternalAtomicReplayEpoch=9,R7CandidateBoundarySerial=0;
+std::uint64_t PresentEpoch=9,ExternalAtomicReplayEpoch=9,R7CandidateBoundarySerial=0,FrameStereoPoseSequence=7;
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 bool R7AuxiliaryCreationCovered=true,R7AuxiliaryTextureCovered=true,R7CandidateReadbackCovered=true,InternalStereoPass=false;
 bool FrameStereoIncomplete=false,FrameRightDrawFailed=false;
@@ -1702,6 +1720,118 @@ int main(){
   if(fault!=7)assert(game.indices==&ib);
   assert(!vb.refs&&!ib.refs&&!pending.owner);++cases;
  }
+ // The exact native shadow producer can initialize and raster once
+ // while its native body queue is open. Ownership drift during the
+ // physical call must never publish that output as an independent input.
+ for(unsigned fault=0;fault<6;++fault){
+  reset();TrackedDepthStencil=nullptr;
+  using namespace OutRunVR::DinoSidecar;
+  using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;third.textureParent=true;third.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;thirdTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&aux;game.rt[2]=&third;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+  {
+   ScopedNativeVehicleStockReplay owner(replay);replay.Open(true);
+   unsigned clears=0,draws=0;
+   assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[&](){
+    ++clears;aux.pixels=10;third.pixels=20;
+    if(fault==1)currentCommand={};
+    if(fault==2)++replay.physicalEntries;
+    return S_OK;
+   })==S_OK&&clears==1);
+   assert(R7AuxiliaryFill.Current()==(fault!=1&&fault!=2));
+   if(fault!=1&&fault!=2){
+    auto draw=[&](){++draws;++aux.pixels;++third.pixels;
+     if(fault==3)currentCommand={};
+     if(fault==4)++replay.physicalEntries;
+     if(fault==5)R7CandidateReadbackCovered=false;
+     return S_OK;};
+    assert(R7ExecuteAuxiliaryRaster(&game,draw,false)==S_OK&&draws==1);
+   }
+   assert(R7AuxiliaryFill.Current()==(fault==0));
+   replay.Close(true);
+  }
+  assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
+  TrackedRenderTarget=&left;game.samples[0]=&texture;game.samples[1]=&thirdTexture;
+  bool dirty=false;unsigned draws=0;
+  auto composite=[&](){++draws;assert(aux.pixels==11&&third.pixels==21);return S_OK;};
+  for(unsigned eye=0;eye<2;++eye)
+   assert(R7ExecuteSceneSamplerDraw(&game,eye,composite,dirty)==(fault==0?S_OK:E_FAIL)&&!dirty);
+  assert(draws==(fault==0?2u:0u));currentCommand={};TrackedDepthStencil=&ld;++cases;
+ }
+ // A duplicate retained entry for the SAME eye is ambiguous. A legal
+ // alternating stock RTT across different eyes is covered above.
+ {
+  reset();IDirect3DTexture9* rtt=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&rtt,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  auto& c=ExternalAtomicCandidates.sceneCopies[0];
+  auto& duplicate=ExternalAtomicCandidates.sceneCopies[2];
+  duplicate=c;
+  game.samples[0]=&texture;
+  unsigned draws=0;bool dirty=false;auto consume=[&](){++draws;return S_OK;};
+  assert(R7ExecuteSceneSamplerDraw(&game,0,consume,dirty)==E_FAIL&&!dirty&&!draws);
+  duplicate={};assert(R7ExecuteSceneSamplerDraw(&game,0,consume,dirty)==S_OK&&!dirty&&draws==1);
+  ++cases;
+ }
+ // Actual native body omission and non-body composite use the real
+ // native owner, R7 main-eye caller, and actual multi-RTT sampler consumer.
+ for(unsigned fault=0;fault<14;++fault){
+  reset();TrackedDepthStencil=nullptr;
+  using namespace OutRunVR::DinoSidecar;
+  using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;third.textureParent=true;third.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;thirdTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&aux;game.rt[2]=&third;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{aux.pixels=10;third.pixels=20;return S_OK;})==S_OK);
+  assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
+  TrackedRenderTarget=&left;game.samples[0]=&texture;game.samples[1]=&thirdTexture;
+  if(fault==8)++third.textureId;
+  if(fault==9)ActiveOcclusionQueries=1;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  currentCommand={};OutRunVR::QuestCockpitV2::passenger=false;
+  if(fault==1||fault==10)currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+  if(fault==2||fault==8||fault==9||fault==11||fault>=12)currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+  if(fault==3)OutRunVR::QuestCockpitV2::passenger=true;
+  if(fault==4)currentCommand={RenderScope::ProjectedWorldMarker2D,ProducerToken::RankMarkerSprani,&replay,1,true};
+  if(fault==5)currentCommand={RenderScope::ScreenOverlay2D,ProducerToken::None};
+  if(fault==6)currentCommand={RenderScope::WorldBillboard,ProducerToken::LensFlareCentre,nullptr,0,false,1};
+  if(fault==7)replay.key.pose=8;
+  unsigned candidateDraws=0,stockDraws=0;
+  auto candidate=[&](){++candidateDraws;assert(game.samples[0]==&texture&&game.samples[1]==&thirdTexture);
+   assert(aux.pixels==10&&third.pixels==20);return S_OK;};
+  {
+   ScopedNativeVehicleStockReplay owner(replay);replay.Open(true);
+   // Exact non-body may run between owned entries; body requires entry.
+   if(fault!=10)replay.EnterPhysical(true);
+   if(fault==12)game.onSample=[](){OutRunVR::GameSemantic::currentCommand={};};
+   if(fault==13)game.onSample=[](){++OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay->physicalEntries;};
+   for(unsigned eye=0;eye<2;++eye){
+    R7NativeOmissionTicket ticket{};
+    const auto result=R7ReplayInactiveDraw(&game,eye,eye?&right:&left,eye?&rd:&ld,candidate,false,false,true,&ticket);
+    const bool success=fault<=4||fault==10||fault==11;
+    assert(result==(success?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable));
+    ++stockDraws;R7CompleteNativeStockOmission(ticket,eye,S_OK);
+    assert(bool(ticket.owner)==(fault==0));
+   }
+   if(fault!=10)replay.LeavePhysical();
+   replay.Close(true);
+  }
+  const bool preserved=(fault>=1&&fault<=4)||fault==10||fault==11;
+  assert(candidateDraws==(preserved?2u:0u)&&stockDraws==2);
+  assert(replay.omitted[0]==unsigned(fault==0)&&replay.omitted[1]==unsigned(fault==0));
+  assert(!texture.refs&&!thirdTexture.refs);
+  game.onSample=nullptr;currentCommand={};OutRunVR::QuestCockpitV2::passenger=false;TrackedDepthStencil=&ld;++cases;
+ }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;
  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&filled,nullptr)==S_OK);
@@ -1715,6 +1845,6 @@ int main(){
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
- p=Path(tmp);(p/"test.cpp").write_text(stub+seal+s[a:b]+main_stub+main_replay+cases)
+ p=Path(tmp);(p/"test.cpp").write_text(native_types+semantic+stub+seal+native_semantics+s[a:b]+main_stub+main_replay+cases)
  subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror",str(p/"test.cpp"),"-o",str(p/"test")],check=True)
  subprocess.run([str(p/"test")],check=True)

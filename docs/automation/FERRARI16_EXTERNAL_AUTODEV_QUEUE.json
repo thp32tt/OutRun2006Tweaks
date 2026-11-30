@@ -4396,7 +4396,7 @@
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-11-30T23:36:43+09:00",
+  "last_updated_kst": "2026-12-01T00:07:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,22 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 135,
+      "base_head": "eb55252332ca1ffbbf44780a1d3af8b802e7802e",
+      "focus": "A2/A4 exact native shadow/passenger/HUD producer and independent MRT consumer ownership",
+      "implementation": "R7NativeAuxiliaryStamp captures one native replay/key/group/physical entry/depth and exact semantic command/passenger state; R7CandidateOffscreenRasterAdmission now admits exact non-body auxiliary producer inside open model group only with readback coverage and stable owner. Actual R7ExecuteAuxiliaryClear/Raster, R7TryDeferredRetainedColorClear, R7TrySceneAuxiliaryRaster and R7ExecuteSceneSamplerDraw check same stamp across physical operations. R7NativeStockOnlyDraw separates exact shadow/passenger/HUD/queued marker from body omission even between entries inside group; ambiguous screen or direct lens commands retire candidate rather than omit. Sampler consumer rejects query drift and duplicate same-eye mapping while preserving legitimate alternating stock RTT across eyes. No guard activation or stock/ABI change.",
+      "test": "Bounded N100 C++17 extracted production R7_AUXILIARY_FILL_PROVENANCE_PASS 579 (+21), R7_DISJOINT_OFFSCREEN_PASS (additional 32 native owner combinations and semantic getter drift). Real native replay header and semantic predicates integrated with R7 main-eye caller, actual MRT production/consumption and mock physical attachment owner; tested exact non-body, body omission, owner/semantic drift during physical Clear/raster and sampler capture, query, stale tags and ambiguous same-eye mapping. Physical Windows/GPU/HMD new source not validated.",
+      "ci": "Base eb552523 all four exact SHA SUCCESS: Package 46440981742, Build 46440981934, HUD 46440981863, All-Car 46440981878. New exact SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS. Actual native hook routes now preserve exact non-body producer/consumer ownership in inactive backend; no real retail GPU/HMD trace of shadow/passenger/HUD integrated composition or external activation, arbitrary depth texture sampling or FPS claim. HMD UNTESTED; activation guard unchanged.",
+      "next_source_action": "Extend real eye-specific auxiliary producer graphs and depth texture ownership with format/provenance, verify native body-only and exact non-body sequence against actual render capture, then integrate A3 pair transport with final exact-SHA gate. Review new CI; retain stock fallback and v0.03.",
+      "source_blobs": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "69190f2f619c15626046cd743b4dda60c86ac0db",
+        "tests/r7_auxiliary_fill_provenance_test.py": "785911c0304c5afe2191c54c5df3cdba92357fb6",
+        "tests/r7_disjoint_offscreen_raster_test.py": "8950d3a87368f0abb19dfbd0e652dd095712298e"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 134,
       "base_head": "0d49ca1166abc14d0d2f67fef38b528cf431b6a3",
       "focus": "A2 independent sparse MRT producer graph and actual sequential output detach/consumption",
@@ -4612,22 +4628,6 @@
         "src/vr/d3d9/stereo_renderer_r7.inc": "805049d20ded8c400f67ba937c1bd4dd44185d47",
         "tests/r7_auxiliary_fill_provenance_test.py": "f5407dda6479ba3c945487a7d2447d00a1bcba14",
         "tests/r7_disjoint_offscreen_raster_test.py": "5323824626223cb60e139320b18ab6e3b331cdd2"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 133,
-      "base_head": "78b1a9363546daf95b654428fb276fe249bed6b3",
-      "focus": "A2 shared independent auxiliary producer color/depth lifetime and actual sampler composition",
-      "implementation": "Actual R7ExecuteAuxiliaryDepthBind carries completed independent mono color across verified depth-only binds, clears inherited depth/deferred-clear evidence when the attachment changes, and requires new full retained depth clear or disabled depth for subsequent raster. Actual R7ExecuteAuxiliaryTargetBind preserves bound color across verified RT0 no-op and requires exact pre/post physical attachments for production RT0 unbind publication; false success and failed bind retire receipts. Independent raster input proof now admits ordinary nonrenderable cube/volume textures alongside 2D, still rejects depth and unproven RTTs. Real sampler consumer exercises the same completed mono RTT in both eyes; activation guard unchanged.",
-      "test": "N100 bounded extracted production C++17 R7_AUXILIARY_FILL_PROVENANCE_PASS 522 (+10), R7_DISJOINT_OFFSCREEN_PASS. Positive static cube/volume, same RT0, changed depth and new full Z/stencil clear, both-eye consumption; negatives renderable/depth texture, false-success RT/depth binds, failed binds and missing new depth clear. Windows/GPU/HMD not validated on new source.",
-      "ci": "Base 78b1a936 all four exact SHA SUCCESS: All-Car 46430815070, HUD 46430815047, Build 46430815058, Package 46430814938. New exact SHA CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS. Shared mono color only, no new certification of eye-specific native shadow/passenger/HUD or arbitrary depth texture sampling. Actual GPU/HMD UNTESTED; guard closed.",
-      "next_source_action": "Connect actual native shadow/passenger/HUD producer/consumer ownership, including independent multi-output producer receipts or per-eye producers with exact physical depth and sampler provenance; retain stock fallback and opt-in guard. Review new exact SHA CI.",
-      "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "c4b682c5cc88d90335308d7f1d1b76e1890a86b9",
-        "tests/r7_auxiliary_fill_provenance_test.py": "87c873e90c50ee697cf13aaefa14f79090c891b7",
-        "tests/r7_disjoint_offscreen_raster_test.py": "bcb014fb3f837a8fcb188b6a9512894ae9b79623"
       }
     }
   },

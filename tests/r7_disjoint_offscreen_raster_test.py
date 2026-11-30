@@ -3,7 +3,27 @@
 from pathlib import Path
 import subprocess, tempfile
 s=Path("src/vr/d3d9/stereo_renderer_r7.inc").read_text()
-a=s.index("bool R7CandidateOffscreenRasterAdmission(")
+a=s.index("bool R7NativeNonBodyCommand(")
+sem=Path("src/vr/game/render_semantics.hpp").read_text()
+cmd=sem[sem.index("    struct PhysicalDrawCommand final"):sem.index("    // An ambiguous screen draw")]
+native_header=Path("src/vr/game/external_car_native_stock_replay.hpp").read_text()
+transaction=Path("src/vr/game/external_car_isolated_transaction.hpp").read_text()
+native_types=transaction.replace('#pragma once','')+native_header.replace('#pragma once','').replace('#include "external_car_isolated_transaction.hpp"','')
+semantic=r'''namespace OutRunVR::GameSemantic {
+ enum class RenderScope : std::uint8_t { None,SceneEffect,SkyGlow,WorldParticle,WorldBillboard,ProjectedWorldMarker2D,ProjectedScreenEffect2D,ReflectionCube,ScreenOverlay2D,ScreenHud,WorldSky };
+ enum class ProducerToken : std::uint8_t { None,CarBaseShadow,OutRunHudText,RankMarkerSprani,LensFlareCentre };
+ constexpr bool CanReprojectFiniteResultHudPlane(RenderScope,ProducerToken){return false;}
+ // The actual production command predicates are appended here.
+}
+'''+ "namespace OutRunVR::GameSemantic {\n"+cmd+r'''
+ PhysicalDrawCommand currentCommand{};
+ PhysicalDrawCommand CapturePhysicalDrawCommand(){return currentCommand;}
+}
+namespace OutRunVR::QuestCockpitV2 {
+ bool passenger=false;bool ExactPassengerRenderActive(){return passenger;}
+}
+'''
+
 b=s.index("// Replay one physical draw",a)
 depth=s[s.index("HRESULT __stdcall SetDepthStencilSurfaceDest("):s.index("HRESULT __stdcall QueryIssueDest(")]
 binding=s[s.index("struct R7SceneBindingProof {"):s.index("// A full bound Clear may survive")]
@@ -24,13 +44,12 @@ constexpr DWORD D3DUSAGE_RENDERTARGET=1,D3DPOOL_DEFAULT=0,D3DMULTISAMPLE_NONE=0;
 struct D3DSURFACE_DESC{UINT Width=800,Height=600,Format=1,MultiSampleType=0,MultiSampleQuality=0,Usage=1,Pool=0;};
 struct IDirect3DSurface9{int refs=0;HRESULT GetDesc(D3DSURFACE_DESC* d){*d={};return S_OK;}};
 IDirect3DSurface9 lc,rc,ld,rd,pc[2],pd[2],aux,aux2,aux3,auxDepth;
-std::uint64_t PresentEpoch=3,ExternalAtomicReplayEpoch=3,R7CandidateBoundarySerial=0;
+std::uint64_t PresentEpoch=3,ExternalAtomicReplayEpoch=3,R7CandidateBoundarySerial=0,FrameStereoPoseSequence=5;
 bool R7CandidateReadbackCovered=false;
 bool InternalStereoPass=false,R7CandidateResetInFlight=false,R7VehicleStageInFlight=false,mainTarget=false,mrt=false;
 struct Key{std::uint64_t present=0;} R7StagedVehicle;
 namespace OutRunVR::DinoSidecar{
-struct Replay{bool group=false,failed=false;unsigned physicalDepth=0,omitted[2]{};};
-Replay* ActiveNativeVehicleStockReplay=nullptr;
+// Real native replay/key types supplied by extracted headers.
 }
 struct IDirect3DBaseTexture9{int refs=0;};
 using IDirect3DTexture9=IDirect3DBaseTexture9;
@@ -39,9 +58,10 @@ struct IDirect3DDevice9{
  IDirect3DBaseTexture9* samples[21]{};
  HRESULT GetTexture(DWORD slot,IDirect3DBaseTexture9** out){*out=samples[slot<16?slot:slot-D3DDMAPSAMPLER+16];if(*out)++(*out)->refs;return S_OK;}
  IDirect3DSurface9* rt[4]{&aux,nullptr,nullptr,nullptr};IDirect3DSurface9* depth=&auxDepth;
- unsigned calls=0,retireAt=0,failAt=0,openAt=0;
+ unsigned calls=0,retireAt=0,failAt=0,openAt=0,semanticAt=0;
  HRESULT get(IDirect3DSurface9* p,IDirect3DSurface9** out){
   ++calls;if(calls==retireAt)++R7CandidateBoundarySerial;
+  if(calls==semanticAt)OutRunVR::GameSemantic::currentCommand={};
   if(calls==openAt&&OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay)
       OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay->group=true;
   *out=nullptr;if(calls==failAt)return E_FAIL;
@@ -156,7 +176,7 @@ int main(){
   game.calls=0;game.retireAt=0;game.failAt=i;assert(!R7CandidateDisjointOffscreenRaster(&game));game.failAt=0;
  }
  using namespace OutRunVR::DinoSidecar;
- Replay native;ActiveNativeVehicleStockReplay=&native;
+ NativeVehicleStockReplay native;ActiveNativeVehicleStockReplay=&native;
  for(unsigned mask=0;mask<64;++mask){
   native.group=(mask&1)!=0;native.failed=(mask&2)!=0;native.physicalDepth=(mask&4)?1:0;
   native.omitted[0]=(mask&8)?1:0;native.omitted[1]=(mask&16)?1:0;
@@ -165,6 +185,26 @@ int main(){
       ((!native.omitted[0]&&!native.omitted[1])||R7CandidateReadbackCovered);
   assert(R7CandidateDisjointOffscreenRaster(&game)==expected);
  }
+ // Exact native auxiliary producer remains eligible inside an open
+ // group, but only with stable command/owner and readback coverage.
+ using namespace OutRunVR::GameSemantic;
+ for(unsigned mask=0;mask<32;++mask){
+  native={};native.key={1,R7CandidateBoundarySerial,PresentEpoch,1,FrameStereoPoseSequence,1};
+  native.opened=1;native.group=true;native.physicalDepth=(mask&1)?1:0;
+  R7CandidateReadbackCovered=(mask&2)!=0;
+  currentCommand={RenderScope::WorldParticle,(mask&4)?ProducerToken::None:ProducerToken::CarBaseShadow};
+  OutRunVR::QuestCockpitV2::passenger=(mask&8)!=0;
+  if(mask&16)++native.key.pose;
+  assert(R7CandidateDisjointOffscreenRaster(&game)==
+    (bool(mask&2)&&(!(mask&4)||bool(mask&8))&&!(mask&16)));
+ }
+ native={};native.key={1,R7CandidateBoundarySerial,PresentEpoch,1,FrameStereoPoseSequence,1};
+ native.opened=1;native.group=true;R7CandidateReadbackCovered=true;
+ OutRunVR::QuestCockpitV2::passenger=false;
+ currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+ game.calls=0;game.semanticAt=3;
+ assert(!R7CandidateDisjointOffscreenRaster(&game));game.semanticAt=0;
+ currentCommand={};OutRunVR::QuestCockpitV2::passenger=false;
  native={};game.calls=0;game.openAt=3;
  assert(!R7CandidateDisjointOffscreenRaster(&game));game.openAt=0;
  ActiveNativeVehicleStockReplay=nullptr;R7CandidateReadbackCovered=false;
@@ -208,6 +248,6 @@ int main(){
 }
 '''
 with tempfile.TemporaryDirectory() as d:
- p=Path(d);(p/"probe.cpp").write_text(stub+s[a:b]+seal+binding+depth+scene_source+readback+cases)
+ p=Path(d);(p/"probe.cpp").write_text(native_types+semantic+stub+s[a:b]+seal+binding+depth+scene_source+readback+cases)
  subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror",str(p/"probe.cpp"),"-o",str(p/"probe")],check=True)
  subprocess.run([str(p/"probe")],check=True)
