@@ -152,7 +152,10 @@ using UINT=unsigned;
 constexpr int FALSE=0, E_FAIL=-1, S_OK=0, D3DERR_NOTFOUND=-2;
 bool FAILED(HRESULT h){return h<0;}
 bool SUCCEEDED(HRESULT h){return h>=0;}
-struct D3DCAPS9 {UINT NumSimultaneousRTs=1;};
+constexpr unsigned D3DDEVCAPS2_DMAPNPATCH=1,D3DDEVCAPS2_PRESAMPLEDDMAPNPATCH=2;
+constexpr unsigned D3DVS_VERSION(unsigned a,unsigned b){return (a<<8)|b;}
+using DWORD=unsigned;
+struct D3DCAPS9 {UINT NumSimultaneousRTs=1;DWORD DevCaps2=3,VertexShaderVersion=D3DVS_VERSION(3,0);};
 struct D3DSURFACE_DESC {UINT Width=0,Height=0,Format=0,MultiSampleType=0,MultiSampleQuality=0;};
 struct D3DVIEWPORT9 {UINT X=0,Y=0,Width=0,Height=0;};
 struct RECT {int left=0,top=0,right=1920,bottom=1080;};
@@ -165,6 +168,7 @@ struct IDirect3DSurface9 {
     HRESULT GetDesc(D3DSURFACE_DESC* d){*d=desc;if(onDesc)onDesc();return S_OK;}
     void Release(){assert(refs>0);--refs;if(onRelease)onRelease();}
 };
+struct IDirect3DTexture9:IDirect3DSurface9{};
 template<class T> void ReleaseCom(T*& p){if(p){p->Release();p=nullptr;}}
 struct IDirect3DDevice9 {
     IDirect3DSurface9 made[32]{};
@@ -655,7 +659,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
     std::uint64_t generation=1;
     IDirect3DSurface9* provenLiveColor[2]{&left,&right};
     IDirect3DSurface9* provenLiveDepth[2]{&ld,&rd};
-    struct Copy{IDirect3DSurface9* stock=nullptr;} sceneCopies[2]{};
+    struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;} sceneCopies[2]{};
 } ExternalAtomicCandidates;
 struct Stamp{unsigned count=0;void Invalidate(){++count;}} LastMainDepthClearStamp;
 std::atomic<bool> StereoBaseCallbacksArmed{true};
@@ -755,7 +759,7 @@ assert "FrameStereoMetadata={};ExternalAtomicReplayEpoch=0;if(++PresentEpoch" in
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"explicit_surface.cpp"
     exe=Path(temp)/"explicit_surface"
-    cpp.write_text(copy_stub+seal+copy_owner+copy_cases)
+    cpp.write_text(copy_stub+seal+source[source.index("int R7SceneAuxiliarySource("):source.index("bool R7SceneStandaloneProof(")]+copy_owner+copy_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
@@ -763,7 +767,8 @@ with tempfile.TemporaryDirectory() as temp:
 # not a duplicate policy, and inspect receipts inside the original trampoline.
 upload_start=source.index("HRESULT __stdcall UpdateSurfaceDest(")
 upload_owner=source[upload_start:source.index("void ReleaseStereoResources()",upload_start)]
-assert "return UpdateSurfaceHook.stdcall<HRESULT>" in upload_owner
+assert upload_owner.count("UpdateSurfaceHook.stdcall<HRESULT>")==1
+assert upload_owner.index("const HRESULT hr=UpdateSurfaceHook.stdcall<HRESULT>") < upload_owner.index("return hr;")
 upload_stub=r'''
 #define __stdcall
 struct RECT{int token;};struct POINT{int token;};
@@ -2085,6 +2090,7 @@ struct IDirect3DDevice9{
         ++indexSets;return event(5);
     }
 };
+template<class Draw>HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9*,unsigned,Draw& draw,bool&){return draw();}
 template<class DrawCall>R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9* d,unsigned,
     IDirect3DSurface9*,IDirect3DSurface9*,DrawCall& draw,bool omit=false){
     const auto gen=ExternalAtomicCandidates.generation,serial=R7CandidateBoundarySerial;

@@ -47,7 +47,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye eyes[2]{{&pc[0],&pd[0]},{&pc[1],&pd[1]}};
  Eye provenLiveLeases[2]{{&lc,&ld},{&rc,&rd}};
  IDirect3DSurface9* provenLiveColor[2]{&lc,&rc},*provenLiveDepth[2]{&ld,&rd};
- struct Copy{IDirect3DSurface9* stock=nullptr;} sceneCopies[2]{};
+ struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;} sceneCopies[2]{};
  IDirect3DDevice9* device=&game;unsigned simultaneousTargets=4;std::uint64_t generation=1;
 } ExternalAtomicCandidates;
 IDirect3DSurface9* TrackedRenderTarget=&aux,*TrackedDepthStencil=&auxDepth;

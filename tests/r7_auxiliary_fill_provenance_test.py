@@ -26,7 +26,7 @@ struct RECT{int left=0,top=0,right=800,bottom=600;};
 struct D3DRECT{};struct D3DRECTPATCH_INFO{};struct D3DTRIPATCH_INFO{};
 struct D3DSURFACE_DESC{UINT Width=800,Height=600;DWORD Usage=1;D3DPOOL Pool=0;D3DMULTISAMPLE_TYPE MultiSampleType=0;D3DFORMAT Format=1;DWORD MultiSampleQuality=0;};
 struct D3DVIEWPORT9{UINT X=0,Y=0,Width=800,Height=600;};
-constexpr DWORD D3DCLEAR_TARGET=1,D3DUSAGE_DEPTHSTENCIL=2,D3DDMAPSAMPLER=256,D3DRTYPE_TEXTURE=3;
+constexpr DWORD D3DCLEAR_TARGET=1,D3DUSAGE_DEPTHSTENCIL=2,D3DDMAPSAMPLER=256,D3DRTYPE_TEXTURE=3,D3DRTYPE_CUBETEXTURE=4,D3DRTYPE_VOLUMETEXTURE=5;
 struct IDirect3DVertexBuffer9{};
 struct IDirect3DSurface9{
  std::uint64_t id=0,textureId=0;unsigned refs=0;bool tagFail=false;unsigned pixels=0;D3DSURFACE_DESC desc{};bool textureParent=false,containerFail=false;
@@ -37,15 +37,19 @@ struct IDirect3DSurface9{
  HRESULT GetPrivateData(const GUID& guid,void* p,DWORD* n){auto value=guid.a==0xb7e28f62?textureId:id;if(!value)return E_FAIL;std::memcpy(p,&value,8);*n=8;return S_OK;}
 };
 IDirect3DSurface9 left,right,ld,rd,cl,cr,czl,czr,aux,unknown,privateCopies[2];
-struct IDirect3DBaseTexture9{unsigned refs=0;DWORD type=D3DRTYPE_TEXTURE;DWORD GetType(){return type;}};
+struct IDirect3DBaseTexture9{unsigned refs=0;DWORD type=D3DRTYPE_TEXTURE;DWORD GetType(){return type;}void AddRef(){++refs;}};
+struct D3DVOLUME_DESC{DWORD Usage=0;};
 struct IDirect3DTexture9:IDirect3DBaseTexture9{
- UINT count=1;bool getFail=false,descFail=false;DWORD usage=0;
+ UINT count=1;bool getFail=false,descFail=false;DWORD usage=0;IDirect3DSurface9* level=&aux;
  HRESULT GetLevelDesc(UINT,D3DSURFACE_DESC* d){d->Usage=usage;return descFail?E_FAIL:S_OK;}
  UINT GetLevelCount(){return count;}
- HRESULT GetSurfaceLevel(UINT i,IDirect3DSurface9** p){assert(i==0);*p=&aux;++aux.refs;return getFail?E_FAIL:S_OK;}
-} texture,material;
+ HRESULT GetSurfaceLevel(UINT i,IDirect3DSurface9** p){assert(i==0);*p=level;++level->refs;return getFail?E_FAIL:S_OK;}
+} texture,material,secondTexture,privateTextures[2];
+struct IDirect3DCubeTexture9:IDirect3DBaseTexture9{DWORD usage=0;HRESULT GetLevelDesc(UINT,D3DSURFACE_DESC* d){d->Usage=usage;return S_OK;}} cube;
+struct IDirect3DVolumeTexture9:IDirect3DBaseTexture9{DWORD usage=0;HRESULT GetLevelDesc(UINT,D3DVOLUME_DESC* d){d->Usage=usage;return S_OK;}} volume;
 struct IDirect3DDevice9{
  IDirect3DSurface9* rt[4]{&left,nullptr,nullptr,nullptr};
+ unsigned sets=0,failSet=0;HRESULT SetTexture(DWORD slot,IDirect3DBaseTexture9* p){const unsigned i=slot<16?slot:slot-D3DDMAPSAMPLER+16;samples[i]=p;return ++sets==failSet?E_FAIL:S_OK;}
  D3DVIEWPORT9 vp{};RECT clip{};unsigned refs=0;
  IDirect3DBaseTexture9* samples[21]{};int failSlot=-1;void (*onSample)()=nullptr;
  HRESULT GetTexture(DWORD slot,IDirect3DBaseTexture9** out){
@@ -62,7 +66,9 @@ using IDirect3DDevice9Ex=IDirect3DDevice9;
 HRESULT IDirect3DSurface9::GetContainer(const GUID& g,void** out){
  *out=nullptr;
  if(containerFail)return E_FAIL;
- if(textureParent&&g.a==IID_IDirect3DTexture9.a){*out=&texture;++texture.refs;return S_OK;}
+ if(textureParent&&g.a==IID_IDirect3DTexture9.a){
+  auto* parent=this==&privateCopies[0]?&privateTextures[0]:this==&privateCopies[1]?&privateTextures[1]:this==&unknown?&secondTexture:&texture;
+  *out=parent;++parent->refs;return S_OK;}
  if(!textureParent&&g.a==IID_IDirect3DDevice9.a){*out=&game;++game.refs;return S_OK;}
  return E_FAIL;
 }
@@ -73,8 +79,8 @@ bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9* d) noexcept{return d==
 struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye eyes[2]{{&cl,&czl},{&cr,&czr}};
  IDirect3DSurface9* provenLiveColor[2]{&left,&right},*provenLiveDepth[2]{&ld,&rd};
- struct SceneCopy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;std::uint64_t id=0,epoch=0,boundary=0,serial=0;} sceneCopies[2]{};
- IDirect3DDevice9* device=&game;std::uint64_t generation=1;UINT simultaneousTargets=4;
+ struct SceneCopy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;std::uint64_t id=0,epoch=0,boundary=0,serial=0;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;} sceneCopies[2]{};
+ IDirect3DDevice9* device=&game;std::uint64_t generation=1;UINT simultaneousTargets=4;DWORD sceneSamplerMask=0x1fffff;
 } ExternalAtomicCandidates;
 std::atomic<bool> StereoBaseCallbacksArmed{true};
 std::uint64_t PresentEpoch=9,ExternalAtomicReplayEpoch=9,R7CandidateBoundarySerial=0;
@@ -103,8 +109,8 @@ struct CreateExHook{
 struct TextureCreateHook{
  template<class H> H stdcall(IDirect3DDevice9* d,UINT w,UINT h,UINT,DWORD,D3DFORMAT f,D3DPOOL,IDirect3DTexture9** out,HANDLE*){
   ++creates;if(delegateBase){IDirect3DSurface9* level=nullptr;R7AuxiliaryCreateDest(d,w,h,f,0,0,0,&level,nullptr);}
-  aux.textureParent=true;
-  if(out)*out=&texture;
+  if(privateCreate){assert(privateAlloc<2);auto n=privateAlloc++;auto& p=privateTextures[n];p.level=&privateCopies[n];p.usage=1;p.level->textureParent=true;++p.refs;if(out)*out=&p;}
+  else{aux.textureParent=true;if(out)*out=&texture;}
   return createFail?E_FAIL:S_OK;
  }
 } CandidateAuxTextureCreateHook;
@@ -131,11 +137,11 @@ struct CopyHook{
 '''
 cases=r'''
 void reset(){
- ExternalAtomicReplayEpoch=PresentEpoch=9;R7CandidateBoundarySerial=0;ExternalAtomicCandidates.generation=1;
- for(auto& c:ExternalAtomicCandidates.sceneCopies){ReleaseCom(c.stock);ReleaseCom(c.mirror);c={};}
+ ExternalAtomicReplayEpoch=PresentEpoch=9;R7CandidateBoundarySerial=0;ExternalAtomicCandidates.generation=1;ExternalAtomicCandidates.sceneSamplerMask=0x1fffff;
+ for(auto& c:ExternalAtomicCandidates.sceneCopies){ReleaseCom(c.stock);ReleaseCom(c.mirror);ReleaseCom(c.stockTexture);ReleaseCom(c.mirrorTexture);c={};}
  privateCreate=false;privateAlloc=0;privateCopies[0]=privateCopies[1]={};
  R7AuxiliaryFill={};R7AuxiliaryContentSerial=0;R7AuxiliaryTextureCovered=R7AuxiliaryCreationCovered=R7CandidateReadbackCovered=true;
- texture={};material={};uploads=0;uploadReentry=false;nestedUpload=nullptr;
+ texture={};material={};secondTexture={};privateTextures[0]=privateTextures[1]={};uploads=0;game.sets=game.failSet=0;uploadReentry=false;nestedUpload=nullptr;
  for(auto& v:game.samples)v=nullptr;
  game.failSlot=-1;game.onSample=nullptr;
  InternalStereoPass=FrameStereoIncomplete=FrameRightDrawFailed=false;StereoBaseCallbacksArmed=true;
@@ -382,8 +388,70 @@ int main(){
  assert(privateAlloc==2&&privateCopies[0].pixels==22&&ExternalAtomicReplayEpoch==PresentEpoch);
  assert(StretchRectDest(&game,&aux,nullptr,&unknown,nullptr,0)==S_OK);
  assert(!ExternalAtomicReplayEpoch&&copies==11);++cases;
+ // Real RTT copy -> private sampler substitution -> stock restoration.
+ for(unsigned fault=0;fault<17;++fault){
+  reset();IDirect3DTexture9* rtt=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&rtt,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;left.pixels=11;cl.pixels=21;
+  if(fault==1)createFail=true;
+  if(fault==2)copyFail=2;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  if(fault==1||fault==2){assert(!ExternalAtomicReplayEpoch);++cases;continue;}
+  assert(copies==2&&privateAlloc==1&&aux.pixels==11&&privateCopies[0].pixels==21);
+  assert(ExternalAtomicCandidates.sceneCopies[0].stockTexture==&texture);
+  assert(ExternalAtomicCandidates.sceneCopies[0].mirrorTexture==&privateTextures[0]);
+  game.samples[0]=&texture;game.samples[20]=&texture;game.samples[4]=&material;
+  if(fault==3)++PresentEpoch,ExternalAtomicReplayEpoch=PresentEpoch;
+  if(fault==4)++aux.textureId;
+  if(fault==5)game.failSlot=20;
+  if(fault==6)game.failSet=1;
+  if(fault==7)game.failSet=3;
+  if(fault==8)material.usage=1;
+  if(fault==9){assert(ColorFillDest(&game,&aux,nullptr,99)==S_OK);assert(!ExternalAtomicReplayEpoch);}
+  if(fault==10){assert(R7AuxiliaryTextureUpdateDest(&game,&texture,&texture)==E_FAIL);assert(!ExternalAtomicReplayEpoch);}
+  if(fault==13){cube.type=D3DRTYPE_CUBETEXTURE;cube.usage=0;game.samples[2]=&cube;}
+  if(fault==14){cube.type=D3DRTYPE_CUBETEXTURE;cube.usage=1;game.samples[2]=&cube;}
+  if(fault==15){volume.type=D3DRTYPE_VOLUMETEXTURE;volume.usage=0;game.samples[3]=&volume;}
+  if(fault==16){volume.type=D3DRTYPE_VOLUMETEXTURE;volume.usage=2;game.samples[3]=&volume;}
+  // Serial changes caused by ordinary main-eye replay do not mutate the texture.
+  R7InvalidateSealedContent();
+  bool dirty=false;unsigned draws=0;
+  auto draw=[&](){++draws;assert(game.samples[0]==&privateTextures[0]&&game.samples[20]==&privateTextures[0]&&game.samples[4]==&material);return fault==12?E_FAIL:S_OK;};
+  const auto hr=R7ExecuteSceneSamplerDraw(&game,fault==11?1u:0u,draw,dirty);
+  assert(hr==((fault==0||fault==13||fault==15)?S_OK:E_FAIL));
+  assert(draws==unsigned(fault==0||fault==7||fault==12||fault==13||fault==15));
+  assert(dirty==(fault==7));
+  assert(game.samples[0]==&texture&&game.samples[20]==&texture&&game.samples[4]==&material);
+  assert(texture.refs==1&&privateTextures[0].refs==1&&material.refs==0&&!cube.refs&&!volume.refs);
+  ++cases;
+ }
+ // Two independent RTTs preserve distinct eye pixels and parent leases.
+ reset();IDirect3DTexture9* sceneTex=nullptr;
+ assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&sceneTex,nullptr)==S_OK);
+ texture.usage=1;unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+ secondTexture.level=&unknown;secondTexture.usage=1;privateCreate=true;
+ left.pixels=12;cl.pixels=22;right.pixels=32;cr.pixels=42;
+ assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+ assert(StretchRectDest(&game,&right,nullptr,&unknown,nullptr,0)==S_OK);
+ assert(privateAlloc==2&&privateCopies[0].pixels==22&&privateCopies[1].pixels==42);
+ for(unsigned eye=0;eye<2;++eye){
+  game.samples[0]=eye?&secondTexture:&texture;
+  bool dirty=false;
+  auto draw=[&](){assert(game.samples[0]==&privateTextures[eye]);return S_OK;};
+  R7InvalidateSealedContent();
+  assert(R7ExecuteSceneSamplerDraw(&game,eye,draw,dirty)==S_OK&&!dirty);
+  assert(game.samples[0]==(eye?&secondTexture:&texture));++cases;
+ }
+ // Unsupported special sampler classes do not veto ordinary pixel draws.
+ ExternalAtomicCandidates.sceneSamplerMask=0xffff;game.failSlot=20;
+ game.samples[0]=&texture;
+ bool dirty=false;auto pixel=[&](){assert(game.samples[0]==&privateTextures[0]);return S_OK;};
+ assert(R7ExecuteSceneSamplerDraw(&game,0,pixel,dirty)==S_OK&&!dirty);++cases;
+ // Generation retirement during a getter vetoes subsequent stock IO.
+ game.onSample=[](){++ExternalAtomicCandidates.generation;};
+ assert(R7ExecuteSceneSamplerDraw(&game,0,pixel,dirty)==E_FAIL&&dirty);++cases;
  reset();
- assert(!left.refs&&!right.refs&&!aux.refs&&!unknown.refs&&!cl.refs&&!cr.refs&&!game.refs&&!texture.refs);
+ assert(!left.refs&&!right.refs&&!aux.refs&&!unknown.refs&&!cl.refs&&!cr.refs&&!game.refs&&!texture.refs&&!secondTexture.refs);
  std::cout<<"R7_AUXILIARY_FILL_PROVENANCE_PASS "<<cases<<"\n";
 }
 '''

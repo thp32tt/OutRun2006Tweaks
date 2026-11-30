@@ -1814,10 +1814,13 @@ namespace OutRunVRStereo
                 IDirect3DSurface9* stock=nullptr;
                 IDirect3DSurface9* mirror=nullptr;
                 std::uint64_t id=0,epoch=0,boundary=0,serial=0;
+                IDirect3DTexture9* stockTexture=nullptr;
+                IDirect3DTexture9* mirrorTexture=nullptr;
             } sceneCopies[2]{};
             IDirect3DDevice9* device=nullptr; // non-owning; Reset retires pair
             D3DSURFACE_DESC colorDesc{},depthDesc{};
             UINT simultaneousTargets=0;
+            DWORD sceneSamplerMask=0;
             std::uint64_t generation=1;
             R7AtomicCandidatePair()=default;
             R7AtomicCandidatePair(const R7AtomicCandidatePair&)=delete;
@@ -1832,14 +1835,17 @@ namespace OutRunVRStereo
                 sceneCopies[0]=sceneCopies[1]={};
                 eyes[0]=eyes[1]={};
                 provenLiveLeases[0]=provenLiveLeases[1]={};
-                device=nullptr;colorDesc={};depthDesc={};simultaneousTargets=0;
+                device=nullptr;colorDesc={};depthDesc={};simultaneousTargets=0;sceneSamplerMask=0;
                 provenLiveColor[0]=provenLiveColor[1]=nullptr;
                 provenLiveDepth[0]=provenLiveDepth[1]=nullptr;
                 if(++generation==0)++generation;
                 const auto retiredGeneration=generation;
                 for(auto& eye:retired){ReleaseCom(eye.depth);ReleaseCom(eye.color);}
                 for(auto& eye:retiredProof){ReleaseCom(eye.depth);ReleaseCom(eye.color);}
-                for(auto& copy:retiredCopies){ReleaseCom(copy.mirror);ReleaseCom(copy.stock);}
+                for(auto& copy:retiredCopies){
+                    ReleaseCom(copy.mirror);ReleaseCom(copy.stock);
+                    ReleaseCom(copy.mirrorTexture);ReleaseCom(copy.stockTexture);
+                }
                 return retiredGeneration;
             }
             template<class Current>
@@ -1935,6 +1941,13 @@ namespace OutRunVRStereo
                     eyes[i]=pending.eyes[i];pending.eyes[i]={};
                 }
                 device=d;colorDesc=c;depthDesc=z;simultaneousTargets=caps.NumSimultaneousRTs;
+                // Pixel samplers plus only the hardware-supported special
+                // sampler classes. An unsupported DMAP getter is not proof
+                // of a missing input on a device that cannot sample DMAP.
+                sceneSamplerMask=0xffffu;
+                if(caps.DevCaps2&(D3DDEVCAPS2_DMAPNPATCH|D3DDEVCAPS2_PRESAMPLEDDMAPNPATCH))
+                    sceneSamplerMask|=1u<<16;
+                if(caps.VertexShaderVersion>=D3DVS_VERSION(3,0))sceneSamplerMask|=0x1e0000u;
                 return true; // allocated only; never a raster/publication proof
             }
         };
@@ -2427,7 +2440,8 @@ namespace OutRunVRStereo
                 if(!surface)return true;
                 for(unsigned eye=0;eye<2;++eye)
                     if(surface==pair.provenLiveColor[eye]||surface==pair.provenLiveDepth[eye]||
-                        surface==pair.eyes[eye].color||surface==pair.eyes[eye].depth)return false;
+                        surface==pair.eyes[eye].color||surface==pair.eyes[eye].depth||
+                        surface==pair.sceneCopies[eye].stock||surface==pair.sceneCopies[eye].mirror)return false;
                 return true;
             };
             IDirect3DSurface9* rt=nullptr;
@@ -2606,12 +2620,21 @@ namespace OutRunVRStereo
             const bool owned=StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&IsGameDevice(device);
             const auto generation=ExternalAtomicCandidates.generation;
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
-            if(owned)R7InvalidateSealedContent();
+            auto retireSceneTexture=[&](){
+                for(const auto& copy:ExternalAtomicCandidates.sceneCopies)
+                    if(copy.stockTexture&&(source==copy.stockTexture||destination==copy.stockTexture||
+                        source==copy.mirrorTexture||destination==copy.mirrorTexture))ExternalAtomicReplayEpoch=0;
+            };
+            if(owned){R7InvalidateSealedContent();retireSceneTexture();}
             const auto serial=R7AuxiliaryContentSerial;
             const HRESULT hr=CandidateAuxTextureUpdateHook.stdcall<HRESULT>(device,source,destination);
             if(owned&&generation==ExternalAtomicCandidates.generation&&epoch==PresentEpoch&&
-                boundary==R7CandidateBoundarySerial&&serial!=R7AuxiliaryContentSerial)
-                R7InvalidateSealedContent();
+                boundary==R7CandidateBoundarySerial){
+                // The outer upload can overwrite a snapshot minted by a
+                // nested callback after the entry-time check.
+                if(serial!=R7AuxiliaryContentSerial)R7InvalidateSealedContent();
+                retireSceneTexture();
+            }
             return hr;
         }
         // ComposeRects is an independent Ex writer and reader. It is not
@@ -2916,14 +2939,19 @@ namespace OutRunVRStereo
             return hr;
         }
 
-        // Scene-derived copy is deliberately restricted to nonshared,
-        // nonlockable standalone RTs. Texture sampling cannot see this
-        // mirror; RTT substitution needs a separate verified owner.
+        // Scene-derived snapshots own exact stock and private level-zero
+        // identities. A tagged one-level RTT also owns both parent textures.
         int R7SceneAuxiliarySource(IDirect3DSurface9* surface) noexcept
         {
             if(surface)for(int eye=0;eye<2;++eye)
                 if(ExternalAtomicCandidates.sceneCopies[eye].stock==surface)return eye;
             return -1;
+        }
+        bool R7SceneAuxiliaryPrivateSurface(IDirect3DSurface9* surface) noexcept
+        {
+            if(surface)for(const auto& copy:ExternalAtomicCandidates.sceneCopies)
+                if(copy.mirror==surface)return true;
+            return false;
         }
         bool R7SceneStandaloneProof(IDirect3DDevice9* device,IDirect3DSurface9* surface,
             std::uint64_t id) noexcept
@@ -2937,6 +2965,126 @@ namespace OutRunVRStereo
                 reinterpret_cast<void**>(&owner)))&&owner==device;
             ReleaseCom(owner);
             return ok;
+        }
+        bool R7SceneSurfaceProof(IDirect3DDevice9* device,IDirect3DSurface9* surface,
+            std::uint64_t id,IDirect3DTexture9** texture=nullptr) noexcept
+        {
+            if(texture)*texture=nullptr;
+            if(R7SceneStandaloneProof(device,surface,id))return true;
+            if(!surface||!id||!R7AuxiliaryTextureCovered)return false;
+            std::uint64_t tag=0;DWORD bytes=static_cast<DWORD>(sizeof(tag));
+            if(FAILED(surface->GetPrivateData(R7AuxiliaryTextureGuid,&tag,&bytes))||
+                bytes!=sizeof(tag)||tag!=id)return false;
+            IDirect3DTexture9* parent=nullptr;IDirect3DSurface9* level=nullptr;
+            const bool ok=SUCCEEDED(surface->GetContainer(IID_IDirect3DTexture9,
+                reinterpret_cast<void**>(&parent)))&&parent&&parent->GetLevelCount()==1&&
+                SUCCEEDED(parent->GetSurfaceLevel(0,&level))&&level==surface;
+            ReleaseCom(level);
+            if(ok&&texture){*texture=parent;parent=nullptr;}
+            ReleaseCom(parent);
+            return ok;
+        }
+        bool R7SceneCopyProof(IDirect3DDevice9* device,IDirect3DSurface9* surface,
+            std::uint64_t id,IDirect3DTexture9* expected) noexcept
+        {
+            IDirect3DTexture9* parent=nullptr;
+            const bool ok=R7SceneSurfaceProof(device,surface,id,&parent)&&parent==expected;
+            ReleaseCom(parent);return ok;
+        }
+
+        // Run only within the private eye attachment transaction. Capture
+        // actual samplers (including vertex/displacement slots), not shadows
+        // that state blocks can bypass. Unknown RTTs cannot prove scene pixels.
+        template<class Draw>
+        HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9* device,unsigned eye,
+            Draw& draw,bool& dirty) noexcept
+        {
+            auto& pair=ExternalAtomicCandidates;
+            const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            const auto serial=R7AuxiliaryContentSerial;
+            auto owner=[&](){return pair.device==device&&pair.generation==generation;};
+            auto current=[&](){return owner()&&eye<2&&ExternalAtomicReplayEpoch==epoch&&
+                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&R7AuxiliaryContentSerial==serial&&
+                !FrameStereoIncomplete&&!FrameRightDrawFailed;};
+            struct Binding {DWORD slot=0;IDirect3DBaseTexture9* stock=nullptr;
+                IDirect3DBaseTexture9* replacement=nullptr;bool touched=false,captured=false;} bindings[21]{};
+            const DWORD mask=pair.sceneSamplerMask;
+            bool ok=current()&&(mask&0xffffu)==0xffffu&&!(mask&~0x1fffffu),changed=false;
+            for(DWORD i=0;i<21&&ok;++i){
+                if(!(mask&(1u<<i)))continue;
+                auto& b=bindings[i];b.slot=i<16?i:D3DDMAPSAMPLER+(i-16);b.captured=true;
+                ok=SUCCEEDED(device->GetTexture(b.slot,&b.stock))&&current();
+                if(!ok||!b.stock)continue;
+                const auto& c=pair.sceneCopies[eye];
+                const auto& other=pair.sceneCopies[1-eye];
+                if(b.stock==c.stockTexture&&c.stockTexture){
+                    // Unlike the standalone immediate-copy serial, this
+                    // immutable snapshot survives ordinary main-eye rasters.
+                    // Every explicit writer and offscreen attachment owner
+                    // retires the epoch before it can mutate this texture.
+                    ok=c.mirrorTexture&&c.stock&&c.mirror&&c.epoch==epoch&&
+                        c.boundary==boundary&&c.stockTexture!=c.mirrorTexture;
+                    if(ok){
+                        auto* surface=c.stock;const auto id=c.id;
+                        surface->AddRef();
+                        ok=current()&&R7SceneCopyProof(device,surface,id,
+                            static_cast<IDirect3DTexture9*>(b.stock))&&current();
+                        ReleaseCom(surface);
+                        ok=ok&&current();
+                    }
+                    if(ok){b.replacement=c.mirrorTexture;b.replacement->AddRef();ok=current();}
+                }else if(b.stock==other.stockTexture||b.stock==c.mirrorTexture||
+                    b.stock==other.mirrorTexture)ok=false;
+                else{
+                    // Ordinary sampled cube/volume assets need no eye
+                    // substitution. Reject renderable/depth and unknown types.
+                    const auto type=b.stock->GetType();
+                    DWORD usage=0;ok=current();
+                    if(ok&&type==D3DRTYPE_TEXTURE){
+                        D3DSURFACE_DESC desc{};
+                        ok=SUCCEEDED(static_cast<IDirect3DTexture9*>(b.stock)->GetLevelDesc(0,&desc));
+                        usage=desc.Usage;
+                    }else if(ok&&type==D3DRTYPE_CUBETEXTURE){
+                        D3DSURFACE_DESC desc{};
+                        ok=SUCCEEDED(static_cast<IDirect3DCubeTexture9*>(b.stock)->GetLevelDesc(0,&desc));
+                        usage=desc.Usage;
+                    }else if(ok&&type==D3DRTYPE_VOLUMETEXTURE){
+                        D3DVOLUME_DESC desc{};
+                        ok=SUCCEEDED(static_cast<IDirect3DVolumeTexture9*>(b.stock)->GetLevelDesc(0,&desc));
+                        usage=desc.Usage;
+                    }else ok=false;
+                    ok=ok&&current()&&!(usage&(D3DUSAGE_RENDERTARGET|D3DUSAGE_DEPTHSTENCIL));
+                }
+            }
+            for(auto& b:bindings)if(ok&&b.replacement){
+                b.touched=true;changed=true;
+                ok=current()&&SUCCEEDED(device->SetTexture(b.slot,b.replacement))&&current();
+            }
+            auto verify=[&](bool privateBindings){
+                for(auto& b:bindings){
+                    if(!b.captured)continue;
+                    if(!owner())return false;
+                    IDirect3DBaseTexture9* actual=nullptr;
+                    const HRESULT hr=device->GetTexture(b.slot,&actual);
+                    const bool match=SUCCEEDED(hr)&&actual==(privateBindings&&b.replacement?b.replacement:b.stock);
+                    ReleaseCom(actual);
+                    if(!match||!owner())return false;
+                }
+                return owner();
+            };
+            HRESULT hr=E_FAIL;
+            if(ok&&current()&&verify(true)&&current())hr=draw();
+            const bool rasterOk=SUCCEEDED(hr)&&current();
+            if(changed){
+                // A failed setter may still have changed a binding. Restore
+                // every attempted slot, even if an earlier restore fails.
+                for(auto& b:bindings)if(b.touched&&(!owner()||
+                    FAILED(device->SetTexture(b.slot,b.stock))))dirty=true;
+                if(!owner()||!verify(false))dirty=true;
+            }
+            for(auto& b:bindings){ReleaseCom(b.replacement);ReleaseCom(b.stock);}
+            if(!owner())dirty=true;
+            return !dirty&&rasterOk&&current()?hr:E_FAIL;
         }
         bool R7TrySceneAuxiliaryStretch(IDirect3DDevice9* device,
             IDirect3DSurface9* source,const RECT* sourceRect,
@@ -2974,7 +3122,7 @@ namespace OutRunVRStereo
                     proof.mirror&&proof.epoch==epoch&&proof.boundary==boundary&&proof.serial==before&&
                     pair.provenLiveColor[tainted]==destination&&pair.eyes[tainted].color&&
                     R7AuxiliaryCreationCovered&&R7CandidateReadbackCovered&&current(before)&&
-                    R7SceneStandaloneProof(device,source,proof.id)&&current(before)&&
+                    R7SceneCopyProof(device,source,proof.id,proof.stockTexture)&&current(before)&&
                     R7AuxiliaryUnbound(device,source)&&current(before);
                 IDirect3DSurface9* mirror=nullptr;
                 IDirect3DSurface9* target=nullptr;
@@ -2989,10 +3137,10 @@ namespace OutRunVRStereo
                 if(SUCCEEDED(result)&&mirror&&target&&current(serial)&&
                     pair.sceneCopies[tainted].stock==source&&pair.sceneCopies[tainted].mirror==mirror&&
                     pair.provenLiveColor[tainted]==destination&&pair.eyes[tainted].color==target&&
-                    R7SceneStandaloneProof(device,source,proof.id)&&current(serial)&&
+                    R7SceneCopyProof(device,source,proof.id,proof.stockTexture)&&current(serial)&&
                     R7AuxiliaryUnbound(device,source)&&current(serial)&&
                     SUCCEEDED(copy(mirror,target))&&current(serial)&&
-                    R7SceneStandaloneProof(device,source,proof.id)&&current(serial)&&
+                    R7SceneCopyProof(device,source,proof.id,proof.stockTexture)&&current(serial)&&
                     R7AuxiliaryUnbound(device,source)&&current(serial)){
                     // The source is still unchanged; another immediate
                     // same-eye copy can use exactly the same private pixels.
@@ -3007,7 +3155,7 @@ namespace OutRunVRStereo
                 pair.provenLiveColor[srcEye]!=source||!pair.eyes[srcEye].color||!current(before))
                 return false;
             auto proof=R7CaptureAuxiliaryFill(device,destination);
-            if(!proof.id||!current(before)||!R7SceneStandaloneProof(device,destination,proof.id)||
+            if(!proof.id||!current(before)||!R7SceneSurfaceProof(device,destination,proof.id)||
                 !current(before))return false;
             const auto existing=pair.sceneCopies[srcEye];
             if((existing.stock&&existing.stock!=destination)||R7SceneAuxiliarySource(destination)==1-srcEye)
@@ -3017,12 +3165,41 @@ namespace OutRunVRStereo
                 desc.Usage!=D3DUSAGE_RENDERTARGET||desc.Pool!=D3DPOOL_DEFAULT||
                 desc.MultiSampleType!=D3DMULTISAMPLE_NONE||desc.MultiSampleQuality)return false;
             IDirect3DSurface9* mirror=nullptr;
+            IDirect3DTexture9* stockTexture=nullptr;
+            IDirect3DTexture9* mirrorTexture=nullptr;
+            if(!R7SceneSurfaceProof(device,destination,proof.id,&stockTexture)||!current(before)||
+                (existing.stock&&existing.stockTexture!=stockTexture)){
+                ReleaseCom(stockTexture);return false;
+            }
             IDirect3DSurface9* stockLease=destination;stockLease->AddRef();
             if(current(before)){
-                if(existing.mirror){mirror=existing.mirror;mirror->AddRef();}
-                else if(FAILED(CandidateAuxCreateHook.stdcall<HRESULT>(device,desc.Width,desc.Height,
+                if(existing.mirror){
+                    mirror=existing.mirror;mirror->AddRef();
+                    if(current(before)&&existing.mirrorTexture){
+                        mirrorTexture=existing.mirrorTexture;mirrorTexture->AddRef();
+                    }
+                }else if(stockTexture){
+                    R7AuxiliaryCreationScope scope;
+                    if(FAILED(CandidateAuxTextureCreateHook.stdcall<HRESULT>(device,desc.Width,desc.Height,
+                        1u,D3DUSAGE_RENDERTARGET,desc.Format,D3DPOOL_DEFAULT,&mirrorTexture,nullptr))||
+                        !mirrorTexture||!current(before)||mirrorTexture==stockTexture||
+                        mirrorTexture==pair.sceneCopies[1-srcEye].stockTexture||
+                        mirrorTexture==pair.sceneCopies[1-srcEye].mirrorTexture||
+                        mirrorTexture->GetLevelCount()!=1||!current(before)||
+                        FAILED(mirrorTexture->GetSurfaceLevel(0,&mirror))||!current(before))
+                        ReleaseCom(mirror);
+                }else if(FAILED(CandidateAuxCreateHook.stdcall<HRESULT>(device,desc.Width,desc.Height,
                     desc.Format,desc.MultiSampleType,desc.MultiSampleQuality,FALSE,&mirror,nullptr)))
                     ReleaseCom(mirror);
+            }
+            // Verify that the returned private surface is level zero of the
+            // independently allocated texture, not another live resource.
+            if(mirror&&stockTexture){
+                IDirect3DTexture9* parent=nullptr;
+                const bool valid=mirrorTexture&&current(before)&&
+                    SUCCEEDED(mirror->GetContainer(IID_IDirect3DTexture9,reinterpret_cast<void**>(&parent)))&&
+                    parent==mirrorTexture&&current(before);
+                ReleaseCom(parent);if(!valid)ReleaseCom(mirror);
             }
             IDirect3DSurface9* candidate=nullptr;
             if(mirror&&mirror!=destination&&mirror!=source&&R7SceneAuxiliarySource(mirror)<0&&
@@ -3052,15 +3229,16 @@ namespace OutRunVRStereo
             ok=ok&&current(serial);
             if(ok){
                 if(!existing.stock){
-                    pair.sceneCopies[srcEye]={stockLease,mirror,proof.id,epoch,boundary,serial};
-                    stockLease=nullptr;mirror=nullptr;
+                    pair.sceneCopies[srcEye]={stockLease,mirror,proof.id,epoch,boundary,serial,stockTexture,mirrorTexture};
+                    stockLease=nullptr;mirror=nullptr;stockTexture=nullptr;mirrorTexture=nullptr;
                 }else if(pair.sceneCopies[srcEye].stock==destination&&
                     pair.sceneCopies[srcEye].mirror==mirror){
-                    pair.sceneCopies[srcEye]={existing.stock,existing.mirror,proof.id,epoch,boundary,serial};
+                    pair.sceneCopies[srcEye]={existing.stock,existing.mirror,proof.id,epoch,boundary,serial,
+                        existing.stockTexture,existing.mirrorTexture};
                 }else retire();
                 if(current(serial))advanceOther(srcEye,serial);
             }else retire();
-            ReleaseCom(mirror);ReleaseCom(stockLease);
+            ReleaseCom(mirror);ReleaseCom(stockLease);ReleaseCom(mirrorTexture);ReleaseCom(stockTexture);
             if(!current(serial))retire();
             return true;
         }
@@ -3114,7 +3292,9 @@ namespace OutRunVRStereo
                 source==pair.provenLiveDepth[0]||source==pair.provenLiveDepth[1]||
                 source==pair.eyes[0].color||source==pair.eyes[1].color||
                 source==pair.eyes[0].depth||source==pair.eyes[1].depth);
-            if(protectedDepth||privateWrite||(!fill&&protectedSource&&dstEye<0))
+            if(protectedDepth||privateWrite||R7SceneAuxiliarySource(destination)>=0||
+                R7SceneAuxiliaryPrivateSurface(destination)||R7SceneAuxiliaryPrivateSurface(source)||
+                (!fill&&protectedSource&&dstEye<0))
                 ExternalAtomicReplayEpoch=0;
             // Preserve the original operation and HRESULT exactly once. The
             // private replay cannot change bindings, viewport or input state.
@@ -3123,9 +3303,11 @@ namespace OutRunVRStereo
             if(dstEye<0){
                 // An outer copy/fill may physically overwrite a receipt
                 // minted inside a nested driver callback. Revoke it on exit.
-                if(pair.generation==generation&&PresentEpoch==epoch&&
-                    R7CandidateBoundarySerial==boundary&&writeSerial!=R7AuxiliaryContentSerial)
-                    R7InvalidateSealedContent();
+                if(pair.generation==generation&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary){
+                    if(writeSerial!=R7AuxiliaryContentSerial)R7InvalidateSealedContent();
+                    if(R7SceneAuxiliarySource(destination)>=0||R7SceneAuxiliaryPrivateSurface(destination))
+                        ExternalAtomicReplayEpoch=0;
+                }
                 return hr;
             }
             if(FAILED(hr)||!current()||FrameStereoIncomplete||FrameRightDrawFailed||
@@ -3208,7 +3390,7 @@ namespace OutRunVRStereo
                 IsGameDevice(device)&&source&&ExternalAtomicReplayEpoch==PresentEpoch)
             {
                 const auto& pair=ExternalAtomicCandidates;
-                if(R7SceneAuxiliarySource(source)>=0||
+                if(R7SceneAuxiliarySource(source)>=0||R7SceneAuxiliaryPrivateSurface(source)||
                     source==pair.provenLiveColor[0]||source==pair.provenLiveColor[1]||
                     source==pair.provenLiveDepth[0]||source==pair.provenLiveDepth[1]||
                     source==pair.eyes[0].color||source==pair.eyes[1].color||
@@ -3224,22 +3406,33 @@ namespace OutRunVRStereo
             IDirect3DSurface9* source,const RECT* sourceRect,
             IDirect3DSurface9* destination,const POINT* destinationPoint)
         {
-            if(StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&
-                IsGameDevice(device)&&destination)
+            const bool owned=StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&
+                IsGameDevice(device)&&destination;
+            const auto generation=ExternalAtomicCandidates.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            if(owned)
             {
                 R7InvalidateSealedContent();
                 if(destination==TrackedDepthStencil)
                     LastMainDepthClearStamp.Invalidate();
                 const auto& pair=ExternalAtomicCandidates;
-                if(R7SceneAuxiliarySource(source)>=0||destination==BackBuffer||destination==RightEyeSurface||
+                if(R7SceneAuxiliarySource(source)>=0||R7SceneAuxiliarySource(destination)>=0||
+                    R7SceneAuxiliaryPrivateSurface(source)||R7SceneAuxiliaryPrivateSurface(destination)||
+                    destination==BackBuffer||destination==RightEyeSurface||
                     destination==TrackedDepthStencil||destination==RightEyeDepth||
                     destination==pair.provenLiveDepth[0]||destination==pair.provenLiveDepth[1]||
                     destination==pair.eyes[0].color||destination==pair.eyes[1].color||
                     destination==pair.eyes[0].depth||destination==pair.eyes[1].depth)
                     ExternalAtomicReplayEpoch=0;
             }
-            return UpdateSurfaceHook.stdcall<HRESULT>(device,source,sourceRect,
+            const HRESULT hr=UpdateSurfaceHook.stdcall<HRESULT>(device,source,sourceRect,
                 destination,destinationPoint);
+            if(owned&&generation==ExternalAtomicCandidates.generation&&epoch==PresentEpoch&&
+                boundary==R7CandidateBoundarySerial&&
+                (R7SceneAuxiliarySource(source)>=0||R7SceneAuxiliarySource(destination)>=0||
+                R7SceneAuxiliaryPrivateSurface(source)||R7SceneAuxiliaryPrivateSurface(destination))){
+                R7InvalidateSealedContent();ExternalAtomicReplayEpoch=0;
+            }
+            return hr;
         }
 
 		void ReleaseStereoResources()
@@ -4113,7 +4306,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 // Defense in depth: the stock-only read-only path above
                 // never invokes this raster callback.
                 if(stockOnly)return E_FAIL;
-                if(!up)return drawCall();
+                auto sampledDraw=[&](){return allowStockOnly?
+                    R7ExecuteSceneSamplerDraw(device,eye,drawCall,inputRestoreFailed):drawCall();};
+                if(!up)return sampledDraw();
                 IDirect3DVertexBuffer9* vb=nullptr;
                 IDirect3DIndexBuffer9* ib=nullptr;
                 UINT offset=0,stride=0;
@@ -4129,7 +4324,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     rasterCurrent()&&(!indexedUp||SUCCEEDED(device->GetIndices(&ib)))&&
                     rasterCurrent();
                 if(!captured){ReleaseCom(ib);ReleaseCom(vb);return E_FAIL;}
-                const HRESULT hr=drawCall();
+                const HRESULT hr=sampledDraw();
                 // A Present alone interrupts raster but does not invalidate
                 // saved input ownership. Still restore on that boundary.
                 // Check again between independent recovery operations.
