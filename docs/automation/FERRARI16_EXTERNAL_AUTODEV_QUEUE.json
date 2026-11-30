@@ -4600,21 +4600,23 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
-      "iteration": 111,
-      "base_head": "99d7224c0b980964dda7a36b232474cdf13f6eac",
-      "focus": "A2 physical whole-vehicle attachment verification; A3/A4 complete R7/R13/R29/R32 producer and real Frame.v2 commit",
+      "iteration": 112,
+      "base_head": "03c5e100d282bb028b2477dcddfc06c12dd247a7",
+      "focus": "A2 post-raster physical attachment proof; A3 R29/R30/R32 generation-bound frame submission",
       "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "898f5e349350e414cd35bf81a8d8b5d22203b06a",
-        "src/vr/d3d9/stereo_renderer_r13.cpp": "f27a66cf0f7172ddbd38c7a311358309b4bd5b17",
-        "src/vr/d3d9/stereo_renderer_r29.cpp": "0ea4f8415778a749928d379b0ca80c7e3af968e1",
-        "tests/r7_external_vehicle_stage_transport_test.py": "32111de0e94790545f7f95eab7d0e014ae56b270",
-        "src/vr/d3d9/stereo_renderer_r32.cpp": "7a033f6699257db59d33aaa9a458138e478f332a"
+        "src/vr/core/r29_owner_api.hpp": "e01f25df92a17931e6cf66709557ce0cfcd8680d",
+        "src/vr/d3d9/stereo_renderer_r29.cpp": "f41f2286fce9f0b7767f1e5f1877c4a99de19c2f",
+        "src/vr/d3d9/stereo_renderer_r30.cpp": "47313ace57c9ab535d23efd566ae1f642b2dcb40",
+        "src/vr/core/r30_support_api.hpp": "a49baf80f8e6dddaf2c19c50045290d04a7acdc6",
+        "src/vr/d3d9/stereo_renderer_r32.cpp": "72898f1ad673221da1301f7e70d4a511b93b06fc",
+        "tests/r7_external_vehicle_stage_transport_test.py": "5e180464971ffc87348d10aeb2d8e7c8638ba0fa",
+        "src/vr/d3d9/stereo_renderer_r7.inc": "1745c6fc3fe98145da4da3e1f5bfd1a8586b0710"
       },
-      "implementation": "Whole-vehicle stage probes every physical MRT before private mesh draws and reads back stock RT/depth/viewport/scissor after each eye restore, including dashboard and glass paths. Shared R7 stock submission owns COM leases and quarantines unfenced slots; primary/reserve release before final ownership checks. R13 caller fixed for changed StretchDirectEye contract; R29 producer polls and exact-copy route use same lifetime guard; R32 rejects retired callbacks before poisoning or marking the replacement ring. Actual PublishRenderFrame builds a local Frame.v2 descriptor before late native/ring/handle authorization and transfers host ownership immediately before callback-free shared seqlock commit. Public IPC ABI and inactive guard unchanged.",
-      "test": "Actual extracted C++17 -Wall -Wextra -Werror 163 PASS, now compiles actual R7 publisher with real protocol.hpp and R13/R29/R32 resolve owners; adds fault injection for MRT, false-success restore, ring replacement and generation retirement. Mock driver; no real Windows/HMD claim.",
-      "ci": "Prior exact SHA multicar PASS, Windows Build/HUD/package FAIL: R13 StretchDirectEye signature mismatch. R13 caller corrected in this batch; new push CI pending. Exact R13/R29/R32 reviewed blob pins updated without gate weakening.",
-      "remaining": "A1-A4 IN_PROGRESS. Unexpected reentrant auxiliary binding is rejected as dirty rather than overwritten; physical driver/state-block behavior, shadow/HUD/readback scene parity and 120fps timing unproven. R32 identity guard uses present epoch/resources/cached host identity; same-epoch transport recreation remains a follow-up. HMD UNTESTED.",
-      "next_source_action": "Complete same-epoch ring-generation propagation and exact slot submission ownership at R32 facade; audit native stock-only omission/readback under auxiliary pass, then continue A2/A4 scene-depth parity and measured stage cost."
+      "implementation": "R7 checks physical RT/depth/MRT after every successful private mesh raster, including final glass/dashboard draws, before stage admission. R29 owns a generation/boundary stamp and commits EVENT-backed slot pending/frame/active ownership inside one submit call, checks exact prior ACKed publication and source/destination identity, and retains existing API. R30 typed facade forwards stamp and submission; R32 rejects same-epoch stale ring results and clears old generation rejection before submission to new ring. Existing public Frame.v2 ABI and inactive runtime guard unchanged.",
+      "test": "Actual extracted R7/R13/R29/R32 C++17 -Wall -Wextra -Werror suite 167 PASS (same-epoch ring recreation, stale prior owner, exact owner commit and rejection rearm). Mock driver; R30 forwarder/Windows link and physical HMD not validated yet.",
+      "ci": "Previous exact SHA 03c5e100: Build, HUD Inspector, multicar regression and isolated test package all SUCCESS. New push CI pending. R29/R32 and typed bridge pins updated, no gate removed.",
+      "remaining": "A1-A4 IN_PROGRESS; real GPU auxiliary/shadow/HUD scene parity and physical depth/state-block behavior, integration and measured 120fps timing unproven. HMD UNTESTED.",
+      "next_source_action": "Audit A2/A4 native omission and candidate readback with stock-only auxiliary draws; implement replay ownership for independent shadow/passenger/HUD dependencies without guard relaxation."
     }
   },
   "development_batch_policy": {

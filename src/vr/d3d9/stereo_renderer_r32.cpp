@@ -490,6 +490,7 @@ namespace OutRunVRStereo
             return true;
         }
 
+        std::uint32_t R32RejectedTransportGeneration=0;
         template <typename LowerResolve>
         bool R32ResolveDirectTransport(IDirect3DDevice9* device,
             std::uint32_t frameId, LowerResolve&& lowerResolve) noexcept
@@ -503,14 +504,20 @@ namespace OutRunVRStereo
             // clear this per-generation rejection. On a permanently rejected
             // old generation, avoid the per-Present cross-owner source-surface
             // snapshot: no GPU copy can be attempted until revalidation.
+            std::uint32_t generation=0;std::uint64_t boundary=0;
+            if(!R30SupportGetDirectTransportStamp(generation,boundary))return false;
+            if(R32DirectCopyPathRejected&&R32RejectedTransportGeneration!=generation){
+                R32DirectCopyPathRejected=false;
+                R32DirectCopyRejectHr=S_OK;
+            }
             if (R32DirectCopyPathRejected)
                 return false;
 
             const auto epoch=R30SupportPresentEpoch();
             const auto hostPid=R32DirectHostPid,hostLow=R32DirectHostLuidLow,hostHigh=R32DirectHostLuidHigh;
-            auto current=[&](){return epoch==R30SupportPresentEpoch()&&
-                R30SupportDirectTransportResourcesReady()&&R32DirectHostPid==hostPid&&
-                R32DirectHostLuidLow==hostLow&&R32DirectHostLuidHigh==hostHigh;};
+            auto current=[&](){std::uint32_t now=0;std::uint64_t edge=0;
+                return R30SupportGetDirectTransportStamp(now,edge)&&now==generation&&edge==boundary&&
+                    epoch==R30SupportPresentEpoch()&&R32DirectHostPid==hostPid&&R32DirectHostLuidLow==hostLow&&R32DirectHostLuidHigh==hostHigh;};
             const std::uint32_t preferred =
                 (frameId - 1u) % OutRunVR::RenderFrameRingSize;
             std::uint32_t selected = OutRunVR::RenderFrameRingSize;
@@ -572,6 +579,7 @@ namespace OutRunVRStereo
                 {
                     R32DirectCopyPathRejected = true;
                     R32DirectCopyRejectHr = ready;
+                    R32RejectedTransportGeneration=generation;
                     if (R30SupportTelemetryEnabled()) ++R32PendingFenceErrors;
                     return false;
                 }
@@ -596,14 +604,9 @@ namespace OutRunVRStereo
             R30SupportDirectTransportSourceSurfaces sourceSurfaces{};
             if (!R30SupportTryGetDirectTransportSourceSurfaces(sourceSurfaces)||!current())
                 return false;
-            if (selectedPublication.published && selectedPublication.frameId)
-            {
-                R30SupportRetireDirectTransportSlotPublication(selected);
-            }
-
             const R30SupportDirectTransportCopyResult copy =
-                R30SupportCopyDirectTransportEyesAndIssueFence(
-                device, selected, sourceSurfaces);
+                R30SupportSubmitDirectTransportFrame(device,selected,frameId,generation,epoch,boundary,
+                    selectedPublication.published,selectedPublication.frameId,sourceSurfaces);
             // A retired lower producer cannot poison or mark the replacement
             // transport generation. Reset/interop owner has already rearmed it.
             if(!current())return false;
@@ -614,6 +617,7 @@ namespace OutRunVRStereo
                 // the transport ring may consider this slot reusable.
                 R32DirectCopyPathRejected = true;
                 R32DirectCopyRejectHr = copy.hr;
+                R32RejectedTransportGeneration=generation;
                 if (copy.copyFailed)
                 {
                     if (!R32FirstDirectCopyRejectLogged)
@@ -640,8 +644,6 @@ namespace OutRunVRStereo
             // quarantined for the next ring scan. Avoiding the redundant
             // pre-Present 2 ms wait removes a frame-pacing stall without
             // weakening shared-eye immutability or host ACK ownership.
-            R30SupportMarkDirectTransportSlotPending(selected, frameId);
-            R30SupportSetActiveDirectTransportSlot(selected);
             return true;
         }
 

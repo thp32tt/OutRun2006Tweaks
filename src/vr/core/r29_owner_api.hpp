@@ -219,6 +219,7 @@ namespace OutRunVRStereo
     R29OwnerDirectTransportPublication
     R29OwnerGetDirectTransportSlotPublication(
         std::uint32_t slot) noexcept;
+    bool R29OwnerGetDirectTransportStamp(std::uint32_t& generation, std::uint64_t& boundary) noexcept;
     HRESULT R29OwnerPollDirectTransportSlotProducer(
         std::uint32_t slot) noexcept;
     void R29OwnerRetireDirectTransportSlotPublication(
@@ -234,6 +235,10 @@ namespace OutRunVRStereo
     R29OwnerCopyDirectTransportEyesAndIssueFence(
         IDirect3DDevice9* device, std::uint32_t index,
         IDirect3DSurface9* left, IDirect3DSurface9* right) noexcept;
+    R29OwnerDirectTransportCopyResult R29OwnerSubmitDirectTransportFrame(
+        IDirect3DDevice9* device, std::uint32_t index, std::uint32_t frameId,
+        std::uint32_t generation, std::uint64_t epoch, std::uint64_t boundary,
+        bool priorPublished, std::uint32_t priorFrame, IDirect3DSurface9* left, IDirect3DSurface9* right) noexcept;
     struct R29OwnerEffectTelemetrySnapshot
     {
         DWORD alphaBlend = FALSE;

@@ -522,7 +522,7 @@ jobs:
               assert expected29.count(before) == 1
               expected29 = expected29.replace(before,after,1)
           # A3 batch: pin the exact reviewed R29 direct-ring transfer integration.
-          assert subprocess.check_output(['git','hash-object',r29path]).strip() == b'0ea4f8415778a749928d379b0ca80c7e3af968e1', 'Unreviewed R29 change'
+          assert subprocess.check_output(['git','hash-object',r29path]).strip() == b'f41f2286fce9f0b7767f1e5f1877c4a99de19c2f', 'Unreviewed R29 change'
           paths = {
               'src/vr/d3d9/stereo_renderer_r32.cpp': ('R32Review', False),
               'src/vr/core/r32_review_api.hpp': ('R32Review', True),
@@ -563,10 +563,14 @@ jobs:
               actual = Path(path).read_bytes()
               if path.endswith('stereo_renderer_r32.cpp'):
                   # Iter87: retain exact reviewed baseline plus direct ResetEx lifecycle owner.
-                  assert subprocess.check_output(['git','hash-object',path]).strip() == b'7a033f6699257db59d33aaa9a458138e478f332a', 'Unreviewed R32 lifecycle change'
+                  assert subprocess.check_output(['git','hash-object',path]).strip() == b'72898f1ad673221da1301f7e70d4a511b93b06fc', 'Unreviewed R32 lifecycle change'
+              elif path.endswith('r30_support_api.hpp'):
+                  # Iter112: exact typed generation stamp and owner submission bridge.
+                  assert subprocess.check_output(['git','hash-object',path]).strip() == b'a49baf80f8e6dddaf2c19c50045290d04a7acdc6', 'Unreviewed R30 submission bridge'
               else:
                   assert actual == expected, 'Unreviewed baseline bridge change: ' + path
                   assert actual + b'\n// unauthorized change\n' != expected
+          assert subprocess.check_output(['git','hash-object','src/vr/core/r29_owner_api.hpp']).strip() == b'e01f25df92a17931e6cf66709557ce0cfcd8680d', 'Unreviewed R29 submission API'
           print('EXACT_R32_TYPED_BRIDGE_ONLY_PASS')
           PY
 

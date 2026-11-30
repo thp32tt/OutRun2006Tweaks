@@ -9351,6 +9351,10 @@ namespace OutRunVRStereo
         return {pub.published, pub.frameId};
     }
 
+    bool R30SupportGetDirectTransportStamp(std::uint32_t& generation, std::uint64_t& boundary) noexcept
+    {
+        return R29OwnerGetDirectTransportStamp(generation,boundary);
+    }
     HRESULT R30SupportPollDirectTransportSlotProducer(
         std::uint32_t slot) noexcept
     {
@@ -9403,6 +9407,17 @@ namespace OutRunVRStereo
         return {result.hr, result.copyFailed};
     }
 
+    R30SupportDirectTransportCopyResult R30SupportSubmitDirectTransportFrame(
+        IDirect3DDevice9* device, std::uint32_t index, std::uint32_t frameId,
+        std::uint32_t generation, std::uint64_t epoch, std::uint64_t boundary,
+        bool priorPublished, std::uint32_t priorFrame,
+        const R30SupportDirectTransportSourceSurfaces& source) noexcept
+    {
+        R30ScopedInternalPass guard;
+        const auto result=R29OwnerSubmitDirectTransportFrame(device,index,frameId,
+            generation,epoch,boundary,priorPublished,priorFrame,source.left,source.right);
+        return {result.hr,result.copyFailed};
+    }
     IDirect3DSurface9* R30SupportBorrowedTrackedRenderTarget() noexcept
     {
         return R29OwnerBorrowTrackedRenderTarget();

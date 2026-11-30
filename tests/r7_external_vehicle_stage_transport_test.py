@@ -36,12 +36,12 @@ r13=(root/"src/vr/d3d9/stereo_renderer_r13.cpp").read_text()
 r29=(root/"src/vr/d3d9/stereo_renderer_r29.cpp").read_text()
 a=r13.index("bool ResolveDirectTransportR13(")
 r13_resolve=r13[a:r13.index("void R13ResetCommonPre(",a)]
-a=r29.index("HRESULT R29OwnerPollDirectTransportSlotProducer(")
+a=r29.index("bool R29OwnerGetDirectTransportStamp(")
 r29_poll=r29[a:r29.index("void R29OwnerRetireDirectTransportSlotPublication(",a)]
 a=r29.index("R29OwnerDirectTransportCopyResult\n    R29OwnerCopyDirectTransportEyesAndIssueFence(")
 r29_copy=r29[a:r29.index("bool R29OwnerTryGetEffectTelemetrySnapshot(",a)]
 r32=(root/"src/vr/d3d9/stereo_renderer_r32.cpp").read_text()
-a=r32.index("template <typename LowerResolve>\n        bool R32ResolveDirectTransport(")
+a=r32.index("std::uint32_t R32RejectedTransportGeneration=0;")
 r32_resolve=r32[a:r32.index("thread_local unsigned R32ClassicResetDepth",a)]
 a=gpu.index("enum class IsolatedMeshPass")
 types=gpu[a:gpu.index("class GpuOwner",a)]
@@ -149,20 +149,21 @@ struct DrawHook {
     }
 } DrawIndexedPrimitiveHook;
 void R7InvalidateSealedContent() noexcept;
-extern unsigned copyMutationAt,copyResetAt;
+extern unsigned copyMutationAt,copyResetAt,copyRecreateAt;
 struct StretchHook {
     template<class H>H stdcall(IDirect3DDevice9*,IDirect3DSurface9* s,const RECT*,IDirect3DSurface9* dst,const RECT*,D3DTEXTUREFILTERTYPE){
         assert(s&&dst);++copyCalls;if(copyCalls==copyFail)return E_FAIL;
         dst->pixels=s->pixels;
         if(copyCalls==copyMutationAt)R7InvalidateSealedContent();
         if(copyCalls==copyResetAt){++DirectTransportGeneration;DirectTransportResourcesReady=false;}
+        if(copyCalls==copyRecreateAt)++DirectTransportGeneration;
         if(copyCalls==copyAssetRetire)++(retireDashboard?dashGeneration:bodyGeneration);
         return S_OK;
     }
 } StretchRectHook;
 HRESULT IDirect3DDevice9::StretchRect(IDirect3DSurface9* src,const RECT* a,IDirect3DSurface9* dst,const RECT* b,D3DTEXTUREFILTERTYPE filter){return StretchRectHook.stdcall<HRESULT>(this,src,a,dst,b,filter);}
 unsigned fencePolls=0,pollFault=0,DirectTransportFenceTimeouts=0,issueFailAt=0;
-unsigned copyMutationAt=0,copyResetAt=0;
+unsigned copyMutationAt=0,copyResetAt=0,copyRecreateAt=0;
 void R7InvalidateSealedContent() noexcept;
 std::uint64_t fakeTicks=0;
 std::uint64_t GetTickCount64(){return fakeTicks;}
@@ -291,6 +292,7 @@ bool R32EnsureDirectResources(IDirect3DDevice9*){return DirectTransportResources
 bool R30SupportOverlayReadyForTransport(){return true;}
 std::uint64_t R30SupportPresentEpoch(){return PresentEpoch;}
 bool R30SupportDirectTransportResourcesReady(){return DirectTransportResourcesReady;}
+bool R30SupportGetDirectTransportStamp(std::uint32_t& g,std::uint64_t& b){return R29OwnerGetDirectTransportStamp(g,b);}
 struct R30SupportDirectTransportSlotPublication{bool published=false;std::uint32_t frameId=0;};
 R30SupportDirectTransportSlotPublication R30SupportGetDirectTransportSlotPublication(unsigned i){auto& s=DirectTransportSlots[i];return {s.published,s.frameId};}
 struct R30SupportGpuCompletionSnapshot {std::uint32_t completedFrameId[OutRunVR::RenderFrameRingSize]{};};
@@ -304,6 +306,7 @@ bool R30SupportTryGetDirectTransportSourceSurfaces(R30SupportDirectTransportSour
 void R30SupportRetireDirectTransportSlotPublication(unsigned i){auto& s=DirectTransportSlots[i];s.published=false;s.frameId=0;}
 using R30SupportDirectTransportCopyResult=R29OwnerDirectTransportCopyResult;
 R30SupportDirectTransportCopyResult R30SupportCopyDirectTransportEyesAndIssueFence(IDirect3DDevice9* d,unsigned i,const R30SupportDirectTransportSourceSurfaces& source){return R29OwnerCopyDirectTransportEyesAndIssueFence(d,i,source.left,source.right);}
+R30SupportDirectTransportCopyResult R30SupportSubmitDirectTransportFrame(IDirect3DDevice9* d,unsigned i,unsigned frame,std::uint32_t g,std::uint64_t e,std::uint64_t b,bool pub,unsigned prior,const R30SupportDirectTransportSourceSurfaces& src){return R29OwnerSubmitDirectTransportFrame(d,i,frame,g,e,b,pub,prior,src.left,src.right);}
 bool R30SupportTelemetryEnabled(){return false;}
 void R30SupportMarkDirectTransportSlotPending(unsigned i,unsigned frame){auto& s=DirectTransportSlots[i];s.producerPending=true;s.frameId=s.pendingFrameId=frame;}
 void R30SupportSetActiveDirectTransportSlot(unsigned i){ActiveDirectTransportSlot=i;}
@@ -626,6 +629,18 @@ int main(){
     }
     {Fixture f;f.slot.producerPending=true;pollFault=7;
      assert(!R32ResolveDirectTransport(&f.d,71,[]{return false;})&&!R32DirectCopyPathRejected&&f.slot.producerPending);++cases;}
+    for(unsigned at=1;at<=2;++at){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);copyRecreateAt=at;
+        assert(!R32ResolveDirectTransport(&f.d,71,[]{return false;})&&!R32DirectCopyPathRejected&&!f.slot.producerPending);
+        copyRecreateAt=0;++cases;
+    }
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+     assert(FAILED(R29OwnerSubmitDirectTransportFrame(&f.d,0,71,3,PresentEpoch,R7CandidateBoundarySerial,false,0,BackBuffer,RightEyeSurface).hr)&&!copyCalls);
+     assert(FAILED(R29OwnerSubmitDirectTransportFrame(&f.d,0,71,4,PresentEpoch,R7CandidateBoundarySerial,true,42,BackBuffer,RightEyeSurface).hr)&&!copyCalls);
+     assert(SUCCEEDED(R29OwnerSubmitDirectTransportFrame(&f.d,0,71,4,PresentEpoch,R7CandidateBoundarySerial,false,0,BackBuffer,RightEyeSurface).hr)&&f.slot.producerPending&&f.slot.frameId==71);++cases;}
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+     R32DirectCopyPathRejected=true;R32RejectedTransportGeneration=3;
+     assert(R32ResolveDirectTransport(&f.d,71,[]{return false;})&&!R32DirectCopyPathRejected&&f.slot.producerPending);++cases;}
     std::cout<<"R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS "<<cases<<"\n";
 }
 '''

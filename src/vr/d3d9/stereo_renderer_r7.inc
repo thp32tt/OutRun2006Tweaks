@@ -5220,8 +5220,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     auto& c=*static_cast<RasterContext*>(opaque);
                     if(!(*c.check)()||!vertices||!triangles)return E_FAIL;
                     if(!(*c.verify)(c.color,c.depth))return E_FAIL;
-                    return DrawIndexedPrimitiveHook.stdcall<HRESULT>(
+                    const HRESULT hr=DrawIndexedPrimitiveHook.stdcall<HRESULT>(
                         c.device,D3DPT_TRIANGLELIST,0,0,vertices,0,triangles);
+                    return SUCCEEDED(hr)&&!(*c.verify)(c.color,c.depth)?E_FAIL:hr;
                 }};
             bool stateDirty=false,rasterEntered=false;
             InternalPassScope guard;

@@ -1755,6 +1755,12 @@ namespace OutRunVRStereo
         const auto& candidate = DirectTransportSlots[slot];
         return {candidate.published, candidate.frameId};
     }
+    bool R29OwnerGetDirectTransportStamp(std::uint32_t& generation, std::uint64_t& boundary) noexcept
+    {
+        generation=DirectTransportGeneration;
+        boundary=R7CandidateBoundarySerial;
+        return DirectTransportResourcesReady&&generation&&!R7CandidateResetInFlight;
+    }
     HRESULT R29OwnerPollDirectTransportSlotProducer(
         std::uint32_t slot) noexcept
     {
@@ -1826,6 +1832,39 @@ namespace OutRunVRStereo
             R7SubmitStockTransport(device,slot,left,right,true,current);
         if(!current())return {E_FAIL,true};
         return {submitted.hr,submitted.copyFailed};
+    }
+    R29OwnerDirectTransportCopyResult R29OwnerSubmitDirectTransportFrame(
+        IDirect3DDevice9* device, std::uint32_t index, std::uint32_t frameId,
+        std::uint32_t generation, std::uint64_t epoch, std::uint64_t boundary,
+        bool priorPublished, std::uint32_t priorFrame,
+        IDirect3DSurface9* left, IDirect3DSurface9* right) noexcept
+    {
+        auto current=[&](){return generation&&DirectTransportResourcesReady&&
+            DirectTransportGeneration==generation&&PresentEpoch==epoch&&
+            R7CandidateBoundarySerial==boundary&&!R7CandidateResetInFlight;};
+        if(!frameId||index>=OutRunVR::RenderFrameRingSize||!current()||
+            !device||!left||!right||left!=BackBuffer||right!=RightEyeSurface)
+            return {E_FAIL,true};
+        auto& slot=DirectTransportSlots[index];
+        if(slot.producerPending||slot.atomicCopyQuarantined||slot.published!=priorPublished||
+            (priorPublished&&(!priorFrame||slot.frameId!=priorFrame))||
+            !slot.leftSurface||!slot.rightSurface||!slot.fence)
+            return {E_FAIL,true};
+        auto* const dstLeft=slot.leftSurface;auto* const dstRight=slot.rightSurface;
+        auto* const fence=slot.fence;
+        // ACK was established by the facade; only retire the exact publication.
+        slot.published=false;
+        slot.frameId=0;
+        const auto result=R29OwnerCopyDirectTransportEyesAndIssueFence(device,index,left,right);
+        if(!current()||slot.leftSurface!=dstLeft||slot.rightSurface!=dstRight||slot.fence!=fence)
+            return {E_FAIL,true};
+        if(FAILED(result.hr))return result;
+        if(slot.published||slot.producerPending||slot.atomicCopyQuarantined)return {E_FAIL,true};
+        // No driver or IPC callback between the EVENT receipt and owner commit.
+        slot.producerPending=true;
+        slot.pendingFrameId=slot.frameId=frameId;
+        ActiveDirectTransportSlot=index;
+        return result;
     }
     bool R29OwnerTryGetEffectTelemetrySnapshot(
         R29OwnerEffectTelemetrySnapshot& out) noexcept

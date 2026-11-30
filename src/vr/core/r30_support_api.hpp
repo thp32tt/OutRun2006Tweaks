@@ -202,6 +202,7 @@ namespace OutRunVRStereo
     };
     R30SupportDirectTransportSlotPublication
     R30SupportGetDirectTransportSlotPublication(std::uint32_t slot) noexcept;
+    bool R30SupportGetDirectTransportStamp(std::uint32_t& generation, std::uint64_t& boundary) noexcept;
     HRESULT R30SupportPollDirectTransportSlotProducer(
         std::uint32_t slot) noexcept;
     void R30SupportRetireDirectTransportSlotPublication(
@@ -233,6 +234,10 @@ namespace OutRunVRStereo
     R30SupportCopyDirectTransportEyesAndIssueFence(
         IDirect3DDevice9* device, std::uint32_t slot,
         const R30SupportDirectTransportSourceSurfaces& source) noexcept;
+    R30SupportDirectTransportCopyResult R30SupportSubmitDirectTransportFrame(
+        IDirect3DDevice9* device, std::uint32_t index, std::uint32_t frameId,
+        std::uint32_t generation, std::uint64_t epoch, std::uint64_t boundary,
+        bool priorPublished, std::uint32_t priorFrame, const R30SupportDirectTransportSourceSurfaces& source) noexcept;
     // Borrowed, no AddRef: preserve the former R32 direct right-eye lookup.
     // Borrowed tracked game RT/depth pointers: no ownership transfer or AddRef.
     IDirect3DSurface9* R30SupportBorrowedTrackedRenderTarget() noexcept;
