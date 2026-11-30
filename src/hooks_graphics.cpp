@@ -1479,6 +1479,9 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         input.nativeCurrent=NativeReplacementTicketCurrent;
         input.publishCurrent=NativePublicationTicketCurrent;
         input.includeDashboard=includeDashboard;
+        input.bodyGeneration=GlobalGpu().CandidateResourceGeneration(ticket.device,ticket.slot,ticket.carId);
+        if(includeDashboard)input.dashboardGeneration=overlay.CandidateResourceGeneration(
+            ticket.device,FerrariModelSlot::GenericId,ticket.carId);
         NativeVehicleStockReplay replay{};
         if(!OutRunVRStereo::BeginNativeVehicleReplacement(ticket.device,input,replay)){
             fallback("NATIVE_TRANSACTION_NOT_ADMITTED");return;

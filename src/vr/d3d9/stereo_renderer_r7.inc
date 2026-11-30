@@ -2673,6 +2673,17 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     static_cast<unsigned>(hr),OUTRUN_VR_BUILD_SHA);
         }
         struct R7StagedTransfer {bool handled=false;HRESULT hr=E_FAIL;bool copyFailed=true;};
+        bool R7VehicleResourcesCurrent(IDirect3DDevice9* device,
+            const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,
+            std::uint64_t epoch) noexcept
+        {
+            using namespace OutRunVR::DinoSidecar;
+            return GlobalGpu().CandidateResourceCurrent(device,input.slot,input.carId,
+                input.bodyGeneration,epoch)&&
+                (input.includeDashboard?GlobalDashboardGpu().CandidateResourceCurrent(
+                    device,FerrariModelSlot::GenericId,input.carId,input.dashboardGeneration,epoch):
+                    input.dashboardGeneration==0);
+        }
         bool R7StagedVehicleCurrent(IDirect3DDevice9* device) noexcept
         {
             using namespace OutRunVR::DinoSidecar;
@@ -2685,7 +2696,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 return R7NativeCompletedVehicle.Same(key)&&R7StagedVehicle.Same(key)&&
                     key.Same({ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
                         PresentEpoch,input.nativeFrame,FrameStereoPoseSequence,input.player})&&
-                    input.pose==key.pose&&FrameStereoMetadata.valid&&
+                    input.pose==key.pose&&R7VehicleResourcesCurrent(device,input,key.present)&&
+                    FrameStereoMetadata.valid&&
                     FrameStereoMetadata.poseSequence==key.pose&&
                     ExternalAtomicReplayEpoch==PresentEpoch&&!R7VehicleStageInFlight&&
                     ExternalAtomicCandidates.device==device&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
@@ -4683,7 +4695,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             !AnyAuxRenderTargetActive()&&!OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
             ActiveOcclusionQueries.load(std::memory_order_acquire)==0&&
             !OutRunVR::State::StateBlockTracker::Recording();};
-        auto current=[&](){return frameCurrent()&&input.nativeCurrent(input)&&frameCurrent();};
+        auto current=[&](){return frameCurrent()&&R7VehicleResourcesCurrent(device,input,epoch)&&
+            input.nativeCurrent(input)&&frameCurrent()&&R7VehicleResourcesCurrent(device,input,epoch);};
         auto abort=[&](IsolatedStageResult result){
             ExternalAtomicReplayEpoch=0;R7StagedVehicle={};
             if(result==IsolatedStageResult::DirtyRestore||!ownerCurrent()){
@@ -4855,7 +4868,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             !GlobalGpu().IsolatedCandidateSeedAdmitted(PresentEpoch)||
             (input.includeDashboard&&(!GlobalDashboardGpu().ReadyForCandidateSeed(
                 device,FerrariModelSlot::GenericId,input.carId)||
-                !GlobalDashboardGpu().IsolatedCandidateSeedAdmitted(PresentEpoch))))
+                !GlobalDashboardGpu().IsolatedCandidateSeedAdmitted(PresentEpoch)))||
+            !R7VehicleResourcesCurrent(device,input,PresentEpoch))
             return false;
         replay={};
         replay.key={ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,

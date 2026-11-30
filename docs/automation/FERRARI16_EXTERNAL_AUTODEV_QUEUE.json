@@ -4597,6 +4597,23 @@
         "A4"
       ],
       "note": "Continue real P0-P3 feature batches using operator_priority_completion; P0 native pair and auxiliary ownership, P1 vehicle dashboards and glass, P2 real asset recovery, P3 lossless batching and frame pacing. No validation-only dispatch. User requests continue through P3."
+    },
+    "latest_feature_batch": {
+      "task_id": "EXT16-011",
+      "iteration": 107,
+      "base_head": "77933444c208e5da5fe3f1fb5bd45cca4f315554",
+      "focus": "A2/A3/A4 resource identity through real native omission, whole-vehicle isolated stage and unpublished DirectGPU pair transfer",
+      "source_blobs": {
+        "src/vr/game/dino_external_d3d9.hpp": "d03464e0a343c85e061172909b83edb7238f741d",
+        "src/vr/d3d9/stereo_renderer_r7.inc": "182b8d3b176fef299ae79c0997f0d47433d89856",
+        "src/hooks_graphics.cpp": "ffda662d9bc001cba9d9e4e26e74274f6a668636",
+        "tests/r7_external_vehicle_stage_transport_test.py": "bdaea2dd7f867a1d659d31df7358ecf5bb94f02e"
+      },
+      "implementation": "Bind candidate seed admission to GPU owner generation; latch body and participating dashboard generations before native PMT omission; recheck across private eye mesh draws and present-time pair copy/fence. Stale candidates fail closed; ordinary asset-only retirement does not prevent live attachment restoration. Body-only ticket ignores unused overlay retirement.",
+      "test": "Actual extracted R7 stage/native begin-finish/transport C++17 regression: 91 cases PASS, including stale admission, retirement during stock and each eye mesh, before copy and during either copy, stock pair and restoration. Mock D3D/GpuOwner, not Windows driver or HMD.",
+      "ci": "PENDING exact-SHA push CI; no promotion",
+      "remaining": "A1-A4 still IN_PROGRESS; prove all production scene replay/auxiliary ownership and physical depth/stock parity; Windows exact SHA build, HMD UNTESTED.",
+      "next_source_action": "Trace direct native omission/auxiliary owner changes and candidate resource identity at the actual readback/producer-fence and publication slot boundary; ensure late revocation cannot expose stale or partial pair. Develop independent A4 native leaf only with proven retail profile."
     }
   },
   "development_batch_policy": {

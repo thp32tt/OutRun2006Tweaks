@@ -82,6 +82,8 @@ bool RightDepthSynchronized=true,RightStencilSynchronized=true;
 unsigned restoreErrors=0,rawCalls=0,rawFail=0,rawReset=0,rawPresent=0,copyCalls=0,copyFail=0,fenceCalls=0,fenceRevoke=0;
 bool nativeValid=true,allowPublication=true,overlayDirty=false,overlayGlass=false,publishValid=true;
 bool bodyAdmission=true,dashAdmission=true;
+std::uint64_t bodyGeneration=1,dashGeneration=1;
+unsigned rawAssetRetire=0,copyAssetRetire=0;bool retireDashboard=false;
 unsigned stageTags[16]{},stageTagCount=0;
 bool IsGameDevice(IDirect3DDevice9* d){return d&&d==ExternalAtomicCandidates.device;}
 bool GameplayActive(){return true;}
@@ -108,12 +110,17 @@ struct DrawHook {
         if(rawCalls==rawReset){++p.generation;p.device=nullptr;return E_FAIL;}
         if(rawCalls==rawPresent){++R7CandidateBoundarySerial;return E_FAIL;}
         if(rawCalls==rawFail)return E_FAIL;
-        ++d->rt->draws;++d->depth->draws;return S_OK;
+        ++d->rt->draws;++d->depth->draws;
+        if(rawCalls==rawAssetRetire)++(retireDashboard?dashGeneration:bodyGeneration);
+        return S_OK;
     }
 } DrawIndexedPrimitiveHook;
 struct StretchHook {
     template<class H>H stdcall(IDirect3DDevice9*,IDirect3DSurface9* s,const RECT*,IDirect3DSurface9* dst,const RECT*,D3DTEXTUREFILTERTYPE){
-        assert(s&&dst);++copyCalls;if(copyCalls==copyFail)return E_FAIL;dst->pixels=s->pixels;return S_OK;
+        assert(s&&dst);++copyCalls;if(copyCalls==copyFail)return E_FAIL;
+        dst->pixels=s->pixels;
+        if(copyCalls==copyAssetRetire)++(retireDashboard?dashGeneration:bodyGeneration);
+        return S_OK;
     }
 } StretchRectHook;
 struct Event {HRESULT Issue(DWORD){++fenceCalls;if(fenceRevoke)ExternalAtomicReplayEpoch=0;return S_OK;}};
@@ -133,6 +140,10 @@ gpu_stub=r'''
         bool SelectionMatches(FerrariModelSlot,unsigned char){return true;}
         bool ReadyForCandidateSeed(IDirect3DDevice9*,FerrariModelSlot,unsigned char) const {return true;}
         bool IsolatedCandidateSeedAdmitted(std::uint64_t epoch) const {return epoch==PresentEpoch&&(dashboard?dashAdmission:bodyAdmission);}
+        bool CandidateResourceCurrent(IDirect3DDevice9*,FerrariModelSlot,unsigned char,
+            std::uint64_t generation,std::uint64_t epoch)const{
+            return generation&&generation==(dashboard?dashGeneration:bodyGeneration)&&IsolatedCandidateSeedAdmitted(epoch);
+        }
         unsigned HasEmbeddedSpeedAndRpm(){return 0;}unsigned EmbeddedGearMask(){return 0;}
         GpuDrawResult DrawNativeScene(IDirect3DDevice9* d,const D3DMATRIX&,const D3DMATRIX& view,const D3DMATRIX& projection,const DashboardTelemetry&,unsigned,std::uint64_t,std::uint64_t,unsigned,const IsolatedEyeRaster* raster,IsolatedMeshPass phase=IsolatedMeshPass::All,const IsolatedMeshInterleave* between=nullptr){
             GpuDrawResult r{};
@@ -191,7 +202,9 @@ struct Fixture {
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=fenceCalls=fenceRevoke=restoreErrors=0;
         nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};
         NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;R7NativeCompletedVehicle={};
+        bodyGeneration=dashGeneration=1;rawAssetRetire=copyAssetRetire=0;retireDashboard=false;
         input.nativeFrame=12;input.pose=7;input.player=55;input.includeDashboard=true;
+        input.bodyGeneration=bodyGeneration;input.dashboardGeneration=dashGeneration;
         input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {return nativeValid;};
         input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {return publishValid;};
     }
@@ -222,6 +235,8 @@ struct Fixture {
             }
         }
         if(fault==3)++R7CandidateBoundarySerial;
+        if(fault==4)++bodyGeneration;
+        if(fault==5)++dashGeneration;
         return FinishNativeVehicleReplacement(&d,input,receipt);
     }
     R7StagedTransfer Transfer(){return R7TransferStagedVehicle(&d,slot,&stock[0],&stock[1],D3DTEXF_NONE);}
@@ -237,7 +252,7 @@ int main(){
     {Fixture f;dashAdmission=false;NativeVehicleStockReplay receipt{};
      assert(!BeginNativeVehicleReplacement(&f.d,f.input,receipt));
      assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
-    {Fixture f;dashAdmission=false;f.input.includeDashboard=false;
+    {Fixture f;dashAdmission=false;f.input.includeDashboard=false;f.input.dashboardGeneration=0;
      NativeVehicleStockReplay receipt{};
      assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
      assert(f.Stage()==IsolatedStageResult::Complete&&rawCalls==6);++cases;}
@@ -271,6 +286,29 @@ int main(){
         if(mode==1)assert(r==IsolatedStageResult::DirtyRestore&&restoreErrors==1);
         f.LiveUnchanged();assert(!f.Transfer().handled&&!fenceCalls);++cases;
     }
+    // Asset retirement without a renderer epoch change invalidates the
+    // entire private pair but does not itself retire live attachments.
+    for(unsigned asset=0;asset<2;++asset){
+        {Fixture f;++(asset?dashGeneration:bodyGeneration);NativeVehicleStockReplay receipt{};
+         assert(!BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+         assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
+        for(unsigned draw=1;draw<=10;++draw){
+            Fixture f;retireDashboard=asset!=0;rawAssetRetire=draw;
+            assert(f.Stage()==IsolatedStageResult::Unavailable&&rawCalls==draw&&!ExternalAtomicReplayEpoch);
+            f.Restored();f.LiveUnchanged();assert(!f.Transfer().handled);++cases;
+        }
+        {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+         ++(asset?dashGeneration:bodyGeneration);assert(!f.Transfer().handled&&!copyCalls);++cases;}
+        for(unsigned copy=1;copy<=2;++copy){
+            Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+            retireDashboard=asset!=0;copyAssetRetire=copy;
+            auto result=f.Transfer();assert(result.handled&&SUCCEEDED(result.hr)&&
+                f.output[0].pixels==1&&f.output[1].pixels==1&&fenceCalls==1);
+            assert(!f.slot.nativeVehicle.Same(f.slot.nativeVehicle));++cases;
+        }
+    }
+    {Fixture f;f.input.includeDashboard=false;f.input.dashboardGeneration=0;++dashGeneration;
+     assert(f.Stage()==IsolatedStageResult::Complete&&rawCalls==6);++cases;}
     {Fixture f;overlayDirty=true;assert(f.Stage()==IsolatedStageResult::DirtyRestore&&rawCalls==4&&restoreErrors==1);f.Restored();++cases;}
     {Fixture f;assert(f.Stage()==IsolatedStageResult::Complete);assert(f.Stage()==IsolatedStageResult::Unavailable&&rawCalls==10&&!f.Transfer().handled);++cases;}
     {Fixture f;assert(f.Stage()==IsolatedStageResult::Complete);allowPublication=false;R7NativeCompletedVehicle={};assert(!f.Transfer().handled&&!copyCalls);++cases;}
@@ -281,7 +319,7 @@ int main(){
     }
     {Fixture f;assert(f.Stage()==IsolatedStageResult::Complete);fenceRevoke=1;auto t=f.Transfer();assert(t.handled&&FAILED(t.hr)&&!t.copyFailed&&fenceCalls==1);++cases;}
     {Fixture f;overlayGlass=true;assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
-    {Fixture f;f.input.includeDashboard=false;assert(f.Stage()==IsolatedStageResult::Complete&&rawCalls==6);++cases;}
+    {Fixture f;f.input.includeDashboard=false;f.input.dashboardGeneration=0;assert(f.Stage()==IsolatedStageResult::Complete&&rawCalls==6);++cases;}
     {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);publishValid=false;
      assert(!f.Transfer().handled&&!copyCalls);++cases;}
     {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);R7NativePublicationInput.nativeFrame++;
@@ -292,7 +330,7 @@ int main(){
     {Fixture f;nativeEyesAvailable=false;assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
     {Fixture f;FrameStereoMetadata.poseSequence=8;assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
     // Actual A4 begin/finish and stock-only decision with A2/A3.
-    for(unsigned fault=0;fault<=3;++fault){
+    for(unsigned fault=0;fault<=5;++fault){
         Fixture f;const auto r=f.NativeStage(fault);
         assert(f.stock[0].draws==3&&f.stock[1].draws==3);
         if(fault==0){

@@ -123,6 +123,8 @@ struct ExternalVehicleStageInput {
     // the still-current native identity without requiring the callback TLS.
     bool (*publishCurrent)(const ExternalVehicleStageInput&) noexcept=nullptr;
     bool includeDashboard=false;
+    // Immutable resource identities captured before native PMT omission.
+    std::uint64_t bodyGeneration=0,dashboardGeneration=0;
 };
 struct GpuDrawResult final {
     HRESULT hr=E_FAIL;
@@ -186,6 +188,7 @@ class GpuOwner final {
     GpuRetryPolicy gpuRetry_{};
     ExternalStereoRetryPolicy stereoRetry_{};
     ExternalIsolatedRetryPolicy isolatedRetry_{};
+    std::uint64_t isolatedSeedGeneration_=0;
     static bool ReadFile(const wchar_t* path,std::vector<std::uint8_t>& out) {
         HANDLE f=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
                             FILE_ATTRIBUTE_NORMAL,nullptr);
@@ -791,10 +794,24 @@ public:
     // Only the full-scene seed owner consumes a frame. DrawNativeScene
     // never decrements this budget on either private eye.
     bool AllowIsolatedCandidateSeed(std::uint64_t epoch) noexcept {
-        return isolatedRetry_.AllowSeed(epoch);
+        const bool allowed=isolatedRetry_.AllowSeed(epoch);
+        isolatedSeedGeneration_=allowed?gpuGeneration_:0;
+        return allowed;
     }
     bool IsolatedCandidateSeedAdmitted(std::uint64_t epoch) const noexcept {
-        return isolatedRetry_.Admitted(epoch);
+        return isolatedSeedGeneration_==gpuGeneration_&&isolatedRetry_.Admitted(epoch);
+    }
+    std::uint64_t CandidateResourceGeneration(IDirect3DDevice9* device,
+            FerrariModelSlot slot,unsigned char carId) const noexcept {
+        return ReadyForCandidateSeed(device,slot,carId)?gpuGeneration_:0;
+    }
+    // gpuBusy_ is expected while this private eye owns the GPU operation.
+    // Retirement, selection and device identity must still match.
+    bool CandidateResourceCurrent(IDirect3DDevice9* device,FerrariModelSlot slot,
+            unsigned char carId,std::uint64_t generation,std::uint64_t epoch) const noexcept {
+        return generation&&generation==gpuGeneration_&&device&&owner_==device&&
+            loaded_&&preparation_==Preparation::Ready&&!gpuRetirementDepth_&&
+            SelectionMatches(slot,carId)&&IsolatedCandidateSeedAdmitted(epoch);
     }
     bool HasGlassMeshes() const noexcept {return glassMeshCount_!=0;}
     // API name retained for the existing large game-hook call site: return
