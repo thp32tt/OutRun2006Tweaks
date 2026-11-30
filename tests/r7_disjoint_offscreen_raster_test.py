@@ -3,7 +3,7 @@
 from pathlib import Path
 import subprocess, tempfile
 s=Path("src/vr/d3d9/stereo_renderer_r7.inc").read_text()
-a=s.index("bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9* device) noexcept\n")
+a=s.index("bool R7CandidateOffscreenRasterAdmission(")
 b=s.index("// Replay one physical draw",a)
 depth=s[s.index("HRESULT __stdcall SetDepthStencilSurfaceDest("):s.index("HRESULT __stdcall QueryIssueDest(")]
 readback=s[s.index("HRESULT __stdcall CandidateReadbackDest("):s.index("HRESULT __stdcall UpdateSurfaceDest(")]
@@ -98,6 +98,13 @@ int main(){
   game.samples[slot]=&privateTex;assert(!R7CandidateDisjointOffscreenRaster(&game));game.samples[slot]=nullptr;
  }
  assert(R7CandidateDisjointOffscreenRaster(&game));assert(!stockTex.refs&&!privateTex.refs);
+ ExternalAtomicCandidates.sceneCopies[6].stock=&aux;
+ game.samples[0]=&stockTex;
+ assert(!R7CandidateDisjointOffscreenRaster(&game));
+ assert(R7CandidateOffscreenRasterAdmission(&game,&aux));
+ assert(!R7CandidateOffscreenRasterAdmission(&game,&aux2));
+ game.rt[1]=&aux;assert(!R7CandidateOffscreenRasterAdmission(&game,&aux));game.rt[1]=nullptr;
+ game.samples[0]=nullptr;
  ExternalAtomicCandidates.sceneCopies[6]={};
  ExternalAtomicCandidates.sceneTransferInFlight=true;assert(!R7CandidateDisjointOffscreenRaster(&game));ExternalAtomicCandidates.sceneTransferInFlight=false;
  for(auto* surface:{&lc,&rc,&ld,&rd,&pc[0],&pc[1],&pd[0],&pd[1]}){

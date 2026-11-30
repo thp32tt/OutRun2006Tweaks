@@ -29,6 +29,8 @@ assert "ExecuteStereoDraw(device,call,true,true,true);" in base_iup
 base_entrypoints = base_up + base_iup
 assert 'R7ExecuteAuxiliaryRaster(device,drawCall,true,clearFlags==0)' in raw_vb
 assert 'R7ExecuteAuxiliaryRaster(device,drawCall,false)' in base_draw
+assert 'R7TrySceneAuxiliaryRaster(device,drawCall,clearFlags!=0,auxResult,auxDirty)' in raw_vb
+assert 'R7TrySceneAuxiliaryRaster(device,drawCall,false,hr,auxDirty)' in base_draw
 prefix = r'''
 #define __stdcall
 #include "depth_clear_replay_stamp.hpp"
@@ -43,7 +45,7 @@ using INT = int;
 using HRESULT = int;
 using D3DPRIMITIVETYPE = int;
 using D3DFORMAT = int;
-constexpr DWORD D3DCLEAR_ZBUFFER = 2, D3DCLEAR_STENCIL = 4;
+constexpr DWORD D3DCLEAR_TARGET=1,D3DCLEAR_ZBUFFER = 2, D3DCLEAR_STENCIL = 4;
 constexpr HRESULT S_OK=0;
 struct IDirect3DSurface9 {
     int refs=0; void (*onRelease)()=nullptr;
@@ -463,6 +465,17 @@ int main() {
         disjointRaw=false;++auxCases;
     }
     assert(auxCases==4);
+    // Actual raw caller selects the scene transaction and vetoes dirty stock.
+    for(bool dirty:{false,true}){
+        sceneRaw=true;sceneRawDirty=dirty;
+        InternalStereoPass=false;OutRunVR::DinoSidecar::ActiveExternalStereoMesh=false;
+        ExternalAtomicReplayEpoch=PresentEpoch=77;
+        unsigned stock=0;restoreFailures=0;
+        auto op=[&](){++stock;return S_OK;};
+        assert(R7ExecuteRawCandidateVb(&game,op)==(dirty?E_FAIL:S_OK));
+        assert(stock==unsigned(!dirty)&&restoreFailures==unsigned(dirty));
+        sceneRaw=false;
+    }
     // Actual unmirrored raster helper, including failing stock calls.
     unsigned fallbackCases=0;
     for(bool gameDevice:{false,true})
@@ -495,7 +508,7 @@ int main() {
 '''
 with tempfile.TemporaryDirectory() as directory:
     p = Path(directory)
-    (p / "probe.cpp").write_text(prefix + "bool disjointRaw=false;\nbool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*){return disjointRaw;}\n" + helper + "struct R7NativeOmissionTicket {void* owner=nullptr;};\nR7NativeOmissionTicket R7CaptureNativeStockOmission(){return {};}\nvoid R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult){}\nvoid R7CompleteNativeStockOmission(const R7NativeOmissionTicket&,unsigned,HRESULT){}\n"+"template<class Draw> HRESULT R7ExecuteAuxiliaryRaster(IDirect3DDevice9*,Draw&& draw,bool raw,bool){assert(raw);R7InvalidateSealedContent();const auto boundary=R7CandidateBoundarySerial;const auto hr=draw();if(FAILED(hr)||boundary!=R7CandidateBoundarySerial)ExternalAtomicReplayEpoch=0;return hr;}\n"+raw_vb + raw + base_dispatch_stub + base_entrypoints + suffix)
+    (p / "probe.cpp").write_text(prefix + "bool disjointRaw=false;\nbool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*){return disjointRaw;}\n" + helper + "struct R7NativeOmissionTicket {void* owner=nullptr;};\nR7NativeOmissionTicket R7CaptureNativeStockOmission(){return {};}\nvoid R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult){}\nvoid R7CompleteNativeStockOmission(const R7NativeOmissionTicket&,unsigned,HRESULT){}\n"+"bool sceneRaw=false,sceneRawDirty=false;\ntemplate<class Draw> bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Draw& draw,bool,HRESULT& hr,bool& dirty){if(!sceneRaw)return false;dirty=sceneRawDirty;hr=dirty?E_FAIL:draw();return true;}\n"+"template<class Draw> HRESULT R7ExecuteAuxiliaryRaster(IDirect3DDevice9*,Draw&& draw,bool raw,bool){assert(raw);R7InvalidateSealedContent();const auto boundary=R7CandidateBoundarySerial;const auto hr=draw();if(FAILED(hr)||boundary!=R7CandidateBoundarySerial)ExternalAtomicReplayEpoch=0;return hr;}\n"+raw_vb + raw + base_dispatch_stub + base_entrypoints + suffix)
     subprocess.run(["g++", "-std=c++17", "-O2", "-Wall", "-Wextra",
                     "-Werror", "-pedantic", "-I", str(root / "src/vr/d3d9"),
                     str(p / "probe.cpp"), "-o", str(p / "probe")], check=True)

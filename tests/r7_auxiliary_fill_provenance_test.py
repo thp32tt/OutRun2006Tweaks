@@ -67,6 +67,9 @@ struct IDirect3DDevice9{
   if(onSample)onSample();
   return int(i)==failSlot?E_FAIL:S_OK;
  }
+ unsigned binds=0,failBind=0,skipBind=0;unsigned viewportSets=0,failViewport=0;
+ HRESULT SetViewport(const D3DVIEWPORT9* v){++viewportSets;vp=*v;return viewportSets==failViewport?E_FAIL:S_OK;}
+ HRESULT SetScissorRect(const RECT* r){clip=*r;return S_OK;}
  HRESULT GetViewport(D3DVIEWPORT9* v){*v=vp;return S_OK;}
  HRESULT GetScissorRect(RECT* r){*r=clip;return S_OK;}
  unsigned rtGets=0;
@@ -105,6 +108,11 @@ bool R7AuxiliaryCreationCovered=true,R7AuxiliaryTextureCovered=true,R7CandidateR
 bool FrameStereoIncomplete=false,FrameRightDrawFailed=false;
 bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 struct Stamp{void Invalidate(){}} LastMainDepthClearStamp;
+struct InternalPassScope{bool old=InternalStereoPass;InternalPassScope(){InternalStereoPass=true;}~InternalPassScope(){InternalStereoPass=old;}};
+std::atomic<bool> OcclusionQueryTrackingUnavailable{false};std::atomic<int> ActiveOcclusionQueries{0};
+bool R7CandidateOffscreenRasterAdmission(IDirect3DDevice9* d,IDirect3DSurface9* t){return d==&game&&d->rt[0]==t&&TrackedRenderTarget==t&&!d->depth;}
+struct RtHook{template<class H>H stdcall(IDirect3DDevice9* d,UINT slot,IDirect3DSurface9* rt){++d->binds;if(d->binds!=d->skipBind)d->rt[slot]=rt;d->vp={};d->clip={};return d->binds==d->failBind?E_FAIL:S_OK;}} SetRenderTargetHook;
+struct DsHook{template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* z){d->depth=z;return S_OK;}} SetDepthStencilSurfaceHook;
 unsigned creates=0,copies=0,fills=0,composes=0,copyFail=0,copyReentry=0;
 bool createFail=false,fillFail=false,fillReentry=false,delegateBase=false,privateCreate=false;unsigned privateAlloc=0;
 void R7InvalidateSealedContent() noexcept;
@@ -163,7 +171,7 @@ void reset(){
  game.failSlot=-1;game.onSample=nullptr;
  InternalStereoPass=FrameStereoIncomplete=FrameRightDrawFailed=false;StereoBaseCallbacksArmed=true;
  aux={};unknown={};auxZ={};auxZ2={};depthTagged=false;game.rt[0]=TrackedRenderTarget=&left;game.rt[1]=game.rt[2]=game.rt[3]=nullptr;
- game.vp={};game.clip={};
+ game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
  creates=copies=fills=composes=copyFail=copyReentry=0;createFail=fillFail=fillReentry=delegateBase=false;
  cl.pixels=cr.pixels=left.pixels=right.pixels=0;
 }
@@ -671,6 +679,80 @@ int main(){
   assert(draws==unsigned(!fault)&&!dirty);
   assert(game.samples[0]==&texture&&game.samples[1]==&secondTexture&&game.samples[20]==&secondTexture);
   ++cases;
+ }
+ // Same-eye scene RTT graph: physical copy, private copy, downstream
+ // sampler and explicit composite; unsupported inputs must remain stock-only.
+ for(unsigned fault=0;fault<9;++fault){
+  reset();IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  texture.usage=1;unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;privateCreate=true;
+  left.pixels=14;cl.pixels=24;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  if(fault==1)++aux.textureId;
+  if(fault==2)++R7CandidateBoundarySerial;
+  if(fault==3)copyFail=3;
+  if(fault==4)copyFail=4;
+  if(fault==5)copyReentry=4;
+  if(fault==6)game.rt[0]=&aux;
+  if(fault==7)game.rt[1]=&unknown;
+  RECT partial{};
+  assert(StretchRectDest(&game,&aux,fault==8?&partial:nullptr,&unknown,nullptr,0)==(fault==3?E_FAIL:S_OK));
+  if(fault){assert(!ExternalAtomicReplayEpoch);++cases;continue;}
+  assert(unknown.pixels==14&&privateCopies[1].pixels==24&&privateAlloc==2&&copies==4);
+  assert(ExternalAtomicReplayEpoch==PresentEpoch);
+  game.samples[0]=&texture;game.samples[1]=&secondTexture;
+  bool dirty=false;auto draw=[&](){assert(game.samples[0]==&privateTextures[0]&&game.samples[1]==&privateTextures[1]);return S_OK;};
+  assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty)==S_OK&&!dirty);
+  assert(game.samples[0]==&texture&&game.samples[1]==&secondTexture);
+  assert(StretchRectDest(&game,&unknown,nullptr,&left,nullptr,0)==S_OK&&cl.pixels==24);
+  assert(StretchRectDest(&game,&aux,nullptr,&left,nullptr,0)==S_OK&&cl.pixels==24);
+  ++cases;
+ }
+ // Actual scene RTT raster/Clear transaction: stock and private pixels,
+ // actual RT0/viewport/scissor and sampler restoration, no-depth only.
+ for(unsigned fault=0;fault<15;++fault){
+  reset();IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  texture.usage=1;unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;privateCreate=true;
+  left.pixels=14;cl.pixels=24;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  left.pixels=15;cl.pixels=25;
+  assert(StretchRectDest(&game,&left,nullptr,&unknown,nullptr,0)==S_OK);
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=TrackedRenderTarget=&unknown;return S_OK;})==S_OK);
+  game.vp={2,3,700,500};game.clip={4,5,600,400};
+  game.samples[0]=&texture;TrackedDepthStencil=nullptr;
+  if(fault==1)game.failBind=1;
+  if(fault==2)game.failBind=2;
+  if(fault==3)game.skipBind=1;
+  if(fault==4)game.failSet=1;
+  if(fault==5)game.samples[0]=&secondTexture;
+  if(fault==6)game.depth=&auxZ;
+  if(fault==7)game.rt[1]=&aux;
+  if(fault==8)ActiveOcclusionQueries=1;
+  if(fault==9)++unknown.textureId;
+  if(fault==10)game.failViewport=2;
+  bool dirty=false;HRESULT result=E_FAIL;unsigned original=0,replay=0;
+  auto raster=[&](){
+   if(game.rt[0]==&privateCopies[1]){++replay;assert(InternalStereoPass);if(fault!=11)assert(game.samples[0]==&privateTextures[0]);game.rt[0]->pixels+=privateCopies[0].pixels;if(fault==12){game.rt[1]=&aux;game.depth=&auxZ;}if(fault==13)++R7CandidateBoundarySerial;if(fault==14)++ExternalAtomicCandidates.generation;}
+   else{++original;assert(game.rt[0]==&unknown&&!InternalStereoPass);game.rt[0]->pixels+=aux.pixels;}
+   return S_OK;
+  };
+  bool handled=R7TrySceneAuxiliaryRaster(&game,raster,fault==11,result,dirty);
+  if(fault>=6&&fault<=9){assert(!handled&&!dirty&&!original&&!replay);TrackedDepthStencil=&ld;++cases;continue;}
+  assert(handled);
+  if(fault==2||fault==10||fault==14){assert(dirty&&result==E_FAIL&&!original);if(fault!=14)assert(!ExternalAtomicReplayEpoch);}
+  else{assert(!dirty&&result==S_OK&&original==1);assert(game.rt[0]==&unknown&&game.samples[0]==(fault==5?&secondTexture:&texture));
+   assert(game.vp.X==2&&game.clip.left==4);
+   if(fault==0||fault==11){
+    assert(replay==1&&unknown.pixels==29&&privateCopies[1].pixels==49&&ExternalAtomicReplayEpoch==PresentEpoch);
+    assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=TrackedRenderTarget=&left;return S_OK;})==S_OK);
+    assert(StretchRectDest(&game,&unknown,nullptr,&left,nullptr,0)==S_OK&&cl.pixels==49);
+   }else if(fault==12||fault==13){assert(replay==1&&!ExternalAtomicReplayEpoch&&!game.rt[1]&&!game.depth);}
+   else assert(!replay&&!ExternalAtomicReplayEpoch);
+  }
+  TrackedDepthStencil=&ld;++cases;
  }
  // Capacity is bounded: the fifth same-eye standalone producer
  // must execute stock exactly once, retire candidate, and keep taint leases.
