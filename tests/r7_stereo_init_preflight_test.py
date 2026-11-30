@@ -1213,6 +1213,7 @@ present_ex_stub=r'''
 using HRESULT=int;using DWORD=unsigned;using HWND=void*;
 struct RECT{int value;};struct RGNDATA{int value;};
 struct IDirect3DDevice9Ex{bool game=true;};
+IDirect3DDevice9Ex* R7ExpectedPhysicalPresentDevice=nullptr;
 std::atomic<bool> StereoBaseCallbacksArmed{true};
 bool IsGameDevice(IDirect3DDevice9Ex* d){return d&&d->game;}
 std::uint64_t PresentEpoch=9,ExternalAtomicAllocationAttemptEpoch=0,ExternalAtomicReplayEpoch=0;
@@ -1248,7 +1249,8 @@ int main(){
         expectedWindow=(mask&256)?&window:nullptr;
         expectedDirty=(mask&512)?&dirty:nullptr;
         expectedFlags=mask;result=(mask&1024)?-1:0;calls=0;
-        const bool owned=!(mask&7);
+        R7ExpectedPhysicalPresentDevice=(mask&32)?&game:nullptr;
+        const bool owned=!(mask&7)&&expectedDevice!=R7ExpectedPhysicalPresentDevice;
         expectedReplay=owned?0:ExternalAtomicReplayEpoch;
         expectedAttempt=owned?9:ExternalAtomicAllocationAttemptEpoch;
         expectedSerial=R7CandidateBoundarySerial+unsigned(owned);
@@ -1460,6 +1462,7 @@ using HRESULT=int;using DWORD=unsigned;using HWND=void*;
 bool SUCCEEDED(HRESULT hr){return hr>=0;}
 struct RECT{};struct RGNDATA{};struct D3DPRESENT_PARAMETERS{};
 struct IDirect3DDevice9{bool game=true;unsigned refs=0;void Release(){assert(refs);--refs;}};
+IDirect3DDevice9* R7ExpectedPhysicalPresentDevice=nullptr;
 struct IDirect3DSwapChain9{
     IDirect3DDevice9* owner=nullptr;HRESULT getHr=0;unsigned gets=0;
     HRESULT GetDevice(IDirect3DDevice9** out){++gets;*out=owner;if(owner)++owner->refs;return getHr;}
@@ -1506,7 +1509,9 @@ int main(){
         result=(mask&512)?-1:0;expectedFlags=mask;
         ExternalAtomicReplayEpoch=(mask&1024)?0:9;ExternalAtomicAllocationAttemptEpoch=0;
         R7CandidateAdditionalChainSeen=false;expectedAdditional=false;calls=0;chain.gets=0;
-        bool retire=!(mask&1)&&(!expectedChain||chain.getHr<0||!chain.owner||chain.owner->game);
+        R7ExpectedPhysicalPresentDevice=(mask&32)?&game:nullptr;
+        bool retire=!(mask&1)&&(!expectedChain||chain.getHr<0||!chain.owner||
+            (chain.owner->game&&chain.owner!=R7ExpectedPhysicalPresentDevice));
         expectedReplay=retire?0:ExternalAtomicReplayEpoch;expectedAttempt=retire?9:0;
         expectedSerial=R7CandidateBoundarySerial+unsigned(retire);
         assert(R7CandidateSwapChainPresentDest(expectedChain,expectedSrc,expectedDst,

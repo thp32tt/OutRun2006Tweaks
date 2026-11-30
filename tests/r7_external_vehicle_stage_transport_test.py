@@ -14,6 +14,8 @@ a=r7.index("enum class R7CandidateSeedResult")
 seed=r7[a:r7.index("// A successful seed is ONLY",a)]
 a=r7.index("struct R7StagedTransfer")
 transfer=r7[a:r7.index("bool ResolveDirectTransport(",a)]
+a=r7.index("struct R7AtomicPresentTicket")
+completion=r7[a:r7.index("bool DirectTransportFrameReadyAfterPresent(",a)]
 a=r7.index("OutRunVR::DinoSidecar::IsolatedStageResult StageExternalVehiclePair(")
 stage=r7[a:r7.index("const char* NativeVehicleReplacementBlockReason()",a)]
 a=r7.index("const char* NativeVehicleReplacementBlockReason()",a)
@@ -24,6 +26,7 @@ a=gpu.index("enum class IsolatedMeshPass")
 types=gpu[a:gpu.index("class GpuOwner",a)]
 stub=r'''
 #include <cassert>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -31,7 +34,7 @@ stub=r'''
 #include "src/vr/game/external_car_native_stock_replay.hpp"
 #include "src/vr/game/external_car_eye_transform_proof.hpp"
 using HRESULT=int;using UINT=unsigned;using DWORD=unsigned;
-constexpr HRESULT S_OK=0,E_FAIL=-1,D3DERR_NOTFOUND=-2;
+constexpr HRESULT S_OK=0,S_FALSE=1,E_FAIL=-1,D3DERR_NOTFOUND=-2;
 constexpr int D3DPT_TRIANGLELIST=4,D3DISSUE_END=1;
 bool SUCCEEDED(HRESULT hr){return hr>=0;} bool FAILED(HRESULT hr){return hr<0;}
 enum D3DTEXTUREFILTERTYPE {D3DTEXF_NONE,D3DTEXF_LINEAR};
@@ -123,8 +126,30 @@ struct StretchHook {
         return S_OK;
     }
 } StretchRectHook;
-struct Event {HRESULT Issue(DWORD){++fenceCalls;if(fenceRevoke)ExternalAtomicReplayEpoch=0;return S_OK;}};
-struct DirectTransportSlot {IDirect3DSurface9 *leftSurface=nullptr,*rightSurface=nullptr;Event* fence=nullptr;bool published=false,producerPending=false;OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};};
+unsigned fencePolls=0,pollFault=0,DirectTransportFenceTimeouts=0;
+std::uint64_t fakeTicks=0;
+std::uint64_t GetTickCount64(){return fakeTicks;}
+void Sleep(unsigned){++fakeTicks;}
+struct Event {
+    unsigned refs=0;
+    void AddRef(){++refs;}
+    void Release(){assert(refs);--refs;}
+    HRESULT Issue(DWORD){++fenceCalls;if(fenceRevoke)ExternalAtomicReplayEpoch=0;return S_OK;}
+    HRESULT GetData(void*,unsigned,unsigned){++fencePolls;assert(refs);
+        if(pollFault==1)return S_FALSE;
+        if(pollFault==2)return E_FAIL;
+        if(pollFault==3)++bodyGeneration;
+        if(pollFault==4)++DirectTransportGeneration;
+        if(pollFault==5)ExternalAtomicReplayEpoch=0;
+        if(pollFault==6)++dashGeneration;
+        if(pollFault==7)++PresentEpoch;
+        return S_OK;
+    }
+};
+struct DirectTransportSlot {IDirect3DSurface9 *leftSurface=nullptr,*rightSurface=nullptr;Event* fence=nullptr;bool published=false,producerPending=false;OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};std::uint64_t atomicPresentEpoch=0;std::uint32_t atomicTransportGeneration=0,frameId=0,pendingFrameId=0;bool atomicFenceComplete=false;void* leftHandle=nullptr;void* rightHandle=nullptr;};
+std::array<DirectTransportSlot,2> DirectTransportSlots{};
+std::uint32_t ActiveDirectTransportSlot=0;
+IDirect3DDevice9* R7ExpectedPhysicalPresentDevice=nullptr;
 void R7ReportNativePair(const OutRunVR::DinoSidecar::IsolatedVehicleKey&,const char*,HRESULT){}
 namespace OutRunVR::State::StateBlockTracker {bool Recording(){return false;}}
 namespace OutRunVR::DinoSidecar {
@@ -180,9 +205,11 @@ cases=r'''
 using namespace OutRunVR::DinoSidecar;
 struct Fixture {
     IDirect3DDevice9 d;IDirect3DSurface9 stock[2],stockZ[2],priv[2],privZ[2],output[2];Event event;
-    DirectTransportSlot slot{&output[0],&output[1],&event,false,false};
+    DirectTransportSlot& slot=DirectTransportSlots[0];
     ExternalVehicleStageInput input{};
     Fixture(){
+        DirectTransportSlots={};slot={&output[0],&output[1],&event,false,false};ActiveDirectTransportSlot=0;
+        slot.leftHandle=&output[0];slot.rightHandle=&output[1];
         ExternalAtomicCandidates={};ExternalAtomicCandidates.device=&d;
         for(unsigned i=0;i<2;++i){
             ExternalAtomicCandidates.eyes[i]={&priv[i],&privZ[i]};
@@ -200,6 +227,7 @@ struct Fixture {
         FrameStereoIncomplete=FrameRightDrawFailed=R7CandidateResetInFlight=InternalStereoPass=R7VehicleStageInFlight=false;
         FrameStereoMetadata.valid=true;FrameStereoMetadata.poseSequence=7;DirectTransportResourcesReady=true;
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=fenceCalls=fenceRevoke=restoreErrors=0;
+        fencePolls=pollFault=DirectTransportFenceTimeouts=0;fakeTicks=0;DirectTransportGeneration=4;
         nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};
         NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;R7NativeCompletedVehicle={};
         bodyGeneration=dashGeneration=1;rawAssetRetire=copyAssetRetire=0;retireDashboard=false;
@@ -240,6 +268,9 @@ struct Fixture {
         return FinishNativeVehicleReplacement(&d,input,receipt);
     }
     R7StagedTransfer Transfer(){return R7TransferStagedVehicle(&d,slot,&stock[0],&stock[1],D3DTEXF_NONE);}
+    R7AtomicPresentTicket Queue(){auto result=Transfer();assert(result.handled&&SUCCEEDED(result.hr));slot.producerPending=true;slot.frameId=slot.pendingFrameId=71;return R7CaptureAtomicPresent(71);}
+    bool Complete(const R7AtomicPresentTicket& ticket){return R7CompleteAtomicPairAfterPresent(&d,ticket);}
+    bool Publish(const R7AtomicPresentTicket& ticket){return R7AuthorizeAtomicDescriptor(&d,ticket,7);}
     void LiveUnchanged(){assert(!stock[0].draws&&!stock[1].draws&&!stockZ[0].draws&&!stockZ[1].draws);}
     void Restored(){assert(d.rt==&stock[0]&&d.depth==&stockZ[0]&&!InternalStereoPass&&!R7VehicleStageInFlight);}
     ~Fixture(){for(unsigned i=0;i<2;++i)assert(!stock[i].refs&&!stockZ[i].refs&&!priv[i].refs&&!privZ[i].refs);}
@@ -349,11 +380,48 @@ int main(){
      assert(f.NativeStage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
     {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);assert(f.Transfer().handled&&f.slot.nativeVehicle.Same(R7NativeCompletedVehicle));
      ExternalAtomicReplayEpoch=0;assert(!f.Transfer().handled&&!f.slot.nativeVehicle.Same(f.slot.nativeVehicle));++cases;}
+    for(unsigned fault=0;fault<=7;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto ticket=f.Queue();
+        pollFault=fault;assert(f.Complete(ticket)==(fault==0));
+        assert(!f.slot.published&&f.slot.atomicFenceComplete==(fault==0)&&!f.event.refs);
+        if(fault==0){assert(!f.slot.producerPending&&f.slot.frameId==71);assert(f.Publish(ticket)&&f.slot.published);}
+        if(fault==1||fault==2)assert(f.slot.producerPending&&DirectTransportFenceTimeouts==1);
+        if(fault==3||fault==5||fault==6)assert(!f.slot.producerPending&&!f.slot.frameId);
+        if(fault==4||fault==7)assert(f.slot.producerPending&&f.slot.frameId==71);
+        ++cases;
+    }
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto ticket=f.Queue();
+     ++bodyGeneration;assert(!f.Complete(ticket)&&!fencePolls&&f.slot.producerPending&&!f.slot.published);++cases;}
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto ticket=f.Queue();
+     ActiveDirectTransportSlot=1;assert(!f.Complete(ticket)&&!fencePolls&&!f.slot.published);++cases;}
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);copyFail=2;auto ticket=f.Queue();
+     assert(!f.slot.nativeVehicle.Same(f.slot.nativeVehicle));++bodyGeneration;
+     assert(f.Complete(ticket)&&!f.slot.published&&f.Publish(ticket)&&f.slot.published&&f.output[0].pixels==1&&f.output[1].pixels==1);++cases;}
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto ticket=f.Queue();
+        assert(!f.Publish(ticket)&&f.Complete(ticket)&&!f.slot.published);
+        if(fault==1)++bodyGeneration;
+        if(fault==2)++dashGeneration;
+        if(fault==3)ExternalAtomicReplayEpoch=0;
+        if(fault==4)ActiveDirectTransportSlot=1;
+        assert(f.Publish(ticket)==(fault==0)&&f.slot.published==(fault==0));++cases;
+    }
+    {Fixture f;R7ExpectedPhysicalPresentScope scope(&f.d,true);NativeVehicleStockReplay receipt{};
+     assert(!BeginNativeVehicleReplacement(&f.d,f.input,receipt)&&f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
+    {Fixture f;NativeVehicleStockReplay receipt{};
+     f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {++R7CandidateBoundarySerial;return true;};
+     assert(!BeginNativeVehicleReplacement(&f.d,f.input,receipt));++cases;}
+    {Fixture f;f.input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {++R7CandidateBoundarySerial;return true;};
+     assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
+    {Fixture f;assert(!R7ExpectedPhysicalPresentDevice);{R7ExpectedPhysicalPresentScope scope(&f.d,true);
+     assert(R7ExpectedPhysicalPresentDevice==&f.d);{R7ExpectedPhysicalPresentScope inner(&f.d,false);
+     assert(!R7ExpectedPhysicalPresentDevice);}assert(R7ExpectedPhysicalPresentDevice==&f.d);}
+     assert(!R7ExpectedPhysicalPresentDevice);++cases;}
     std::cout<<"R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS "<<cases<<"\n";
 }
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+native_omit+transfer+stage+native_api+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+native_omit+transfer+completion+stage+native_api+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

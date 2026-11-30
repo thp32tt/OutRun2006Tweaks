@@ -814,7 +814,7 @@ namespace OutRunVRStereo
 				directTransport = ResolveDirectTransport(device, pendingFrameId);
 				if (directTransport)
 				{
-					++DirectTransportFrames;
+					if(!R7CaptureAtomicPresent(pendingFrameId))++DirectTransportFrames;
 					composedStereo = true;
 					pendingPoseSequence = FrameStereoPoseSequence;
 					if (!HostDirectTransportReady() && !directOnly)
@@ -868,7 +868,7 @@ namespace OutRunVRStereo
 			// Bootstrap keeps the independent mono fallback. After verified
 			// DirectGPU activation, hold the host's last known-good stereo frame
 			// instead of publishing an incomplete frame with no mono shadow.
-			const bool holdVerifiedStereo = R9MonoElisionArmed && stereoRequested &&
+			bool holdVerifiedStereo = R9MonoElisionArmed && stereoRequested &&
 				(!composedStereo || FrameStereoIncomplete || FrameRightDrawFailed ||
 				 FrameFailureReason != OutRunVR::StereoFailureNone);
 			if ((!composedStereo || FrameStereoIncomplete) && !R9MonoElisionArmed)
@@ -890,13 +890,26 @@ namespace OutRunVRStereo
 			MaybeLogSummary();
 			LARGE_INTEGER presentStart{};
 			QueryPerformanceCounter(&presentStart);
-			if (stereoRequested && !holdVerifiedStereo && (!directOnly || directTransport))
+            const auto atomicPair=directTransport?R7CaptureAtomicPresent(pendingFrameId):R7AtomicPresentTicket{};
+			if (!atomicPair && stereoRequested && !holdVerifiedStereo && (!directOnly || directTransport))
 				PublishRenderFrame(OutRunVR::StereoSbsFallbackMono, pendingFrameId, pendingPoseSequence,
 					presentStart.QuadPart, FrameFailureReason, nullptr, true, directTransport);
 
-			const HRESULT rawPresentHr = PresentHook.stdcall<HRESULT>(device, sourceRect, destRect, destWindowOverride, dirtyRegion);
+			const HRESULT rawPresentHr = [&](){
+                R7ExpectedPhysicalPresentScope scope(device,static_cast<bool>(atomicPair));
+                return PresentHook.stdcall<HRESULT>(device, sourceRect, destRect, destWindowOverride, dirtyRegion);
+            }();
 			const HRESULT hr = OutRunVRD3D9ExUpgradeR13::NormalizeLegacyPresentResult(
 				device, rawPresentHr);
+            // R9 is the live R26/R84 Present owner. Keep existing legacy
+            // behavior, but never advertise an unproven external transaction.
+            if(atomicPair){
+                if(!SUCCEEDED(rawPresentHr)||!SUCCEEDED(hr)||
+                    !R7CompleteAtomicPairAfterPresent(device,atomicPair)){
+                    directTransport=false;composedStereo=false;
+                    holdVerifiedStereo=directOnly||R9MonoElisionArmed;
+                }
+            }
 			if (Settings::VRTelemetry)
 				spdlog::info(
 					"VR TRACE FRAME PUBLISH FULL: presentEpoch={} beginScenes={} "
@@ -918,6 +931,15 @@ namespace OutRunVRStereo
 					static_cast<unsigned>(rawPresentHr),
 					static_cast<unsigned>(hr), presentStart.QuadPart);
 
+            if(composedStereo&&SUCCEEDED(hr)&&!FrameStereoIncomplete&&atomicPair){
+                if(PublishRenderFrame(OutRunVR::StereoSbsActive,pendingFrameId,pendingPoseSequence,
+                    presentStart.QuadPart,OutRunVR::StereoFailureNone,&FrameStereoMetadata,false,true,&atomicPair))
+                    ++DirectTransportFrames;
+                else{
+                    directTransport=false;composedStereo=false;
+                    holdVerifiedStereo=directOnly||R9MonoElisionArmed;
+                }
+            }
 			if (composedStereo && SUCCEEDED(hr) && !FrameStereoIncomplete)
 			{
 				if (directTransport && HostDirectTransportReady() && !R9MonoElisionArmed)
@@ -929,7 +951,7 @@ namespace OutRunVRStereo
 				if (R9MonoElisionArmed)
 					R9MonoElisionFailureStreak = 0;
 				PublishStereoState(OutRunVR::StereoSbsActive, true, pendingPoseSequence, pendingFrameId);
-				PublishRenderFrame(OutRunVR::StereoSbsActive, pendingFrameId, pendingPoseSequence,
+				if(!atomicPair)PublishRenderFrame(OutRunVR::StereoSbsActive, pendingFrameId, pendingPoseSequence,
 					presentStart.QuadPart, OutRunVR::StereoFailureNone, &FrameStereoMetadata, false, directTransport);
 				if (!FirstStereoActiveLogged)
 				{

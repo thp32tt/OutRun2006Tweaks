@@ -192,6 +192,10 @@ namespace OutRunVRStereo
             // Diagnostic correlation only: assigned after both candidate
             // copies and EVENT Issue; never authorizes presentation.
             OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};
+            // Both candidate and stock transactional copies need a producer fence.
+            std::uint64_t atomicPresentEpoch=0;
+            std::uint32_t atomicTransportGeneration=0;
+            bool atomicFenceComplete=false;
 		};
 
 		std::array<DirectTransportSlot, OutRunVR::RenderFrameRingSize> DirectTransportSlots{};
@@ -1873,6 +1877,7 @@ namespace OutRunVRStereo
         std::uint64_t ExternalAtomicAllocationAttemptEpoch=0;
         // Physical presentation may not advance the stock PresentEpoch.
         std::uint64_t R7CandidateBoundarySerial=0;
+        thread_local IDirect3DDevice9* R7ExpectedPhysicalPresentDevice=nullptr;
         OutRunVR::DinoSidecar::IsolatedVehicleKey R7StagedVehicle{};
         OutRunVR::DinoSidecar::IsolatedVehicleKey R7NativeCompletedVehicle{};
         OutRunVR::DinoSidecar::ExternalVehicleStageInput R7NativePublicationInput{};
@@ -1940,7 +1945,8 @@ namespace OutRunVRStereo
             if(StereoBaseCallbacksArmed.load(std::memory_order_acquire)){
                 IDirect3DDevice9* owner=nullptr;
                 const bool known=chain&&SUCCEEDED(chain->GetDevice(&owner))&&owner;
-                if(!known||IsGameDevice(owner)){
+                if(!known||(IsGameDevice(owner)&&
+                    (owner!=R7ExpectedPhysicalPresentDevice||R7CandidateAdditionalChainSeen))){
                     ++R7CandidateBoundarySerial;
                     ExternalAtomicReplayEpoch=0;
                     ExternalAtomicAllocationAttemptEpoch=PresentEpoch;
@@ -2058,7 +2064,8 @@ namespace OutRunVRStereo
             const RECT* sourceRect,const RECT* destRect,HWND window,
             const RGNDATA* dirty,DWORD flags)
         {
-            if(StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&IsGameDevice(device)){
+            if(StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&IsGameDevice(device)&&
+                device!=R7ExpectedPhysicalPresentDevice){
                 ++R7CandidateBoundarySerial;
                 ExternalAtomicReplayEpoch=0;
                 ExternalAtomicAllocationAttemptEpoch=PresentEpoch;
@@ -2716,6 +2723,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
         {
             using namespace OutRunVR::DinoSidecar;
             slot.nativeVehicle={};
+            slot.atomicPresentEpoch=0;slot.atomicTransportGeneration=0;slot.atomicFenceComplete=false;
             const auto key=R7NativeCompletedVehicle;
             if(stockLeft!=BackBuffer||stockRight!=RightEyeSurface||
                 !R7StagedVehicleCurrent(device)){
@@ -2750,11 +2758,13 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 },
                 [&](){last=event->Issue(D3DISSUE_END);return SUCCEEDED(last);});
             if(result==IsolatedPairTransfer::Candidate){
+                slot.atomicPresentEpoch=epoch;slot.atomicTransportGeneration=transport;
                 slot.nativeVehicle=key;
                 R7ReportNativePair(key,"CANDIDATE_PAIR_EVENT_QUEUED",S_OK);
                 return {true,S_OK,false};
             }
             if(result==IsolatedPairTransfer::Stock){
+                slot.atomicPresentEpoch=epoch;slot.atomicTransportGeneration=transport;
                 R7ReportNativePair(key,"STOCK_PAIR_EVENT_QUEUED",S_OK);
                 return {true,S_OK,false};
             }
@@ -2794,6 +2804,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
 					}
 					else
 					{
+                        if(slot.atomicPresentEpoch){R7StagedTransportFaultGeneration=DirectTransportGeneration;return false;}
 						slot.producerPending=false;
 						slot.pendingFrameId=0;
 						slot.frameId=0;
@@ -2841,11 +2852,111 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
 			return true;
 		}
 
+        // A copied pair is not publishable until its exact producer EVENT
+        // completes. Snapshot the slot before the owning physical Present.
+        struct R7AtomicPresentTicket {
+            std::uint64_t epoch=0;
+            std::uint32_t generation=0,frame=0,index=0;
+            OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};
+            explicit operator bool() const noexcept{return frame!=0;}
+        };
+        R7AtomicPresentTicket R7CaptureAtomicPresent(std::uint32_t frameId) noexcept
+        {
+            if(!frameId||ActiveDirectTransportSlot>=DirectTransportSlots.size())return {};
+            const auto& slot=DirectTransportSlots[ActiveDirectTransportSlot];
+            if(!slot.atomicPresentEpoch||slot.frameId!=frameId)return {};
+            return {slot.atomicPresentEpoch,slot.atomicTransportGeneration,frameId,ActiveDirectTransportSlot,slot.nativeVehicle};
+        }
+        struct R7ExpectedPhysicalPresentScope {
+            IDirect3DDevice9* previous;
+            R7ExpectedPhysicalPresentScope(IDirect3DDevice9* device,bool atomic) noexcept
+                :previous(R7ExpectedPhysicalPresentDevice)
+            {R7ExpectedPhysicalPresentDevice=atomic?device:nullptr;}
+            ~R7ExpectedPhysicalPresentScope(){R7ExpectedPhysicalPresentDevice=previous;}
+            R7ExpectedPhysicalPresentScope(const R7ExpectedPhysicalPresentScope&)=delete;
+        };
+        bool R7CompleteAtomicPairAfterPresent(IDirect3DDevice9* device,
+            const R7AtomicPresentTicket& ticket) noexcept
+        {
+            if(!ticket||ticket.index>=DirectTransportSlots.size())return false;
+            auto& slot=DirectTransportSlots[ticket.index];
+            auto* const fence=slot.fence;
+            auto* const left=slot.leftSurface;auto* const right=slot.rightSurface;
+            const auto key=ticket.nativeVehicle;
+            const bool candidate=key.Same(key);
+            auto owned=[&](){return ticket.epoch&&ticket.epoch==PresentEpoch&&ticket.generation&&
+                ticket.generation==DirectTransportGeneration&&DirectTransportResourcesReady&&
+                ActiveDirectTransportSlot==ticket.index&&
+                slot.atomicPresentEpoch==ticket.epoch&&slot.atomicTransportGeneration==ticket.generation&&
+                slot.frameId==ticket.frame&&slot.pendingFrameId==ticket.frame&&
+                slot.producerPending&&!slot.published&&!slot.atomicFenceComplete&&fence&&left&&right&&
+                slot.fence==fence&&slot.leftSurface==left&&slot.rightSurface==right;};
+            auto current=[&](){return owned()&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
+                (candidate?(key.Same(slot.nativeVehicle)&&key.Same(R7NativeCompletedVehicle)&&
+                    R7StagedVehicleCurrent(device)):!slot.nativeVehicle.Same(slot.nativeVehicle))&&owned();};
+            if(!current())return false;
+            // Local COM lease: a GetData callback may retire the ring. Never
+            // poll that retired query again or write into its replacement slot.
+            fence->AddRef();
+            const auto deadline=GetTickCount64()+1;
+            bool ready=false;
+            while(current()){
+                const HRESULT hr=fence->GetData(nullptr,0,0);
+                if(hr==S_OK){ready=true;break;}
+                if(hr!=S_FALSE||!owned()||GetTickCount64()>=deadline)break;
+                Sleep(0);
+            }
+            fence->Release();
+            if(!owned())return false;
+            if(!ready){++DirectTransportFenceTimeouts;return false;}
+            const bool publish=current();
+            if(!owned())return false;
+            slot.producerPending=false;
+            slot.pendingFrameId=0;
+            if(!publish){
+                slot.frameId=0;slot.nativeVehicle={};
+                slot.atomicPresentEpoch=0;slot.atomicTransportGeneration=0;
+                return false;
+            }
+            // Producer completion is not host publication. The descriptor
+            // writer alone transfers ownership to the consumer.
+            slot.atomicFenceComplete=true;
+            return true;
+        }
+        bool R7AuthorizeAtomicDescriptor(IDirect3DDevice9* device,
+            const R7AtomicPresentTicket& ticket,std::uint32_t pose) noexcept
+        {
+            if(!ticket||ticket.index>=DirectTransportSlots.size())return false;
+            auto& slot=DirectTransportSlots[ticket.index];
+            const auto& key=ticket.nativeVehicle;
+            const bool candidate=key.Same(key);
+            auto owned=[&](){return ticket.epoch==PresentEpoch&&ticket.generation&&
+                ticket.generation==DirectTransportGeneration&&DirectTransportResourcesReady&&
+                ActiveDirectTransportSlot==ticket.index&&slot.atomicPresentEpoch==ticket.epoch&&
+                slot.atomicTransportGeneration==ticket.generation&&slot.frameId==ticket.frame&&
+                slot.atomicFenceComplete&&!slot.producerPending&&!slot.pendingFrameId&&!slot.published&&
+                slot.leftSurface&&slot.rightSurface&&slot.leftHandle&&slot.rightHandle&&slot.fence;};
+            if(!owned())return false;
+            const bool current=pose&&pose==FrameStereoPoseSequence&&FrameStereoMetadata.valid&&
+                FrameStereoMetadata.poseSequence==pose&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
+                (candidate?(key.pose==pose&&key.Same(slot.nativeVehicle)&&key.Same(R7NativeCompletedVehicle)&&
+                    R7StagedVehicleCurrent(device)):!slot.nativeVehicle.Same(slot.nativeVehicle));
+            if(!owned())return false;
+            if(!current){
+                // Completed but never advertised: reclaim without a host ACK.
+                slot.frameId=0;slot.nativeVehicle={};slot.atomicPresentEpoch=0;
+                slot.atomicTransportGeneration=0;slot.atomicFenceComplete=false;
+                return false;
+            }
+            slot.published=true;
+            return true;
+        }
+
 		bool DirectTransportFrameReadyAfterPresent(std::uint32_t frameId)
 		{
 			if(!frameId||ActiveDirectTransportSlot>=DirectTransportSlots.size())return false;
 			auto&slot=DirectTransportSlots[ActiveDirectTransportSlot];
-			if(slot.frameId!=frameId||slot.pendingFrameId!=frameId||!slot.fence)return false;
+			if(slot.atomicPresentEpoch||slot.frameId!=frameId||slot.pendingFrameId!=frameId||!slot.fence)return false;
 
 			// Present has already flushed the frame. Allow at most 1 ms of bounded
 			// completion grace here; the old 4 ms pre-Present wait consumed a large
@@ -3324,9 +3435,15 @@ if(WaitForEventQuery(slot.fence,1,0u))
 				tag, sizeof(tag));
 		}
 
-		void PublishRenderFrame(std::uint32_t state,std::uint32_t frameId,std::uint32_t sourcePoseSequence,std::int64_t presentQpc,OutRunVR::StereoFailureReason failureReason,const OutRunVRRenderer::LatchedStereoFrame* stereo,bool presentInFlight=false,bool directTransport=false)
+		bool PublishRenderFrame(std::uint32_t state,std::uint32_t frameId,std::uint32_t sourcePoseSequence,std::int64_t presentQpc,OutRunVR::StereoFailureReason failureReason,const OutRunVRRenderer::LatchedStereoFrame* stereo,bool presentInFlight=false,bool directTransport=false,const R7AtomicPresentTicket* atomicTicket=nullptr)
 		{
-			if(!EnsureRenderFrameState())return;const std::uint32_t slotIndex=frameId?(frameId-1u)%OutRunVR::RenderFrameRingSize:(RenderFrameRing->latestSlot+1u)%OutRunVR::RenderFrameRingSize;auto&frame=RenderFrameRing->slots[slotIndex];LONG seq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));if((seq&1)==0)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));MemoryBarrier();frame.magic=OutRunVR::RenderFrameMagic;frame.protocolVersion=OutRunVR::RenderFrameProtocolVersion;frame.structSize=sizeof(frame);frame.clientPid=GetCurrentProcessId();frame.state=state;frame.frameId=frameId;frame.sourcePoseSequence=sourcePoseSequence;frame.presentationMode=GameplayActive()?OutRunVR::PresentationGameplay:OutRunVR::PresentationTheater;frame.flags=presentInFlight?OutRunVR::RenderFramePresentInFlight:0;frame.failureReason=static_cast<std::uint32_t>(failureReason);const bool directSizedFrame=directTransport&&DirectTransportResourcesReady&&DirectTransportWidth&&DirectTransportHeight;frame.backbufferWidth=directSizedFrame?DirectTransportWidth:BackBufferDesc.Width;frame.backbufferHeight=directSizedFrame?DirectTransportHeight:BackBufferDesc.Height;frame.presentQpc=presentQpc;std::memset(frame.eye,0,sizeof(frame.eye));std::memset(frame.reserved,0,sizeof(frame.reserved));frame.reserved[OutRunVR::RenderFrameRunGenerationIndex]=RenderFrameRunGeneration;WriteGameBuildTag(frame);WriteGameMirrorClientRect(frame);frame.reserved[OutRunVR::RenderFrameCadenceRequestIndex]=OutRunVRRenderer::GetActiveCadenceRequestId();if(OutRunVR::Pacing::Enabled()&&!presentInFlight&&frameId){LARGE_INTEGER published{};QueryPerformanceCounter(&published);OutRunVR::Pacing::StampPublished(frame,published.QuadPart,false);}if(directTransport&&DirectTransportResourcesReady&&ActiveDirectTransportSlot<DirectTransportSlots.size()){const auto&transport=DirectTransportSlots[ActiveDirectTransportSlot];if(transport.leftHandle&&transport.rightHandle&&transport.frameId==frameId){frame.flags|=OutRunVR::RenderFrameDirectGpuTransport;frame.reserved[OutRunVR::RenderFrameDirectLeftHandleIndex]=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.leftHandle));frame.reserved[OutRunVR::RenderFrameDirectRightHandleIndex]=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.rightHandle));frame.reserved[OutRunVR::RenderFrameDirectWidthIndex]=DirectTransportWidth;frame.reserved[OutRunVR::RenderFrameDirectHeightIndex]=DirectTransportHeight;frame.reserved[OutRunVR::RenderFrameDirectFormatIndex]=static_cast<std::uint32_t>(DirectTransportFormat);frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex]=DirectTransportGeneration;frame.reserved[OutRunVR::RenderFrameDirectSlotIndex]=ActiveDirectTransportSlot;}}if(!presentInFlight&&state==OutRunVR::StereoSbsActive&&stereo&&stereo->valid&&frameId){const std::uint32_t transportFlag=frame.flags&OutRunVR::RenderFrameDirectGpuTransport;frame.flags=transportFlag|OutRunVR::RenderFrameStereoComplete|OutRunVR::RenderFrameWorldStereo|OutRunVR::RenderFrameDrawDuplicated|OutRunVR::RenderFrameEffectivePoseValid;for(int eye=0;eye<2;++eye){std::memcpy(frame.eye[eye].orientation,stereo->effectiveEyeOrientation[eye],sizeof(frame.eye[eye].orientation));std::memcpy(frame.eye[eye].position,stereo->effectiveEyePosition[eye],sizeof(frame.eye[eye].position));frame.eye[eye].fov=stereo->eyeFov[eye];}}MemoryBarrier();seq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));if(seq&1)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));LONG ringSeq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));if((ringSeq&1)==0)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));MemoryBarrier();RenderFrameRing->clientPid=GetCurrentProcessId();RenderFrameRing->latestSlot=slotIndex;MemoryBarrier();ringSeq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));if(ringSeq&1)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));
+            // No in-flight or implicit legacy descriptor may expose this pair.
+            if(!atomicTicket&&directTransport&&R7CaptureAtomicPresent(frameId))return false;
+            if(!EnsureRenderFrameState())return false;
+            if(atomicTicket&&(!directTransport||presentInFlight||state!=OutRunVR::StereoSbsActive||
+                atomicTicket->frame!=frameId||!stereo||!stereo->valid||
+                !R7AuthorizeAtomicDescriptor(ExternalAtomicCandidates.device,*atomicTicket,sourcePoseSequence)))return false;
+            const std::uint32_t slotIndex=frameId?(frameId-1u)%OutRunVR::RenderFrameRingSize:(RenderFrameRing->latestSlot+1u)%OutRunVR::RenderFrameRingSize;auto&frame=RenderFrameRing->slots[slotIndex];LONG seq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));if((seq&1)==0)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));MemoryBarrier();frame.magic=OutRunVR::RenderFrameMagic;frame.protocolVersion=OutRunVR::RenderFrameProtocolVersion;frame.structSize=sizeof(frame);frame.clientPid=GetCurrentProcessId();frame.state=state;frame.frameId=frameId;frame.sourcePoseSequence=sourcePoseSequence;frame.presentationMode=GameplayActive()?OutRunVR::PresentationGameplay:OutRunVR::PresentationTheater;frame.flags=presentInFlight?OutRunVR::RenderFramePresentInFlight:0;frame.failureReason=static_cast<std::uint32_t>(failureReason);const bool directSizedFrame=directTransport&&DirectTransportResourcesReady&&DirectTransportWidth&&DirectTransportHeight;frame.backbufferWidth=directSizedFrame?DirectTransportWidth:BackBufferDesc.Width;frame.backbufferHeight=directSizedFrame?DirectTransportHeight:BackBufferDesc.Height;frame.presentQpc=presentQpc;std::memset(frame.eye,0,sizeof(frame.eye));std::memset(frame.reserved,0,sizeof(frame.reserved));frame.reserved[OutRunVR::RenderFrameRunGenerationIndex]=RenderFrameRunGeneration;WriteGameBuildTag(frame);WriteGameMirrorClientRect(frame);frame.reserved[OutRunVR::RenderFrameCadenceRequestIndex]=OutRunVRRenderer::GetActiveCadenceRequestId();if(OutRunVR::Pacing::Enabled()&&!presentInFlight&&frameId){LARGE_INTEGER published{};QueryPerformanceCounter(&published);OutRunVR::Pacing::StampPublished(frame,published.QuadPart,false);}if(directTransport&&DirectTransportResourcesReady&&ActiveDirectTransportSlot<DirectTransportSlots.size()){const auto&transport=DirectTransportSlots[ActiveDirectTransportSlot];if(transport.leftHandle&&transport.rightHandle&&transport.frameId==frameId){frame.flags|=OutRunVR::RenderFrameDirectGpuTransport;frame.reserved[OutRunVR::RenderFrameDirectLeftHandleIndex]=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.leftHandle));frame.reserved[OutRunVR::RenderFrameDirectRightHandleIndex]=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.rightHandle));frame.reserved[OutRunVR::RenderFrameDirectWidthIndex]=DirectTransportWidth;frame.reserved[OutRunVR::RenderFrameDirectHeightIndex]=DirectTransportHeight;frame.reserved[OutRunVR::RenderFrameDirectFormatIndex]=static_cast<std::uint32_t>(DirectTransportFormat);frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex]=DirectTransportGeneration;frame.reserved[OutRunVR::RenderFrameDirectSlotIndex]=ActiveDirectTransportSlot;}}if(!presentInFlight&&state==OutRunVR::StereoSbsActive&&stereo&&stereo->valid&&frameId){const std::uint32_t transportFlag=frame.flags&OutRunVR::RenderFrameDirectGpuTransport;frame.flags=transportFlag|OutRunVR::RenderFrameStereoComplete|OutRunVR::RenderFrameWorldStereo|OutRunVR::RenderFrameDrawDuplicated|OutRunVR::RenderFrameEffectivePoseValid;for(int eye=0;eye<2;++eye){std::memcpy(frame.eye[eye].orientation,stereo->effectiveEyeOrientation[eye],sizeof(frame.eye[eye].orientation));std::memcpy(frame.eye[eye].position,stereo->effectiveEyePosition[eye],sizeof(frame.eye[eye].position));frame.eye[eye].fov=stereo->eyeFov[eye];}}MemoryBarrier();seq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));if(seq&1)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));LONG ringSeq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));if((ringSeq&1)==0)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));MemoryBarrier();RenderFrameRing->clientPid=GetCurrentProcessId();RenderFrameRing->latestSlot=slotIndex;MemoryBarrier();ringSeq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));if(ringSeq&1)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));
             // Only the real shared-frame publisher may label a candidate
             // as published. Queued copies or a successful Issue are not
             // equivalent to GPU completion or headset display.
@@ -3338,6 +3455,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     transport.nativeVehicle.Same(transport.nativeVehicle))
                     R7ReportNativePair(transport.nativeVehicle,"CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED",S_OK);
             }
+            return true;
 		}
 
         void R7RetireDirectResetFrameIdentity()
@@ -4378,13 +4496,18 @@ if(WaitForEventQuery(slot.fence,1,0u))
 					stereoRequested,directTransport,directOnlyHold))
 				PublishRenderFrame(OutRunVR::StereoSbsFallbackMono,pendingFrameId,pendingPoseSequence,presentStart.QuadPart,FrameFailureReason,nullptr,true,false);
 
-			const HRESULT hr=PresentHook.stdcall<HRESULT>(device,sourceRect,destRect,destWindowOverride,dirtyRegion);
+            const auto atomicPair=directTransport?R7CaptureAtomicPresent(pendingFrameId):R7AtomicPresentTicket{};
+			const HRESULT hr=[&](){
+                R7ExpectedPhysicalPresentScope scope(device,static_cast<bool>(atomicPair));
+                return PresentHook.stdcall<HRESULT>(device,sourceRect,destRect,destWindowOverride,dirtyRegion);
+            }();
 
 			if(directTransport)
 			{
-				if(SUCCEEDED(hr)&&DirectTransportFrameReadyAfterPresent(pendingFrameId))
+				if(SUCCEEDED(hr)&&(atomicPair?R7CompleteAtomicPairAfterPresent(device,atomicPair):
+                    DirectTransportFrameReadyAfterPresent(pendingFrameId)))
 				{
-					++DirectTransportFrames;
+					if(!atomicPair)++DirectTransportFrames;
 				}
 				else
 				{
@@ -4394,10 +4517,16 @@ if(WaitForEventQuery(slot.fence,1,0u))
 				}
 			}
 
+            if(composedStereo&&SUCCEEDED(hr)&&!FrameStereoIncomplete&&atomicPair){
+                if(PublishRenderFrame(OutRunVR::StereoSbsActive,pendingFrameId,pendingPoseSequence,
+                    presentStart.QuadPart,OutRunVR::StereoFailureNone,&FrameStereoMetadata,false,true,&atomicPair))
+                    ++DirectTransportFrames;
+                else{directTransport=false;composedStereo=false;markDirectOnlyHold();}
+            }
 			if(composedStereo&&SUCCEEDED(hr)&&!FrameStereoIncomplete)
 			{
 				PublishStereoState(OutRunVR::StereoSbsActive,true,pendingPoseSequence,pendingFrameId);
-				PublishRenderFrame(OutRunVR::StereoSbsActive,pendingFrameId,pendingPoseSequence,presentStart.QuadPart,OutRunVR::StereoFailureNone,&FrameStereoMetadata,false,directTransport);
+				if(!atomicPair)PublishRenderFrame(OutRunVR::StereoSbsActive,pendingFrameId,pendingPoseSequence,presentStart.QuadPart,OutRunVR::StereoFailureNone,&FrameStereoMetadata,false,directTransport);
 				if(!FirstStereoActiveLogged)
 				{
 					FirstStereoActiveLogged=true;
@@ -4664,14 +4793,18 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input) noexcept
     {
         using namespace OutRunVR::DinoSidecar;
-        if(R7VehicleStageInFlight||InternalStereoPass||!IsGameDevice(device)||!GameplayActive()||
+        const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+        const auto generation=ExternalAtomicCandidates.generation;
+        if(R7VehicleStageInFlight||R7ExpectedPhysicalPresentDevice||InternalStereoPass||!IsGameDevice(device)||!GameplayActive()||
             !input.nativeCurrent||!input.nativeFrame||!input.pose||!input.player||
             !input.nativeCurrent(input)||FrameStereoIncomplete||FrameRightDrawFailed||
             FrameStereoPoseSequence!=input.pose||!FrameStereoMetadata.valid||
             !ExternalAtomicReplayEpoch||ExternalAtomicReplayEpoch!=PresentEpoch||
             !MatrixFinite(input.world)||!MatrixFinite(input.centerView)||
             !MatrixFinite(input.centerProjection)||!TargetIsBackBuffer()||
-            !DrawIndexedPrimitiveHook||!SetRenderTargetHook||!SetDepthStencilSurfaceHook)
+            !DrawIndexedPrimitiveHook||!SetRenderTargetHook||!SetDepthStencilSurfaceHook||
+            epoch!=PresentEpoch||boundary!=R7CandidateBoundarySerial||
+            generation!=ExternalAtomicCandidates.generation)
             return IsolatedStageResult::Unavailable;
         // A repeated native leaf in the same Present must not blend a
         // second vehicle into the private depth/color pair. Until A4 proves
@@ -4685,8 +4818,6 @@ if(WaitForEventQuery(slot.fence,1,0u))
         R7StagedVehicle={};
         struct StageScope { StageScope(){R7VehicleStageInFlight=true;}
             ~StageScope(){R7VehicleStageInFlight=false;} } stageScope;
-        const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
-        const auto generation=ExternalAtomicCandidates.generation;
         auto ownerCurrent=[&](){return ExternalAtomicCandidates.generation==generation&&
             ExternalAtomicCandidates.device==device&&!R7CandidateResetInFlight;};
         auto frameCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&
@@ -4820,7 +4951,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         if(!NativeVehiclePmtConsumerReady.load(std::memory_order_acquire))return "NATIVE_PMT_CONSUMER_MISSING";
         if(!StereoBaseCallbacksArmed.load(std::memory_order_acquire))return "STEREO_HOOKS_NOT_READY";
         if(!Settings::VRDirectGpuOnly||!HostDirectTransportReady())return "DIRECTGPU_NOT_READY";
-        if(!GameplayActive()||InternalStereoPass||R7VehicleStageInFlight||
+        if(!GameplayActive()||InternalStereoPass||R7VehicleStageInFlight||R7ExpectedPhysicalPresentDevice||
             ActiveNativeVehicleStockReplay)return "NOT_MAIN_GAMEPLAY_OWNER";
         if(R7CandidateResetInFlight||!R7CandidatePresentBoundaryCovered||
             !R7CandidateResetBoundaryCovered)return "BOUNDARY_NOT_READY";
@@ -4854,6 +4985,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
         OutRunVR::DinoSidecar::NativeVehicleStockReplay& replay) noexcept
     {
         using namespace OutRunVR::DinoSidecar;
+        const IsolatedVehicleKey key{ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
+            PresentEpoch,input.nativeFrame,input.pose,input.player};
+        const auto sameOwner=[&](){return key.Same({ExternalAtomicCandidates.generation,
+            R7CandidateBoundarySerial,PresentEpoch,input.nativeFrame,input.pose,input.player});};
         if(!NativeVehicleReplacementBackendReady()||!IsGameDevice(device)||
             ExternalAtomicCandidates.device!=device||!input.nativeCurrent||!input.publishCurrent||
             !input.nativeCurrent(input)||!input.publishCurrent(input)||!NativeVehicleReplacementBackendReady()||
@@ -4869,11 +5004,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
             (input.includeDashboard&&(!GlobalDashboardGpu().ReadyForCandidateSeed(
                 device,FerrariModelSlot::GenericId,input.carId)||
                 !GlobalDashboardGpu().IsolatedCandidateSeedAdmitted(PresentEpoch)))||
-            !R7VehicleResourcesCurrent(device,input,PresentEpoch))
+            !R7VehicleResourcesCurrent(device,input,PresentEpoch)||!sameOwner())
             return false;
         replay={};
-        replay.key={ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
-            PresentEpoch,input.nativeFrame,input.pose,input.player};
+        replay.key=key;
         return true;
     }
     OutRunVR::DinoSidecar::IsolatedStageResult FinishNativeVehicleReplacement(
@@ -4887,9 +5021,11 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // Only retire the frame whose native model was omitted; a reset
             // may already have installed a different replay generation.
             if(replay.key.resource==ExternalAtomicCandidates.generation&&
-                replay.key.present==PresentEpoch)ExternalAtomicReplayEpoch=0;
-            R7NativeCompletedVehicle={};
-            R7NativePublicationInput={};
+                replay.key.present==PresentEpoch&&replay.key.boundary==R7CandidateBoundarySerial){
+                ExternalAtomicReplayEpoch=0;
+                R7NativeCompletedVehicle={};
+                R7NativePublicationInput={};
+            }
         };
         if(!replay.Ready()||!replay.key.Same(now)||!NativeVehicleReplacementBackendReady()){
             discard();return IsolatedStageResult::Unavailable;
