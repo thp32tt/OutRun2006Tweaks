@@ -4600,17 +4600,18 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
-      "iteration": 118,
-      "base_head": "2b27e61048229137c520727ba3485650ca0f2cf7",
-      "focus": "A2 single-level render-to-texture auxiliary producer/consumer lifetime and writer coverage",
-      "implementation": "Actual R7 optional CreateTexture/UpdateTexture hooks require unique base/Ex targets, independently roll back without disabling standalone coverage. Only explicit single-level, nonshared, non-dynamic DEFAULT render-target textures with verified level descriptor and physical parent receive texture-specific creation ID. Standalone tag additionally requires actual device container. Existing full ColorFill/Clear/unbind/full StretchRect propagate proof to/from tagged level zero; physical UpdateTexture invalidates receipts even on failure or reentry. Offscreen copy/fill retires nested overwritten proof and rechecks destination identity/unbinding after successful writes. No arbitrary raster, cube/mipped/shared sources or guard activation.",
-      "test": "Actual extracted C++17 auxiliary producer/consumer owner 194 PASS (+20); whole-vehicle isolated stage/transport 193 PASS; changed depth bootstrap, initialization, explicit surface writer (25625), upload owner (12801), reset/Present tests PASS. Initial mock indentation warning corrected; final run green. Mock driver only.",
-      "ci": "New exact SHA Windows build/HUD/all-car/package pending; existing automatic push CI unchanged.",
-      "remaining": "A1-A4 IN_PROGRESS. Texture proof admits only proven full initialization/copy; arbitrary raster-produced and scene-dependent sources still fail closed for shared copies. R29 has raw draw owners but no raw Clear wrapper in its source; continue actual other-module raw Clear callsite trace. Real GPU hook coverage, HMD and 120fps UNTESTED.",
-      "next_source_action": "Trace actual render-to-texture raster consumers and raw Clear callsites across R30/R33/device wrappers; implement conservative scene-derived producer dependency and exact per-eye replay rather than treating arbitrary shared textures as equivalent.",
+      "iteration": 119,
+      "base_head": "360f755f524435b0465d2a0a958bbb4d4e648af1",
+      "focus": "A2 independent fully initialized RTT raster producer continuation in base and raw owners",
+      "implementation": "R7 actual base ExecuteStereoDraw OFFSCREEN_SINGLE and R29 raw disjoint raster path now share R7ExecuteAuxiliaryRaster. A fully cleared tagged bound RT retains its receipt across successful single physical raster and depth-only Clear if actual RT0/MRT/depth disjointness, generation/epoch/boundary, sampling bindings and mutation serial remain valid. Inspect actual 16 pixel and 5 special sampler bindings, admit ordinary non-RT/non-depth 2D inputs only; unknown or dependent sampling declines. Preserve stock HRESULT, no duplicate auxiliary draw, retire nested proofs before/after draw and Clear; pre-call reset retires IO. Exact single RT0 unbind and both-eye StretchRect consume the updated receipt. R9/R22 direct Clear fallbacks traced; kept unchanged because eligibility/recovery routes cannot certify new proof. No guard activation.",
+      "test": "Actual extracted C++17 auxiliary owner 232 PASS (+38); raw R29 receipt 1714, raw capture 96, unmirrored 1920, R22 fallback 240 PASS; whole-vehicle stage/transport 193 PASS; changed depth bootstrap/initialization and explicit writer/upload regressions PASS. Final focused run green; mocked D3D only.",
+      "ci": "New exact-SHA CI pending; existing automatic push CI unchanged.",
+      "remaining": "A1-A4 IN_PROGRESS. Independent mono producer only; actual scene-derived RTT cannot yet be replayed per eye, and unknown/cube/volume/RT/depth sampler dependencies or unavailable getters deny proof. Real D3D9Ex sampler coverage, added getter cost, HMD and 120fps UNTESTED. R9/R22 raw failed eligibility/restore routes remain conservative.",
+      "next_source_action": "Implement inactive per-eye auxiliary color-copy lineage storage and consumption for explicit stock-eye-to-RTT copies, then physical texture-sampling substitution/restore at candidate draw with fail-closed lifetime and unknown consumers. Optimize actual sampler probes using proven caps/state-block tracking without assuming bindings.",
       "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "a3ef8b0890fcbb140224d90f78b0e8a4c2cfd8a3",
-        "tests/r7_auxiliary_fill_provenance_test.py": "1a1c17b67195f354af6a65b2675a3abda1f217d5"
+        "src/vr/d3d9/stereo_renderer_r7.inc": "d48eeb34b459f4e0027e49ef2ba6692abb73171d",
+        "tests/r7_auxiliary_fill_provenance_test.py": "9aee3ca1b428ab24a50e6ec1a21f6af029cd3e38",
+        "tests/r29_raw_depth_receipt_test.py": "c3ff146c27e5fa63e89827bb599a9c9efcd60cf3"
       }
     }
   },

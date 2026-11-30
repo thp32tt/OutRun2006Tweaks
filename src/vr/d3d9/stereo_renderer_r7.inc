@@ -2709,6 +2709,108 @@ namespace OutRunVRStereo
                 proof.Current()&&R7AuxiliaryUnbound(device,surface)&&proof.Current();
         }
 
+        // A fully initialized auxiliary color may be extended by a single
+        // physical stock raster, but only on the same disjoint bound target.
+        // This is a shared mono producer, NOT a scene-derived per-eye replay.
+        bool R7AuxiliaryBoundCurrent(IDirect3DDevice9* device,
+            const R7AuxiliaryFillProof& proof) noexcept
+        {
+            if(!proof.Current()||!proof.awaitingUnbind||InternalStereoPass||
+                ExternalAtomicCandidates.device!=device||!R7CandidateDisjointOffscreenRaster(device)||
+                !proof.Current())return false;
+            IDirect3DSurface9* rt=nullptr;
+            std::uint64_t id=0;
+            bool ok=SUCCEEDED(device->GetRenderTarget(0,&rt))&&rt&&proof.Current()&&
+                rt==TrackedRenderTarget&&R7ReadAuxiliaryCreation(rt,id)&&id==proof.id&&proof.Current();
+            ReleaseCom(rt);
+            const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
+            if(!ok||!proof.Current()||!slots||slots>4)return false;
+            for(UINT slot=1;slot<slots;++slot){
+                const HRESULT hr=device->GetRenderTarget(slot,&rt);
+                ok=!rt&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
+                ReleaseCom(rt);if(!ok||!proof.Current())return false;
+            }
+            return proof.Current();
+        }
+        bool R7AuxiliaryRasterInputsIndependent(IDirect3DDevice9* device,
+            const R7AuxiliaryFillProof& proof) noexcept
+        {
+            // Inspect real bindings, not SetTexture shadows: state blocks
+            // can restore sampling state without invoking those hooks.
+            // Ordinary non-RT/non-depth 2D textures are read-only inputs to
+            // this mono draw. Any RTT/depth/cube/volume or failed getter is
+            // deliberately unknown until an eye-specific producer exists.
+            for(DWORD i=0;i<21;++i){
+                if(!proof.Current())return false;
+                const DWORD slot=i<16?i:D3DDMAPSAMPLER+(i-16);
+                IDirect3DBaseTexture9* texture=nullptr;
+                const HRESULT hr=device->GetTexture(slot,&texture);
+                bool ok=SUCCEEDED(hr)&&proof.Current();
+                if(ok&&texture){
+                    D3DSURFACE_DESC desc{};
+                    ok=texture->GetType()==D3DRTYPE_TEXTURE&&proof.Current()&&
+                        SUCCEEDED(static_cast<IDirect3DTexture9*>(texture)->GetLevelDesc(0,&desc))&&
+                        proof.Current()&&!(desc.Usage&(D3DUSAGE_RENDERTARGET|D3DUSAGE_DEPTHSTENCIL));
+                }
+                ReleaseCom(texture);
+                if(!ok||!proof.Current())return false;
+            }
+            return proof.Current();
+        }
+        template<class Draw>
+        HRESULT R7ExecuteAuxiliaryRaster(IDirect3DDevice9* device,Draw&& draw,
+            bool raw,bool allowProof=true) noexcept
+        {
+            const auto generation=ExternalAtomicCandidates.generation;
+            const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
+                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            auto proof=R7AuxiliaryFill;
+            const bool admitted=allowProof&&R7AuxiliaryBoundCurrent(device,proof);
+            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            if(raw)R7InvalidateSealedContent();
+            else RevokeDepthClearReplayBeforeLeftDraw(device);
+            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            const auto serial=R7AuxiliaryContentSerial;
+            if(sameOwner()&&ExternalAtomicReplayEpoch==epoch&&!R7CandidateDisjointOffscreenRaster(device))
+                ExternalAtomicReplayEpoch=0;
+            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            bool retain=admitted&&sameOwner()&&serial==proof.serial+1&&serial==R7AuxiliaryContentSerial;
+            const bool sampled=retain;
+            if(retain){
+                proof.serial=serial;
+                retain=R7AuxiliaryBoundCurrent(device,proof)&&R7AuxiliaryRasterInputsIndependent(device,proof)&&
+                    R7AuxiliaryBoundCurrent(device,proof);
+            }
+            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            if(sampled&&sameOwner()&&ExternalAtomicReplayEpoch==epoch&&!R7CandidateDisjointOffscreenRaster(device))
+                ExternalAtomicReplayEpoch=0;
+            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            retain=retain&&proof.Current();
+            // The draw still executes once on the stock target when the
+            // optional proof is unavailable. Never duplicate an auxiliary pass.
+            if(!retain&&sameOwner()&&R7AuxiliaryFill.Current())R7InvalidateSealedContent();
+            const auto callSerial=R7AuxiliaryContentSerial;
+            const HRESULT hr=draw();
+            if(!sameOwner()){
+                if(raw&&generation==ExternalAtomicCandidates.generation)ExternalAtomicReplayEpoch=0;
+                return hr;
+            }
+            if(FAILED(hr))ExternalAtomicReplayEpoch=0;
+            if(callSerial!=R7AuxiliaryContentSerial){
+                // A nested callback can create a receipt subsequently
+                // overwritten by the outer physical draw.
+                R7InvalidateSealedContent();
+                return hr;
+            }
+            const bool verified=retain&&callSerial==proof.serial&&SUCCEEDED(hr)&&
+                R7AuxiliaryBoundCurrent(device,proof)&&R7AuxiliaryRasterInputsIndependent(device,proof)&&
+                R7AuxiliaryBoundCurrent(device,proof);
+            if(sameOwner()&&callSerial!=R7AuxiliaryContentSerial)R7InvalidateSealedContent();
+            else if(verified)R7AuxiliaryFill=proof;
+            return hr;
+        }
+
         // Clear is clipped by BOTH viewport and scissor. Require full actual
         // bounds and a single creation-tagged RT, not just Clear's HRESULT.
         R7AuxiliaryFillProof R7CaptureAuxiliaryClear(IDirect3DDevice9* device,
@@ -2752,7 +2854,9 @@ namespace OutRunVRStereo
         {
             const auto generation=ExternalAtomicCandidates.generation;
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
-            auto proof=R7CaptureAuxiliaryClear(device,count,rects,flags);
+            const bool color=(flags&D3DCLEAR_TARGET)!=0;
+            auto proof=color?R7CaptureAuxiliaryClear(device,count,rects,flags):R7AuxiliaryFill;
+            if(!color&&!R7AuxiliaryBoundCurrent(device,proof))proof={};
             // Getters can reenter the renderer. Recheck physical isolation
             // before the stock write, even if full coverage was declined.
             if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
@@ -2761,7 +2865,8 @@ namespace OutRunVRStereo
                 ExternalAtomicReplayEpoch=0;
             if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
             const bool admitted=proof.Current();
-            const auto serial=++R7AuxiliaryContentSerial;
+            R7InvalidateSealedContent();
+            const auto serial=R7AuxiliaryContentSerial;
             if(admitted)proof.serial=serial;
             const HRESULT hr=clear();
             const bool sameOwner=generation==ExternalAtomicCandidates.generation&&
@@ -2772,9 +2877,14 @@ namespace OutRunVRStereo
                 return hr;
             }
             if(admitted&&SUCCEEDED(hr)&&proof.Current()){
-                const auto after=R7CaptureAuxiliaryClear(device,count,rects,flags);
-                if(after.id==proof.id&&proof.Current()&&after.Current())R7AuxiliaryFill=proof;
+                if(color){
+                    const auto after=R7CaptureAuxiliaryClear(device,count,rects,flags);
+                    if(after.id==proof.id&&proof.Current()&&after.Current())R7AuxiliaryFill=proof;
+                }else if(R7AuxiliaryBoundCurrent(device,proof))R7AuxiliaryFill=proof;
             }
+            if(generation==ExternalAtomicCandidates.generation&&epoch==PresentEpoch&&
+                boundary==R7CandidateBoundarySerial&&serial!=R7AuxiliaryContentSerial)
+                R7InvalidateSealedContent();
             return hr;
         }
         // A full bound Clear may survive exactly one successful RT0 bind.
@@ -3883,8 +3993,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
         HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9* device,DrawCall&& drawCall,
             bool up=false,bool indexedUp=false,DWORD clearFlags=0) noexcept
         {
-            if(IsGameDevice(device))R7InvalidateSealedContent();
             if(!IsGameDevice(device)||ExternalAtomicReplayEpoch!=PresentEpoch){
+                if(IsGameDevice(device))R7InvalidateSealedContent();
                 RevokeDepthClearReplayBeforeLeftDraw(device);
                 return drawCall();
             }
@@ -3900,10 +4010,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // Raw owners may render a genuinely independent auxiliary pass.
             // Never bypass the ownership fence if the getters retired a pair.
             if(R7CandidateDisjointOffscreenRaster(device)){
-                const HRESULT hr=drawCall();
-                if(FAILED(hr)||!rasterCurrent())ExternalAtomicReplayEpoch=0;
-                return hr;
+                if(!current())return E_FAIL;
+                // Raw Clear lacks rectangle/coverage arguments here; do not
+                // promote it as a full-color producer.
+                return R7ExecuteAuxiliaryRaster(device,drawCall,true,clearFlags==0);
             }
+            if(!current())return E_FAIL;
+            R7InvalidateSealedContent();
             IDirect3DSurface9* rt=nullptr;
             IDirect3DSurface9* depth=nullptr;
             int eye=-1;
@@ -4481,12 +4594,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 						spdlog::info("VR stereo: verified auxiliary/offscreen world pass kept mono; stereo backbuffer remains eligible. rt={}x{} fmt={} msaa={} depthFmt={} depthMsaa={}",rtOk?rtDesc.Width:0u,rtOk?rtDesc.Height:0u,rtOk?static_cast<int>(rtDesc.Format):-1,rtOk?static_cast<int>(rtDesc.MultiSampleType):-1,depthOk?static_cast<int>(depthDesc.Format):-1,depthOk?static_cast<int>(depthDesc.MultiSampleType):-1);
 					}
 				}
-                const auto auxGeneration=ExternalAtomicCandidates.generation;
-                const auto auxEpoch=PresentEpoch,auxBoundary=R7CandidateBoundarySerial;
-				RevokeDepthClearReplayBeforeLeftDraw(device);
-				const HRESULT hr=drawCall();
-                if(ExternalAtomicCandidates.generation==auxGeneration&&PresentEpoch==auxEpoch&&
-                    R7CandidateBoundarySerial==auxBoundary&&FAILED(hr))ExternalAtomicReplayEpoch=0;
+                const HRESULT hr=R7ExecuteAuxiliaryRaster(device,drawCall,false);
 				R7TraceVisualEyes(visualTrace,"OFFSCREEN_SINGLE",false,false,false,0,
 					true,hr,false,E_PENDING,OutRunVR::StereoFailureNone,true,
 					failureAtEntry,FrameFailureReason);
@@ -4912,7 +5020,6 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 auto call=[&](){return ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);};
                 return R7ExecuteRawCandidateVb(device,call,false,false,flags);
             }
-            R7InvalidateSealedContent();
             const auto admissionGeneration=ExternalAtomicCandidates.generation;
             auto retiredClear=[&](){
                 ExternalAtomicReplayEpoch=0;
@@ -4930,6 +5037,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(ExternalAtomicCandidates.generation!=admissionGeneration){
                 retiredClear();return E_FAIL;
             }
+            R7InvalidateSealedContent();
             // A subsequent eligible Clear must update the existing isolated pair.
             // Never reseed from a partial/color-only clear or discard a valid
             // scene solely because the game clears its depth between passes.
