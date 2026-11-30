@@ -202,6 +202,17 @@ IDirect3DSwapChain9* R7ExpectedPhysicalPresentChain=nullptr;
 bool R7ExpectedPresentExSeen=false,R7ExpectedChainPresentSeen=false;
 void R7ReportNativePair(const OutRunVR::DinoSidecar::IsolatedVehicleKey&,const char*,HRESULT){}
 namespace OutRunVR::State::StateBlockTracker {bool Recording(){return false;}}
+namespace OutRunVR::GameSemantic {
+    unsigned auxSemantic=0;
+    struct PhysicalDrawCommand {
+        bool IsDirectCarBaseShadow()const{return auxSemantic==1;}
+        bool NeedsScreenStereoOrOriginal()const{return auxSemantic==2||auxSemantic==3;}
+    };
+    PhysicalDrawCommand CapturePhysicalDrawCommand(){return {};}
+}
+namespace OutRunVR::QuestCockpitV2 {
+    bool ExactPassengerRenderActive(){return OutRunVR::GameSemantic::auxSemantic==4;}
+}
 namespace OutRunVR::DinoSidecar {
     enum class FerrariModelSlot : unsigned char {F50,GenericId};
     struct DashboardTelemetry {};
@@ -413,6 +424,24 @@ int main(){
      NativeVehicleStockReplay receipt{};
      assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
      assert(f.Stage()==IsolatedStageResult::Complete&&rawCalls==6);++cases;}
+    // Shadow, HUD, marker and passenger commands are not body omissions.
+    for(unsigned semantic=1;semantic<=4;++semantic){
+        Fixture f;NativeVehicleStockReplay replay{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,replay));
+        ScopedNativeVehicleStockReplay scope(replay);replay.Open(true);replay.EnterPhysical(true);
+        OutRunVR::GameSemantic::auxSemantic=semantic;
+        for(unsigned eye=0;eye<2;++eye){
+            assert(!R7CaptureNativeStockOmission().owner);
+            assert(!replay.omitted[eye]&&!replay.failed);
+        }
+        OutRunVR::GameSemantic::auxSemantic=0;
+        for(unsigned eye=0;eye<2;++eye){
+            const auto ticket=R7CaptureNativeStockOmission();assert(ticket.owner==&replay);
+            R7CompleteNativeStockOmission(ticket,eye,S_OK);
+        }
+        replay.LeavePhysical();replay.Close(true);
+        assert(!replay.failed&&replay.omitted[0]==1&&replay.omitted[1]==1);++cases;
+    }
     // An omission proof from another native queue entry, owner, or
     // presentation may never be credited to the active transaction.
     for(unsigned fault=0;fault<5;++fault){

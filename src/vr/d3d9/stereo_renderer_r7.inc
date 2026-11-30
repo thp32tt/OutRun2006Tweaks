@@ -2400,6 +2400,8 @@ namespace OutRunVRStereo
                 if(!ExternalAtomicCandidates.CaptureLiveProof(lc,ld,rc,rd,ownershipCurrent)||
                     ExternalAtomicCandidates.generation!=generation)
                     return cleanDecline();
+                ExternalAtomicCandidates.ClearSharedSamples();
+                ++R7AuxiliaryContentSerial;
                 ExternalAtomicReplayEpoch=epoch;
             }
             if(result==R7CandidateSeedResult::DirtyRestore){
@@ -2660,6 +2662,7 @@ namespace OutRunVRStereo
             ReleaseCom(parent);ReleaseCom(level);
             return hr;
         }
+        void R7ForgetSharedTexture(IDirect3DDevice9* device,IDirect3DBaseTexture9* texture) noexcept;
         // UpdateTexture can write the level without visiting UpdateSurface.
         // Never preserve a full-write receipt across such a physical call,
         // including a failed upload or a receipt minted by nested callbacks.
@@ -2674,15 +2677,17 @@ namespace OutRunVRStereo
                     if(copy.stockTexture&&(source==copy.stockTexture||destination==copy.stockTexture||
                         source==copy.mirrorTexture||destination==copy.mirrorTexture))ExternalAtomicReplayEpoch=0;
             };
-            if(owned){ExternalAtomicCandidates.ClearSharedSamples();R7InvalidateSealedContent();retireSceneTexture();}
+            if(owned){R7ForgetSharedTexture(device,destination);R7InvalidateSealedContent();retireSceneTexture();}
             const auto serial=R7AuxiliaryContentSerial;
             const HRESULT hr=CandidateAuxTextureUpdateHook.stdcall<HRESULT>(device,source,destination);
             if(owned&&generation==ExternalAtomicCandidates.generation&&epoch==PresentEpoch&&
                 boundary==R7CandidateBoundarySerial){
                 // The outer upload can overwrite a snapshot minted by a
                 // nested callback after the entry-time check.
-                if(serial!=R7AuxiliaryContentSerial)R7InvalidateSealedContent();
-                ExternalAtomicCandidates.ClearSharedSamples();retireSceneTexture();
+                if(serial!=R7AuxiliaryContentSerial){
+                    ExternalAtomicCandidates.ClearSharedSamples();R7InvalidateSealedContent();
+                }
+                R7ForgetSharedTexture(device,destination);retireSceneTexture();
             }
             return hr;
         }
@@ -2755,6 +2760,36 @@ namespace OutRunVRStereo
                 pair.ClearSharedSamples();return;
             }
             for(auto& e:pair.sharedSamples)if(e.id==id||e.surface==surface)e={};
+        }
+        // A known destination can retire one dependency rather than all
+        // eight. Unknown resource types or interrupted ownership still
+        // conservatively clear the entire registry.
+        void R7ForgetSharedTexture(IDirect3DDevice9* device,IDirect3DBaseTexture9* texture) noexcept
+        {
+            auto& pair=ExternalAtomicCandidates;
+            bool any=false;for(const auto& e:pair.sharedSamples)any|=e.id!=0;
+            if(!any||pair.device!=device)return;
+            const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            const auto serial=R7AuxiliaryContentSerial;
+            auto current=[&](){return pair.generation==generation&&pair.device==device&&
+                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&R7AuxiliaryContentSerial==serial;};
+            IDirect3DSurface9* level=nullptr;
+            bool known=false;
+            if(texture&&texture->GetType()==D3DRTYPE_TEXTURE&&current()){
+                auto* t=static_cast<IDirect3DTexture9*>(texture);
+                D3DSURFACE_DESC desc{};
+                if(SUCCEEDED(t->GetLevelDesc(0,&desc))&&current()){
+                    if(!(desc.Usage&(D3DUSAGE_RENDERTARGET|D3DUSAGE_DEPTHSTENCIL)))known=true;
+                    else if(t->GetLevelCount()==1&&current()&&
+                        SUCCEEDED(t->GetSurfaceLevel(0,&level))&&level&&current()){
+                        R7ForgetSharedSurface(device,level);
+                        known=current();
+                    }
+                }
+            }
+            ReleaseCom(level);
+            if(pair.generation==generation&&pair.device==device&&(!known||!current()))
+                pair.ClearSharedSamples();
         }
         bool R7AuxiliaryUnbound(IDirect3DDevice9* device,IDirect3DSurface9* surface) noexcept
         {
@@ -4549,6 +4584,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 ExternalAtomicReplayEpoch=0;
                 return false;
             }
+            // Keep proven non-body physical commands in the isolated scene
+            // even if they are nested under a valid native model entry.
+            // Their R7/R29/R30 original eye transforms are unchanged.
+            const auto command=OutRunVR::GameSemantic::CapturePhysicalDrawCommand();
+            if(command.IsDirectCarBaseShadow()||command.NeedsScreenStereoOrOriginal()||
+                OutRunVR::QuestCockpitV2::ExactPassengerRenderActive())return false;
             return true;
         }
         struct R7NativeOmissionTicket {

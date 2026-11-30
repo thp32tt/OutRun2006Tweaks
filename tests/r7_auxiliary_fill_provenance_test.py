@@ -125,7 +125,7 @@ struct TextureCreateHook{
  template<class H> H stdcall(IDirect3DDevice9* d,UINT w,UINT h,UINT,DWORD,D3DFORMAT f,D3DPOOL,IDirect3DTexture9** out,HANDLE*){
   ++creates;if(delegateBase){IDirect3DSurface9* level=nullptr;R7AuxiliaryCreateDest(d,w,h,f,0,0,0,&level,nullptr);}
   if(privateCreate){assert(privateAlloc<2);auto n=privateAlloc++;auto& p=privateTextures[n];p.level=&privateCopies[n];p.usage=1;p.level->textureParent=true;++p.refs;if(out)*out=&p;}
-  else{aux.textureParent=true;if(out)*out=&texture;}
+  else{aux.textureParent=true;texture.usage=1;if(out)*out=&texture;}
   return createFail?E_FAIL:S_OK;
  }
 } CandidateAuxTextureCreateHook;
@@ -593,10 +593,32 @@ int main(){
   assert(R7ExecuteSceneSamplerDraw(&game,0,consume,dirty)==(both?S_OK:E_FAIL)&&!dirty);
   // Mutation of one source never retroactively mutates a completed independent result.
   game.samples[0]=nullptr;
-  const bool second=both||fault==4;
+  const bool second=both||fault==4||fault==6;
   auto secondOnly=[&](){++draws;assert(game.samples[1]==&secondTexture);return S_OK;};
   assert(R7ExecuteSceneSamplerDraw(&game,1,secondOnly,dirty)==(second?S_OK:E_FAIL)&&!dirty);
   assert(draws==unsigned(both)+unsigned(second)&&!texture.refs&&!secondTexture.refs);++cases;
+ }
+ // A known upload destination only invalidates that producer. An
+ // ordinary static texture upload does not touch either RTT; unknown
+ // resource metadata and reentrant writes must clear all receipts.
+ for(unsigned fault=0;fault<6;++fault){
+  reset();IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  texture.usage=1;unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;
+  assert(ColorFillDest(&game,&aux,nullptr,13)==S_OK);
+  assert(ColorFillDest(&game,&unknown,nullptr,23)==S_OK);
+  auto* target=fault==0?&material:fault==1?&texture:fault==2?&secondTexture:&texture;
+  if(fault==3)target->descFail=true;
+  if(fault==4)target->getFail=true;
+  if(fault==5){uploadReentry=true;nestedUpload=[](){ColorFillDest(&game,&unknown,nullptr,55);};}
+  assert(R7AuxiliaryTextureUpdateDest(&game,&material,target)==E_FAIL);
+  bool dirty=false;auto draw=[](){return S_OK;};
+  game.samples[0]=&texture;
+  assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty)==((fault==0||fault==2)?S_OK:E_FAIL)&&!dirty);
+  game.samples[0]=&secondTexture;
+  assert(R7ExecuteSceneSamplerDraw(&game,1,draw,dirty)==((fault==0||fault==1)?S_OK:E_FAIL)&&!dirty);
+  assert(!texture.refs&&!secondTexture.refs&&!aux.refs&&!unknown.refs);++cases;
  }
  // Real full color+depth/stencil initialization; only the retained
  // physical depth identity can feed an independent producer.

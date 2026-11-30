@@ -942,6 +942,7 @@ struct Pair{
     Eye provenLiveLeases[2]{};
     std::uint64_t generation=1;
     unsigned allocations=0,resets=0;bool allow=true,sceneTransferInFlight=false;
+    unsigned sharedClears=0;void ClearSharedSamples(){++sharedClears;}
     void (*onEnsure)()=nullptr;
     template<class LiveCurrent>
     bool Ensure(IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,
