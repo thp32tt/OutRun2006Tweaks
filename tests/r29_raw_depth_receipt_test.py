@@ -129,6 +129,7 @@ struct Hook {
 };
 Hook DrawPrimitiveHook{0}, DrawIndexedPrimitiveHook{1},
      DrawPrimitiveUPHook{2}, DrawIndexedPrimitiveUPHook{3};
+template<class Draw> HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9*,unsigned,Draw& draw,bool&){return draw();}
 template<class DrawCall> R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9* d,unsigned eye,IDirect3DSurface9* rt,IDirect3DSurface9* depth,DrawCall& draw,bool omit=false){
     assert(d->rt==rt&&d->depth==depth);++replayCalls;replayEye=eye;
     ExternalAtomicCandidates.device=d;

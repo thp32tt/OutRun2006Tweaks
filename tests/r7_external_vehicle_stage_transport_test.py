@@ -90,7 +90,7 @@ struct R7AtomicCandidatePair {
     IDirect3DSurface9* provenLiveDepth[2]{};
     IDirect3DDevice9* device=nullptr;
     struct {UINT Width=800,Height=600;} colorDesc;
-    UINT simultaneousTargets=1;std::uint64_t generation=1;
+    UINT simultaneousTargets=1;std::uint64_t generation=1;bool sceneTransferInFlight=false;
 } ExternalAtomicCandidates;
 std::uint64_t PresentEpoch=9,ExternalAtomicReplayEpoch=9,R7CandidateBoundarySerial=0,FrameStereoPoseSequence=7,DirectTransportGeneration=4;
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
@@ -397,6 +397,12 @@ struct Fixture {
 };
 int main(){
     unsigned cases=0;
+    {Fixture f;ExternalAtomicCandidates.sceneTransferInFlight=true;
+     NativeVehicleStockReplay receipt{};assert(!BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+     assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+     ExternalAtomicCandidates.sceneTransferInFlight=true;
+     assert(!f.Transfer().handled&&!copyCalls);++cases;}
     {Fixture f;bodyAdmission=false;NativeVehicleStockReplay receipt{};
      assert(!BeginNativeVehicleReplacement(&f.d,f.input,receipt));
      assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}

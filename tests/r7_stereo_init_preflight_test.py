@@ -660,6 +660,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
     IDirect3DSurface9* provenLiveColor[2]{&left,&right};
     IDirect3DSurface9* provenLiveDepth[2]{&ld,&rd};
     struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;} sceneCopies[2]{};
+    struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;} sharedSample{};
 } ExternalAtomicCandidates;
 struct Stamp{unsigned count=0;void Invalidate(){++count;}} LastMainDepthClearStamp;
 std::atomic<bool> StereoBaseCallbacksArmed{true};
@@ -938,14 +939,14 @@ struct Pair{
     struct Eye{IDirect3DSurface9 *color=nullptr,*depth=nullptr;};
     Eye provenLiveLeases[2]{};
     std::uint64_t generation=1;
-    unsigned allocations=0,resets=0;bool allow=true;
+    unsigned allocations=0,resets=0;bool allow=true,sceneTransferInFlight=false;
     void (*onEnsure)()=nullptr;
     template<class LiveCurrent>
     bool Ensure(IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,
         IDirect3DSurface9*,IDirect3DSurface9*,const D3DVIEWPORT9&,LiveCurrent current){
         assert(current());++allocations;if(onEnsure)onEnsure();return allow&&current();
     }
-    void Reset(){++resets;++generation;provenLiveColor[0]=provenLiveColor[1]=nullptr;provenLiveDepth[0]=provenLiveDepth[1]=nullptr;
+    void Reset(){++resets;++generation;sceneTransferInFlight=false;provenLiveColor[0]=provenLiveColor[1]=nullptr;provenLiveDepth[0]=provenLiveDepth[1]=nullptr;
         for(auto& e:provenLiveLeases){ReleaseCom(e.depth);ReleaseCom(e.color);}}
     // CAPTURE_LIVE_PROOF
 } ExternalAtomicCandidates;
@@ -1485,7 +1486,7 @@ assert "ResetExVtableIndex = 132;" in source
 assert "target,R7CandidateResetExDest,disabled" in source
 assert "R7CandidateResetBoundaryCovered=static_cast<bool>(CandidateResetExHook);" in source
 assert "R7CandidateResetBoundaryCovered=false;\n            CandidateResetExHook={};" in source
-assert "R7CandidateResetInFlight||ExternalAtomicAllocationAttemptEpoch==PresentEpoch" in source
+assert "R7CandidateResetInFlight||ExternalAtomicCandidates.sceneTransferInFlight||ExternalAtomicAllocationAttemptEpoch==PresentEpoch" in source
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"reset_ex.cpp"
     exe=Path(temp)/"reset_ex"

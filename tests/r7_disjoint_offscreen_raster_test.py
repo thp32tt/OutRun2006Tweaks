@@ -15,7 +15,8 @@ stub=r'''
 #include <atomic>
 #include <cstdint>
 #include <iostream>
-using UINT=unsigned;using HRESULT=int;
+using UINT=unsigned;using HRESULT=int;using DWORD=unsigned;
+constexpr DWORD D3DDMAPSAMPLER=256;
 constexpr HRESULT S_OK=0,D3DERR_NOTFOUND=-1,E_FAIL=-2;
 bool SUCCEEDED(HRESULT h){return h>=0;}
 struct D3DSURFACE_DESC{UINT Width=800,Height=600,Format=1,MultiSampleType=0,MultiSampleQuality=0;};
@@ -29,7 +30,12 @@ namespace OutRunVR::DinoSidecar{
 struct Replay{bool group=false,failed=false;unsigned physicalDepth=0,omitted[2]{};};
 Replay* ActiveNativeVehicleStockReplay=nullptr;
 }
+struct IDirect3DBaseTexture9{int refs=0;};
+using IDirect3DTexture9=IDirect3DBaseTexture9;
+IDirect3DTexture9 stockTex,privateTex;
 struct IDirect3DDevice9{
+ IDirect3DBaseTexture9* samples[21]{};
+ HRESULT GetTexture(DWORD slot,IDirect3DBaseTexture9** out){*out=samples[slot<16?slot:slot-D3DDMAPSAMPLER+16];if(*out)++(*out)->refs;return S_OK;}
  IDirect3DSurface9* rt[4]{&aux,nullptr,nullptr,nullptr};IDirect3DSurface9* depth=&auxDepth;
  unsigned calls=0,retireAt=0,failAt=0,openAt=0;
  HRESULT get(IDirect3DSurface9* p,IDirect3DSurface9** out){
@@ -47,7 +53,9 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye eyes[2]{{&pc[0],&pd[0]},{&pc[1],&pd[1]}};
  Eye provenLiveLeases[2]{{&lc,&ld},{&rc,&rd}};
  IDirect3DSurface9* provenLiveColor[2]{&lc,&rc},*provenLiveDepth[2]{&ld,&rd};
- struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;} sceneCopies[2]{};
+ struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;} sceneCopies[2]{};
+ struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;} sharedSample{};
+ bool sceneTransferInFlight=false;DWORD sceneSamplerMask=0x1fffff;
  IDirect3DDevice9* device=&game;unsigned simultaneousTargets=4;std::uint64_t generation=1;
 } ExternalAtomicCandidates;
 IDirect3DSurface9* TrackedRenderTarget=&aux,*TrackedDepthStencil=&auxDepth;
@@ -55,6 +63,7 @@ IDirect3DSurface9* RightEyeSurface=&rc,*RightEyeDepth=&rd;
 bool TargetIsBackBuffer(){return mainTarget;}
 bool AnyAuxRenderTargetActive(){return mrt;}
 void ReleaseCom(IDirect3DSurface9*& p){if(p){assert(p->refs>0);--p->refs;p=nullptr;}}
+void ReleaseCom(IDirect3DBaseTexture9*& p){if(p){assert(p->refs>0);--p->refs;p=nullptr;}}
 bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 std::atomic<bool> StereoBaseCallbacksArmed{true};
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
@@ -79,6 +88,14 @@ struct ReadbackHook{unsigned calls=0;template<class H>H stdcall(IDirect3DDevice9
 cases=r'''
 int main(){
  assert(R7CandidateDisjointOffscreenRaster(&game));assert(game.calls==5);
+ ExternalAtomicCandidates.sceneCopies[0].stockTexture=&stockTex;ExternalAtomicCandidates.sceneCopies[0].mirrorTexture=&privateTex;
+ for(unsigned slot:{0u,16u,20u}){
+  game.samples[slot]=&stockTex;assert(!R7CandidateDisjointOffscreenRaster(&game));
+  game.samples[slot]=&privateTex;assert(!R7CandidateDisjointOffscreenRaster(&game));game.samples[slot]=nullptr;
+ }
+ assert(R7CandidateDisjointOffscreenRaster(&game));assert(!stockTex.refs&&!privateTex.refs);
+ ExternalAtomicCandidates.sceneCopies[0]={};
+ ExternalAtomicCandidates.sceneTransferInFlight=true;assert(!R7CandidateDisjointOffscreenRaster(&game));ExternalAtomicCandidates.sceneTransferInFlight=false;
  for(auto* surface:{&lc,&rc,&ld,&rd,&pc[0],&pc[1],&pd[0],&pd[1]}){
   game.rt[0]=TrackedRenderTarget=surface;assert(!R7CandidateDisjointOffscreenRaster(&game));
   game.rt[0]=TrackedRenderTarget=&aux;

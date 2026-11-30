@@ -4389,14 +4389,14 @@
       ],
       "latest_material_sha": "e4c6087fb4c0e8deae8c218ec906b2f6794b2466",
       "latest_static_ci": "Iteration60 strict dashboard PBR test amended after initial exact CI legacy missing-body assertion failure; final exact SHA CI as recorded. Iteration59 all four applicable exact workflows success and credited once.",
-      "next_focus": "Implement real same-stock RTT sequential L/R producer lifetime and eye-specific snapshot selection with mutation/consumer epochs, then actual independently rendered auxiliary RTT producer and safe dependency tracking. Audit D3D9 state-block/SetTexture paths for lossless reduction of repeated sampler queries; preserve stock pair and exact-SHA final gate."
+      "next_focus": "Extend the bounded mono receipt to multiple independent RTT dependencies with explicit per-resource write/producer identity and full actual raster dependency tracking, including safe depth initialization and consumption; reduce redundant sampler queries only with state-block-aware verified cache. Preserve exact current physical producer semantics for same-stock RTT, stock fallback and activation guard."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-11-30T16:45:01+09:00",
+  "last_updated_kst": "2026-11-30T17:10:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,13 +4600,32 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 121,
+      "base_head": "71b68a1e06ac45be6da40fef3947414dc90c401e",
+      "focus": "A2/A3/A4 sequential same-stock RTT lineage, independently produced mono RTT sampling, in-flight stage/publication exclusion",
+      "implementation": "Actual R7StretchRect owner admits full exact left/right scene copies into the same tagged one-level stock RTT, retains separate private allocations, expires the old producer receipt before overwrite, selects exact physical latest eye for both StretchRect and sampler reads, and reuses allocation on a later valid full write. Cross-eye/stale, partial, alias mismatch, or failed copies retire candidate. R7 candidate pair tracks one independently produced mono RTT receipt, minted after proven full ColorFill, fully proven shared copy or full offscreen Clear + independent raster + RT0 unbind. For raster proof, actual no-depth or disabled depth/stencil and independent static sampled inputs are required; both private eye draws sample the same unchanged stock texture without substitution. Receipt revoked by offscreen/target bind/explicit surface or texture mutation, generation/epoch/boundary mismatch. Disjoint offscreen admission now inspects real sampler bindings when scene snapshots exist to prevent hidden dependencies on scene-derived RTTs; supported slots only. Scene transfer in-flight fence rejects reentrant transfer, seed, native replacement, stage, and candidate transport. All stock callbacks remain, guard unchanged. Corrected prior R29 regression mock and expanded actual owner tests.",
+      "test": "Changed-source C++17 extracted owner compile/execute: auxiliary RTT 288 PASS (+22), disjoint offscreen PASS including tracked texture sampling, raw R29 receipt 1714, raw capture 96, unmirrored raster 1920, R22 fallback 240, stage/transport 195 (+2), init/preflight/explicit surface 25625/upload 12802/UP 147/reset/Present regression PASS. N100 only scratch mock compilation. No Windows or GPU validation claimed for new SHA.",
+      "ci": "Base 71b68a1e: Build/HUD/package success; All-Car failure due missing sampler mock, fixed locally. New automatic push CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS. Same-stock RTT supports proven latest physical producer only, not stale opposite-eye substitution; one scene snapshot per eye and one independent mono sample receipt. Depth-dependent or chained/unknown auxiliary RTT graphs remain fail-closed, including dual-eye main draw where the original stock RTT contains only one eye. Actual hardware/scene parity and 120fps not measured. HMD UNTESTED.",
+      "next_source_action": "Extend the bounded mono receipt to multiple independent RTT dependencies with explicit per-resource write/producer identity and full actual raster dependency tracking, including safe depth initialization and consumption; reduce redundant sampler queries only with state-block-aware verified cache. Preserve exact current physical producer semantics for same-stock RTT, stock fallback and activation guard.",
+      "source_blobs": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "08619487530e45890bee7cfac6488ed426d782fa",
+        "tests/r7_auxiliary_fill_provenance_test.py": "b03a23316cba4d4f766f93c58e6f5d0bf7f2bbca",
+        "tests/r7_stereo_init_preflight_test.py": "89eb166d9763d8eb8d30e231c1b08f9c7f1bb602",
+        "tests/r7_disjoint_offscreen_raster_test.py": "05b813d9d69efaf0d93ad08873f41e012f980f74",
+        "tests/r29_raw_depth_receipt_test.py": "af64f1b7c1e5bbb1cbc034f946ffb93a85bb0d0d",
+        "tests/r7_external_vehicle_stage_transport_test.py": "b703be358c75d9e60d67bfd39d172bd2d90ea2b7"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 120,
       "continuation": 2,
       "base_head": "53f57a0511d76ebf30cb08f3b837e7f9a0c5e2e7",
       "focus": "A2/A4 whole-vehicle replay: actual single-level RTT snapshot and sampler substitution",
       "implementation": "R7 candidate pair owns exact stock and private level-zero texture/surface refs; Reset detaches and releases both. Actual StretchRect owner creates/reuses one private RTT per eye, validates level identity, descriptor, generation, epoch and exact eye, copies stock once plus private snapshot. Real R7ReplayInactiveDraw (VB/UP, raw/base) captures all hardware-advertised pixel/vertex/displacement sampler slots, substitutes the exact same-eye snapshot only during private raster, verifies actual binding, restores every attempted stock slot and verifies stock state before stock raster; dirty restore propagates existing failure veto. Ordinary 2D/cube/volume non-renderable inputs pass; unknown, opposite-eye, stale or depth/RT inputs fail closed. Explicit surface/texture upload, fill, copy, readback and physical offscreen target ownership protect snapshot stock/private identities, including nested overwrite guards. No guard activation or ABI change.",
       "test": "Changed-source C++17 mock compile and execution: auxiliary owner 266 PASS (+21), disjoint offscreen PASS, explicit surface 25625, upload 12802, UP restore 147, allocation/initialization/physical Present/Reset regressions PASS. Minimal N100 scratch only, no full Windows build or GPU/HMD claim.",
-      "ci": "Base 53f57a05 exact all four SUCCESS (46373292254, 46373292266, 46373292291, 46373292349). New automatic push CI pending; no repeated full gate.",
+      "ci": "Exact SHA Windows Build, HUD, isolated package SUCCESS (46376236657,46376236712,46376236669). All-Car regression 46376236616 failed at r29_raw_depth_receipt_test.py missing R7ExecuteSceneSamplerDraw mock; corrected in iteration 121, production Windows build had passed.",
       "remaining": "A1-A4 IN_PROGRESS; bounded one stock/private texture per eye, no arbitrary RTT raster graph, same stock RTT reused by both eyes or unproven RTT consumer stays fail-closed. Physical stock/native scene parity, actual D3D9Ex sampler behavior and CPU/GPU frame time remain untested. HMD UNTESTED. Per-draw sampler queries may be expensive; do not activate on this evidence.",
       "next_source_action": "Implement real same-stock RTT sequential L/R producer lifetime and eye-specific snapshot selection with mutation/consumer epochs, then actual independently rendered auxiliary RTT producer and safe dependency tracking. Audit D3D9 state-block/SetTexture paths for lossless reduction of repeated sampler queries; preserve stock pair and exact-SHA final gate.",
       "source_blobs": {
@@ -4614,26 +4633,8 @@
         "tests/r7_auxiliary_fill_provenance_test.py": "385c73c751297c60fba4755ef2f95a504bdf7e4c",
         "tests/r7_stereo_init_preflight_test.py": "f7db6f34edde2b60a4dd0ae15d61f71a2e55250b",
         "tests/r7_disjoint_offscreen_raster_test.py": "c8e17bb9f464974834f5888f9a447d25a5cb125e"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 120,
-      "base_head": "ba23043962c2f66a7004c9a8221520e981db5747",
-      "focus": "A2/A4 bounded scene-derived standalone RT copy lineage and exact-eye consumption",
-      "implementation": "R7AtomicCandidatePair owns two bounded scene-copy slots, each retaining exact stock identity and private color mirror, detached/released at pair reset. Actual StretchRect owner handles full exact stock-eye-to-creation-tagged nonshared nonlockable standalone RT copies via private source->private destination mirror; same-eye consumption mirrors using private snapshot, supports interleaved L/R copies and allocation reuse, validates serial/epoch/generation/boundary/descriptor/physical unbinding and identity before/after driver callbacks. Stale/cross-eye/escaping copies and CPU GetRenderTargetData/UpdateSurface reads of tracked scene-derived stock surfaces revoke candidate; stock HRESULT retained and stock copy executes once. No RTT sampling substitution or activation. Previous multicar static failure traced to stale direct-draw count after iter119 moved auxiliary stock draw to common owner; count and actual auxiliary ordering contract updated, no validation gate removed.",
-      "test": "Actual extracted C++17 auxiliary fill/copy 245 PASS (+13), explicit surface write 25625, upload 12802, disjoint offscreen/readback PASS, whole vehicle stage/transport 193 PASS, initialization/restore suite PASS. Driver mocks; Windows/HMD not validated for new SHA.",
-      "ci": "Exact SHA all four success: All-Car 46373292254; HUD 46373292266; Build 46373292291; package 46373292349.",
-      "remaining": "A1-A4 IN_PROGRESS. Standalone only, one slot per eye retained until resource reset; arbitrary later raster invalidates copy freshness; no scene-derived RTT texture substitution, unknown/CPU consumers or cross-eye copies stay fail-closed. Physical D3D9Ex/VR parity and 120fps cost untested; HMD UNTESTED.",
-      "next_source_action": "Extend bounded scene-derived copy owner to creation-tagged single-level RTT with private texture+surface lifetime; implement actual sampler binding substitution and restoration per candidate eye, explicit stale/unknown texture consumer rejection and verified stock state recovery. Preserve existing guard and stock fallback.",
-      "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "260daca51883899e06d761a614e57f03d9bcacbd",
-        "tests/r7_auxiliary_fill_provenance_test.py": "308f5ff68253566077b6eb8da8b891b0d9850803",
-        "tests/r7_stereo_init_preflight_test.py": "4eb13fe028fb92382ebbfeefb70dee91dee88acd",
-        "tests/r7_disjoint_offscreen_raster_test.py": "32c852c29c399154056fd49f72ec74b7486f5142",
-        ".github/workflows/ferrari16-multicar-regression.yml": "87dfe87dce4b5ef357c5d8bc8b812210eb57dd1e"
       },
-      "verified_source_sha": "53f57a0511d76ebf30cb08f3b837e7f9a0c5e2e7"
+      "verified_source_sha": "71b68a1e06ac45be6da40fef3947414dc90c401e"
     }
   },
   "development_batch_policy": {

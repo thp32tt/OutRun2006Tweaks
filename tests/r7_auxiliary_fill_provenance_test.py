@@ -26,6 +26,7 @@ struct RECT{int left=0,top=0,right=800,bottom=600;};
 struct D3DRECT{};struct D3DRECTPATCH_INFO{};struct D3DTRIPATCH_INFO{};
 struct D3DSURFACE_DESC{UINT Width=800,Height=600;DWORD Usage=1;D3DPOOL Pool=0;D3DMULTISAMPLE_TYPE MultiSampleType=0;D3DFORMAT Format=1;DWORD MultiSampleQuality=0;};
 struct D3DVIEWPORT9{UINT X=0,Y=0,Width=800,Height=600;};
+constexpr DWORD D3DRS_ZENABLE=7,D3DRS_STENCILENABLE=52,D3DZB_FALSE=0;
 constexpr DWORD D3DCLEAR_TARGET=1,D3DUSAGE_DEPTHSTENCIL=2,D3DDMAPSAMPLER=256,D3DRTYPE_TEXTURE=3,D3DRTYPE_CUBETEXTURE=4,D3DRTYPE_VOLUMETEXTURE=5;
 struct IDirect3DVertexBuffer9{};
 struct IDirect3DSurface9{
@@ -49,6 +50,9 @@ struct IDirect3DCubeTexture9:IDirect3DBaseTexture9{DWORD usage=0;HRESULT GetLeve
 struct IDirect3DVolumeTexture9:IDirect3DBaseTexture9{DWORD usage=0;HRESULT GetLevelDesc(UINT,D3DVOLUME_DESC* d){d->Usage=usage;return S_OK;}} volume;
 struct IDirect3DDevice9{
  IDirect3DSurface9* rt[4]{&left,nullptr,nullptr,nullptr};
+ IDirect3DSurface9* depth=nullptr;DWORD z=0,stencil=0;bool depthFail=false;
+ HRESULT GetDepthStencilSurface(IDirect3DSurface9** p){*p=depth;if(depth)++depth->refs;return depthFail?E_FAIL:depth?S_OK:D3DERR_NOTFOUND;}
+ HRESULT GetRenderState(DWORD state,DWORD* p){*p=state==D3DRS_ZENABLE?z:stencil;return S_OK;}
  unsigned sets=0,failSet=0;HRESULT SetTexture(DWORD slot,IDirect3DBaseTexture9* p){const unsigned i=slot<16?slot:slot-D3DDMAPSAMPLER+16;samples[i]=p;return ++sets==failSet?E_FAIL:S_OK;}
  D3DVIEWPORT9 vp{};RECT clip{};unsigned refs=0;
  IDirect3DBaseTexture9* samples[21]{};int failSlot=-1;void (*onSample)()=nullptr;
@@ -80,6 +84,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye eyes[2]{{&cl,&czl},{&cr,&czr}};
  IDirect3DSurface9* provenLiveColor[2]{&left,&right},*provenLiveDepth[2]{&ld,&rd};
  struct SceneCopy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;std::uint64_t id=0,epoch=0,boundary=0,serial=0;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;} sceneCopies[2]{};
+ struct SharedSample {std::uint64_t id=0,epoch=0,boundary=0;} sharedSample{};bool sceneTransferInFlight=false;
  IDirect3DDevice9* device=&game;std::uint64_t generation=1;UINT simultaneousTargets=4;DWORD sceneSamplerMask=0x1fffff;
 } ExternalAtomicCandidates;
 std::atomic<bool> StereoBaseCallbacksArmed{true};
@@ -138,6 +143,7 @@ struct CopyHook{
 cases=r'''
 void reset(){
  ExternalAtomicReplayEpoch=PresentEpoch=9;R7CandidateBoundarySerial=0;ExternalAtomicCandidates.generation=1;ExternalAtomicCandidates.sceneSamplerMask=0x1fffff;
+ ExternalAtomicCandidates.sharedSample={};ExternalAtomicCandidates.sceneTransferInFlight=false;game.depth=nullptr;game.z=game.stencil=0;game.depthFail=false;
  for(auto& c:ExternalAtomicCandidates.sceneCopies){ReleaseCom(c.stock);ReleaseCom(c.mirror);ReleaseCom(c.stockTexture);ReleaseCom(c.mirrorTexture);c={};}
  privateCreate=false;privateAlloc=0;privateCopies[0]=privateCopies[1]={};
  R7AuxiliaryFill={};R7AuxiliaryContentSerial=0;R7AuxiliaryTextureCovered=R7AuxiliaryCreationCovered=R7CandidateReadbackCovered=true;
@@ -450,6 +456,83 @@ int main(){
  // Generation retirement during a getter vetoes subsequent stock IO.
  game.onSample=[](){++ExternalAtomicCandidates.generation;};
  assert(R7ExecuteSceneSamplerDraw(&game,0,pixel,dirty)==E_FAIL&&dirty);++cases;
+ // Same physical stock RTT is produced by alternating real eye copies.
+ for(unsigned fault=0;fault<8;++fault){
+  reset();IDirect3DTexture9* rtt=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&rtt,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;left.pixels=10;cl.pixels=20;right.pixels=30;cr.pixels=40;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  game.samples[0]=&texture;bool dirty=false;unsigned draws=0;
+  auto leftDraw=[&](){++draws;assert(game.samples[0]==&privateTextures[0]);return S_OK;};
+  auto rightDraw=[&](){++draws;assert(game.samples[0]==&privateTextures[1]);return S_OK;};
+  assert(R7ExecuteSceneSamplerDraw(&game,0,leftDraw,dirty)==S_OK&&!dirty);
+  if(fault==1)copyFail=3;
+  if(fault==2)copyFail=4;
+  if(fault==3)copyReentry=3;
+  if(fault==4)copyReentry=4;
+  RECT part{};
+  const auto hr=StretchRectDest(&game,&right,fault==5?&part:nullptr,&aux,nullptr,0);
+  assert(hr==(fault==1?E_FAIL:S_OK));
+  if(fault>=1&&fault<=5){assert(!ExternalAtomicReplayEpoch);assert(draws==1);++cases;continue;}
+  assert(privateAlloc==2&&aux.pixels==30&&privateCopies[0].pixels==20&&privateCopies[1].pixels==40);
+  assert(!ExternalAtomicCandidates.sceneCopies[0].epoch&&ExternalAtomicCandidates.sceneCopies[1].epoch==PresentEpoch);
+  assert(R7ExecuteSceneSamplerDraw(&game,0,leftDraw,dirty)==E_FAIL&&!dirty&&draws==1);
+  assert(R7ExecuteSceneSamplerDraw(&game,1,rightDraw,dirty)==S_OK&&!dirty&&draws==2);
+  assert(game.samples[0]==&texture&&texture.refs==2);
+  if(fault==6){
+   assert(StretchRectDest(&game,&aux,nullptr,&right,nullptr,0)==S_OK&&ExternalAtomicReplayEpoch==PresentEpoch);
+   assert(StretchRectDest(&game,&aux,nullptr,&left,nullptr,0)==S_OK&&!ExternalAtomicReplayEpoch);
+  }else{
+   left.pixels=50;cl.pixels=60;
+   assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK&&privateAlloc==2);
+   assert(!ExternalAtomicCandidates.sceneCopies[1].epoch);
+   assert(R7ExecuteSceneSamplerDraw(&game,0,leftDraw,dirty)==S_OK&&!dirty&&privateCopies[0].pixels==60);
+   assert(R7ExecuteSceneSamplerDraw(&game,1,rightDraw,dirty)==E_FAIL&&!dirty);
+   if(fault==7){ExternalAtomicCandidates.sceneTransferInFlight=true;
+     assert(R7ExecuteSceneSamplerDraw(&game,0,leftDraw,dirty)==E_FAIL&&!dirty);}
+  }
+  ++cases;
+ }
+ // Independently rendered mono RTT: full physical clear -> static raster
+ // -> unbind -> two private draws using unchanged stock texture.
+ for(unsigned fault=0;fault<13;++fault){
+  reset();IDirect3DTexture9* rtt=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&rtt,nullptr)==S_OK);
+  texture.usage=1;game.rt[0]=TrackedRenderTarget=&aux;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{aux.pixels=100;return S_OK;})==S_OK);
+  if(fault==1||fault==2||fault==3||fault==12)game.depth=&ld;
+  if(fault==1)game.z=1;
+  if(fault==2)game.stencil=1;
+  if(fault==3)game.depthFail=true;
+  if(fault==4)material.usage=1;
+  game.samples[0]=&material;
+  auto draw=[](){++aux.pixels;return S_OK;};
+  assert(R7ExecuteAuxiliaryRaster(&game,draw,false)==S_OK);
+  game.depth=nullptr;game.depthFail=false;
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=TrackedRenderTarget=&left;return S_OK;})==S_OK);
+  game.samples[0]=&texture;bool dirty=false;unsigned draws=0;
+  if(fault==5)++aux.textureId;
+  if(fault==6)game.rt[1]=&aux;
+  if(fault==7){RECT part{};assert(ColorFillDest(&game,&aux,&part,2)==S_OK);}
+  if(fault==8)assert(R7AuxiliaryTextureUpdateDest(&game,&texture,&texture)==E_FAIL);
+  if(fault==9)assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{return S_OK;})==S_OK);
+  if(fault==10)++PresentEpoch,ExternalAtomicReplayEpoch=PresentEpoch;
+  if(fault==11){secondTexture.usage=1;secondTexture.level=&unknown;game.samples[0]=&secondTexture;}
+  auto consume=[&](){++draws;assert(game.samples[0]==&texture&&aux.pixels==101);return S_OK;};
+  bool expect=fault==0||fault==12;
+  for(unsigned eye=0;eye<2;++eye){
+   R7InvalidateSealedContent();
+   assert(R7ExecuteSceneSamplerDraw(&game,eye,consume,dirty)==(expect?S_OK:E_FAIL)&&!dirty);
+  }
+  assert(draws==(expect?2u:0u)&&!game.sets&&!texture.refs&&!aux.refs);++cases;
+ }
+ // A full ColorFill is independently sampleable without an offscreen draw.
+ reset();IDirect3DTexture9* filled=nullptr;
+ assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&filled,nullptr)==S_OK);
+ texture.usage=1;assert(ColorFillDest(&game,&aux,nullptr,72)==S_OK);
+ game.samples[0]=&texture;bool fillDirty=false;auto fillDraw=[](){assert(aux.pixels==72);return S_OK;};
+ R7InvalidateSealedContent();
+ assert(R7ExecuteSceneSamplerDraw(&game,0,fillDraw,fillDirty)==S_OK&&!fillDirty);++cases;
  reset();
  assert(!left.refs&&!right.refs&&!aux.refs&&!unknown.refs&&!cl.refs&&!cr.refs&&!game.refs&&!texture.refs&&!secondTexture.refs);
  std::cout<<"R7_AUXILIARY_FILL_PROVENANCE_PASS "<<cases<<"\n";
