@@ -80,14 +80,14 @@ inline bool NativeModelLayoutMatches(int model,const std::uint32_t* layout,unsig
 }
 // Actual API shape, not inferred pixel equality. Unknown legacy shapes
 // can pair individually but may never accumulate a same-eye burst.
-enum class NativeAuxiliaryRasterKind : unsigned { Unknown,Primitive,Indexed,PrimitiveUP,IndexedUP };
+enum class NativeAuxiliaryRasterKind : unsigned { Unknown,Primitive,Indexed,PrimitiveUP,IndexedUP,Stretch };
 struct NativeAuxiliaryRasterShape {
     NativeAuxiliaryRasterKind kind=NativeAuxiliaryRasterKind::Unknown;
-    std::uint32_t args[6]{};
+    std::uint32_t args[10]{};
     bool Known() const noexcept {return kind!=NativeAuxiliaryRasterKind::Unknown;}
     bool Same(const NativeAuxiliaryRasterShape& rhs) const noexcept {
         if(kind!=rhs.kind)return false;
-        for(unsigned i=0;i<6;++i)if(args[i]!=rhs.args[i])return false;
+        for(unsigned i=0;i<10;++i)if(args[i]!=rhs.args[i])return false;
         return true;
     }
 };
@@ -101,7 +101,7 @@ struct ScopedNativeAuxiliaryRasterShape {
     ScopedNativeAuxiliaryRasterShape& operator=(const ScopedNativeAuxiliaryRasterShape&)=delete;
 };
 // Distinct eye-specific RTT objects may serve the same attachment role.
-enum class NativeAuxiliaryRasterDomain : unsigned { Main,Offscreen };
+enum class NativeAuxiliaryRasterDomain : unsigned { Main,Offscreen,CopyToScene,CopyToAuxiliary };
 // Compare the logical input graph, not eye-specific COM addresses.
 struct NativeAuxiliaryInputGraph {
     std::uint32_t color=0,depth=0,shared=0;

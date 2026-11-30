@@ -5354,6 +5354,19 @@ namespace OutRunVRStereo
             const int dstEye=destination&&destination==BackBuffer?0:destination&&destination==RightEyeSurface?1:-1;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto before=R7AuxiliaryContentSerial;
+            // A copy is a physical submission with its own shape, not the
+            // raster shape of any enclosing callback. Keep the exact rectangles
+            // and filter stable across the two device calls.
+            using namespace OutRunVR::DinoSidecar;
+            const RECT savedSource=sourceRect?*sourceRect:RECT{};
+            const RECT savedDestination=destinationRect?*destinationRect:RECT{};
+            const NativeAuxiliaryRasterShape copyShape{NativeAuxiliaryRasterKind::Stretch,
+                {static_cast<std::uint32_t>(filter),unsigned(bool(sourceRect))|unsigned(bool(destinationRect))*2u,
+                 static_cast<std::uint32_t>(savedSource.left),static_cast<std::uint32_t>(savedSource.top),
+                 static_cast<std::uint32_t>(savedSource.right),static_cast<std::uint32_t>(savedSource.bottom),
+                 static_cast<std::uint32_t>(savedDestination.left),static_cast<std::uint32_t>(savedDestination.top),
+                 static_cast<std::uint32_t>(savedDestination.right),static_cast<std::uint32_t>(savedDestination.bottom)}};
+            ScopedNativeAuxiliaryRasterShape copyScope(copyShape);
             const R7NativeAuxiliaryStamp nativeStamp{};
             auto owner=[&](){return pair.generation==generation&&pair.device==device&&
                 epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
@@ -5363,10 +5376,22 @@ namespace OutRunVRStereo
                 ActiveOcclusionQueries.load(std::memory_order_acquire)==0;};
             auto stock=[&](){return StretchRectHook.stdcall<HRESULT>(device,source,sourceRect,
                 destination,destinationRect,filter);};
+            auto sameRect=[](const RECT* actual,const RECT& saved){
+                return !actual||(actual->left==saved.left&&actual->top==saved.top&&
+                    actual->right==saved.right&&actual->bottom==saved.bottom);
+            };
+            auto rectsCurrent=[&](){return sameRect(sourceRect,savedSource)&&sameRect(destinationRect,savedDestination);};
             auto copy=[&](IDirect3DSurface9* s,IDirect3DSurface9* d){
-                return StretchRectHook.stdcall<HRESULT>(device,s,sourceRect,d,destinationRect,filter);
+                return StretchRectHook.stdcall<HRESULT>(device,s,sourceRect?&savedSource:nullptr,
+                    d,destinationRect?&savedDestination:nullptr,filter);
             };
             auto retire=[&](){if(owner())ExternalAtomicReplayEpoch=0;};
+            const bool nativePhysical=nativeStamp.NeedsPhysicalTicket();
+            auto reserve=[&](){return nativePhysical?nativeStamp.ReservePhysical():0;};
+            auto complete=[&](std::uint64_t token,unsigned eye,NativeAuxiliaryRasterDomain domain,unsigned role){
+                if(nativePhysical&&(!token||!nativeStamp.CompletePhysical(token)||
+                    !nativeStamp.RecordEye(eye,domain,role)))retire();
+            };
             constexpr unsigned copyCount=sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0]);
             auto advanceOther=[&](unsigned selected,std::uint64_t serial){
                 for(unsigned i=0;i<copyCount;++i){
@@ -5399,23 +5424,25 @@ namespace OutRunVRStereo
                 }
                 R7InvalidateSealedContent();
                 const auto serial=before+1;
-                if(!mirror||!target||!current(serial))retire();
+                const auto ticket=mirror&&target&&current(serial)&&rectsCurrent()?reserve():0;
+                if(!mirror||!target||!current(serial)||!rectsCurrent()||(nativePhysical&&!ticket))retire();
                 result=stock();
-                if(SUCCEEDED(result)&&mirror&&target&&current(serial)&&
+                if(SUCCEEDED(result)&&mirror&&target&&current(serial)&&rectsCurrent()&&
                     pair.sceneCopies[selected].stock==source&&pair.sceneCopies[selected].mirror==mirror&&
                     pair.provenLiveColor[dstEye]==destination&&pair.eyes[dstEye].color==target&&
                     R7SceneCopyProof(device,source,proof.id,proof.stockTexture)&&current(serial)&&
-                    R7AuxiliaryUnbound(device,source)&&current(serial)&&
-                    SUCCEEDED(copy(mirror,target))&&current(serial)&&
+                    R7AuxiliaryUnbound(device,source,mirror)&&current(serial)&&
+                    SUCCEEDED(copy(mirror,target))&&current(serial)&&rectsCurrent()&&
                     R7SceneCopyProof(device,source,proof.id,proof.stockTexture)&&current(serial)&&
-                    R7AuxiliaryUnbound(device,source)&&current(serial)){
+                    R7AuxiliaryUnbound(device,source,mirror)&&current(serial)){
                     // The source is still unchanged; another immediate
                     // same-eye copy can use exactly the same private pixels.
                     pair.sceneCopies[selected].serial=serial;
                     advanceOther(selected,serial);
                 }else retire();
                 ReleaseCom(target);ReleaseCom(mirror);
-                if(!current(serial))retire();
+                if(!current(serial)||!rectsCurrent())retire();
+                else complete(ticket,static_cast<unsigned>(dstEye),NativeAuxiliaryRasterDomain::CopyToScene,1u);
                 return true;
             }
             // Propagate a full explicit copy through a scene-dependent RTT
@@ -5520,8 +5547,10 @@ namespace OutRunVRStereo
             for(unsigned i=0;i<copyCount;++i){
                 if(i==selected)continue;
                 const auto& entry=pair.sceneCopies[i];
-                if((mirror&&mirror==entry.mirror)||(mirrorTexture&&
-                    (mirrorTexture==entry.stockTexture||mirrorTexture==entry.mirrorTexture)))distinctMirror=false;
+                if((mirror&&(mirror==entry.stock||mirror==entry.mirror||mirror==entry.stockDepth||
+                    mirror==entry.mirrorDepth))||(mirrorTexture&&
+                    (mirrorTexture==entry.stockTexture||mirrorTexture==entry.mirrorTexture||
+                     mirrorTexture==entry.stockDepthTexture||mirrorTexture==entry.mirrorDepthTexture)))distinctMirror=false;
             }
             IDirect3DSurface9* candidate=nullptr;
             if(distinctMirror&&mirror&&mirror!=destination&&mirror!=source&&R7SceneAuxiliarySource(mirror)<0&&
@@ -5547,14 +5576,15 @@ namespace OutRunVRStereo
             if(!current(before))retire();
             R7InvalidateSealedContent();
             const auto serial=before+1;
-            if(!candidate||!current(serial))retire();
+            const auto ticket=candidate&&current(serial)&&rectsCurrent()?reserve():0;
+            if(!candidate||!current(serial)||!rectsCurrent()||(nativePhysical&&!ticket))retire();
             result=stock();
             proof.serial=serial;
-            bool ok=SUCCEEDED(result)&&candidate&&mirror&&current(serial)&&
+            bool ok=SUCCEEDED(result)&&candidate&&mirror&&current(serial)&&rectsCurrent()&&
                 inputCurrent(serial)&&candidate==input&&
                 R7RevalidateAuxiliaryWrite(device,destination,proof)&&current(serial)&&
                 R7AuxiliaryUnbound(device,mirror)&&current(serial)&&
-                SUCCEEDED(copy(candidate,mirror))&&current(serial)&&inputCurrent(serial)&&
+                SUCCEEDED(copy(candidate,mirror))&&current(serial)&&rectsCurrent()&&inputCurrent(serial)&&
                 R7RevalidateAuxiliaryWrite(device,destination,proof)&&current(serial)&&
                 R7AuxiliaryUnbound(device,mirror)&&current(serial);
             ReleaseCom(candidate);
@@ -5572,7 +5602,9 @@ namespace OutRunVRStereo
                 if(current(serial))advanceOther(selected,serial);
             }else retire();
             ReleaseCom(mirror);ReleaseCom(stockLease);ReleaseCom(mirrorTexture);ReleaseCom(stockTexture);
-            if(!current(serial))retire();
+            if(!current(serial)||!rectsCurrent())retire();
+            else complete(ticket,static_cast<unsigned>(srcEye),NativeAuxiliaryRasterDomain::CopyToAuxiliary,
+                upstream>=0?2u:1u);
             return true;
         }
 
@@ -5582,7 +5614,8 @@ namespace OutRunVRStereo
         template<class Write>
         HRESULT R7ExecuteAtomicSurfaceWrite(IDirect3DDevice9* device,
             IDirect3DSurface9* source,IDirect3DSurface9* destination,
-            bool fill,Write&& write,const std::uint64_t* sharedSerial=nullptr) noexcept
+            bool fill,Write&& write,const std::uint64_t* sharedSerial=nullptr,
+            bool nativeCopy=false) noexcept
         {
             if(!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||
                 !IsGameDevice(device))
@@ -5635,6 +5668,16 @@ namespace OutRunVRStereo
                 R7SceneAuxiliaryPrivateSurface(destination)||R7SceneAuxiliaryPrivateSurface(source)||
                 (!fill&&protectedSource&&dstEye<0))
                 ExternalAtomicReplayEpoch=0;
+            // Explicit live-eye copies use one ticket through the original
+            // physical write and the private copy. A shared source must have
+            // been proven by the caller; unknown writes receive no credit.
+            const bool sharedInput=!fill&&sharedCurrent();
+            const bool nativePhysical=nativeCopy&&!fill&&dstEye>=0&&nativeStamp.NeedsPhysicalTicket();
+            const auto token=nativePhysical&&nativeStamp.shape.Known()&&current()&&
+                liveMatches(dstEye,destination)&&pair.eyes[dstEye].color&&
+                (sharedInput||(liveMatches(srcEye,source)&&pair.eyes[srcEye].color))?
+                nativeStamp.ReservePhysical():0;
+            if(nativePhysical&&!token)ExternalAtomicReplayEpoch=0;
             // Preserve the original operation and HRESULT exactly once. The
             // private replay cannot change bindings, viewport or input state.
             const HRESULT hr=write(source,destination);
@@ -5660,6 +5703,11 @@ namespace OutRunVRStereo
                 !current()||!liveMatches(dstEye,destination)||
                 (!fill&&(shared?!sharedCurrent():!liveMatches(srcEye,source))))
                 ExternalAtomicReplayEpoch=0;
+            else if(nativePhysical&&(!nativeStamp.CompletePhysical(token)||
+                !nativeStamp.RecordEye(static_cast<unsigned>(dstEye),
+                    OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::CopyToScene,
+                    shared?2u:(srcEye==dstEye?3u:4u))))
+                ExternalAtomicReplayEpoch=0;
             return hr;
         }
 
@@ -5668,10 +5716,26 @@ namespace OutRunVRStereo
             IDirect3DSurface9* destination,const RECT* destinationRect,
             D3DTEXTUREFILTERTYPE filter)
         {
-            const R7NativeAuxiliaryStamp nativeStamp{};
             HRESULT sceneResult=E_FAIL;
             if(R7TrySceneAuxiliaryStretch(device,source,sourceRect,destination,destinationRect,filter,sceneResult))
                 return sceneResult;
+            // The direct shared/live-eye copy path has the same exact
+            // rectangle/filter identity as the scene-derived path.
+            using namespace OutRunVR::DinoSidecar;
+            const RECT savedSource=sourceRect?*sourceRect:RECT{};
+            const RECT savedDestination=destinationRect?*destinationRect:RECT{};
+            const ScopedNativeAuxiliaryRasterShape copyScope({NativeAuxiliaryRasterKind::Stretch,
+                {static_cast<std::uint32_t>(filter),unsigned(bool(sourceRect))|unsigned(bool(destinationRect))*2u,
+                 static_cast<std::uint32_t>(savedSource.left),static_cast<std::uint32_t>(savedSource.top),
+                 static_cast<std::uint32_t>(savedSource.right),static_cast<std::uint32_t>(savedSource.bottom),
+                 static_cast<std::uint32_t>(savedDestination.left),static_cast<std::uint32_t>(savedDestination.top),
+                 static_cast<std::uint32_t>(savedDestination.right),static_cast<std::uint32_t>(savedDestination.bottom)}});
+            const R7NativeAuxiliaryStamp copyStamp{};
+            auto sameRect=[](const RECT* actual,const RECT& saved){
+                return !actual||(actual->left==saved.left&&actual->top==saved.top&&
+                    actual->right==saved.right&&actual->bottom==saved.bottom);
+            };
+            auto rectsCurrent=[&](){return sameRect(sourceRect,savedSource)&&sameRect(destinationRect,savedDestination);};
             bool shared=R7SharedAuxiliarySource(device,source);
             auto proof=R7AuxiliaryFill;
             if(!shared)
@@ -5686,13 +5750,36 @@ namespace OutRunVRStereo
                 propagated=R7CaptureAuxiliaryFill(device,destination);
                 shared=proof.Current();
             }
+            const auto copyGeneration=ExternalAtomicCandidates.generation;
+            const auto copyEpoch=PresentEpoch,copyBoundary=R7CandidateBoundarySerial;
+            auto copyOwner=[&](){return copyGeneration==ExternalAtomicCandidates.generation&&
+                copyEpoch==PresentEpoch&&copyBoundary==R7CandidateBoundarySerial;};
+            auto sharedCurrent=[&](){
+                if(!shared)return true;
+                auto retained=proof;
+                ++retained.serial;
+                return copyOwner()&&copyStamp.Allowed()&&
+                    R7SceneAuxiliarySource(source)<0&&!R7SceneAuxiliaryPrivateSurface(source)&&
+                    R7RevalidateAuxiliaryWrite(device,source,retained);
+            };
+            bool physical=false;
             const HRESULT hr=R7ExecuteAtomicSurfaceWrite(device,source,destination,false,
                 [&](IDirect3DSurface9* s,IDirect3DSurface9* d){
-                    return StretchRectHook.stdcall<HRESULT>(device,s,sourceRect,d,destinationRect,filter);
-                },shared?&R7AuxiliaryContentSerial:nullptr);
+                    if(!physical){
+                        physical=true;
+                        if(!rectsCurrent()&&copyOwner())ExternalAtomicReplayEpoch=0;
+                        const auto result=StretchRectHook.stdcall<HRESULT>(device,s,sourceRect,d,destinationRect,filter);
+                        if(!rectsCurrent()&&copyOwner())ExternalAtomicReplayEpoch=0;
+                        return result;
+                    }
+                    if(!rectsCurrent()||!sharedCurrent())return E_FAIL;
+                    const auto result=StretchRectHook.stdcall<HRESULT>(device,s,sourceRect?&savedSource:nullptr,
+                        d,destinationRect?&savedDestination:nullptr,filter);
+                    return rectsCurrent()&&sharedCurrent()?result:E_FAIL;
+                },shared?&R7AuxiliaryContentSerial:nullptr,true);
             // A successful copy to a live eye does not mutate the unbound
             // shared source. Allow the other eye to consume the same proof.
-            if(shared&&nativeStamp.Allowed()&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
+            if(shared&&copyStamp.Allowed()&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
                 if(destination==BackBuffer||destination==RightEyeSurface){
                     ++proof.serial;if(proof.Current()){R7AuxiliaryFill=proof;R7PublishSharedSamplerProof(proof);}
                 }else if(propagated.id&&propagated.serial==proof.serial&&
@@ -5700,7 +5787,7 @@ namespace OutRunVRStereo
                     propagated.boundary==proof.boundary){
                     ++propagated.serial;
                     propagated.samplerIndependent=proof.samplerIndependent;
-                    if(R7RevalidateAuxiliaryWrite(device,destination,propagated)&&nativeStamp.Allowed()){
+                    if(R7RevalidateAuxiliaryWrite(device,destination,propagated)&&copyStamp.Allowed()){
                         R7AuxiliaryFill=propagated;R7PublishSharedSamplerProof(propagated);
                     }
                 }

@@ -410,7 +410,22 @@ struct Fixture {
                         else {++stock[eye].draws;++stockZ[eye].draws;}
                     }
                 }
-                if(fault>=12&&group==2){
+                if(fault>=16&&group==2){
+                    ScopedNativeVehiclePhysical aux(true);
+                    OutRunVR::GameSemantic::auxSemantic=2;
+                    for(unsigned eye=0;eye<2;++eye)for(unsigned pass=0;pass<2;++pass){
+                        ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Stretch,
+                            {0,2,0,0,0,0,0,0,100,eye&&fault==17?101u:100u}});
+                        const R7NativeAuxiliaryStamp stamp{};
+                        const auto token=stamp.ReservePhysical();assert(token);
+                        assert(stamp.CompletePhysical(token));
+                        const bool recorded=stamp.RecordEye(eye,pass?NativeAuxiliaryRasterDomain::CopyToScene:
+                            NativeAuxiliaryRasterDomain::CopyToAuxiliary,1);
+                        if(!recorded)break;
+                    }
+                    OutRunVR::GameSemantic::auxSemantic=0;
+                }
+                if(fault>=12&&fault<=15&&group==2){
                     ScopedNativeVehiclePhysical aux(true);
                     OutRunVR::GameSemantic::auxSemantic=2;
                     for(unsigned eye=0;eye<2;++eye)for(unsigned pass=0;pass<2;++pass){
@@ -477,11 +492,11 @@ struct Fixture {
 };
 int main(){
     unsigned cases=0;
-    for(unsigned fault=6;fault<=15;++fault){
+    for(unsigned fault=6;fault<=17;++fault){
         Fixture f;
         const auto result=f.NativeStage(fault);
-        assert((result==IsolatedStageResult::Complete)==(fault==6||fault==9||fault==12));
-        if(fault==6||fault==9||fault==12){f.Restored();auto t=f.Transfer();assert(t.handled&&SUCCEEDED(t.hr));}
+        assert((result==IsolatedStageResult::Complete)==(fault==6||fault==9||fault==12||fault==16));
+        if(fault==6||fault==9||fault==12||fault==16){f.Restored();auto t=f.Transfer();assert(t.handled&&SUCCEEDED(t.hr));}
         else assert(!f.Transfer().handled&&!ExternalAtomicReplayEpoch);
         ++cases;
     }

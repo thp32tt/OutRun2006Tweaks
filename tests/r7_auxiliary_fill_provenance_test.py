@@ -1659,9 +1659,9 @@ int main(){
  assert(ColorFillDest(&game,&unknown,nullptr,25)==S_OK);
  game.rtGets=0;
  assert(StretchRectDest(&game,&aux,nullptr,&left,nullptr,0)==S_OK&&cl.pixels==15&&copies==2);
- assert(game.rtGets==ExternalAtomicCandidates.simultaneousTargets);
+ assert(game.rtGets==3*ExternalAtomicCandidates.simultaneousTargets);
  assert(StretchRectDest(&game,&unknown,nullptr,&right,nullptr,0)==S_OK&&cr.pixels==25&&copies==4);
- assert(game.rtGets==2*ExternalAtomicCandidates.simultaneousTargets);
+ assert(game.rtGets==6*ExternalAtomicCandidates.simultaneousTargets);
  ++cases;
  // Independent sparse MRT producer: full Clear, raw/base raster,
  // verified depth transition and sequential detach into both eyes.
@@ -2135,6 +2135,81 @@ int main(){
    currentCommand={};assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty)==S_OK&&!dirty&&draws==1);
   }
   currentCommand={};++cases;
+ }
+ // Actual native physical copy/resolve graph: each eye seeds an
+ // independent RTT and composites it back to that eye in FIFO order.
+ for(unsigned fault=0;fault<8;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;unknown.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;secondTexture.level=&unknown;secondTexture.usage=1;
+  left.pixels=11;cl.pixels=21;right.pixels=31;cr.pixels=41;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+  {
+   ScopedNativeVehicleStockReplay owner(replay);
+   for(unsigned group=0;group<3;++group){
+    replay.Open(true);
+    {ScopedNativeVehiclePhysical body(true);++replay.omitted[0];++replay.omitted[1];}
+    if(group==2){
+     ScopedNativeVehiclePhysical copyOwner(true);
+     for(unsigned eye=0;eye<2;++eye){
+      auto* live=eye?&right:&left;auto* output=eye?&unknown:&aux;
+      if(eye&&fault==1)break;
+      if(eye&&fault==2){copyFail=copies+2;}
+      if(eye&&fault==3){copyCallbackAt=copies+1;onCopy=[](){currentCommand={};};}
+      if(eye&&fault==4){copyCallbackAt=copies+1;onCopy=[](){assert(!ActiveNativeVehicleStockReplay->ReserveRasterTicket());};}
+      assert(StretchRectDest(&game,live,nullptr,output,nullptr,eye&&fault==5?1:0)==S_OK);
+      if(!ExternalAtomicReplayEpoch)break;
+      RECT part{0,0,100,100};if(eye&&fault==6)part.right=101;
+      if(eye&&fault==7){copyCallbackAt=copies+2;onCopy=[](){++R7CandidateBoundarySerial;};}
+      assert(StretchRectDest(&game,output,nullptr,live,&part,0)==S_OK);
+     }
+    }
+    replay.Close(true);
+   }
+  }
+  assert(replay.Ready()==(!fault));
+  if(!fault){assert(copies==8&&replay.auxiliary[0]==2&&replay.auxiliary[1]==2);
+   assert(left.pixels==11&&right.pixels==31&&cl.pixels==21&&cr.pixels==41);}
+  currentCommand={};reset();++cases;
+ }
+ // Shared HUD copy to live eyes: each physical copy is mirrored once,
+ // paired with its exact rectangle/filter and source role.
+ for(unsigned fault=0;fault<7;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;
+  assert(ColorFillDest(&game,&aux,nullptr,72)==S_OK);
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+  {
+   ScopedNativeVehicleStockReplay owner(replay);
+   for(unsigned group=0;group<3;++group){
+    replay.Open(true);
+    {ScopedNativeVehiclePhysical body(true);++replay.omitted[0];++replay.omitted[1];}
+    if(group==2){
+     ScopedNativeVehiclePhysical copyOwner(true);
+     for(unsigned eye=0;eye<2;++eye){
+      if(eye&&fault==1)break;
+      if(eye&&fault==2)copyFail=copies+2;
+      if(eye&&fault==3){copyCallbackAt=copies+1;onCopy=[](){currentCommand={};};}
+      if(eye&&fault==5){copyCallbackAt=copies+1;onCopy=[](){++aux.textureId;};}
+      if(eye&&fault==6){copyCallbackAt=copies+2;onCopy=[](){++aux.textureId;};}
+      RECT rect{0,0,100,100};if(eye&&fault==4)rect.right=101;
+      assert(StretchRectDest(&game,&aux,nullptr,eye?&right:&left,&rect,0)==S_OK);
+      if(!ExternalAtomicReplayEpoch)break;
+     }
+    }
+    replay.Close(true);
+   }
+  }
+  assert(replay.Ready()==(!fault));
+  if(!fault)assert(copies==4&&replay.auxiliary[0]==1&&replay.auxiliary[1]==1&&
+      left.pixels==72&&right.pixels==72&&cl.pixels==72&&cr.pixels==72);
+  currentCommand={};reset();++cases;
  }
  // Binding receipt ownership must not cross a native command change.
  for(unsigned fault=0;fault<4;++fault){
