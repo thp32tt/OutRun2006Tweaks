@@ -2669,6 +2669,7 @@ namespace OutRunVRStereo
             std::uint64_t deferredIds[4]{};
             IDirect3DSurface9* deferredGraphDepth=nullptr;
             D3DFORMAT deferredDepthFormat{};
+            std::uint64_t deferredDepthTextureId=0; // tagged INTZ level-zero identity
             unsigned deferredDepthOwner=0; // one-based retained lease index, zero for fresh depth
             // Independently initialized MRT outputs. Non-owning identities:
             // only physical slot/tag checks can carry or publish them.
@@ -3451,9 +3452,22 @@ namespace OutRunVRStereo
                     else proof.deferredDepthOwner=j+1;
                 }
                 for(UINT n=0;n<slots;++n)if(depth==proof.deferredColors[n])ok=false;
-                ok=ok&&R7AuxiliaryDepthIdentity(device,proof,depth,z)&&current()&&
+                ok=ok&&R7AuxiliaryDepthIdentity(device,proof,depth,z,true)&&current()&&
                     z.Width==primary.Width&&z.Height==primary.Height&&
                     z.MultiSampleType==primary.MultiSampleType&&z.MultiSampleQuality==primary.MultiSampleQuality;
+                if(ok&&R7IsSampleableDepthFormat(z.Format)){
+                    IDirect3DTexture9* parent=nullptr;
+                    ok=R7DepthTextureStockProof(device,depth,proof.deferredDepthTextureId,&parent,z)&&current()&&
+                        z.Width==primary.Width&&z.Height==primary.Height&&
+                        z.MultiSampleType==primary.MultiSampleType&&z.MultiSampleQuality==primary.MultiSampleQuality;
+                    if(ok&&proof.deferredDepthOwner){
+                        const auto& lease=pair.sceneCopies[proof.deferredDepthOwner-1];
+                        ok=lease.stockDepthTexture==parent&&lease.mirrorDepthTexture&&
+                            lease.depthTextureId==proof.deferredDepthTextureId&&lease.depthTextureEpoch==epoch;
+                    }
+                    ReleaseCom(parent);
+                    ok=ok&&current();
+                }
                 proof.deferredDepthFormat=z.Format;
             }
             proof.deferredGraphDepth=depth;
@@ -3467,7 +3481,8 @@ namespace OutRunVRStereo
             if(!a.deferredGraphSlots||a.deferredGraphSlots>4||a.deferredGraphSlots!=b.deferredGraphSlots||
                 a.id!=b.id||a.surface!=b.surface||a.epoch!=b.epoch||a.generation!=b.generation||
                 a.boundary!=b.boundary||a.deferredGraphDepth!=b.deferredGraphDepth||
-                a.deferredDepthFormat!=b.deferredDepthFormat||a.deferredDepthOwner!=b.deferredDepthOwner)return false;
+                a.deferredDepthFormat!=b.deferredDepthFormat||a.deferredDepthOwner!=b.deferredDepthOwner||
+                a.deferredDepthTextureId!=b.deferredDepthTextureId)return false;
             for(UINT n=0;n<a.deferredGraphSlots;++n)
                 if(a.deferredColors[n]!=b.deferredColors[n]||a.deferredIds[n]!=b.deferredIds[n])return false;
             return true;
@@ -4614,7 +4629,9 @@ namespace OutRunVRStereo
                 captured=SUCCEEDED(device->GetDepthStencilSurface(&stockDepth))&&stockDepth==expectedDepth&&pre()&&
                     R7AuxiliaryDepthIdentity(device,depthProof,stockDepth,depthDesc,true)&&pre();
                 if(captured&&R7IsSampleableDepthFormat(depthDesc.Format)){
-                    captured=R7DepthTextureStockProof(device,stockDepth,depthTextureId,&stockDepthTexture,depthDesc)&&pre();
+                    if(delayed)depthTextureId=deferred.deferredDepthTextureId;
+                    captured=(!delayed||depthTextureId)&&
+                        R7DepthTextureStockProof(device,stockDepth,depthTextureId,&stockDepthTexture,depthDesc)&&pre();
                     // The other eye may retain the same physical Z parent.
                     // Its creation ID must still agree before allocating a
                     // new eye, not merely when reusing a same-eye lease.
@@ -4624,7 +4641,9 @@ namespace OutRunVRStereo
                             (c.stockDepthTexture!=stockDepthTexture||c.depthTextureId!=depthTextureId))captured=false;
                     }
                 }
-                captured=captured&&depthIdentity()&&pre();
+                captured=captured&&(!delayed||!deferred.deferredGraphSlots||
+                    (depthDesc.Format==deferred.deferredDepthFormat&&
+                     depthTextureId==deferred.deferredDepthTextureId))&&depthIdentity()&&pre();
             }
             const bool fullBounds=!viewport.X&&!viewport.Y&&viewport.Width==desc.Width&&viewport.Height==desc.Height&&
                 !clip.left&&!clip.top&&clip.right>0&&clip.bottom>0&&

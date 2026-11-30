@@ -1097,13 +1097,16 @@ int main(){
  }
  // After an immediate private allocation decline, a deferred full
  // stock color Clear keeps the old depth lease and seeds on first raster.
- for(unsigned fault=0;fault<14;++fault){
+ for(unsigned iteration=0;iteration<28;++iteration){
+  const unsigned fault=iteration%14;const bool intz=iteration>=14;
   reset();IDirect3DTexture9* first=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
-  texture.usage=1;privateCreate=true;left.pixels=11;cl.pixels=21;
+  texture.usage=1;
+  if(intz)assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&first,nullptr)==S_OK);
+  privateCreate=true;left.pixels=11;cl.pixels=21;
   assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
   game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=&auxZ;
-  auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;
+  if(!intz){auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;}
   bool dirty=false;HRESULT hr=E_FAIL;
   auto clear=[](){game.depth->pixels=32;return S_OK;};
   assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true)&&!dirty);
@@ -1152,6 +1155,7 @@ int main(){
    assert(handled&&!dirty&&hr==S_OK&&stockClears==1&&!privateClears&&
      R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredDepthOwner==1&&a.depthSerial==R7AuxiliaryContentSerial);
    assert(!R7DeferredGraphHasMonoColor(R7AuxiliaryFill));
+   assert(R7AuxiliaryFill.deferredDepthTextureId==(intz?auxZ.depthTextureId:0));
    if(fault==8)assert(bind(0,&unknown)==S_OK&&R7AuxiliaryFill.Current());
    if(fault==9)assert(R7ExecuteAuxiliaryDepthBind(&game,&auxZ,true,[]{return S_OK;})==S_OK&&R7AuxiliaryFill.Current());
    if(fault==10)assert(bind(3,&third)==S_OK&&R7AuxiliaryFill.Current());
@@ -1160,10 +1164,12 @@ int main(){
     else{++stock;assert(game.depth==&auxZ);}
     assert(game.rt[0]->pixels==50);++game.depth->pixels;return S_OK;};
    assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty)&&!dirty&&hr==S_OK);
-   assert(stock==1&&replay==1&&privateClears==1&&stockClears==1&&game.depthCreates==1&&
+   assert(stock==1&&replay==1&&privateClears==1&&stockClears==1&&game.depthCreates==unsigned(!intz)&&depthTextureAlloc==unsigned(intz)&&
      auxZ.pixels==33&&privateZ[0].pixels==33&&b.stockDepth==&auxZ&&!a.stockDepth);
+   if(intz){assert(b.stockDepthTexture==&depthTexture&&b.mirrorDepthTexture==&privateDepthTextures[0]&&
+      b.depthTextureEpoch==PresentEpoch&&!a.stockDepthTexture&&!a.depthTextureEpoch);}
   }
-  TrackedDepthStencil=&ld;reset();assert(!auxZ.refs&&!privateZ[0].refs);++cases;
+  TrackedDepthStencil=&ld;reset();assert(!auxZ.refs&&!privateZ[0].refs&&!depthTexture.refs&&!privateDepthTextures[0].refs);++cases;
  }
  // Fresh scene-dependent output: actual clear establishes both images
  // before any sampler consumer, including retained depth when present.
@@ -2188,6 +2194,75 @@ int main(){
   game.depth=nullptr;TrackedDepthStencil=&ld;reset();
   assert(!auxZ.refs&&!privateZ[0].refs&&!privateZ[1].refs&&!depthTexture.refs&&
      !privateDepthTextures[0].refs&&!privateDepthTextures[1].refs&&!api.refs);++cases;
+ }
+ // Deferred INTZ clear graph: split color/Z/stencil, exact no-op binds,
+ // physical parent identity, actual private replay and downstream depth sampler.
+ for(unsigned fault=0;fault<12;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;left.pixels=11;cl.pixels=21;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  unknown.textureParent=third.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;third.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;thirdTexture.level=&third;secondTexture.usage=thirdTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&unknown;game.rt[3]=&third;
+  game.depth=TrackedDepthStencil=&auxZ;
+  static unsigned seeds;static bool failSeed;seeds=0;failSeed=fault==9;
+  auto seed=+[](IDirect3DDevice9* d,DWORD flags,D3DCOLOR c,float z,DWORD st)->HRESULT{
+   assert(InternalStereoPass&&flags==7&&c==70&&z==0.25f&&st==9&&
+      d->rt[0]==&privateCopies[1]&&d->rt[3]==&privateCopies[2]&&d->depth==&privateZ[0]);
+   ++seeds;if(failSeed)return E_FAIL;
+   d->rt[0]->pixels=d->rt[3]->pixels=c;d->depth->pixels=st;return S_OK;
+  };
+  auto clear=[&](DWORD flags,D3DCOLOR c,float z,DWORD st){
+   return R7ExecuteAuxiliaryClear(&game,0,nullptr,flags,[&](){
+    assert(!InternalStereoPass);
+    if(flags&1)unknown.pixels=third.pixels=c;
+    if(flags&4)auxZ.pixels=st;
+    return S_OK;
+   },seed,c,z,st);
+  };
+  if(fault==1)auxZ.depthTextureId=0;
+  if(fault==2)depthTexture.wrongDevice=true;
+  if(fault==3)game.vp.Width=799;
+  assert(clear(1,70,1,0)==S_OK);
+  assert(clear(2,0,0.25f,0)==S_OK);
+  if(fault!=4)assert(clear(4,0,1,9)==S_OK);
+  if(fault==0||fault>=5){
+   assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredGraphSlots==4&&
+      R7AuxiliaryFill.deferredDepthTextureId==auxZ.depthTextureId);
+   assert(R7ExecuteAuxiliaryTargetBind(&game,3,[]{return S_OK;},&third,true)==S_OK);
+   assert(R7ExecuteAuxiliaryDepthBind(&game,&auxZ,true,[]{return S_OK;})==S_OK);
+   assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredDepthTextureId==auxZ.depthTextureId);
+  }
+  if(fault==5)++auxZ.depthTextureId;
+  if(fault==6)depthTexture.wrongDevice=true;
+  if(fault==7)game.rt[3]=nullptr;
+  if(fault==8)createFail=true;
+  if(fault==10)R7InvalidateSealedContent();
+  if(fault==11)game.samples[1]=&depthTexture; // unproved bound-depth feedback
+  game.samples[0]=&texture;
+  bool dirty=false;HRESULT hr=E_FAIL;unsigned stock=0,replay=0;
+  auto draw=[&](){if(InternalStereoPass){++replay;assert(game.samples[0]==&privateTextures[0]);}
+   else ++stock;
+   game.rt[0]->pixels+=1;++game.depth->pixels;return S_OK;};
+  bool handled=R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty);
+  auto& c=ExternalAtomicCandidates.sceneCopies[2];
+  if(fault==0){
+   assert(handled&&!dirty&&hr==S_OK&&stock==1&&replay==1&&seeds==1&&
+      c.depthTextureEpoch==PresentEpoch&&c.stockDepthTexture==&depthTexture&&
+      c.mirrorDepthTexture==&privateDepthTextures[0]&&privateZ[0].pixels==10&&auxZ.pixels==10);
+   assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
+   TrackedDepthStencil=nullptr;game.samples[0]=&depthTexture;
+   auto consume=[&](){assert(game.samples[0]==&privateDepthTextures[0]);return S_OK;};
+   assert(R7ExecuteSceneSamplerDraw(&game,0,consume,dirty)==S_OK&&!dirty);
+  }else if(fault==9||fault==11){
+   assert(handled&&!dirty&&hr==S_OK&&stock==1&&!replay&&seeds==1&&!c.stock&&!ExternalAtomicReplayEpoch);
+  }else assert(!handled&&!dirty&&!stock&&!replay&&!seeds&&!c.stock);
+  game.depth=nullptr;TrackedDepthStencil=&ld;reset();
+  assert(!auxZ.refs&&!depthTexture.refs&&!privateDepthTextures[0].refs&&!privateZ[0].refs);++cases;
  }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;
