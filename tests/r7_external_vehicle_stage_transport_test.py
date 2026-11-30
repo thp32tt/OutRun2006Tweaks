@@ -12,6 +12,10 @@ precommit=(root/"src/vr/game/external_car_atomic_precommit.hpp").read_text()
 assert "return false;" in precommit[precommit.index("RuntimeExternalCarAtomicStageReady()"):]
 a=r7.index("enum class R7CandidateSeedResult")
 seed=r7[a:r7.index("// A successful seed is ONLY",a)]
+a=r7.index("void R7InvalidateSealedContent()")
+seal=r7[a:r7.index("void RevokeDepthClearReplayBeforeLeftDraw(",a)]
+a=r7.index("bool R7PublishAtomicPairOrStock(")
+select=r7[a:r7.index("void R7RetireDirectResetFrameIdentity()",a)]
 a=r7.index("struct R7StagedTransfer")
 transfer=r7[a:r7.index("bool ResolveDirectTransport(",a)]
 a=r7.index("struct R7AtomicPresentTicket")
@@ -48,7 +52,10 @@ D3DMATRIX MultiplyMatrix(const D3DMATRIX& a,const D3DMATRIX& b){
 D3DMATRIX ProjectionFromFov(const D3DMATRIX& base,int fov){auto m=base;m.m[2][0]=float(fov);return m;}
 struct IDirect3DSurface9 {unsigned refs=0,draws=0,pixels=0;void Release(){assert(refs);--refs;}};
 template<class T>void ReleaseCom(T*& p){if(p){p->Release();p=nullptr;}}
+struct IDirect3DSwapChain9{unsigned refs=0;void Release(){assert(refs);--refs;}};
 struct IDirect3DDevice9 {
+    IDirect3DSwapChain9 chain;unsigned GetNumberOfSwapChains(){return 1;}
+    HRESULT GetSwapChain(unsigned,IDirect3DSwapChain9** out){*out=&chain;++chain.refs;return S_OK;}
     IDirect3DSurface9 *rt=nullptr,*depth=nullptr;
     D3DVIEWPORT9 vp{};RECT scissor{};
     HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** p){*p=slot?nullptr:rt;if(*p)++(*p)->refs;return *p?S_OK:D3DERR_NOTFOUND;}
@@ -67,6 +74,7 @@ struct R7AtomicCandidatePair {
     UINT simultaneousTargets=1;std::uint64_t generation=1;
 } ExternalAtomicCandidates;
 std::uint64_t PresentEpoch=9,ExternalAtomicReplayEpoch=9,R7CandidateBoundarySerial=0,FrameStereoPoseSequence=7,DirectTransportGeneration=4;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
 bool FrameStereoIncomplete=false,FrameRightDrawFailed=false,R7CandidateResetInFlight=false,InternalStereoPass=false,R7VehicleStageInFlight=false,DirectTransportResourcesReady=true;
 struct {bool valid=true;std::uint32_t poseSequence=7;int eyeFov[2]{-1,1};} FrameStereoMetadata;
 using NativeEyeMatrices=float[2][16];
@@ -118,15 +126,20 @@ struct DrawHook {
         return S_OK;
     }
 } DrawIndexedPrimitiveHook;
+void R7InvalidateSealedContent() noexcept;
+extern unsigned copyMutationAt;
 struct StretchHook {
     template<class H>H stdcall(IDirect3DDevice9*,IDirect3DSurface9* s,const RECT*,IDirect3DSurface9* dst,const RECT*,D3DTEXTUREFILTERTYPE){
         assert(s&&dst);++copyCalls;if(copyCalls==copyFail)return E_FAIL;
         dst->pixels=s->pixels;
+        if(copyCalls==copyMutationAt)R7InvalidateSealedContent();
         if(copyCalls==copyAssetRetire)++(retireDashboard?dashGeneration:bodyGeneration);
         return S_OK;
     }
 } StretchRectHook;
-unsigned fencePolls=0,pollFault=0,DirectTransportFenceTimeouts=0;
+unsigned fencePolls=0,pollFault=0,DirectTransportFenceTimeouts=0,issueFailAt=0;
+unsigned copyMutationAt=0;
+void R7InvalidateSealedContent() noexcept;
 std::uint64_t fakeTicks=0;
 std::uint64_t GetTickCount64(){return fakeTicks;}
 void Sleep(unsigned){++fakeTicks;}
@@ -134,7 +147,7 @@ struct Event {
     unsigned refs=0;
     void AddRef(){++refs;}
     void Release(){assert(refs);--refs;}
-    HRESULT Issue(DWORD){++fenceCalls;if(fenceRevoke)ExternalAtomicReplayEpoch=0;return S_OK;}
+    HRESULT Issue(DWORD){++fenceCalls;if(fenceRevoke)ExternalAtomicReplayEpoch=0;return fenceCalls==issueFailAt?E_FAIL:S_OK;}
     HRESULT GetData(void*,unsigned,unsigned){++fencePolls;assert(refs);
         if(pollFault==1)return S_FALSE;
         if(pollFault==2)return E_FAIL;
@@ -146,10 +159,12 @@ struct Event {
         return S_OK;
     }
 };
-struct DirectTransportSlot {IDirect3DSurface9 *leftSurface=nullptr,*rightSurface=nullptr;Event* fence=nullptr;bool published=false,producerPending=false;OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};std::uint64_t atomicPresentEpoch=0;std::uint32_t atomicTransportGeneration=0,frameId=0,pendingFrameId=0;bool atomicFenceComplete=false;void* leftHandle=nullptr;void* rightHandle=nullptr;};
+struct DirectTransportSlot {IDirect3DSurface9 *leftSurface=nullptr,*rightSurface=nullptr;Event* fence=nullptr;bool published=false,producerPending=false;OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};std::uint64_t atomicPresentEpoch=0;std::uint32_t atomicTransportGeneration=0,frameId=0,pendingFrameId=0;bool atomicFenceComplete=false,atomicCopyQuarantined=false;std::uint64_t atomicBoundary=0,atomicRasterSerial=0;void* leftHandle=nullptr;void* rightHandle=nullptr;};
 std::array<DirectTransportSlot,2> DirectTransportSlots{};
 std::uint32_t ActiveDirectTransportSlot=0;
 IDirect3DDevice9* R7ExpectedPhysicalPresentDevice=nullptr;
+IDirect3DSwapChain9* R7ExpectedPhysicalPresentChain=nullptr;
+bool R7ExpectedPresentExSeen=false,R7ExpectedChainPresentSeen=false;
 void R7ReportNativePair(const OutRunVR::DinoSidecar::IsolatedVehicleKey&,const char*,HRESULT){}
 namespace OutRunVR::State::StateBlockTracker {bool Recording(){return false;}}
 namespace OutRunVR::DinoSidecar {
@@ -201,15 +216,27 @@ gpu_stub=r'''
 OutRunVR::DinoSidecar::IsolatedVehicleKey R7StagedVehicle{},R7NativeCompletedVehicle{};
 OutRunVR::DinoSidecar::ExternalVehicleStageInput R7NativePublicationInput{};
 '''
+publisher=r'''
+namespace OutRunVR {constexpr unsigned StereoSbsActive=1,StereoFailureNone=0;}
+unsigned descriptorCalls=0,descriptorRevocation=0;
+bool PublishRenderFrame(unsigned,unsigned,std::uint32_t pose,std::int64_t,unsigned,
+    decltype(FrameStereoMetadata)*,bool,bool,const R7AtomicPresentTicket* ticket){
+    ++descriptorCalls;
+    if(descriptorRevocation==descriptorCalls)++bodyGeneration;
+    return R7AuthorizeAtomicDescriptor(ExternalAtomicCandidates.device,*ticket,pose);
+}
+'''
 cases=r'''
 using namespace OutRunVR::DinoSidecar;
 struct Fixture {
-    IDirect3DDevice9 d;IDirect3DSurface9 stock[2],stockZ[2],priv[2],privZ[2],output[2];Event event;
+    IDirect3DDevice9 d;IDirect3DSurface9 stock[2],stockZ[2],priv[2],privZ[2],output[2],reserveOutput[2];Event event,reserveEvent;
     DirectTransportSlot& slot=DirectTransportSlots[0];
     ExternalVehicleStageInput input{};
     Fixture(){
         DirectTransportSlots={};slot={&output[0],&output[1],&event,false,false};ActiveDirectTransportSlot=0;
         slot.leftHandle=&output[0];slot.rightHandle=&output[1];
+        auto& backup=DirectTransportSlots[1];backup.leftSurface=&reserveOutput[0];backup.rightSurface=&reserveOutput[1];
+        backup.leftHandle=&reserveOutput[0];backup.rightHandle=&reserveOutput[1];backup.fence=&reserveEvent;
         ExternalAtomicCandidates={};ExternalAtomicCandidates.device=&d;
         for(unsigned i=0;i<2;++i){
             ExternalAtomicCandidates.eyes[i]={&priv[i],&privZ[i]};
@@ -227,7 +254,8 @@ struct Fixture {
         FrameStereoIncomplete=FrameRightDrawFailed=R7CandidateResetInFlight=InternalStereoPass=R7VehicleStageInFlight=false;
         FrameStereoMetadata.valid=true;FrameStereoMetadata.poseSequence=7;DirectTransportResourcesReady=true;
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=fenceCalls=fenceRevoke=restoreErrors=0;
-        fencePolls=pollFault=DirectTransportFenceTimeouts=0;fakeTicks=0;DirectTransportGeneration=4;
+        fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=descriptorCalls=descriptorRevocation=0;
+        R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;fakeTicks=0;DirectTransportGeneration=4;
         nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};
         NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;R7NativeCompletedVehicle={};
         bodyGeneration=dashGeneration=1;rawAssetRetire=copyAssetRetire=0;retireDashboard=false;
@@ -417,11 +445,54 @@ int main(){
      assert(R7ExpectedPhysicalPresentDevice==&f.d);{R7ExpectedPhysicalPresentScope inner(&f.d,false);
      assert(!R7ExpectedPhysicalPresentDevice);}assert(R7ExpectedPhysicalPresentDevice==&f.d);}
      assert(!R7ExpectedPhysicalPresentDevice);++cases;}
+    // Actual reservation and final selector: one published pair, never mix eyes.
+    for(unsigned fault=0;fault<7;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+        auto primary=f.Queue();auto backup=R7PrepareAtomicStockReserve(&f.d,primary);
+        assert(backup&&backup.index==1&&copyCalls==4&&fenceCalls==2);
+        assert(f.reserveOutput[0].pixels==1&&f.reserveOutput[1].pixels==1);
+        auto& reserve=DirectTransportSlots[1];
+        assert(!f.slot.published&&!reserve.published&&reserve.producerPending);
+        if(fault==1)++bodyGeneration;
+        if(fault==2)++dashGeneration;
+        if(fault==3)descriptorRevocation=1;
+        if(fault==4)R7InvalidateSealedContent();
+        if(fault==5)++R7CandidateBoundarySerial;
+        if(fault==6)++DirectTransportGeneration;
+        const bool ok=R7PublishAtomicPairOrStock(&f.d,primary,backup,7,0);
+        assert(ok==(fault<4));
+        assert(f.slot.published==(fault==0));
+        assert(reserve.published==(fault>=1&&fault<=3));
+        assert(!f.event.refs&&!f.reserveEvent.refs);++cases;
+    }
+    for(unsigned fault=0;fault<6;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto primary=f.Queue();
+        auto& backup=DirectTransportSlots[1];
+        if(fault==0)backup.published=true;
+        if(fault==1)backup.producerPending=true;
+        if(fault==2)backup.atomicCopyQuarantined=true;
+        if(fault==3)backup.leftSurface=f.slot.leftSurface;
+        if(fault==4)issueFailAt=2;
+        if(fault==5)copyMutationAt=3;
+        assert(!R7PrepareAtomicStockReserve(&f.d,primary));
+        if(fault<4)assert(copyCalls==2&&fenceCalls==1);
+        if(fault==4)assert(backup.atomicCopyQuarantined&&backup.producerPending);
+        if(fault==5)assert(!backup.atomicCopyQuarantined&&backup.producerPending&&!backup.frameId);
+        assert(!f.slot.published);++cases;
+    }
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto primary=f.Queue();
+     auto backup=R7PrepareAtomicStockReserve(&f.d,primary);assert(backup);
+     ++bodyGeneration;pollFault=1;
+     assert(!R7PublishAtomicPairOrStock(&f.d,primary,backup,7,0)&&!f.slot.published&&!DirectTransportSlots[1].published);++cases;}
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);copyMutationAt=1;
+     assert(FAILED(f.Transfer().hr)&&!f.slot.nativeVehicle.Same(f.slot.nativeVehicle));++cases;}
+    {Fixture f;auto initial=R7SubmittedRasterSerial;R7InvalidateSealedContent();
+     assert(ExternalAtomicReplayEpoch==PresentEpoch&&R7SubmittedRasterSerial==initial);++cases;}
     std::cout<<"R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS "<<cases<<"\n";
 }
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+native_omit+transfer+completion+stage+native_api+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+native_omit+transfer+completion+publisher+select+stage+native_api+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

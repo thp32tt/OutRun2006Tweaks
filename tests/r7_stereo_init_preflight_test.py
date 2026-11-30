@@ -613,6 +613,7 @@ assert "ExternalAtomicReplayEpoch=0;" in clear
 
 # Iter72: execute the actual raw explicit-surface write owner with fault
 # injection; unknown source/depth/private writes cannot retain a receipt.
+seal=source[source.index("void R7InvalidateSealedContent()"):source.index("void RevokeDepthClearReplayBeforeLeftDraw(")]
 copy_owner=source[source.index("template<class Write>\n        HRESULT R7ExecuteAtomicSurfaceWrite("):source.index("HRESULT __stdcall StretchRectDest(")]
 copy_stub=r'''
 #include <cassert>
@@ -636,6 +637,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
 struct Stamp{unsigned count=0;void Invalidate(){++count;}} LastMainDepthClearStamp;
 std::atomic<bool> StereoBaseCallbacksArmed{true};
 std::uint64_t ExternalAtomicReplayEpoch=9,PresentEpoch=9,R7CandidateBoundarySerial=0;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
 bool FrameStereoIncomplete=false,FrameRightDrawFailed=false;
 bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 '''
@@ -730,7 +732,7 @@ assert "FrameStereoMetadata={};ExternalAtomicReplayEpoch=0;if(++PresentEpoch" in
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"explicit_surface.cpp"
     exe=Path(temp)/"explicit_surface"
-    cpp.write_text(copy_stub+copy_owner+copy_cases)
+    cpp.write_text(copy_stub+seal+copy_owner+copy_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
@@ -800,7 +802,7 @@ int main(){
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"update_surface.cpp"
     exe=Path(temp)/"update_surface"
-    cpp.write_text(copy_stub+upload_stub+upload_owner+upload_cases)
+    cpp.write_text(copy_stub+seal+upload_stub+upload_owner+upload_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
@@ -909,6 +911,7 @@ struct Pair{
     void Reset(){++resets;++generation;provenLiveColor[0]=provenLiveColor[1]=nullptr;provenLiveDepth[0]=provenLiveDepth[1]=nullptr;}
 } ExternalAtomicCandidates;
 std::uint64_t PresentEpoch=9,ExternalAtomicAllocationAttemptEpoch=0,ExternalAtomicReplayEpoch=0;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
 std::uint64_t R7CandidateBoundarySerial=0;
 bool R7CandidatePresentBoundaryCovered=true;
 bool R7CandidateResetBoundaryCovered=true;
@@ -1196,7 +1199,7 @@ assert "if(!CreateDepthRetentionExHook&&(exQuery!=E_NOINTERFACE||ex))\n         
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"depth_retention.cpp"
     exe=Path(temp)/"depth_retention"
-    cpp.write_text("#include <initializer_list>\n"+retention_stub+retention+entry_stub+entry+retention_cases)
+    cpp.write_text("#include <initializer_list>\n"+retention_stub+retention+entry_stub+seal+entry+retention_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
@@ -1214,6 +1217,7 @@ using HRESULT=int;using DWORD=unsigned;using HWND=void*;
 struct RECT{int value;};struct RGNDATA{int value;};
 struct IDirect3DDevice9Ex{bool game=true;};
 IDirect3DDevice9Ex* R7ExpectedPhysicalPresentDevice=nullptr;
+bool R7ExpectedPresentExSeen=false;
 std::atomic<bool> StereoBaseCallbacksArmed{true};
 bool IsGameDevice(IDirect3DDevice9Ex* d){return d&&d->game;}
 std::uint64_t PresentEpoch=9,ExternalAtomicAllocationAttemptEpoch=0,ExternalAtomicReplayEpoch=0;
@@ -1250,7 +1254,8 @@ int main(){
         expectedDirty=(mask&512)?&dirty:nullptr;
         expectedFlags=mask;result=(mask&1024)?-1:0;calls=0;
         R7ExpectedPhysicalPresentDevice=(mask&32)?&game:nullptr;
-        const bool owned=!(mask&7)&&expectedDevice!=R7ExpectedPhysicalPresentDevice;
+        R7ExpectedPresentExSeen=bool(mask&64);
+        const bool owned=!(mask&7)&&(expectedDevice!=R7ExpectedPhysicalPresentDevice||R7ExpectedPresentExSeen);
         expectedReplay=owned?0:ExternalAtomicReplayEpoch;
         expectedAttempt=owned?9:ExternalAtomicAllocationAttemptEpoch;
         expectedSerial=R7CandidateBoundarySerial+unsigned(owned);
@@ -1467,6 +1472,8 @@ struct IDirect3DSwapChain9{
     IDirect3DDevice9* owner=nullptr;HRESULT getHr=0;unsigned gets=0;
     HRESULT GetDevice(IDirect3DDevice9** out){++gets;*out=owner;if(owner)++owner->refs;return getHr;}
 };
+IDirect3DSwapChain9* R7ExpectedPhysicalPresentChain=nullptr;
+bool R7ExpectedChainPresentSeen=false;
 template<class T>void ReleaseCom(T*& p){if(p){p->Release();p=nullptr;}}
 bool IsGameDevice(IDirect3DDevice9* d){return d&&d->game;}
 std::atomic<bool> StereoBaseCallbacksArmed{true};
@@ -1510,8 +1517,11 @@ int main(){
         ExternalAtomicReplayEpoch=(mask&1024)?0:9;ExternalAtomicAllocationAttemptEpoch=0;
         R7CandidateAdditionalChainSeen=false;expectedAdditional=false;calls=0;chain.gets=0;
         R7ExpectedPhysicalPresentDevice=(mask&32)?&game:nullptr;
+        R7ExpectedPhysicalPresentChain=(mask&64)?&chain:nullptr;
+        R7ExpectedChainPresentSeen=bool(mask&128);
         bool retire=!(mask&1)&&(!expectedChain||chain.getHr<0||!chain.owner||
-            (chain.owner->game&&chain.owner!=R7ExpectedPhysicalPresentDevice));
+            (chain.owner->game&&(chain.owner!=R7ExpectedPhysicalPresentDevice||
+                expectedChain!=R7ExpectedPhysicalPresentChain||R7ExpectedChainPresentSeen)));
         expectedReplay=retire?0:ExternalAtomicReplayEpoch;expectedAttempt=retire?9:0;
         expectedSerial=R7CandidateBoundarySerial+unsigned(retire);
         assert(R7CandidateSwapChainPresentDest(expectedChain,expectedSrc,expectedDst,

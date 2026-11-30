@@ -263,6 +263,7 @@ namespace OutRunVRStereo
                 const std::uint32_t index =
                     (preferred + offset) % OutRunVR::RenderFrameRingSize;
                 auto& slot = DirectTransportSlots[index];
+                if(slot.atomicCopyQuarantined)continue;
 
                 // A published slot still belongs to the consumer until its
                 // exact per-slot GPU-completion ACK. Test that ownership first:

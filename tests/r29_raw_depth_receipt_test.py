@@ -12,7 +12,7 @@ r29 = (root / "src/vr/d3d9/stereo_renderer_r29.cpp").read_text()
 r7 = (root / "src/vr/d3d9/stereo_renderer_r7.inc").read_text()
 raw = r29[r29.index("    HRESULT R29OwnerCallRawDrawPrimitive("):
           r29.index("    HRESULT R29OwnerCallRawPresent(")]
-helper = r7[r7.index("void RevokeDepthClearReplayBeforeLeftDraw("):
+helper = r7[r7.index("void R7InvalidateSealedContent()"):
             r7.index("bool ViewportCoversStereoBackbuffer(")]
 raw_vb = r7[r7.index("template<class DrawCall>\n        R7CandidateSeedResult R7ReplayInactiveDraw("):r7.index("bool RestoreRightPassState(")]
 # Both base R7 eye calls must route through the very helper compiled below.
@@ -95,6 +95,7 @@ std::uint64_t R7CandidateBoundarySerial=0;
 bool InternalStereoPass = false;
 std::uint64_t PresentEpoch = 77;
 std::uint64_t ExternalAtomicReplayEpoch=0;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
 OutRunVR::DepthClearReplayStamp LastMainDepthClearStamp{};
 DWORD writes = 0, expectedAtCall = 0;
 unsigned reads = 0, calls = 0, expectedHook = 0;
@@ -523,6 +524,7 @@ bool InternalStereoPass=false,eligible=true,captured=true;
 bool R9StereoSeeded=true,RightDepthSynchronized=true,RightStencilSynchronized=true;
 unsigned R22GameScissor=0;
 std::uint64_t ExternalAtomicReplayEpoch=77,PresentEpoch=77;
+std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0;
 OutRunVR::DepthClearReplayStamp LastMainDepthClearStamp{};
 bool IsGameDevice(IDirect3DDevice9* d){return d&&d->game;}
 bool LeftDrawMayWriteDepth(IDirect3DDevice9*){return true;}

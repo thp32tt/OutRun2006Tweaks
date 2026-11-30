@@ -457,7 +457,7 @@ jobs:
             exit 1
           fi
           # Iter71 R9/R23 baseline integration: allow only the exact reviewed blobs.
-          test "$(git hash-object src/vr/d3d9/stereo_renderer.cpp)" = b496a0cf80bea852bbeffa41d5920d61bb150c7b
+          test "$(git hash-object src/vr/d3d9/stereo_renderer.cpp)" = df8d5a6fafcd27415a072a057099000fb4ae6875
           test "$(git hash-object src/vr/d3d9/stereo_renderer_r22.cpp)" = 98fdd61cadf8fac632bde296047a8f2b8bf8f18e
           test "$(git hash-object src/vr/d3d9/stereo_renderer_r23.cpp)" = cfdeee7950b47432797784003371dd5230967b71
           # A4: exact reviewed R30-safe raw candidate integration, including HUD/UP.
@@ -489,7 +489,7 @@ jobs:
           # Iter88: exact reviewed R13 reset notification scope and pose-latch retirement, including
           # the prior clear receipt and automatic-depth invalidation changes.
           # Iter91: reviewed prior-generation capture and retained-depth recovery only.
-          assert subprocess.check_output(['git','hash-object',r13path]).strip() == b'4ad4d0ee40ad7703d82269b8c1f74a0aa54665e4', 'Unreviewed R13 change'
+          assert subprocess.check_output(['git','hash-object',r13path]).strip() == b'5732931ad5c67610a09936dae5ad721cdc58700a', 'Unreviewed R13 change'
           # R29 raw wrappers bypass R7 ExecuteStereoDraw. Permit exactly
           # four calls to its existing LEFT receipt revocation helper.
           r29path = 'src/vr/d3d9/stereo_renderer_r29.cpp'
@@ -522,7 +522,7 @@ jobs:
               assert expected29.count(before) == 1
               expected29 = expected29.replace(before,after,1)
           # A3 batch: pin the exact reviewed R29 direct-ring transfer integration.
-          assert subprocess.check_output(['git','hash-object',r29path]).strip() == b'f5985bded36a5017be6eaa83fbd60eca9a09f4e1', 'Unreviewed R29 change'
+          assert subprocess.check_output(['git','hash-object',r29path]).strip() == b'db4d1417d558b0d31624f1337bf8a0172a3a74b4', 'Unreviewed R29 change'
           paths = {
               'src/vr/d3d9/stereo_renderer_r32.cpp': ('R32Review', False),
               'src/vr/core/r32_review_api.hpp': ('R32Review', True),

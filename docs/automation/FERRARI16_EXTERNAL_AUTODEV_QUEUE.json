@@ -4600,20 +4600,23 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
-      "iteration": 108,
-      "base_head": "27f2a5eee94026e7f55208ecb855c3d9a971d28f",
-      "focus": "A2/A3/A4 actual R7/R9 producer completion and descriptor ownership, native admission across callbacks",
+      "iteration": 109,
+      "base_head": "58ac2b47dc2a4117f3fb15cc357cd0370171d2ea",
+      "focus": "A2/A3/A4 immutable submitted content, exact physical Present delegation and stock reserve pair recovery",
       "source_blobs": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "c1e52a5a09be361e9f2bea8d2b935cd07fe6f7a5",
-        "src/vr/d3d9/stereo_renderer.cpp": "b496a0cf80bea852bbeffa41d5920d61bb150c7b",
-        "tests/r7_external_vehicle_stage_transport_test.py": "70317d5984815292841a9063327c159038563514",
-        "tests/r7_stereo_init_preflight_test.py": "1ab6a59fe67cdd45d0b2cf5bf4b216e668c70827"
+        "src/vr/d3d9/stereo_renderer_r7.inc": "e664c65ffb845a98750a601556d0857275788713",
+        "src/vr/d3d9/stereo_renderer.cpp": "df8d5a6fafcd27415a072a057099000fb4ae6875",
+        "src/vr/d3d9/stereo_renderer_r13.cpp": "5732931ad5c67610a09936dae5ad721cdc58700a",
+        "src/vr/d3d9/stereo_renderer_r29.cpp": "db4d1417d558b0d31624f1337bf8a0172a3a74b4",
+        "tests/r7_external_vehicle_stage_transport_test.py": "f1fe269cc878894a31d7de021264a171d09e0441",
+        "tests/r7_stereo_init_preflight_test.py": "d4575def28e7891f58ff0e4413e9e3c13e40766b",
+        "tests/r29_raw_depth_receipt_test.py": "2b873a657bf4cf47fecf6277341956e3cc8989e7"
       },
-      "implementation": "Latch exact unpublished pair slot/epoch/transport/native identity before physical Present. R7/R9 opt-in atomic route suppresses pre-Present publication, leases the EVENT query and rejects late reset, body/dashboard generation or native/scene revocation. EVENT completion and shared descriptor authorization are distinct; no consumer ACK ownership until the descriptor gate, and late failures hold the previous verified pair without touching live stock eyes. Known synchronous physical PresentEx/swapchain delegation is scoped; unrelated physical boundaries still retire receipts. A2/A4 native begin/stage reject callback-crossed generations and do not clear a newer frame's receipt.",
-      "test": "Changed-area actual extracted C++17 -Wall -Wextra -Werror: stage/transport/admission/descriptor 111 PASS, PresentEx 2048 PASS, swapchain physical owner 2176 PASS. D3D9/GpuOwner mocks; actual Windows build and HMD not verified.",
-      "ci": "PENDING exact-SHA push CI; existing gates retained; exact R9 pin updated only to reviewed new blob",
-      "remaining": "A1-A4 IN_PROGRESS. Prove remaining scene replay, reentrant raster/write boundaries and physical depth/stock parity; late post-submit rejection holds previous verified pair (not a fresh stock copy); HMD UNTESTED.",
-      "next_source_action": "Trace reentrant raster and direct surface writes during the physical Present scope, strengthen exact implicit swapchain identity and candidate publication under reset/lost-device bypass; then continue native callback/whole-vehicle stage independent dependencies."
+      "implementation": "R7/R9 reserve a distinct unpublished stock pair before physical Present, using only a free non-ACK/non-pending slot. Both eyes are copied and EVENT fenced; copy or fence failure cannot publish or recycle an unproven slot. The actual post-Present selector first tries the candidate, then the same-frame stock reserve for late asset revocation or descriptor refusal. Both tickets bind the raster serial, epoch, boundary and transport generation. Actual draw, raw raster and explicit surface write owners revoke sealed content; same-device physical PresentEx and implicit-chain delegation is one-shot with exact chain identity. R13/R29 ring scans exclude quarantined reserve slots; raw lost-device Present retires sealed receipts. Legacy stock paths and inactive safety gate remain unchanged.",
+      "test": "Changed-area C++ extraction tests: R7 stage/transport 127 PASS; R29 raw depth receipt suite PASS; R7 stereo initialization preflight suite PASS (including actual PresentEx 2048, swapchain 2176, surface write 25625, upload 12801 and ResetEx 8192). Prior exact SHA 58ac2b47 all four CI workflows success (46336798787,46336798750,46336798789,46336798803). Current SHA push CI pending; Windows actual driver and HMD UNTESTED.",
+      "ci": "PENDING exact-SHA push CI; reviewed R9/R13/R29 exact blob pins updated without weakening tests",
+      "remaining": "A1-A4 IN_PROGRESS. Reserve adds two stock-eye transfers only when a spare slot exists; no reserve or GPU timeout holds previous verified host pair. Remaining scene replay/auxiliary ownership, hardware timing and physical depth/stock parity not proved. HMD UNTESTED.",
+      "next_source_action": "Audit producer-slot lifetime across reentrant Reset/Release and capture of exact atomic ticket immediately after Resolve, then continue actual whole-vehicle stage state restore/auxiliary raster ownership. Validate reserve slot pressure and same-frame fallback cost; preserve legacy parity and inactive gates."
     }
   },
   "development_batch_policy": {

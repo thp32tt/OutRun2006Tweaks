@@ -1551,6 +1551,10 @@ namespace OutRunVRStereo
         IDirect3DDevice9* d, const RECT* s, const RECT* dst,
         HWND w, const RGNDATA* r) noexcept
     {
+        // Lost-device/raw Present bypasses the normal frame owner.
+        if(IsGameDevice(d)&&(ExternalAtomicReplayEpoch||R7SubmittedRasterEpoch==PresentEpoch)){
+            R7InvalidateSealedContent();++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=0;
+        }
         return PresentHook.stdcall<HRESULT>(d,s,dst,w,r);
     }
 
@@ -1757,6 +1761,7 @@ namespace OutRunVRStereo
         if (slot >= OutRunVR::RenderFrameRingSize)
             return D3DERR_INVALIDCALL;
         auto& target = DirectTransportSlots[slot];
+        if(target.atomicCopyQuarantined)return S_FALSE;
         if (!target.producerPending)
             return S_OK;
         const HRESULT ready = target.fence

@@ -787,6 +787,10 @@ namespace OutRunVRStereo
 		{
 			if (!IsGameDevice(device))
 				return PresentHook.stdcall<HRESULT>(device, sourceRect, destRect, destWindowOverride, dirtyRegion);
+            if(R7SubmittedRasterEpoch==PresentEpoch&&R7SubmittedRasterEpoch){
+                R7InvalidateSealedContent();++R7CandidateBoundarySerial;
+                return PresentHook.stdcall<HRESULT>(device,sourceRect,destRect,destWindowOverride,dirtyRegion);
+            }
 			++R9PresentCalls;
 
 			const std::uint64_t beginNow = OutRunVRRenderer::GetBeginSceneCallCount();
@@ -891,6 +895,7 @@ namespace OutRunVRStereo
 			LARGE_INTEGER presentStart{};
 			QueryPerformanceCounter(&presentStart);
             const auto atomicPair=directTransport?R7CaptureAtomicPresent(pendingFrameId):R7AtomicPresentTicket{};
+            const auto stockReserve=R7PrepareAtomicStockReserve(device,atomicPair);
 			if (!atomicPair && stereoRequested && !holdVerifiedStereo && (!directOnly || directTransport))
 				PublishRenderFrame(OutRunVR::StereoSbsFallbackMono, pendingFrameId, pendingPoseSequence,
 					presentStart.QuadPart, FrameFailureReason, nullptr, true, directTransport);
@@ -904,8 +909,7 @@ namespace OutRunVRStereo
             // R9 is the live R26/R84 Present owner. Keep existing legacy
             // behavior, but never advertise an unproven external transaction.
             if(atomicPair){
-                if(!SUCCEEDED(rawPresentHr)||!SUCCEEDED(hr)||
-                    !R7CompleteAtomicPairAfterPresent(device,atomicPair)){
+                if(!SUCCEEDED(rawPresentHr)||!SUCCEEDED(hr)){
                     directTransport=false;composedStereo=false;
                     holdVerifiedStereo=directOnly||R9MonoElisionArmed;
                 }
@@ -932,8 +936,7 @@ namespace OutRunVRStereo
 					static_cast<unsigned>(hr), presentStart.QuadPart);
 
             if(composedStereo&&SUCCEEDED(hr)&&!FrameStereoIncomplete&&atomicPair){
-                if(PublishRenderFrame(OutRunVR::StereoSbsActive,pendingFrameId,pendingPoseSequence,
-                    presentStart.QuadPart,OutRunVR::StereoFailureNone,&FrameStereoMetadata,false,true,&atomicPair))
+                if(R7PublishAtomicPairOrStock(device,atomicPair,stockReserve,pendingPoseSequence,presentStart.QuadPart))
                     ++DirectTransportFrames;
                 else{
                     directTransport=false;composedStereo=false;
