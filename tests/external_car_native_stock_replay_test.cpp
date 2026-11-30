@@ -107,6 +107,23 @@ int main(){
         a.Close(true);
      }
      assert(a.Ready()&&a.physicalEntries==6);++cases;}
+    // Native auxiliary-only entries are accepted only after the exact
+    // same source completes on both eyes. A full vehicle still needs body omissions.
+    for(unsigned fault=0;fault<5;++fault){
+        NativeVehicleStockReplay a{};a.key={1,2,3,4,5,6};
+        ScopedNativeVehicleStockReplay owner(a);
+        for(unsigned group=0;group<3;++group){
+            a.Open(true);
+            if(fault!=4){ScopedNativeVehiclePhysical body(true);++a.omitted[0];++a.omitted[1];}
+            {ScopedNativeVehiclePhysical aux(true);
+             NativeAuxiliaryDrawIdentity id{1,2,&a,3,0,true,false};
+             a.RecordAuxiliary(0,id);
+             if(fault==1)++id.queueEpoch;
+             if(fault!=2)a.RecordAuxiliary(fault==3?0:1,id);}
+            a.Close(true);
+        }
+        assert(a.Ready()==(fault==0));++cases;
+    }
     NativeVehicleStockReplay r{};r.key={1,2,3,4,5,6};
     {ScopedNativeVehicleStockReplay owner(r);r.Open(true);
      {ScopedNativeVehiclePhysical p(false);assert(!r.StockOnly());}

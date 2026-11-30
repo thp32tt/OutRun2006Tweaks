@@ -2468,6 +2468,18 @@ namespace OutRunVRStereo
                     passenger==OutRunVR::QuestCockpitV2::ExactPassengerRenderActive()&&
                     R7SameNativeAuxCommand(command,OutRunVR::GameSemantic::CapturePhysicalDrawCommand());
             }
+            // Commit only after the physical AND isolated raster succeeded
+            // and the original attachments/input state were restored.
+            bool RecordEye(unsigned eye) const noexcept {
+                if(!Current())return false;
+                if(!nested||!depth)return true;
+                auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
+                if(depth!=1||!active||!R7NativeNonBodyCommand(command,passenger))return false;
+                active->RecordAuxiliary(eye,{static_cast<unsigned>(command.scope),
+                    static_cast<unsigned>(command.producer),command.queueNode,command.queueEpoch,
+                    command.lensCentreCallEpoch,command.queued,passenger});
+                return !active->failed;
+            }
             bool Allowed() const noexcept {
                 return Current()&&(!replay||
                     (((!replay->omitted[0]&&!replay->omitted[1])||R7CandidateReadbackCovered)&&
@@ -5069,7 +5081,10 @@ namespace OutRunVRStereo
             }
             cleanup();
             if(!owner()){dirty=true;return true;}
-            if(!current())ExternalAtomicReplayEpoch=0;
+            // The exact offscreen color/depth lease identifies the eye.
+            // Clears/copies are initialization, not physical draw receipts.
+            if(!current()||(!clear&&!nativeStamp.RecordEye(selected%2)))
+                ExternalAtomicReplayEpoch=0;
             return true;
         }
 
@@ -6475,13 +6490,21 @@ if(WaitForEventQuery(slot.fence,1,0u))
             OutRunVR::DinoSidecar::NativeVehicleStockReplay* owner=nullptr;
             OutRunVR::DinoSidecar::IsolatedVehicleKey key{};
             unsigned group=0,entry=0;
+            bool auxiliary=false;
+            R7NativeAuxiliaryStamp native{};
         };
         R7NativeOmissionTicket R7CaptureNativeStockOmission() noexcept
         {
             using namespace OutRunVR::DinoSidecar;
-            if(!R7NativeStockOnlyDraw())return {};
+            if(R7NativeStockOnlyDraw()){
+                auto* replay=ActiveNativeVehicleStockReplay;
+                return {replay,replay->key,replay->opened,replay->physicalEntries};
+            }
+            const R7NativeAuxiliaryStamp native{};
             auto* replay=ActiveNativeVehicleStockReplay;
-            return {replay,replay->key,replay->opened,replay->physicalEntries};
+            if(!replay||!replay->StockOnly()||!native.Current()||
+                !R7NativeNonBodyCommand(native.command,native.passenger))return {};
+            return {replay,replay->key,replay->opened,replay->physicalEntries,true,native};
         }
         void R7RecordNativeStockOmission(const R7NativeOmissionTicket& ticket,
             unsigned eye,R7CandidateSeedResult result) noexcept
@@ -6499,11 +6522,16 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             if(eye>=2||result!=R7CandidateSeedResult::Seeded||
                 !replay->key.Same(ticket.key)||replay->opened!=ticket.group||
-                replay->physicalEntries!=ticket.entry||!R7NativeStockOnlyDraw()||
+                replay->physicalEntries!=ticket.entry||
+                !(ticket.auxiliary?(ticket.native.Current()&&replay->StockOnly()):R7NativeStockOnlyDraw())||
                 ExternalAtomicReplayEpoch!=PresentEpoch){
                 replay->failed=true;ExternalAtomicReplayEpoch=0;return;
             }
-            ++replay->omitted[eye];
+            if(ticket.auxiliary){
+                if(!ticket.native.RecordEye(eye)){
+                    replay->failed=true;ExternalAtomicReplayEpoch=0;
+                }
+            }else ++replay->omitted[eye];
         }
         // The private omission proof is not a receipt for the physical
         // stock draw. Commit only after its exact trampoline has succeeded.
@@ -6526,7 +6554,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 R7RecordNativeStockOmission(omission,eye,R7CandidateSeedResult::Unavailable);
                 return R7CandidateSeedResult::Unavailable;
             }
-            const bool stockOnly=omission.owner!=nullptr;
+            const bool stockOnly=omission.owner&&!omission.auxiliary;
             bool inputRestoreFailed=false;
             auto candidateDraw=[&]() -> HRESULT {
                 // Defense in depth: the stock-only read-only path above
@@ -6546,7 +6574,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     inputRestoreFailed,current);
             };
             const auto result=R7ReplayInactiveEye(device,eye,color,depth,candidateDraw,stockOnly);
-            if(stockOnly){
+            if(omission.owner){
                 if(result==R7CandidateSeedResult::Seeded&&!inputRestoreFailed)
                     *pendingOmission=omission;
                 else R7RecordNativeStockOmission(omission,eye,R7CandidateSeedResult::Unavailable);

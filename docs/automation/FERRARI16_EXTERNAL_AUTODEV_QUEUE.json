@@ -4389,14 +4389,14 @@
       ],
       "latest_material_sha": "e4c6087fb4c0e8deae8c218ec906b2f6794b2466",
       "latest_static_ci": "Iteration60 strict dashboard PBR test amended after initial exact CI legacy missing-body assertion failure; final exact SHA CI as recorded. Iteration59 all four applicable exact workflows success and credited once.",
-      "next_focus": "Implement isolated eye-specific auxiliary RTT raster producer/consumer transaction for scene-dependent inputs, including actual bound color and retained depth lifetime, full per-eye Clear and raw/base raster callers, safe state restoration and stock fallback. Keep unknown graphs fail-closed; optimize only with physical binding evidence."
+      "next_focus": "Check new exact-SHA CI once. Implement A2 depth-only producer using legal D3D9 RT0 placeholder with proven color write masks, retained depth creation and same-eye consumer/restore; otherwise continue actual native composition coverage. Preserve stock contingency and fail-closed guard."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T03:30:00+09:00",
+  "last_updated_kst": "2026-12-01T04:09:21+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 143,
+      "base_head": "f8970c0bd0e03c83c32fc65b839df3d9191b8669",
+      "focus": "A4/A2 actual native auxiliary pair completion in main and offscreen raster paths",
+      "implementation": "NativeVehicleStockReplay now records exact paired auxiliary source identity (scope, producer, queue node/epoch, lens epoch, passenger) separately from body omission; a physically owned auxiliary-only entry can close after both eyes, but full vehicle still requires matched body omissions. R7ReplayInactiveDraw and existing raw/base stock completion callers defer auxiliary credit until isolated replay and stock HRESULT succeed; reject drift, duplicate eye and mismatched source. R7NativeAuxiliaryStamp::RecordEye also wired after actual scene-derived offscreen raster and attachment/input restoration; exact selected eye parity, no Clear/copy credit. No activation. All-Car R13 exact hash pin updated only to the reviewed iteration142 ACK reader and overlay lifecycle blob.",
+      "test": "N100 bounded isolated extracted production C++17: EXT16_A4_NATIVE_STOCK_REPLAY_PASS 3041; R7_AUXILIARY_FILL_PROVENANCE_PASS 703 (9 new cases in latter, including missing eye, duplicate eye, changed source and stock failure in main/offscreen). No full build or GPU/HMD test.",
+      "ci": "Base f8970c0b exact SHA: Build 46486157718 SUCCESS; HUD 46486157757 SUCCESS; Package 46486157869 SUCCESS; All-Car 46486157741 FAILURE at old R13 source hash guard; exact reviewed R13 hash now pinned, new SHA CI pending.",
+      "remaining": "A1-A4 IN_PROGRESS, native physical Quest/GPU coverage not proven; independent mono auxiliary producer cannot qualify an auxiliary-only PMT entry without a physical composite pair. Multiple same-eye auxiliary submissions before opposite eye fail closed. Depth-only graph and final opt-in activation evidence missing. HMD UNTESTED.",
+      "next_source_action": "Check new exact-SHA CI once. Implement A2 depth-only producer using legal D3D9 RT0 placeholder with proven color write masks, retained depth creation and same-eye consumer/restore; otherwise continue actual native composition coverage. Preserve stock contingency and fail-closed guard.",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "f793e9384c55d6ff849ba335af1680ba14a57865",
+        "src/vr/game/external_car_native_stock_replay.hpp": "404910d4934d7779ab2fc8c2dbab20f62ef2090e",
+        "tests/r7_auxiliary_fill_provenance_test.py": "f96e96f5636eb3a12e0efbed4697b26186d7e148",
+        "tests/r7_stereo_init_preflight_test.py": "72b7b2a835be520d2a86882134f6e34294e9fa2a",
+        "tests/external_car_native_stock_replay_test.cpp": "91458bd4ce713ab4b0df0d8dc80eccc6e57612cc",
+        ".github/workflows/ferrari16-multicar-regression.yml": "4dbf79117a48ac9695c2e760f07d3fc5ec11087e"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 142,
       "base_head": "b2f6fb892543d38c6c8dc8596cd3cf14f8ec0d2f",
       "focus": "A3 actual pre-Present stock contingency and ACK-safe reserve reuse",
@@ -4608,17 +4627,6 @@
       "ci": "Base b2f6fb89 exact SHA all four SUCCESS: All-Car 46481224917; Build 46481225368; HUD 46481224896; Package 46481225378. New SHA CI pending.",
       "remaining": "A1-A4 IN_PROGRESS. GPU physical timing, actual native shadow/passenger/HUD composite coverage, depth-only graph and final opt-in activation evidence still missing. No-spare primary pending EVENT holds last verified frame, not guaranteed current-frame stock. HMD UNTESTED.",
       "next_source_action": "Check new exact-SHA CI once. Continue actual native shadow/passenger/HUD composition and ownership restore or A2 depth-only production path. Keep activation guard and stock fallback."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 141,
-      "base_head": "238d5287af6cffb7725a03567dc4c1cfef2aa93b",
-      "focus": "A2/A4 retained-depth deferred graph attachment transitions and dependent raster CI",
-      "implementation": "R7CarryDeferredGraphBinding now admits physically verified retained depth graph changes after the binding owner has carried the exact current lease. MRT removal keeps the surviving full color seed and the same depth owner; new/replaced RT invalidates color. Depth detach or fresh Z replacement keeps only proven color; changed retained owner, stale creation ID/format and unrequested slot changes fail closed. The depth and target bind callers both use this path. Fresh standalone Z requires explicit complete depth/stencil clear before private replay; detached Z has no depth attachment. Disjoint extraction harness updated to compile the new unreachable deferred-graph branch without fabricating proof.",
-      "test": "Actual production C++17 extraction R7_AUXILIARY_FILL_PROVENANCE_PASS 694 (+16); R7_DISJOINT_OFFSCREEN_PASS. Includes ordinary non-discard and INTZ retained owners, MRT removal, null/fresh Z replacement, missing stencil, failed/false graph binding, stale tag/format, new RT invalidating color. Test mock allocators separated only for mixed INTZ/standalone Z to avoid false alias. Windows/GPU/HMD untested for new SHA.",
-      "ci": "Base 238d5287 exact SHA: Build 46475202536 SUCCESS; HUD 46475202407 SUCCESS; Package 46475202258 SUCCESS; All-Car 46475202247 FAILURE in disjoint extraction (missing prior carry helper stub and receipt field), addressed by current code/test batch and disjoint local PASS. New SHA pending.",
-      "remaining": "A1-A4 IN_PROGRESS. Unproven switches to another retained depth owner, depth-only graph without color, native shadow/passenger/HUD integration and final A3 transport activation remain open. HMD UNTESTED; guard unchanged.",
-      "next_source_action": "Check latest exact-SHA CI once. Continue native shadow/passenger/HUD or A3 final descriptor/transport integration; prove actual retained depth owner switch only where physical same-eye ownership and initialization are exact. No activation without real transaction evidence."
     }
   },
   "development_batch_policy": {

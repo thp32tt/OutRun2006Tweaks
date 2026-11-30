@@ -2141,7 +2141,7 @@ template<class DrawCall>R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevic
     return R7CandidateSeedResult::Seeded;
 }
 '''
-up_input_stub += "struct R7NativeOmissionTicket {void* owner=nullptr;};\nbool omitNative=false;unsigned omissionFailures=0;\nR7NativeOmissionTicket R7CaptureNativeStockOmission(){return {omitNative?&omitNative:nullptr};}\nvoid R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult r){assert(r!=R7CandidateSeedResult::Seeded);++omissionFailures;}\n"
+up_input_stub += "struct R7NativeOmissionTicket {void* owner=nullptr;bool auxiliary=false;};\nbool omitNative=false;unsigned omissionFailures=0;\nR7NativeOmissionTicket R7CaptureNativeStockOmission(){return {omitNative?&omitNative:nullptr};}\nvoid R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult r){assert(r!=R7CandidateSeedResult::Seeded);++omissionFailures;}\n"
 up_input_cases=r'''
 int main(){
     unsigned cases=0;

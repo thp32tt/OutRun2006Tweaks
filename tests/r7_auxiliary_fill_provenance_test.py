@@ -1864,7 +1864,7 @@ int main(){
  }
  // Actual native body omission and non-body composite use the real
  // native owner, R7 main-eye caller, and actual multi-RTT sampler consumer.
- for(unsigned fault=0;fault<14;++fault){
+ for(unsigned fault=0;fault<18;++fault){
   reset();TrackedDepthStencil=nullptr;
   using namespace OutRunVR::DinoSidecar;
   using namespace OutRunVR::GameSemantic;
@@ -1900,19 +1900,57 @@ int main(){
    for(unsigned eye=0;eye<2;++eye){
     R7NativeOmissionTicket ticket{};
     const auto result=R7ReplayInactiveDraw(&game,eye,eye?&right:&left,eye?&rd:&ld,candidate,false,false,true,&ticket);
-    const bool success=fault<=4||fault==10||fault==11;
-    assert(result==(success?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable));
-    ++stockDraws;R7CompleteNativeStockOmission(ticket,eye,S_OK);
-    assert(bool(ticket.owner)==(fault==0));
+    const bool success=fault<=4||fault==10||fault==11||fault>=14;
+    const bool reached=success&&!(eye&&fault>=14&&fault<=15);
+    assert(result==(reached?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable));
+    if(fault==15&&!eye)currentCommand={};
+    ++stockDraws;R7CompleteNativeStockOmission(ticket,eye,fault==14&&!eye?E_FAIL:S_OK);
+    assert(bool(ticket.owner)==(reached&&fault!=10));
+    if(fault==16&&!eye)currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+    if(fault==17&&!eye)currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
    }
    if(fault!=10)replay.LeavePhysical();
    replay.Close(true);
   }
-  const bool preserved=(fault>=1&&fault<=4)||fault==10||fault==11;
-  assert(candidateDraws==(preserved?2u:0u)&&stockDraws==2);
+  const bool preserved=(fault>=1&&fault<=4)||fault==10||fault==11||fault>=14;
+  assert(candidateDraws==(fault==14||fault==15?1u:preserved?2u:0u)&&stockDraws==2);
   assert(replay.omitted[0]==unsigned(fault==0)&&replay.omitted[1]==unsigned(fault==0));
+  const bool paired=(fault>=1&&fault<=4)||fault==11||fault==17;
+  assert(replay.auxiliary[0]==unsigned(paired||fault==16)&&replay.auxiliary[1]==unsigned(paired));
+  if(fault!=10)assert(replay.failed==!(fault==0||paired));
   assert(!texture.refs&&!thirdTexture.refs);
   game.onSample=nullptr;currentCommand={};OutRunVR::QuestCockpitV2::passenger=false;TrackedDepthStencil=&ld;++cases;
+ }
+ // Native shadow/HUD offscreen raster: two separately seeded exact eye
+ // outputs, physical/private draw and restore, followed by entry closure.
+ for(unsigned fault=0;fault<5;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;unknown.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;secondTexture.level=&unknown;secondTexture.usage=1;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  assert(StretchRectDest(&game,&right,nullptr,&unknown,nullptr,0)==S_OK);
+  TrackedDepthStencil=nullptr;game.depth=nullptr;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+  unsigned stock=0,mirrored=0;bool dirty=false;HRESULT hr=E_FAIL;
+  {
+   ScopedNativeVehicleStockReplay owner(replay);replay.Open(true);replay.EnterPhysical(true);
+   for(unsigned eye=0;eye<2;++eye){
+    if(eye&&fault==1)break;
+    game.rt[0]=TrackedRenderTarget=eye&&fault!=2?&unknown:&aux;
+    if(eye&&fault==3)currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+    auto draw=[&](){if(InternalStereoPass)++mirrored;else ++stock;
+      return eye&&fault==4&&!InternalStereoPass?E_FAIL:S_OK;};
+    assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty)&&!dirty);
+    assert(hr==(eye&&fault==4?E_FAIL:S_OK));
+   }
+   replay.LeavePhysical();replay.Close(true);
+  }
+  assert(replay.auxiliary[0]==1&&replay.auxiliary[1]==unsigned(!fault));
+  assert(replay.failed==bool(fault)&&stock==(fault==1?1u:2u)&&mirrored==stock);
+  currentCommand={};TrackedDepthStencil=&ld;++cases;
  }
  // Native scene-derived partial copies preserve the already initialized
  // untouched pixels on both physical and private attachments.

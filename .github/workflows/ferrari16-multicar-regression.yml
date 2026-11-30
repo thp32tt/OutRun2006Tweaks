@@ -499,8 +499,9 @@ jobs:
           expected13 = expected13.replace(markerDepth13, b'            R13ReleaseAckState();' + newline13 + b'            R7ForgetAutomaticDepthProof();' + newline13 + b'            ReleaseStereoResources();', 1)
           # Iter88: exact reviewed R13 reset notification scope and pose-latch retirement, including
           # the prior clear receipt and automatic-depth invalidation changes.
-          # Iter91: reviewed prior-generation capture and retained-depth recovery only.
-          assert subprocess.check_output(['git','hash-object',r13path]).strip() == b'f27a66cf0f7172ddbd38c7a311358309b4bd5b17', 'Unreviewed R13 change'
+          # Iter142: exact reviewed per-slot GPU-completion ACK reader and
+          # overlay install/retire wiring. All other R13 bytes stay pinned.
+          assert subprocess.check_output(['git','hash-object',r13path]).strip() == b'5516019a335bd0cf797568e1957642a0ae88a1d5', 'Unreviewed R13 change'
           # R29 raw wrappers bypass R7 ExecuteStereoDraw. Permit exactly
           # four calls to its existing LEFT receipt revocation helper.
           r29path = 'src/vr/d3d9/stereo_renderer_r29.cpp'

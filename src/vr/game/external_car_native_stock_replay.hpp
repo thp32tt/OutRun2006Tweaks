@@ -78,10 +78,33 @@ inline bool NativeModelLayoutMatches(int model,const std::uint32_t* layout,unsig
     }
     return true;
 }
+// Exact source identity for a preserved non-body physical draw. One
+// outstanding eye is allowed per entry; an unmatched or changed source
+// cannot qualify the native vehicle replacement.
+struct NativeAuxiliaryDrawIdentity {
+    unsigned scope=0,producer=0;
+    const void* queueNode=nullptr;
+    std::uint64_t queueEpoch=0,lensEpoch=0;
+    bool queued=false,passenger=false;
+    bool Same(const NativeAuxiliaryDrawIdentity& rhs) const noexcept {
+        return scope==rhs.scope&&producer==rhs.producer&&queueNode==rhs.queueNode&&
+            queueEpoch==rhs.queueEpoch&&lensEpoch==rhs.lensEpoch&&
+            queued==rhs.queued&&passenger==rhs.passenger;
+    }
+};
 struct NativeVehicleStockReplay {
     IsolatedVehicleKey key{};
     unsigned opened=0,closed=0,physicalDepth=0,physicalEntries=0;
     unsigned omitted[2]{},entryOmitted[2]{};
+    unsigned auxiliary[2]{},entryAuxiliary[2]{},pendingAuxEye=2;
+    NativeAuxiliaryDrawIdentity pendingAux{};
+    void RecordAuxiliary(unsigned eye,const NativeAuxiliaryDrawIdentity& source) noexcept {
+        if(!StockOnly()||eye>=2){failed=true;return;}
+        if(pendingAuxEye==2){pendingAuxEye=eye;pendingAux=source;}
+        else if(pendingAuxEye!=eye&&pendingAux.Same(source)){pendingAuxEye=2;pendingAux={};}
+        else {failed=true;return;}
+        ++auxiliary[eye];
+    }
     int model=-1;
     bool group=false,failed=false;
     bool OwnsObject(std::uint32_t object) const noexcept {
@@ -102,7 +125,11 @@ struct NativeVehicleStockReplay {
     void EnterPhysical(bool owned) noexcept {
         if(!group||physicalDepth||!owned)failed=true;
         ++physicalDepth;++physicalEntries;
-        if(physicalDepth==1){entryOmitted[0]=omitted[0];entryOmitted[1]=omitted[1];}
+        if(physicalDepth==1){
+            if(pendingAuxEye!=2)failed=true;
+            entryOmitted[0]=omitted[0];entryOmitted[1]=omitted[1];
+            entryAuxiliary[0]=auxiliary[0];entryAuxiliary[1]=auxiliary[1];
+        }
     }
     void LeavePhysical() noexcept {
         if(!physicalDepth){failed=true;return;}
@@ -110,13 +137,17 @@ struct NativeVehicleStockReplay {
         if(!physicalDepth){
             // A missing physical replay is not proof of a culled entry.
             const auto l=omitted[0]-entryOmitted[0],r=omitted[1]-entryOmitted[1];
-            if(!l||l!=r)failed=true;
+            const auto al=auxiliary[0]-entryAuxiliary[0],ar=auxiliary[1]-entryAuxiliary[1];
+            // An owned entry may contain only proven native auxiliary
+            // draws, but never an empty/unobserved or one-eye entry.
+            if((!l&&!al)||l!=r||al!=ar||pendingAuxEye!=2)failed=true;
         }
     }
     bool StockOnly() const noexcept {return group&&physicalDepth==1&&!failed;}
     bool Ready() const noexcept {
         return !failed&&!group&&!physicalDepth&&opened==3&&closed==3&&
-            physicalEntries&&omitted[0]&&omitted[0]==omitted[1]&&key.Same(key);
+            physicalEntries&&omitted[0]&&omitted[0]==omitted[1]&&
+            auxiliary[0]==auxiliary[1]&&pendingAuxEye==2&&key.Same(key);
     }
 };
 inline thread_local NativeVehicleStockReplay* ActiveNativeVehicleStockReplay=nullptr;
