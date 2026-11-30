@@ -53,7 +53,9 @@ struct IDirect3DDevice9{
  IDirect3DSurface9* depth=nullptr;DWORD z=0,stencil=0;bool depthFail=false;
  HRESULT GetDepthStencilSurface(IDirect3DSurface9** p){*p=depth;if(depth)++depth->refs;return depthFail?E_FAIL:depth?S_OK:D3DERR_NOTFOUND;}
  HRESULT GetRenderState(DWORD state,DWORD* p){*p=state==D3DRS_ZENABLE?z:stencil;return S_OK;}
- unsigned sets=0,failSet=0;HRESULT SetTexture(DWORD slot,IDirect3DBaseTexture9* p){const unsigned i=slot<16?slot:slot-D3DDMAPSAMPLER+16;samples[i]=p;return ++sets==failSet?E_FAIL:S_OK;}
+ unsigned sets=0,failSet=0,skipSet=0;void (*onSet)()=nullptr;
+ HRESULT SetTexture(DWORD slot,IDirect3DBaseTexture9* p){const unsigned i=slot<16?slot:slot-D3DDMAPSAMPLER+16;
+  ++sets;if(sets!=skipSet)samples[i]=p;if(onSet)onSet();return sets==failSet?E_FAIL:S_OK;}
  D3DVIEWPORT9 vp{};RECT clip{};unsigned refs=0;
  IDirect3DBaseTexture9* samples[21]{};int failSlot=-1;void (*onSample)()=nullptr;
  HRESULT GetTexture(DWORD slot,IDirect3DBaseTexture9** out){
@@ -147,7 +149,7 @@ void reset(){
  for(auto& c:ExternalAtomicCandidates.sceneCopies){ReleaseCom(c.stock);ReleaseCom(c.mirror);ReleaseCom(c.stockTexture);ReleaseCom(c.mirrorTexture);c={};}
  privateCreate=false;privateAlloc=0;privateCopies[0]=privateCopies[1]={};
  R7AuxiliaryFill={};R7AuxiliaryContentSerial=0;R7AuxiliaryTextureCovered=R7AuxiliaryCreationCovered=R7CandidateReadbackCovered=true;
- texture={};material={};secondTexture={};privateTextures[0]=privateTextures[1]={};uploads=0;game.sets=game.failSet=0;uploadReentry=false;nestedUpload=nullptr;
+ texture={};material={};secondTexture={};privateTextures[0]=privateTextures[1]={};uploads=0;game.sets=game.failSet=game.skipSet=0;game.onSet=nullptr;uploadReentry=false;nestedUpload=nullptr;
  for(auto& v:game.samples)v=nullptr;
  game.failSlot=-1;game.onSample=nullptr;
  InternalStereoPass=FrameStereoIncomplete=FrameRightDrawFailed=false;StereoBaseCallbacksArmed=true;
@@ -525,6 +527,33 @@ int main(){
    assert(R7ExecuteSceneSamplerDraw(&game,eye,consume,dirty)==(expect?S_OK:E_FAIL)&&!dirty);
   }
   assert(draws==(expect?2u:0u)&&!game.sets&&!texture.refs&&!aux.refs);++cases;
+ }
+ // Physical draw callbacks may change unrelated sampler bindings even
+ // without replacement, on failure, or during a failed SetTexture.
+ for(unsigned fault=0;fault<7;++fault){
+  reset();game.samples[4]=&material;bool dirty=false;unsigned draws=0;
+  if(fault>=4){
+   IDirect3DTexture9* rtt=nullptr;
+   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&rtt,nullptr)==S_OK);
+   texture.usage=1;privateCreate=true;
+   assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+   game.samples[0]=&texture;
+  }
+  if(fault==2)game.failSet=1;
+  if(fault==3)game.skipSet=1;
+  if(fault==5){game.failSet=1;game.onSet=[](){
+   if(game.sets==1)game.samples[4]=&secondTexture;
+  };}
+  if(fault==6)game.skipSet=2;
+  auto draw=[&](){++draws;game.samples[4]=&secondTexture;
+   return fault==1?E_FAIL:S_OK;};
+  assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty)==E_FAIL);
+  assert(draws==unsigned(fault!=5));
+  assert(dirty==(fault==2||fault==3||fault==6));
+  if(fault!=3)assert(game.samples[4]==&material);
+  if(fault>=4&&fault!=6)assert(game.samples[0]==&texture);
+  assert(!material.refs&&!secondTexture.refs);
+  ++cases;
  }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;

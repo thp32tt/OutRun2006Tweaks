@@ -3160,11 +3160,13 @@ namespace OutRunVRStereo
                             static_cast<IDirect3DTexture9*>(b.stock))&&current();
                 }
             }
+            const bool completeCapture=ok&&current();
             for(auto& b:bindings)if(ok&&b.replacement){
                 b.touched=true;changed=true;
                 ok=current()&&SUCCEEDED(device->SetTexture(b.slot,b.replacement))&&current();
             }
-            auto verify=[&](bool privateBindings){
+            auto verify=[&](bool privateBindings,bool recover){
+                bool all=true;
                 for(auto& b:bindings){
                     if(!b.captured)continue;
                     if(!owner())return false;
@@ -3172,19 +3174,34 @@ namespace OutRunVRStereo
                     const HRESULT hr=device->GetTexture(b.slot,&actual);
                     const bool match=SUCCEEDED(hr)&&actual==(privateBindings&&b.replacement?b.replacement:b.stock);
                     ReleaseCom(actual);
-                    if(!match||!owner())return false;
+                    if(!owner())return false;
+                    if(!match){
+                        all=false;
+                        // A callback may mutate a slot that this transaction
+                        // did not substitute. Recover that exact saved stock
+                        // binding too, including failed physical getters.
+                        if(recover){b.touched=true;changed=true;}
+                    }
                 }
-                return owner();
+                return all&&owner();
             };
             HRESULT hr=E_FAIL;
-            if(ok&&current()&&verify(true)&&current())hr=draw();
-            const bool rasterOk=SUCCEEDED(hr)&&current();
+            // Even a failed substitution setter can have changed other
+            // slots. All original bindings were captured before any setter.
+            if(completeCapture&&changed&&!ok&&owner())verify(true,true);
+            const bool attempted=ok&&current()&&verify(true,true)&&current();
+            if(attempted)hr=draw();
+            bool rasterOk=SUCCEEDED(hr)&&current();
+            // Verify after any attempted draw (even failure and no RTT
+            // substitution). A mismatched binding makes the candidate
+            // invalid; recovery must finish before a stock draw is allowed.
+            if(attempted&&owner()&&!verify(true,true))rasterOk=false;
             if(changed){
                 // A failed setter may still have changed a binding. Restore
                 // every attempted slot, even if an earlier restore fails.
                 for(auto& b:bindings)if(b.touched&&(!owner()||
                     FAILED(device->SetTexture(b.slot,b.stock))))dirty=true;
-                if(!owner()||!verify(false))dirty=true;
+                if(!owner()||!verify(false,false))dirty=true;
             }
             for(auto& b:bindings){ReleaseCom(b.replacement);ReleaseCom(b.stock);}
             if(!owner())dirty=true;
