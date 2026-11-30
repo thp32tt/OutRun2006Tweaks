@@ -54,7 +54,8 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye provenLiveLeases[2]{{&lc,&ld},{&rc,&rd}};
  IDirect3DSurface9* provenLiveColor[2]{&lc,&rc},*provenLiveDepth[2]{&ld,&rd};
  struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;} sceneCopies[2]{};
- struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;} sharedSample{};
+ struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0;} sharedSamples[8]{};
+ void ClearSharedSamples(){for(auto& e:sharedSamples)e={};}
  bool sceneTransferInFlight=false;DWORD sceneSamplerMask=0x1fffff;
  IDirect3DDevice9* device=&game;unsigned simultaneousTargets=4;std::uint64_t generation=1;
 } ExternalAtomicCandidates;
@@ -65,6 +66,7 @@ bool AnyAuxRenderTargetActive(){return mrt;}
 void ReleaseCom(IDirect3DSurface9*& p){if(p){assert(p->refs>0);--p->refs;p=nullptr;}}
 void ReleaseCom(IDirect3DBaseTexture9*& p){if(p){assert(p->refs>0);--p->refs;p=nullptr;}}
 bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
+void R7ForgetSharedSurface(IDirect3DDevice9*,IDirect3DSurface9* surface) noexcept{for(auto& e:ExternalAtomicCandidates.sharedSamples)if(e.surface==surface)e={};}
 std::atomic<bool> StereoBaseCallbacksArmed{true};
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 bool StereoResourcesReady=true,RightDepthSynchronized=true,RightStencilSynchronized=true;
@@ -87,7 +89,9 @@ struct ReadbackHook{unsigned calls=0;template<class H>H stdcall(IDirect3DDevice9
 '''
 cases=r'''
 int main(){
+ ExternalAtomicCandidates.sharedSamples[0]={1,PresentEpoch,0,&aux};ExternalAtomicCandidates.sharedSamples[1]={2,PresentEpoch,0,&aux2};
  assert(R7CandidateDisjointOffscreenRaster(&game));assert(game.calls==5);
+ assert(!ExternalAtomicCandidates.sharedSamples[0].id&&ExternalAtomicCandidates.sharedSamples[1].id==2);
  ExternalAtomicCandidates.sceneCopies[0].stockTexture=&stockTex;ExternalAtomicCandidates.sceneCopies[0].mirrorTexture=&privateTex;
  for(unsigned slot:{0u,16u,20u}){
   game.samples[slot]=&stockTex;assert(!R7CandidateDisjointOffscreenRaster(&game));
