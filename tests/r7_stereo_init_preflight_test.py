@@ -797,7 +797,7 @@ assert "FrameStereoMetadata={};ExternalAtomicReplayEpoch=0;if(++PresentEpoch" in
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"explicit_surface.cpp"
     exe=Path(temp)/"explicit_surface"
-    cpp.write_text(native_types+semantic+copy_stub+seal+native_stamp+source[source.index("int R7SceneAuxiliarySource("):source.index("bool R7SceneStandaloneProof(")]+copy_owner+copy_cases)
+    cpp.write_text(native_types+semantic+copy_stub+seal+native_stamp+source[source.index("int R7SceneAuxiliarySource("):source.index("bool R7SceneStandaloneProof(",source.index("int R7SceneAuxiliarySource("))]+copy_owner+copy_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
@@ -873,7 +873,7 @@ int main(){
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"update_surface.cpp"
     exe=Path(temp)/"update_surface"
-    scene_source=source[source.index("int R7SceneAuxiliarySource("):source.index("bool R7SceneStandaloneProof(")]
+    scene_source=source[source.index("int R7SceneAuxiliarySource("):source.index("bool R7SceneStandaloneProof(",source.index("int R7SceneAuxiliarySource("))]
     cpp.write_text(copy_stub+seal+upload_stub+scene_source+upload_owner+upload_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

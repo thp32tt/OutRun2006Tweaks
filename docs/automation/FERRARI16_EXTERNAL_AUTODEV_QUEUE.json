@@ -4600,6 +4600,22 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 150,
+      "base_head": "b877adb5e93b0658b859666c2433d3b7401fc3ba",
+      "focus": "A2/A3/A4 mixed color/depth/shared HUD physical sampler graph and native compositor restore",
+      "implementation": "R7ExecuteSceneSamplerDraw batches exact retained scene color, INTZ depth and shared HUD surface identities in a physical MRT/Z attachment walk before substitutions, immediately before raster and after successful raster; duplicate pixel/vertex slots reuse proof. Shared-only producers are also checked before/after raster. Deferred attachment proof is only used by this graph owner; existing individual eye inference and shared source copy remain strict. Late feedback aliases veto the private raster and defer attachment restoration to the existing enclosing R7ReplayInactiveEye/R7TrySceneAuxiliaryRaster owner; stock sampler restoration and generation retirement remain fail-closed. Offscreen post-cleanup generation loss now returns E_FAIL. Connected actual R7ReplayInactiveDraw/NativeStockOmission ticket path in mixed compositor regression, with left/right independently seeded color+depth, failed setters, late color/Z alias and Reset. Corrected the two preflight test extraction endpoints responsible for the prior exact-SHA multicar failure.",
+      "test": "Bounded N100 extracted C++17: R7_AUXILIARY_FILL_PROVENANCE_PASS 780, explicit surface 25625, update surface 12802, depth retention 1408, init/preflight/reuse, Reset/ResetEx/PresentEx, swapchain, UP and attachment restoration PASS. No new Windows/GPU/HMD pass.",
+      "ci": "Base b877adb5 exact SHA Build 46523857430 SUCCESS, HUD 46523855878 SUCCESS, Package 46523855961 SUCCESS, All-Car 46523856075 FAILURE; actual job 142219519548 log shows missing R7SceneAuxiliarySource and R7SceneAuxiliaryPrivateSurface in r7_stereo_init_preflight_test.py extraction. Fixed both ranges and targeted preflight passed. New SHA CI not yet verified.",
+      "remaining": "A1-A4 IN_PROGRESS, EXT16-011 ACTIVE. Mixed graph now requires physical detach checks at three mutation/raster boundaries; no measured FPS improvement claim. Existing shared proof only covers independently initialized color RTTs, native mixed producer physical paired coverage and whole-vehicle publication on actual GPU/Quest3 remain unproven. No guard relaxation.",
+      "next_source_action": "Connect a complete paired native mixed auxiliary producer/consumer sequence through the actual isolated stage transport, including independent eye color+depth reuse and reset/fallback, then continue remaining native shadow/passenger/HUD physical coverage; preserve inactive guard and v0.03.",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "3a08ee2d9afed3c015d333972af4ad88de7f20a8",
+        "tests/r7_auxiliary_fill_provenance_test.py": "929780a4e59d385840f328e77356ed9a4e4eb648",
+        "tests/r7_stereo_init_preflight_test.py": "e0d01bb00519baf5967d7f0055a692c2a1dbac91"
+      }
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 149,
       "base_head": "94df95cfd619f1bd6d3fa1efa31730219502bc1a",
       "focus": "A2/A4 shared independent auxiliary native receipt and physical offscreen single-use ownership",
@@ -4615,21 +4631,6 @@
         "tests/external_car_native_stock_replay_test.cpp": "569b745bd4ebf9ed6711844fdd02da6df566f25d",
         "tests/r7_external_vehicle_stage_transport_test.py": "135c8f2d50c0242205a54cac621d8b7ed56379dc",
         "tests/r7_disjoint_offscreen_raster_test.py": "8b75e22396eb25f871177f768335d5cadccdf8c0"
-      }
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 148,
-      "base_head": "04f0602bdd4c5e22c4e5c7d9506421fc5499cd4e",
-      "focus": "A2/A3 detached scene color/depth sampler composite and paired attachment-read optimization",
-      "implementation": "R7SceneColorSamplerProof now verifies exact stock tag, stock and private device/parent/level/descriptor, detached physical MRT slots and current epoch, returning an owned replacement reference. Connected to R7ExecuteSceneSamplerDraw (main and raw inactive eye replay plus offscreen private draw) and R7TrySceneAuxiliaryRaster eye inference. R7AuxiliaryUnbound checks both stock/private surfaces in one physical MRT walk, reused by R7DepthTextureUnbound for one MRT and Z-slot scan. Existing duplicate texture slots reuse proof. Added stock and private MRT alias, wrong device, wrong level, descriptor mismatch negatives and duplicate pixel/vertex sampler getter-count assertion. All activation and original fallback rules unchanged.",
-      "test": "Final N100 bounded actual extracted C++17 R7_AUXILIARY_FILL_PROVENANCE_PASS 754 (includes new six negatives, paired scan count, existing native and standalone depth cases). Windows and GPU/HMD not tested on new source.",
-      "ci": "Base 04f0602b exact SHA Build 46509859188 SUCCESS, HUD 46509859190 SUCCESS, Package 46509859246 SUCCESS, All-Car 46509859282 FAILURE; job 142169935482 step Run read-only OVC header, CRC, asset-layout and corruption smoke failed; root cause not inspected, no unrelated asset mutation. New exact SHA CI pending.",
-      "remaining": "A1-A4 IN_PROGRESS, EXT16-011 ACTIVE. Native shadow/passenger/HUD end-to-end physical receipts, full vehicle publication and GPU/Quest3 acceptance remain incomplete. Color proof supports only detached exact nonshared single-level RTTs; no arbitrary depth formats or guard activation.",
-      "next_source_action": "Inspect base/new multicar failure detail once if relevant to code; continue native compositor physical shadow/passenger/HUD receipt and full vehicle publication integration. Add actual two-eye mixed color/depth consumer reset fault injection, preserving exact stock fallback.",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "bfb7fac7ce6ea523a93fad0ac657c812730570b1",
-        "tests/r7_auxiliary_fill_provenance_test.py": "c0d3ab9aaf98c379592de97a9945d6836f377612"
       }
     }
   },

@@ -527,7 +527,7 @@ int main(){
   game.rtGets=0;
   const auto hr=R7ExecuteSceneSamplerDraw(&game,fault==11?1u:0u,draw,dirty);
   // Duplicate pixel/vertex sampler bindings share one exact physical MRT scan.
-  if(fault==0)assert(game.rtGets==ExternalAtomicCandidates.simultaneousTargets);
+  if(fault==0)assert(game.rtGets==3*ExternalAtomicCandidates.simultaneousTargets);
   assert(hr==((fault==0||fault==13||fault==15)?S_OK:E_FAIL));
   assert(draws==unsigned(fault==0||fault==7||fault==12||fault==13||fault==15));
   assert(dirty==(fault==7));
@@ -2398,6 +2398,77 @@ int main(){
   assert(consumed==(fault==9?2u:1u));
   if(fault==8){assert(StretchRectDest(&game,&unknown,nullptr,&left,nullptr,0)==S_OK&&!ExternalAtomicReplayEpoch);}
   TrackedDepthStencil=&ld;reset();++cases;
+ }
+ // Mixed native compositor: both color and INTZ from one exact eye,
+ // duplicate vertex input, late attachment alias, failed setter and Reset.
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<8;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;
+  assert(StretchRectDest(&game,eye?&right:&left,nullptr,&aux,nullptr,0)==S_OK);
+  unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&unknown;game.depth=TrackedDepthStencil=&auxZ;
+  game.samples[0]=&texture;
+  bool dirty=false;HRESULT hr=E_FAIL;
+  auto clear=[](){game.rt[0]->pixels=31;game.depth->pixels=47;return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true)&&!dirty&&hr==S_OK);
+  auto& e=ExternalAtomicCandidates.sceneCopies[2+eye];
+  assert(e.colorValid&&e.depthTextureEpoch==PresentEpoch);
+  assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
+  TrackedDepthStencil=nullptr;
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
+  TrackedRenderTarget=&left;
+  game.samples[0]=&secondTexture;game.samples[1]=&depthTexture;game.samples[20]=&secondTexture;
+  game.sets=0;game.rtGets=0;
+  if(fault==1)game.depth=&auxZ;
+  if(fault==2)game.onSet=[](){if(game.sets==2)game.rt[3]=&unknown;};
+  if(fault==3)game.onSet=[](){if(game.sets==2)game.depth=&auxZ;};
+  if(fault==4)game.failSet=2;
+  if(fault==5)game.onSet=[](){if(game.sets==2)++ExternalAtomicCandidates.generation;};
+  unsigned draws=0;
+  auto consume=[&](){++draws;assert(game.samples[0]==e.mirrorTexture&&game.samples[1]==e.mirrorDepthTexture&&
+      game.samples[20]==e.mirrorTexture&&e.mirror->pixels==31&&e.mirrorDepth->pixels==47);
+      if(fault==6)game.rt[3]=&unknown;
+      return S_OK;};
+  hr=R7ExecuteSceneSamplerDraw(&game,fault==7?1-eye:eye,consume,dirty);
+  assert(hr==(fault?E_FAIL:S_OK)&&draws==unsigned(!fault||fault==6));
+  assert(dirty==(fault==5));
+  if(!fault){
+   assert(game.rtGets==3*ExternalAtomicCandidates.simultaneousTargets);
+   using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+   NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+   currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+   {
+    ScopedNativeVehicleStockReplay owner(replay);replay.Open(true);replay.EnterPhysical(true);
+    ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,0,1}});
+    R7NativeOmissionTicket ticket{};
+    auto candidate=R7ReplayInactiveDraw(&game,eye,eye?&right:&left,eye?&rd:&ld,
+         consume,false,false,true,&ticket);
+    assert(candidate==R7CandidateSeedResult::Seeded&&ticket.owner&&draws==2);
+    assert(game.samples[0]==&secondTexture&&game.samples[1]==&depthTexture);
+    R7CompleteNativeStockOmission(ticket,eye,S_OK);
+    assert(replay.auxiliary[eye]==1&&!replay.auxiliary[1-eye]);
+    replay.LeavePhysical();replay.Close(true);
+   }
+   currentCommand={};
+  }
+  if(fault!=5)assert(game.samples[0]==&secondTexture&&game.samples[1]==&depthTexture&&game.samples[20]==&secondTexture);
+  game.onSet=nullptr;game.rt[3]=nullptr;game.depth=nullptr;TrackedDepthStencil=&ld;reset();++cases;
+ }
+ // Shared HUD source joins the physical graph, even without substitution.
+ for(unsigned fault=0;fault<3;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
+  assert(ColorFillDest(&game,&aux,nullptr,72)==S_OK);
+  game.samples[0]=&texture;game.samples[20]=&texture;
+  if(fault==1)game.rt[2]=&aux;
+  unsigned draws=0;bool dirty=false;
+  auto draw=[&](){++draws;if(fault==2)game.rt[2]=&aux;return S_OK;};
+  assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty)==(fault?E_FAIL:S_OK)&&!dirty);
+  assert(draws==unsigned(fault!=1)&&game.samples[0]==&texture&&game.samples[20]==&texture);
+  game.rt[2]=nullptr;reset();++cases;
  }
  // Tagged standalone RT0 is a depth-only owner; it must not mint color.
  for(unsigned fault=0;fault<9;++fault){

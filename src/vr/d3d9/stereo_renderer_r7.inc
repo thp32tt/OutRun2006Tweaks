@@ -3116,7 +3116,8 @@ namespace OutRunVRStereo
             }
             return proof.Current();
         }
-        bool R7SharedSamplerTextureCurrent(IDirect3DDevice9* device,IDirect3DTexture9* texture) noexcept;
+        bool R7SharedSamplerTextureCurrent(IDirect3DDevice9* device,IDirect3DTexture9* texture,
+            IDirect3DSurface9** retained=nullptr) noexcept;
         bool R7AuxiliaryRasterInputsIndependent(IDirect3DDevice9* device,
             const R7AuxiliaryFillProof& proof) noexcept
         {
@@ -4194,7 +4195,8 @@ namespace OutRunVRStereo
         }
 
         bool R7SharedSurfaceCurrent(IDirect3DDevice9* device,IDirect3DSurface9* surface,
-            IDirect3DTexture9* texture=nullptr,R7AuxiliaryFillProof* selected=nullptr) noexcept
+            IDirect3DTexture9* texture=nullptr,R7AuxiliaryFillProof* selected=nullptr,
+            bool deferAttachments=false) noexcept
         {
             if(selected){
                 *selected={};
@@ -4223,7 +4225,7 @@ namespace OutRunVRStereo
                 (!texture||parent==texture)&&current();
             ReleaseCom(parent);
             if(!textureOk||!current())return false;
-            if(!R7AuxiliaryUnbound(device,surface)||!current()||!registered())return false;
+            if((!deferAttachments&&!R7AuxiliaryUnbound(device,surface))||!current()||!registered())return false;
             // One physical proof is enough for the explicit copy owner.
             // Return the exact stamp while still inside the validated
             // driver-call boundary; no second full MRT/parent walk.
@@ -4235,8 +4237,10 @@ namespace OutRunVRStereo
             }
             return true;
         }
-        bool R7SharedSamplerTextureCurrent(IDirect3DDevice9* device,IDirect3DTexture9* texture) noexcept
+        bool R7SharedSamplerTextureCurrent(IDirect3DDevice9* device,IDirect3DTexture9* texture,
+            IDirect3DSurface9** retained) noexcept
         {
+            if(retained)*retained=nullptr;
             auto& pair=ExternalAtomicCandidates;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto serial=R7AuxiliaryContentSerial;
@@ -4247,7 +4251,8 @@ namespace OutRunVRStereo
             IDirect3DSurface9* surface=nullptr;
             const bool ok=texture->GetLevelCount()==1&&current()&&
                 SUCCEEDED(texture->GetSurfaceLevel(0,&surface))&&surface&&current()&&
-                R7SharedSurfaceCurrent(device,surface,texture)&&current();
+                R7SharedSurfaceCurrent(device,surface,texture,nullptr,retained!=nullptr)&&current();
+            if(ok&&retained){*retained=surface;surface=nullptr;}
             ReleaseCom(surface);return ok&&current();
         }
 
@@ -4265,7 +4270,8 @@ namespace OutRunVRStereo
         }
         template<class Copy,class Current>
         bool R7SceneDepthSamplerProof(IDirect3DDevice9* device,const Copy& entry,
-            IDirect3DBaseTexture9* input,IDirect3DBaseTexture9** replacement,Current current) noexcept
+            IDirect3DBaseTexture9* input,IDirect3DBaseTexture9** replacement,Current current,
+            bool deferAttachments=false) noexcept
         {
             if(!replacement)return false;
             *replacement=nullptr;
@@ -4283,7 +4289,7 @@ namespace OutRunVRStereo
             const bool ok=mirror&&current()&&R7DepthTextureStockProof(device,stock,id,&stockParent,sd)&&
                 stockParent==input&&current()&&R7DepthTextureParent(device,mirror,&mirrorParent,md)&&
                 mirrorParent==c.mirrorDepthTexture&&current()&&sd.Width==md.Width&&sd.Height==md.Height&&
-                sd.Format==md.Format&&R7DepthTextureUnbound(device,stock,current,mirror)&&current();
+                sd.Format==md.Format&&(deferAttachments||R7DepthTextureUnbound(device,stock,current,mirror))&&current();
             ReleaseCom(stockParent);ReleaseCom(mirror);ReleaseCom(stock);
             if(ok&&current()){*replacement=mirrorParent;mirrorParent=nullptr;}
             ReleaseCom(mirrorParent);return *replacement&&current();
@@ -4293,7 +4299,8 @@ namespace OutRunVRStereo
         // MRT or a private texture whose actual parent/device has changed.
         template<class Copy,class Current>
         bool R7SceneColorSamplerProof(IDirect3DDevice9* device,const Copy& entry,
-            IDirect3DBaseTexture9* input,IDirect3DBaseTexture9** replacement,Current current) noexcept
+            IDirect3DBaseTexture9* input,IDirect3DBaseTexture9** replacement,Current current,
+            bool deferAttachments=false) noexcept
         {
             if(!replacement)return false;
             *replacement=nullptr;
@@ -4321,7 +4328,7 @@ namespace OutRunVRStereo
                 sd.Pool==D3DPOOL_DEFAULT&&md.Pool==D3DPOOL_DEFAULT&&
                 sd.MultiSampleType==D3DMULTISAMPLE_NONE&&md.MultiSampleType==D3DMULTISAMPLE_NONE&&
                 !sd.MultiSampleQuality&&!md.MultiSampleQuality&&
-                R7AuxiliaryUnbound(device,stock,mirror)&&current();
+                (deferAttachments||R7AuxiliaryUnbound(device,stock,mirror))&&current();
             ReleaseCom(level);ReleaseCom(stockDevice);ReleaseCom(mirrorDevice);
             ReleaseCom(mirror);ReleaseCom(stock);
             if(ok&&current()){*replacement=parent;parent=nullptr;}
@@ -4346,7 +4353,9 @@ namespace OutRunVRStereo
                 !OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
                 ActiveOcclusionQueries.load(std::memory_order_acquire)==0;};
             struct Binding {DWORD slot=0;IDirect3DBaseTexture9* stock=nullptr;
-                IDirect3DBaseTexture9* replacement=nullptr;bool touched=false,captured=false;} bindings[21]{};
+                IDirect3DBaseTexture9* replacement=nullptr;
+                IDirect3DSurface9* source=nullptr,*mirror=nullptr;
+                bool depth=false,shared=false,touched=false,captured=false;} bindings[21]{};
             const DWORD mask=pair.sceneSamplerMask;
             bool ok=current()&&(mask&0xffffu)==0xffffu&&!(mask&~0x1fffffu),changed=false;
             for(DWORD i=0;i<21&&ok;++i){
@@ -4383,13 +4392,15 @@ namespace OutRunVRStereo
                 }
                 const auto& c=*selected;
                 if(matched&&!privateInput&&!ambiguous&&depthMatch){
-                    ok=R7SceneDepthSamplerProof(device,c,b.stock,&b.replacement,current)&&current();
+                    ok=R7SceneDepthSamplerProof(device,c,b.stock,&b.replacement,current,true)&&current();
+                    if(ok){b.source=c.stockDepth;b.mirror=c.mirrorDepth;b.depth=true;}
                 }else if(matched&&!privateInput&&!ambiguous){
                     // Unlike the standalone immediate-copy serial, this
                     // immutable snapshot survives ordinary main-eye rasters.
                     // Every explicit writer and offscreen attachment owner
                     // retires the epoch before it can mutate this texture.
-                    ok=R7SceneColorSamplerProof(device,c,b.stock,&b.replacement,current)&&current();
+                    ok=R7SceneColorSamplerProof(device,c,b.stock,&b.replacement,current,true)&&current();
+                    if(ok){b.source=c.stock;b.mirror=c.mirror;}
                 }else if(tainted||privateInput)ok=false;
                 else{
                     // Ordinary sampled cube/volume assets need no eye
@@ -4410,12 +4421,63 @@ namespace OutRunVRStereo
                         usage=desc.Usage;
                     }else ok=false;
                     ok=ok&&current()&&!(usage&D3DUSAGE_DEPTHSTENCIL);
-                    if(ok&&(usage&D3DUSAGE_RENDERTARGET))
+                    if(ok&&(usage&D3DUSAGE_RENDERTARGET)){
+                        b.shared=true;
                         ok=type==D3DRTYPE_TEXTURE&&R7SharedSamplerTextureCurrent(device,
-                            static_cast<IDirect3DTexture9*>(b.stock))&&current();
+                            static_cast<IDirect3DTexture9*>(b.stock),&b.source)&&current();
+                    }
                 }
             }
+            // Verify the entire mixed scene input graph in one physical
+            // attachment walk, before any sampler mutation and again at the
+            // raster boundary. Duplicate slots share the first proof.
+            // The pair owns these surfaces while current() holds; no retired
+            // surface is dereferenced by this pointer-identity scan.
+            auto detached=[&](){
+                if(!current())return false;
+                bool any=false,depth=false;
+                auto eligible=[&](IDirect3DSurface9* surface){
+                    if(!surface||surface==BackBuffer||surface==RightEyeSurface||
+                        surface==TrackedDepthStencil||surface==RightEyeDepth)return false;
+                    for(unsigned e=0;e<2;++e)
+                        if(surface==pair.provenLiveColor[e]||surface==pair.provenLiveDepth[e]||
+                            surface==pair.eyes[e].color||surface==pair.eyes[e].depth)return false;
+                    return true;
+                };
+                for(const auto& b:bindings)if(b.source){
+                    if(!eligible(b.source)||(!b.shared&&(!eligible(b.mirror)||b.source==b.mirror)))return false;
+                    any=true;depth|=b.depth;
+                }
+                if(!any)return current();
+                auto aliases=[&](IDirect3DSurface9* bound){
+                    if(!bound)return false;
+                    for(const auto& b:bindings)if(bound==b.source||bound==b.mirror)return true;
+                    return false;
+                };
+                const UINT count=pair.simultaneousTargets;
+                if(!count||count>4)return false;
+                for(UINT slot=0;slot<count;++slot){
+                    if(!current())return false;
+                    IDirect3DSurface9* bound=nullptr;
+                    const HRESULT hr=device->GetRenderTarget(slot,&bound);
+                    const bool valid=(SUCCEEDED(hr)&&bound&&!aliases(bound))||
+                        (slot&&hr==D3DERR_NOTFOUND&&!bound);
+                    ReleaseCom(bound);
+                    if(!valid||!current())return false;
+                }
+                if(depth){
+                    IDirect3DSurface9* bound=nullptr;
+                    const HRESULT hr=device->GetDepthStencilSurface(&bound);
+                    const bool valid=bound?(SUCCEEDED(hr)&&!aliases(bound)):hr==D3DERR_NOTFOUND;
+                    ReleaseCom(bound);
+                    if(!valid||!current())return false;
+                }
+                return current();
+            };
             const bool completeCapture=ok&&current();
+            bool substitutes=false;
+            for(const auto& b:bindings)substitutes|=b.replacement!=nullptr;
+            ok=completeCapture&&(!substitutes||detached());
             for(auto& b:bindings)if(ok&&b.replacement){
                 b.touched=true;changed=true;
                 ok=current()&&SUCCEEDED(device->SetTexture(b.slot,b.replacement))&&current();
@@ -4444,13 +4506,19 @@ namespace OutRunVRStereo
             // Even a failed substitution setter can have changed other
             // slots. All original bindings were captured before any setter.
             if(completeCapture&&changed&&!ok&&owner())verify(true,true);
-            const bool attempted=ok&&current()&&verify(true,true)&&current();
+            const bool bindingsReady=ok&&current()&&verify(true,true)&&current();
+            const bool graphReady=bindingsReady&&detached();
+            // A late attachment alias vetoes the private raster. The
+            // enclosing eye/offscreen transaction owns attachment recovery;
+            // this sampler owner reports dirty only for its own restoration.
+            const bool attempted=graphReady&&current();
             if(attempted)hr=draw();
             bool rasterOk=SUCCEEDED(hr)&&current();
             // Verify after any attempted draw (even failure and no RTT
             // substitution). A mismatched binding makes the candidate
             // invalid; recovery must finish before a stock draw is allowed.
             if(attempted&&owner()&&!verify(true,true))rasterOk=false;
+            if(attempted&&rasterOk&&!detached())rasterOk=false;
             if(changed){
                 // A failed setter may still have changed a binding. Restore
                 // every attempted slot, even if an earlier restore fails.
@@ -4458,7 +4526,10 @@ namespace OutRunVRStereo
                     FAILED(device->SetTexture(b.slot,b.stock))))dirty=true;
                 if(!owner()||!verify(false,false))dirty=true;
             }
-            for(auto& b:bindings){ReleaseCom(b.replacement);ReleaseCom(b.stock);}
+            for(auto& b:bindings){
+                if(b.shared)ReleaseCom(b.source);
+                ReleaseCom(b.replacement);ReleaseCom(b.stock);
+            }
             if(!owner())dirty=true;
             return !dirty&&rasterOk&&current()?hr:E_FAIL;
         }
@@ -5224,7 +5295,7 @@ namespace OutRunVRStereo
                 }else if(owner())ExternalAtomicReplayEpoch=0;
             }
             cleanup();
-            if(!owner()){dirty=true;return true;}
+            if(!owner()){dirty=true;result=E_FAIL;return true;}
             // The exact offscreen color/depth lease identifies the eye.
             // Clears/copies are initialization, not physical draw receipts.
             if(!current()||(!clear&&(!nativeStamp.CompletePhysical(nativeTicket)||
