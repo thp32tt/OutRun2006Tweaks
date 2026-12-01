@@ -2387,11 +2387,11 @@ namespace OutRunVRStereo
             // it is STILL the actual graph. Replacement RT/Z/MRT or geometry
             // belongs to the successor, not to this saved state.
             const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
-            bool recoveringPartial=false;
+            const bool retired=verifyPhysical&&!frameCurrent();
             auto recoveryCurrent=[&](){return current()&&(!verifyPhysical||
                 (PresentEpoch==recoveryEpoch&&R7CandidateBoundarySerial==recoveryBoundary))&&
-                (!recoveringPartial||ExternalAtomicReplayEpoch!=PresentEpoch);};
-            if(verifyPhysical&&current()&&!frameCurrent()){
+                (!retired||ExternalAtomicReplayEpoch!=PresentEpoch);};
+            if(retired&&current()){
                 bool ownsOldGraph=completedPrivateColor&&
                     verify(completedPrivateColor,completedPrivateDepth,recoveryCurrent);
                 if(!completedPrivateColor&&attemptedPrivateColor){
@@ -2401,7 +2401,6 @@ namespace OutRunVRStereo
                     // MRTs, or independently changed geometry. Only accept
                     // the captured live or requested private rectangle,
                     // or exact driver-reset full geometry before its setter.
-                    recoveringPartial=true;
                     auto partialMatches=[&](IDirect3DSurface9* z){
                         return verify(attemptedPrivateColor,z,recoveryCurrent,false,
                             !viewportInstalled,!scissorInstalled);
@@ -6113,10 +6112,11 @@ namespace OutRunVRStereo
                 // case a physically installed private RT0 is necessary:
                 // merely detaching a live depth or MRT proves no ownership.
                 const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
+                const bool retired=!stockFrame();
                 bool partialRecovery=false;
                 auto recovery=[&](){return owner()&&PresentEpoch==recoveryEpoch&&
                     R7CandidateBoundarySerial==recoveryBoundary&&
-                    (!partialRecovery||ExternalAtomicReplayEpoch!=PresentEpoch);};
+                    (!(retired||partialRecovery)||ExternalAtomicReplayEpoch!=PresentEpoch);};
                 bool recoverable=stockFrame()||
                     (privateGraphReady&&recovery()&&verify(mirror,mirrorDepth,recovery));
                 if(!recoverable&&!privateGraphReady&&installationReliable&&installed[0]==mirror){
@@ -6153,7 +6153,7 @@ namespace OutRunVRStereo
                     if(depthOnly&&!clear&&!zeroColorWrites(recovery)){
                         // A retired partial graph conveys no authority to
                         // overwrite a successor's color-write mask.
-                        if(partialRecovery||!recovery()||FAILED(device->SetRenderState(D3DRS_COLORWRITEENABLE,0))||
+                        if(retired||partialRecovery||!recovery()||FAILED(device->SetRenderState(D3DRS_COLORWRITEENABLE,0))||
                             !zeroColorWrites(recovery))restored=false;
                     }
                     return recovery()&&verify(stock,stockDepth,recovery)&&restored&&
@@ -10589,7 +10589,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(restoreCurrent())return true;
                 const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
                 auto recovery=[&](){return ownerCurrent()&&PresentEpoch==recoveryEpoch&&
-                    R7CandidateBoundarySerial==recoveryBoundary;};
+                    R7CandidateBoundarySerial==recoveryBoundary&&ExternalAtomicReplayEpoch!=PresentEpoch;};
                 return verifyRaster(color,depth,rasterViewport,rasterScissor,recovery);
             };
             using Verify=decltype(verifyPrivate);

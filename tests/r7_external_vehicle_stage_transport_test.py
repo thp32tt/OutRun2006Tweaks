@@ -215,6 +215,7 @@ bool RightDepthSynchronized=true,RightStencilSynchronized=true;
 unsigned restoreErrors=0,rawCalls=0,rawFail=0,rawReset=0,rawPresent=0,copyCalls=0,copyFail=0,copyFailSecond=0,fenceCalls=0,fenceRevoke=0;
 unsigned auxAt=0,viewportAt=0,scissorAt=0,rawMutationAt=0,auxRestoreCalls=0;
 unsigned rawSuccessor=0,rawSuccessorFault=0,rawSuccessorEpoch=0,stateRestoreAttempts=0;
+bool rawSuccessorAdmitted=true;
 bool restoreMismatch=false,auxRestoreFail=false,lateRestoreAux=false;
 IDirect3DSurface9 unexpectedAux{};
 bool nativeValid=true,allowPublication=true,overlayDirty=false,overlayGlass=false,publishValid=true;
@@ -278,7 +279,7 @@ struct DrawHook {
         if(rawCalls==rawPresent){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=0;return E_FAIL;}
         if(rawCalls==rawSuccessor){
             if(rawSuccessorEpoch)++PresentEpoch;else ++R7CandidateBoundarySerial;
-            ExternalAtomicReplayEpoch=PresentEpoch;
+            ExternalAtomicReplayEpoch=rawSuccessorAdmitted?PresentEpoch:0;
             if(rawSuccessorFault==1)d->rt=RightEyeSurface;
             if(rawSuccessorFault==2)d->depth=RightEyeDepth;
             if(rawSuccessorFault==3)d->aux=&unexpectedAux;
@@ -597,6 +598,7 @@ struct Fixture {
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
         rawMutationAt=auxRestoreCalls=0;auxRestoreFail=lateRestoreAux=false;
         rawSuccessor=rawSuccessorFault=rawSuccessorEpoch=stateRestoreAttempts=0;
+        rawSuccessorAdmitted=true;
         R7SubmittedRasterEpoch=R7SubmittedRasterSerial=R7AuxiliaryContentSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
         nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};R7NativePublicationRaster={};
         NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;R7NativeCompletedVehicle={};
@@ -1099,16 +1101,18 @@ int main(){
     }
     // Actual stage StateBlock and seed restoration are independent
     // obligations. After a successor changes physical RT/Z/MRT/geometry,
-    // neither may overwrite it. An unchanged old private graph can still
-    // recover the original stock state, but never publish old pixels.
+    // neither may overwrite it. Even the same graph may be owned by an
+    // admitted successor. Recover only an unchanged, unclaimed old graph.
+    for(unsigned admitted=0;admitted<2;++admitted)
     for(unsigned epoch=0;epoch<2;++epoch)for(unsigned fault=0;fault<6;++fault){
         Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
         rawSuccessor=1;rawSuccessorFault=fault;rawSuccessorEpoch=epoch;
+        rawSuccessorAdmitted=admitted!=0;
         const auto result=f.Stage();
         assert(result==IsolatedStageResult::Unavailable&&rawCalls==1);
-        assert(ExternalAtomicReplayEpoch==PresentEpoch&&!restoreErrors&&!f.slot.published);
-        assert(stateRestoreAttempts==unsigned(!fault));
-        if(!fault)f.Restored();
+        assert(ExternalAtomicReplayEpoch==(admitted?PresentEpoch:0)&&!restoreErrors&&!f.slot.published);
+        assert(stateRestoreAttempts==unsigned(!fault&&!admitted));
+        if(!fault&&!admitted)f.Restored();
         else {
             assert(f.d.rt==(fault==1?&f.stock[1]:&f.priv[0]));
             assert(f.d.depth==(fault==2?&f.stockZ[1]:&f.privZ[0]));

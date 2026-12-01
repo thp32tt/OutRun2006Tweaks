@@ -4089,7 +4089,9 @@ int main(){
  }
  // The actual native gap producer, not just a stand-alone sampler
  // predicate: retain a sparse MRT + INTZ producer and recover only the
- // old private graph. Explicit successor samplers must not be overwritten.
+ // old private graph. An admitted successor owns even identical RT/Z.
+ // Explicit successor samplers must not be overwritten.
+ for(unsigned admitted=0;admitted<2;++admitted)
  for(unsigned eye=0;eye<2;++eye)for(unsigned epoch=0;epoch<2;++epoch)for(unsigned fault=0;fault<8;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
@@ -4125,7 +4127,7 @@ int main(){
      beforeBinds=game.binds;beforeDepthBinds=game.depthBinds;
      if(fault){
       if(epoch)++PresentEpoch;else ++R7CandidateBoundarySerial;
-      ExternalAtomicReplayEpoch=PresentEpoch;
+      ExternalAtomicReplayEpoch=admitted?PresentEpoch:0;
       if(fault==2)game.rt[0]=&unknown;
       if(fault==3)game.rt[2]=&unknown;
       if(fault==4)game.depth=&auxZ2;
@@ -4140,11 +4142,11 @@ int main(){
    };
    assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty));
    assert(!dirty&&hr==(fault?E_FAIL:S_OK)&&mirrored==1&&stock==unsigned(!fault));
-   assert(ExternalAtomicReplayEpoch==PresentEpoch);
+   assert(ExternalAtomicReplayEpoch==(!fault||admitted?PresentEpoch:0));
    assert(replay.auxiliary[eye]==before+unsigned(!fault));
    assert(game.samples[0]==(fault==6?&material:&texture)&&game.samples[20]==&texture);
    assert(game.samples[1]==(fault==7?&material:nullptr));
-   if(fault>=2&&fault<=5){
+   if((fault&&admitted)||(fault>=2&&fault<=5)){
     assert(game.rt[0]==(fault==2?&unknown:primary.mirror));
     assert(game.rt[2]==(fault==3?&unknown:secondary.mirror));
     assert(game.depth==(fault==4?&auxZ2:primary.mirrorDepth));
