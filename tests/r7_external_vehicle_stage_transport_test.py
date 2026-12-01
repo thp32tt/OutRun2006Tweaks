@@ -102,7 +102,12 @@ D3DMATRIX MultiplyMatrix(const D3DMATRIX& a,const D3DMATRIX& b){
 }
 D3DMATRIX ProjectionFromFov(const D3DMATRIX& base,const OutRunVR::SharedFov& fov){auto m=base;m.m[2][0]=fov.angleLeft;return m;}
 struct D3DSURFACE_DESC {unsigned Width=800,Height=600,Format=1,MultiSampleType=0,MultiSampleQuality=0;};
-struct IDirect3DSurface9 {unsigned refs=0,draws=0,pixels=0;void AddRef(){++refs;}void Release(){assert(refs);--refs;} HRESULT GetDesc(D3DSURFACE_DESC* d){*d={};return S_OK;}};
+struct IDirect3DSurface9 {
+    unsigned refs=0,draws=0,pixels=0;void (*onZeroRelease)()=nullptr;
+    void AddRef(){++refs;}
+    void Release(){assert(refs);--refs;if(!refs&&onZeroRelease){auto callback=onZeroRelease;onZeroRelease=nullptr;callback();}}
+    HRESULT GetDesc(D3DSURFACE_DESC* d){*d={};return S_OK;}
+};
 template<class T>void ReleaseCom(T*& p){if(p){p->Release();p=nullptr;}}
 struct IDirect3DSwapChain9{unsigned refs=0;void Release(){assert(refs);--refs;}};
 struct IDirect3DVertexBuffer9{unsigned refs=0;void Release(){assert(refs);--refs;}};
@@ -130,6 +135,7 @@ struct IDirect3DDevice9 {
     IDirect3DSurface9* scissorReadDepth=nullptr;
     IDirect3DSurface9* scissorReadAux=nullptr;
     unsigned scissorReadDelay=0;
+    void (*onViewportRead)(IDirect3DDevice9*)=nullptr;
     HRESULT SetRenderState(DWORD,DWORD){++scissorEnableWrites;return S_OK;}
     bool wvpReadFail=false,wvpReadMismatch=false;
     HRESULT GetVertexShaderConstantF(UINT reg,float* data,UINT count){assert(reg==64&&count==4);std::memcpy(data,wvp,sizeof(wvp));if(wvpReadMismatch)data[0]+=1;return wvpReadFail?E_FAIL:S_OK;}
@@ -137,7 +143,7 @@ struct IDirect3DDevice9 {
     HRESULT StretchRect(IDirect3DSurface9*,const RECT*,IDirect3DSurface9*,const RECT*,D3DTEXTUREFILTERTYPE);
     HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** p){*p=slot?(slot==1?aux:nullptr):rt;if(*p)++(*p)->refs;return *p?S_OK:D3DERR_NOTFOUND;}
     HRESULT GetDepthStencilSurface(IDirect3DSurface9** p);
-    HRESULT GetViewport(D3DVIEWPORT9* out){*out=vp;return S_OK;}
+    HRESULT GetViewport(D3DVIEWPORT9* out){*out=vp;if(onViewportRead)onViewportRead(this);return S_OK;}
     HRESULT GetScissorRect(RECT* out){
         *out=scissor;
         if(scissorReadDelay&&!--scissorReadDelay){
@@ -961,6 +967,83 @@ int main(){
         f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];
         if(fault){assert(!f.Transfer().handled&&!copyCalls&&!f.slot.published);}
         else {assert(f.Transfer().handled&&copyCalls==2);}
+        ++cases;
+    }
+    // A late live capture mutation must not be overwritten by a private
+    // bind, nor allow a raw stock Clear/Draw into an unrelated attachment.
+    for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<3;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        assert(f.NativeStage()==IsolatedStageResult::Complete);
+        f.d.rt=&f.stock[eye];f.d.depth=&f.stockZ[eye];
+        if(fault==1)f.d.scissorReadRt=&f.priv[1-eye];
+        if(fault==2)f.d.scissorReadDepth=&f.privZ[1-eye];
+        f.d.scissorReadDelay=1;
+        const auto before=f.d.rtWrites;
+        unsigned stock=0,priv=0;
+        auto draw=[&](){
+            if(f.d.rt==&f.priv[eye])++priv;else ++stock;
+            return S_OK;};
+        const auto hr=R7ExecuteRawCandidateVb(&f.d,draw,false,false,D3DCLEAR_TARGET,true,17);
+        assert(hr==(fault?E_FAIL:S_OK));
+        assert(stock==unsigned(!fault)&&priv==unsigned(!fault));
+        if(fault)assert(f.d.rtWrites==before&&!ExternalAtomicReplayEpoch);
+        f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];
+        if(fault)assert(!f.Transfer().handled&&!copyCalls);
+        else assert(f.Transfer().handled&&copyCalls==2);
+        ++cases;
+    }
+    // The actual omission read-only proof and final outer restore must
+    // also reject a viewport callback that changes the live graph.
+    for(unsigned fault=0;fault<4;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        static unsigned injected;injected=fault;
+        f.d.onViewportRead=+[](IDirect3DDevice9* d){
+            d->onViewportRead=nullptr;
+            if(injected==1)d->rt=RightEyeSurface;
+            if(injected==2)d->depth=RightEyeDepth;
+            if(injected==3)d->aux=&unexpectedAux;
+        };
+        assert(R7VerifyNativeOuterRestore(&f.d,&f.stock[0],&f.stockZ[0],f.d.vp,1)==(!fault));
+        f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];f.d.aux=nullptr;
+        f.d.scissorReadDelay=2;
+        f.d.scissorReadRt=fault==1?&f.stock[1]:nullptr;
+        f.d.scissorReadDepth=fault==2?&f.stockZ[1]:nullptr;
+        f.d.scissorReadAux=fault==3?&unexpectedAux:nullptr;
+        auto never=[](){assert(false);return E_FAIL;};
+        const auto writes=f.d.rtWrites;
+        const auto result=R7ReplayInactiveEye(&f.d,0,&f.stock[0],&f.stockZ[0],never,true);
+        assert(result==(fault?R7CandidateSeedResult::DirtyRestore:R7CandidateSeedResult::Seeded));
+        assert(f.d.rtWrites==writes);
+        if(fault)assert(!ExternalAtomicReplayEpoch);
+        f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];f.d.aux=nullptr;
+        ++cases;
+    }
+    // Saved live COM references outlive the private raster and restore.
+    // Their final Release can change the physical target before stock IO.
+    for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<4;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        assert(f.NativeStage()==IsolatedStageResult::Complete);
+        f.d.rt=&f.stock[eye];f.d.depth=&f.stockZ[eye];
+        static unsigned selected,mutation;selected=eye;mutation=fault;
+        unsigned priv=0,stock=0;
+        auto draw=[&](){
+            if(f.d.rt==&f.priv[eye]){
+                ++priv;
+                if(fault)f.stock[eye].onZeroRelease=+[](){
+                    auto* d=ExternalAtomicCandidates.device;
+                    if(mutation==1)d->rt=ExternalAtomicCandidates.eyes[1-selected].color;
+                    if(mutation==2)d->depth=ExternalAtomicCandidates.eyes[1-selected].depth;
+                    if(mutation==3)d->aux=&unexpectedAux;
+                };
+                if(fault==3)return E_FAIL;
+            }else ++stock;
+            return S_OK;
+        };
+        const auto hr=R7ExecuteRawCandidateVb(&f.d,draw,false,false);
+        assert(hr==(fault?E_FAIL:S_OK)&&priv==1&&stock==unsigned(!fault));
+        f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];f.d.aux=nullptr;
+        if(fault)assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled&&!copyCalls);
+        else assert(f.Transfer().handled&&copyCalls==2);
         ++cases;
     }
     // R22 actual outer raster restore: no stale writes after Reset,
