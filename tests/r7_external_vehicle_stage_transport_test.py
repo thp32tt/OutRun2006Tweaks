@@ -34,6 +34,8 @@ a=r7.index("bool R7NativeStockOnlyDraw()")
 native_omit=r7[a:r7.index("bool RestoreRightPassState(",a)]
 a=r7.index("bool RestoreRightPassState(",a)
 right_restore=r7[a:r7.index("bool TryBootstrapRightDepthFromRecentClear(",a)]
+a=r7.index("bool RestoreWvpOneRegisterAtATime(")
+wvp_restore=r7[a:r7.index("// The PBR VS",a)]
 owner_header=(root/"src/vr/core/r29_owner_api.hpp").read_text()
 a=owner_header.index("    class R29OwnerEyeScope final")
 owner_decl=owner_header[a:owner_header.index("    bool R29OwnerStereoWanted()",a)]
@@ -114,12 +116,16 @@ struct IDirect3DDevice9 {
     D3DVIEWPORT9 vp{};RECT scissor{};unsigned rejectViewportWidth=0;
     bool depthReadFail=false,depthBindNoOp=false,mutateDepthRead=false;
     unsigned depthReads=0,mutateDepthAt=0;
+    bool retireOnRt=false,retireOnDepth=false;
+    unsigned rtWrites=0,depthWrites=0,viewportWrites=0,wvpWrites=0,wvpFailAt=0,wvpRetireAt=0;
+    float wvp[16]{};
+    HRESULT SetVertexShaderConstantF(UINT reg,const float* data,UINT count);
     HRESULT StretchRect(IDirect3DSurface9*,const RECT*,IDirect3DSurface9*,const RECT*,D3DTEXTUREFILTERTYPE);
     HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** p){*p=slot?(slot==1?aux:nullptr):rt;if(*p)++(*p)->refs;return *p?S_OK:D3DERR_NOTFOUND;}
     HRESULT GetDepthStencilSurface(IDirect3DSurface9** p);
     HRESULT GetViewport(D3DVIEWPORT9* out){*out=vp;return S_OK;}
     HRESULT GetScissorRect(RECT* out){*out=scissor;return S_OK;}
-    HRESULT SetViewport(const D3DVIEWPORT9* v){if(rejectViewportWidth==v->Width)return E_FAIL;vp=*v;return S_OK;}
+    HRESULT SetViewport(const D3DVIEWPORT9* v){++viewportWrites;if(rejectViewportWidth==v->Width)return E_FAIL;vp=*v;return S_OK;}
     HRESULT SetDepthStencilSurface(IDirect3DSurface9* s){depth=s;return S_OK;}
     HRESULT SetScissorRect(const RECT* r){scissor=*r;return S_OK;}
 };
@@ -173,17 +179,25 @@ struct RtHook {
     template<class H>H stdcall(IDirect3DDevice9* d,UINT slot,IDirect3DSurface9* s){
         assert(InternalStereoPass);
         if(slot){assert(slot==1&&!s);++auxRestoreCalls;if(auxRestoreFail)return E_FAIL;d->aux=nullptr;return S_OK;}
+        ++d->rtWrites;
         d->rt=(restoreMismatch&&s==BackBuffer&&rawCalls)?RightEyeSurface:s;
+        if(d->retireOnRt)++ExternalAtomicCandidates.generation;
         if(lateRestoreAux&&s==BackBuffer&&rawCalls){d->aux=&unexpectedAux;lateRestoreAux=false;}
         return S_OK;
     }
 } SetRenderTargetHook;
 struct DepthHook {
     explicit operator bool()const{return true;}
-    template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* s){if(!d->depthBindNoOp)d->depth=s;return S_OK;}
+    template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* s){++d->depthWrites;if(!d->depthBindNoOp)d->depth=s;if(d->retireOnDepth)++ExternalAtomicCandidates.generation;return S_OK;}
 } SetDepthStencilSurfaceHook;
 std::uint64_t R7EyeStateGeneration() noexcept{return ExternalAtomicCandidates.generation;}
-bool RestoreWvpOneRegisterAtATime(IDirect3DDevice9*,const float*){return true;}
+constexpr UINT OutRunWvpRegister=64,OutRunWvpRegisterCount=4;
+HRESULT IDirect3DDevice9::SetVertexShaderConstantF(UINT reg,const float* data,UINT count){
+    assert(count==1&&reg>=64&&reg<68);
+    ++wvpWrites;if(wvpWrites==wvpRetireAt)++ExternalAtomicCandidates.generation;
+    if(wvpWrites==wvpFailAt)return E_FAIL;
+    std::memcpy(wvp+(reg-64)*4,data,4*sizeof(float));return S_OK;
+}
 void R7InvalidateSealedContent() noexcept;
 HRESULT IDirect3DDevice9::GetDepthStencilSurface(IDirect3DSurface9** p){
     *p=depth;if(*p)++(*p)->refs;
@@ -876,6 +890,33 @@ int main(){
         if(fault<2)assert(receipt.Ready()&&ExternalAtomicReplayEpoch==PresentEpoch);
         else assert(receipt.failed&&!receipt.Ready());
         ++cases;
+    }
+    // Actual generation-aware restore: independent c64 recovery after
+    // ordinary failure, but no additional RT/Z/viewport/constant writes
+    // after a physical callback retires the resource generation.
+    for(unsigned fault=0;fault<7;++fault){
+        Fixture f;R29OwnerEyeScope outer;
+        assert(!outer.NativeActive()&&outer.Current());
+        float saved[16];for(unsigned i=0;i<16;++i)saved[i]=float(i+1);
+        auto vp=f.d.vp;
+        if(fault==1)f.d.retireOnRt=true;
+        if(fault==2)f.d.retireOnDepth=true;
+        if(fault==3)f.d.wvpFailAt=2;
+        if(fault==4)f.d.wvpRetireAt=2;
+        if(fault==5)f.d.retireOnRt=true;
+        if(fault==6)++ExternalAtomicCandidates.generation;
+        bool ok=false;
+        {InternalPassScope guard;
+         ok=fault>=3&&fault<=4?outer.RestoreWvp(&f.d,saved):
+            outer.Restore(&f.d,&f.stock[0],&f.stockZ[0],vp,saved,true,fault==5);}
+        assert(ok==(fault==0));
+        if(!fault)assert(f.d.rtWrites==1&&f.d.depthWrites==1&&f.d.viewportWrites==1&&f.d.wvpWrites==4);
+        if(fault==1||fault==5)assert(f.d.rtWrites==1&&!f.d.depthWrites&&!f.d.viewportWrites&&!f.d.wvpWrites);
+        if(fault==2)assert(f.d.rtWrites==1&&f.d.depthWrites==1&&!f.d.viewportWrites&&!f.d.wvpWrites);
+        if(fault==3)assert(f.d.wvpWrites==4&&f.d.wvp[0]==1&&f.d.wvp[4]==0&&f.d.wvp[8]==9&&f.d.wvp[12]==13);
+        if(fault==4)assert(f.d.wvpWrites==2&&f.d.wvp[8]==0&&f.d.wvp[12]==0);
+        if(fault==6)assert(!f.d.rtWrites&&!f.d.depthWrites&&!f.d.viewportWrites&&!f.d.wvpWrites);
+        outer.Complete(ok);++cases;
     }
     // Actual split stream/IB readback, including failed getters that
     // still return COM references. Null stream does not compare stale stride.
@@ -1740,6 +1781,6 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

@@ -1376,6 +1376,12 @@ namespace OutRunVRStereo
     {
         return NativeCurrent()&&serial==R7AuxiliaryContentSerial;
     }
+    bool R29OwnerEyeScope::RestoreWvp(IDirect3DDevice9* device,const float* wvp) const noexcept
+    {
+        // A failed c64 write must still attempt c65..c67 independently,
+        // unless a driver callback retired this exact resource generation.
+        return Current()&&RestoreWvpOneRegisterAtATime(device,wvp)&&Current();
+    }
     bool R29OwnerEyeScope::Restore(IDirect3DDevice9* device,IDirect3DSurface9* rt,
         IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,
         const float* wvp,bool restoreWvp,bool depthless) const noexcept
@@ -1389,7 +1395,7 @@ namespace OutRunVRStereo
         if(!Current())return false;
         if(FAILED(device->SetViewport(&viewport)))ok=false;
         if(!Current())return false;
-        if(restoreWvp&&!RestoreWvpOneRegisterAtATime(device,wvp))ok=false;
+        if(restoreWvp&&!RestoreWvp(device,wvp))ok=false;
         return ok&&Current();
     }
     void R29OwnerEyeScope::Complete(bool restored) noexcept

@@ -8438,7 +8438,7 @@ namespace OutRunVRStereo
                 bool restored = false;
                 {
                     R30ScopedInternalPass guard;
-                    restored = outer.Current()&&R29OwnerSetWvpOneRegisterAtATime(device, original);
+                    restored = outer.RestoreWvp(device, original);
                 }
                 if (!restored)
                 {
@@ -8474,7 +8474,7 @@ namespace OutRunVRStereo
                 bool restored = false;
                 {
                     R30ScopedInternalPass guard;
-                    restored = outer.Current()&&R29OwnerSetWvpOneRegisterAtATime(device, original);
+                    restored = outer.RestoreWvp(device, original);
                 }
                 R29OwnerReportStereoFailure(OutRunVR::StereoFailureLeftDrawFailed,
                     site, leftHr);
@@ -8501,7 +8501,7 @@ namespace OutRunVRStereo
                     bool restored = false;
                     {
                         R30ScopedInternalPass guard;
-                        restored = outer.Current()&&R29OwnerSetWvpOneRegisterAtATime(
+                        restored = outer.RestoreWvp(
                             device, original);
                     }
                     R29OwnerMarkRightDrawFailed();
@@ -8528,7 +8528,7 @@ namespace OutRunVRStereo
                     bool restored = false;
                     {
                         R30ScopedInternalPass guard;
-                        restored = outer.Current()&&R29OwnerSetWvpOneRegisterAtATime(
+                        restored = outer.RestoreWvp(
                             device, original);
                     }
                     R29OwnerMarkRightDrawFailed();
@@ -8563,7 +8563,7 @@ namespace OutRunVRStereo
                 bool restored = false;
                 {
                     R30ScopedInternalPass guard;
-                    restored = outer.Current()&&R29OwnerSetWvpOneRegisterAtATime(
+                    restored = outer.RestoreWvp(
                         device, original);
                 }
                 R29OwnerMarkRightDrawFailed();

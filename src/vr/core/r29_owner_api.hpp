@@ -118,6 +118,7 @@ namespace OutRunVRStereo
         bool NativeCurrent() const noexcept;
         std::uint64_t ContentSerial() const noexcept;
         bool ReadbackCurrent(std::uint64_t serial) const noexcept;
+        bool RestoreWvp(IDirect3DDevice9* device,const float* wvp) const noexcept;
         bool Restore(IDirect3DDevice9* device,IDirect3DSurface9* rt,
             IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,
             const float* wvp,bool restoreWvp,bool depthless=false) const noexcept;
