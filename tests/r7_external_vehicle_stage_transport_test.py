@@ -198,6 +198,7 @@ struct Stamp {unsigned invalidated=0;DWORD flags=0;void Invalidate(){++invalidat
 bool RightDepthSynchronized=true,RightStencilSynchronized=true;
 unsigned restoreErrors=0,rawCalls=0,rawFail=0,rawReset=0,rawPresent=0,copyCalls=0,copyFail=0,copyFailSecond=0,fenceCalls=0,fenceRevoke=0;
 unsigned auxAt=0,viewportAt=0,scissorAt=0,rawMutationAt=0,auxRestoreCalls=0;
+unsigned rawSuccessor=0,rawSuccessorFault=0,rawSuccessorEpoch=0,stateRestoreAttempts=0;
 bool restoreMismatch=false,auxRestoreFail=false,lateRestoreAux=false;
 IDirect3DSurface9 unexpectedAux{};
 bool nativeValid=true,allowPublication=true,overlayDirty=false,overlayGlass=false,publishValid=true;
@@ -255,6 +256,16 @@ struct DrawHook {
         ++rawCalls;
         if(rawCalls==rawReset){++p.generation;p.device=nullptr;return E_FAIL;}
         if(rawCalls==rawPresent){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=0;return E_FAIL;}
+        if(rawCalls==rawSuccessor){
+            if(rawSuccessorEpoch)++PresentEpoch;else ++R7CandidateBoundarySerial;
+            ExternalAtomicReplayEpoch=PresentEpoch;
+            if(rawSuccessorFault==1)d->rt=RightEyeSurface;
+            if(rawSuccessorFault==2)d->depth=RightEyeDepth;
+            if(rawSuccessorFault==3)d->aux=&unexpectedAux;
+            if(rawSuccessorFault==4)d->vp.Width=640;
+            if(rawSuccessorFault==5)d->scissor.right=640;
+            return E_FAIL;
+        }
         if(rawCalls==rawFail)return E_FAIL;
         ++d->rt->draws;++d->depth->draws;
         if(rawCalls==auxAt)d->aux=&unexpectedAux;
@@ -424,10 +435,13 @@ gpu_stub=r'''
                     d->scissorReadDelay=1;lateAttachmentFault=0;
                 }
                 if(!raster->Current()||FAILED(raster->draw(raster->context,3,1))) {
-                    r.receipt.stateMayBeDirty=!raster->Restorable();return r;
+                    const bool restorable=raster->Restorable();
+                    stateRestoreAttempts+=unsigned(restorable);
+                    r.receipt.stateMayBeDirty=!restorable;return r;
                 }
             }
-            r.receipt.stateMayBeDirty=(dashboard&&overlayDirty)||!raster->Restorable();
+            const bool restorable=raster->Restorable();stateRestoreAttempts+=unsigned(restorable);
+            r.receipt.stateMayBeDirty=(dashboard&&overlayDirty)||!restorable;
             r.isolatedEyeComplete=!r.receipt.stateMayBeDirty&&raster->Current();
             return r;
         }
@@ -563,6 +577,7 @@ struct Fixture {
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=copyFailSecond=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
         rawMutationAt=auxRestoreCalls=0;auxRestoreFail=lateRestoreAux=false;
+        rawSuccessor=rawSuccessorFault=rawSuccessorEpoch=stateRestoreAttempts=0;
         R7SubmittedRasterEpoch=R7SubmittedRasterSerial=R7AuxiliaryContentSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
         nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};R7NativePublicationRaster={};
         NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;R7NativeCompletedVehicle={};
@@ -946,6 +961,51 @@ struct Fixture {
 int main(){
 
     unsigned cases=0;
+    // Actual stage StateBlock and seed restoration are independent
+    // obligations. After a successor changes physical RT/Z/MRT/geometry,
+    // neither may overwrite it. An unchanged old private graph can still
+    // recover the original stock state, but never publish old pixels.
+    for(unsigned epoch=0;epoch<2;++epoch)for(unsigned fault=0;fault<6;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        rawSuccessor=1;rawSuccessorFault=fault;rawSuccessorEpoch=epoch;
+        const auto result=f.Stage();
+        assert(result==IsolatedStageResult::Unavailable&&rawCalls==1);
+        assert(ExternalAtomicReplayEpoch==PresentEpoch&&!restoreErrors&&!f.slot.published);
+        assert(stateRestoreAttempts==unsigned(!fault));
+        if(!fault)f.Restored();
+        else {
+            assert(f.d.rt==(fault==1?&f.stock[1]:&f.priv[0]));
+            assert(f.d.depth==(fault==2?&f.stockZ[1]:&f.privZ[0]));
+            assert(f.d.aux==(fault==3?&unexpectedAux:nullptr));
+            assert(f.d.vp.Width==(fault==4?640u:800u)&&f.d.scissor.right==(fault==5?640:800));
+            assert(f.d.rtWrites==1&&f.d.depthWrites==2&&f.d.viewportWrites==1&&f.d.scissorWrites==1);
+        }
+        assert(!f.Transfer().handled&&!copyCalls);f.LiveUnchanged();++cases;
+    }
+    // Real raw entrypoint: candidate retirement before the stock call
+    // cannot revoke a new receipt or submit an old draw into a new graph.
+    for(unsigned eye=0;eye<2;++eye)for(unsigned epoch=0;epoch<2;++epoch)for(unsigned fault=0;fault<3;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        f.d.rt=&f.stock[eye];f.d.depth=&f.stockZ[eye];
+        unsigned privateDraws=0,stockDraws=0;
+        auto draw=[&](){
+            if(f.d.rt==&f.priv[eye]){
+                ++privateDraws;
+                if(epoch)++PresentEpoch;else ++R7CandidateBoundarySerial;
+                ExternalAtomicReplayEpoch=PresentEpoch;
+                if(fault==1){f.d.rt=&f.stock[1-eye];f.d.depth=&f.stockZ[1-eye];}
+                if(fault==2){f.d.vp.Width=640;f.d.scissor.right=640;}
+            }else ++stockDraws;
+            return S_OK;
+        };
+        const auto result=R7ExecuteRawCandidateVb(&f.d,draw,false,false);
+        assert(result==E_FAIL&&privateDraws==1&&!stockDraws&&!restoreErrors);
+        assert(ExternalAtomicReplayEpoch==PresentEpoch);
+        if(!fault)assert(f.d.rt==&f.stock[eye]&&f.d.depth==&f.stockZ[eye]);
+        if(fault==1)assert(f.d.rt==&f.stock[1-eye]&&f.d.depth==&f.stockZ[1-eye]);
+        if(fault==2)assert(f.d.rt==&f.priv[eye]&&f.d.vp.Width==640&&f.d.scissor.right==640);
+        ++cases;
+    }
     // A geometry getter can change attachments after the first readback.
     // Both isolated eyes must refuse physical raster before it escapes.
     for(unsigned eye=0;eye<2;++eye)for(unsigned fault=1;fault<=3;++fault){

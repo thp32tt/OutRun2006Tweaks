@@ -2209,13 +2209,14 @@ namespace OutRunVRStereo
                 !pair.eyes[1].color||!pair.eyes[1].depth)
                 return R7CandidateSeedResult::Unavailable;
             const auto generation=pair.generation;
-            const auto boundary=R7CandidateBoundarySerial;
+            const auto boundary=R7CandidateBoundarySerial,epoch=PresentEpoch;
             const auto serial=R7AuxiliaryContentSerial;
             auto current=[&](){return pair.generation==generation&&pair.device==d;};
+            auto frameCurrent=[&](){return current()&&R7CandidateBoundarySerial==boundary&&PresentEpoch==epoch;};
             // A depthless color-only receipt has no Z attachment to identify
             // a reentrant scene transition. Keep its content boundary exact
             // through capture, private raster and final restore.
-            auto rasterCurrent=[&](){return current()&&R7CandidateBoundarySerial==boundary&&
+            auto rasterCurrent=[&](){return frameCurrent()&&
                 (!depthlessColorOnly||R7AuxiliaryContentSerial==serial);};
             IDirect3DSurface9* rt=nullptr;
             IDirect3DSurface9* depth=nullptr;
@@ -2315,7 +2316,9 @@ namespace OutRunVRStereo
             }
             if(!rasterCurrent())return declineCapture();
             bool seeded=true;
+            IDirect3DSurface9* completedPrivateColor=nullptr,*completedPrivateDepth=nullptr;
             for(unsigned i=firstEye;i<firstEye+eyeCount;++i){
+                completedPrivateColor=nullptr;completedPrivateDepth=nullptr;
                 const auto& eye=pair.eyes[i];
                 // A physically depthless stock pass must never attach or
                 // write the retained private scene Z/stencil.
@@ -2325,10 +2328,25 @@ namespace OutRunVRStereo
                     FAILED(bindDepth(privateDepth))||!rasterCurrent()||
                     FAILED(d->SetViewport(&rasterViewport))||!rasterCurrent()||
                     FAILED(d->SetScissorRect(&rasterScissor))||!rasterCurrent()||
-                    !verify(eye.color,privateDepth,rasterCurrent)||FAILED(clearEye())||!rasterCurrent()||
                     !verify(eye.color,privateDepth,rasterCurrent)){
                     seeded=false;break;
                 }
+                completedPrivateColor=eye.color;completedPrivateDepth=privateDepth;
+                if(FAILED(clearEye())||!rasterCurrent()||!verify(eye.color,privateDepth,rasterCurrent)){
+                    seeded=false;break;
+                }
+            }
+            // A physical Present can retire the raster while the generation
+            // stays alive. Recover a fully proved old private graph only if
+            // it is STILL the actual graph. Replacement RT/Z/MRT or geometry
+            // belongs to the successor, not to this saved state.
+            const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
+            auto recoveryCurrent=[&](){return current()&&(!verifyPhysical||
+                (PresentEpoch==recoveryEpoch&&R7CandidateBoundarySerial==recoveryBoundary));};
+            if(verifyPhysical&&current()&&!frameCurrent()&&
+                (!completedPrivateColor||!verify(completedPrivateColor,completedPrivateDepth,recoveryCurrent))){
+                ReleaseCom(depth);ReleaseCom(rt);
+                return current()?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::DirtyRestore;
             }
             // The captured live MRT graph contained only RT0. A failed
             // private raster may have installed an unexpected auxiliary slot.
@@ -2336,45 +2354,48 @@ namespace OutRunVRStereo
             // stock draw has already escaped to that surface.
             auto restore=[&](bool recoverAux){
                 bool ok=true;
-                if(!current()||FAILED(bindDepth(nullptr)))ok=false;
+                if(!recoveryCurrent()||FAILED(bindDepth(nullptr)))ok=false;
                 if(recoverAux&&clearAux&&verifyPhysical&&rasterCurrent()){
                     for(UINT slot=1;slot<pair.simultaneousTargets;++slot){
-                        if(!rasterCurrent()){ok=false;break;}
+                        if(!recoveryCurrent()){ok=false;break;}
                         IDirect3DSurface9* bound=nullptr;
                         const HRESULT hr=d->GetRenderTarget(slot,&bound);
                         const bool needsDetach=bound||!(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
                         ReleaseCom(bound);
-                        if(!rasterCurrent()){ok=false;break;}
+                        if(!recoveryCurrent()){ok=false;break;}
                         if(needsDetach&&FAILED(clearAux(d,slot)))ok=false;
                     }
                 }
                 // Never short-circuit recovery, but never install saved
                 // attachments into a replacement device generation.
-                if(!current()||FAILED(bindColor(rt)))ok=false;
-                if(!current()||FAILED(bindDepth(depth)))ok=false;
-                if(!current()||FAILED(d->SetViewport(&viewport)))ok=false;
-                if(!current()||FAILED(d->SetScissorRect(&scissor)))ok=false;
-                return ok&&current();
+                if(!recoveryCurrent()||FAILED(bindColor(rt)))ok=false;
+                if(!recoveryCurrent()||FAILED(bindDepth(depth)))ok=false;
+                if(!recoveryCurrent()||FAILED(d->SetViewport(&viewport)))ok=false;
+                if(!recoveryCurrent()||FAILED(d->SetScissorRect(&scissor)))ok=false;
+                return ok&&recoveryCurrent();
             };
             bool restored=restore(!seeded);
-            if(restored&&!verify(rt,depth,current,true)){
+            if(restored&&!verify(rt,depth,recoveryCurrent,true)){
                 // A driver callback during the first restore may attach an
                 // MRT after the failed-raster cleanup. Retry once, only
                 // within the same raster boundary. A recovered candidate
                 // is still unavailable; never publish its partial pixels.
                 seeded=false;
-                restored=clearAux&&rasterCurrent()&&restore(true)&&verify(rt,depth,current,true);
+                restored=clearAux&&rasterCurrent()&&restore(true)&&verify(rt,depth,recoveryCurrent,true);
             }
             ReleaseCom(depth);ReleaseCom(rt);
             // Even the final restore setter or Release can retire ownership.
             // Present alone keeps saved attachments valid but ends the raster
             // receipt; a generation change cannot prove a usable live target.
-            if(!restored||!current())return R7CandidateSeedResult::DirtyRestore;
+            if(!current())return R7CandidateSeedResult::DirtyRestore;
+            if(verifyPhysical&&!frameCurrent())return R7CandidateSeedResult::Unavailable;
+            if(!restored)return R7CandidateSeedResult::DirtyRestore;
             // Releasing the saved live references occurs AFTER restoration.
             // Re-prove the same live graph before allowing the caller's
             // physical stock draw, even when the private raster failed.
-            if(R7CandidateBoundarySerial==boundary&&!verify(expectedRt,expectedDepth,current,true))
-                return R7CandidateSeedResult::DirtyRestore;
+            if(frameCurrent()&&!verify(expectedRt,expectedDepth,frameCurrent,true))
+                return frameCurrent()?R7CandidateSeedResult::DirtyRestore:
+                    (current()?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::DirtyRestore);
             return seeded&&rasterCurrent()?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
         }
 
@@ -8219,6 +8240,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             auto current=[&](){return ExternalAtomicCandidates.generation==generation;};
             auto rasterCurrent=[&](){return current()&&R7CandidateBoundarySerial==boundary&&
                 PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch;};
+            auto successor=[&](){return current()&&(PresentEpoch!=epoch||
+                (R7CandidateBoundarySerial!=boundary&&ExternalAtomicReplayEpoch==PresentEpoch));};
             // An already-proven scene-derived RTT may be extended by the
             // actual raw caller, including UP input restoration, not an inferred main-eye projection.
             HRESULT auxResult=E_FAIL;bool auxDirty=false;
@@ -8298,6 +8321,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // the borrowed pointers after releasing these temporary refs.
             auto* expectedRT=rt;auto* expectedDepth=depth;
             ReleaseCom(depth);ReleaseCom(rt);
+            // A fresh Present or an explicitly reseeded same-generation
+            // boundary is not the old raw call's stock fallback owner.
+            if(successor())return E_FAIL;
             if(result!=R7CandidateSeedResult::Seeded||!rasterCurrent())
                 ExternalAtomicReplayEpoch=0;
             if(!current()||result==R7CandidateSeedResult::DirtyRestore){
@@ -8315,6 +8341,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const bool stockBoundary=!needsViewport||
                 (stockGeometryKnown&&R7VerifyStockSamplerBoundary(stockIdentity,device,
                     expectedRT,expectedDepth,stockViewport,generation,&stockScissor));
+            if(successor())return E_FAIL;
             if(!current()||!stockBoundary){
                 if(current())ExternalAtomicReplayEpoch=0;
                 LastMainDepthClearStamp.Invalidate();
@@ -10293,7 +10320,6 @@ if(WaitForEventQuery(slot.fence,1,0u))
         };
         const auto result=StageWholeIsolatedVehicle(current,[&](unsigned eye){
             using Check=decltype(current);
-            using OwnerCheck=decltype(ownerCurrent);
             // Non-capturing raster thunk shares the physical attachment
             // proof with the final live-state readback.
             auto verifyPrivate=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth){
@@ -10302,15 +10328,27 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 // attachment proof and the actual draw.
                 return current()&&verifyRaster(color,depth,rasterViewport,rasterScissor,frameCurrent);
             };
+            // A saved StateBlock covers the entire GPU pipeline. On a
+            // retired boundary it may only be applied while the old private
+            // graph still owns the device. No extra reads in the hot path.
+            auto restorePrivate=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth){
+                if(!ownerCurrent())return false;
+                if(restoreCurrent())return true;
+                const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
+                auto recovery=[&](){return ownerCurrent()&&PresentEpoch==recoveryEpoch&&
+                    R7CandidateBoundarySerial==recoveryBoundary;};
+                return verifyRaster(color,depth,rasterViewport,rasterScissor,recovery);
+            };
             using Verify=decltype(verifyPrivate);
+            using Restore=decltype(restorePrivate);
             struct RasterContext {
                 IDirect3DDevice9* device;
                 IDirect3DSurface9 *color,*depth;
                 Check* check;
-                OwnerCheck* owner;
+                Restore* restore;
                 Verify* verify;
             } ctx{device,ExternalAtomicCandidates.eyes[eye].color,
-                ExternalAtomicCandidates.eyes[eye].depth,&current,&ownerCurrent,&verifyPrivate};
+                ExternalAtomicCandidates.eyes[eye].depth,&current,&restorePrivate,&verifyPrivate};
             IsolatedEyeRaster raster{&ctx,
                 [](void* opaque) noexcept {
                     auto& c=*static_cast<RasterContext*>(opaque);
@@ -10318,7 +10356,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 },
                 [](void* opaque) noexcept {
                     auto& c=*static_cast<RasterContext*>(opaque);
-                    return (*c.owner)();
+                    return (*c.restore)(c.color,c.depth);
                 },
                 [](void* opaque,UINT vertices,UINT triangles) noexcept -> HRESULT {
                     auto& c=*static_cast<RasterContext*>(opaque);
@@ -10368,6 +10406,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 },eye,1,false,false,true,[](IDirect3DDevice9* d,UINT slot) noexcept {
                     return SetRenderTargetHook.stdcall<HRESULT>(d,slot,static_cast<IDirect3DSurface9*>(nullptr));
                 },&rasterViewport,&rasterScissor);
+            // A skipped state-block Apply is not a failure of the new
+            // owner. It still cancels the entire old vehicle transaction.
+            if(ownerCurrent()&&!restoreCurrent())return IsolatedStageResult::Unavailable;
             if(stateDirty||seeded==R7CandidateSeedResult::DirtyRestore)
                 return IsolatedStageResult::DirtyRestore;
             // Same-generation Present is a clean candidate retirement, not a
