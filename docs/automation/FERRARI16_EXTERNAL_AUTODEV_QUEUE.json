@@ -4600,6 +4600,23 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 187,
+      "base_head": "6f8257c099eecbf944c80a835f04c960aebbe83e",
+      "source_material_sha": "a1ffa6378a42a7023f8a4cb6234440c5e3fce73c",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "83d205152ba7dc0b69447113a3d295962d43b23e",
+        "tests/r7_auxiliary_fill_provenance_test.py": "be68d591bb198653e072f321ac8beb5f440c4372",
+        "tests/r7_external_vehicle_stage_transport_test.py": "f477609f31cb19538d44b913cd529bd5b5615246"
+      },
+      "focus": "A2 independent auxiliary RTT stock Clear and Draw graph preservation; A3/A4 ordered whole-vehicle final publication boundary",
+      "implementation": "Anchor the sparse physical RT0/MRT/depth/viewport/scissor before independent auxiliary proof and sampler reads while candidate replay is active. Verify unchanged stock graph before the one physical Clear or base/raw Draw; on a same-frame changed graph revoke replay and native receipt, do not issue obsolete stock raster. On a retired frame do not touch its replacement. Initially unavailable snapshot retains ordinary stock fallback. FinishNativeVehicleReplacement anchors and verifies the live main RT/Z/MRT and geometry around the final native publication validator, including failed validation, discarding dirty candidates and invalidating depth/stencil synchronization only for the same owner. No activation, ABI, stable release or assets changed.",
+      "test": "Focused actual extracted C++17 mock regression: R7_AUXILIARY_FILL_PROVENANCE_PASS 18 new cases; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 7 new cases. First attempt at the full auxiliary fixture exceeded 90 s; full previous cases not claimed passed. Stage focused test reused prior iteration's unchanged dependencies; mock D3D9/GPU only. Minimal N100 compile because local GitHub access unavailable.",
+      "ci": "Exact Windows x86 DLL+x64 host and multicar push CI pending/unverified; existing push triggers unchanged, no skip.",
+      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Unified actual physical both-eye MRT/INTZ producer/consumer and ordered opaque/dashboard/glass/transport fixture incomplete; initial unavailable stock capture intentionally falls back without new physical proof, full regression and runtime unverified. No 16-car asset or measured performance certification.",
+      "next_source_action": "Integrate actual both-eye physical MRT/INTZ producer and consumption receipts into ordered opaque/dashboard/glass with native shadow/passenger/HUD and atomic transport; address initially unavailable capture evidence without breaking legitimate stock and reduce duplicated physical queries with provenance."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 186,
       "base_head": "ffacf1c353e6dc914804faa47385aef6fd1a62b7",
       "source_material_sha": "5abf97b8c1b49fb9684b1759b6c68359e9c7459b",
@@ -4613,22 +4630,6 @@
       "ci": "Exact Windows x86 DLL+x64 host and multicar push CI unverified; existing push triggers unchanged, no skip.",
       "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Single combined fixture using actual physical MRT/INTZ producer and actual ordered mesh stage/transport still incomplete; current stage fixture uses mocked GPU mesh owner and mixed receipt evidence. Physical GPU, 16-car material/rights QA and measured performance unverified.",
       "next_source_action": "Integrate both-eye physical MRT/INTZ producer and consumer receipts into ordered opaque/dashboard/glass and atomic transfer fixture; improve independent stock fallback graph verification and eliminate redundant verified geometry queries where safe."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 185,
-      "base_head": "523d7953aeb1537aaf32c465b4058d00e2b6ceaf",
-      "source_material_sha": "5bbf912ff37d29f10630be439fd90e3a82abcb18",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "2ac214faafc739d42bbe923ea29fccb1c573a232",
-        "tests/r7_auxiliary_fill_provenance_test.py": "7d2268948d8e9eac40adf7dfb6939e615a8d2cfe"
-      },
-      "focus": "A2 retained/deferred MRT and Z producer lifecycle, stock auxiliary Clear/Draw callers and A3 Present ownership",
-      "implementation": "Move physical output graph capture ahead of deferred graph admission and extend it to retained producer rasters. R7ExecuteAuxiliaryRaster and R7ExecuteAuxiliaryClear reject a retired generation/Present/boundary before stock raster and recheck ownership after disjoint getters before revoking a candidate. Deferred retained-Z clear handles retired frames without delegating old Clear. Raw VB and ClearDest caller fences prevent stale fallthrough and preserve a newer Present's replay epoch on failed old auxiliary Clear. No activation, asset, ABI or stable release change.",
-      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 1020 extracted production C++17 mock cases, 12 new. Actual auxiliary Clear/base Draw/raw Draw and retained-Z deferred Clear: positive unchanged owner, Present change and same-Present boundary change during geometry/sampler query. Existing retained/deferred MRT/INTZ tests passed. Minimal N100 compile using exact base dependency files. Upper ClearDest/raw caller changes not independently compiled as a complete Windows translation unit; no physical GPU run.",
-      "ci": "Exact Windows x86 DLL+x64 host and multicar push CI unverified; existing push triggers unchanged, no skip.",
-      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Actual producer/consumer with ordered opaque/dashboard/glass and atomic transport single integration fixture remains incomplete. Initial capture and same-frame fallback proof in independent Clear/Draw, physical GPU, 16-car QA and measured performance remain open.",
-      "next_source_action": "Join actual both-eye MRT/INTZ producer receipts to StageNativeVehicleQueueBoundary and FinishNativeVehicleReplacement/transport fixture; protect physical graph of independent stock fallback against same-frame target mutation while preserving legitimate mono path."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
