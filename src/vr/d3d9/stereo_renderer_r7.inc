@@ -2281,14 +2281,22 @@ namespace OutRunVRStereo
             // attachment graph last, so no geometry getter follows the
             // final physical destination proof.
             const UINT slots=pair.simultaneousTargets;
-            auto verify=[&](IDirect3DSurface9* expectedColor,IDirect3DSurface9* expectedZ,auto check,bool live=false){
+            const D3DVIEWPORT9 fullViewport{0,0,pair.colorDesc.Width,pair.colorDesc.Height,0.0f,1.0f};
+            const RECT fullScissor{0,0,static_cast<decltype(scissor.right)>(pair.colorDesc.Width),
+                static_cast<decltype(scissor.bottom)>(pair.colorDesc.Height)};
+            auto verify=[&](IDirect3DSurface9* expectedColor,IDirect3DSurface9* expectedZ,auto check,
+                bool live=false,bool resetViewport=false,bool resetScissor=false){
                 if(!verifyPhysical)return true;
                 D3DVIEWPORT9 vp{};RECT clip{};
                 if(!check()||!slots||slots>4||slots!=pair.simultaneousTargets||
                     FAILED(d->GetViewport(&vp))||!check()||
                     FAILED(d->GetScissorRect(&clip))||!check()||
-                    std::memcmp(&vp,live?&viewport:&rasterViewport,sizeof(vp))||
-                    std::memcmp(&clip,live?&scissor:&rasterScissor,sizeof(clip)))return false;
+                    (std::memcmp(&vp,live?&viewport:&rasterViewport,sizeof(vp))&&
+                        (!resetViewport||(std::memcmp(&vp,&fullViewport,sizeof(vp))&&
+                            std::memcmp(&vp,&viewport,sizeof(vp)))))||
+                    (std::memcmp(&clip,live?&scissor:&rasterScissor,sizeof(clip))&&
+                        (!resetScissor||(std::memcmp(&clip,&fullScissor,sizeof(clip))&&
+                            std::memcmp(&clip,&scissor,sizeof(clip))))))return false;
                 IDirect3DSurface9* color=nullptr;IDirect3DSurface9* z=nullptr;
                 bool ok=SUCCEEDED(d->GetRenderTarget(0,&color))&&check()&&color==expectedColor;
                 ReleaseCom(color);
@@ -2330,10 +2338,15 @@ namespace OutRunVRStereo
             bool seeded=true;
             IDirect3DSurface9* completedPrivateColor=nullptr,*completedPrivateDepth=nullptr;
             IDirect3DSurface9* attemptedPrivateColor=nullptr,*attemptedPrivateDepth=nullptr;
-            bool privateDepthAttempted=false;
+            bool privateDepthAttempted=false,viewportInstalled=false,scissorInstalled=false;
             for(unsigned i=firstEye;i<firstEye+eyeCount;++i){
+                // The first private eye is still physically bound while
+                // detaching Z for the second eye. Preserve that RT0 witness
+                // until the next RT0 setter actually begins.
+                attemptedPrivateColor=completedPrivateColor;
+                attemptedPrivateDepth=nullptr;privateDepthAttempted=false;
                 completedPrivateColor=nullptr;completedPrivateDepth=nullptr;
-                attemptedPrivateColor=nullptr;attemptedPrivateDepth=nullptr;privateDepthAttempted=false;
+                viewportInstalled=scissorInstalled=attemptedPrivateColor!=nullptr;
                 const auto& eye=pair.eyes[i];
                 // Snapshot identities before the driver can retire the frame.
                 auto* const privateColor=eye.color;
@@ -2347,13 +2360,20 @@ namespace OutRunVRStereo
                 // before its HRESULT returns. Remember the attempted graph
                 // even though no depth/geometry/raster has completed yet.
                 attemptedPrivateColor=privateColor;
+                viewportInstalled=scissorInstalled=false;
                 if(FAILED(bindColor(privateColor))||!rasterCurrent()){
                     seeded=false;break;
                 }
                 attemptedPrivateDepth=privateDepth;privateDepthAttempted=true;
-                if(FAILED(bindDepth(privateDepth))||!rasterCurrent()||
-                    FAILED(d->SetViewport(&rasterViewport))||!rasterCurrent()||
-                    FAILED(d->SetScissorRect(&rasterScissor))||!rasterCurrent()||
+                if(FAILED(bindDepth(privateDepth))||!rasterCurrent()){
+                    seeded=false;break;
+                }
+                viewportInstalled=SUCCEEDED(d->SetViewport(&rasterViewport));
+                if(!viewportInstalled||!rasterCurrent()){
+                    seeded=false;break;
+                }
+                scissorInstalled=SUCCEEDED(d->SetScissorRect(&rasterScissor));
+                if(!scissorInstalled||!rasterCurrent()||
                     !verify(privateColor,privateDepth,rasterCurrent)){
                     seeded=false;break;
                 }
@@ -2379,11 +2399,12 @@ namespace OutRunVRStereo
                     // witness, not a null Z on an otherwise live graph.
                     // Never touch a successor's admitted replay, unknown
                     // MRTs, or independently changed geometry. Only accept
-                    // the captured live or requested private rectangle.
+                    // the captured live or requested private rectangle,
+                    // or exact driver-reset full geometry before its setter.
                     recoveringPartial=true;
                     auto partialMatches=[&](IDirect3DSurface9* z){
-                        return verify(attemptedPrivateColor,z,recoveryCurrent,true)||
-                            verify(attemptedPrivateColor,z,recoveryCurrent);
+                        return verify(attemptedPrivateColor,z,recoveryCurrent,false,
+                            !viewportInstalled,!scissorInstalled);
                     };
                     ownsOldGraph=recoveryCurrent()&&
                         (partialMatches(nullptr)||(privateDepthAttempted&&attemptedPrivateDepth&&
@@ -8173,7 +8194,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     const auto hr=device->GetDepthStencilSurface(&actual);
                     ok=actual==expectedDepth&&(expectedDepth?SUCCEEDED(hr):hr==D3DERR_NOTFOUND);
                     ReleaseCom(actual);
-                    return ok&&current();
+                    return ok&&current()&&ExternalAtomicCandidates.simultaneousTargets==slots&&
+                        ExternalAtomicCandidates.eyes[eye].color==expectedColor&&
+                        (!depth||ExternalAtomicCandidates.eyes[eye].depth==expectedDepth);
                 };
                 if(!attachments()||FAILED(device->GetViewport(&vp))||!current()||
                     FAILED(device->GetScissorRect(&clip))||!attachments())return E_FAIL;

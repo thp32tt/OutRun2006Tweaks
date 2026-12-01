@@ -1011,6 +1011,67 @@ int main(){
             assert(ExternalAtomicReplayEpoch==(fault==5?PresentEpoch:0u));
             f.LiveUnchanged();++cases;
         }
+    // Real two-eye clear seed: retirement while detaching the first
+    // eye's private Z for the second eye must not strand its RT0.
+    for(unsigned mode=0;mode<2;++mode)for(unsigned fault=0;fault<7;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        unsigned draws=0,binds=0;
+        InternalPassScope pass;
+        const auto result=R7SeedInactivePair(ExternalAtomicCandidates,&f.d,&f.stock[0],&f.stockZ[0],
+            [&](IDirect3DSurface9* a){return SetRenderTargetHook.stdcall<HRESULT>(&f.d,0u,a);},
+            [&](IDirect3DSurface9* a){
+                const auto hr=SetDepthStencilSurfaceHook.stdcall<HRESULT>(&f.d,a);
+                if(++binds==3){
+                    assert(f.d.rt==&f.priv[0]&&!f.d.depth);
+                    if(mode)++PresentEpoch;else ++R7CandidateBoundarySerial;
+                    ExternalAtomicReplayEpoch=fault==5?PresentEpoch:0;
+                    if(fault==1)f.d.rt=&f.stock[1];
+                    if(fault==2)f.d.depth=&f.stockZ[1];
+                    if(fault==3)f.d.aux=&unexpectedAux;
+                    if(fault==4)f.d.vp.Width=640;
+                    if(fault==6)++ExternalAtomicCandidates.generation;
+                }
+                return hr;
+            },
+            [&](){++draws;assert(f.d.rt==&f.priv[0]&&f.d.depth==&f.privZ[0]);return S_OK;},
+            0,2,true,false,true);
+        assert(draws==1&&result==(fault==6?R7CandidateSeedResult::DirtyRestore:R7CandidateSeedResult::Unavailable));
+        if(!fault)assert(f.d.rt==&f.stock[0]&&f.d.depth==&f.stockZ[0]&&binds==5);
+        else {
+            assert(binds==3&&f.d.rtWrites==1);
+            assert(f.d.rt==(fault==1?&f.stock[1]:&f.priv[0]));
+            assert(f.d.depth==(fault==2?&f.stockZ[1]:nullptr));
+            assert(f.d.aux==(fault==3?&unexpectedAux:nullptr));
+        }
+        assert(!f.Transfer().handled&&!copyCalls);++cases;
+    }
+    // The actual D3D9 RT0 setter may reset the viewport. With partial
+    // native geometry the exact full-target rectangle is not a successor.
+    for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<5;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        f.d.rt=&f.stock[eye];f.d.depth=&f.stockZ[eye];
+        f.d.vp.Width=640;f.d.scissor.right=640;
+        unsigned draws=0;
+        InternalPassScope pass;
+        const auto result=R7SeedInactivePair(ExternalAtomicCandidates,&f.d,&f.stock[eye],&f.stockZ[eye],
+            [&](IDirect3DSurface9* a){
+                const auto hr=SetRenderTargetHook.stdcall<HRESULT>(&f.d,0u,a);
+                if(a==&f.priv[eye]){
+                    f.d.vp={};f.d.scissor={};
+                    ++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=fault==3?PresentEpoch:0;
+                    if(fault==1)f.d.vp.Width=799;
+                    if(fault==2)f.d.scissor.right=799;
+                    if(fault==4)f.d.aux=&unexpectedAux;
+                }
+                return hr;
+            },
+            [&](IDirect3DSurface9* a){return SetDepthStencilSurfaceHook.stdcall<HRESULT>(&f.d,a);},
+            [&](){++draws;return S_OK;},eye,1,false,false,true);
+        assert(result==R7CandidateSeedResult::Unavailable&&!draws);
+        if(!fault)assert(f.d.rt==&f.stock[eye]&&f.d.depth==&f.stockZ[eye]&&f.d.vp.Width==640&&f.d.scissor.right==640);
+        else assert(f.d.rt==&f.priv[eye]&&!f.d.depth&&f.d.rtWrites==1);
+        assert(!f.Transfer().handled&&!copyCalls);++cases;
+    }
     // Exercise the actual native queue begin/end caller, not just the
     // StageNativeVehicleQueueBoundary helper. Intermediate operations
     // perform no extra vehicle draw but must check the immutable owner.

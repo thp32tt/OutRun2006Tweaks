@@ -35,10 +35,19 @@ bool R7CandidateResetInFlight=false,R7VehicleStageInFlight=false;
 struct {std::uint64_t present=0;} R7StagedVehicle;
 bool TargetIsBackBuffer(){return TrackedRenderTarget==BackBuffer;}
 '''
+actual_seed=s[s.index("enum class R7CandidateSeedResult"):s.index("// A successful seed is ONLY")]
+actual_eye=s[s.index("bool R7RetainedMainDepthPair()"):s.index("// Narrow shared-source owner:")]
+# The mixed MRT/INTZ path now runs the actual main-eye transaction. The
+# older narrow sampler unit cases still use the intentionally small stub.
+actual_eye=actual_eye[:actual_eye.index("bool R7ResumeProvenMainDepth(")]+actual_eye[actual_eye.index("template<class DrawCall>\n        R7CandidateSeedResult R7ReplayInactiveEye("):]
+actual_eye=actual_eye.replace("R7ReplayInactiveEye(","ActualReplayInactiveEye(")
 main_stub=r'''
-enum class R7CandidateSeedResult { Seeded,Unavailable,DirtyRestore };
+bool useActualMainSeed=false;
+IDirect3DSurface9* R7EffectiveRightEyeDepth() noexcept{return TrackedDepthStencil?RightEyeDepth:nullptr;}
+'''+actual_seed+actual_eye+r'''
 template<class Draw>
-R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9* d,unsigned eye,IDirect3DSurface9*,IDirect3DSurface9* depth,Draw& draw,bool stockOnly,bool=false){
+R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9* d,unsigned eye,IDirect3DSurface9* color,IDirect3DSurface9* depth,Draw& draw,bool stockOnly,bool depthless=false){
+ if(useActualMainSeed)return ActualReplayInactiveEye(d,eye,color,depth,draw,stockOnly,depthless);
  if(ExternalAtomicReplayEpoch!=PresentEpoch||eye>=2)return R7CandidateSeedResult::Unavailable;
  if(stockOnly)return R7CandidateSeedResult::Seeded;
  auto* savedRt=d->rt[0];auto* savedZ=d->depth;
@@ -190,7 +199,9 @@ bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9* d) noexcept{
  if(d!=&game||(d->rt[0]!=&aux&&d->rt[0]!=&unknown))return false;
  R7ForgetSharedSurface(d,d->rt[0]);for(unsigned i=1;i<4;++i)if(d->rt[i])R7ForgetSharedSurface(d,d->rt[i]);return true;
 }
-struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
+struct R7AtomicCandidatePair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
+ D3DSURFACE_DESC colorDesc{};
+ Eye provenLiveLeases[2]{{&left,&ld},{&right,&rd}};
  Eye eyes[2]{{&cl,&czl},{&cr,&czr}};
  IDirect3DSurface9* provenLiveColor[2]{&left,&right},*provenLiveDepth[2]{&ld,&rd};
  struct SceneCopy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;std::uint64_t id=0,epoch=0,boundary=0,serial=0;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;IDirect3DSurface9* stockDepth=nullptr,*mirrorDepth=nullptr;std::uint64_t depthSerial=0;IDirect3DTexture9* stockDepthTexture=nullptr,*mirrorDepthTexture=nullptr;std::uint64_t depthTextureId=0,depthTextureEpoch=0;bool colorValid=true;} sceneCopies[8]{};
@@ -274,6 +285,7 @@ struct CopyHook{
 '''
 cases=r'''
 void reset(){
+ useActualMainSeed=false;
  ExternalAtomicReplayEpoch=PresentEpoch=9;R7CandidateBoundarySerial=0;ExternalAtomicCandidates.generation=1;ExternalAtomicCandidates.sceneSamplerMask=0x1fffff;
  ExternalAtomicCandidates.ClearSharedSamples();ExternalAtomicCandidates.sceneTransferInFlight=false;game.depth=TrackedDepthStencil=nullptr;game.z=game.stencil=0;game.depthFail=false;game.colorMask=15;game.colorMaskFail=game.colorMaskSetFail=false;
  for(auto& c:ExternalAtomicCandidates.sceneCopies){ReleaseCom(c.stock);ReleaseCom(c.mirror);ReleaseCom(c.stockTexture);ReleaseCom(c.mirrorTexture);ReleaseCom(c.stockDepth);ReleaseCom(c.mirrorDepth);ReleaseCom(c.stockDepthTexture);ReleaseCom(c.mirrorDepthTexture);c={};}
@@ -3285,7 +3297,7 @@ int main(){
  // native shadow, mixed-input downstream producer and main consumer.
  // After glass, an explicit output copy also belongs to the same FIFO.
  for(unsigned tail=0;tail<2;++tail)for(unsigned fault=0;fault<9;++fault){
-  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  reset();useActualMainSeed=true;using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
@@ -3360,7 +3372,10 @@ int main(){
     if(eye&&fault==4){assert(!handled&&!dirty);ExternalAtomicReplayEpoch=0;break;}
     assert(handled&&!dirty&&hr==S_OK&&ExternalAtomicReplayEpoch);
     assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
-    TrackedRenderTarget=&left;
+    // Main replay is a physical eye draw: restore exact live eye RT/Z,
+    // with the tracked left identity and retained right depth as in R7.
+    TrackedRenderTarget=&left;TrackedDepthStencil=&ld;
+    game.rt[0]=live;game.depth=eye?&rd:&ld;
     if(eye&&fault==3)game.samples[2]=nullptr;
     if(tail)currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
     auto consume=[&](){++consumers;
@@ -3368,13 +3383,19 @@ int main(){
      if(!(eye&&fault==3))assert(game.samples[2]==secondary.mirrorTexture);
      assert(game.samples[20]==primary.mirrorTexture);
      assert(primary.mirror->pixels==32&&primary.mirrorDepth->pixels==52&&secondary.mirror->pixels==42);
+     assert(game.rt[0]==ExternalAtomicCandidates.eyes[eye].color&&game.depth==ExternalAtomicCandidates.eyes[eye].depth);
+     game.rt[0]->pixels=90+eye;
      return S_OK;};
     R7NativeOmissionTicket ticket{};
     assert(R7ReplayInactiveDraw(&game,eye,live,eye?&rd:&ld,consume,false,false,true,&ticket)==R7CandidateSeedResult::Seeded);
     assert(ticket.inputs.depth==2&&ticket.inputs.color==(eye&&fault==3?(1u|(1u<<20)):(5u|(1u<<20))));
     assert(ticket.inputs.sampledColor[1].width==800&&ticket.inputs.sampledDepth[1].format==R7SampleableDepthFormat);
     assert(ticket.inputs.sampledDepth[1].height==600&&ticket.inputs.sampledColor[1].format==third.desc.Format);
+    assert(game.rt[0]==live&&game.depth==(eye?&rd:&ld));
+    assert(game.samples[0]==&thirdTexture&&game.samples[1]==&depthTexture);
+    assert(ExternalAtomicCandidates.eyes[eye].color->pixels==90+eye);
     R7CompleteNativeStockOmission(ticket,eye,S_OK);
+    game.rt[0]=&left;game.depth=nullptr;TrackedDepthStencil=nullptr;
     if(!ExternalAtomicReplayEpoch)break;
     if(tail)assert(StretchRectDest(&game,&fourth,nullptr,live,nullptr,0)==S_OK);
     if(!ExternalAtomicReplayEpoch)break;
