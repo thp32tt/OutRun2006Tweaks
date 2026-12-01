@@ -1931,6 +1931,33 @@ int main(){
   assert(!texture.refs&&!thirdTexture.refs);
   game.onSample=nullptr;currentCommand={};OutRunVR::QuestCockpitV2::passenger=false;TrackedDepthStencil=&ld;++cases;
  }
+ // Hold original COM identities across private and stock submissions.
+ for(unsigned fault=0;fault<5;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+  game.samples[0]=&material;
+  {
+   ScopedNativeVehicleStockReplay owner(replay);replay.Open(true);replay.EnterPhysical(true);
+   ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,0,1}});
+   auto draw=[](){return S_OK;};
+   R7NativeOmissionTicket ticket{};
+   R7NativeStockSamplerIdentity identity;
+   assert(R7ReplayInactiveDraw(&game,0,&left,&ld,draw,false,false,true,&ticket,&identity)==R7CandidateSeedResult::Seeded);
+   assert(ticket.owner&&identity.mask&&material.refs==1);
+   if(fault==1)game.samples[0]=&texture;
+   if(fault==2)game.samples[1]=&material;
+   if(fault==3)game.failSlot=0;
+   assert(identity.Verify()==(fault==0||fault==4));
+   if(fault==4)game.samples[0]=nullptr;
+   identity.Finish();
+   R7CompleteNativeStockOmission(ticket,0,S_OK);
+   assert(replay.auxiliary[0]==unsigned(!fault));
+   assert(!material.refs&&!texture.refs);
+   replay.LeavePhysical();replay.Close(true);
+  }
+  currentCommand={};++cases;
+ }
  // Main-eye actual receipt sequence with exact API shapes.
  for(unsigned fault=0;fault<6;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;

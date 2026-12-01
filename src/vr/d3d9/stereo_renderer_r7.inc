@@ -4343,11 +4343,58 @@ namespace OutRunVRStereo
         // Run only within the private eye attachment transaction. Capture
         // actual samplers (including vertex/displacement slots), not shadows
         // that state blocks can bypass. Unknown RTTs cannot prove scene pixels.
+        // Keep original GetTexture references until the physical stock draw.
+        // No second acquisition pass or allocation is needed.
+        struct R7NativeStockSamplerIdentity {
+            IDirect3DBaseTexture9* textures[21]{};
+            IDirect3DDevice9* device=nullptr;
+            std::uint64_t generation=0,epoch=0,boundary=0;
+            DWORD mask=0;
+            R7NativeStockSamplerIdentity()=default;
+            R7NativeStockSamplerIdentity(const R7NativeStockSamplerIdentity&)=delete;
+            R7NativeStockSamplerIdentity& operator=(const R7NativeStockSamplerIdentity&)=delete;
+            ~R7NativeStockSamplerIdentity(){Release();}
+            bool SameFrame() const noexcept {
+                return device&&ExternalAtomicCandidates.device==device&&
+                    ExternalAtomicCandidates.generation==generation&&PresentEpoch==epoch&&
+                    R7CandidateBoundarySerial==boundary;
+            }
+            bool Current() const noexcept {
+                return SameFrame()&&ExternalAtomicReplayEpoch==epoch;
+            }
+            void Release() noexcept {
+                for(auto& texture:textures)ReleaseCom(texture);
+                mask=0;
+            }
+            // A changed stock binding rejects the candidate; never rewrite
+            // the game's stock bindings at the physical call boundary.
+            bool Verify() noexcept {
+                if(!mask)return true;
+                bool ok=Current();
+                for(DWORD i=0;i<21&&ok;++i){
+                    if(!(mask&(1u<<i)))continue;
+                    IDirect3DBaseTexture9* actual=nullptr;
+                    const DWORD slot=i<16?i:D3DDMAPSAMPLER+(i-16);
+                    const HRESULT hr=device->GetTexture(slot,&actual);
+                    ok=SUCCEEDED(hr)&&actual==textures[i];
+                    ReleaseCom(actual);
+                    ok=ok&&Current();
+                }
+                if(!ok&&SameFrame())ExternalAtomicReplayEpoch=0;
+                return ok;
+            }
+            void Finish() noexcept {
+                if(!mask)return;
+                Verify();
+                Release();
+            }
+        };
         template<class Draw>
         HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9* device,unsigned eye,
             Draw& draw,bool& dirty,bool auxiliary=false,IDirect3DBaseTexture9* forbidden=nullptr,
             IDirect3DBaseTexture9* const* otherOutputs=nullptr,unsigned outputCount=0,
-            OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph* nativeInputs=nullptr) noexcept
+            OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph* nativeInputs=nullptr,
+            R7NativeStockSamplerIdentity* stockIdentity=nullptr) noexcept
         {
             if(nativeInputs)*nativeInputs={};
             auto& pair=ExternalAtomicCandidates;
@@ -4363,12 +4410,13 @@ namespace OutRunVRStereo
             struct Binding {DWORD slot=0;IDirect3DBaseTexture9* stock=nullptr;
                 IDirect3DBaseTexture9* replacement=nullptr;
                 IDirect3DSurface9* source=nullptr,*mirror=nullptr;
+                unsigned first=0;
                 bool depth=false,shared=false,touched=false,captured=false;} bindings[21]{};
             const DWORD mask=pair.sceneSamplerMask;
             bool ok=current()&&(mask&0xffffu)==0xffffu&&!(mask&~0x1fffffu),changed=false;
             for(DWORD i=0;i<21&&ok;++i){
                 if(!(mask&(1u<<i)))continue;
-                auto& b=bindings[i];b.slot=i<16?i:D3DDMAPSAMPLER+(i-16);b.captured=true;
+                auto& b=bindings[i];b.slot=i<16?i:D3DDMAPSAMPLER+(i-16);b.captured=true;b.first=i;
                 ok=SUCCEEDED(device->GetTexture(b.slot,&b.stock))&&current();
                 if(!ok||!b.stock)continue;
                 if(b.stock==forbidden){ok=false;continue;}
@@ -4376,6 +4424,7 @@ namespace OutRunVRStereo
                 if(!ok)continue;
                 bool alreadyProven=false;
                 for(DWORD prev=0;prev<i;++prev)if(bindings[prev].captured&&bindings[prev].stock==b.stock){
+                    b.first=bindings[prev].first;
                     b.replacement=bindings[prev].replacement;
                     if(b.replacement)b.replacement->AddRef();
                     alreadyProven=true;break;
@@ -4489,9 +4538,7 @@ namespace OutRunVRStereo
                 for(unsigned i=0;i<21;++i){
                     const auto& b=bindings[i];
                     if(!b.captured||!b.stock)continue;
-                    unsigned first=i;
-                    for(unsigned j=0;j<i;++j)
-                        if(bindings[j].captured&&bindings[j].stock==b.stock){first=j;break;}
+                    const unsigned first=b.first;
                     const auto& source=bindings[first];
                     if(!source.source)continue;
                     const auto bit=std::uint32_t{1}<<i;
@@ -4551,6 +4598,14 @@ namespace OutRunVRStereo
                 for(auto& b:bindings)if(b.touched&&(!owner()||
                     FAILED(device->SetTexture(b.slot,b.stock))))dirty=true;
                 if(!owner()||!verify(false,false))dirty=true;
+            }
+            if(stockIdentity&&!dirty&&rasterOk&&current()){
+                stockIdentity->device=device;stockIdentity->generation=generation;
+                stockIdentity->epoch=epoch;stockIdentity->boundary=boundary;stockIdentity->mask=mask;
+                for(unsigned i=0;i<21;++i){
+                    stockIdentity->textures[i]=bindings[i].stock;
+                    bindings[i].stock=nullptr;
+                }
             }
             for(auto& b:bindings){
                 if(b.shared)ReleaseCom(b.source);
@@ -5168,6 +5223,7 @@ namespace OutRunVRStereo
             const bool nativePhysical=!clear&&nativeStamp.NeedsPhysicalTicket();
             const auto nativeTicket=nativePhysical?nativeStamp.ReservePhysical():0;
             OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph nativeInputs{};
+            R7NativeStockSamplerIdentity stockIdentity;
             if(nativePhysical&&!nativeTicket){
                 if(owner())ExternalAtomicReplayEpoch=0;
                 cleanup();return decline();
@@ -5228,7 +5284,7 @@ namespace OutRunVRStereo
                             auto guardedDraw=[&](){return !depthOnly||zeroColorWrites(current)?draw():E_FAIL;};
                             return R7ExecuteSceneSamplerDraw(device,selected%2,guardedDraw,
                                 inputDirty,true,proof.stockTexture,forbiddenOutputs,slots-1,
-                                nativePhysical?&nativeInputs:nullptr);};
+                                nativePhysical?&nativeInputs:nullptr,nativePhysical?&stockIdentity:nullptr);};
                         const HRESULT hr=clear?draw():R7SceneAuxiliaryInputDraw(device,sampledDraw,
                             up,indexedUp,inputDirty,current);
                         privateOk=SUCCEEDED(hr)&&!inputDirty&&current()&&verify(mirror,mirrorDepth,current)&&
@@ -5267,7 +5323,10 @@ namespace OutRunVRStereo
                     if(owner())ExternalAtomicReplayEpoch=0;
                     dirty=true;cleanup();result=E_FAIL;return true;
                 }
+                stockIdentity.Verify();
+                if(!owner()){dirty=true;cleanup();result=E_FAIL;return true;}
                 result=draw();
+                stockIdentity.Finish();
                 bool extraProof=current()&&(!depthOnly||clear||zeroColorWrites(current));
                 for(UINT slot=1;extraProof&&slot<slots;++slot){
                     auto& o=outputs[slot];
@@ -6885,7 +6944,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
         R7CandidateSeedResult R7ReplayInactiveDraw(IDirect3DDevice9* device,
             unsigned eye,IDirect3DSurface9* color,IDirect3DSurface9* depth,
             DrawCall& drawCall,bool up,bool indexedUp,bool allowStockOnly=true,
-            R7NativeOmissionTicket* pendingOmission=nullptr) noexcept
+            R7NativeOmissionTicket* pendingOmission=nullptr,
+            R7NativeStockSamplerIdentity* stockIdentity=nullptr) noexcept
         {
             if(pendingOmission)*pendingOmission={};
             auto omission=allowStockOnly?R7CaptureNativeStockOmission():R7NativeOmissionTicket{};
@@ -6901,7 +6961,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(stockOnly)return E_FAIL;
                 auto sampledDraw=[&](){return allowStockOnly?
                     R7ExecuteSceneSamplerDraw(device,eye,drawCall,inputRestoreFailed,false,nullptr,nullptr,0,
-                        omission.auxiliary?&omission.inputs:nullptr):drawCall();};
+                        omission.auxiliary?&omission.inputs:nullptr,
+                         omission.auxiliary?stockIdentity:nullptr):drawCall();};
                 const auto generation=ExternalAtomicCandidates.generation;
                 const auto boundary=R7CandidateBoundarySerial,epoch=PresentEpoch;
                 auto current=[&](){return ExternalAtomicCandidates.generation==generation&&
@@ -6982,6 +7043,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             auto result=R7CandidateSeedResult::Unavailable;
             R7NativeOmissionTicket pendingOmission{};
+            R7NativeStockSamplerIdentity stockIdentity;
             if(current()){
                 RevokeDepthClearReplayBeforeLeftDraw(device,eye>=0);
                 // Depth/stencil write-mask queries may themselves retire
@@ -6991,7 +7053,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     LastMainDepthClearStamp.OnPotentialWrite(clearFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL));
                 if(eye>=0&&rasterCurrent())
                     result=R7ReplayInactiveDraw(device,
-                        static_cast<unsigned>(eye),rt,depth,drawCall,up,indexedUp,clearFlags==0,&pendingOmission);
+                        static_cast<unsigned>(eye),rt,depth,drawCall,up,indexedUp,clearFlags==0,&pendingOmission,&stockIdentity);
             }
             ReleaseCom(depth);ReleaseCom(rt);
             if(result!=R7CandidateSeedResult::Seeded||!rasterCurrent())
@@ -7005,7 +7067,15 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             // A same-generation Present invalidates replay, not the stock
             // operation. A retirement before this point vetoes all live IO.
+            stockIdentity.Verify();
+            if(!current()){
+                LastMainDepthClearStamp.Invalidate();
+                RightDepthSynchronized=false;RightStencilSynchronized=false;
+                NoteRestoreFailure("external raw stock sampler generation");
+                return E_FAIL;
+            }
             const HRESULT hr=drawCall();
+            stockIdentity.Finish();
             if(pendingOmission.owner)R7CompleteNativeStockOmission(pendingOmission,
                 static_cast<unsigned>(eye),hr);
             if(FAILED(hr)||!rasterCurrent())ExternalAtomicReplayEpoch=0;
@@ -7713,9 +7783,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
             RevokeDepthClearReplayBeforeLeftDraw(device,mirrorCandidate);
             if(!leftCurrent())return retiredLeft();
             R7NativeOmissionTicket leftOmission{};
+            R7NativeStockSamplerIdentity leftStockIdentity;
             if(mirrorCandidate){
                 const auto replay=R7ReplayInactiveDraw(device,0,TrackedRenderTarget,
-                    TrackedDepthStencil,drawCall,up,indexedUp,true,&leftOmission);
+                    TrackedDepthStencil,drawCall,up,indexedUp,true,&leftOmission,&leftStockIdentity);
                 if(!leftCurrent())return retiredLeft();
                 if(replay==R7CandidateSeedResult::DirtyRestore){
                     if(draw.worldStereo){
@@ -7731,8 +7802,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     return E_FAIL;
                 }
             }
+            leftStockIdentity.Verify();
             if(!leftCurrent())return retiredLeft();
 			const HRESULT leftHr=drawCall();
+            leftStockIdentity.Finish();
             R7CompleteNativeStockOmission(leftOmission,0,leftHr);
             if(!leftCurrent()){retiredLeft();return leftHr;}
 			if(FAILED(leftHr))
@@ -7796,9 +7869,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
 				}
                 if(!rightCurrent())rightHr=E_FAIL;
                 R7NativeOmissionTicket rightOmission{};
+                R7NativeStockSamplerIdentity rightStockIdentity;
                 if(SUCCEEDED(rightHr)&&mirrorCandidate&&ExternalAtomicReplayEpoch==PresentEpoch){
                     const auto replay=R7ReplayInactiveDraw(device,1,RightEyeSurface,RightEyeDepth,
-                        drawCall,up,indexedUp,true,&rightOmission);
+                        drawCall,up,indexedUp,true,&rightOmission,&rightStockIdentity);
                     if(replay==R7CandidateSeedResult::DirtyRestore){
                         rightFailure=OutRunVR::StereoFailureRestoreFailed;
                         rightHr=E_FAIL;
@@ -7807,6 +7881,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                         NoteRestoreFailure("external inactive right replay");
                     }
                 }
+                rightStockIdentity.Verify();
 				if(!rightCurrent())rightHr=E_FAIL;
 				if(SUCCEEDED(rightHr))
 				{
@@ -7814,6 +7889,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 					rightDrawAttempted=true;
 					rightHr=drawCall();
 				}
+                rightStockIdentity.Finish();
 				restoreOk=RestoreRightPassState(device,savedRt,savedDepth,
 					savedViewport,draw.originalConstants,
 					draw.worldStereo&&!draw.fixedFunctionWorld,rightGeneration);
