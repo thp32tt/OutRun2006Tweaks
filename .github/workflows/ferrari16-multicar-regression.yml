@@ -470,7 +470,7 @@ jobs:
             exit 1
           fi
           # Iter71 R9/R23 baseline integration: allow only the exact reviewed blobs.
-          test "$(git hash-object src/vr/d3d9/stereo_renderer.cpp)" = 8969a9386bf2b19e36373b742063adf7adffef8c
+          test "$(git hash-object src/vr/d3d9/stereo_renderer.cpp)" = b33922b68924bd2433d9dba062ef5dd1a2268586
           test "$(git hash-object src/vr/d3d9/stereo_renderer_r22.cpp)" = 98fdd61cadf8fac632bde296047a8f2b8bf8f18e
           test "$(git hash-object src/vr/d3d9/stereo_renderer_r23.cpp)" = cfdeee7950b47432797784003371dd5230967b71
           # A4: exact reviewed R30-safe raw candidate integration, including HUD/UP.

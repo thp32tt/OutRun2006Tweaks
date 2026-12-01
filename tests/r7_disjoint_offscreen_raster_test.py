@@ -40,7 +40,7 @@ stub=r'''
 #include <cstdint>
 #include <iostream>
 using UINT=unsigned;using HRESULT=int;using DWORD=unsigned;
-constexpr DWORD D3DDMAPSAMPLER=256;
+constexpr DWORD D3DDMAPSAMPLER=256,D3DCLEAR_TARGET=1;
 constexpr HRESULT S_OK=0,D3DERR_NOTFOUND=-1,E_FAIL=-2;
 bool SUCCEEDED(HRESULT h){return h>=0;}
 constexpr DWORD D3DUSAGE_RENDERTARGET=1,D3DPOOL_DEFAULT=0,D3DMULTISAMPLE_NONE=0;
