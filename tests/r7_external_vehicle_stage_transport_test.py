@@ -68,6 +68,8 @@ r29_poll=r29[a:r29.index("void R29OwnerRetireDirectTransportSlotPublication(",a)
 a=r29.index("R29OwnerDirectTransportCopyResult\n    R29OwnerCopyDirectTransportEyesAndIssueFence(")
 r29_copy=r29[a:r29.index("bool R29OwnerTryGetEffectTelemetrySnapshot(",a)]
 r32=(root/"src/vr/d3d9/stereo_renderer_r32.cpp").read_text()
+a=r32.index("        bool R32RestoreWvp(")
+r32_restore=r32[a:r32.index("        template <typename LowerDraw>",a)]
 a=r32.index("std::uint32_t R32RejectedTransportGeneration=0;")
 r32_resolve=r32[a:r32.index("thread_local unsigned R32ClassicResetDepth",a)]
 a=gpu.index("enum class IsolatedMeshPass")
@@ -119,6 +121,8 @@ struct IDirect3DDevice9 {
     bool retireOnRt=false,retireOnDepth=false;
     unsigned rtWrites=0,depthWrites=0,viewportWrites=0,wvpWrites=0,wvpFailAt=0,wvpRetireAt=0;
     float wvp[16]{};
+    bool wvpReadFail=false,wvpReadMismatch=false;
+    HRESULT GetVertexShaderConstantF(UINT reg,float* data,UINT count){assert(reg==64&&count==4);std::memcpy(data,wvp,sizeof(wvp));if(wvpReadMismatch)data[0]+=1;return wvpReadFail?E_FAIL:S_OK;}
     HRESULT SetVertexShaderConstantF(UINT reg,const float* data,UINT count);
     HRESULT StretchRect(IDirect3DSurface9*,const RECT*,IDirect3DSurface9*,const RECT*,D3DTEXTUREFILTERTYPE);
     HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** p){*p=slot?(slot==1?aux:nullptr):rt;if(*p)++(*p)->refs;return *p?S_OK:D3DERR_NOTFOUND;}
@@ -422,6 +426,13 @@ bool R13ReadGpuCompletionSnapshotWithRebind(R13GpuCompletionSnapshot& s){++ackRe
  for(unsigned i=0;i<OutRunVR::RenderFrameRingSize;++i){s.completedFrameId[i]=ackFrame[i];}return true;}
 namespace spdlog {template<class... T>void warn(const char*,T...){} template<class... T>void info(const char*,T...){}}
 struct R29OwnerDirectTransportCopyResult {HRESULT hr;bool copyFailed;};
+'''
+r32_restore_support=r'''
+constexpr UINT R30SupportWvpFirstRegister=64,R30SupportWvpRegisterCount=4;
+HRESULT R30SupportCallOriginalSetRenderTarget(IDirect3DDevice9* d,DWORD i,IDirect3DSurface9* s){return R29OwnerCallOriginalSetRenderTarget(d,i,s);}
+HRESULT R30SupportCallOriginalSetDepthStencilSurface(IDirect3DDevice9* d,IDirect3DSurface9* s){return R29OwnerCallOriginalSetDepthStencilSurface(d,s);}
+bool r32BatchFail=false;
+bool R32SetWvpBatch(IDirect3DDevice9* d,const float* c){if(r32BatchFail)return false;std::memcpy(d->wvp,c,sizeof(d->wvp));return true;}
 '''
 r32_support=r'''
 std::uint32_t R32DirectHostPid=12,R32DirectHostLuidLow=3,R32DirectHostLuidHigh=4;
@@ -857,7 +868,37 @@ struct Fixture {
     ~Fixture(){for(unsigned i=0;i<2;++i)assert(!stock[i].refs&&!stockZ[i].refs&&!priv[i].refs&&!privZ[i].refs);}
 };
 int main(){
+
     unsigned cases=0;
+    // R32 actual restore owner, including skipped full viewport, depthless,
+    // batch failure recovery, generation retirement and native c64 readback.
+    for(unsigned fault=0;fault<10;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+        receipt.opened=receipt.closed=3;receipt.physicalEntries=3;
+        receipt.omitted[0]=receipt.omitted[1]=1;
+        ScopedNativeVehicleStockReplay owner(receipt);
+        R29OwnerEyeScope outer;float saved[16];for(unsigned i=0;i<16;++i)saved[i]=float(i+1);
+        auto vp=f.d.vp;auto* depth=fault==1?nullptr:&f.stockZ[0];
+        f.d.rt=&f.stock[1];f.d.depth=fault==1?nullptr:&f.stockZ[1];
+        f.d.retireOnRt=fault==3;f.d.retireOnDepth=fault==4;
+        r32BatchFail=fault==5||fault==6;f.d.wvpFailAt=fault==6?2:0;
+        f.d.wvpReadFail=fault==7;f.d.wvpReadMismatch=fault==8;
+        if(fault==9)++ExternalAtomicCandidates.generation;
+        bool ok=false;
+        {InternalPassScope guard;ok=R32RestoreRightPassState(&f.d,&f.stock[0],depth,vp,saved,true,fault==1,fault==2,outer);}
+        assert(ok==(fault<3||fault==5));
+        if(fault==1)assert(!f.d.depthWrites);
+        if(fault==2)assert(!f.d.viewportWrites);
+        if(fault==3)assert(!f.d.depthWrites&&!f.d.viewportWrites&&!f.d.wvpWrites);
+        if(fault==4)assert(!f.d.viewportWrites&&!f.d.wvpWrites);
+        if(fault==5||fault==6)assert(f.d.wvpWrites==4);
+        if(fault==9)assert(!f.d.rtWrites&&!f.d.depthWrites&&!f.d.viewportWrites&&!f.d.wvpWrites);
+        outer.Complete(ok,&f.d,&f.stock[0],depth,vp);
+        assert(!receipt.outerRasterScopes&&receipt.Ready()==ok);
+        r32BatchFail=false;++cases;
+    }
     // Actual split-TU R29 bridge and R7 restore. A stale generation never
     // writes saved RT/Z/viewport; native publication waits for final readback.
     for(unsigned fault=0;fault<8;++fault){
@@ -1781,6 +1822,6 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_restore_support+r32_restore+r32_resolve+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

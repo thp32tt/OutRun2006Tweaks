@@ -323,9 +323,30 @@ namespace OutRunVRStereo
                         "VR R33 RASTER GUARD: final physical draw boundary preserves viewport/scissor across fast, HUD and R29 fallback eye-target switches");
                 }
             };
-            return R32ReviewRunRasterReplayGuard(
+            // Retain the native leaf through the OUTER raster guard too:
+            // the inner eye owner can finish before scissor restoration.
+            R29OwnerEyeScope rasterScope;
+            RECT savedScissor{};D3DVIEWPORT9 savedViewport{};
+            const bool capture=rasterScope.NativeActive()&&rasterScope.NativeCurrent()&&
+                SUCCEEDED(device->GetScissorRect(&savedScissor))&&rasterScope.NativeCurrent()&&
+                SUCCEEDED(device->GetViewport(&savedViewport))&&rasterScope.NativeCurrent();
+            const HRESULT hr=R32ReviewRunRasterReplayGuard(
                 device, site, [&]() noexcept { return drawCall(true); },
                 onGuardActive);
+            if(rasterScope.NativeActive()){
+                const auto serial=rasterScope.ContentSerial();
+                RECT scissor{};D3DVIEWPORT9 viewport{};
+                const bool restored=capture&&SUCCEEDED(hr)&&rasterScope.ReadbackCurrent(serial)&&
+                    SUCCEEDED(device->GetScissorRect(&scissor))&&rasterScope.ReadbackCurrent(serial)&&
+                    SUCCEEDED(device->GetViewport(&viewport))&&rasterScope.ReadbackCurrent(serial)&&
+                    scissor.left==savedScissor.left&&scissor.top==savedScissor.top&&
+                    scissor.right==savedScissor.right&&scissor.bottom==savedScissor.bottom&&
+                    viewport.X==savedViewport.X&&viewport.Y==savedViewport.Y&&
+                    viewport.Width==savedViewport.Width&&viewport.Height==savedViewport.Height&&
+                    viewport.MinZ==savedViewport.MinZ&&viewport.MaxZ==savedViewport.MaxZ;
+                rasterScope.Complete(restored);
+            }
+            return hr;
         }
 
         void R33InvalidateDepthStencilCache() noexcept
@@ -737,17 +758,20 @@ namespace OutRunVRStereo
             bool mayWriteStencil = false;
             if (!R33GetWriteFlags(device, mayWriteDepth, mayWriteStencil))
                 return {};
+            R29OwnerEyeScope eyeScope;
+            IDirect3DSurface9* savedRt = R32ReviewTrackedRenderTarget();
+            IDirect3DSurface9* savedDepth = R32ReviewTrackedDepthStencil();
             bool leftWvpOk = false;
             {
                 R32ReviewInternalStereoPassScope guard;
-                leftWvpOk = R32ReviewSetWvpBatch(device, draw.eyeConstants[0]);
+                leftWvpOk = eyeScope.Current()&&R32ReviewSetWvpBatch(device, draw.eyeConstants[0])&&eyeScope.Current();
             }
             if (!leftWvpOk)
             {
                 bool rolledBack = false;
                 {
                     R32ReviewInternalStereoPassScope guard;
-                    rolledBack = R32ReviewSetWvpBatch(device, draw.originalConstants);
+                    rolledBack = R32ReviewRestoreWvp(device, draw.originalConstants,eyeScope);
                 }
                 if (!rolledBack)
                 {
@@ -763,11 +787,14 @@ namespace OutRunVRStereo
                 return {};
             }
 
+            if(!eyeScope.Current())return {true,E_FAIL};
             R32ReviewNoteStereoDrawWithoutMonoBackup();
             if (mayWriteDepth || mayWriteStencil)
                 R32ReviewNoteMainDepthContentWrite();
 
             R32ReviewOwnedResult result{ true, actualDraw() };
+            // Do not inspect borrowed pose/surfaces or write old state after Reset.
+            if(!eyeScope.Current())return {true,E_FAIL};
             if (FAILED(result.hr))
             {
                 // R30's lower owner already vetoes this frame on a failed
@@ -780,7 +807,7 @@ namespace OutRunVRStereo
                 bool restored = false;
                 {
                     R32ReviewInternalStereoPassScope guard;
-                    restored = R32ReviewSetWvpBatch(device, draw.originalConstants);
+                    restored = R32ReviewRestoreWvp(device, draw.originalConstants,eyeScope);
                 }
                 if (!restored)
                     R32ReviewNoteRestoreFailure("R33 fast left draw c64");
@@ -788,8 +815,6 @@ namespace OutRunVRStereo
                 return result;
             }
 
-            IDirect3DSurface9* savedRt = R32ReviewTrackedRenderTarget();
-            IDirect3DSurface9* savedDepth = R32ReviewTrackedDepthStencil();
             // Reliable StateBlock/setter tracking proves that neither eye has
             // a depth attachment. Do not submit null depth bindings twice per
             // primitive; unreliable tracking retains the full restore path.
@@ -807,15 +832,18 @@ namespace OutRunVRStereo
                 IDirect3DSurface9* rightEye = R32ReviewRightEyeSurface();
                 const bool viewportAlreadyFull =
                     R33TargetResetViewportMatches(rightEye, savedViewport);
-                rightHr = R32ReviewSetRenderTarget(device, 0u, rightEye);
+                rightHr = eyeScope.Current()?R32ReviewSetRenderTarget(device, 0u, rightEye):E_FAIL;
+                if(!eyeScope.Current())rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr) && !depthlessPass)
                     rightHr = R32ReviewSetDepthStencilSurface(
                         device, savedDepth ? R32ReviewRightEyeDepth() : nullptr);
+                if(!eyeScope.Current())rightHr=E_FAIL;
                 // SetRenderTarget already established this exact full
                 // viewport. Keep the setter for all inset, offset, depth-range,
                 // resized or unknown targets; only the proven case elides it.
                 if (SUCCEEDED(rightHr) && !viewportAlreadyFull)
                     rightHr = device->SetViewport(&savedViewport);
+                if(!eyeScope.Current())rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr) &&
                     !R32ReviewSetWvpBatch(device, draw.eyeConstants[1]))
                 {
@@ -823,6 +851,7 @@ namespace OutRunVRStereo
                         OutRunVR::StereoFailureRightWvpUploadFailed;
                     rightHr = E_FAIL;
                 }
+                if(!eyeScope.Current())rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr))
                 {
                     rightFailure = OutRunVR::StereoFailureRightDrawFailed;
@@ -830,9 +859,11 @@ namespace OutRunVRStereo
                 }
                 restoreOk = R32ReviewRestoreRightPassState(
                     device, savedRt, savedDepth, savedViewport,
-                    draw.originalConstants, true, depthlessPass, skipSavedViewportRestore);
+                    draw.originalConstants, true, depthlessPass, skipSavedViewportRestore,eyeScope);
             }
 
+            eyeScope.Complete(restoreOk&&SUCCEEDED(rightHr),device,savedRt,savedDepth,savedViewport);
+            if(!eyeScope.Current())return {true,E_FAIL};
             // Never publish a completed stereo draw or its pose metadata
             // before BOTH physical eyes and the game render state are valid.
             OutRunVR::DinoSidecar::RecordExternalStereoMeshPair(
@@ -935,17 +966,20 @@ namespace OutRunVRStereo
             if (!R33GetWriteFlags(device, mayWriteDepth, mayWriteStencil))
                 return {};
 
+            R29OwnerEyeScope eyeScope;
+            IDirect3DSurface9* savedRt = R32ReviewTrackedRenderTarget();
+            IDirect3DSurface9* savedDepth = R32ReviewTrackedDepthStencil();
             bool leftWvpOk = false;
             {
                 R32ReviewInternalStereoPassScope guard;
-                leftWvpOk = R32ReviewSetWvpBatch(device, eyeConstants[0]);
+                leftWvpOk = eyeScope.Current()&&R32ReviewSetWvpBatch(device, eyeConstants[0])&&eyeScope.Current();
             }
             if (!leftWvpOk)
             {
                 bool rolledBack = false;
                 {
                     R32ReviewInternalStereoPassScope guard;
-                    rolledBack = R32ReviewSetWvpBatch(device, original);
+                    rolledBack = R32ReviewRestoreWvp(device, original,eyeScope);
                 }
                 if (!rolledBack)
                 {
@@ -1370,7 +1404,7 @@ namespace OutRunVRStereo
                 bool restored = false;
                 {
                     R32ReviewInternalStereoPassScope guard;
-                    restored = R32ReviewSetWvpBatch(device, original);
+                    restored = R32ReviewRestoreWvp(device, original,eyeScope);
                 }
                 if (!restored)
                 {
@@ -1387,11 +1421,14 @@ namespace OutRunVRStereo
                 return {};
             }
 
+            if(!eyeScope.Current())return {true,E_FAIL};
             R32ReviewNoteStereoDrawWithoutMonoBackup();
             if (mayWriteDepth || mayWriteStencil)
                 R32ReviewNoteMainDepthContentWrite();
 
             R32ReviewOwnedResult result{ true, actualDraw() };
+            // Do not inspect borrowed pose/surfaces or write old state after Reset.
+            if(!eyeScope.Current())return {true,E_FAIL};
             if (FAILED(result.hr))
             {
                 // R30's lower owner already vetoes this frame on a failed
@@ -1403,7 +1440,7 @@ namespace OutRunVRStereo
                 bool restored = false;
                 {
                     R32ReviewInternalStereoPassScope guard;
-                    restored = R32ReviewSetWvpBatch(device, original);
+                    restored = R32ReviewRestoreWvp(device, original,eyeScope);
                 }
                 R32ReviewReportStereoFailure(OutRunVR::StereoFailureLeftDrawFailed,
                     site, result.hr);
@@ -1467,7 +1504,7 @@ namespace OutRunVRStereo
                 bool restored = false;
                 {
                     R32ReviewInternalStereoPassScope guard;
-                    restored = R32ReviewSetWvpBatch(device, original);
+                    restored = R32ReviewRestoreWvp(device, original,eyeScope);
                 }
                 R32ReviewMarkFrameRightDrawFailed();
                 R33InvalidateRightForLeftWrite(
@@ -1503,8 +1540,6 @@ namespace OutRunVRStereo
                 return result;
             }
 
-            IDirect3DSurface9* savedRt = R32ReviewTrackedRenderTarget();
-            IDirect3DSurface9* savedDepth = R32ReviewTrackedDepthStencil();
             // Reliable StateBlock/setter tracking proves that neither eye has
             // a depth attachment. Do not submit null depth bindings twice per
             // primitive; unreliable tracking retains the full restore path.
@@ -1522,15 +1557,18 @@ namespace OutRunVRStereo
                 IDirect3DSurface9* rightEye = R32ReviewRightEyeSurface();
                 const bool viewportAlreadyFull =
                     R33TargetResetViewportMatches(rightEye, savedViewport);
-                rightHr = R32ReviewSetRenderTarget(device, 0u, rightEye);
+                rightHr = eyeScope.Current()?R32ReviewSetRenderTarget(device, 0u, rightEye):E_FAIL;
+                if(!eyeScope.Current())rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr) && !depthlessPass)
                     rightHr = R32ReviewSetDepthStencilSurface(
                         device, savedDepth ? R32ReviewRightEyeDepth() : nullptr);
+                if(!eyeScope.Current())rightHr=E_FAIL;
                 // SetRenderTarget already established this exact full
                 // viewport. Keep the setter for all inset, offset, depth-range,
                 // resized or unknown targets; only the proven case elides it.
                 if (SUCCEEDED(rightHr) && !viewportAlreadyFull)
                     rightHr = device->SetViewport(&savedViewport);
+                if(!eyeScope.Current())rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr) &&
                     !R32ReviewSetWvpBatch(device, eyeConstants[1]))
                 {
@@ -1600,15 +1638,18 @@ namespace OutRunVRStereo
                         rightHr = E_FAIL;
                     }
                 }
+                if(!eyeScope.Current())rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr))
                 {
                     rightFailure = OutRunVR::StereoFailureRightDrawFailed;
                     rightHr = actualDraw();
                 }
                 restoreOk = R32ReviewRestoreRightPassState(
-                    device, savedRt, savedDepth, savedViewport, original, true, depthlessPass, skipSavedViewportRestore);
+                    device, savedRt, savedDepth, savedViewport, original, true, depthlessPass, skipSavedViewportRestore,eyeScope);
             }
 
+            eyeScope.Complete(restoreOk&&SUCCEEDED(rightHr),device,savedRt,savedDepth,savedViewport);
+            if(!eyeScope.Current())return {true,E_FAIL};
             // Pair only physical R33 HUD submissions; R30 early routes
             // remain explicitly UNVERIFIED (not mislabelled mono).
             OutRunVR::UniversalTrace::ScopedDraw::RecordR33EyePair(

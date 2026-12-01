@@ -40,6 +40,9 @@ namespace OutRunVRStereo
         IDirect3DDevice9* device, D3DVIEWPORT9& viewport) noexcept;
     bool R32ReviewSetWvpBatch(
         IDirect3DDevice9* device, const float* constants) noexcept;
+    class R29OwnerEyeScope;
+    bool R32ReviewRestoreWvp(IDirect3DDevice9* device, const float* constants,
+        const R29OwnerEyeScope& scope) noexcept;
     bool R32ReviewRestoreRightPassState(
         IDirect3DDevice9* device,
         IDirect3DSurface9* savedRt,
@@ -48,7 +51,7 @@ namespace OutRunVRStereo
         const float* originalConstants,
         bool restoreWvp,
         bool depthlessPass,
-        bool skipSavedViewportRestore) noexcept;
+        bool skipSavedViewportRestore, const R29OwnerEyeScope& scope) noexcept;
     void R32ReviewObserveFrameWorkload(
         IDirect3DDevice9* device,
         D3DPRIMITIVETYPE type,

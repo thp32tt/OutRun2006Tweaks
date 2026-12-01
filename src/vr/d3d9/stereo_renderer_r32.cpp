@@ -6,6 +6,7 @@
 
 #include "r32_policy.hpp"
 #include "../core/r32_review_api.hpp"
+#include "../core/r29_owner_api.hpp"
 #include "../core/r31_support_api.hpp"
 #include "../core/r30_support_api.hpp"
 #include "vr_shared.hpp"
@@ -365,13 +366,31 @@ namespace OutRunVRStereo
             return OutRunVR::D3D9::ReadViewport(device, viewport);
         }
 
+        bool R32RestoreWvp(IDirect3DDevice9* device,const float* constants,
+            const R29OwnerEyeScope& scope) noexcept
+        {
+            if(!scope.Current())return false;
+            const bool batch=R32SetWvpBatch(device,constants);
+            if(!scope.Current())return false;
+            if(!batch&&!scope.RestoreWvp(device,constants))return false;
+            if(scope.NativeActive()){
+                const auto serial=scope.ContentSerial();
+                float actual[16]{};
+                if(!scope.ReadbackCurrent(serial)||FAILED(device->GetVertexShaderConstantF(
+                    R30SupportWvpFirstRegister,actual,R30SupportWvpRegisterCount))||
+                    !scope.ReadbackCurrent(serial)||std::memcmp(actual,constants,sizeof(actual)))return false;
+            }
+            return scope.Current();
+        }
+
         bool R32RestoreRightPassState(IDirect3DDevice9* device,
             IDirect3DSurface9* savedRt, IDirect3DSurface9* savedDepth,
             const D3DVIEWPORT9& savedViewport,
             const float* originalConstants, bool restoreWvp,
             bool depthlessPass,
-            bool skipSavedViewportRestore) noexcept
+            bool skipSavedViewportRestore, const R29OwnerEyeScope& scope) noexcept
         {
+            if(!scope.Current())return false;
             bool ok = true;
             // D3D9 RT0 bind resets to the target's full viewport. R33
             // proves this only for a reliable and dimension-matched game RT;
@@ -386,16 +405,19 @@ namespace OutRunVRStereo
             // On the proven depthless path the tracked original and right-eye
             // bindings are both null. Draw calls cannot bind depth, so do not
             // submit another SetDepthStencilSurface(nullptr) on each stereo draw.
+            if(!scope.Current())return false;
             if (!depthlessPass)
             {
                 const HRESULT depthHr = R30SupportCallOriginalSetDepthStencilSurface(
                     device, savedDepth);
                 if (FAILED(depthHr)) ok = false;
             }
+            if(!scope.Current())return false;
             if ((!restoredRt || !skipSavedViewportRestore) &&
                 FAILED(device->SetViewport(&savedViewport))) ok = false;
-            if (restoreWvp && !R32SetWvpBatch(device, originalConstants)) ok = false;
-            return ok;
+            if(!scope.Current())return false;
+            if (restoreWvp && !R32RestoreWvp(device, originalConstants,scope)) ok = false;
+            return ok&&scope.Current();
         }
 
         template <typename LowerDraw>
@@ -877,6 +899,12 @@ namespace OutRunVRStereo
         return R32SetWvpBatch(device, constants);
     }
 
+    bool R32ReviewRestoreWvp(IDirect3DDevice9* device,const float* constants,
+        const R29OwnerEyeScope& scope) noexcept
+    {
+        return R32RestoreWvp(device,constants,scope);
+    }
+
     bool R32ReviewRestoreRightPassState(
         IDirect3DDevice9* device,
         IDirect3DSurface9* savedRt,
@@ -884,12 +912,12 @@ namespace OutRunVRStereo
         const D3DVIEWPORT9& savedViewport,
         const float* originalConstants,
         bool restoreWvp, bool depthlessPass,
-        bool skipSavedViewportRestore) noexcept
+        bool skipSavedViewportRestore, const R29OwnerEyeScope& scope) noexcept
     {
         return R32RestoreRightPassState(
             device, savedRt, savedDepth, savedViewport,
             originalConstants, restoreWvp, depthlessPass,
-            skipSavedViewportRestore);
+            skipSavedViewportRestore,scope);
     }
 
     void R32ReviewObserveFrameWorkload(
