@@ -30,9 +30,20 @@ native_semantics=s[s.index("        bool R7NativeNonBodyCommand("):s.index("    
 main_stub=r'''
 enum class R7CandidateSeedResult { Seeded,Unavailable,DirtyRestore };
 template<class Draw>
-R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9*,unsigned,IDirect3DSurface9*,IDirect3DSurface9*,Draw& draw,bool stockOnly,bool=false){
- if(ExternalAtomicReplayEpoch!=PresentEpoch)return R7CandidateSeedResult::Unavailable;
- return stockOnly||SUCCEEDED(draw())?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
+R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9* d,unsigned eye,IDirect3DSurface9*,IDirect3DSurface9* depth,Draw& draw,bool stockOnly,bool=false){
+ if(ExternalAtomicReplayEpoch!=PresentEpoch||eye>=2)return R7CandidateSeedResult::Unavailable;
+ if(stockOnly)return R7CandidateSeedResult::Seeded;
+ auto* savedRt=d->rt[0];auto* savedZ=d->depth;
+ IDirect3DSurface9* savedMrt[3]{d->rt[1],d->rt[2],d->rt[3]};
+ const auto savedVp=d->vp;const auto savedClip=d->clip;
+ d->rt[0]=ExternalAtomicCandidates.eyes[eye].color;
+ d->depth=depth?ExternalAtomicCandidates.eyes[eye].depth:nullptr;
+ d->rt[1]=d->rt[2]=d->rt[3]=nullptr;
+ const auto hr=draw();
+ d->rt[0]=savedRt;d->depth=savedZ;
+ for(unsigned i=0;i<3;++i)d->rt[i+1]=savedMrt[i];
+ d->vp=savedVp;d->clip=savedClip;
+ return SUCCEEDED(hr)?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
 }
 '''
 stub=r'''
@@ -121,12 +132,13 @@ struct IDirect3DDevice9{
  HRESULT SetIndices(IDirect3DIndexBuffer9* i){if(!skipIndexSet)indices=i;return failIndexSet?E_FAIL:S_OK;}
  unsigned binds=0,failBind=0,skipBind=0;unsigned viewportSets=0,failViewport=0;
  void (*onViewport)()=nullptr;
+ void (*onScissorRead)()=nullptr;
  unsigned depthCreates=0,depthCreateOffset=0,depthBinds=0,failDepthBind=0;bool failDepthCreate=false,aliasDepth=false,badDepthDesc=false;
  HRESULT CreateDepthStencilSurface(UINT w,UINT h,D3DFORMAT f,D3DMULTISAMPLE_TYPE m,DWORD q,BOOL discard,IDirect3DSurface9** out,HANDLE*){assert(!discard);if(failDepthCreate)return E_FAIL;assert(depthCreates+depthCreateOffset<8);auto* p=aliasDepth?depth:&privateZ[depthCreates+depthCreateOffset];++depthCreates;p->desc={w,h,D3DUSAGE_DEPTHSTENCIL,D3DPOOL_DEFAULT,m,f,q};if(badDepthDesc)++p->desc.Width;p->AddRef();*out=p;return S_OK;}
  HRESULT SetViewport(const D3DVIEWPORT9* v){++viewportSets;vp=*v;if(onViewport)onViewport();return viewportSets==failViewport?E_FAIL:S_OK;}
  HRESULT SetScissorRect(const RECT* r){clip=*r;return S_OK;}
  HRESULT GetViewport(D3DVIEWPORT9* v){*v=vp;return S_OK;}
- HRESULT GetScissorRect(RECT* r){*r=clip;return S_OK;}
+ HRESULT GetScissorRect(RECT* r){*r=clip;if(onScissorRead)onScissorRead();return S_OK;}
  unsigned rtGets=0;
  HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** out){++rtGets;*out=rt[slot];if(*out){++(*out)->refs;return S_OK;}return D3DERR_NOTFOUND;}
 } game,other;
@@ -247,7 +259,7 @@ void reset(){
  game.depthCreates=game.depthCreateOffset=game.depthBinds=game.failDepthBind=0;game.failDepthCreate=game.aliasDepth=game.badDepthDesc=false;
  game.stream=&vb;game.indices=&ib;game.offset=16;game.stride=32;
  game.failStreamGet=game.failIndexGet=game.failStreamSet=game.failIndexSet=game.skipStreamSet=game.skipIndexSet=false;
- game.onViewport=nullptr;game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
+ game.onViewport=nullptr;game.onScissorRead=nullptr;game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
  copyCallbackAt=0;onCopy=nullptr;creates=copies=fills=composes=copyFail=copyReentry=0;createFail=fillFail=fillReentry=delegateBase=false;
  cl.pixels=cr.pixels=left.pixels=right.pixels=0;
 }
@@ -2873,7 +2885,8 @@ int main(){
  }
  // Producer-to-consumer outside native leaf: sampler parity must
  // survive physical MRT/INTZ restoration, not just the private draw.
- for(unsigned fault=0;fault<6;++fault){
+ // A foreign output is never legal even when it is not a sampled source.
+ for(unsigned fault=0;fault<10;++fault){
   reset();IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
@@ -2894,17 +2907,31 @@ int main(){
    if(injection==2)game.samples[20]=nullptr;
    if(injection==3)game.samples[5]=nullptr;
    if(injection==4)game.onSample=+[](){game.onSample=nullptr;game.rt[2]=&unknown;};
+   if(injection==7||injection==8)game.onScissorRead=+[](){
+    game.onScissorRead=nullptr;
+    if(injection==7)game.rt[2]=&unknown;
+    else game.depth=&auxZ2;
+   };
+  };
+  if(fault==6||fault==9)game.onSet=+[](){
+   if(game.rt[0]==&third||game.samples[0]==&texture)return;
+   game.onSet=nullptr;
+   if(injection==6)game.rt[2]=&unknown;
+   else game.depth=&auxZ2;
   };
   unsigned stock=0,mirrored=0;
   auto draw=[&](){
-   if(InternalStereoPass){++mirrored;assert(game.samples[0]!=&texture&&game.samples[20]!=&texture);if(fault==5)return E_FAIL;}
+   if(InternalStereoPass){++mirrored;assert(game.samples[0]!=&texture&&game.samples[20]!=&texture);
+    assert(game.rt[2]!=&unknown&&game.depth!=&auxZ2);
+    if(fault==5||fault==7||fault==8)return E_FAIL;}
    else {++stock;assert(game.rt[0]==&third&&game.rt[2]==&fourth&&game.depth==&auxZ);}
    ++game.rt[0]->pixels;++game.rt[2]->pixels;++game.depth->pixels;return S_OK;};
   assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty));
-  assert(mirrored==1&&stock==(fault==4?0u:1u)&&dirty==(fault==4));
-  assert(hr==(fault==4?E_FAIL:S_OK));
+  const bool unsafeStock=fault==4||fault==7||fault==8;
+  assert(mirrored==unsigned(fault!=6&&fault!=9)&&stock==unsigned(!unsafeStock)&&dirty==unsafeStock);
+  assert(hr==(unsafeStock?E_FAIL:S_OK));
   assert((ExternalAtomicReplayEpoch==PresentEpoch)==(fault==0));
-  game.onViewport=nullptr;game.onSample=nullptr;
+  game.onViewport=nullptr;game.onSample=nullptr;game.onSet=nullptr;game.onScissorRead=nullptr;
   if(!fault){
    auto& primary=ExternalAtomicCandidates.sceneCopies[2];
    auto& secondary=ExternalAtomicCandidates.sceneCopies[4];
@@ -2949,6 +2976,31 @@ int main(){
   if(fault==1)assert(!ExternalAtomicReplayEpoch&&game.samples[5]==nullptr);
   if(!fault)assert(ExternalAtomicReplayEpoch==PresentEpoch&&game.samples[0]==&texture&&game.samples[20]==&texture);
   TrackedDepthStencil=&ld;reset();assert(!texture.refs&&!material.refs);++cases;
+ }
+ // Actual main-eye sampler transaction: a late output change that
+ // is not a sampled source must decline before the private raster.
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<4;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  privateCreate=true;
+  auto* live=eye?&right:&left;auto* liveZ=eye?&rd:&ld;
+  assert(StretchRectDest(&game,live,nullptr,&aux,nullptr,0)==S_OK);
+  game.rt[0]=live;game.depth=liveZ;TrackedDepthStencil=&ld;
+  game.samples[0]=&texture;
+  static unsigned mutation;mutation=fault;
+  game.onSet=+[](){
+   if(game.samples[0]==&texture)return;
+   game.onSet=nullptr;
+   if(mutation==1)game.rt[0]=&unknown;
+   if(mutation==2)game.depth=&auxZ2;
+   if(mutation==3)game.rt[2]=&unknown;
+  };
+  unsigned draws=0;auto consume=[&](){++draws;return S_OK;};
+  const auto result=R7ReplayInactiveDraw(&game,eye,live,liveZ,consume,false,false);
+  assert(result==(fault?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::Seeded));
+  assert(draws==unsigned(!fault)&&game.rt[0]==live&&game.depth==liveZ&&!game.rt[2]);
+  assert((ExternalAtomicReplayEpoch==PresentEpoch)==(!fault)&&game.samples[0]==&texture);
+  game.onSet=nullptr;reset();assert(!texture.refs);++cases;
  }
  // Actual gap/tail pipeline: a live scene copy, two MRTs plus INTZ,
  // native shadow, mixed-input downstream producer and main consumer.
