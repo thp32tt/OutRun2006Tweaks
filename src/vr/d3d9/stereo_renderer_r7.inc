@@ -5197,7 +5197,7 @@ namespace OutRunVRStereo
             }
             if(!mrtCaptured||!pre()||(depthOnly&&multi)||((delayed||deferredDepthSeed)&&deferred.deferredGraphSlots&&
                 slots!=deferred.deferredGraphSlots)){cleanup();return decline();}
-            auto verify=[&](IDirect3DSurface9* expected,IDirect3DSurface9* expectedZ,auto current){
+            auto verifyAttachments=[&](IDirect3DSurface9* expected,IDirect3DSurface9* expectedZ,auto current){
                 if(!current()||!slots||slots>4)return false;
                 IDirect3DSurface9* actual=nullptr;
                 bool ok=SUCCEEDED(device->GetRenderTarget(0,&actual))&&actual==expected&&current();
@@ -5212,10 +5212,15 @@ namespace OutRunVRStereo
                 const auto hr=device->GetDepthStencilSurface(&actual);
                 ok=expectedZ?(SUCCEEDED(hr)&&actual==expectedZ):(!actual&&hr==D3DERR_NOTFOUND);
                 ReleaseCom(actual);
+                return ok&&current();
+            };
+            auto verify=[&](IDirect3DSurface9* expected,IDirect3DSurface9* expectedZ,auto current){
                 D3DVIEWPORT9 v{};RECT c{};
-                return ok&&current()&&SUCCEEDED(device->GetViewport(&v))&&current()&&
+                return verifyAttachments(expected,expectedZ,current)&&
+                    SUCCEEDED(device->GetViewport(&v))&&current()&&
                     SUCCEEDED(device->GetScissorRect(&c))&&current()&&
-                    std::memcmp(&v,&viewport,sizeof(v))==0&&std::memcmp(&c,&clip,sizeof(c))==0;
+                    std::memcmp(&v,&viewport,sizeof(v))==0&&std::memcmp(&c,&clip,sizeof(c))==0&&
+                    verifyAttachments(expected,expectedZ,current);
             };
             R7AuxiliaryFillProof depthProof{proof.id,epoch,generation,boundary,before,true};
             depthProof.surface=stock;
@@ -5528,12 +5533,19 @@ namespace OutRunVRStereo
                             deferred.deferredColor,deferred.deferredZ,deferred.deferredStencil))&&
                          current()&&verify(mirror,mirrorDepth,current));
                     if(initialized&&(!depthOnly||clear||zeroColorWrites(current))){
+                        // Sampler/UP getters and setters run AFTER initial RT/Z
+                        // verification. A detached source proof does not prove
+                        // the actual destination graph. Check every attachment
+                        // immediately before the physical private raster.
+                        auto guardedDraw=[&](){
+                            return (!depthOnly||clear||zeroColorWrites(current))&&
+                                verify(mirror,mirrorDepth,current)?draw():E_FAIL;
+                        };
                         auto sampledDraw=[&](){
-                            auto guardedDraw=[&](){return !depthOnly||zeroColorWrites(current)?draw():E_FAIL;};
                             return R7ExecuteSceneSamplerDraw(device,selected%2,guardedDraw,
                                 inputDirty,true,proof.stockTexture,forbiddenOutputs,slots-1,
                                 nativePhysical?&nativeInputs:nullptr,&stockIdentity);};
-                        const HRESULT hr=clear?draw():R7SceneAuxiliaryInputDraw(device,sampledDraw,
+                        const HRESULT hr=clear?guardedDraw():R7SceneAuxiliaryInputDraw(device,sampledDraw,
                             up,indexedUp,inputDirty,current);
                         privateOk=SUCCEEDED(hr)&&!inputDirty&&current()&&verify(mirror,mirrorDepth,current)&&
                             (!depthOnly||clear||zeroColorWrites(current));
@@ -5579,7 +5591,10 @@ namespace OutRunVRStereo
                 stockIdentity.Verify();
                 // The sampler readback itself can reenter attachment setters.
                 // Never issue stock raster into an unrelated MRT/depth target.
-                if(!owner()||(privateOk&&!verify(stock,stockDepth,owner))){
+                // A failed private producer has no sampler receipt, but it
+                // still crossed the same physical restore boundary. Validate
+                // the stock destination for BOTH success and fallback.
+                if(!owner()||!verify(stock,stockDepth,owner)){
                     if(owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary)
                         ExternalAtomicReplayEpoch=0;
                     dirty=true;cleanup();result=E_FAIL;return true;
@@ -5593,7 +5608,8 @@ namespace OutRunVRStereo
                 }
                 if(owner()&&SUCCEEDED(result)&&privateOk&&extraProof&&current()&&verify(stock,stockDepth,current)&&
                     R7SceneCopyProof(device,stock,proof.id,proof.stockTexture)&&current()&&
-                    (!stockDepth||(depthIdentity()&&current()))){
+                    (!stockDepth||(depthIdentity()&&current()))&&
+                    verify(stock,stockDepth,current)){
                     auto& entry=pair.sceneCopies[selected];
                     if(fresh){
                         entry={stock,mirror,proof.id,epoch,boundary,serial,newStockTexture,newMirrorTexture};
@@ -7449,15 +7465,54 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 // Defense in depth: the stock-only read-only path above
                 // never invokes this raster callback.
                 if(stockOnly)return E_FAIL;
-                auto sampledDraw=[&](){return allowStockOnly?
-                    R7ExecuteSceneSamplerDraw(device,eye,drawCall,inputRestoreFailed,false,nullptr,nullptr,0,
-                        omission.auxiliary?&omission.inputs:nullptr,
-                        stockIdentity):drawCall();};
                 const auto generation=ExternalAtomicCandidates.generation;
                 const auto boundary=R7CandidateBoundarySerial,epoch=PresentEpoch;
+                const auto serial=R7AuxiliaryContentSerial;
                 auto current=[&](){return ExternalAtomicCandidates.generation==generation&&
                     ExternalAtomicCandidates.device==device&&R7CandidateBoundarySerial==boundary&&
-                    PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch;};
+                    PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch&&R7AuxiliaryContentSerial==serial;};
+                // The seed owns the exact private eye destination. The
+                // sampler/UP transaction may call back into physical setters
+                // after that initial proof, so recheck the output graph at
+                // the last private draw boundary, not after pixels escape.
+                if(eye>=2||!current())return E_FAIL;
+                auto* const expectedColor=ExternalAtomicCandidates.eyes[eye].color;
+                auto* const expectedDepth=depth?ExternalAtomicCandidates.eyes[eye].depth:nullptr;
+                const auto slots=ExternalAtomicCandidates.simultaneousTargets;
+                D3DVIEWPORT9 vp{};RECT clip{};
+                auto attachments=[&](){
+                    if(!current()||!expectedColor||!slots||slots>4||
+                        ExternalAtomicCandidates.simultaneousTargets!=slots||
+                        ExternalAtomicCandidates.eyes[eye].color!=expectedColor||
+                        (depth&&ExternalAtomicCandidates.eyes[eye].depth!=expectedDepth))return false;
+                    IDirect3DSurface9* actual=nullptr;
+                    bool ok=SUCCEEDED(device->GetRenderTarget(0,&actual))&&actual==expectedColor;
+                    ReleaseCom(actual);
+                    for(UINT slot=1;ok&&current()&&slot<slots;++slot){
+                        const auto hr=device->GetRenderTarget(slot,&actual);
+                        ok=!actual&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
+                        ReleaseCom(actual);
+                    }
+                    if(!ok||!current())return false;
+                    const auto hr=device->GetDepthStencilSurface(&actual);
+                    ok=actual==expectedDepth&&(expectedDepth?SUCCEEDED(hr):hr==D3DERR_NOTFOUND);
+                    ReleaseCom(actual);
+                    return ok&&current();
+                };
+                if(!attachments()||FAILED(device->GetViewport(&vp))||!current()||
+                    FAILED(device->GetScissorRect(&clip))||!attachments())return E_FAIL;
+                auto guardedDraw=[&](){
+                    D3DVIEWPORT9 actualVp{};RECT actualClip{};
+                    if(!attachments()||FAILED(device->GetViewport(&actualVp))||!current()||
+                        FAILED(device->GetScissorRect(&actualClip))||!current()||
+                        std::memcmp(&actualVp,&vp,sizeof(vp))||
+                        std::memcmp(&actualClip,&clip,sizeof(clip))||!attachments())return E_FAIL;
+                    return drawCall();
+                };
+                auto sampledDraw=[&](){return allowStockOnly?
+                    R7ExecuteSceneSamplerDraw(device,eye,guardedDraw,inputRestoreFailed,false,nullptr,nullptr,0,
+                        omission.auxiliary?&omission.inputs:nullptr,
+                        stockIdentity):guardedDraw();};
                 // Same physical stream/index restoration contract as the
                 // offscreen RTT path, including verification after a
                 // driver reports S_OK without actually restoring a slot.
