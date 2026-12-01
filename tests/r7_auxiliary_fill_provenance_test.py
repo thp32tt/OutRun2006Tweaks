@@ -154,7 +154,7 @@ struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
  Eye eyes[2]{{&cl,&czl},{&cr,&czr}};
  IDirect3DSurface9* provenLiveColor[2]{&left,&right},*provenLiveDepth[2]{&ld,&rd};
  struct SceneCopy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;std::uint64_t id=0,epoch=0,boundary=0,serial=0;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;IDirect3DSurface9* stockDepth=nullptr,*mirrorDepth=nullptr;std::uint64_t depthSerial=0;IDirect3DTexture9* stockDepthTexture=nullptr,*mirrorDepthTexture=nullptr;std::uint64_t depthTextureId=0,depthTextureEpoch=0;bool colorValid=true;} sceneCopies[8]{};
- struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0;} sharedSamples[8]{};
+ struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0,revision=0;} sharedSamples[8]{};
  void ClearSharedSamples(){for(auto& e:sharedSamples)e={};}bool sceneTransferInFlight=false;
  IDirect3DDevice9* device=&game;std::uint64_t generation=1;UINT simultaneousTargets=4;DWORD sceneSamplerMask=0x1fffff;
 } ExternalAtomicCandidates;
@@ -2219,13 +2219,16 @@ int main(){
   currentCommand={};reset();++cases;
  }
  // Shared HUD copy to live eyes: each physical copy is mirrored once,
- // paired with its exact rectangle/filter and source role.
- for(unsigned fault=0;fault<7;++fault){
+ // paired with exact rectangle/filter, source role and content identity.
+ for(unsigned fault=0;fault<8;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
   texture.usage=1;
   assert(ColorFillDest(&game,&aux,nullptr,72)==S_OK);
+  unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;
+  if(fault==7)assert(ColorFillDest(&game,&unknown,nullptr,73)==S_OK);
   NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
   currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
   {
@@ -2242,7 +2245,7 @@ int main(){
       if(eye&&fault==5){copyCallbackAt=copies+1;onCopy=[](){++aux.textureId;};}
       if(eye&&fault==6){copyCallbackAt=copies+2;onCopy=[](){++aux.textureId;};}
       RECT rect{0,0,100,100};if(eye&&fault==4)rect.right=101;
-      assert(StretchRectDest(&game,&aux,nullptr,eye?&right:&left,&rect,0)==S_OK);
+      assert(StretchRectDest(&game,eye&&fault==7?&unknown:&aux,nullptr,eye?&right:&left,&rect,0)==S_OK);
       if(!ExternalAtomicReplayEpoch)break;
      }
     }
@@ -3023,6 +3026,30 @@ int main(){
   }
   game.depth=nullptr;TrackedDepthStencil=&ld;reset();
   assert(!auxZ.refs&&!auxZ2.refs&&!depthTexture.refs&&!privateDepthTextures[0].refs);++cases;
+ }
+ // Same shader slot graph is not evidence of the same shared HUD pixels.
+ // A second independent RTT or a new publication of the same RTT must
+ // fail matching, while an ordinary serial advance must not.
+ for(unsigned fault=0;fault<3;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;
+  assert(ColorFillDest(&game,&aux,nullptr,72)==S_OK);
+  unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;
+  if(fault==1)assert(ColorFillDest(&game,&unknown,nullptr,73)==S_OK);
+  game.samples[0]=game.samples[20]=&texture;
+  NativeAuxiliaryInputGraph first{},second{};bool dirty=false;
+  auto draw=[](){return S_OK;};
+  assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty,false,nullptr,nullptr,0,&first)==S_OK);
+  assert(first.shared==((1u<<20)|1u)&&first.sharedInputs[0].Valid()&&first.sharedInputs[0].Same(first.sharedInputs[20]));
+  if(fault==1)game.samples[0]=game.samples[20]=&secondTexture;
+  if(fault==2)assert(ColorFillDest(&game,&aux,nullptr,74)==S_OK);
+  R7InvalidateSealedContent();
+  assert(R7ExecuteSceneSamplerDraw(&game,1,draw,dirty,false,nullptr,nullptr,0,&second)==S_OK&&!dirty);
+  assert(first.Same(second)==(!fault));
+  reset();assert(!texture.refs&&!secondTexture.refs);++cases;
  }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;

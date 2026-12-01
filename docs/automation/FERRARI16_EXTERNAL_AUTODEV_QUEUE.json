@@ -4601,6 +4601,19 @@
     "latest_feature_batch": {
       "task_id": "EXT16-011",
       "iteration": 154,
+      "requested_iteration": 153,
+      "substep": "shared-content-identity-after-concurrent-154",
+      "base_head": "85d9d1377202d5cab95e1bcd8edf525d08ebd681",
+      "focus": "A2/A3/A4 native shared RTT content identity across sampler and explicit HUD copy",
+      "implementation": "Shared sample registry retains an immutable publication revision with creation id across read-only copies. Native mixed sampler graph carries exact shared content identity per canonical/duplicate slot, while eye-specific color/depth continue to match topology. Direct shared StretchRect to each live eye records and checks the same source publication identity in the physical FIFO. Different independently proven RTTs or overwritten content no longer match just because slots/rectangles agree. Retain concurrent 153 sampler lifetime and 154 batched MRT input proofs; no additional D3D getter for registry identity.",
+      "test": "Merged against 85d9d137: extracted production C++17 auxiliary provenance 816 PASS; four new negative/positive cases (different shared RTT, rewritten content, ordinary serial advance, different HUD copy source). Windows/GPU/HMD untested.",
+      "ci": "Concurrent 154 exact CI not rechecked; new exact SHA CI pending.",
+      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Actual mixed producer/copy/consumer to stage transport still needs unified integration; no activation or performance PASS. Guard, stock fallback, ABI and v0.03 preserved.",
+      "next_source_action": "Connect real mixed producer/copy/consumer sequence to FinishNativeVehicleReplacement and isolated pair transport in unified integration harness; verify native shared input identity with physical Windows rendering, continue safe P3 optimization without enabling guard."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
+      "iteration": 154,
       "base_head": "cae75088c3d627de60d7f26284b35e829a2b28b7",
       "focus": "P3 independent shared MRT sampler deduplication and stable physical input identities",
       "implementation": "Independent shared producer captures each actual slot, proves unique COM texture once, batches every retained RTT in one physical MRT attachment walk, and compares exact pre/post stock inputs inside the existing verification scan. No per-frame cache; all references released before receipt. Shared native callers integrated.",
@@ -4608,17 +4621,6 @@
       "ci": "New exact SHA CI pending.",
       "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. GPU/HMD untested. Physical getter count improvement is scoped to shared RTT input proof; no measured GPU frame-time claim.",
       "next_source_action": "Unify private/stock mixed producer, copy and consumer with real stage selection/transport; continue asset and live GPU coverage without removing guard."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 153,
-      "base_head": "c3f949c227d3719df018901def03db9c4bf5f5b1",
-      "focus": "Native main/raw/offscreen stock sampler identity lifetime",
-      "implementation": "Retain original GetTexture refs across outer restoration and stock raster; verify exact bound slots before/after physical stock call and release before receipt. Reuse duplicate canonical slot index. Actual main/raw/offscreen callers connected.",
-      "test": "Bounded N100 extracted C++17: auxiliary provenance 812 PASS (5 new stock sampler lifetime cases); raw capture generation 96 PASS; unmirrored raster 1920 PASS; R29 raw depth receipt 1714 PASS; R22 fallback 240 PASS; actual isolated stage transport 252 PASS. Actual Windows GPU/HMD untested.",
-      "ci": "New exact SHA CI pending.",
-      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Native sampler proof now spans stock calls. GPU/HMD and measured frame time unverified; guard unchanged.",
-      "next_source_action": "Run targeted extracted tests and exact SHA CI; combine mixed producer/copy/consumer with stage transport; eliminate redundant GPU calls only with proven ownership."
     }
   },
   "development_batch_policy": {

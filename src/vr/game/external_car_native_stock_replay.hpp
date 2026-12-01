@@ -103,15 +103,29 @@ struct ScopedNativeAuxiliaryRasterShape {
 // Distinct eye-specific RTT objects may serve the same attachment role.
 enum class NativeAuxiliaryRasterDomain : unsigned { Main,Offscreen,CopyToScene,CopyToAuxiliary };
 // Compare the logical input graph, not eye-specific COM addresses.
+// An eye-independent input must be the same *published content*, not just
+// another texture with the same sampler topology. Numeric identities avoid
+// extending COM lifetime across the native physical FIFO.
+struct NativeSharedAuxiliaryInput {
+    std::uint64_t creation=0,revision=0;
+    bool Valid() const noexcept {return creation&&revision;}
+    bool Same(const NativeSharedAuxiliaryInput& rhs) const noexcept {
+        return Valid()&&rhs.Valid()&&creation==rhs.creation&&revision==rhs.revision;
+    }
+};
 struct NativeAuxiliaryInputGraph {
     std::uint32_t color=0,depth=0,shared=0;
     // For each scene-dependent sampler, one-based index of its first
     // occurrence. Distinguishes a duplicate binding from a second RTT.
     std::uint8_t aliases[21]{};
     bool captured=false;
+    NativeSharedAuxiliaryInput sharedInputs[21]{};
     bool Same(const NativeAuxiliaryInputGraph& rhs) const noexcept {
         if(captured!=rhs.captured||color!=rhs.color||depth!=rhs.depth||shared!=rhs.shared)return false;
-        for(unsigned i=0;i<21;++i)if(aliases[i]!=rhs.aliases[i])return false;
+        for(unsigned i=0;i<21;++i){
+            if(aliases[i]!=rhs.aliases[i])return false;
+            if((shared&(std::uint32_t{1}<<i))&&!sharedInputs[i].Same(rhs.sharedInputs[i]))return false;
+        }
         return true;
     }
 };
