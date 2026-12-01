@@ -625,6 +625,76 @@ struct Fixture {
         }
         return FinishNativeVehicleReplacement(&d,input,receipt);
     }
+    IsolatedStageResult MixedReceiptStage(unsigned fault){
+        NativeVehicleStockReplay receipt{};
+        if(!BeginNativeVehicleReplacement(&d,input,receipt))return IsolatedStageResult::Unavailable;
+        receipt.model=2;receipt.orderedStage=true;receipt.stageContext=this;
+        receipt.stageBoundary=[](void* ctx,NativeVehicleStockReplay& r,bool before) noexcept {
+            auto& f=*static_cast<Fixture*>(ctx);
+            return StageNativeVehicleQueueBoundary(&f.d,f.input,r,before);
+        };
+        {
+            ScopedNativeVehicleStockReplay scope(receipt);
+            auto body=[&](){
+                receipt.OpenAtBoundary(true);
+                {ScopedNativeVehiclePhysical physical(true);
+                 for(unsigned eye=0;eye<2;++eye){
+                    auto ticket=R7CaptureNativeStockOmission();
+                    ++stock[eye].draws;++stockZ[eye].draws;
+                    if(ticket.owner)R7CompleteNativeStockOmission(ticket,eye,S_OK);
+                 }}
+                receipt.CloseAtBoundary(true);
+            };
+            body();assert(receipt.AuxiliaryGap());
+            OutRunVR::GameSemantic::auxSemantic=1;
+            for(unsigned eye=0;eye<2&&!receipt.failed;++eye){
+                // Same logical MRT roles and full INTZ initialization;
+                // distinct physical eye attachments remain owned by R7.
+                NativeAuxiliaryInputGraph graph{};graph.captured=true;
+                graph.color=1u;graph.aliases[0]=1;graph.sceneRoles[0]=1;
+                graph.outputRoles[0]=2;graph.outputRoles[2]=3;
+                graph.initialization={NativeAuxiliaryRasterKind::Clear,{7,31,0x3f800000u,0}};
+                if(eye&&fault==1)graph.outputRoles[2]=4;
+                if(eye&&fault==2)graph.initialization.args[2]=0x3f000000u;
+                ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,{4,0,0,12,0,1}});
+                const R7NativeAuxiliaryStamp stamp{};
+                const auto token=stamp.ReservePhysical();assert(token&&stamp.CompletePhysical(token));
+                if(!stamp.RecordEye(eye,NativeAuxiliaryRasterDomain::Offscreen,21,graph))break;
+                auto ticket=R7CaptureNativeStockOmission();assert(ticket.owner&&ticket.auxiliary);
+                ticket.inputs.captured=true;ticket.inputs.color=5u|(1u<<20);ticket.inputs.depth=2;
+                ticket.inputs.aliases[0]=ticket.inputs.aliases[20]=1;ticket.inputs.aliases[1]=2;ticket.inputs.aliases[2]=3;
+                ticket.inputs.sceneRoles[0]=ticket.inputs.sceneRoles[20]=ticket.inputs.sceneRoles[1]=2;ticket.inputs.sceneRoles[2]=3;
+                if(eye&&fault==3)ticket.inputs.sceneRoles[1]=4;
+                d.rt=&stock[eye];d.depth=&stockZ[eye];
+                auto draw=[&](){assert(d.rt==&priv[eye]&&d.depth==&privZ[eye]);++d.rt->draws;++d.depth->draws;return S_OK;};
+                assert(R7ReplayInactiveEye(&d,eye,d.rt,d.depth,draw)==R7CandidateSeedResult::Seeded);
+                ticket.serial=R7AuxiliaryContentSerial;
+                ++stock[eye].draws;++stockZ[eye].draws;
+                R7CompleteNativeStockOmission(ticket,eye,S_OK);
+            }
+            d.rt=&stock[0];d.depth=&stockZ[0];OutRunVR::GameSemantic::auxSemantic=0;
+            body();body();
+            if(receipt.glassStaged&&!receipt.failed){
+                OutRunVR::GameSemantic::auxSemantic=2;
+                for(unsigned eye=0;eye<2&&!receipt.failed;++eye){
+                    if(eye&&fault==4)break;
+                    ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Stretch,{0,0}});
+                    NativeAuxiliaryInputGraph graph{};graph.captured=true;graph.color=1;graph.aliases[0]=1;graph.sceneRoles[0]=3;
+                    const R7NativeAuxiliaryStamp stamp{};
+                    const auto token=stamp.ReservePhysical();assert(token&&stamp.CompletePhysical(token));
+                    if(!stamp.RecordEye(eye,NativeAuxiliaryRasterDomain::CopyToScene,3,graph))break;
+                    // Actual main-eye attachment replay for the composite
+                    // payload at the end of the leaf.
+                    d.rt=&stock[eye];d.depth=&stockZ[eye];
+                    auto draw=[&](){d.rt->pixels=41+eye;return S_OK;};
+                    assert(R7ReplayInactiveEye(&d,eye,d.rt,d.depth,draw)==R7CandidateSeedResult::Seeded);
+                    d.rt->pixels=11+eye;
+                }
+                d.rt=&stock[0];d.depth=&stockZ[0];OutRunVR::GameSemantic::auxSemantic=0;
+            }
+        }
+        return FinishNativeVehicleReplacement(&d,input,receipt);
+    }
     R7StagedTransfer Transfer(){return R7TransferStagedVehicle(&d,slot,&stock[0],&stock[1],D3DTEXF_NONE);}
     R7AtomicPresentTicket Queue(){auto result=Transfer();assert(result.handled&&SUCCEEDED(result.hr));slot.producerPending=true;slot.frameId=slot.pendingFrameId=71;return R7CaptureAtomicPresent(71);}
     bool Complete(const R7AtomicPresentTicket& ticket){return R7CompleteAtomicPairAfterPresent(&d,ticket);}
@@ -652,6 +722,23 @@ int main(){
                 f.stock[0].draws==4&&f.stock[1].draws==4);
         }else assert(!f.Transfer().handled&&!ExternalAtomicReplayEpoch);
         f.Restored();++cases;
+    }
+    // Mixed graph evidence at the native receipt boundary, followed by
+    // real split stage, actual final copy, EVENT and descriptor writer.
+    for(unsigned fault=0;fault<6;++fault){
+        Fixture f;const auto result=f.MixedReceiptStage(fault);
+        if(fault>=1&&fault<=4){
+            assert(result==IsolatedStageResult::Unavailable&&!ExternalAtomicReplayEpoch);
+            assert(!f.Transfer().handled&&!copyCalls&&!fenceCalls);++cases;continue;
+        }
+        assert(result==IsolatedStageResult::Complete&&rawCalls==10);
+        if(fault==5)fenceRevoke=1;
+        auto primary=f.Queue();auto reserve=R7PrepareAtomicPresentFallback(&f.d,primary);
+        assert(reserve&&R7PublishAtomicPairOrStock(&f.d,primary,reserve,7,0));
+        assert(f.slot.published==(fault==0)&&DirectTransportSlots[1].published==(fault==5));
+        if(!fault)assert(f.output[0].pixels==41&&f.output[1].pixels==42);
+        else assert(f.reserveOutput[0].pixels==11&&f.reserveOutput[1].pixels==12);
+        assert(testRing.slots[2].frameId==71);f.Restored();++cases;
     }
     for(unsigned fault=6;fault<=17;++fault){
         Fixture f;
@@ -800,7 +887,27 @@ int main(){
         auto t=f.Transfer();assert(t.handled&&SUCCEEDED(t.hr)&&f.output[0].pixels==1&&f.output[1].pixels==1&&fenceCalls==1&&!f.slot.nativeVehicle.Same(f.slot.nativeVehicle));
         f.LiveUnchanged();++cases;
     }
-    {Fixture f;assert(f.Stage()==IsolatedStageResult::Complete);fenceRevoke=1;auto t=f.Transfer();assert(t.handled&&FAILED(t.hr)&&!t.copyFailed&&fenceCalls==1);++cases;}
+    // A successful candidate EVENT with late admission revocation is
+    // fenced but never publishable. Use the actual pre-Present fallback
+    // owner and publish only both stock eyes, or retain the previous frame.
+    for(unsigned mode=0;mode<4;++mode){
+        Fixture f;assert(f.Stage()==IsolatedStageResult::Complete);fenceRevoke=1;
+        if(mode==3)issueFailAt=1;
+        if(mode==3){auto tr=f.Transfer();assert(tr.handled&&FAILED(tr.hr)&&!tr.copyFailed&&f.slot.atomicCopyQuarantined&&fenceCalls==1);++cases;continue;}
+        auto primary=f.Queue();assert(primary&&primary.nativeVehicle.Same(primary.nativeVehicle)&&!ExternalAtomicReplayEpoch);
+        assert(!f.slot.atomicCopyQuarantined&&!f.slot.published&&fenceCalls==1);
+        if(mode)DirectTransportSlots[1].atomicCopyQuarantined=true;
+        if(mode==2)pollFault=1;
+        auto reserve=R7PrepareAtomicPresentFallback(&f.d,primary);
+        const bool ok=R7PublishAtomicPairOrStock(&f.d,primary,reserve,7,0);
+        assert(ok==(mode!=2));
+        if(mode==0){assert(reserve&&DirectTransportSlots[1].published&&!f.slot.published);
+            assert(f.reserveOutput[0].pixels==1&&f.reserveOutput[1].pixels==1);}
+        if(mode==1){assert(!reserve&&!primary.nativeVehicle.Same(primary.nativeVehicle)&&f.slot.published);
+            assert(f.output[0].pixels==1&&f.output[1].pixels==1);}
+        if(mode==2)assert(!reserve&&!f.slot.published&&!DirectTransportSlots[1].published&&copyCalls==2);
+        ++cases;
+    }
     {Fixture f;overlayGlass=true;assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
     {Fixture f;f.input.includeDashboard=false;f.input.dashboardGeneration=0;assert(f.Stage()==IsolatedStageResult::Complete&&rawCalls==6);++cases;}
     {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);publishValid=false;

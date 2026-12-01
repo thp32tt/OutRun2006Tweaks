@@ -26,7 +26,13 @@ IsolatedStageResult StageWholeIsolatedVehicle(Current current,StageEye stageEye)
 // The target is a host-unpublished transport slot, never a game eye.
 // An unsuccessful candidate transfer is overwritten by BOTH stock eyes,
 // not by just the missing eye. Only a completed pair may arm its fence.
-enum class IsolatedPairTransfer { Candidate, Stock, CopyFailed, FenceFailed, Retired };
+enum class IsolatedPairTransfer {
+    Candidate, Stock, CopyFailed, FenceFailed, Retired,
+    // Both candidate copies and EVENT succeeded, but admission was
+    // revoked afterward. The slot is fenced, not publishable; the caller
+    // must submit a complete stock pair before the physical Present.
+    CandidateRevokedAfterFence
+};
 template<class OwnerCurrent,class CandidateCurrent,class CopyEye,class Fence>
 IsolatedPairTransfer TransferIsolatedPair(OwnerCurrent ownerCurrent,
     CandidateCurrent candidateCurrent,CopyEye copyEye,Fence fence) noexcept {
@@ -63,12 +69,14 @@ IsolatedPairTransfer TransferIsolatedPair(OwnerCurrent ownerCurrent,
     if(!ownerCurrent())return IsolatedPairTransfer::Retired;
     if(!fence())return ownerCurrent()?IsolatedPairTransfer::FenceFailed:IsolatedPairTransfer::Retired;
     if(!ownerCurrent())return IsolatedPairTransfer::Retired;
-    // The EVENT Issue itself may synchronously invalidate the scene
-    // receipt. Never certify that slot; its owner must quarantine it.
+    // The EVENT Issue itself may synchronously revoke candidate-only
+    // admission. If the transport/stock owner survived, its successful
+    // fence is usable for safe stock contingency, not candidate publication.
+    // A physical scene mutation or reset retires the owner instead.
     if(candidate){
         const bool admitted=candidateCurrent();
         if(!ownerCurrent())return IsolatedPairTransfer::Retired;
-        if(!admitted)return IsolatedPairTransfer::FenceFailed;
+        if(!admitted)return IsolatedPairTransfer::CandidateRevokedAfterFence;
     }
     return candidate?IsolatedPairTransfer::Candidate:IsolatedPairTransfer::Stock;
 }

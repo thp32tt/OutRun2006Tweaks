@@ -41,7 +41,7 @@ int main(){
         if(r==IsolatedPairTransfer::Candidate||r==IsolatedPairTransfer::Stock){
             assert(fences==1&&pixels[0]==pixels[1]);
             assert(pixels[0]==(r==IsolatedPairTransfer::Candidate?2u:1u));
-        }else if(r==IsolatedPairTransfer::FenceFailed)assert(fences==1);
+        }else if(r==IsolatedPairTransfer::FenceFailed||r==IsolatedPairTransfer::CandidateRevokedAfterFence)assert(fences==1);
         else assert(fences==0);
         ++cases;
     }
@@ -52,7 +52,7 @@ int main(){
             [&](bool external,unsigned){assert(external);++copies;return true;},
             [&](){++fences;if(mode==1)candidate=false;if(mode==2)owner=false;return true;});
         assert(copies==2&&fences==1);
-        assert(r==(mode==0?IsolatedPairTransfer::Candidate:mode==1?IsolatedPairTransfer::FenceFailed:IsolatedPairTransfer::Retired));
+        assert(r==(mode==0?IsolatedPairTransfer::Candidate:mode==1?IsolatedPairTransfer::CandidateRevokedAfterFence:IsolatedPairTransfer::Retired));
         ++cases;
     }
     // A true-returning candidate validator can retire the transport owner.

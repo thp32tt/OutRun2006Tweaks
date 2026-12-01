@@ -6532,20 +6532,39 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 },
                 [&](){last=event->Issue(D3DISSUE_END);return SUCCEEDED(last);});
             }
-            if(result==IsolatedPairTransfer::Candidate&&ownerCurrent()){
-                slot.atomicCopyQuarantined=false;
-                slot.atomicPresentEpoch=epoch;slot.atomicTransportGeneration=transport;
-                slot.atomicBoundary=boundary;slot.atomicRasterSerial=rasterSerial;
-                slot.nativeVehicle=key;
-                R7ReportNativePair(key,"CANDIDATE_PAIR_EVENT_QUEUED",S_OK);
-                return {true,S_OK,false};
+            // The lease destructors can reenter the renderer after Issue.
+            // Revalidate admission while the slot remains reserved. A
+            // candidate-only revocation must not throw away a valid EVENT:
+            // keep its ticket for pre-Present stock reserve or same-slot
+            // stock rewrite, but permanently retire candidate admission.
+            const bool candidateQueued=result==IsolatedPairTransfer::Candidate||
+                result==IsolatedPairTransfer::CandidateRevokedAfterFence;
+            if(candidateQueued&&ownerCurrent()){
+                if(result==IsolatedPairTransfer::Candidate&&!candidateCurrent())
+                    result=IsolatedPairTransfer::CandidateRevokedAfterFence;
+                if(ownerCurrent()){
+                    if(result==IsolatedPairTransfer::CandidateRevokedAfterFence)ExternalAtomicReplayEpoch=0;
+                    R7ReportNativePair(key,result==IsolatedPairTransfer::Candidate?
+                        "CANDIDATE_PAIR_EVENT_QUEUED":"REVOKED_PAIR_EVENT_QUEUED_STOCK_REQUIRED",S_OK);
+                    if(ownerCurrent()){
+                        // This key identifies fenced candidate pixels, not
+                        // authorization. Descriptor admission still requires
+                        // R7StagedVehicleCurrent and the exact stock reserve.
+                        slot.atomicPresentEpoch=epoch;slot.atomicTransportGeneration=transport;
+                        slot.atomicBoundary=boundary;slot.atomicRasterSerial=rasterSerial;
+                        slot.nativeVehicle=key;slot.atomicCopyQuarantined=false;
+                        return {true,S_OK,false};
+                    }
+                }
             }
             if(result==IsolatedPairTransfer::Stock&&ownerCurrent()){
-                slot.atomicCopyQuarantined=false;
-                slot.atomicPresentEpoch=epoch;slot.atomicTransportGeneration=transport;
-                slot.atomicBoundary=boundary;slot.atomicRasterSerial=rasterSerial;
                 R7ReportNativePair(key,"STOCK_PAIR_EVENT_QUEUED",S_OK);
-                return {true,S_OK,false};
+                if(ownerCurrent()){
+                    slot.atomicPresentEpoch=epoch;slot.atomicTransportGeneration=transport;
+                    slot.atomicBoundary=boundary;slot.atomicRasterSerial=rasterSerial;
+                    slot.atomicCopyQuarantined=false;
+                    return {true,S_OK,false};
+                }
             }
             const auto hr=FAILED(last)?last:E_FAIL;
             // Never recycle a slot with a possibly unqueued EVENT. Do not
