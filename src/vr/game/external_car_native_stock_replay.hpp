@@ -80,7 +80,7 @@ inline bool NativeModelLayoutMatches(int model,const std::uint32_t* layout,unsig
 }
 // Actual API shape, not inferred pixel equality. Unknown legacy shapes
 // can pair individually but may never accumulate a same-eye burst.
-enum class NativeAuxiliaryRasterKind : unsigned { Unknown,Primitive,Indexed,PrimitiveUP,IndexedUP,Stretch,Fill };
+enum class NativeAuxiliaryRasterKind : unsigned { Unknown,Primitive,Indexed,PrimitiveUP,IndexedUP,Stretch,Fill,Clear };
 struct NativeAuxiliaryRasterShape {
     NativeAuxiliaryRasterKind kind=NativeAuxiliaryRasterKind::Unknown;
     std::uint32_t args[10]{};
@@ -126,8 +126,11 @@ struct NativeAuxiliaryInputGraph {
     bool captured=false;
     std::uint8_t sceneRoles[21]{},outputRoles[4]{};
     NativeSharedAuxiliaryInput sharedInputs[21]{};
+    // The deferred full clear is part of the producer, not a draw count.
+    NativeAuxiliaryRasterShape initialization{};
     bool Same(const NativeAuxiliaryInputGraph& rhs) const noexcept {
-        if(captured!=rhs.captured||color!=rhs.color||depth!=rhs.depth||shared!=rhs.shared)return false;
+        if(captured!=rhs.captured||color!=rhs.color||depth!=rhs.depth||shared!=rhs.shared||
+            !initialization.Same(rhs.initialization))return false;
         for(unsigned i=0;i<21;++i){
             if(aliases[i]!=rhs.aliases[i]||sceneRoles[i]!=rhs.sceneRoles[i])return false;
             if((shared&(std::uint32_t{1}<<i))&&!sharedInputs[i].Same(rhs.sharedInputs[i]))return false;

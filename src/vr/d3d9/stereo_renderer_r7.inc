@@ -4789,6 +4789,18 @@ namespace OutRunVRStereo
             if(!owner())dirty=true;
             return dirty||!current()?E_FAIL:hr;
         }
+        // Compare only Clear components that actually participate. Preserve
+        // the exact depth bit pattern, including signed zero, without aliasing.
+        OutRunVR::DinoSidecar::NativeAuxiliaryRasterShape R7SceneClearShape(
+            DWORD flags,D3DCOLOR color,float z,DWORD stencil) noexcept
+        {
+            using namespace OutRunVR::DinoSidecar;
+            std::uint32_t bits=0;
+            static_assert(sizeof(bits)==sizeof(z));
+            if(flags&D3DCLEAR_ZBUFFER)std::memcpy(&bits,&z,sizeof(bits));
+            return {NativeAuxiliaryRasterKind::Clear,{flags,
+                (flags&D3DCLEAR_TARGET)?color:0u,bits,(flags&D3DCLEAR_STENCIL)?stencil:0u}};
+        }
         // Extend an exact scene RTT with its matching physical private
         // color/depth pair. Depth is established ONLY by a full Clear on
         // both non-discard attachments. The content serial limits retention
@@ -4796,8 +4808,13 @@ namespace OutRunVRStereo
         template<class Draw>
         bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9* device,Draw& draw,
             bool clear,HRESULT& result,bool& dirty,DWORD clearFlags=0,bool fullClear=false,
-            bool up=false,bool indexedUp=false) noexcept
+            bool up=false,bool indexedUp=false,bool clearArgsKnown=false,
+            D3DCOLOR clearColor=0,float clearZ=1.0f,DWORD clearStencil=0) noexcept
         {
+            using namespace OutRunVR::DinoSidecar;
+            const ScopedNativeAuxiliaryRasterShape clearShape(clear?
+                (fullClear&&clearArgsKnown?R7SceneClearShape(clearFlags,clearColor,clearZ,clearStencil):
+                    NativeAuxiliaryRasterShape{}):ActiveNativeAuxiliaryRasterShape);
             auto& pair=ExternalAtomicCandidates;
             auto* target=TrackedRenderTarget;
             auto* expectedDepth=TrackedDepthStencil;
@@ -5363,8 +5380,9 @@ namespace OutRunVRStereo
             }
             // Hold one physical ticket across private raster, restoration,
             // stock raster and all lease publication/Release callbacks.
-            const bool nativePhysical=!clear&&nativeStamp.NeedsPhysicalTicket();
-            const auto nativeTicket=nativePhysical?nativeStamp.ReservePhysical():0;
+            const bool nativePhysical=nativeStamp.NeedsPhysicalTicket();
+            const auto nativeTicket=nativePhysical&&(!clear||nativeStamp.shape.Known())?
+                nativeStamp.ReservePhysical():0;
             OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph nativeInputs{};
             R7NativeStockSamplerIdentity stockIdentity;
             if(nativePhysical&&!nativeTicket){
@@ -5529,14 +5547,19 @@ namespace OutRunVRStereo
             cleanup();
             if(!owner()){dirty=true;result=E_FAIL;return true;}
             // The exact offscreen color/depth lease identifies the eye.
-            // Clears/copies are initialization, not physical draw receipts.
+            // A known eye's full Clear is a physical initialization receipt.
+            // Deferred initialization belongs to the first actual producer;
+            // do not silently match different deferred color/Z/stencil values.
+            if(delayed||deferredDepthSeed)
+                nativeInputs.initialization=R7SceneClearShape(delayed?deferred.deferredFlags:deferredDepthFlags,
+                    deferred.deferredColor,deferred.deferredZ,deferred.deferredStencil);
             // Equal MRT masks cannot pair different logical RTT routes.
             nativeInputs.outputRoles[0]=OutRunVR::DinoSidecar::NativeSceneCopyRole(selected);
             for(unsigned slot=1;slot<4;++slot)
                 if(outputs[slot].selected<count)
                     nativeInputs.outputRoles[slot]=OutRunVR::DinoSidecar::NativeSceneCopyRole(outputs[slot].selected);
-            if(!current()||(!clear&&(!nativeStamp.CompletePhysical(nativeTicket)||
-                !nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole,nativeInputs))))
+            if(!current()||!nativeStamp.CompletePhysical(nativeTicket)||
+                !nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole,nativeInputs))
                 ExternalAtomicReplayEpoch=0;
             return true;
         }
@@ -8279,7 +8302,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             };
             HRESULT sceneClear=E_FAIL;bool auxDirty=false;
             auto auxClear=[&](){return ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);};
-            if(flags&&R7TrySceneAuxiliaryRaster(device,auxClear,true,sceneClear,auxDirty,flags,count==0&&!rects)){
+            if(flags&&R7TrySceneAuxiliaryRaster(device,auxClear,true,sceneClear,auxDirty,flags,count==0&&!rects,
+                false,false,true,color,z,stencil)){
                 if(auxDirty)retiredClear();
                 return sceneClear;
             }

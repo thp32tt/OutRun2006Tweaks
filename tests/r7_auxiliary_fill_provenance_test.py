@@ -2763,8 +2763,9 @@ int main(){
  }
  // Real offscreen shadow producer plus main-eye HUD consumer in one
  // native physical entry, with alternating full INTZ resets on the same
- // stock target. Each eye must prove the same logical sampler graph.
- for(unsigned fault=0;fault<6;++fault){
+ // stock target. Each eye must prove the same logical sampler graph and
+ // actual full-clear arguments (including color, Z and stencil).
+ for(unsigned fault=0;fault<10;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
@@ -2799,7 +2800,12 @@ int main(){
       if(eye&&fault==1)game.samples[20]=&secondTexture;
       const unsigned value=30+eye*10;
       auto clear=[&](){game.rt[0]->pixels=value;game.depth->pixels=value+1;return S_OK;};
-      assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true)&&!dirty&&hr==S_OK);
+      const bool known=!(eye&&fault==9);
+      const auto admitted=R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,
+          known,eye&&fault==6?12u:11u,eye&&fault==7?0.5f:1.0f,eye&&fault==8?2u:1u);
+      if(eye&&fault==9){assert(!admitted&&!ExternalAtomicReplayEpoch&&!dirty);break;}
+      assert(admitted&&!dirty&&hr==S_OK);
+      if(eye&&fault>=6){assert(!ExternalAtomicReplayEpoch&&replay.failed);break;}
       auto& e=ExternalAtomicCandidates.sceneCopies[2+eye];
       auto shadow=[&](){
        if(InternalStereoPass){++privateDraws;assert(game.rt[0]==e.mirror&&game.depth==e.mirrorDepth);}
@@ -2834,9 +2840,20 @@ int main(){
    }
   }
   assert(replay.Ready()==(!fault));
-  if(!fault)assert(physical==2&&privateDraws==2&&composites==2&&replay.auxiliary[0]==2&&replay.auxiliary[1]==2);
+  if(!fault)assert(physical==2&&privateDraws==2&&composites==2&&replay.auxiliary[0]==3&&replay.auxiliary[1]==3);
   else assert(!ExternalAtomicReplayEpoch||fault==4);
   currentCommand={};game.depth=nullptr;TrackedDepthStencil=&ld;reset();++cases;
+ }
+ // Clear normalization and deferred initialization must distinguish
+ // content, not ignored API arguments, and preserve the depth bit pattern.
+ {
+  using namespace OutRunVR::DinoSidecar;
+  assert(R7SceneClearShape(1,42,0.0f,1).Same(R7SceneClearShape(1,42,1.0f,99)));
+  assert(!R7SceneClearShape(2,0,0.0f,0).Same(R7SceneClearShape(2,0,-0.0f,0)));
+  NativeAuxiliaryInputGraph a{},b{};
+  a.initialization=R7SceneClearShape(7,42,1.0f,0);b.initialization=a.initialization;
+  assert(a.Same(b));b.initialization=R7SceneClearShape(7,43,1.0f,0);assert(!a.Same(b));
+  b.initialization={};assert(!a.Same(b));++cases;
  }
  // Shared HUD source joins the physical graph, even without substitution.
  for(unsigned fault=0;fault<3;++fault){

@@ -4600,14 +4600,14 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
-      "iteration": 158,
-      "base_head": "427cb8266f10979d079dc092ecbbb683b7b78a5c",
-      "focus": "A2/A4 inter-queue native auxiliary receipt ownership with A3 final transfer",
-      "implementation": "Extend the actual native leaf's raster tickets/FIFO to ordered between-queue windows (after opaque, before next body queue). Actual offscreen MRT raster and scene copies now record both eye roles and API shape during these windows; known main shadow/passenger draws capture and complete auxiliary tickets without body omission. Validate key, phase, semantic, shape and physical owner throughout. Reject unresolved one-eye receipt before next queue, never pair across groups, require no active native leaf at final publication. Add actual copy+offscreen producer gap and ordered shadow+final transport positive/negative tests. Existing shared producer proof and early main-screen fallback retained. Follow-up extends ticketed coverage to the post-glass native leaf tail until Finish, including actual shared HUD copy and explicit ColorFill rectangle/color proof; final Ready rejects pending tail receipts. Stage transport now tests trailing HUD receipt and missing/mismatched tail eye.",
-      "test": "e445fb7ddc6ed5d97663e3b175ab5dc061b439ae focused extracted actual C++17 stage/transport 290 PASS and gap copy/raster 5 PASS. Follow-up final exact SHA targeted tests and CI pending. Previous 157 Build/package success; HUD/all-car failure. HMD UNTESTED.",
+      "iteration": 159,
+      "base_head": "20e386ba48ed8e5739bc554ee879198ef015deb5",
+      "focus": "A2/A4 eye-specific MRT/INTZ initialization receipt and deferred producer content",
+      "implementation": "The real R7 scene auxiliary raster now captures exact full Clear flags/color/depth bits/stencil from ClearDest. Each eye-specific Clear owns the same native physical ticket as its following MRT/INTZ draw; missing API proof or mismatched initialization rejects the candidate, preserving original stock fallback. Deferred graph initialization is included in the next producer receipt, with inactive input graph equality. Add mixed actual clear/shadow/consumer positive and mismatched color/Z/stencil/missing proof negatives plus normalized deferred shape checks.",
+      "test": "Changed-area regression added; local execution pending. Prior iteration 158 final exact SHA test/CI not re-run. HMD UNTESTED.",
       "ci": "New exact SHA pending.",
-      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Gap matching is conservative and only covers actual ticketed routes; early screen composites still fall back, mixed MRT/INTZ physical GPU and final publication proof incomplete. No ABI, v0.03, activation guard or private asset changes.",
-      "next_source_action": "Verify final gap/tail and stage transport tests, then integrate combined MRT/INTZ producer, explicit scene copy and mixed consumer with native finish and descriptor publication, without reordering early composites."
+      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Shared/deferred clear path remains conservative; actual GPU MRT/INTZ and final publication performance not verified. No activation guard, ABI, v0.03 or private asset changes.",
+      "next_source_action": "Execute focused changed-area regression, then extend real combined MRT+INTZ producer/copy/consumer native gap and final transfer regression; optimize repeated sampler proof reads only with preserved physical identity."
     },
     "previous_feature_batch": {
       "task_id": "EXT16-011",
