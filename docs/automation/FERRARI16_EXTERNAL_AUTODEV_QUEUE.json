@@ -4387,16 +4387,16 @@
           "next_trace": "Confirm iteration60 exact SHA CI. Trace R7 initial dirty RT/depth/viewport restore ownership (pending iteration59 hypothesis), plus whole-vehicle pair-atomic staging backend and overlay lifecycle; maintain hard disabled external live-eye gate until proven. Inspect overlay-specific material/gear visual quality only with private asset evidence."
         }
       ],
-      "latest_material_sha": "e499e58b1b410275a0b36d792261bdab71c620c4",
-      "latest_static_ci": "Iteration164 targeted actual-body 9+10 PASS; full focused suites timed out; new exact CI pending; previous Build upstream download/All-Car OVC failure.",
-      "next_focus": "Wire actual MRT/INTZ producer and sampler consumer into one real ordered-stage transfer fixture; audit raw offscreen Clear full argument path and R29/R30 outer physical restore receipt owners. Check latest exact CI first and resolve real compile failures; use compact extraction tests rather than repeated N100 full compiles."
+      "latest_material_sha": "d0cd3f5419d4e406e71126e6301e4f5c9c7cb53e",
+      "latest_static_ci": "Iteration165 targeted actual raw main Clear/draw 17 PASS; new exact Windows/all-car CI unverified; prior exact iteration164 push runs unavailable through connector.",
+      "next_focus": "Connect actual offscreen MRT/INTZ physical producer and sampler consumer to one ordered native leaf and transport fixture (not synthetic graph receipts). Complete R29/R30 upper RIGHT restore receipt ownership, then raw Clear exact offscreen arguments where an independently proven non-internal owner exists. Keep live admission disabled; avoid granting native credit for unknown raw/internal Clear."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T14:37:48+09:00",
+  "last_updated_kst": "2026-12-01T15:09:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,22 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 165,
+      "base_head": "ac8fd4efe8b015bdac14d6806cdcfff46d8020af",
+      "source_material_sha": "d0cd3f5419d4e406e71126e6301e4f5c9c7cb53e",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "1f3f38e091b9d678a00cb01d5bf7197416843d8d",
+        "tests/r7_external_vehicle_stage_transport_test.py": "3dff41694f6b5a3ba9bdc9bf0e0184852ab5a68a"
+      },
+      "focus": "A2/A4 physical main Clear and raw/base stock Draw completion; A3 FIFO admission",
+      "implementation": "R7CaptureNativeMainClear records actual viewport including exact depth-range bits and scissor into the native input graph and receipt. R7NativeMainClearStockState reuses physical RT0/null-Z/viewport and secondary MRT readback, then checks unchanged scissor before FIFO completion. R7ExecuteRawCandidateVb snapshots actual live attachment identities and viewport, verifies the stock callback's physical post-state before consuming a pending native omission, and avoids late raw retirement of a successor epoch. ExecuteStereoDraw verifies both actual stock eye submissions before omission completion; RIGHT retains existing outer restore requirement. Original draw/Clear HRESULT and stock callback count preserved; no public ABI, activation, asset or stable-release edits.",
+      "test": "Focused extracted actual C++17 harness at -O0: R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 17. Exact new source/test blobs, previous snapshot dependencies; 12 actual raw Clear cases (new post-stock depth range, unexpected MRT, scissor mutation, cross-eye depth range), 5 actual raw Draw cases (positive plus stock RT0, Z, viewport and MRT mutation). Minimal N100 compile due to local GitHub DNS unavailable. Full stage suite, base ExecuteStereoDraw Windows compilation, GPU pixels and HMD remain unverified.",
+      "ci": "Prior exact ac8fd4ef connector PR-only workflow lookup returned no runs; combined statuses empty. New exact material SHA CI not confirmed. Previous documented upstream EXE download and all-car OVC smoke failures remain unresolved; no CI-skip.",
+      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Actual offscreen producer-to-consumer transport and upper R29/R30 restore owners remain incomplete. Additional native-only driver getters have unmeasured performance cost; Quest3/FPS and all 16 private assets not accepted.",
+      "next_source_action": "Connect actual offscreen MRT/INTZ physical producer and sampler consumer to one ordered native leaf and transport fixture (not synthetic graph receipts). Complete R29/R30 upper RIGHT restore receipt ownership, then raw Clear exact offscreen arguments where an independently proven non-internal owner exists. Keep live admission disabled; avoid granting native credit for unknown raw/internal Clear."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 164,
       "base_head": "23d47595dc788cb555249834c3779a66113a0596",
       "source_material_sha": "e499e58b1b410275a0b36d792261bdab71c620c4",
@@ -4615,24 +4631,6 @@
       "ci": "New exact SHA CI pending. Previous 163 Build failed at upstream EXE download; all-car OVC smoke failed; PBR HLSL/HUD/isolated package succeeded.",
       "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Full changed suite and Windows compile unverified, all-car OVC and HMD/FPS still unverified. No live readiness changes. Direct native copy descriptor reads and COM leases add bounded CPU work; measure later.",
       "next_source_action": "Wire actual MRT/INTZ producer and sampler consumer into one real ordered-stage transfer fixture; audit raw offscreen Clear full argument path and R29/R30 outer physical restore receipt owners. Check latest exact CI first and resolve real compile failures; use compact extraction tests rather than repeated N100 full compiles."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 163,
-      "base_head": "ae31ba4d0ddce33122ea236a396a1148e0609901",
-      "source_material_sha": "1ac79bdcd17a5cfd633e3b35ff72c233d6d5acfa",
-      "source_blob_sha1": {
-        "src/vr/game/external_car_native_stock_replay.hpp": "a727a4bd4d23d82b2d900ce113ef4fd3b95e2452",
-        "src/vr/d3d9/stereo_renderer_r7.inc": "43130ebca424c96338a164bf6dee3211acab99b5",
-        "tests/r7_auxiliary_fill_provenance_test.py": "7785318f79905b86a94c95874def5cb417cb009c",
-        "tests/r7_external_vehicle_stage_transport_test.py": "22576777a798fc1947a0ed9c83a739a7d328f7c4"
-      },
-      "focus": "A2/A4 actual mixed MRT/INTZ producer and sampler graph, explicit copy geometry, A3 leaf publication rejection",
-      "implementation": "Carry value-only physical surface layouts (size/format/MSAA/quality), raster viewport/scissor/Z-range, retained depth role vs exact seed bits into native FIFO. Actual R7SceneDepthSamplerProof and R7SceneColorSamplerProof expose already-verified descriptor without extra sampler driver queries; per-role sampled layout is captured in actual sampler replacement. Actual R7TrySceneAuxiliaryRaster publishes output layout/geometry/depth lineage after verified stock and private operations; Clear explicitly captures no sampled textures. R7TrySceneAuxiliaryStretch captures immutable layout of stock/private source and destination from live leases before physical write in native leaf only; fail candidate on mismatch or changed serial, keep original copy exactly once. No live activation/ABI/release/asset changes. Add actual gap/tail producer mismatch viewport, scissor, depth range and native physical copy mismatch size/format regressions, plus split stage/transport receipt mismatches for output format, depth seed, retained role and sampled depth layout.",
-      "test": "Focused actual extracted C++17 -O0: R7_AUXILIARY_FILL_PROVENANCE_PASS 863; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 375. N100 minimal compile on exact changed blobs with previous source snapshot dependencies; local GitHub DNS unavailable. Actual D3D9 owner code uses mocked driver; stage harness consumes value receipts rather than real GPU MRT pixels. No new full Windows build or 16-car material QA.",
-      "ci": "Exact 23d47595: isolated package 46580795416 and HUD Inspector 46580795115 success; Build 46580795058 failed at Download upstream replacement EXE (not evidence of compilation failure); All-Car 46580795042 pbr-hlsl success, multicar failure at read-only OVC header/CRC/asset-layout/corruption smoke. No acceptance.",
-      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. No user HMD, GPU frame timing or all-car OVC acceptance. Extra value fields increase bounded native FIFO memory; actual performance not measured.",
-      "next_source_action": "Continue real A2/A4 mixed native leaf integration: exercise actual producer and actual consumer under the same ordered-stage and transport fixture, then audit direct live/shared copy/fill and raw offscreen Clear ownership and actual restore. Do not activate based on mock receipts."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
