@@ -46,7 +46,8 @@ constexpr DWORD D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4;
 struct D3DRECT{};
 struct D3DSURFACE_DESC { unsigned Width=100,Height=100,Format=1,MultiSampleType=0,MultiSampleQuality=0; };
 struct CandidatePairMock {std::uint64_t generation=1;} ExternalAtomicCandidates;
-unsigned probeStep=0,retireProbe=0,retireStep=0;
+unsigned probeStep=0,retireProbe=0,retireStep=0,frameRetireStep=0,frameRetireMode=0;
+extern std::uint64_t PresentEpoch,R7CandidateBoundarySerial,ExternalAtomicReplayEpoch;
 bool retireCandidate=false;
 void probe(){if(++probeStep==retireProbe)++ExternalAtomicCandidates.generation;}
 struct IDirect3DSurface9 {
@@ -62,7 +63,7 @@ unsigned followupCalls[2]{},followupClears[2]{};
 bool followupDepthless[2]{};
 
 HRESULT candidateClearHr=0;
-HRESULT call(){++step;if(step==retireStep)++ExternalAtomicCandidates.generation;return step==failAt?E_FAIL:0;}
+HRESULT call(){++step;if(step==retireStep)++ExternalAtomicCandidates.generation;if(step==frameRetireStep){if(frameRetireMode==1)++PresentEpoch;else ++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=PresentEpoch;}return step==failAt?E_FAIL:0;}
 struct IDirect3DDevice9 {
     HRESULT GetViewport(D3DVIEWPORT9* v){*v={};probe();return 0;}
     HRESULT SetViewport(const D3DVIEWPORT9*){return call();}
@@ -87,7 +88,8 @@ D3DSURFACE_DESC BackBufferDesc{},LastMainDepthClearDesc{};
 OutRunVR::DepthClearReplayStamp LastMainDepthClearStamp{};
 bool RightDepthSynchronized=false,RightStencilSynchronized=false,FirstDepthBootstrapLogged=true;
 unsigned DepthBootstrapAttempts=0,DepthBootstrapSuccesses=0;
-std::uint64_t PresentEpoch=7;
+std::uint64_t PresentEpoch=7,R7CandidateBoundarySerial=0;
+std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame(){return {PresentEpoch,R7CandidateBoundarySerial};}
 std::uint64_t ExternalAtomicReplayEpoch=0;
 enum class R7CandidateSeedResult { Unavailable, Seeded, DirtyRestore };
 R7CandidateSeedResult bootstrapReplay=R7CandidateSeedResult::Unavailable;
@@ -144,6 +146,14 @@ int main(){
         ++outerRestoreCases;
     }
     retireStep=failAt=0;
+    for(unsigned mode:{1u,2u})for(unsigned phase=0;phase<=3;++phase){
+        step=0;frameRetireMode=mode;frameRetireStep=phase;
+        const auto frame=R7EyeStateFrame();
+        if(!phase){if(mode==1)++PresentEpoch;else ++R7CandidateBoundarySerial;}
+        assert(!RestoreRightPassState(&dev,&leftRt,&leftDepth,{},nullptr,false,ExternalAtomicCandidates.generation,frame));
+        assert(step==phase);++outerRestoreCases;
+    }
+    frameRetireStep=0;PresentEpoch=7;R7CandidateBoundarySerial=0;ExternalAtomicReplayEpoch=0;
     std::cout<<"R30_SHARED_RESTORE_GENERATION_PASS "<<outerRestoreCases<<"\n";
     // Setup RT, depth, viewport, clear; then independent RT/depth/viewport
     // restore attempts. On setup failure the restoration still runs.
@@ -481,6 +491,15 @@ int main(){
         retireStep=0;
         ++retireCases;
     }
+    // Same resource generation, different physical frame: preserve successor receipts.
+    for(unsigned mode:{1u,2u})for(unsigned phase=1;phase<=8;++phase){
+        ResetProbe(0);frameRetireMode=mode;frameRetireStep=phase;
+        const auto generation=ExternalAtomicCandidates.generation;
+        const auto hr=ClearDest(&dev,0,nullptr,7,0,1.f,0);
+        assert(hr==(phase==1?D3D_OK:E_FAIL));
+        assert(step==phase&&notes==0&&ExternalAtomicReplayEpoch==PresentEpoch);
+        assert(ExternalAtomicCandidates.generation==generation);frameRetireStep=0;++retireCases;
+    }
     // Null main Z is an explicit color-only candidate route, never a
     // depth/stencil clear proof. Right physical bind follows the null Z.
     for(unsigned flags:{1u,2u,3u,4u}){
@@ -687,6 +706,9 @@ struct DrawStereoState{
 };
 std::uint64_t generation=1;
 std::uint64_t R7EyeStateGeneration() noexcept{return generation;}
+std::uint64_t frameEpoch=1,frameBoundary=0;
+std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame(){return {frameEpoch,frameBoundary};}
+unsigned retireMode=0;
 unsigned failAt=0,retireAt=0;
 bool cameraOk=true;
 struct Write {unsigned kind,reg,count;float first;};
@@ -694,7 +716,7 @@ std::vector<Write> writes;
 struct IDirect3DDevice9{
     HRESULT call(unsigned kind,unsigned reg,unsigned count,float first){
         writes.push_back({kind,reg,count,first});
-        if(writes.size()==retireAt)++generation;
+        if(writes.size()==retireAt){if(retireMode==0)++generation;else if(retireMode==1)++frameEpoch;else ++frameBoundary;}
         return writes.size()==failAt?-1:0;
     }
     HRESULT SetVertexShaderConstantF(UINT reg,const float* p,UINT count){return call(0,reg,count,*p);}
@@ -723,7 +745,7 @@ int main(){
     unsigned cases=0;
     // Both eye uploads, all restoration routes, failure and retirement
     // independently injected at every physical write, including final write.
-    for(unsigned route=0;route<8;++route){
+    for(retireMode=0;retireMode<3;++retireMode)for(unsigned route=0;route<8;++route){
         const bool restoring=route==1||route==4||route==7;
         const unsigned n=route<2?4:route<5?3:2;
         std::vector<Write> expected;
@@ -757,7 +779,7 @@ int main(){
             if(!restoring&&fail)count=std::min(count,fail);
             if(retire)count=std::min(count,retire);
             assert(writes.size()==count&&ok==(!fail&&!retire));
-            assert(generation==before+unsigned(retire&&retire<=count));
+            assert(generation==before+unsigned(retireMode==0&&retire&&retire<=count));
             for(unsigned i=0;i<count;++i){
                 const auto a=writes[i],b=expected[i];
                 assert(a.kind==b.kind&&a.reg==b.reg&&a.count==b.count&&a.first==b.first);
@@ -765,7 +787,7 @@ int main(){
             ++cases;
         }
     }
-    assert(cases==125);
+    assert(cases==375);
     failAt=retireAt=0;writes.clear();
     assert(!SetExternalPbrEyeConstants(&dev,d,-1));
     assert(!SetExternalPbrEyeConstants(&dev,d,2));
@@ -813,7 +835,9 @@ unsigned calls,retireAt,failAt,notes,poisons;
 bool initialAllocation,bootstrapDirty;
 std::uint64_t generation=1,ExternalAtomicReplayEpoch;
 std::uint64_t R7EyeStateGeneration(){return generation;}
-bool step(){++calls;if(calls==retireAt)++generation;return calls!=failAt;}
+std::uint64_t prepareEpoch=1,prepareBoundary=0;unsigned prepareRetireMode=0;
+std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame(){return {prepareEpoch,prepareBoundary};}
+bool step(){++calls;if(calls==retireAt){if(!prepareRetireMode)++generation;else if(prepareRetireMode==1)++prepareEpoch;else ++prepareBoundary;}return calls!=failAt;}
 bool InternalStereoPass=false;
 bool StereoWanted(){return true;} bool TargetIsBackBuffer(){return true;}
 std::atomic<bool> OcclusionQueryTrackingUnavailable{false};
@@ -873,6 +897,15 @@ int main(){
         assert(ExternalAtomicReplayEpoch==(interrupted?0u:17u));
         ++cases;
     }
+    for(prepareRetireMode=1;prepareRetireMode<=2;++prepareRetireMode)for(unsigned phase=1;phase<=6;++phase){
+        initialAllocation=false;calls=notes=0;retireAt=phase;failAt=0;bootstrapDirty=false;
+        RightDepthSynchronized=RightStencilSynchronized=false;ExternalAtomicReplayEpoch=17;
+        LastMainDepthClearStamp.count=0;const auto before=generation;
+        DrawStereoState state;bool dirty=false;
+        assert(!PrepareDuplicatedDraw(&dev,state,dirty)&&dirty&&calls==phase);
+        assert(generation==before&&notes==0&&ExternalAtomicReplayEpoch==17&&LastMainDepthClearStamp.count==0);++cases;
+    }
+    prepareRetireMode=0;
     calls=notes=0;retireAt=1;failAt=0;bootstrapDirty=false;
     {DrawStereoState state;bool dirty=false;
     assert(!PrepareDuplicatedDraw(&dev,state,dirty)&&dirty&&calls==1&&notes==1);}

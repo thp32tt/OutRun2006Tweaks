@@ -2227,9 +2227,11 @@ constexpr DWORD D3DCLEAR_TARGET=1,D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4;
 bool SUCCEEDED(HRESULT hr){return hr>=0;} bool FAILED(HRESULT hr){return hr<0;}
 std::uint64_t generation=1;
 std::uint64_t R7EyeStateGeneration(){return generation;}
+std::uint64_t initEpoch=1,initBoundary=0;unsigned initRetireMode=0;
+std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame(){return {initEpoch,initBoundary};}
 struct D3DRECT{};struct D3DVIEWPORT9{unsigned Width;};struct D3DSURFACE_DESC{unsigned Format;};
 unsigned calls=0,failAt=0,retireAt=0,scope=0,clearCount=0,flagsSeen=0,restoreMask=0;
-HRESULT step(){assert(scope);++calls;if(calls==retireAt)++generation;return calls==failAt?E_FAIL:S_OK;}
+HRESULT step(){assert(scope);++calls;if(calls==retireAt){if(!initRetireMode)++generation;else if(initRetireMode==1)++initEpoch;else ++initBoundary;}return calls==failAt?E_FAIL:S_OK;}
 struct IDirect3DSurface9{unsigned format=1;HRESULT GetDesc(D3DSURFACE_DESC* d){auto hr=step();d->Format=format;return hr;}};
 struct IDirect3DDevice9{
  IDirect3DSurface9 *rt=nullptr,*depth=nullptr,*savedRt=nullptr,*savedDepth=nullptr;
@@ -2265,6 +2267,13 @@ int main(){
    assert(scope==0);++cases;
   }
  }
+ for(initRetireMode=1;initRetireMode<=2;++initRetireMode)for(unsigned phase=1;phase<=8;++phase){
+  IDirect3DSurface9 left,z,right,rz;IDirect3DDevice9 d;d.rt=d.savedRt=&left;d.depth=d.savedDepth=&z;
+  generation=1;calls=clearCount=flagsSeen=restoreMask=0;failAt=0;retireAt=phase;bool dirty=false;
+  assert(!R7InitializeRightAttachments(&d,&right,&rz,&left,&z,{1920},{800},1,dirty)&&dirty&&calls==phase);
+  assert(generation==1&&scope==0);++cases;
+ }
+ initRetireMode=0;
  bool dirty=false;IDirect3DDevice9 d;calls=0;generation=2;assert(!R7InitializeRightAttachments(&d,nullptr,nullptr,nullptr,nullptr,{1920},{800},1,dirty)&&dirty&&!calls);
  std::cout<<"R7_INIT_ATTACHMENT_TRANSACTION_PASS "<<cases+1<<'\n';
 }

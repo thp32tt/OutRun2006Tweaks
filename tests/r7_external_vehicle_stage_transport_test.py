@@ -238,6 +238,7 @@ struct DepthHook {
     template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* s){++d->depthWrites;if(!d->depthBindNoOp)d->depth=s;if(d->retireOnDepth)++ExternalAtomicCandidates.generation;return S_OK;}
 } SetDepthStencilSurfaceHook;
 std::uint64_t R7EyeStateGeneration() noexcept{return ExternalAtomicCandidates.generation;}
+std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame() noexcept{return {PresentEpoch,R7CandidateBoundarySerial};}
 HRESULT IDirect3DDevice9::SetViewport(const D3DVIEWPORT9* v){++viewportWrites;if(rejectViewportWidth==v->Width)return E_FAIL;vp=*v;if(retireOnViewport)++ExternalAtomicCandidates.generation;return S_OK;}
 HRESULT IDirect3DDevice9::SetScissorRect(const RECT* r){++scissorWrites;scissor=*r;if(retireOnScissor)++ExternalAtomicCandidates.generation;return S_OK;}
 constexpr UINT OutRunWvpRegister=64,OutRunWvpRegisterCount=4;

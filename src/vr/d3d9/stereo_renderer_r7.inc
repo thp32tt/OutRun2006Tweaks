@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <utility>
 
 #include <spdlog/spdlog.h>
 
@@ -1427,16 +1428,18 @@ namespace OutRunVRStereo
 
         // Defined after the resource owner; eye-state helpers also serve R30.
         std::uint64_t R7EyeStateGeneration() noexcept;
+        std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame() noexcept;
 
         bool SetWvpOneRegisterAtATime(IDirect3DDevice9* device, const float* constants)
         {
             const auto generation=R7EyeStateGeneration();
+            const auto frame=R7EyeStateFrame();
             for(UINT reg=0;reg<OutRunWvpRegisterCount;++reg){
-                if(R7EyeStateGeneration()!=generation ||
+                if((R7EyeStateGeneration()!=generation||R7EyeStateFrame()!=frame) ||
                     FAILED(device->SetVertexShaderConstantF(
                         OutRunWvpRegister+reg,constants+reg*4,1)))return false;
             }
-            return R7EyeStateGeneration()==generation;
+            return (R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame);
         }
 
         // Ordinary HRESULT failures require independent recovery. A reset
@@ -1444,13 +1447,14 @@ namespace OutRunVRStereo
         bool RestoreWvpOneRegisterAtATime(IDirect3DDevice9* device, const float* constants)
         {
             const auto generation=R7EyeStateGeneration();
+            const auto frame=R7EyeStateFrame();
             bool ok=true;
             for(UINT reg=0;reg<OutRunWvpRegisterCount;++reg){
-                if(R7EyeStateGeneration()!=generation)return false;
+                if((R7EyeStateGeneration()!=generation||R7EyeStateFrame()!=frame))return false;
                 if(FAILED(device->SetVertexShaderConstantF(
                     OutRunWvpRegister+reg,constants+reg*4,1)))ok=false;
             }
-            return ok&&R7EyeStateGeneration()==generation;
+            return ok&&(R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame);
         }
 
         // The PBR VS consumes c4/c8 directly (not D3DTS_VIEW/PROJECTION).
@@ -1461,7 +1465,8 @@ namespace OutRunVRStereo
             if(!device || !draw.externalPbrWorld || eye<0 || eye>1)
                 return false;
             const auto generation=R7EyeStateGeneration();
-            auto current=[&](){return R7EyeStateGeneration()==generation;};
+            const auto frame=R7EyeStateFrame();
+            auto current=[&](){return (R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame);};
             const auto& view=draw.fixedEyeView[eye];
             const auto& projection=draw.fixedEyeProjection[eye];
             float camera[4]{};
@@ -1480,7 +1485,8 @@ namespace OutRunVRStereo
         {
             if(!device || !draw.externalPbrWorld)return false;
             const auto generation=R7EyeStateGeneration();
-            auto current=[&](){return R7EyeStateGeneration()==generation;};
+            const auto frame=R7EyeStateFrame();
+            auto current=[&](){return (R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame);};
             const bool viewOk=SUCCEEDED(device->SetVertexShaderConstantF(
                 4,draw.originalPbrView,4));
             if(!current())return false;
@@ -1496,7 +1502,8 @@ namespace OutRunVRStereo
             const DrawStereoState& draw,int eye)
         {
             const auto generation=R7EyeStateGeneration();
-            auto current=[&](){return R7EyeStateGeneration()==generation;};
+            const auto frame=R7EyeStateFrame();
+            auto current=[&](){return (R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame);};
             return device&&eye>=0&&eye<2&&
                 SUCCEEDED(device->SetTransform(
                     D3DTS_VIEW,&draw.fixedEyeView[eye]))&&current()&&
@@ -1509,12 +1516,13 @@ namespace OutRunVRStereo
         {
             if(!device)return false;
             const auto generation=R7EyeStateGeneration();
+            const auto frame=R7EyeStateFrame();
             const bool viewOk=SUCCEEDED(device->SetTransform(
                 D3DTS_VIEW,&draw.fixedOriginalView));
-            if(R7EyeStateGeneration()!=generation)return false;
+            if((R7EyeStateGeneration()!=generation||R7EyeStateFrame()!=frame))return false;
             const bool projectionOk=SUCCEEDED(device->SetTransform(
                 D3DTS_PROJECTION,&draw.fixedOriginalProjection));
-            return viewOk&&projectionOk&&R7EyeStateGeneration()==generation;
+            return viewOk&&projectionOk&&(R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame);
         }
 
 		bool FormatHasStencil(D3DFORMAT format)
@@ -1980,6 +1988,8 @@ namespace OutRunVRStereo
         std::uint64_t ExternalAtomicAllocationAttemptEpoch=0;
         // Physical presentation may not advance the stock PresentEpoch.
         std::uint64_t R7CandidateBoundarySerial=0;
+        std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame() noexcept
+        {return {PresentEpoch,R7CandidateBoundarySerial};}
         thread_local IDirect3DDevice9* R7ExpectedPhysicalPresentDevice=nullptr;
         thread_local IDirect3DSwapChain9* R7ExpectedPhysicalPresentChain=nullptr;
         thread_local bool R7ExpectedPresentExSeen=false,R7ExpectedChainPresentSeen=false;
@@ -7743,7 +7753,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
         bool
         RestoreRightPassState(IDirect3DDevice9* device,IDirect3DSurface9* savedRt,
             IDirect3DSurface9* savedDepth,const D3DVIEWPORT9& savedViewport,
-            const float* originalConstants,bool restoreWvp,std::uint64_t generation);
+            const float* originalConstants,bool restoreWvp,std::uint64_t generation,
+            std::pair<std::uint64_t,std::uint64_t> frame);
 
         // Initialization is a real attachment transaction, not just an allocation.
         // A failed restore must never allow the caller to raster into the wrong eye.
@@ -7753,7 +7764,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const D3DVIEWPORT9& initViewport,const D3DVIEWPORT9& savedViewport,
             std::uint64_t generation,bool& dirty)
         {
-            auto current=[&](){return R7EyeStateGeneration()==generation;};
+            const auto frame=R7EyeStateFrame();
+            auto current=[&](){return R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame;};
             dirty=false;
             if(!current()){dirty=true;return false;}
             InternalPassScope guard;
@@ -7777,7 +7789,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 static_cast<const D3DRECT*>(nullptr),flags,D3DCOLOR_XRGB(0,0,0),1.0f,0u));
             // Independent recovery after HRESULT failure; no stale setters after Reset.
             const bool restored=RestoreRightPassState(device,savedRt,savedDepth,
-                savedViewport,nullptr,false,generation);
+                savedViewport,nullptr,false,generation,frame);
             dirty=!restored||!current();
             return ok&&!dirty;
         }
@@ -7867,11 +7879,20 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			initViewport.X=0;initViewport.Y=0;
 			initViewport.Width=desc.Width;initViewport.Height=desc.Height;
             const auto generation=R7EyeStateGeneration();
+            const auto frame=R7EyeStateFrame();
             bool dirty=false;
             if(!R7InitializeRightAttachments(device,RightEyeSurface,RightEyeDepth,
                 TrackedRenderTarget,TrackedDepthStencil,initViewport,savedViewport,generation,dirty)){
                 // A retired owner may already have a different resource set.
+                if(R7EyeStateFrame()!=frame){
+                    if(captureRetired)*captureRetired=true;
+                    return false;
+                }
                 if(R7EyeStateGeneration()==generation)ReleaseStereoResources();
+                if(R7EyeStateFrame()!=frame){
+                    if(captureRetired)*captureRetired=true;
+                    return false;
+                }
                 if(dirty){
                     if(captureRetired)*captureRetired=true;
                     ExternalAtomicReplayEpoch=0;
@@ -8433,9 +8454,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
 
 		bool RestoreRightPassState(IDirect3DDevice9* device,IDirect3DSurface9* savedRt,
             IDirect3DSurface9* savedDepth,const D3DVIEWPORT9& savedViewport,
-            const float* originalConstants,bool restoreWvp,std::uint64_t generation)
+            const float* originalConstants,bool restoreWvp,std::uint64_t generation,
+            std::pair<std::uint64_t,std::uint64_t> frame=R7EyeStateFrame())
         {
-            auto current=[&](){return ExternalAtomicCandidates.generation==generation;};
+            auto current=[&](){return ExternalAtomicCandidates.generation==generation&&R7EyeStateFrame()==frame;};
             bool ok=true;
             // A normal HRESULT failure still requires independent recovery.
             // A retired generation, however, must never receive old bindings.
@@ -8457,10 +8479,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			++DepthBootstrapAttempts;
 			if(!device||!RightEyeSurface||!RightEyeDepth||!TrackedRenderTarget||!TrackedDepthStencil||!LastMainDepthClearStamp.Current(PresentEpoch))return false;
 			const auto generation=ExternalAtomicCandidates.generation;
-            auto current=[&](){return ExternalAtomicCandidates.generation==generation;};
+            const auto frame=R7EyeStateFrame();
+            auto current=[&](){return ExternalAtomicCandidates.generation==generation&&R7EyeStateFrame()==frame;};
             auto dirty=[&](){
-                ExternalAtomicReplayEpoch=0;
                 if(restoreFailed)*restoreFailed=true;
+                if(PresentEpoch!=frame.first||(R7EyeStateFrame()!=frame&&ExternalAtomicReplayEpoch==PresentEpoch))return false;
+                ExternalAtomicReplayEpoch=0;
                 RightDepthSynchronized=false;RightStencilSynchronized=false;
                 LastMainDepthClearStamp.Invalidate();
                 NoteRestoreFailure("right-eye depth bootstrap");
@@ -8503,13 +8527,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     if(ExternalAtomicReplayEpoch&&ExternalAtomicReplayEpoch==PresentEpoch){
                         const auto replay=R7ReplayInactiveEye(device,1,RightEyeSurface,RightEyeDepth,clearRight);
                         candidateDirty=replay==R7CandidateSeedResult::DirtyRestore;
-                        if(replay!=R7CandidateSeedResult::Seeded)ExternalAtomicReplayEpoch=0;
+                        if(current()&&replay!=R7CandidateSeedResult::Seeded)ExternalAtomicReplayEpoch=0;
                     }
                     if(!candidateDirty&&current())clearHr=clearRight();
                 }
                 // Always attempt outer recovery, even after candidate failure.
-                restoreOk=RestoreRightPassState(device,savedRt,savedDepth,savedViewport,nullptr,false,generation);
+                restoreOk=RestoreRightPassState(device,savedRt,savedDepth,savedViewport,nullptr,false,generation,frame);
             }
+            if(!current())return dirty();
             if(FAILED(clearHr)||!restoreOk||candidateDirty)ExternalAtomicReplayEpoch=0;
             if(candidateDirty)restoreOk=false;
             // A failed restore is not an ordinary unavailable depth replay.
@@ -8771,16 +8796,20 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(!FirstMrtRejectLogged){FirstMrtRejectLogged=true;spdlog::info("VR stereo: auxiliary MRT active; current Present is marked incomplete");}return false;}
             if(ActiveOcclusionQueries.load(std::memory_order_acquire)>0){++OcclusionStereoRejects;
             if(!FirstOcclusionRejectLogged){FirstOcclusionRejectLogged=true;spdlog::info("VR stereo: active D3D9 occlusion query kept single-eye; query result is shared without invalidating the stereo Present");}return false;}
-            if(!EnsureStereoResources(device,&bootstrapRestoreFailed)){
+            const auto frame=R7EyeStateFrame();
+            const bool resourcesReady=EnsureStereoResources(device,&bootstrapRestoreFailed);
+            if(R7EyeStateFrame()!=frame){bootstrapRestoreFailed=true;return false;}
+            if(!resourcesReady){
                 if(!bootstrapRestoreFailed)PoisonFrame(OutRunVR::StereoFailureResourceUnavailable);
                 return false;
             }
             // Initial allocation legitimately changes the candidate generation.
             // Once resources are ready, the entire preflight must use one owner.
             const auto generation=R7EyeStateGeneration();
-            auto current=[&](){return R7EyeStateGeneration()==generation;};
+            auto current=[&](){return R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame;};
             auto retired=[&](){
                 bootstrapRestoreFailed=true;
+                if(R7EyeStateFrame()!=frame)return false;
                 ExternalAtomicReplayEpoch=0;
                 RightDepthSynchronized=false;RightStencilSynchronized=false;
                 LastMainDepthClearStamp.Invalidate();
@@ -8999,11 +9028,15 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			}
 			DrawStereoState draw{};
 			bool bootstrapRestoreFailed=false;
-			const bool prepared=PrepareDuplicatedDraw(device,draw,bootstrapRestoreFailed);
+			const auto drawFrame=R7EyeStateFrame();
+            const bool prepared=PrepareDuplicatedDraw(device,draw,bootstrapRestoreFailed);
+            if(R7EyeStateFrame()!=drawFrame)return E_FAIL;
             // One owner from prepared state through fallback or both physical eyes.
             const auto leftGeneration=ExternalAtomicCandidates.generation;
-            auto leftCurrent=[&](){return ExternalAtomicCandidates.generation==leftGeneration;};
+            auto leftCurrent=[&](){return ExternalAtomicCandidates.generation==leftGeneration&&R7EyeStateFrame()==drawFrame;};
             auto retiredLeft=[&](){
+                // Do not poison an explicitly newer frame or reseeded pair.
+                if(PresentEpoch!=drawFrame.first||(R7EyeStateFrame()!=drawFrame&&ExternalAtomicReplayEpoch==PresentEpoch))return E_FAIL;
                 ExternalAtomicReplayEpoch=0;
                 RightDepthSynchronized=false;RightStencilSynchronized=false;
                 LastMainDepthClearStamp.Invalidate();
@@ -9161,9 +9194,11 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(!leftCurrent())return retiredLeft();
 			const HRESULT leftHr=drawCall();
             leftStockIdentity.Finish();
+            if(!leftCurrent()){retiredLeft();return leftHr;}
             const bool leftStockVerified=!leftOmission.owner||
                 (SUCCEEDED(leftHr)&&leftCurrent()&&ExternalAtomicReplayEpoch==PresentEpoch&&
                     R7VerifyNativeOuterRestore(device,TrackedRenderTarget,TrackedDepthStencil,savedViewport,leftGeneration));
+            if(!leftCurrent()){retiredLeft();return leftHr;}
             R7CompleteNativeStockOmission(leftOmission,0,leftStockVerified?leftHr:E_FAIL);
             if(!leftCurrent()){retiredLeft();return leftHr;}
 			if(FAILED(leftHr))
@@ -9198,7 +9233,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 				return leftHr;
 			}
 			const auto rightGeneration=leftGeneration;
-            auto rightCurrent=[&](){return ExternalAtomicCandidates.generation==rightGeneration;};
+            auto rightCurrent=[&](){return ExternalAtomicCandidates.generation==rightGeneration&&R7EyeStateFrame()==drawFrame;};
             IDirect3DSurface9*savedRt=TrackedRenderTarget,*savedDepth=TrackedDepthStencil;
 			HRESULT rightHr=D3D_OK;
 			OutRunVR::StereoFailureReason rightFailure=OutRunVR::StereoFailureRightStateFailed;
@@ -9234,12 +9269,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(SUCCEEDED(rightHr)&&mirrorCandidate&&ExternalAtomicReplayEpoch==PresentEpoch){
                     auto replay=R7ReplayInactiveDraw(device,1,RightEyeSurface,R7EffectiveRightEyeDepth(),
                         drawCall,up,indexedUp,true,&rightOmission,&rightStockIdentity);
+                    if(!rightCurrent()){retiredLeft();return leftHr;}
                     if(replay!=R7CandidateSeedResult::DirtyRestore&&
                         !R7VerifyStockSamplerBoundary(rightStockIdentity,device,RightEyeSurface,
                             R7EffectiveRightEyeDepth(),savedViewport,rightGeneration)){
                         if(rightCurrent())ExternalAtomicReplayEpoch=0;
                         replay=R7CandidateSeedResult::DirtyRestore;
                     }
+                    if(!rightCurrent()){retiredLeft();return leftHr;}
                     if(replay==R7CandidateSeedResult::DirtyRestore){
                         rightFailure=OutRunVR::StereoFailureRestoreFailed;
                         rightHr=E_FAIL;
@@ -9256,12 +9293,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
 					rightHr=drawCall();
 				}
                 rightStockIdentity.Finish();
+                if(!rightCurrent()){retiredLeft();return leftHr;}
                 const bool rightStockVerified=!rightOmission.owner||
                     (rightDrawAttempted&&SUCCEEDED(rightHr)&&rightCurrent()&&ExternalAtomicReplayEpoch==PresentEpoch&&
                         R7VerifyNativeOuterRestore(device,RightEyeSurface,R7EffectiveRightEyeDepth(),savedViewport,rightGeneration));
 				restoreOk=RestoreRightPassState(device,savedRt,savedDepth,
 					savedViewport,draw.originalConstants,
-					draw.worldStereo&&!draw.fixedFunctionWorld,rightGeneration);
+					draw.worldStereo&&!draw.fixedFunctionWorld,rightGeneration,drawFrame);
 				if(!rightCurrent())restoreOk=false;
                 else if(draw.externalPbrWorld) {
                     if(!RestoreExternalPbrConstants(device,draw))restoreOk=false;
@@ -9271,10 +9309,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(!rightCurrent())restoreOk=false;
                 if(restoreOk&&rightOmission.owner)
                     restoreOk=R7VerifyNativeOuterRestore(device,savedRt,savedDepth,savedViewport,rightGeneration);
+                if(!rightCurrent()){retiredLeft();return leftHr;}
                 R7CompleteNativeStockOmission(rightOmission,1,
                     restoreOk&&rightDrawAttempted&&rightStockVerified?rightHr:E_FAIL);
 			}
-			if(FAILED(rightHr)||!restoreOk)ExternalAtomicReplayEpoch=0;
+			if(!rightCurrent()){retiredLeft();return leftHr;}
+            if(FAILED(rightHr)||!restoreOk)ExternalAtomicReplayEpoch=0;
 			FrameHadDuplicatedDraw=true;
 			++DuplicatedDraws;
 			if(draw.worldStereo)
@@ -9442,6 +9482,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             auto admissionCurrent=[&](){return ExternalAtomicCandidates.generation==admissionGeneration&&
                 PresentEpoch==admissionEpoch&&R7CandidateBoundarySerial==admissionBoundary;};
             auto retiredClear=[&](){
+                if(PresentEpoch!=admissionEpoch||(R7CandidateBoundarySerial!=admissionBoundary&&ExternalAtomicReplayEpoch==PresentEpoch))return;
                 ExternalAtomicReplayEpoch=0;
                 LastMainDepthClearStamp.Invalidate();
                 RightDepthSynchronized=false;RightStencilSynchronized=false;
@@ -9490,10 +9531,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(captureRetired)return E_FAIL;
                 PoisonFrame(OutRunVR::StereoFailureResourceUnavailable);duplicate=false;
             }
+            if(PresentEpoch!=admissionEpoch||R7CandidateBoundarySerial!=admissionBoundary)return E_FAIL;
             if(!duplicate||FrameStereoIncomplete||FrameRightDrawFailed)
                 ExternalAtomicReplayEpoch=0;
             const auto clearGeneration=ExternalAtomicCandidates.generation;
-            auto clearCurrent=[&](){return ExternalAtomicCandidates.generation==clearGeneration;};
+            const auto clearFrame=R7EyeStateFrame();
+            auto clearCurrent=[&](){return ExternalAtomicCandidates.generation==clearGeneration&&R7EyeStateFrame()==clearFrame;};
             auto clearCall=[&](){return ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);};
             R7NativeMainClearReceipt leftClearReceipt{};
             auto leftClearResult=R7CandidateSeedResult::Unavailable;
@@ -9502,6 +9545,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(!clearCurrent()){retiredClear();return E_FAIL;}
                 leftClearResult=R7ReplayInactiveEye(device,0,TrackedRenderTarget,TrackedDepthStencil,clearCall,
                     false,!TrackedDepthStencil&&flags==D3DCLEAR_TARGET);
+                if(!clearCurrent()){retiredClear();return E_FAIL;}
                 if(leftClearResult!=R7CandidateSeedResult::Seeded)ExternalAtomicReplayEpoch=0;
                 if(leftClearResult==R7CandidateSeedResult::DirtyRestore){
                     RightDepthSynchronized=false;RightStencilSynchronized=false;
@@ -9512,6 +9556,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             if(!clearCurrent()){retiredClear();return E_FAIL;}
             const HRESULT leftHr=clearCall();
+            if(!clearCurrent()){retiredClear();return leftHr;}
             R7CompleteNativeMainClear(device,leftClearReceipt,0,leftClearResult,leftHr);
             if(!clearCurrent()){retiredClear();return leftHr;}
             if(SUCCEEDED(leftHr))RecordFullMainDepthClear(device,count,rects,flags,z,stencil);
@@ -9534,8 +9579,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if((flags&D3DCLEAR_STENCIL)&&SurfaceHasStencil(TrackedDepthStencil))RightStencilSynchronized=false;
                 PoisonFrame(OutRunVR::StereoFailureViewportUnavailable);return leftHr;
             }
-            const auto rightGeneration=ExternalAtomicCandidates.generation;
-            auto rightCurrent=[&](){return ExternalAtomicCandidates.generation==rightGeneration;};
+            const auto rightGeneration=clearGeneration;
+            auto rightCurrent=[&](){return clearCurrent();};
             IDirect3DSurface9* savedRt=TrackedRenderTarget,*savedDepth=TrackedDepthStencil;
             HRESULT rightHr=D3D_OK;
             bool restoreOk=true,candidateDirty=false;
@@ -9555,19 +9600,22 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     rightClearReceipt=R7CaptureNativeMainClear(device,flags,count==0&&!rects,color);
                     if(rightCurrent())rightClearResult=R7ReplayInactiveEye(device,1,RightEyeSurface,R7EffectiveRightEyeDepth(),clearCall,
                         false,!savedDepth&&flags==D3DCLEAR_TARGET);
-                    if(rightClearResult!=R7CandidateSeedResult::Seeded)ExternalAtomicReplayEpoch=0;
+                    if(rightCurrent()&&rightClearResult!=R7CandidateSeedResult::Seeded)ExternalAtomicReplayEpoch=0;
                     candidateDirty=rightClearResult==R7CandidateSeedResult::DirtyRestore;
                 }
                 if(!rightCurrent())rightHr=E_FAIL;
                 if(SUCCEEDED(rightHr)&&!candidateDirty)rightHr=clearCall();
+                if(!rightCurrent()){retiredClear();return E_FAIL;}
                 rightClearStockVerified=R7NativeMainClearStockState(device,rightClearReceipt,1,
                     rightClearResult,rightHr);
-                restoreOk=RestoreRightPassState(device,savedRt,savedDepth,savedViewport,nullptr,false,rightGeneration);
+                restoreOk=RestoreRightPassState(device,savedRt,savedDepth,savedViewport,nullptr,false,rightGeneration,clearFrame);
                 if(restoreOk&&rightClearReceipt.ticket.owner)
                     restoreOk=R7VerifyNativeOuterRestore(device,savedRt,savedDepth,savedViewport,rightGeneration);
             }
+            if(!rightCurrent()){retiredClear();return E_FAIL;}
             R7CompleteNativeMainClear(device,rightClearReceipt,1,rightClearResult,
                 restoreOk&&!candidateDirty&&rightClearStockVerified?rightHr:E_FAIL,true);
+            if(!rightCurrent()){retiredClear();return E_FAIL;}
             if(FAILED(rightHr)||!restoreOk||candidateDirty)ExternalAtomicReplayEpoch=0;
             // A dirty RT/depth/viewport restore invalidates attachment identity,
             // even when the requested Clear only wrote color. Do not certify
@@ -9579,13 +9627,21 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 NoteRestoreFailure("right-eye clear");
                 return E_FAIL;
             }
-            if(FAILED(rightHr)){FrameRightDrawFailed=true;if((flags&D3DCLEAR_ZBUFFER)!=0)RightDepthSynchronized=false;if((flags&D3DCLEAR_STENCIL)!=0&&SurfaceHasStencil(TrackedDepthStencil))RightStencilSynchronized=false;PoisonFrame(OutRunVR::StereoFailureClearFailed);}else if(ClearCoversStereoBackbuffer(device,count,rects)){if((flags&D3DCLEAR_ZBUFFER)!=0)RightDepthSynchronized=true;if((flags&D3DCLEAR_STENCIL)!=0&&SurfaceHasStencil(TrackedDepthStencil))RightStencilSynchronized=true;
+            if(FAILED(rightHr)){FrameRightDrawFailed=true;if((flags&D3DCLEAR_ZBUFFER)!=0)RightDepthSynchronized=false;if((flags&D3DCLEAR_STENCIL)!=0&&SurfaceHasStencil(TrackedDepthStencil))RightStencilSynchronized=false;PoisonFrame(OutRunVR::StereoFailureClearFailed);}else {
+                const bool covers=ClearCoversStereoBackbuffer(device,count,rects);
+                if(!clearCurrent()){retiredClear();return leftHr;}
+                if(!covers)return leftHr;
+                const bool stencilCovered=(flags&D3DCLEAR_STENCIL)!=0&&SurfaceHasStencil(TrackedDepthStencil);
+                if(!clearCurrent()){retiredClear();return leftHr;}
+                if((flags&D3DCLEAR_ZBUFFER)!=0)RightDepthSynchronized=true;
+                if(stencilCovered)RightStencilSynchronized=true;
                 if(ExternalAtomicReplayEpoch!=PresentEpoch&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                     !OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay&&
                     (flags&(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER))==(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER)&&
                     (Settings::VRExternalFerrariTest||Settings::VRF50ExternalModel))
                 {
                     const auto seed=R7BeginExternalAtomicResourceTransaction(device,savedViewport,flags,color,z,stencil);
+                    if(R7EyeStateFrame()!=clearFrame)return leftHr;
                     if(seed==R7CandidateSeedResult::DirtyRestore){
                         RightDepthSynchronized=false;RightStencilSynchronized=false;
                         LastMainDepthClearStamp.Invalidate();
