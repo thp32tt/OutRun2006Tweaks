@@ -2209,8 +2209,13 @@ namespace OutRunVRStereo
                 return R7CandidateSeedResult::Unavailable;
             const auto generation=pair.generation;
             const auto boundary=R7CandidateBoundarySerial;
+            const auto serial=R7AuxiliaryContentSerial;
             auto current=[&](){return pair.generation==generation&&pair.device==d;};
-            auto rasterCurrent=[&](){return current()&&R7CandidateBoundarySerial==boundary;};
+            // A depthless color-only receipt has no Z attachment to identify
+            // a reentrant scene transition. Keep its content boundary exact
+            // through capture, private raster and final restore.
+            auto rasterCurrent=[&](){return current()&&R7CandidateBoundarySerial==boundary&&
+                (!depthlessColorOnly||R7AuxiliaryContentSerial==serial);};
             IDirect3DSurface9* rt=nullptr;
             IDirect3DSurface9* depth=nullptr;
             D3DVIEWPORT9 viewport{};
@@ -2694,7 +2699,9 @@ namespace OutRunVRStereo
             std::uint64_t generation,std::uint64_t epoch,std::uint64_t boundary) noexcept
         {
             auto& p=ExternalAtomicCandidates;
+            const auto serial=R7AuxiliaryContentSerial;
             auto current=[&](){return epoch&&PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch&&
+                R7AuxiliaryContentSerial==serial&&
                 p.generation==generation&&R7CandidateBoundarySerial==boundary&&p.device==device&&
                 !R7CandidateResetInFlight&&!R7VehicleStageInFlight&&TargetIsBackBuffer()&&
                 p.provenLiveColor[0]==TrackedRenderTarget&&p.provenLiveColor[1]==RightEyeSurface&&
@@ -7396,21 +7403,23 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             if(!current())return E_FAIL;
             R7InvalidateSealedContent();
+            const auto captureSerial=R7AuxiliaryContentSerial;
+            auto captureCurrent=[&](){return rasterCurrent()&&R7AuxiliaryContentSerial==captureSerial;};
             IDirect3DSurface9* rt=nullptr;
             IDirect3DSurface9* depth=nullptr;
             int eye=-1;
-            if(rasterCurrent()&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
+            if(captureCurrent()&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                 !AnyAuxRenderTargetActive()&&
                 !OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
                 ActiveOcclusionQueries.load(std::memory_order_acquire)==0&&
                 !OutRunVR::DinoSidecar::ActiveExternalStereoMesh&&
-                TargetIsBackBuffer()&&rasterCurrent()&&
-                SUCCEEDED(device->GetRenderTarget(0,&rt))&&rt&&rasterCurrent()){
+                TargetIsBackBuffer()&&captureCurrent()&&
+                SUCCEEDED(device->GetRenderTarget(0,&rt))&&rt&&captureCurrent()){
                 const auto depthHr=device->GetDepthStencilSurface(&depth);
                 const bool attached=depth?SUCCEEDED(depthHr):
                     depthHr==D3DERR_NOTFOUND&&!TrackedDepthStencil&&R7RetainedMainDepthPair()&&
                     (!clearFlags||clearFlags==D3DCLEAR_TARGET);
-                if(attached&&rasterCurrent()){
+                if(attached&&captureCurrent()){
                     if(rt==TrackedRenderTarget&&depth==TrackedDepthStencil)eye=0;
                     else if(rt==RightEyeSurface&&depth==R7EffectiveRightEyeDepth())eye=1;
                 }
@@ -7419,6 +7428,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             R7NativeOmissionTicket pendingOmission{};
             R7NativeStockSamplerIdentity stockIdentity;
             if(current()){
+                if(!captureCurrent())eye=-1;
                 RevokeDepthClearReplayBeforeLeftDraw(device,eye>=0);
                 // Depth/stencil write-mask queries may themselves retire
                 // ownership or end the candidate frame.
@@ -8224,8 +8234,11 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			{
 				InternalPassScope guard;
 				rightHr=SetRenderTargetHook.stdcall<HRESULT>(device,0u,RightEyeSurface);
-				if(SUCCEEDED(rightHr)&&rightCurrent())
-					rightHr=SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,R7EffectiveRightEyeDepth());
+				if(SUCCEEDED(rightHr)&&rightCurrent()){
+                    if(savedDepth)
+					    rightHr=SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,RightEyeDepth);
+                    else rightHr=SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,nullptr);
+                }
 				if(SUCCEEDED(rightHr)&&rightCurrent())
 					rightHr=device->SetViewport(&savedViewport);
                 if(!rightCurrent())rightHr=E_FAIL;
@@ -8535,7 +8548,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
             {
                 InternalPassScope guard;
                 rightHr=SetRenderTargetHook.stdcall<HRESULT>(device,0u,RightEyeSurface);
-                if(SUCCEEDED(rightHr)&&rightCurrent())rightHr=SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,R7EffectiveRightEyeDepth());
+                if(SUCCEEDED(rightHr)&&rightCurrent()){
+                    if(savedDepth)rightHr=SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,RightEyeDepth);
+                    else rightHr=SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,nullptr);
+                }
                 if(SUCCEEDED(rightHr)&&rightCurrent())rightHr=device->SetViewport(&savedViewport);
                 if(!rightCurrent())rightHr=E_FAIL;
                 if(SUCCEEDED(rightHr)&&ExternalAtomicReplayEpoch==PresentEpoch){

@@ -31,7 +31,9 @@ stage=r7[a:r7.index("const char* NativeVehicleReplacementBlockReason()",a)]
 a=r7.index("const char* NativeVehicleReplacementBlockReason()",a)
 native_api=r7[a:r7.index("void R7SetDirectResetRasterOwner(",a)]
 a=r7.index("bool R7NativeStockOnlyDraw()")
-native_omit=r7[a:r7.index("// Raw R29/R30 owners",a)]
+native_omit=r7[a:r7.index("bool RestoreRightPassState(",a)]
+a=r7.index("void RevokeDepthClearReplayBeforeLeftDraw(")
+revoke=r7[a:r7.index("// Direct stock fallbacks",a)]
 a=r7.index("bool R7RetainedMainDepthPair()")
 native_replay_eye=r7[a:r7.index("// Narrow shared-source owner:",a)]
 a=r7.index("HRESULT __stdcall SetDepthStencilSurfaceDest(")
@@ -68,6 +70,7 @@ stub=r'''
 using HRESULT=int;using UINT=unsigned;using DWORD=unsigned;
 constexpr HRESULT S_OK=0,S_FALSE=1,E_FAIL=-1,D3DERR_NOTFOUND=-2,D3DERR_INVALIDCALL=-3;
 constexpr int D3DPT_TRIANGLELIST=4,D3DISSUE_END=1;
+constexpr DWORD D3DCLEAR_TARGET=1,D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4;
 bool SUCCEEDED(HRESULT hr){return hr>=0;} bool FAILED(HRESULT hr){return hr<0;}
 enum D3DTEXTUREFILTERTYPE {D3DTEXF_NONE,D3DTEXF_LINEAR};
 struct RECT {int left=0,top=0,right=800,bottom=600;};
@@ -87,10 +90,11 @@ struct IDirect3DDevice9 {
     HRESULT GetSwapChain(unsigned,IDirect3DSwapChain9** out){*out=&chain;++chain.refs;return S_OK;}
     IDirect3DSurface9 *rt=nullptr,*depth=nullptr,*aux=nullptr;
     D3DVIEWPORT9 vp{};RECT scissor{};unsigned rejectViewportWidth=0;
-    bool depthReadFail=false,depthBindNoOp=false;
+    bool depthReadFail=false,depthBindNoOp=false,mutateDepthRead=false;
+    unsigned depthReads=0,mutateDepthAt=0;
     HRESULT StretchRect(IDirect3DSurface9*,const RECT*,IDirect3DSurface9*,const RECT*,D3DTEXTUREFILTERTYPE);
     HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** p){*p=slot?(slot==1?aux:nullptr):rt;if(*p)++(*p)->refs;return *p?S_OK:D3DERR_NOTFOUND;}
-    HRESULT GetDepthStencilSurface(IDirect3DSurface9** p){*p=depth;if(*p)++(*p)->refs;return depthReadFail?E_FAIL:*p?S_OK:D3DERR_NOTFOUND;}
+    HRESULT GetDepthStencilSurface(IDirect3DSurface9** p);
     HRESULT GetViewport(D3DVIEWPORT9* out){*out=vp;return S_OK;}
     HRESULT GetScissorRect(RECT* out){*out=scissor;return S_OK;}
     HRESULT SetViewport(const D3DVIEWPORT9* v){if(rejectViewportWidth==v->Width)return E_FAIL;vp=*v;return S_OK;}
@@ -121,7 +125,9 @@ namespace Settings {bool VRExternalFerrariTest=true,VRF50ExternalModel=false,VRD
 bool HostDirectTransportReady(){return true;}
 IDirect3DSurface9 *BackBuffer=nullptr,*TrackedRenderTarget=nullptr,*TrackedDepthStencil=nullptr,*RightEyeSurface=nullptr,*RightEyeDepth=nullptr;
 IDirect3DSurface9* R7EffectiveRightEyeDepth() noexcept{return TrackedDepthStencil?RightEyeDepth:nullptr;}
-struct Stamp {unsigned invalidated=0;void Invalidate(){++invalidated;}void OnBindingChange(bool changed){if(changed)Invalidate();}} LastMainDepthClearStamp;
+struct Stamp {unsigned invalidated=0;DWORD flags=0;void Invalidate(){++invalidated;}
+    bool Current(std::uint64_t)const{return false;}
+    void OnPotentialWrite(DWORD){} void OnBindingChange(bool changed){if(changed)Invalidate();}} LastMainDepthClearStamp;
 bool RightDepthSynchronized=true,RightStencilSynchronized=true;
 unsigned restoreErrors=0,rawCalls=0,rawFail=0,rawReset=0,rawPresent=0,copyCalls=0,copyFail=0,copyFailSecond=0,fenceCalls=0,fenceRevoke=0;
 unsigned auxAt=0,viewportAt=0,scissorAt=0,rawMutationAt=0,auxRestoreCalls=0;
@@ -154,6 +160,12 @@ struct DepthHook {
     template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* s){if(!d->depthBindNoOp)d->depth=s;return S_OK;}
 } SetDepthStencilSurfaceHook;
 void R7InvalidateSealedContent() noexcept;
+HRESULT IDirect3DDevice9::GetDepthStencilSurface(IDirect3DSurface9** p){
+    *p=depth;if(*p)++(*p)->refs;
+    ++depthReads;
+    if(mutateDepthRead||depthReads==mutateDepthAt)R7InvalidateSealedContent();
+    return depthReadFail?E_FAIL:*p?S_OK:D3DERR_NOTFOUND;
+}
 struct DrawHook {
     explicit operator bool()const{return true;}
     template<class H>H stdcall(IDirect3DDevice9* d,int,int,UINT,UINT,UINT,UINT){
@@ -237,7 +249,13 @@ struct R7SceneBindingProof {
     bool HasDepth()const noexcept{return false;}
 };
 template<class Bind>HRESULT R7ExecuteAuxiliaryDepthBind(IDirect3DDevice9*,IDirect3DSurface9*,bool,Bind&& bind){return bind();}
-struct R7NativeStockSamplerIdentity {};
+struct R7NativeStockSamplerIdentity {void Verify(){}void Finish(){}};
+bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept{return false;}
+bool LeftDrawMayWriteDepth(IDirect3DDevice9*){return false;}
+bool LeftDrawMayWriteStencil(IDirect3DDevice9*){return false;}
+template<class Draw>bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Draw&,bool,HRESULT&,bool&,DWORD,bool,bool,bool){return false;}
+template<class Draw>HRESULT R7ExecuteAuxiliaryRaster(IDirect3DDevice9*,Draw& draw,bool,bool){return draw();}
+namespace OutRunVR::DinoSidecar {bool ActiveExternalStereoMesh=false;}
 struct IDirect3DBaseTexture9;
 template<class Draw>HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9*,unsigned,Draw& draw,bool&,bool,
     IDirect3DBaseTexture9*,IDirect3DBaseTexture9* const*,unsigned,
@@ -1064,6 +1082,42 @@ int main(){
         else assert(f.output[0].pixels==23&&f.output[1].pixels==24);
         ++cases;
     }
+    // Real raw R29/R30 owner: candidate + exact original stock call
+    // on each eye, depthless Color Clear and invalid physical Z inputs.
+    for(unsigned fault=0;fault<7;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+        const auto z0=f.privZ[0].draws,z1=f.privZ[1].draws;
+        assert(SetDepthStencilSurfaceDestR9(&f.d,nullptr)==S_OK);
+        unsigned privateCalls=0,stockCalls=0;
+        for(unsigned eye=0;eye<2;++eye){
+            f.d.rt=&f.stock[eye];f.d.depth=nullptr;
+            if(eye&&fault==2)f.d.depthReadFail=true;
+            if(eye&&fault==3)f.d.depth=&f.stockZ[eye];
+            if(eye&&fault==4)f.d.mutateDepthAt=f.d.depthReads+1; // raw admission read
+            if(eye&&fault==5)f.d.mutateDepthAt=f.d.depthReads+2; // isolated capture read
+            DWORD flags=fault==1?D3DCLEAR_TARGET:eye&&fault==6?D3DCLEAR_ZBUFFER:0;
+            auto draw=[&](){
+                if(f.d.rt==&f.priv[eye]){assert(!f.d.depth);++privateCalls;f.d.rt->pixels=37+eye;}
+                else {assert(f.d.rt==&f.stock[eye]);++stockCalls;f.d.rt->pixels=17+eye;}
+                return S_OK;
+            };
+            assert(R7ExecuteRawCandidateVb(&f.d,draw,false,false,flags)==S_OK);
+        }
+        f.d.rt=&f.stock[0];f.d.depth=nullptr;f.d.depthReadFail=false;
+        assert(stockCalls==2&&privateCalls==(fault<=1?2u:1u));
+        assert(f.privZ[0].draws==z0&&f.privZ[1].draws==z1);
+        if(fault<=1){
+            auto primary=f.Queue();auto reserve=R7PrepareAtomicPresentFallback(&f.d,primary);
+            assert(reserve&&R7PublishAtomicPairOrStock(&f.d,primary,reserve,7,0));
+            assert(f.output[0].pixels==37&&f.output[1].pixels==38);
+        }else assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
+        ++cases;
+    }
+    // A reentrant content mutation during the upper depth binding
+    // readback must not authorize an unproven retained main null Z.
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+     f.d.mutateDepthRead=true;assert(SetDepthStencilSurfaceDestR9(&f.d,nullptr)==S_OK);
+     assert(!ExternalAtomicReplayEpoch&&!TrackedDepthStencil&&!f.Transfer().handled);++cases;}
     // Native FIFO must reject a depthless versus depth-bound mismatch.
     {NativeAuxiliaryInputGraph a{},b{};a.captured=b.captured=true;
      a.mainDepthAbsent=true;assert(!a.Same(b));b.mainDepthAbsent=true;assert(a.Same(b));++cases;}
@@ -1409,6 +1463,6 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+native_predicate+native_replay_eye+native_omit+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

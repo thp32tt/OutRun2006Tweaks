@@ -145,7 +145,7 @@ atomic_stub=r'''
 #include <cassert>
 #include <cstdint>
 #include <cstring>
-std::uint64_t R7CandidateBoundarySerial=0;
+std::uint64_t R7CandidateBoundarySerial=0,R7AuxiliaryContentSerial=0;
 #include <initializer_list>
 using HRESULT=int;
 using UINT=unsigned;
@@ -888,7 +888,7 @@ entry=source[source.index("R7CandidateSeedResult R7BeginExternalAtomicResourceTr
 # The auxiliary raster owner has its own actual-body regression fixture.
 a=entry.index("// A verified auxiliary pass may preserve")
 b=entry.index("// Replay one physical draw",a)
-entry=entry[:a]+entry[b:]
+entry=entry[:a]+source[source.index("bool R7RetainedMainDepthPair()"):source.index("bool R7ResumeProvenMainDepth(")]+entry[b:]
 retention_stub=r'''
 #define __stdcall
 #include <cassert>
@@ -970,6 +970,9 @@ enum class R7CandidateSeedResult{Unavailable,Seeded,DirtyRestore};
 IDirect3DSurface9 left,right,color,rc;
 IDirect3DSurface9 *TrackedDepthStencil=&left,*RightEyeDepth=&right,
     *TrackedRenderTarget=&color,*RightEyeSurface=&rc;
+IDirect3DSurface9* R7EffectiveRightEyeDepth() noexcept{return TrackedDepthStencil?RightEyeDepth:nullptr;}
+bool R7NativeOrderedMainScreenAllowed(bool=false,bool=false){return true;}
+struct RECT{};
 struct Pair{
     struct Desc{D3DFORMAT Format=3;}depthDesc;
     IDirect3DSurface9* provenLiveColor[2]{};
@@ -1007,7 +1010,8 @@ unsigned interruptRaster=0;
 R7CandidateSeedResult seedResult=R7CandidateSeedResult::Seeded;
 template<class C,class D,class R>R7CandidateSeedResult R7SeedInactivePair(
     Pair&,IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,C,D,R raster,
-    unsigned=0,unsigned=2,bool=true,bool omit=false,bool=false,HRESULT(*)(IDirect3DDevice9*,UINT) noexcept=nullptr){
+    unsigned=0,unsigned=2,bool=true,bool omit=false,bool=false,HRESULT(*)(IDirect3DDevice9*,UINT) noexcept=nullptr,
+    const D3DVIEWPORT9* =nullptr,const RECT* =nullptr,bool=false){
     ++rasterCalls;if(seedResult==R7CandidateSeedResult::Seeded&&!omit)raster();
     if(interruptRaster==1)++PresentEpoch;
     if(interruptRaster==2)ExternalAtomicCandidates.Reset();
@@ -2087,7 +2091,7 @@ assert reset_ex.index("notification.Notify();") < reset_ex.index("R7RetireDirect
 # attachment owner mock that reports retired generation as DirtyRestore.
 up_start=source.index("template<class DrawCall>\n        R7CandidateSeedResult R7ReplayInactiveDraw(")
 up_owner=source[up_start:source.index("// Raw R29/R30 owners",up_start)]
-input_owner=source[source.index("template<class Draw,class Current>\n        HRESULT R7SceneAuxiliaryInputDraw("):source.index("        // Extend an exact scene RTT")]
+input_owner=source[source.index("template<class Draw,class Current>\n        HRESULT R7SceneAuxiliaryInputDraw("):source.index("OutRunVR::DinoSidecar::NativeAuxiliaryRasterShape R7SceneClearShape(")]
 up_input_stub=r'''
 #include <cassert>
 #include <cstdint>
@@ -2131,13 +2135,13 @@ struct IDirect3DDevice9{
         ++indexSets;return event(5);
     }
 };
-bool R7NativeOrderedMainScreenAllowed(bool=false){return true;}
+bool R7NativeOrderedMainScreenAllowed(bool=false,bool=false){return true;}
 struct R7NativeStockSamplerIdentity {};
-struct MockNativeInputs {};
+struct MockNativeInputs {bool mainDepthAbsent=false;};
 std::uint64_t R7AuxiliaryContentSerial=0;
 template<class Draw>HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9*,unsigned,Draw& draw,bool&,bool,void*,void*,unsigned,MockNativeInputs*,R7NativeStockSamplerIdentity*){return draw();}
 template<class DrawCall>R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9* d,unsigned,
-    IDirect3DSurface9*,IDirect3DSurface9*,DrawCall& draw,bool omit=false){
+    IDirect3DSurface9*,IDirect3DSurface9*,DrawCall& draw,bool omit=false,bool=false){
     const auto gen=ExternalAtomicCandidates.generation,serial=R7CandidateBoundarySerial;
     const auto hr=omit?S_OK:draw();
     if(ExternalAtomicCandidates.generation!=gen||ExternalAtomicCandidates.device!=d)
