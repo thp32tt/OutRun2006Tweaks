@@ -5531,7 +5531,7 @@ namespace OutRunVRStereo
                             auto guardedDraw=[&](){return !depthOnly||zeroColorWrites(current)?draw():E_FAIL;};
                             return R7ExecuteSceneSamplerDraw(device,selected%2,guardedDraw,
                                 inputDirty,true,proof.stockTexture,forbiddenOutputs,slots-1,
-                                nativePhysical?&nativeInputs:nullptr,nativePhysical?&stockIdentity:nullptr);};
+                                nativePhysical?&nativeInputs:nullptr,&stockIdentity);};
                         const HRESULT hr=clear?draw():R7SceneAuxiliaryInputDraw(device,sampledDraw,
                             up,indexedUp,inputDirty,current);
                         privateOk=SUCCEEDED(hr)&&!inputDirty&&current()&&verify(mirror,mirrorDepth,current)&&
@@ -5570,8 +5570,19 @@ namespace OutRunVRStereo
                     if(owner())ExternalAtomicReplayEpoch=0;
                     dirty=true;cleanup();result=E_FAIL;return true;
                 }
+                // Sampler parity is required even before a native leaf opens:
+                // an offscreen producer may feed that leaf later this Present.
+                // A restore callback can change the game's stock sampler after
+                // the private draw restored its own bindings. Retire only the
+                // candidate in that case; the original draw still runs once.
                 stockIdentity.Verify();
-                if(!owner()){dirty=true;cleanup();result=E_FAIL;return true;}
+                // The sampler readback itself can reenter attachment setters.
+                // Never issue stock raster into an unrelated MRT/depth target.
+                if(!owner()||(privateOk&&!verify(stock,stockDepth,owner))){
+                    if(owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary)
+                        ExternalAtomicReplayEpoch=0;
+                    dirty=true;cleanup();result=E_FAIL;return true;
+                }
                 result=draw();
                 stockIdentity.Finish();
                 bool extraProof=current()&&(!depthOnly||clear||zeroColorWrites(current));
@@ -5665,8 +5676,10 @@ namespace OutRunVRStereo
                 }
             }
             if(!current()||!nativeStamp.CompletePhysical(nativeTicket)||
-                !nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole,nativeInputs))
-                ExternalAtomicReplayEpoch=0;
+                !nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole,nativeInputs)){
+                if(owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary)
+                    ExternalAtomicReplayEpoch=0;
+            }
             return true;
         }
 
@@ -7438,7 +7451,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 auto sampledDraw=[&](){return allowStockOnly?
                     R7ExecuteSceneSamplerDraw(device,eye,drawCall,inputRestoreFailed,false,nullptr,nullptr,0,
                         omission.auxiliary?&omission.inputs:nullptr,
-                         omission.auxiliary?stockIdentity:nullptr):drawCall();};
+                        stockIdentity):drawCall();};
                 const auto generation=ExternalAtomicCandidates.generation;
                 const auto boundary=R7CandidateBoundarySerial,epoch=PresentEpoch;
                 auto current=[&](){return ExternalAtomicCandidates.generation==generation&&

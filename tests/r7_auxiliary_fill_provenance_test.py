@@ -120,9 +120,10 @@ struct IDirect3DDevice9{
  HRESULT SetStreamSource(UINT,IDirect3DVertexBuffer9* v,UINT o,UINT s){if(!skipStreamSet){stream=v;offset=o;stride=s;}return failStreamSet?E_FAIL:S_OK;}
  HRESULT SetIndices(IDirect3DIndexBuffer9* i){if(!skipIndexSet)indices=i;return failIndexSet?E_FAIL:S_OK;}
  unsigned binds=0,failBind=0,skipBind=0;unsigned viewportSets=0,failViewport=0;
+ void (*onViewport)()=nullptr;
  unsigned depthCreates=0,depthCreateOffset=0,depthBinds=0,failDepthBind=0;bool failDepthCreate=false,aliasDepth=false,badDepthDesc=false;
  HRESULT CreateDepthStencilSurface(UINT w,UINT h,D3DFORMAT f,D3DMULTISAMPLE_TYPE m,DWORD q,BOOL discard,IDirect3DSurface9** out,HANDLE*){assert(!discard);if(failDepthCreate)return E_FAIL;assert(depthCreates+depthCreateOffset<8);auto* p=aliasDepth?depth:&privateZ[depthCreates+depthCreateOffset];++depthCreates;p->desc={w,h,D3DUSAGE_DEPTHSTENCIL,D3DPOOL_DEFAULT,m,f,q};if(badDepthDesc)++p->desc.Width;p->AddRef();*out=p;return S_OK;}
- HRESULT SetViewport(const D3DVIEWPORT9* v){++viewportSets;vp=*v;return viewportSets==failViewport?E_FAIL:S_OK;}
+ HRESULT SetViewport(const D3DVIEWPORT9* v){++viewportSets;vp=*v;if(onViewport)onViewport();return viewportSets==failViewport?E_FAIL:S_OK;}
  HRESULT SetScissorRect(const RECT* r){clip=*r;return S_OK;}
  HRESULT GetViewport(D3DVIEWPORT9* v){*v=vp;return S_OK;}
  HRESULT GetScissorRect(RECT* r){*r=clip;return S_OK;}
@@ -246,7 +247,7 @@ void reset(){
  game.depthCreates=game.depthCreateOffset=game.depthBinds=game.failDepthBind=0;game.failDepthCreate=game.aliasDepth=game.badDepthDesc=false;
  game.stream=&vb;game.indices=&ib;game.offset=16;game.stride=32;
  game.failStreamGet=game.failIndexGet=game.failStreamSet=game.failIndexSet=game.skipStreamSet=game.skipIndexSet=false;
- game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
+ game.onViewport=nullptr;game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
  copyCallbackAt=0;onCopy=nullptr;creates=copies=fills=composes=copyFail=copyReentry=0;createFail=fillFail=fillReentry=delegateBase=false;
  cl.pixels=cr.pixels=left.pixels=right.pixels=0;
 }
@@ -2869,6 +2870,57 @@ int main(){
   a.initialization=R7SceneClearShape(7,42,1.0f,0);b.initialization=a.initialization;
   assert(a.Same(b));b.initialization=R7SceneClearShape(7,43,1.0f,0);assert(!a.Same(b));
   b.initialization={};assert(!a.Same(b));++cases;
+ }
+ // Producer-to-consumer outside native leaf: sampler parity must
+ // survive physical MRT/INTZ restoration, not just the private draw.
+ for(unsigned fault=0;fault<6;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  third.textureParent=fourth.textureParent=true;
+  third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;fourthTexture.level=&fourth;thirdTexture.usage=fourthTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=&auxZ;
+  game.samples[0]=&texture;game.samples[20]=&texture;game.samples[5]=&material;
+  HRESULT hr=E_FAIL;bool dirty=false;
+  auto clear=[](){game.rt[0]->pixels=31;game.rt[2]->pixels=41;game.depth->pixels=51;return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,0,1.0f,0)&&!dirty&&hr==S_OK);
+  static unsigned injection;injection=fault;
+  game.onViewport=+[](){
+   if(game.rt[0]!=&third||game.depth!=&auxZ)return;
+   game.onViewport=nullptr;
+   if(injection==1)game.samples[0]=&material;
+   if(injection==2)game.samples[20]=nullptr;
+   if(injection==3)game.samples[5]=nullptr;
+   if(injection==4)game.onSample=+[](){game.onSample=nullptr;game.rt[2]=&unknown;};
+  };
+  unsigned stock=0,mirrored=0;
+  auto draw=[&](){
+   if(InternalStereoPass){++mirrored;assert(game.samples[0]!=&texture&&game.samples[20]!=&texture);if(fault==5)return E_FAIL;}
+   else {++stock;assert(game.rt[0]==&third&&game.rt[2]==&fourth&&game.depth==&auxZ);}
+   ++game.rt[0]->pixels;++game.rt[2]->pixels;++game.depth->pixels;return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty));
+  assert(mirrored==1&&stock==(fault==4?0u:1u)&&dirty==(fault==4));
+  assert(hr==(fault==4?E_FAIL:S_OK));
+  assert((ExternalAtomicReplayEpoch==PresentEpoch)==(fault==0));
+  game.onViewport=nullptr;game.onSample=nullptr;
+  if(!fault){
+   auto& primary=ExternalAtomicCandidates.sceneCopies[2];
+   auto& secondary=ExternalAtomicCandidates.sceneCopies[4];
+   assert(primary.depthTextureEpoch==PresentEpoch&&secondary.colorValid);
+   assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
+   TrackedDepthStencil=nullptr;
+   assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
+   assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
+   TrackedRenderTarget=&left;game.samples[0]=&thirdTexture;game.samples[1]=&depthTexture;game.samples[2]=&fourthTexture;game.samples[20]=&thirdTexture;
+   unsigned consumed=0;auto consumer=[&](){++consumed;
+    assert(game.samples[0]==primary.mirrorTexture&&game.samples[1]==primary.mirrorDepthTexture&&game.samples[2]==secondary.mirrorTexture&&game.samples[20]==primary.mirrorTexture);
+    assert(primary.mirror->pixels==32&&primary.mirrorDepth->pixels==52&&secondary.mirror->pixels==42);return S_OK;};
+   assert(R7ExecuteSceneSamplerDraw(&game,0,consumer,dirty)==S_OK&&!dirty&&consumed==1);
+   assert(game.samples[0]==&thirdTexture&&game.samples[1]==&depthTexture&&game.samples[2]==&fourthTexture&&game.samples[20]==&thirdTexture);
+  }
+  TrackedDepthStencil=&ld;reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!texture.refs&&!material.refs&&!depthTexture.refs);++cases;
  }
  // Actual gap/tail pipeline: a live scene copy, two MRTs plus INTZ,
  // native shadow, mixed-input downstream producer and main consumer.
