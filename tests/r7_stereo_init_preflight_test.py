@@ -2087,10 +2087,8 @@ assert classic_reset.index("R7ResetNotificationScope notification;") < classic_r
 assert reset_ex.index("notification.Notify();") < reset_ex.index("R7RetireDirectResetFrameIdentity();") < reset_ex.rindex("CandidateResetExHook.stdcall<HRESULT>")
 
 
-# Iter93: exercise the real UP input-state transaction, with a minimal
-# attachment owner mock that reports retired generation as DirtyRestore.
-up_start=source.index("template<class DrawCall>\n        R7CandidateSeedResult R7ReplayInactiveDraw(")
-up_owner=source[up_start:source.index("// Raw R29/R30 owners",up_start)]
+# Actual UP input-state owner: D3D9 stream/index nulling, independent
+# HRESULT failures and physical generation/Present/boundary retirement.
 input_owner=source[source.index("template<class Draw,class Current>\n        HRESULT R7SceneAuxiliaryInputDraw("):source.index("OutRunVR::DinoSidecar::NativeAuxiliaryRasterShape R7SceneClearShape(")]
 up_input_stub=r'''
 #include <cassert>
@@ -2100,8 +2098,6 @@ using HRESULT=int;using UINT=unsigned;
 constexpr HRESULT S_OK=0,E_FAIL=-1;
 bool SUCCEEDED(HRESULT hr){return hr>=0;}
 bool FAILED(HRESULT hr){return hr<0;}
-enum class R7CandidateSeedResult {Unavailable,Seeded,DirtyRestore};
-struct IDirect3DSurface9{};
 struct Buffer {unsigned refs=0;void Release(){assert(refs);--refs;}};
 using IDirect3DVertexBuffer9=Buffer;
 using IDirect3DIndexBuffer9=Buffer;
@@ -2110,97 +2106,82 @@ struct IDirect3DDevice9;
 struct Pair {std::uint64_t generation=1;IDirect3DDevice9* device=nullptr;} ExternalAtomicCandidates;
 std::uint64_t R7CandidateBoundarySerial=0,ExternalAtomicReplayEpoch=9,PresentEpoch=9;
 struct IDirect3DDevice9{
-    Buffer vb,ib;
+    Buffer vb,ib,newVb,newIb;Buffer* stream=&vb,*indices=&ib;
     unsigned phase=0,mode=0,streamGets=0,indexGets=0,draws=0,streamSets=0,indexSets=0;
-    bool indexed=false,nullVb=false,nullIb=false;
+    UINT offset=12,stride=32;bool indexed=false;
     HRESULT event(unsigned step){
         if(phase!=step)return S_OK;
+        phase=0;
         if(mode==1){++ExternalAtomicCandidates.generation;ExternalAtomicCandidates.device=nullptr;}
-        if(mode==2)++R7CandidateBoundarySerial;
+        if(mode==2){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=0;}
+        if(mode==4){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;stream=&newVb;indices=&newIb;offset=8;stride=16;}
         return mode==3?E_FAIL:S_OK;
     }
-    HRESULT GetStreamSource(UINT stream,Buffer** b,UINT* offset,UINT* stride){
-        assert(stream==0);++streamGets;*b=nullVb?nullptr:&vb;if(*b)++(*b)->refs;
-        *offset=12;*stride=32;return event(1);
+    HRESULT GetStreamSource(UINT slot,Buffer** b,UINT* o,UINT* s){
+        assert(slot==0);++streamGets;*b=stream;if(*b)++(*b)->refs;
+        *o=offset;*s=stride;return event(1);
     }
-    HRESULT GetIndices(Buffer** b){assert(indexed);++indexGets;*b=nullIb?nullptr:&ib;if(*b)++(*b)->refs;return event(2);}
-    HRESULT Draw(){++draws;return event(3);}
-    HRESULT SetStreamSource(UINT stream,Buffer* b,UINT offset,UINT stride){
-        assert(ExternalAtomicCandidates.device==this&&stream==0);
-        assert(b==(nullVb?nullptr:&vb)&&offset==(nullVb?0u:12u)&&stride==(nullVb?0u:32u));
-        ++streamSets;return event(4);
+    HRESULT GetIndices(Buffer** b){assert(indexed);++indexGets;*b=indices;if(*b)++(*b)->refs;return event(2);}
+    HRESULT Draw(){++draws;stream=nullptr;if(indexed)indices=nullptr;return event(3);}
+    HRESULT SetStreamSource(UINT slot,Buffer* b,UINT o,UINT s){
+        assert(ExternalAtomicCandidates.device==this&&slot==0);
+        ++streamSets;stream=b;offset=o;stride=s;return event(4);
     }
     HRESULT SetIndices(Buffer* b){
-        assert(ExternalAtomicCandidates.device==this&&indexed&&b==(nullIb?nullptr:&ib));
-        ++indexSets;return event(5);
+        assert(ExternalAtomicCandidates.device==this&&indexed);
+        ++indexSets;indices=b;return event(5);
     }
 };
-bool R7NativeOrderedMainScreenAllowed(bool=false,bool=false){return true;}
-struct R7NativeStockSamplerIdentity {};
-struct MockNativeInputs {bool mainDepthAbsent=false;};
-std::uint64_t R7AuxiliaryContentSerial=0;
-template<class Draw>HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9*,unsigned,Draw& draw,bool&,bool,void*,void*,unsigned,MockNativeInputs*,R7NativeStockSamplerIdentity*){return draw();}
-template<class DrawCall>R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9* d,unsigned,
-    IDirect3DSurface9*,IDirect3DSurface9*,DrawCall& draw,bool omit=false,bool=false){
-    const auto gen=ExternalAtomicCandidates.generation,serial=R7CandidateBoundarySerial;
-    const auto hr=omit?S_OK:draw();
-    if(ExternalAtomicCandidates.generation!=gen||ExternalAtomicCandidates.device!=d)
-        return R7CandidateSeedResult::DirtyRestore;
-    if(FAILED(hr)||R7CandidateBoundarySerial!=serial)return R7CandidateSeedResult::Unavailable;
-    return R7CandidateSeedResult::Seeded;
-}
 '''
-up_input_stub += "struct R7NativeOmissionTicket {void* owner=nullptr;bool auxiliary=false;MockNativeInputs inputs{};std::uint64_t serial=0;};\nbool omitNative=false;unsigned omissionFailures=0;\nR7NativeOmissionTicket R7CaptureNativeStockOmission(){return {omitNative?&omitNative:nullptr};}\nvoid R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult r){assert(r!=R7CandidateSeedResult::Seeded);++omissionFailures;}\n"
 up_input_cases=r'''
 int main(){
     unsigned cases=0;
     for(unsigned indexed=0;indexed<2;++indexed)
     for(unsigned nulls=0;nulls<4;++nulls)
     for(unsigned phase=0;phase<=5;++phase)
-    for(unsigned mode=1;mode<=3;++mode){
-        IDirect3DDevice9 d;d.indexed=indexed;d.nullVb=nulls&1;d.nullIb=nulls&2;
+    for(unsigned mode=1;mode<=4;++mode){
+        IDirect3DDevice9 d;d.indexed=indexed;
+        if(nulls&1)d.stream=nullptr;
+        if(nulls&2)d.indices=nullptr;
         d.phase=phase;d.mode=mode;
-        ExternalAtomicCandidates={1,&d};R7CandidateBoundarySerial=0;ExternalAtomicReplayEpoch=9;
-        auto draw=[&](){return d.Draw();};
-        const auto result=R7ReplayInactiveDraw(&d,0,nullptr,nullptr,draw,true,indexed);
+        PresentEpoch=ExternalAtomicReplayEpoch=9;R7CandidateBoundarySerial=0;
+        ExternalAtomicCandidates={1,&d};
+        const auto current=[&](){return ExternalAtomicCandidates.generation==1&&
+            PresentEpoch==9&&R7CandidateBoundarySerial==0;};
+        bool dirty=false;auto draw=[&](){return d.Draw();};
+        const auto result=R7SceneAuxiliaryInputDraw(&d,draw,true,indexed,dirty,current);
         const bool reached=phase!=0&&(indexed||(phase!=2&&phase!=5));
         const bool captureAbort=reached&&phase<=2;
         const bool reset=reached&&mode==1;
+        const bool successor=reached&&mode==4;
         const bool drawExpected=!captureAbort;
-        const bool streamExpected=drawExpected&&!(reset&&phase==3);
-        const bool indexExpected=streamExpected&&indexed&&!(reset&&phase==4);
-        assert(d.streamGets==1u+unsigned(drawExpected&&!reset)&&
-               d.indexGets==unsigned(indexed&&!(captureAbort&&phase==1))+unsigned(indexed&&drawExpected&&!reset));
-        assert(d.draws==unsigned(drawExpected)&&d.streamSets==unsigned(streamExpected)&&d.indexSets==unsigned(indexExpected));
-        const bool dirty=reset||(reached&&mode==3&&phase>=4);
-        const auto expected=dirty?R7CandidateSeedResult::DirtyRestore:
-            reached?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::Seeded;
-        assert(result==expected&&ExternalAtomicReplayEpoch==(reached?0u:9u));
-        assert(d.vb.refs==0&&d.ib.refs==0);
+        assert(d.draws==unsigned(drawExpected));
+        assert(result==(reached?E_FAIL:S_OK));
+        assert(dirty==(reset&&!captureAbort||(reached&&mode==3&&phase>=4)));
+        if(successor){
+            assert(d.stream==&d.newVb&&d.indices==&d.newIb&&d.offset==8&&d.stride==16);
+            assert(d.streamSets==unsigned(phase>=4)&&d.indexSets==unsigned(phase==5));
+        }else if(!reached){
+            assert(d.stream==(nulls&1?nullptr:&d.vb)&&d.indices==(nulls&2?nullptr:&d.ib));
+            assert(d.streamSets==1&&d.indexSets==indexed);
+        }
+        if(reset)assert(d.streamSets==unsigned(phase>=4)&&d.indexSets==unsigned(phase==5));
+        assert(!d.vb.refs&&!d.ib.refs&&!d.newVb.refs&&!d.newIb.refs);
         ++cases;
     }
-    // Non-UP draws do not capture or restore input state.
-    IDirect3DDevice9 d;ExternalAtomicCandidates={1,&d};ExternalAtomicReplayEpoch=9;
-    auto draw=[&](){return d.Draw();};
-    assert(R7ReplayInactiveDraw(&d,0,nullptr,nullptr,draw,false,false)==R7CandidateSeedResult::Seeded);
+    IDirect3DDevice9 d;ExternalAtomicCandidates={1,&d};
+    bool dirty=false;auto draw=[&](){return d.Draw();};
+    assert(R7SceneAuxiliaryInputDraw(&d,draw,false,false,dirty,[]{return true;})==S_OK&&!dirty);
     assert(d.draws==1&&!d.streamGets&&!d.indexGets&&!d.streamSets&&!d.indexSets);
-    // Actual replay owner must leave a pending ticket, not credit a
-    // physical omission before the stock trampoline runs.
-    omitNative=true;R7NativeOmissionTicket pending{};
-    assert(R7ReplayInactiveDraw(&d,0,nullptr,nullptr,draw,false,false,true,&pending)==R7CandidateSeedResult::Seeded);
-    assert(pending.owner==&omitNative&&d.draws==1&&!omissionFailures);
-    assert(R7ReplayInactiveDraw(&d,0,nullptr,nullptr,draw,false,false)==R7CandidateSeedResult::Unavailable);
-    assert(d.draws==1&&omissionFailures==1);
-    std::cout<<"R7_UP_GENERATION_RESTORE_PASS "<<cases+3<<"\n";
+    std::cout<<"R7_UP_GENERATION_RESTORE_PASS "<<cases+1<<"\n";
 }
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"up_generation.cpp"
     exe=Path(temp)/"up_generation"
-    cpp.write_text(up_input_stub+input_owner+up_owner+up_input_cases)
+    cpp.write_text(up_input_stub+input_owner+up_input_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
-
 
 # Iter106: actual initial RIGHT bind/clear and shared restore transaction.
 init_tx_begin=source.index("bool R7InitializeRightAttachments(")

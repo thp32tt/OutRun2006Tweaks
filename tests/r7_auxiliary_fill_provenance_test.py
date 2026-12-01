@@ -137,8 +137,9 @@ struct IDirect3DDevice9{
  HRESULT SetRenderState(DWORD state,DWORD value){assert(state==D3DRS_COLORWRITEENABLE);if(colorMaskSetFail)return E_FAIL;colorMask=value;return S_OK;}
  HRESULT GetStreamSource(UINT,IDirect3DVertexBuffer9** out,UINT* o,UINT* s){*out=stream;if(*out)++(*out)->refs;*o=offset;*s=stride;return failStreamGet?E_FAIL:S_OK;}
  HRESULT GetIndices(IDirect3DIndexBuffer9** out){*out=indices;if(*out)++(*out)->refs;return failIndexGet?E_FAIL:S_OK;}
- HRESULT SetStreamSource(UINT,IDirect3DVertexBuffer9* v,UINT o,UINT s){if(!skipStreamSet){stream=v;offset=o;stride=s;}return failStreamSet?E_FAIL:S_OK;}
- HRESULT SetIndices(IDirect3DIndexBuffer9* i){if(!skipIndexSet)indices=i;return failIndexSet?E_FAIL:S_OK;}
+ unsigned streamSets=0,indexSets=0;void (*onStreamSet)()=nullptr;void (*onIndexSet)()=nullptr;
+ HRESULT SetStreamSource(UINT,IDirect3DVertexBuffer9* v,UINT o,UINT s){++streamSets;if(!skipStreamSet){stream=v;offset=o;stride=s;}if(onStreamSet)onStreamSet();return failStreamSet?E_FAIL:S_OK;}
+ HRESULT SetIndices(IDirect3DIndexBuffer9* i){++indexSets;if(!skipIndexSet)indices=i;if(onIndexSet)onIndexSet();return failIndexSet?E_FAIL:S_OK;}
  unsigned binds=0,failBind=0,skipBind=0;unsigned viewportSets=0,failViewport=0;
  void (*onViewport)()=nullptr;
  void (*onScissorRead)()=nullptr;
@@ -1939,8 +1940,11 @@ int main(){
   else if(fault<8||fault==10||fault==11){assert(result==R7CandidateSeedResult::DirtyRestore&&draws==1&&!ExternalAtomicReplayEpoch);}
   else{assert(result==R7CandidateSeedResult::Unavailable&&draws==1);
    assert(ExternalAtomicReplayEpoch==(fault==12?PresentEpoch:0));}
-  if(fault!=6&&fault!=10)assert(game.stream==&vb&&game.offset==16&&game.stride==32);
-  if(fault!=7&&fault!=11)assert(game.indices==&ib);
+  if(fault==12)assert(!game.stream&&!game.indices);
+  else{
+   if(fault!=6&&fault!=10)assert(game.stream==&vb&&game.offset==16&&game.stride==32);
+   if(fault!=7&&fault!=11)assert(game.indices==&ib);
+  }
   assert(!vb.refs&&!ib.refs&&!pending.owner);++cases;
  }
  // The exact native shadow producer can initialize and raster once
@@ -4126,6 +4130,67 @@ int main(){
    }else assert(game.rt[0]==&third&&game.rt[2]==&fourth&&game.depth==&auxZ);
   }
   currentCommand={};reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!depthTexture.refs&&!texture.refs&&!material.refs);++cases;
+ }
+ // Both actual replay callers use the same UP restoration transaction.
+ // A successor may keep the same RT/Z graph yet change only vertex/index
+ // bindings. Preserve that new input, including explicitly null slots.
+ for(unsigned route=0;route<2;++route)for(unsigned eye=0;eye<2;++eye)
+ for(unsigned indexed=0;indexed<2;++indexed)for(unsigned fault=0;fault<8;++fault){
+  reset();IDirect3DVertexBuffer9 replacementVb{};IDirect3DIndexBuffer9 replacementIb{};
+  if(route){
+   IDirect3DTexture9* out=nullptr;
+   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+   privateCreate=true;assert(StretchRectDest(&game,eye?&right:&left,nullptr,&aux,nullptr,0)==S_OK);
+   game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=nullptr;
+  }
+  static IDirect3DVertexBuffer9* newVb=nullptr;newVb=&replacementVb;
+  static IDirect3DIndexBuffer9* newIb=nullptr;newIb=&replacementIb;
+  if(fault==6)game.onStreamSet=+[](){
+   game.onStreamSet=nullptr;++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;
+   game.stream=newVb;game.indices=newIb;game.offset=7;game.stride=24;
+  };
+  if(fault==7&&indexed)game.onIndexSet=+[](){
+   game.onIndexSet=nullptr;++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=PresentEpoch;
+   game.stream=newVb;game.indices=newIb;game.offset=7;game.stride=24;
+  };
+  unsigned privateDraws=0,stockDraws=0;
+  auto draw=[&](){
+   const bool privatePass=route?InternalStereoPass:game.rt[0]==ExternalAtomicCandidates.eyes[eye].color;
+   if(privatePass){
+    ++privateDraws;game.stream=nullptr;if(indexed)game.indices=nullptr;
+    if(fault>=1&&fault<=5){
+     if(fault==2||fault==4)++R7CandidateBoundarySerial;else ++PresentEpoch;
+     ExternalAtomicReplayEpoch=fault==5?0:PresentEpoch;
+     if(fault==3||fault==4||fault==5){game.stream=&replacementVb;game.offset=7;game.stride=24;if(indexed)game.indices=&replacementIb;}
+    }
+   }else{
+    ++stockDraws;assert(game.stream==&vb&&game.indices==&ib);
+    game.stream=nullptr;if(indexed)game.indices=nullptr;
+   }
+   return S_OK;
+  };
+  const bool retired=fault!=0&&(fault!=7||indexed);
+  if(route){
+   bool dirty=false;HRESULT hr=E_FAIL;
+   assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty,0,false,true,indexed)&&!dirty);
+   assert(hr==(retired?E_FAIL:S_OK)&&stockDraws==unsigned(!retired));
+  }else{
+   R7NativeOmissionTicket pending{};
+   const auto result=R7ReplayInactiveDraw(&game,eye,eye?&right:&left,eye?&rd:&ld,draw,true,indexed,true,&pending);
+   assert(result==(retired?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::Seeded)&&!pending.owner);
+  }
+  assert(privateDraws==1);
+  assert(ExternalAtomicReplayEpoch==(fault==5?0:PresentEpoch));
+  if(fault==1||fault==2){assert(!game.stream&&game.indices==(indexed?nullptr:&ib));assert(!game.streamSets&&!game.indexSets);}
+  if(fault>=3&&retired){
+   assert(game.stream==&replacementVb&&game.offset==7&&game.stride==24);
+   assert(game.indices==((indexed||fault>=6)?&replacementIb:&ib));
+   assert(game.streamSets==unsigned(fault>=6));
+   assert(game.indexSets==unsigned(fault==7&&indexed));
+  }
+  if(!retired)assert(game.streamSets==1&&game.indexSets==indexed);
+  assert(!vb.refs&&!ib.refs&&!replacementVb.refs&&!replacementIb.refs);
+  reset();++cases;
  }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;

@@ -2508,16 +2508,24 @@ namespace OutRunVRStereo
                 0,2,true,false,true,[](IDirect3DDevice9* d,UINT slot) noexcept {
                     return SetRenderTargetHook.stdcall<HRESULT>(d,slot,static_cast<IDirect3DSurface9*>(nullptr));
                 });
+            // Cleanup and CaptureLiveProof may dispatch a replacement
+            // boundary. The retired allocation attempt may not publish or
+            // reset that newer pair.
+            auto sameFrame=[&](){return PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+            if(!sameFrame())return result==R7CandidateSeedResult::DirtyRestore&&
+                ExternalAtomicCandidates.generation!=generation?result:R7CandidateSeedResult::Unavailable;
             if(result==R7CandidateSeedResult::Seeded){
                 if(ExternalAtomicCandidates.generation!=generation||!current()||
                     ExternalAtomicCandidates.generation!=generation){
-                    ExternalAtomicReplayEpoch=0;
+                    if(sameFrame())ExternalAtomicReplayEpoch=0;
                     return cleanDecline();
                 }
                 if(!ExternalAtomicCandidates.CaptureLiveProof(lc,ld,rc,rd,ownershipCurrent)||
                     ExternalAtomicCandidates.generation!=generation)
                     return cleanDecline();
                 ExternalAtomicCandidates.ClearSharedSamples();
+                if(!sameFrame()||ExternalAtomicCandidates.generation!=generation||
+                    !ownershipCurrent())return cleanDecline();
                 ++R7AuxiliaryContentSerial;
                 ExternalAtomicReplayEpoch=epoch;
             }
@@ -5152,42 +5160,61 @@ namespace OutRunVRStereo
         {
             if(!up)return draw();
             auto& pair=ExternalAtomicCandidates;const auto generation=pair.generation;
+            const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             auto owner=[&](){return pair.device==device&&pair.generation==generation;};
+            auto sameFrame=[&](){return owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
             IDirect3DVertexBuffer9* vb=nullptr;IDirect3DIndexBuffer9* ib=nullptr;
             UINT offset=0,stride=0;
             const bool captured=current()&&SUCCEEDED(device->GetStreamSource(0,&vb,&offset,&stride))&&
                 current()&&(!indexed||SUCCEEDED(device->GetIndices(&ib)))&&current();
             if(!captured){ReleaseCom(ib);ReleaseCom(vb);return E_FAIL;}
             const HRESULT hr=draw();
-            if(!owner()||FAILED(device->SetStreamSource(0,vb,vb?offset:0u,vb?stride:0u)))dirty=true;
-            if(indexed&&(!owner()||FAILED(device->SetIndices(ib))))dirty=true;
-            IDirect3DVertexBuffer9* actual=nullptr;UINT actualOffset=0,actualStride=0;
-            if(!owner()||FAILED(device->GetStreamSource(0,&actual,&actualOffset,&actualStride))||
-                actual!=vb||(vb&&(offset!=actualOffset||stride!=actualStride)))dirty=true;
-            ReleaseCom(actual);
-            if(indexed){
-                IDirect3DIndexBuffer9* actualIb=nullptr;
-                if(!owner()||FAILED(device->GetIndices(&actualIb))||actualIb!=ib)dirty=true;
-                ReleaseCom(actualIb);
-            }
-            auto* const expectedVb=vb;auto* const expectedIb=ib;
-            ReleaseCom(ib);ReleaseCom(vb);
-            // The saved input references themselves can dispatch callbacks
-            // on Release. Do not hand stock an escaped UP input binding.
-            // Identities are comparison-only after Release.
-            if(owner()&&!dirty){
-                IDirect3DVertexBuffer9* finalVb=nullptr;UINT finalOffset=0,finalStride=0;
-                const bool streamOk=SUCCEEDED(device->GetStreamSource(0,&finalVb,&finalOffset,&finalStride))&&
-                    finalVb==expectedVb&&(!expectedVb||(finalOffset==offset&&finalStride==stride));
-                ReleaseCom(finalVb);
-                if(!streamOk||!owner())dirty=true;
-                if(indexed&&owner()){
-                    IDirect3DIndexBuffer9* finalIb=nullptr;
-                    const bool indexOk=SUCCEEDED(device->GetIndices(&finalIb))&&finalIb==expectedIb;
-                    ReleaseCom(finalIb);
-                    if(!indexOk||!owner())dirty=true;
+            // DrawPrimitiveUP clears stream zero; indexed UP also clears
+            // indices. A newer owner can install new input state while the
+            // old call is in flight. Never overwrite an explicitly reseeded
+            // frame, even if its new input happens to be null. If only the
+            // optional candidate was revoked, recover the old UP-cleared
+            // slots, but not a different non-null input installed meanwhile.
+            const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
+            auto recovery=[&](){return owner()&&PresentEpoch==recoveryEpoch&&
+                R7CandidateBoundarySerial==recoveryBoundary;};
+            const bool retired=!sameFrame();
+            const bool successor=retired&&ExternalAtomicReplayEpoch&&ExternalAtomicReplayEpoch==PresentEpoch;
+            bool restoreStream=!retired,restoreIndex=indexed&&!retired;
+            if(retired&&!successor&&recovery()){
+                IDirect3DVertexBuffer9* actual=nullptr;UINT o=0,s=0;
+                const bool read=SUCCEEDED(device->GetStreamSource(0,&actual,&o,&s));
+                restoreStream=read&&!actual&&vb;
+                ReleaseCom(actual);
+                if(indexed&&recovery()){
+                    IDirect3DIndexBuffer9* actualIb=nullptr;
+                    const bool readIb=SUCCEEDED(device->GetIndices(&actualIb));
+                    restoreIndex=readIb&&!actualIb&&ib;
+                    ReleaseCom(actualIb);
                 }
             }
+            if(restoreStream&&recovery()&&FAILED(device->SetStreamSource(0,vb,vb?offset:0u,vb?stride:0u))&&sameFrame())dirty=true;
+            if(restoreIndex&&recovery()&&FAILED(device->SetIndices(ib))&&sameFrame())dirty=true;
+            auto verify=[&](IDirect3DVertexBuffer9* expectedVb,IDirect3DIndexBuffer9* expectedIb){
+                if(!sameFrame())return;
+                IDirect3DVertexBuffer9* actual=nullptr;UINT actualOffset=0,actualStride=0;
+                const bool streamOk=SUCCEEDED(device->GetStreamSource(0,&actual,&actualOffset,&actualStride))&&
+                    actual==expectedVb&&(!expectedVb||(offset==actualOffset&&stride==actualStride));
+                ReleaseCom(actual);
+                if(sameFrame()&&!streamOk)dirty=true;
+                if(indexed&&sameFrame()){
+                    IDirect3DIndexBuffer9* actualIb=nullptr;
+                    const bool indexOk=SUCCEEDED(device->GetIndices(&actualIb))&&actualIb==expectedIb;
+                    ReleaseCom(actualIb);
+                    if(sameFrame()&&!indexOk)dirty=true;
+                }
+            };
+            verify(vb,ib);
+            auto* const expectedVb=vb;auto* const expectedIb=ib;
+            ReleaseCom(ib);ReleaseCom(vb);
+            // Final Release may synchronously mutate a physical binding.
+            // Verify only while the captured frame still owns the device.
+            if(!dirty)verify(expectedVb,expectedIb);
             if(!owner())dirty=true;
             return dirty||!current()?E_FAIL:hr;
         }
@@ -8042,6 +8069,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             };
             const bool depthless=!depth&&!stockOnly&&(allowStockOnly||depthlessColorOnly);
             const auto result=R7ReplayInactiveEye(device,eye,color,depth,candidateDraw,stockOnly,depthless);
+            if(!sameInputFrame()&&ExternalAtomicCandidates.generation==inputGeneration&&
+                ExternalAtomicCandidates.device==device)
+                return R7CandidateSeedResult::Unavailable;
             if(omission.auxiliary)omission.inputs.mainDepthAbsent=depthless;
             if(omission.owner){
                 if(result==R7CandidateSeedResult::Seeded&&!inputRestoreFailed){
