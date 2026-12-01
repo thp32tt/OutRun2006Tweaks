@@ -264,12 +264,18 @@ unsigned coverageCalls=0, poisons=0, candidateCalls=0;
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 unsigned internalClearCalls=0;
 DWORD internalClearFlags=0;
-template<class Call> HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9*,Call&& call,bool up,bool indexed,DWORD flags){
+template<class Call> HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9*,Call&& call,bool up,bool indexed,DWORD flags,bool=false,DWORD=0){
     assert(!up&&!indexed);++internalClearCalls;internalClearFlags=flags;
     return call();
 }
 bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept {return false;}
 namespace OutRunVR::DinoSidecar { void* ActiveNativeVehicleStockReplay=nullptr; }
+// Native main Clear receipt behavior is compiled with real R7 raw/stage
+// owners in r7_external_vehicle_stage_transport_test.py.
+struct R7NativeMainClearReceipt {};
+R7NativeMainClearReceipt R7CaptureNativeMainClear(IDirect3DDevice9*,DWORD,bool,DWORD){return {};}
+bool R7NativeMainClearStockState(IDirect3DDevice9*,const R7NativeMainClearReceipt&,unsigned,R7CandidateSeedResult,HRESULT){return true;}
+void R7CompleteNativeMainClear(IDirect3DDevice9*,R7NativeMainClearReceipt,unsigned,R7CandidateSeedResult,HRESULT,bool=false){}
 bool nativeClearAllowed=true;
 bool R7NativeOrderedMainScreenAllowed(bool clearing=false,bool explicitWrite=false){
     assert(clearing&&!explicitWrite);return nativeClearAllowed;

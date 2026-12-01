@@ -2568,8 +2568,13 @@ namespace OutRunVRStereo
                 // require their physical API shape, even without a HUD token.
                 // Main draws must still have an exact native non-body owner.
                 if(gap||tail){
+                    // A post-glass, physically depthless, full-viewport color
+                    // Clear is an explicit raster, not an inferred HUD draw.
+                    const bool explicitTailClear=tail&&shape.kind==
+                        OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::Clear&&
+                        shape.args[0]==D3DCLEAR_TARGET&&inputs.captured&&inputs.mainDepthAbsent;
                     if(!shape.Known()||(domain==OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Main&&
-                        !R7NativeNonBodyCommand(command,passenger)))return false;
+                        !explicitTailClear&&!R7NativeNonBodyCommand(command,passenger)))return false;
                 }else if(depth!=1||!R7NativeNonBodyCommand(command,passenger))return false;
                 active->RecordAuxiliary(eye,{static_cast<unsigned>(command.scope),
                     static_cast<unsigned>(command.producer),command.queueNode,command.queueEpoch,
@@ -7264,8 +7269,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             const R7NativeAuxiliaryStamp native{};
             auto* replay=ActiveNativeVehicleStockReplay;
-            if(!replay||!replay->AuxiliaryOwner()||!native.Current()||
-                !R7NativeNonBodyCommand(native.command,native.passenger))return {};
+            if(!replay||!replay->AuxiliaryOwner())return {};
+            if(!native.Current()||!R7NativeNonBodyCommand(native.command,native.passenger)){
+                // An unclassified draw in an ordered gap/tail is not a
+                // successful auxiliary replay. Keep the original submission.
+                replay->failed=true;ExternalAtomicReplayEpoch=0;return {};
+            }
             const auto token=replay->ReserveRasterTicket();
             if(!token){ExternalAtomicReplayEpoch=0;return {};}
             return {replay,replay->key,replay->opened,replay->physicalEntries,true,native,token,{},R7AuxiliaryContentSerial};
@@ -7362,9 +7371,89 @@ if(WaitForEventQuery(slot.fence,1,0u))
         }
         // Raw R29/R30 owners already selected the eye and shader state.
         // InternalStereoPass alone cannot identify the eye or mono backup.
+        // Known main color-only Clear owns no samplers and may not touch
+        // retained scene Z. Record its exact viewport and color through the
+        // actual private AND stock operations, not just the candidate raster.
+        struct R7NativeMainClearReceipt {
+            R7NativeOmissionTicket ticket{};
+        };
+        R7NativeMainClearReceipt R7CaptureNativeMainClear(IDirect3DDevice9* device,
+            DWORD flags,bool wholeViewport,DWORD color) noexcept
+        {
+            using namespace OutRunVR::DinoSidecar;
+            auto* replay=ActiveNativeVehicleStockReplay;
+            if(!replay||(!replay->opaqueStaged&&!replay->group&&!replay->physicalDepth))return {};
+            const auto key=replay->key;
+            auto decline=[&](){
+                if(ActiveNativeVehicleStockReplay==replay&&replay->key.Same(key)){
+                    replay->failed=true;
+                    if(key.resource==ExternalAtomicCandidates.generation&&key.boundary==R7CandidateBoundarySerial&&
+                        key.present==PresentEpoch)ExternalAtomicReplayEpoch=0;
+                }
+                return R7NativeMainClearReceipt{};
+            };
+            if(!replay->AuxiliaryTail()||flags!=D3DCLEAR_TARGET||!wholeViewport||
+                TrackedDepthStencil||!R7RetainedMainDepthPair()||
+                ExternalAtomicReplayEpoch!=PresentEpoch)return decline();
+            const R7NativeAuxiliaryStamp before{};
+            const auto serial=R7AuxiliaryContentSerial;
+            D3DVIEWPORT9 viewport{};
+            if(!before.Allowed()||FAILED(device->GetViewport(&viewport))||
+                !viewport.Width||!viewport.Height||!before.Current()||
+                serial!=R7AuxiliaryContentSerial||ExternalAtomicReplayEpoch!=PresentEpoch)
+                return decline();
+            const ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Clear,
+                {static_cast<std::uint32_t>(flags),static_cast<std::uint32_t>(color),0,0,
+                 viewport.X,viewport.Y,viewport.Width,viewport.Height}});
+            const R7NativeAuxiliaryStamp native{};
+            const auto token=native.ReservePhysical();
+            if(!token)return decline();
+            R7NativeOmissionTicket ticket{replay,replay->key,replay->opened,
+                replay->physicalEntries,true,native,token,{},serial};
+            ticket.inputs.captured=true;ticket.inputs.mainDepthAbsent=true;
+            return {ticket};
+        }
+        bool R7NativeMainClearStockState(IDirect3DDevice9* device,const R7NativeMainClearReceipt& receipt,
+            unsigned eye,R7CandidateSeedResult result,HRESULT stockHr) noexcept
+        {
+            using namespace OutRunVR::DinoSidecar;
+            const auto& ticket=receipt.ticket;
+            if(!ticket.owner)return true;
+            const ScopedNativeAuxiliaryRasterShape shape(ticket.native.shape);
+            const auto expected=ticket.serial+1;
+            auto current=[&](){return ticket.native.Current()&&ExternalAtomicReplayEpoch==PresentEpoch&&
+                R7AuxiliaryContentSerial==expected&&!TrackedDepthStencil&&R7RetainedMainDepthPair();};
+            if(eye>=2||result!=R7CandidateSeedResult::Seeded||FAILED(stockHr)||!current())return false;
+            IDirect3DSurface9* rt=nullptr;IDirect3DSurface9* depth=nullptr;
+            bool ok=SUCCEEDED(device->GetRenderTarget(0,&rt))&&current()&&
+                rt==ExternalAtomicCandidates.provenLiveColor[eye];
+            if(ok)ok=device->GetDepthStencilSurface(&depth)==D3DERR_NOTFOUND&&!depth&&current();
+            ReleaseCom(depth);ReleaseCom(rt);
+            const auto& args=ticket.native.shape.args;
+            D3DVIEWPORT9 viewport{};
+            return ok&&current()&&SUCCEEDED(device->GetViewport(&viewport))&&current()&&
+                viewport.X==args[4]&&viewport.Y==args[5]&&
+                viewport.Width==args[6]&&viewport.Height==args[7];
+        }
+        void R7CompleteNativeMainClear(IDirect3DDevice9* device,R7NativeMainClearReceipt receipt,
+            unsigned eye,R7CandidateSeedResult result,HRESULT stockHr,bool stockVerified=false) noexcept
+        {
+            using namespace OutRunVR::DinoSidecar;
+            auto& ticket=receipt.ticket;
+            if(!ticket.owner)return;
+            // RIGHT's physical readback precedes its outer restore; the
+            // final receipt still requires that restore to have succeeded.
+            const bool ok=result==R7CandidateSeedResult::Seeded&&SUCCEEDED(stockHr)&&
+                (stockVerified||R7NativeMainClearStockState(device,receipt,eye,result,stockHr));
+            const ScopedNativeAuxiliaryRasterShape shape(ticket.native.shape);
+            ++ticket.serial;
+            R7RecordNativeStockOmission(ticket,eye,ok?R7CandidateSeedResult::Seeded:
+                R7CandidateSeedResult::Unavailable);
+        }
         template<class DrawCall>
         HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9* device,DrawCall&& drawCall,
-            bool up=false,bool indexedUp=false,DWORD clearFlags=0) noexcept
+            bool up=false,bool indexedUp=false,DWORD clearFlags=0,
+            bool knownClearViewport=false,DWORD clearColor=0) noexcept
         {
             if(!IsGameDevice(device)||ExternalAtomicReplayEpoch!=PresentEpoch){
                 if(IsGameDevice(device))R7InvalidateSealedContent();
@@ -7426,6 +7515,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             auto result=R7CandidateSeedResult::Unavailable;
             R7NativeOmissionTicket pendingOmission{};
+            R7NativeMainClearReceipt clearReceipt{};
             R7NativeStockSamplerIdentity stockIdentity;
             if(current()){
                 if(!captureCurrent())eye=-1;
@@ -7435,6 +7525,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(!rasterCurrent())eye=-1;
                 if(clearFlags&&eye!=1)
                     LastMainDepthClearStamp.OnPotentialWrite(clearFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL));
+                if(eye>=0&&rasterCurrent()&&clearFlags)
+                    clearReceipt=R7CaptureNativeMainClear(device,clearFlags,knownClearViewport,clearColor);
                 if(eye>=0&&rasterCurrent())
                     result=R7ReplayInactiveDraw(device,
                         static_cast<unsigned>(eye),rt,depth,drawCall,up,indexedUp,clearFlags==0,&pendingOmission,&stockIdentity,
@@ -7463,6 +7555,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             stockIdentity.Finish();
             if(pendingOmission.owner)R7CompleteNativeStockOmission(pendingOmission,
                 static_cast<unsigned>(eye),hr);
+            R7CompleteNativeMainClear(device,clearReceipt,static_cast<unsigned>(eye),result,hr);
             if(FAILED(hr)||!rasterCurrent())ExternalAtomicReplayEpoch=0;
             return hr;
         }
@@ -8451,7 +8544,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             if(InternalStereoPass){
                 auto call=[&](){return ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);};
-                return R7ExecuteRawCandidateVb(device,call,false,false,flags);
+                return R7ExecuteRawCandidateVb(device,call,false,false,flags,count==0&&!rects,color);
             }
             const auto admissionGeneration=ExternalAtomicCandidates.generation;
             auto retiredClear=[&](){
@@ -8506,11 +8599,15 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const auto clearGeneration=ExternalAtomicCandidates.generation;
             auto clearCurrent=[&](){return ExternalAtomicCandidates.generation==clearGeneration;};
             auto clearCall=[&](){return ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);};
+            R7NativeMainClearReceipt leftClearReceipt{};
+            auto leftClearResult=R7CandidateSeedResult::Unavailable;
             if(ExternalAtomicReplayEpoch==PresentEpoch){
-                const auto replay=R7ReplayInactiveEye(device,0,TrackedRenderTarget,TrackedDepthStencil,clearCall,
+                leftClearReceipt=R7CaptureNativeMainClear(device,flags,count==0&&!rects,color);
+                if(!clearCurrent()){retiredClear();return E_FAIL;}
+                leftClearResult=R7ReplayInactiveEye(device,0,TrackedRenderTarget,TrackedDepthStencil,clearCall,
                     false,!TrackedDepthStencil&&flags==D3DCLEAR_TARGET);
-                if(replay!=R7CandidateSeedResult::Seeded)ExternalAtomicReplayEpoch=0;
-                if(replay==R7CandidateSeedResult::DirtyRestore){
+                if(leftClearResult!=R7CandidateSeedResult::Seeded)ExternalAtomicReplayEpoch=0;
+                if(leftClearResult==R7CandidateSeedResult::DirtyRestore){
                     RightDepthSynchronized=false;RightStencilSynchronized=false;
                     LastMainDepthClearStamp.Invalidate();
                     NoteRestoreFailure("external inactive LEFT clear");
@@ -8519,6 +8616,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             if(!clearCurrent()){retiredClear();return E_FAIL;}
             const HRESULT leftHr=clearCall();
+            R7CompleteNativeMainClear(device,leftClearReceipt,0,leftClearResult,leftHr);
             if(!clearCurrent()){retiredClear();return leftHr;}
             if(SUCCEEDED(leftHr))RecordFullMainDepthClear(device,count,rects,flags,z,stencil);
             if(!clearCurrent()){retiredClear();return leftHr;}
@@ -8545,6 +8643,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             IDirect3DSurface9* savedRt=TrackedRenderTarget,*savedDepth=TrackedDepthStencil;
             HRESULT rightHr=D3D_OK;
             bool restoreOk=true,candidateDirty=false;
+            R7NativeMainClearReceipt rightClearReceipt{};
+            auto rightClearResult=R7CandidateSeedResult::Unavailable;
+            bool rightClearStockVerified=false;
             {
                 InternalPassScope guard;
                 rightHr=SetRenderTargetHook.stdcall<HRESULT>(device,0u,RightEyeSurface);
@@ -8555,15 +8656,20 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(SUCCEEDED(rightHr)&&rightCurrent())rightHr=device->SetViewport(&savedViewport);
                 if(!rightCurrent())rightHr=E_FAIL;
                 if(SUCCEEDED(rightHr)&&ExternalAtomicReplayEpoch==PresentEpoch){
-                    const auto replay=R7ReplayInactiveEye(device,1,RightEyeSurface,R7EffectiveRightEyeDepth(),clearCall,
+                    rightClearReceipt=R7CaptureNativeMainClear(device,flags,count==0&&!rects,color);
+                    if(rightCurrent())rightClearResult=R7ReplayInactiveEye(device,1,RightEyeSurface,R7EffectiveRightEyeDepth(),clearCall,
                         false,!savedDepth&&flags==D3DCLEAR_TARGET);
-                    if(replay!=R7CandidateSeedResult::Seeded)ExternalAtomicReplayEpoch=0;
-                    candidateDirty=replay==R7CandidateSeedResult::DirtyRestore;
+                    if(rightClearResult!=R7CandidateSeedResult::Seeded)ExternalAtomicReplayEpoch=0;
+                    candidateDirty=rightClearResult==R7CandidateSeedResult::DirtyRestore;
                 }
                 if(!rightCurrent())rightHr=E_FAIL;
                 if(SUCCEEDED(rightHr)&&!candidateDirty)rightHr=clearCall();
+                rightClearStockVerified=R7NativeMainClearStockState(device,rightClearReceipt,1,
+                    rightClearResult,rightHr);
                 restoreOk=RestoreRightPassState(device,savedRt,savedDepth,savedViewport,nullptr,false,rightGeneration);
             }
+            R7CompleteNativeMainClear(device,rightClearReceipt,1,rightClearResult,
+                restoreOk&&!candidateDirty&&rightClearStockVerified?rightHr:E_FAIL,true);
             if(FAILED(rightHr)||!restoreOk||candidateDirty)ExternalAtomicReplayEpoch=0;
             // A dirty RT/depth/viewport restore invalidates attachment identity,
             // even when the requested Clear only wrote color. Do not certify

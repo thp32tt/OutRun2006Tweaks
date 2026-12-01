@@ -740,6 +740,24 @@ struct Fixture {
                 // Actual upper depth callback and main draw receipt within
                 // the completed native leaf, not a manually staged result.
                 assert(SetDepthStencilSurfaceDestR9(&d,nullptr)==S_OK);
+                if(fault>=10){
+                    // After the real opaque/glass stage and mixed graph,
+                    // run exact physical Clear through the actual raw owner.
+                    const auto z0=privZ[0].draws,z1=privZ[1].draws;
+                    for(unsigned eye=0;eye<2;++eye){
+                        d.rt=&stock[eye];d.depth=nullptr;
+                        auto clear=[&](){
+                            assert(!d.depth);
+                            d.rt->pixels=d.rt==&priv[eye]?21+eye:1+eye;
+                            return S_OK;
+                        };
+                        const DWORD color=eye&&fault==11?2u:1u;
+                        assert(R7ExecuteRawCandidateVb(&d,clear,false,false,D3DCLEAR_TARGET,
+                            fault!=12,color)==S_OK);
+                    }
+                    assert(privZ[0].draws==z0&&privZ[1].draws==z1);
+                    d.rt=&stock[0];d.depth=nullptr;
+                }
                 OutRunVR::GameSemantic::auxSemantic=2;
                 for(unsigned eye=0;eye<2&&!receipt.failed;++eye){
                     if(eye&&fault==8)break;
@@ -759,7 +777,7 @@ struct Fixture {
                     R7CompleteNativeStockOmission(pending,eye,S_OK);
                 }
                 d.rt=&stock[0];d.depth=TrackedDepthStencil;OutRunVR::GameSemantic::auxSemantic=0;
-                if(fault==9)assert(SetDepthStencilSurfaceDestR9(&d,&stockZ[0])==S_OK);
+                if(fault==9||fault==13)assert(SetDepthStencilSurfaceDestR9(&d,&stockZ[0])==S_OK);
             }else if(receipt.glassStaged&&!receipt.failed){
                 OutRunVR::GameSemantic::auxSemantic=2;
                 for(unsigned eye=0;eye<2&&!receipt.failed;++eye){
@@ -811,21 +829,21 @@ int main(){
     }
     // Mixed graph evidence at the native receipt boundary, followed by
     // real split stage, actual final copy, EVENT and descriptor writer.
-    for(unsigned fault=0;fault<10;++fault){
+    for(unsigned fault=0;fault<15;++fault){
         Fixture f;const auto result=f.MixedReceiptStage(fault);
-        if((fault>=1&&fault<=4)||fault==7||fault==8){
+        if((fault>=1&&fault<=4)||fault==7||fault==8||fault==11||fault==12){
             assert(result==IsolatedStageResult::Unavailable&&!ExternalAtomicReplayEpoch);
             assert(!f.Transfer().handled&&!copyCalls&&!fenceCalls);++cases;continue;
         }
         assert(result==IsolatedStageResult::Complete&&rawCalls==10);
-        if(fault==5)fenceRevoke=1;
+        if(fault==5||fault==14)fenceRevoke=1;
         auto primary=f.Queue();auto reserve=R7PrepareAtomicPresentFallback(&f.d,primary);
         assert(reserve&&R7PublishAtomicPairOrStock(&f.d,primary,reserve,7,0));
-        assert(f.slot.published==(fault!=5)&&DirectTransportSlots[1].published==(fault==5));
-        if(fault!=5)assert(f.output[0].pixels==41&&f.output[1].pixels==42);
+        assert(f.slot.published==(fault!=5&&fault!=14)&&DirectTransportSlots[1].published==(fault==5||fault==14));
+        if(fault!=5&&fault!=14)assert(f.output[0].pixels==41&&f.output[1].pixels==42);
         else assert(f.reserveOutput[0].pixels==11&&f.reserveOutput[1].pixels==12);
         assert(testRing.slots[2].frameId==71);
-        if(fault==6)assert(!f.d.depth&&!TrackedDepthStencil&&RightEyeDepth==&f.stockZ[1]);
+        if(fault==6||fault==10||fault==14)assert(!f.d.depth&&!TrackedDepthStencil&&RightEyeDepth==&f.stockZ[1]);
         else f.Restored();
         ++cases;
     }
@@ -1113,6 +1131,52 @@ int main(){
         }else assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
         ++cases;
     }
+    // Actual raw Clear receipt in the post-glass native leaf. Both
+    // physical stock eyes execute even when candidate admission fails.
+    for(unsigned fault=0;fault<8;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.model=2;receipt.orderedStage=true;receipt.opaqueStaged=true;
+        receipt.glassStaged=fault!=4;receipt.opened=receipt.closed=fault==4?1:3;
+        receipt.omitted[0]=receipt.omitted[1]=1;receipt.physicalEntries=3;
+        const auto z0=f.privZ[0].draws,z1=f.privZ[1].draws;
+        unsigned privateCalls=0,stockCalls=0;
+        {
+            ScopedNativeVehicleStockReplay owner(receipt);
+            assert(SetDepthStencilSurfaceDestR9(&f.d,nullptr)==S_OK);
+            for(unsigned eye=0;eye<2;++eye){
+                f.d.rt=&f.stock[eye];f.d.depth=nullptr;
+                f.d.vp.Width=eye&&fault==3?700:800;
+                const DWORD color=eye&&fault==2?0x11223345u:0x11223344u;
+                auto draw=[&](){
+                    if(f.d.rt==&f.priv[eye]){assert(!f.d.depth);++privateCalls;return S_OK;}
+                    assert(f.d.rt==&f.stock[eye]);++stockCalls;
+                    if(eye&&fault==5)R7InvalidateSealedContent();
+                    if(eye&&fault==6)return E_FAIL;
+                    return S_OK;
+                };
+                const auto hr=R7ExecuteRawCandidateVb(&f.d,draw,false,false,
+                    eye&&fault==7?D3DCLEAR_ZBUFFER:D3DCLEAR_TARGET,fault!=1,color);
+                assert(hr==(eye&&fault==6?E_FAIL:S_OK));
+            }
+            if(!fault)assert(receipt.Ready()&&receipt.auxiliary[0]==1&&receipt.auxiliary[1]==1&&
+                !receipt.openRasterTicket&&!receipt.pendingAuxCount&&ExternalAtomicReplayEpoch==PresentEpoch);
+            else assert(!ExternalAtomicReplayEpoch&&!receipt.Ready());
+        }
+        assert(stockCalls==2&&privateCalls==(!fault||fault==2||fault==3||fault==5||fault==6?2u:fault==7?1u:0u));
+        assert(f.privZ[0].draws==z0&&f.privZ[1].draws==z1);
+        ++cases;
+    }
+    // An unclassified main auxiliary draw must not pass the leaf FIFO
+    // without a physical ticket.
+    {Fixture f;NativeVehicleStockReplay receipt{};
+     assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+     receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+     receipt.opened=receipt.closed=3;
+     ScopedNativeVehicleStockReplay owner(receipt);
+     unsigned draws=0;auto draw=[&](){++draws;return S_OK;};
+     assert(R7ExecuteRawCandidateVb(&f.d,draw)==S_OK);
+     assert(draws==1&&receipt.failed&&!ExternalAtomicReplayEpoch);++cases;}
     // A reentrant content mutation during the upper depth binding
     // readback must not authorize an unproven retained main null Z.
     {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
