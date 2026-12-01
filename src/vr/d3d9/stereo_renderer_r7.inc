@@ -2303,16 +2303,18 @@ namespace OutRunVRStereo
                 ReleaseCom(depth);ReleaseCom(rt);
                 if(!current())return R7CandidateSeedResult::DirtyRestore;
                 if(!rasterCurrent())return R7CandidateSeedResult::Unavailable;
-                if(!verify(expectedRt,expectedDepth,current,true))
-                    return R7CandidateSeedResult::DirtyRestore;
+                if(!verify(expectedRt,expectedDepth,frameCurrent,true))
+                    return current()&&!frameCurrent()?R7CandidateSeedResult::Unavailable:
+                        R7CandidateSeedResult::DirtyRestore;
                 return rasterCurrent()?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
             }
             // No private write has happened yet. An originally valid live
             // capture that changed during subsequent readback is not a clean
             // fallback: the caller must not issue its stock draw blindly.
-            if(!verify(rt,depth,current,true)){
+            if(!verify(rt,depth,frameCurrent,true)){
                 ReleaseCom(depth);ReleaseCom(rt);
-                return R7CandidateSeedResult::DirtyRestore;
+                return current()&&!frameCurrent()?R7CandidateSeedResult::Unavailable:
+                    R7CandidateSeedResult::DirtyRestore;
             }
             if(!rasterCurrent())return declineCapture();
             bool seeded=true;
@@ -4880,8 +4882,9 @@ namespace OutRunVRStereo
             const auto serial=R7AuxiliaryContentSerial;
             const R7NativeAuxiliaryStamp nativeStamp{};
             auto owner=[&](){return pair.device==device&&pair.generation==generation;};
-            auto current=[&](){return owner()&&nativeStamp.Allowed()&&eye<2&&ExternalAtomicReplayEpoch==epoch&&
-                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&R7AuxiliaryContentSerial==serial&&
+            auto sameFrame=[&](){return owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+            auto current=[&](){return sameFrame()&&nativeStamp.Allowed()&&eye<2&&ExternalAtomicReplayEpoch==epoch&&
+                R7AuxiliaryContentSerial==serial&&
                 !FrameStereoIncomplete&&!FrameRightDrawFailed&&pair.sceneTransferInFlight==auxiliary&&
                 !OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
                 ActiveOcclusionQueries.load(std::memory_order_acquire)==0;};
@@ -5052,12 +5055,12 @@ namespace OutRunVRStereo
                 bool all=true;
                 for(auto& b:bindings){
                     if(!b.captured)continue;
-                    if(!owner())return false;
+                    if(!sameFrame())return false;
                     IDirect3DBaseTexture9* actual=nullptr;
                     const HRESULT hr=device->GetTexture(b.slot,&actual);
                     const bool match=SUCCEEDED(hr)&&actual==(privateBindings&&b.replacement?b.replacement:b.stock);
                     ReleaseCom(actual);
-                    if(!owner())return false;
+                    if(!sameFrame())return false;
                     if(!match){
                         all=false;
                         // A callback may mutate a slot that this transaction
@@ -5066,12 +5069,12 @@ namespace OutRunVRStereo
                         if(recover){b.touched=true;changed=true;}
                     }
                 }
-                return all&&owner();
+                return all&&sameFrame();
             };
             HRESULT hr=E_FAIL;
             // Even a failed substitution setter can have changed other
             // slots. All original bindings were captured before any setter.
-            if(completeCapture&&changed&&!ok&&owner())verify(true,true);
+            if(completeCapture&&changed&&!ok&&sameFrame())verify(true,true);
             const bool bindingsReady=ok&&current()&&verify(true,true)&&current();
             const bool graphReady=bindingsReady&&detached();
             // A late attachment alias vetoes the private raster. The
@@ -5083,14 +5086,34 @@ namespace OutRunVRStereo
             // Verify after any attempted draw (even failure and no RTT
             // substitution). A mismatched binding makes the candidate
             // invalid; recovery must finish before a stock draw is allowed.
-            if(attempted&&owner()&&!verify(true,true))rasterOk=false;
+            if(attempted&&sameFrame()&&!verify(true,true))rasterOk=false;
             if(attempted&&rasterOk&&!detached())rasterOk=false;
             if(changed){
                 // A failed setter may still have changed a binding. Restore
                 // every attempted slot, even if an earlier restore fails.
-                for(auto& b:bindings)if(b.touched&&(!owner()||
-                    FAILED(device->SetTexture(b.slot,b.stock))))dirty=true;
-                if(!owner()||!verify(false,false))dirty=true;
+                const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
+                auto recovery=[&](){return owner()&&PresentEpoch==recoveryEpoch&&
+                    R7CandidateBoundarySerial==recoveryBoundary;};
+                for(auto& b:bindings)if(b.touched){
+                    if(!recovery())break;
+                    if(!sameFrame()){
+                        // Only undo our exact, still-installed private
+                        // substitution. Do not restore an unrelated slot
+                        // or overwrite a new owner's sampler binding.
+                        if(!b.replacement)continue;
+                        IDirect3DBaseTexture9* actual=nullptr;
+                        const bool ours=SUCCEEDED(device->GetTexture(b.slot,&actual))&&actual==b.replacement;
+                        ReleaseCom(actual);
+                        if(!recovery())break;
+                        if(!ours)continue;
+                    }
+                    if(FAILED(device->SetTexture(b.slot,b.stock))&&sameFrame())dirty=true;
+                }
+                if(sameFrame()){
+                    const bool restored=verify(false,false);
+                    if(!restored&&sameFrame())dirty=true;
+                }
+                if(!owner())dirty=true;
             }
             IDirect3DBaseTexture9* expectedStock[21]{};
             for(unsigned i=0;i<21;++i)expectedStock[i]=bindings[i].stock;
@@ -5112,8 +5135,11 @@ namespace OutRunVRStereo
             // A late Release can escape the exact sampler restore even
             // with no new raster serial. Never run stock with that dirty
             // input. A null-only cleanup needs no extra physical reads.
-            if(!owner()||(completeCapture&&released&&!dirty&&
-                !R7StockSamplerBindingsMatch(device,mask,expectedStock,owner)))dirty=true;
+            if(sameFrame()&&completeCapture&&released&&!dirty){
+                const bool restored=R7StockSamplerBindingsMatch(device,mask,expectedStock,sameFrame);
+                if(!restored&&sameFrame())dirty=true;
+            }
+            if(!owner())dirty=true;
             if(dirty||!rasterOk||!current())return E_FAIL;
             if(nativeInputs)*nativeInputs=inputs;
             return hr;
@@ -5911,7 +5937,7 @@ namespace OutRunVRStereo
                     }
                     return ok&&valid();
                 };
-                bool inputDirty=false;
+                bool inputDirty=false,privateGraphReady=false;
                 if((!stockDepth||(SUCCEEDED(bindZ(nullptr))&&current()))&&
                     (!multi||bindExtra(false,true,current))&&
                     SUCCEEDED(bind(mirror))&&current()&&
@@ -5919,6 +5945,7 @@ namespace OutRunVRStereo
                     (!mirrorDepth||(SUCCEEDED(bindZ(mirrorDepth))&&current()))&&
                     SUCCEEDED(device->SetViewport(&viewport))&&current()&&
                     SUCCEEDED(device->SetScissorRect(&clip))&&current()&&verify(mirror,mirrorDepth,current)){
+                    privateGraphReady=true;
                     // Only the private attachments receive the deferred
                     // Clear. The original stock Clear already ran once.
                     const bool initialized=(!delayed&&!deferredDepthSeed)||
@@ -5944,27 +5971,34 @@ namespace OutRunVRStereo
                             (!depthOnly||clear||zeroColorWrites(current));
                     }
                 }
-                // Recover all independently changed bindings; never restore
-                // retired objects to a post-Reset device.
+                // A newer Present can install its own sparse MRT/Z graph
+                // without replacing the device generation. Only recover
+                // across that boundary while our full private graph remains
+                // bound. Fence every recovery setter against a second change.
+                const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
+                auto recovery=[&](){return owner()&&PresentEpoch==recoveryEpoch&&
+                    R7CandidateBoundarySerial==recoveryBoundary;};
+                const bool recoverable=stockFrame()||
+                    (privateGraphReady&&recovery()&&verify(mirror,mirrorDepth,recovery));
                 auto restore=[&](bool detachUnexpected){
                     bool restored=true;
                     if(stockDepth||detachUnexpected)
-                        if(!owner()||FAILED(bindZ(nullptr)))restored=false;
-                    if((detachUnexpected||multi)&&!bindExtra(false,true,owner))restored=false;
-                    if(!owner()||FAILED(bind(stock)))restored=false;
-                    if(multi&&!bindExtra(false,false,owner))restored=false;
-                    if(stockDepth&&(!owner()||FAILED(bindZ(stockDepth))))restored=false;
-                    if(!owner()||FAILED(device->SetViewport(&viewport)))restored=false;
-                    if(!owner()||FAILED(device->SetScissorRect(&clip)))restored=false;
-                    if(depthOnly&&!clear&&!zeroColorWrites(owner)){
-                        if(!owner()||FAILED(device->SetRenderState(D3DRS_COLORWRITEENABLE,0))||
-                            !zeroColorWrites(owner))restored=false;
+                        if(!recovery()||FAILED(bindZ(nullptr)))restored=false;
+                    if((detachUnexpected||multi)&&!bindExtra(false,true,recovery))restored=false;
+                    if(!recovery()||FAILED(bind(stock)))restored=false;
+                    if(multi&&!bindExtra(false,false,recovery))restored=false;
+                    if(stockDepth&&(!recovery()||FAILED(bindZ(stockDepth))))restored=false;
+                    if(!recovery()||FAILED(device->SetViewport(&viewport)))restored=false;
+                    if(!recovery()||FAILED(device->SetScissorRect(&clip)))restored=false;
+                    if(depthOnly&&!clear&&!zeroColorWrites(recovery)){
+                        if(!recovery()||FAILED(device->SetRenderState(D3DRS_COLORWRITEENABLE,0))||
+                            !zeroColorWrites(recovery))restored=false;
                     }
-                    return owner()&&verify(stock,stockDepth,owner)&&restored&&
-                        (!depthOnly||clear||zeroColorWrites(owner));
+                    return recovery()&&verify(stock,stockDepth,recovery)&&restored&&
+                        (!depthOnly||clear||zeroColorWrites(recovery));
                 };
-                const bool restored=restore(!privateOk);
-                if(!restored&&owner())restore(true);
+                const bool restored=recoverable&&recovery()&&restore(!privateOk);
+                if(!restored&&recoverable&&recovery())restore(true);
                 dirty=inputDirty||!restored||!owner();
             }
             // A retired Present/boundary cannot authorize the old stock
@@ -8297,17 +8331,17 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // stock restore obligation even if a subsequent callback
             // revokes the optional private candidate.
             const bool stockEyeCaptured=eye>=0;
-            if(current()){
+            if(current()&&!successor()){
                 if(stockEyeCaptured&&captureCurrent()){
                     stockGeometryKnown=SUCCEEDED(device->GetViewport(&stockViewport))&&
                         captureCurrent()&&SUCCEEDED(device->GetScissorRect(&stockScissor))&&captureCurrent();
                 }
                 if(!captureCurrent()||!stockGeometryKnown)eye=-1;
-                RevokeDepthClearReplayBeforeLeftDraw(device,eye>=0);
+                if(!successor())RevokeDepthClearReplayBeforeLeftDraw(device,eye>=0);
                 // Depth/stencil write-mask queries may themselves retire
                 // ownership or end the candidate frame.
                 if(!rasterCurrent())eye=-1;
-                if(clearFlags&&eye!=1)
+                if(!successor()&&clearFlags&&eye!=1)
                     LastMainDepthClearStamp.OnPotentialWrite(clearFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL));
                 if(eye>=0&&stockGeometryKnown&&rasterCurrent()&&clearFlags)
                     clearReceipt=R7CaptureNativeMainClear(device,clearFlags,knownClearViewport,clearColor);

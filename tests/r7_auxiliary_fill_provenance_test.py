@@ -4060,6 +4060,73 @@ int main(){
   assert(R7AuxiliaryContentSerial==serial+unsigned(!fault)&&ExternalAtomicReplayEpoch==PresentEpoch);
   reset();++cases;
  }
+ // The actual native gap producer, not just a stand-alone sampler
+ // predicate: retain a sparse MRT + INTZ producer and recover only the
+ // old private graph. Explicit successor samplers must not be overwritten.
+ for(unsigned eye=0;eye<2;++eye)for(unsigned epoch=0;epoch<2;++epoch)for(unsigned fault=0;fault<8;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;
+  assert(StretchRectDest(&game,eye?&right:&left,nullptr,&aux,nullptr,0)==S_OK);
+  third.textureParent=fourth.textureParent=true;
+  third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;fourthTexture.level=&fourth;thirdTexture.usage=fourthTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=&auxZ;
+  game.samples[0]=&texture;game.samples[20]=&texture;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=true;replay.opaqueStaged=true;
+  replay.opened=replay.closed=1;
+  bool dirty=false;HRESULT hr=E_FAIL;unsigned stock=0,mirrored=0;
+  {
+   ScopedNativeVehicleStockReplay scope(replay);assert(replay.AuxiliaryGap());
+   auto clear=[](){game.rt[0]->pixels=31;game.rt[2]->pixels=41;game.depth->pixels=51;return S_OK;};
+   assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,0,1.f,0)&&!dirty&&hr==S_OK);
+   auto& primary=ExternalAtomicCandidates.sceneCopies[2+eye];
+   auto& secondary=ExternalAtomicCandidates.sceneCopies[4+eye];
+   assert(primary.depthTextureEpoch==PresentEpoch&&secondary.colorValid);
+   const auto before=replay.auxiliary[eye];
+   unsigned beforeBinds=0,beforeDepthBinds=0;
+   ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,{4,0,0,12,0,1}});
+   currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+   auto draw=[&](){
+    if(InternalStereoPass){
+     ++mirrored;assert(game.rt[0]==primary.mirror&&game.rt[2]==secondary.mirror&&game.depth==primary.mirrorDepth);
+     assert(game.samples[0]==ExternalAtomicCandidates.sceneCopies[eye].mirrorTexture);
+     assert(game.samples[20]==game.samples[0]);
+     beforeBinds=game.binds;beforeDepthBinds=game.depthBinds;
+     if(fault){
+      if(epoch)++PresentEpoch;else ++R7CandidateBoundarySerial;
+      ExternalAtomicReplayEpoch=PresentEpoch;
+      if(fault==2)game.rt[0]=&unknown;
+      if(fault==3)game.rt[2]=&unknown;
+      if(fault==4)game.depth=&auxZ2;
+      if(fault==5)--game.clip.right;
+      if(fault==6)game.samples[0]=&material;
+      if(fault==7)game.samples[1]=&material;
+     }
+    }else{
+     ++stock;assert(game.rt[0]==&third&&game.rt[2]==&fourth&&game.depth==&auxZ);
+    }
+    return S_OK;
+   };
+   assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty));
+   assert(!dirty&&hr==(fault?E_FAIL:S_OK)&&mirrored==1&&stock==unsigned(!fault));
+   assert(ExternalAtomicReplayEpoch==PresentEpoch);
+   assert(replay.auxiliary[eye]==before+unsigned(!fault));
+   assert(game.samples[0]==(fault==6?&material:&texture)&&game.samples[20]==&texture);
+   assert(game.samples[1]==(fault==7?&material:nullptr));
+   if(fault>=2&&fault<=5){
+    assert(game.rt[0]==(fault==2?&unknown:primary.mirror));
+    assert(game.rt[2]==(fault==3?&unknown:secondary.mirror));
+    assert(game.depth==(fault==4?&auxZ2:primary.mirrorDepth));
+    assert(game.clip.right==(fault==5?799:800));
+    assert(game.binds==beforeBinds&&game.depthBinds==beforeDepthBinds);
+   }else assert(game.rt[0]==&third&&game.rt[2]==&fourth&&game.depth==&auxZ);
+  }
+  currentCommand={};reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!depthTexture.refs&&!texture.refs&&!material.refs);++cases;
+ }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;
  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&filled,nullptr)==S_OK);
