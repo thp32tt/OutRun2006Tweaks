@@ -2180,6 +2180,46 @@ int main(){
   if(!fault)assert(stock==4&&mirrored==4&&replay.auxiliary[0]==2&&replay.auxiliary[1]==2);
   currentCommand={};TrackedDepthStencil=&ld;++cases;
  }
+ // Real inter-queue producer graph: scene copy, private offscreen
+ // raster and exact matching between model groups. The next queue may
+ // not consume a pending left-eye receipt or match it in a later entry.
+ for(unsigned fault=0;fault<5;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;unknown.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;secondTexture.level=&unknown;secondTexture.usage=1;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=true;replay.opaqueStaged=true;
+  currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+  unsigned stock=0,mirrored=0;bool dirty=false;HRESULT hr=E_FAIL;
+  {
+   ScopedNativeVehicleStockReplay owner(replay);replay.Open(true);
+   {ScopedNativeVehiclePhysical body(true);++replay.omitted[0];++replay.omitted[1];}
+   replay.Close(true);assert(replay.AuxiliaryGap());
+   for(unsigned eye=0;eye<2;++eye){
+    if(eye&&fault==1)break;
+    assert(StretchRectDest(&game,eye?&right:&left,nullptr,eye?&unknown:&aux,nullptr,0)==S_OK);
+    if(!ExternalAtomicReplayEpoch)break;
+    game.rt[0]=TrackedRenderTarget=eye?&unknown:&aux;TrackedDepthStencil=nullptr;game.depth=nullptr;
+    ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,
+      {4,0,0,12,eye&&fault==2?3u:0u,1}});
+    auto draw=[&](){assert(replay.openRasterTicket);
+      if(InternalStereoPass)++mirrored;else ++stock;
+      if(eye&&fault==3&&!InternalStereoPass)currentCommand={};
+      return eye&&fault==4&&!InternalStereoPass?E_FAIL:S_OK;};
+    assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty)&&!dirty);
+    assert(hr==(eye&&fault==4?E_FAIL:S_OK));
+    game.rt[0]=TrackedRenderTarget=&left;
+   }
+   replay.Open(true);
+   if(!fault){assert(!replay.failed&&!replay.pendingAuxCount&&replay.auxiliary[0]==2&&replay.auxiliary[1]==2);}
+   else assert(replay.failed);
+   replay.Close(true);
+  }
+  assert(stock==(fault==1?1u:2u)&&mirrored==stock);
+  currentCommand={};TrackedDepthStencil=&ld;reset();++cases;
+ }
  // Native scene-derived partial copies preserve the already initialized
  // untouched pixels on both physical and private attachments.
  for(unsigned fault=0;fault<9;++fault){

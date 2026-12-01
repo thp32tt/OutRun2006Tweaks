@@ -4600,6 +4600,17 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 158,
+      "base_head": "427cb8266f10979d079dc092ecbbb683b7b78a5c",
+      "focus": "A2/A4 inter-queue native auxiliary receipt ownership with A3 final transfer",
+      "implementation": "Extend the actual native leaf's raster tickets/FIFO to ordered between-queue windows (after opaque, before next body queue). Actual offscreen MRT raster and scene copies now record both eye roles and API shape during these windows; known main shadow/passenger draws capture and complete auxiliary tickets without body omission. Validate key, phase, semantic, shape and physical owner throughout. Reject unresolved one-eye receipt before next queue, never pair across groups, require no active native leaf at final publication. Add actual copy+offscreen producer gap and ordered shadow+final transport positive/negative tests. Existing shared producer proof and early main-screen fallback retained.",
+      "test": "New focused gap regression and stage/transport test added; execution pending. Prior 157 targeted stage 286 PASS and focused copy/fill 10 PASS; Windows Build and exact x86/x64 package success; HUD and all-car failures (not re-run). HMD UNTESTED.",
+      "ci": "New exact SHA pending.",
+      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Gap matching is conservative and only covers actual ticketed routes; early screen composites still fall back, mixed MRT/INTZ physical GPU and final publication proof incomplete. No ABI, v0.03, activation guard or private asset changes.",
+      "next_source_action": "Run focused new gap copy/raster and stage/transport regressions; then integrate actual MRT+INTZ mixed consumer after gap and final pair transfer, and optimize repeated sampler reads after correctness."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 157,
       "base_head": "7b126182d818daa08c5de1b58484f220010288ca",
       "focus": "A2 split vehicle raster continuity with A1 attachment restoration and A3 transfer",
@@ -4608,17 +4619,6 @@
       "ci": "New exact SHA pending.",
       "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Early screen composite before glass still conservatively declines. Mixed actual MRT/shadow/copy/consumer final transport and GPU performance not verified; allocation role matching conservative. Guard, ABI, v0.03 and original stock route unchanged. Explicit main writes between phases remain conservative stock fallback.",
       "next_source_action": "Run final focused auxiliary copy/fill and stage/transport regression, then connect the preserved actual independent MRT/INTZ producer, explicit copy and mixed consumer receipts to the final native pair transfer without moving early screen operations across glass."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 156,
-      "base_head": "ccce4b8b7deff1cd865235281cccbf6e86d94112",
-      "focus": "A2/A3/A4 native MRT and explicit copy route identity",
-      "implementation": "Carry normalized scene-copy allocation roles through actual sampler capture, MRT producer output slots, and explicit scene-to-RTT, RTT-to-RTT and RTT-to-scene copy FIFO receipts. Different routes reject the optional private pair rather than matching equal shapes/alias masks. Actual two-eye sampler and explicit copy positive/negative cases added; original stock copies remain.",
-      "test": "Changed-area extracted C++ test extended; full harness and Windows build not executed locally (connector-only repository access). Exact SHA CI required; HMD UNTESTED.",
-      "ci": "New exact SHA pending.",
-      "remaining": "EXT16-011 ACTIVE. A1-A5 IN_PROGRESS, A6 PENDING. Normalized allocation roles are conservative, not proof of native semantic equivalence; actual mixed MRT/depth/shadow/HUD final transport and Windows visual proof remain. Publication guard, ABI, v0.03 and stock fallback unchanged.",
-      "next_source_action": "Run changed-area extracted auxiliary harness and exact SHA build; bind actual native producer receipts to allocation roles across paired queues and integrate mixed producer/copy/sampler with final stage/transfer. Preserve conservative early screen fallback."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [

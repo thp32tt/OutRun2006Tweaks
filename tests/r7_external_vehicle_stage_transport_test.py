@@ -571,6 +571,26 @@ struct Fixture {
                     if(fault==10)receipt.stageRaster.valid=false;
                 }
                 receipt.CloseAtBoundary(true);
+                if(g==0&&fault>=12&&receipt.AuxiliaryGap()){
+                    OutRunVR::GameSemantic::auxSemantic=1;
+                    for(unsigned eye=0;eye<2;++eye){
+                        if(eye&&fault==13)break;
+                        ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,
+                            {4,0,0,12,eye&&fault==14?3u:0u,1}});
+                        auto* color=&stock[eye];auto* depth=&stockZ[eye];
+                        d.rt=color;d.depth=depth;
+                        auto ticket=R7CaptureNativeStockOmission();
+                        assert(ticket.owner==&receipt&&ticket.auxiliary);
+                        auto shadow=[&](){assert(d.rt==&priv[eye]&&d.depth==&privZ[eye]);
+                            ++d.rt->draws;++d.depth->draws;return S_OK;};
+                        assert(R7ReplayInactiveEye(&d,eye,color,depth,shadow)==R7CandidateSeedResult::Seeded);
+                        ticket.serial=R7AuxiliaryContentSerial;
+                        ++color->draws;++depth->draws;
+                        R7CompleteNativeStockOmission(ticket,eye,eye&&fault==15?E_FAIL:S_OK);
+                    }
+                    d.rt=&stock[0];d.depth=&stockZ[0];
+                    OutRunVR::GameSemantic::auxSemantic=0;
+                }
             }
             if(fault==8||fault==11)assert(d.vp.Width==640&&d.vp.MinZ==0.25f&&d.scissor.right==640);
             if(fault==8){assert(receipt.glassStaged&&rawCalls==10);}
@@ -607,17 +627,19 @@ struct Fixture {
 };
 int main(){
     unsigned cases=0;
-    for(unsigned fault=0;fault<12;++fault){
+    for(unsigned fault=0;fault<16;++fault){
         Fixture f;auto r=f.OrderedNativeStage(fault);
-        assert((r==IsolatedStageResult::Complete)==(!fault||fault==8));
+        assert((r==IsolatedStageResult::Complete)==(!fault||fault==8||fault==12));
         if(!fault){
             assert(f.stock[0].draws==5&&f.stock[1].draws==5);
             assert(f.priv[0].draws==7&&f.priv[1].draws==7);
             auto t=f.Transfer();assert(t.handled&&SUCCEEDED(t.hr));
             assert(f.output[0].pixels==7&&f.output[1].pixels==8&&rawCalls==10);
-        }else if(fault==8){
+        }else if(fault==8||fault==12){
             auto tr=f.Transfer();assert(tr.handled&&SUCCEEDED(tr.hr)&&rawCalls==10);
-            assert(f.d.vp.Width==640&&f.d.scissor.right==640);
+            if(fault==8)assert(f.d.vp.Width==640&&f.d.scissor.right==640);
+            else assert(f.priv[0].draws==6&&f.priv[1].draws==6&&
+                f.stock[0].draws==4&&f.stock[1].draws==4);
         }else assert(!f.Transfer().handled&&!ExternalAtomicReplayEpoch);
         f.Restored();++cases;
     }

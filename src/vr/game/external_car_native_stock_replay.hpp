@@ -168,11 +168,11 @@ struct NativeVehicleStockReplay {
     unsigned omitted[2]{},entryOmitted[2]{};
     std::uint64_t nextRasterTicket=0,openRasterTicket=0;
     std::uint64_t ReserveRasterTicket() noexcept {
-        if(!StockOnly()||openRasterTicket||++nextRasterTicket==0){failed=true;return 0;}
+        if(!AuxiliaryOwner()||openRasterTicket||++nextRasterTicket==0){failed=true;return 0;}
         return openRasterTicket=nextRasterTicket;
     }
     bool ConsumeRasterTicket(std::uint64_t token) noexcept {
-        if(!StockOnly()||!token||openRasterTicket!=token){failed=true;return false;}
+        if(!AuxiliaryOwner()||!token||openRasterTicket!=token){failed=true;return false;}
         openRasterTicket=0;return true;
     }
     unsigned auxiliary[2]{},entryAuxiliary[2]{};
@@ -180,7 +180,7 @@ struct NativeVehicleStockReplay {
     // shared by both candidate scenes. It is not a synthetic eye pair.
     unsigned sharedAuxiliary=0,entrySharedAuxiliary=0;
     void RecordSharedAuxiliary() noexcept {
-        if(!StockOnly()||openRasterTicket||pendingAuxCount){failed=true;return;}
+        if(!AuxiliaryOwner()||openRasterTicket||pendingAuxCount){failed=true;return;}
         if(++sharedAuxiliary==0)failed=true;
     }
     // Bounded FIFO of completed physical submissions. Never match across
@@ -189,7 +189,7 @@ struct NativeVehicleStockReplay {
     unsigned pendingAuxEye=2,pendingAuxHead=0,pendingAuxCount=0;
     NativeAuxiliaryDrawIdentity pendingAux[AuxiliaryCapacity]{};
     void RecordAuxiliary(unsigned eye,const NativeAuxiliaryDrawIdentity& source) noexcept {
-        if(!StockOnly()||eye>=2||openRasterTicket){failed=true;return;}
+        if(!AuxiliaryOwner()||eye>=2||openRasterTicket){failed=true;return;}
         if(!pendingAuxCount||pendingAuxEye==eye){
             if(pendingAuxCount==AuxiliaryCapacity||
                 (pendingAuxCount&&(!source.shape.Known()||!pendingAux[pendingAuxHead].shape.Known()))){
@@ -223,11 +223,15 @@ struct NativeVehicleStockReplay {
             (profile->parts[opened-1]&(std::uint32_t{1}<<part))!=0;
     }
     void Open(bool empty) noexcept {
-        if(group||physicalDepth||opened!=closed||opened>=3||!empty)failed=true;
+        // A between-queue auxiliary burst must close before the next body
+        // queue begins. Never match it against a later native entry.
+        if(group||physicalDepth||opened!=closed||opened>=3||!empty||
+            openRasterTicket||pendingAuxCount||pendingAuxEye!=2)failed=true;
         group=true;++opened;
     }
     void Close(bool empty) noexcept {
-        if(!group||physicalDepth||opened!=closed+1||!empty)failed=true;
+        if(!group||physicalDepth||opened!=closed+1||!empty||
+            openRasterTicket||pendingAuxCount||pendingAuxEye!=2)failed=true;
         group=false;++closed;
     }
     // Called by the actual native queue begin/end hooks. The original
@@ -265,6 +269,11 @@ struct NativeVehicleStockReplay {
         }
     }
     bool StockOnly() const noexcept {return group&&physicalDepth==1&&!failed;}
+    bool AuxiliaryGap() const noexcept {
+        return orderedStage&&opaqueStaged&&!glassStaged&&!group&&!physicalDepth&&
+            opened==closed&&opened>0&&opened<3;
+    }
+    bool AuxiliaryOwner() const noexcept {return !failed&&(StockOnly()||AuxiliaryGap());}
     bool Ready() const noexcept {
         return !failed&&!group&&!physicalDepth&&opened==3&&closed==3&&
             physicalEntries&&omitted[0]&&omitted[0]==omitted[1]&&

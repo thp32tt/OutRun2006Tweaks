@@ -2512,9 +2512,10 @@ namespace OutRunVRStereo
             const OutRunVR::DinoSidecar::NativeVehicleStockReplay* replay=
                 OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
             bool nested=replay&&replay->group;
-            OutRunVR::GameSemantic::PhysicalDrawCommand command=nested?
+            bool gap=replay&&replay->AuxiliaryGap();
+            OutRunVR::GameSemantic::PhysicalDrawCommand command=(nested||gap)?
                 OutRunVR::GameSemantic::CapturePhysicalDrawCommand():OutRunVR::GameSemantic::PhysicalDrawCommand{};
-            bool passenger=nested&&OutRunVR::QuestCockpitV2::ExactPassengerRenderActive();
+            bool passenger=(nested||gap)&&OutRunVR::QuestCockpitV2::ExactPassengerRenderActive();
             OutRunVR::DinoSidecar::NativeAuxiliaryRasterShape shape=OutRunVR::DinoSidecar::ActiveNativeAuxiliaryRasterShape;
             OutRunVR::DinoSidecar::IsolatedVehicleKey key=replay?replay->key:OutRunVR::DinoSidecar::IsolatedVehicleKey{};
             unsigned group=replay?replay->opened:0,entry=replay?replay->physicalEntries:0,
@@ -2522,9 +2523,9 @@ namespace OutRunVRStereo
             bool Current() const noexcept {
                 if(replay!=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay)return false;
                 if(!replay)return true;
-                if(replay->failed||replay->group!=nested||replay->opened!=group||
+                if(replay->failed||replay->group!=nested||replay->AuxiliaryGap()!=gap||replay->opened!=group||
                     replay->physicalEntries!=entry||replay->physicalDepth!=depth)return false;
-                if(!nested)return !depth;
+                if(!nested&&!gap)return !depth;
                 return key.Same(replay->key)&&key.resource==ExternalAtomicCandidates.generation&&
                     key.boundary==R7CandidateBoundarySerial&&key.present==PresentEpoch&&
                     key.pose==FrameStereoPoseSequence&&
@@ -2538,9 +2539,17 @@ namespace OutRunVRStereo
                 OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Main,unsigned attachmentRole=0,
                 const OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph& inputs={}) const noexcept {
                 if(!Current())return false;
-                if(!nested||!depth)return true;
+                if(!gap&&(!nested||!depth))return true;
                 auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
-                if(depth!=1||!active||!R7NativeNonBodyCommand(command,passenger))return false;
+                if(!active||!active->AuxiliaryOwner())return false;
+                // A gap is not a PMT body owner. Real offscreen/copy
+                // transactions already prove the actual attachment graph;
+                // require their physical API shape, even without a HUD token.
+                // Main draws must still have an exact native non-body owner.
+                if(gap){
+                    if(!shape.Known()||(domain==OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Main&&
+                        !R7NativeNonBodyCommand(command,passenger)))return false;
+                }else if(depth!=1||!R7NativeNonBodyCommand(command,passenger))return false;
                 active->RecordAuxiliary(eye,{static_cast<unsigned>(command.scope),
                     static_cast<unsigned>(command.producer),command.queueNode,command.queueEpoch,
                     command.lensCentreCallEpoch,command.queued,passenger,shape,domain,attachmentRole,inputs});
@@ -2548,7 +2557,7 @@ namespace OutRunVRStereo
             }
             // Offscreen operations do not use the main-eye omission ticket.
             // Reserve the same single-use physical owner before either draw.
-            bool NeedsPhysicalTicket() const noexcept {return nested&&depth!=0;}
+            bool NeedsPhysicalTicket() const noexcept {return gap||(nested&&depth!=0);}
             std::uint64_t ReservePhysical() const noexcept {
                 if(!NeedsPhysicalTicket()||!Allowed())return 0;
                 return OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay->ReserveRasterTicket();
@@ -2566,6 +2575,7 @@ namespace OutRunVRStereo
             bool Allowed() const noexcept {
                 return Current()&&(!replay||
                     (((!replay->omitted[0]&&!replay->omitted[1])||R7CandidateReadbackCovered)&&
+                    (!gap||R7CandidateReadbackCovered)&&
                     (!nested||(depth<=1&&group>=1&&group<=3&&R7CandidateReadbackCovered&&
                     R7NativeNonBodyCommand(command,passenger)))));
             }
@@ -6322,7 +6332,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             // staged pair. Validate the live native identity at each copy
             // and again after EVENT Issue, not merely the stored key.
             const auto current=[&](){
-                return R7NativeCompletedVehicle.Same(key)&&R7StagedVehicle.Same(key)&&
+                return !ActiveNativeVehicleStockReplay&&R7NativeCompletedVehicle.Same(key)&&R7StagedVehicle.Same(key)&&
                     key.Same({ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
                         PresentEpoch,input.nativeFrame,FrameStereoPoseSequence,input.player})&&
                     input.pose==key.pose&&R7VehicleResourcesCurrent(device,input,key.present)&&
@@ -7063,7 +7073,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             const R7NativeAuxiliaryStamp native{};
             auto* replay=ActiveNativeVehicleStockReplay;
-            if(!replay||!replay->StockOnly()||!native.Current()||
+            if(!replay||!replay->AuxiliaryOwner()||!native.Current()||
                 !R7NativeNonBodyCommand(native.command,native.passenger))return {};
             const auto token=replay->ReserveRasterTicket();
             if(!token){ExternalAtomicReplayEpoch=0;return {};}
@@ -7086,7 +7096,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(eye>=2||result!=R7CandidateSeedResult::Seeded||
                 !replay->key.Same(ticket.key)||replay->opened!=ticket.group||
                 replay->physicalEntries!=ticket.entry||ticket.serial!=R7AuxiliaryContentSerial||
-                !(ticket.auxiliary?(ticket.native.Current()&&replay->StockOnly()):R7NativeStockOnlyDraw())||
+                !(ticket.auxiliary?(ticket.native.Current()&&replay->AuxiliaryOwner()):R7NativeStockOnlyDraw())||
                 ExternalAtomicReplayEpoch!=PresentEpoch||!replay->ConsumeRasterTicket(ticket.token)){
                 replay->failed=true;ExternalAtomicReplayEpoch=0;return;
             }
