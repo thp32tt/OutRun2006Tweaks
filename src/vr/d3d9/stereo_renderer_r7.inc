@@ -1986,6 +1986,7 @@ namespace OutRunVRStereo
         OutRunVR::DinoSidecar::IsolatedVehicleKey R7StagedVehicle{};
         OutRunVR::DinoSidecar::IsolatedVehicleKey R7NativeCompletedVehicle{};
         OutRunVR::DinoSidecar::ExternalVehicleStageInput R7NativePublicationInput{};
+        OutRunVR::DinoSidecar::NativeVehicleStageRaster R7NativePublicationRaster{};
         bool R7VehicleStageInFlight=false;
         std::uint64_t R7StagedTransportFaultGeneration=0;
 
@@ -6803,7 +6804,20 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
         {
             using namespace OutRunVR::DinoSidecar;
             const auto key=R7StagedVehicle;
+            // The committed opaque/glass input, not a new snapshot at
+            // every transport check, is the authority for publication.
             const auto input=R7NativePublicationInput;
+            const auto immutableInput=R7NativePublicationRaster;
+            if(!immutableInput.Matches(input))return false;
+            // Native validation may call a renderer owner synchronously.
+            // Never recursively authorize a provisional candidate.
+            static thread_local bool validating=false;
+            if(validating)return false;
+            struct ValidationScope {
+                bool& flag;
+                explicit ValidationScope(bool& f):flag(f){flag=true;}
+                ~ValidationScope(){flag=false;}
+            } validation(validating);
             const auto serial=R7AuxiliaryContentSerial;
             auto* const left=ExternalAtomicCandidates.eyes[0].color;
             auto* const right=ExternalAtomicCandidates.eyes[1].color;
@@ -6814,6 +6828,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             // and again after EVENT Issue, not merely the stored key.
             const auto current=[&](){
                 return !ActiveNativeVehicleStockReplay&&R7NativeCompletedVehicle.Same(key)&&R7StagedVehicle.Same(key)&&
+                    immutableInput.Matches(R7NativePublicationInput)&&
+                    R7NativePublicationRaster.Matches(input)&&
                     key.Same({ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
                         PresentEpoch,input.nativeFrame,FrameStereoPoseSequence,input.player})&&
                     input.pose==key.pose&&R7VehicleResourcesCurrent(device,input,key.present)&&
@@ -9875,33 +9891,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
     bool R7NativeStageInputMatches(const OutRunVR::DinoSidecar::NativeVehicleStageRaster& saved,
         const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input) noexcept
     {
-        return saved.inputCaptured&&saved.bodyGeneration==input.bodyGeneration&&
-            saved.dashboardGeneration==input.dashboardGeneration&&
-            saved.slot==static_cast<unsigned>(input.slot)&&saved.carId==input.carId&&
-            saved.includeDashboard==input.includeDashboard&&
-            saved.dashboardValid==input.dashboard.valid&&saved.gear==input.dashboard.gear&&
-            !std::memcmp(&saved.speedKph,&input.dashboard.speedKph,sizeof(float))&&
-            !std::memcmp(&saved.rpm,&input.dashboard.rpm,sizeof(float))&&
-            !std::memcmp(saved.world,&input.world,sizeof(saved.world))&&
-            !std::memcmp(saved.centerView,&input.centerView,sizeof(saved.centerView))&&
-            !std::memcmp(saved.centerProjection,&input.centerProjection,sizeof(saved.centerProjection));
+        return saved.Matches(input);
     }
     OutRunVR::DinoSidecar::NativeVehicleStageRaster R7CaptureNativeStageInput(
         const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input) noexcept
     {
-        OutRunVR::DinoSidecar::NativeVehicleStageRaster saved{};
-        static_assert(sizeof(saved.world)==sizeof(input.world));
-        static_assert(sizeof(saved.centerView)==sizeof(input.centerView));
-        static_assert(sizeof(saved.centerProjection)==sizeof(input.centerProjection));
-        std::memcpy(saved.world,&input.world,sizeof(saved.world));
-        std::memcpy(saved.centerView,&input.centerView,sizeof(saved.centerView));
-        std::memcpy(saved.centerProjection,&input.centerProjection,sizeof(saved.centerProjection));
-        saved.bodyGeneration=input.bodyGeneration;saved.dashboardGeneration=input.dashboardGeneration;
-        saved.slot=static_cast<unsigned>(input.slot);saved.carId=input.carId;
-        saved.speedKph=input.dashboard.speedKph;saved.rpm=input.dashboard.rpm;
-        saved.gear=input.dashboard.gear;saved.dashboardValid=input.dashboard.valid;
-        saved.includeDashboard=input.includeDashboard;saved.inputCaptured=true;
-        return saved;
+        return OutRunVR::DinoSidecar::NativeVehicleStageRaster::Capture(input);
     }
 
     OutRunVR::DinoSidecar::IsolatedStageResult StageExternalVehiclePair(
@@ -10222,6 +10217,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             ExternalAtomicReplayEpoch=0;
             R7NativeCompletedVehicle={};
             R7NativePublicationInput={};
+            R7NativePublicationRaster={};
         }
     }
     bool BeginNativeVehicleReplacement(IDirect3DDevice9* device,
@@ -10233,12 +10229,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
             PresentEpoch,input.nativeFrame,input.pose,input.player};
         const auto prepared=R7CaptureNativeStageInput(input);
         const auto sameOwner=[&](){return key.Same({ExternalAtomicCandidates.generation,
-            R7CandidateBoundarySerial,PresentEpoch,input.nativeFrame,input.pose,input.player});};
+            R7CandidateBoundarySerial,PresentEpoch,input.nativeFrame,input.pose,input.player})&&
+            R7NativeStageInputMatches(prepared,input);};
         if(!NativeVehicleReplacementBackendReady()||!IsGameDevice(device)||
             !TrackedDepthStencil||!R7RetainedMainDepthPair()||
             ExternalAtomicCandidates.provenLiveDepth[0]!=TrackedDepthStencil||
-            ExternalAtomicCandidates.device!=device||!input.nativeCurrent||!input.publishCurrent||
-            !input.nativeCurrent(input)||!input.publishCurrent(input)||!NativeVehicleReplacementBackendReady()||
+            ExternalAtomicCandidates.device!=device||!prepared.nativeCurrent||!prepared.publishCurrent||
+            !sameOwner()||!prepared.nativeCurrent(input)||!sameOwner()||
+            !prepared.publishCurrent(input)||!sameOwner()||!NativeVehicleReplacementBackendReady()||
             FrameStereoPoseSequence!=input.pose||!input.nativeFrame||!input.player||
             (R7StagedVehicle.present==PresentEpoch&&
              R7StagedVehicle.resource==ExternalAtomicCandidates.generation&&
@@ -10272,6 +10270,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 ExternalAtomicReplayEpoch=0;
                 R7NativeCompletedVehicle={};
                 R7NativePublicationInput={};
+                R7NativePublicationRaster={};
             }
         };
         if(!replay.Ready()||!replay.key.Same(now)||!NativeVehicleReplacementBackendReady()||
@@ -10290,8 +10289,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
             discard();return IsolatedStageResult::Unavailable;
         }
         R7NativePublicationInput=input;
+        R7NativePublicationRaster=replay.stageRaster;
         R7NativeCompletedVehicle=R7StagedVehicle;
-        if(!R7StagedVehicleCurrent(device)){
+        if(!R7StagedVehicleCurrent(device)||!R7NativeStageInputMatches(replay.stageRaster,input)||
+            !R7NativeStageInputMatches(replay.stageRaster,R7NativePublicationInput)){
             discard();return IsolatedStageResult::Unavailable;
         }
         return IsolatedStageResult::Complete;

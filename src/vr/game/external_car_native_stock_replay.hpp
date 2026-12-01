@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include "external_car_isolated_transaction.hpp"
 
 namespace OutRunVR::DinoSidecar {
@@ -191,11 +192,15 @@ struct NativeAuxiliaryDrawIdentity {
 // Per-native-leaf value receipt, with no borrowed COM state. Both mesh
 // phases must use the same camera and private raster rectangle even when
 // intervening native auxiliary passes change the live viewport/scissor.
+struct ExternalVehicleStageInput;
 struct NativeVehicleStageRaster {
     // Freeze the native input before the first stock body omission.
     // This is local render-thread evidence, not a host/IPC structure.
     float world[16]{},centerView[16]{},centerProjection[16]{};
-    std::uint64_t bodyGeneration=0,dashboardGeneration=0;
+    std::uint64_t bodyGeneration=0,dashboardGeneration=0,nativeFrame=0,pose=0;
+    std::uintptr_t player=0;
+    bool (*nativeCurrent)(const ExternalVehicleStageInput&) noexcept=nullptr;
+    bool (*publishCurrent)(const ExternalVehicleStageInput&) noexcept=nullptr;
     unsigned slot=0,carId=0;
     float speedKph=0.f,rpm=0.f;
     std::uint32_t gear=0;
@@ -206,6 +211,39 @@ struct NativeVehicleStageRaster {
     float minZ=0,maxZ=1;
     std::int32_t scissor[4]{};
     bool valid=false;
+    // Snapshot only value inputs and callback identities, never a borrowed
+    // pointer to the caller's temporary input or device state.
+    template<class Input>
+    static NativeVehicleStageRaster Capture(const Input& input) noexcept {
+        NativeVehicleStageRaster saved{};
+        static_assert(sizeof(saved.world)==sizeof(input.world));
+        static_assert(sizeof(saved.centerView)==sizeof(input.centerView));
+        static_assert(sizeof(saved.centerProjection)==sizeof(input.centerProjection));
+        std::memcpy(saved.world,&input.world,sizeof(saved.world));
+        std::memcpy(saved.centerView,&input.centerView,sizeof(saved.centerView));
+        std::memcpy(saved.centerProjection,&input.centerProjection,sizeof(saved.centerProjection));
+        saved.bodyGeneration=input.bodyGeneration;saved.dashboardGeneration=input.dashboardGeneration;
+        saved.nativeFrame=input.nativeFrame;saved.pose=input.pose;saved.player=input.player;
+        saved.nativeCurrent=input.nativeCurrent;saved.publishCurrent=input.publishCurrent;
+        saved.slot=static_cast<unsigned>(input.slot);saved.carId=input.carId;
+        saved.speedKph=input.dashboard.speedKph;saved.rpm=input.dashboard.rpm;
+        saved.gear=input.dashboard.gear;saved.dashboardValid=input.dashboard.valid;
+        saved.includeDashboard=input.includeDashboard;saved.inputCaptured=true;
+        return saved;
+    }
+    template<class Input>
+    bool Matches(const Input& input) const noexcept {
+        return inputCaptured&&bodyGeneration==input.bodyGeneration&&
+            dashboardGeneration==input.dashboardGeneration&&nativeFrame==input.nativeFrame&&
+            pose==input.pose&&player==input.player&&nativeCurrent==input.nativeCurrent&&
+            publishCurrent==input.publishCurrent&&slot==static_cast<unsigned>(input.slot)&&carId==input.carId&&
+            includeDashboard==input.includeDashboard&&dashboardValid==input.dashboard.valid&&gear==input.dashboard.gear&&
+            !std::memcmp(&speedKph,&input.dashboard.speedKph,sizeof(float))&&
+            !std::memcmp(&rpm,&input.dashboard.rpm,sizeof(float))&&
+            !std::memcmp(world,&input.world,sizeof(world))&&
+            !std::memcmp(centerView,&input.centerView,sizeof(centerView))&&
+            !std::memcmp(centerProjection,&input.centerProjection,sizeof(centerProjection));
+    }
 };
 struct NativeVehicleStockReplay {
     IsolatedVehicleKey key{};

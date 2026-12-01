@@ -437,6 +437,7 @@ gpu_stub=r'''
 }
 OutRunVR::DinoSidecar::IsolatedVehicleKey R7StagedVehicle{},R7NativeCompletedVehicle{};
 OutRunVR::DinoSidecar::ExternalVehicleStageInput R7NativePublicationInput{};
+OutRunVR::DinoSidecar::NativeVehicleStageRaster R7NativePublicationRaster{};
 '''
 publisher=r'''
 using LONG=std::int32_t;
@@ -563,7 +564,7 @@ struct Fixture {
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
         rawMutationAt=auxRestoreCalls=0;auxRestoreFail=lateRestoreAux=false;
         R7SubmittedRasterEpoch=R7SubmittedRasterSerial=R7AuxiliaryContentSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
-        nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};
+        nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};R7NativePublicationRaster={};
         NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;R7NativeCompletedVehicle={};
         bodyGeneration=dashGeneration=1;rawAssetRetire=copyAssetRetire=0;retireDashboard=false;
         input.nativeFrame=12;input.pose=7;input.player=55;input.includeDashboard=true;
@@ -575,6 +576,7 @@ struct Fixture {
         const auto r=StageExternalVehiclePair(&d,input);
         R7NativeCompletedVehicle=(r==IsolatedStageResult::Complete&&allowPublication)?R7StagedVehicle:IsolatedVehicleKey{};
         R7NativePublicationInput=input;
+        R7NativePublicationRaster=NativeVehicleStageRaster::Capture(input);
         return r;
     }
     IsolatedStageResult NativeStage(unsigned fault=0){
@@ -749,6 +751,8 @@ struct Fixture {
                     if(fault==25)input.dashboard.speedKph=72.f;
                     if(fault==26)input.dashboard.gear=4;
                     if(fault==27)input.dashboard.valid=true;
+                    if(fault==29)input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {return true;};
+                    if(fault==30)input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {return true;};
                 }
                 receipt.CloseAtBoundary(true);
                 if(g==0&&fault>=12&&fault<=15&&receipt.AuxiliaryGap()){
@@ -774,7 +778,7 @@ struct Fixture {
             }
             if(fault==8||fault==11)assert(d.vp.Width==640&&d.vp.MinZ==0.25f&&d.scissor.right==640);
             if(fault==8){assert(receipt.glassStaged&&rawCalls==10);}
-            if(fault==0||fault==6||(fault>=16&&fault<=18)||fault==24||fault==28){
+            if(fault==0||fault==6||(fault>=16&&fault<=18)||fault==24||fault==28||fault==31||fault==32){
                 assert(receipt.glassStaged&&rawCalls==10&&stageTagCount==10);
                 assert(stageTags[0]==0&&stageTags[1]==0&&stageTags[2]==1&&stageTags[3]==1);
                 assert(stageTags[4]==0&&stageTags[5]==0&&stageTags[6]==1&&stageTags[7]==1);
@@ -803,6 +807,8 @@ struct Fixture {
                 if(fault==6)++dashGeneration;
                 if(fault==24)input.world.m[3][0]=0.25f;
                 if(fault==28)input.dashboard.rpm=9000.f;
+                if(fault==31)input.publishCurrent=nullptr;
+                if(fault==32)input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {return true;};
             }
         }
         return FinishNativeVehicleReplacement(&d,input,receipt);
@@ -954,6 +960,47 @@ int main(){
     }
     {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
      assert(f.Transfer().handled&&copyCalls==2);++cases;}
+    // Admission callback can replace the second callback or the sample
+    // before Begin has finished. Never call a replaced/null predicate.
+    for(unsigned fault=0;fault<3;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        static ExternalVehicleStageInput* mutableInput;mutableInput=&f.input;
+        static unsigned mutation;mutation=fault;
+        f.input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            if(mutation==1)mutableInput->publishCurrent=nullptr;
+            if(mutation==2)mutableInput->dashboard.rpm=123.f;
+            return true;
+        };
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt)==(!fault));
+        assert(!rawCalls&&!copyCalls);++cases;
+    }
+    // Transfer admission must not accept a different same-key publication
+    // input installed by the publication callback itself.
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;
+        static unsigned mutation;mutation=fault;
+        static bool armed;armed=false;
+        static unsigned nested;nested=0;
+        f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            if(armed){
+                if(mutation==1)R7NativePublicationInput.dashboard.rpm=123.f;
+                if(mutation==2)R7NativePublicationInput.publishCurrent=nullptr;
+                if(mutation==4){
+                    ++nested;
+                    assert(!R7StagedVehicleCurrent(ExternalAtomicCandidates.device));
+                }
+            }
+            return true;
+        };
+        assert(f.NativeStage()==IsolatedStageResult::Complete);
+        armed=true;
+        if(fault==3)R7NativePublicationInput.dashboard.speedKph=88.f;
+        auto tr=f.Transfer();
+        const bool accepted=!fault||fault==4;
+        assert(tr.handled==accepted&&copyCalls==(accepted?2u:0u)&&!f.slot.published);
+        assert((nested!=0)==(fault==4));
+        ++cases;
+    }
     // The final native callback runs outside the private pass. Whether
     // it admits or declines the native selection, a changed stock RT/Z
     // must be dirty, never a clean fallback or transferable pair.
@@ -1328,8 +1375,10 @@ int main(){
         assert(!f.stock[0].refs&&!f.stock[1].refs&&!f.stockZ[0].refs&&!f.stockZ[1].refs&&!f.priv[0].refs);
         ++cases;
     }
-    for(unsigned fault=0;fault<29;++fault){
+    for(unsigned fault=0;fault<33;++fault){
         Fixture f;auto r=f.OrderedNativeStage(fault);
+        if(fault==29||fault==30)assert(rawCalls==8);
+        if(fault==31||fault==32)assert(rawCalls==10);
         if(fault>=25&&fault<=27)assert(rawCalls==8);
         if(fault==28)assert(rawCalls==10);
         if(fault>=19&&fault<=23)assert(rawCalls==8);
@@ -1799,12 +1848,14 @@ int main(){
     // A real native publication callback is not a transport ownership
     // check. Retire the destination at successive candidate validations.
     for(unsigned fault=1;fault<=7;++fault){
-        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
-        static unsigned calls,retire;calls=0;retire=fault;
-        R7NativePublicationInput.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
-            if(++calls==retire)DirectTransportSlots[0].leftHandle=DirectTransportSlots[1].leftHandle;
+        Fixture f;
+        static unsigned calls,retire;calls=0;retire=0;
+        f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            if(retire&&++calls==retire)DirectTransportSlots[0].leftHandle=DirectTransportSlots[1].leftHandle;
             return true;
         };
+        assert(f.NativeStage()==IsolatedStageResult::Complete);
+        calls=0;retire=fault;
         auto tr=f.Transfer();assert(tr.handled&&FAILED(tr.hr)&&!f.slot.published&&!f.slot.producerPending);
         assert(copyCalls==(fault<=3?0u:fault<=5?1u:2u)&&!fenceCalls);
         assert(f.stock[0].pixels==1&&f.stock[1].pixels==1);++cases;
