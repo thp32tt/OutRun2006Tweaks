@@ -823,7 +823,7 @@ struct Fixture {
 int main(){
     unsigned cases=0;
     // Actual outer scope blocks a balanced leaf until the physical restore.
-    for(unsigned fault=0;fault<8;++fault){
+    for(unsigned fault=0;fault<9;++fault){
         Fixture f;NativeVehicleStockReplay receipt{};
         assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
         receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
@@ -841,7 +841,9 @@ int main(){
             if(fault==4){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
             if(fault==5){R7NativeOuterRasterScope inner;assert(receipt.outerRasterScopes==2);inner.Complete(true);assert(!receipt.Ready());}
             if(fault==6)receipt.Open(true);
-            if(fault!=7)outer.Complete(true,&f.d,&f.stock[0],&f.stockZ[0],saved);
+            const auto serial=R7AuxiliaryContentSerial;
+            if(fault==8)++R7AuxiliaryContentSerial;
+            if(fault!=7)outer.Complete(outer.ReadbackCurrent(serial),&f.d,&f.stock[0],&f.stockZ[0],saved);
         }
         assert(!receipt.outerRasterScopes);
         if(fault==0||fault==5)assert(receipt.Ready()&&ExternalAtomicReplayEpoch==PresentEpoch);

@@ -7526,6 +7526,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             bool Current() const noexcept {
                 return SameOwner()&&FrameCurrent()&&ExternalAtomicReplayEpoch==PresentEpoch&&!owner->failed;
             }
+            bool ReadbackCurrent(std::uint64_t serial) const noexcept {
+                return Current()&&R7AuxiliaryContentSerial==serial;
+            }
             void Complete(bool restored) noexcept {
                 if(!owner)return;
                 const bool ok=restored&&Current();

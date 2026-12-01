@@ -3398,11 +3398,12 @@ namespace OutRunVRStereo
             restored = restoreRaster() && restored;
             bool nativeRasterRestored=restored;
             if(nativeOuter.Active()&&nativeRasterRestored&&nativeOuter.Current()){
+                const auto serial=R7AuxiliaryContentSerial;
                 RECT scissor{};D3DMATRIX projection{};
-                nativeRasterRestored=SUCCEEDED(device->GetScissorRect(&scissor))&&nativeOuter.Current()&&
+                nativeRasterRestored=SUCCEEDED(device->GetScissorRect(&scissor))&&nativeOuter.ReadbackCurrent(serial)&&
                     scissor.left==stockScissor.left&&scissor.top==stockScissor.top&&
                     scissor.right==stockScissor.right&&scissor.bottom==stockScissor.bottom&&
-                    SUCCEEDED(device->GetTransform(D3DTS_PROJECTION,&projection))&&nativeOuter.Current()&&
+                    SUCCEEDED(device->GetTransform(D3DTS_PROJECTION,&projection))&&nativeOuter.ReadbackCurrent(serial)&&
                     std::memcmp(&projection,&stockProjection,sizeof(projection))==0;
             }
             nativeOuter.Complete(SUCCEEDED(rightHr)&&nativeRasterRestored,device,savedRt,savedDepth,state.viewport);
@@ -5388,14 +5389,15 @@ namespace OutRunVRStereo
                     R30ArmSafeFallback();
                 }
             }
+            const auto restoreSerial=R7AuxiliaryContentSerial;
             if(streamOuter.Active()&&streamRestored&&streamOuter.Current()){
                 IDirect3DVertexBuffer9* actual=nullptr;UINT offset=0,actualStride=0;
                 streamRestored=SUCCEEDED(device->GetStreamSource(0,&actual,&offset,&actualStride))&&
-                    streamOuter.Current()&&actual==vb&&offset==streamOffset&&actualStride==stride;
+                    streamOuter.ReadbackCurrent(restoreSerial)&&actual==vb&&offset==streamOffset&&actualStride==stride;
                 ReleaseCom(actual);
             }
             vb->Release();
-            streamOuter.Complete(SUCCEEDED(hr)&&streamRestored);
+            streamOuter.Complete(SUCCEEDED(hr)&&streamRestored&&streamOuter.ReadbackCurrent(restoreSerial));
             return hr;
         }
 
@@ -5669,17 +5671,18 @@ namespace OutRunVRStereo
                     R30ArmSafeFallback();
                 }
             }
+            const auto restoreSerial=R7AuxiliaryContentSerial;
             if(streamOuter.Active()&&streamRestored&&streamOuter.Current()){
                 IDirect3DVertexBuffer9* actual=nullptr;IDirect3DIndexBuffer9* actualIndices=nullptr;
                 UINT offset=0,actualStride=0;
                 streamRestored=SUCCEEDED(device->GetStreamSource(0,&actual,&offset,&actualStride))&&
-                    streamOuter.Current()&&actual==vb&&offset==streamOffset&&actualStride==stride&&
-                    SUCCEEDED(device->GetIndices(&actualIndices))&&streamOuter.Current()&&actualIndices==ib;
+                    streamOuter.ReadbackCurrent(restoreSerial)&&actual==vb&&offset==streamOffset&&actualStride==stride&&
+                    SUCCEEDED(device->GetIndices(&actualIndices))&&streamOuter.ReadbackCurrent(restoreSerial)&&actualIndices==ib;
                 ReleaseCom(actualIndices);ReleaseCom(actual);
             }
             ib->Release();
             vb->Release();
-            streamOuter.Complete(SUCCEEDED(hr)&&streamRestored);
+            streamOuter.Complete(SUCCEEDED(hr)&&streamRestored&&streamOuter.ReadbackCurrent(restoreSerial));
             return hr;
         }
 
@@ -7741,7 +7744,15 @@ namespace OutRunVRStereo
                 lensTransaction.restoreOk = restoreOk;
                 if (rightCurrent() && lensTransaction.sample) lensTransaction.post.Capture(device);
             }
-            nativeOuter.Complete(SUCCEEDED(rightHr)&&restoreOk,device,savedRt,savedDepth,savedViewport);
+            bool nativeWvpRestored=restoreOk;
+            if(nativeOuter.Active()&&nativeWvpRestored&&nativeOuter.Current()){
+                const auto serial=R7AuxiliaryContentSerial;
+                float restoredWvp[16]{};
+                nativeWvpRestored=SUCCEEDED(device->GetVertexShaderConstantF(
+                    OutRunWvpRegister,restoredWvp,OutRunWvpRegisterCount))&&
+                    nativeOuter.ReadbackCurrent(serial)&&std::memcmp(restoredWvp,original,sizeof(restoredWvp))==0;
+            }
+            nativeOuter.Complete(SUCCEEDED(rightHr)&&nativeWvpRestored,device,savedRt,savedDepth,savedViewport);
             lensTransaction.Emit(lensTransaction.rightStage, leftHr);
 
             if (visualRoute.enabled && !visualRoute.lens)
@@ -8877,9 +8888,10 @@ namespace OutRunVRStereo
             const bool restored = SUCCEEDED(projectionRestoreHr);
             bool nativeProjectionRestored=restored;
             if(projectionOuter.Active()&&nativeProjectionRestored&&projectionOuter.Current()){
+                const auto serial=R7AuxiliaryContentSerial;
                 D3DMATRIX projection{};
                 nativeProjectionRestored=SUCCEEDED(device->GetTransform(D3DTS_PROJECTION,&projection))&&
-                    projectionOuter.Current()&&std::memcmp(&projection,&originalProjection,sizeof(projection))==0;
+                    projectionOuter.ReadbackCurrent(serial)&&std::memcmp(&projection,&originalProjection,sizeof(projection))==0;
             }
             projectionOuter.Complete(SUCCEEDED(hr)&&nativeProjectionRestored);
             if (!restored)
