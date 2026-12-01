@@ -2222,7 +2222,7 @@ int main(){
  }
  // Post-glass native tail: actual shared HUD copy and ColorFill
  // are paired until the leaf finishes, including color/rectangle identity.
- for(unsigned fault=0;fault<5;++fault){
+ for(unsigned fault=0;fault<9;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
@@ -2235,15 +2235,26 @@ int main(){
    for(unsigned eye=0;eye<2;++eye){
     if(eye&&fault==1)break;
     auto* live=eye?&right:&left;
+    if(eye&&fault==5){right.desc.Width=640;cr.desc.Width=640;}
+    if(eye&&fault==6)cr.desc.Format=2;
+    if(eye&&fault==7){copyCallbackAt=copies+1;onCopy=[](){ExternalAtomicCandidates.eyes[1].color=&cl;};}
+    const auto before=copies;
     assert(StretchRectDest(&game,&aux,nullptr,live,nullptr,0)==S_OK);
+    if(eye&&fault>=5&&fault<=7){
+     assert(!ExternalAtomicReplayEpoch&&copies==before+(fault==5?2u:1u));
+     break;
+    }
     if(!ExternalAtomicReplayEpoch)break;
     RECT part{0,0,100,100};if(eye&&fault==3)part.right=101;
+    if(eye&&fault==8){right.desc.Width=640;cr.desc.Width=640;}
     if(eye&&fault==4)fillFail=true;
     assert(ColorFillDest(&game,live,&part,eye&&fault==2?74:73)==(eye&&fault==4?E_FAIL:S_OK));
    }
   }
   assert(replay.Ready()==(!fault));
   if(!fault)assert(replay.auxiliary[0]==2&&replay.auxiliary[1]==2&&cl.pixels==73&&cr.pixels==73);
+  assert(!cl.refs&&!cr.refs);
+  right.desc={};cr.desc={};ExternalAtomicCandidates.eyes[1].color=&cr;
   currentCommand={};reset();++cases;
  }
  // Native scene-derived partial copies preserve the already initialized

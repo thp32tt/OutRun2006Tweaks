@@ -819,6 +819,25 @@ struct Fixture {
 };
 int main(){
     unsigned cases=0;
+    // Actual native outer readback: success HRESULT from a no-op restore
+    // is insufficient. Prove LEFT attachment identities including null Z.
+    for(unsigned fault=0;fault<10;++fault){
+        Fixture f;const auto saved=f.d.vp;
+        auto* expectedDepth=fault==1?nullptr:&f.stockZ[0];
+        if(fault==1)f.d.depth=nullptr;
+        if(fault==2)f.d.rt=&f.stock[1];
+        if(fault==3)f.d.depth=&f.stockZ[1];
+        if(fault==4)f.d.vp.Width=799;
+        if(fault==5)f.d.vp.MinZ=0.25f;
+        if(fault==6)f.d.depthReadFail=true;
+        if(fault==7)++ExternalAtomicCandidates.generation;
+        if(fault==8)f.d.depth=nullptr;
+        if(fault==9){ExternalAtomicCandidates.simultaneousTargets=2;f.d.aux=&f.priv[0];}
+        assert(R7VerifyNativeOuterRestore(&f.d,&f.stock[0],expectedDepth,saved,1)==(fault<2));
+        f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];f.d.vp=saved;f.d.aux=nullptr;
+        assert(!f.stock[0].refs&&!f.stock[1].refs&&!f.stockZ[0].refs&&!f.stockZ[1].refs&&!f.priv[0].refs);
+        ++cases;
+    }
     for(unsigned fault=0;fault<19;++fault){
         Fixture f;auto r=f.OrderedNativeStage(fault);
         assert((r==IsolatedStageResult::Complete)==(!fault||fault==8||fault==12||fault==16));

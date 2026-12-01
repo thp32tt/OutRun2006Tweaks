@@ -6017,9 +6017,11 @@ namespace OutRunVRStereo
                 return write(source,destination);
             }
             const auto writeSerial=R7AuxiliaryContentSerial;
-            auto current=[&](){return pair.generation==generation&&pair.device==device&&nativeStamp.Allowed()&&
-                PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch&&
-                R7CandidateBoundarySerial==boundary&&R7AuxiliaryContentSerial==writeSerial;};
+            auto owner=[&](){return pair.generation==generation&&pair.device==device&&
+                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+            auto retire=[&](){if(owner())ExternalAtomicReplayEpoch=0;};
+            auto current=[&](){return owner()&&nativeStamp.Allowed()&&
+                ExternalAtomicReplayEpoch==epoch&&R7AuxiliaryContentSerial==writeSerial;};
             auto liveMatches=[&](int eye,IDirect3DSurface9* surface){
                 return eye>=0&&pair.provenLiveColor[eye]==surface&&eyeFor(surface)==eye;
             };
@@ -6044,8 +6046,7 @@ namespace OutRunVRStereo
             // physical write and the private copy. A shared source must have
             // been proven by the caller; unknown writes receive no credit.
             const bool sharedInput=!fill&&sharedCurrent();
-            const bool nativePhysical=((nativeCopy&&!fill)||(fill&&nativeStamp.tail))&&
-                dstEye>=0&&nativeStamp.NeedsPhysicalTicket();
+            const bool nativePhysical=(nativeCopy||fill)&&dstEye>=0&&nativeStamp.NeedsPhysicalTicket();
             OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph copyInputs{};
             if(nativePhysical&&sharedInput){
                 if(sharedIdentity&&sharedIdentity->Same(R7SharedInputIdentity(source))){
@@ -6053,11 +6054,43 @@ namespace OutRunVRStereo
                     copyInputs.sharedInputs[0]=*sharedIdentity;
                 }else ExternalAtomicReplayEpoch=0;
             }
-            const auto token=nativePhysical&&nativeStamp.shape.Known()&&current()&&
+            // Hold exact private surfaces through the stock callback, which
+            // can retire or replace the pair. Never pick a new target after
+            // an old physical submission, even if its pointer is reused.
+            IDirect3DSurface9* privateSource=nullptr,*privateDestination=nullptr;
+            auto release=[&](){ReleaseCom(privateSource);ReleaseCom(privateDestination);};
+            auto layout=[&](IDirect3DSurface9* live,IDirect3DSurface9* isolated,
+                OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout& captured){
+                D3DSURFACE_DESC a{},b{};
+                if(!live||!isolated||!current()||FAILED(live->GetDesc(&a))||!current()||
+                    FAILED(isolated->GetDesc(&b))||!current())return false;
+                captured=OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout::From(a);
+                return captured.width&&captured.height&&captured.Same(
+                    OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout::From(b));
+            };
+            auto exactLeases=[&](){
+                return current()&&liveMatches(dstEye,destination)&&
+                    privateDestination==pair.eyes[dstEye].color&&
+                    (fill||(sharedInput?(sharedCurrent()&&privateSource==source):
+                        (liveMatches(srcEye,source)&&privateSource==pair.eyes[srcEye].color)));
+            };
+            bool captured=false;
+            if(nativePhysical&&current()&&nativeStamp.shape.Known()&&
                 liveMatches(dstEye,destination)&&pair.eyes[dstEye].color&&
-                (fill||sharedInput||(liveMatches(srcEye,source)&&pair.eyes[srcEye].color))?
-                nativeStamp.ReservePhysical():0;
-            if(nativePhysical&&!token)ExternalAtomicReplayEpoch=0;
+                (fill||sharedInput||(liveMatches(srcEye,source)&&pair.eyes[srcEye].color))){
+                privateDestination=pair.eyes[dstEye].color;privateDestination->AddRef();
+                if(current()&&!fill){
+                    privateSource=sharedInput?source:pair.eyes[srcEye].color;
+                    if(privateSource)privateSource->AddRef();
+                }
+                captured=exactLeases()&&privateDestination!=destination&&
+                    (fill||sharedInput||privateSource!=source)&&
+                    layout(destination,privateDestination,copyInputs.copyDestination)&&
+                    (fill||layout(source,privateSource,copyInputs.copySource))&&exactLeases();
+                if(captured)copyInputs.captured=true;
+            }
+            const auto token=captured?nativeStamp.ReservePhysical():0;
+            if(nativePhysical&&!token)retire();
             // Preserve the original operation and HRESULT exactly once. The
             // private replay cannot change bindings, viewport or input state.
             const HRESULT hr=write(source,destination);
@@ -6075,19 +6108,28 @@ namespace OutRunVRStereo
             if(FAILED(hr)||!current()||FrameStereoIncomplete||FrameRightDrawFailed||
                 !liveMatches(dstEye,destination)||!pair.eyes[dstEye].color||
                 (!fill&&!sharedCurrent()&&(!liveMatches(srcEye,source)||!pair.eyes[srcEye].color))){
-                ExternalAtomicReplayEpoch=0;
+                release();retire();
                 return hr;
             }
             const bool shared=!fill&&sharedCurrent();
-            if(FAILED(write(fill?nullptr:(shared?source:pair.eyes[srcEye].color),pair.eyes[dstEye].color))||
-                !current()||!liveMatches(dstEye,destination)||
-                (!fill&&(shared?!sharedCurrent():!liveMatches(srcEye,source))))
-                ExternalAtomicReplayEpoch=0;
+            bool copied=false;
+            if(nativePhysical){
+                copied=token&&exactLeases()&&SUCCEEDED(write(privateSource,privateDestination))&&exactLeases();
+                // Release can synchronously reenter Reset or another raster.
+                // Complete the native FIFO only after all driver ownership ends.
+                release();
+                copied=copied&&current();
+            }else{
+                copied=SUCCEEDED(write(fill?nullptr:(shared?source:pair.eyes[srcEye].color),pair.eyes[dstEye].color))&&
+                    current()&&liveMatches(dstEye,destination)&&
+                    (fill||(shared?sharedCurrent():liveMatches(srcEye,source)));
+            }
+            if(!copied)retire();
             else if(nativePhysical&&(!nativeStamp.CompletePhysical(token)||
                 !nativeStamp.RecordEye(static_cast<unsigned>(dstEye),
                     OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::CopyToScene,
                     fill?5u:(shared?2u:(srcEye==dstEye?3u:4u)),copyInputs)))
-                ExternalAtomicReplayEpoch=0;
+                retire();
             return hr;
         }
 
@@ -7424,6 +7466,40 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 ExternalAtomicReplayEpoch=0;
             return inputRestoreFailed?R7CandidateSeedResult::DirtyRestore:result;
         }
+        // A successful setter is not evidence of the actual restored
+        // attachment. Native ordered publication must observe the original
+        // live binding after the outer RIGHT owner, not just the private seed.
+        bool R7VerifyNativeOuterRestore(IDirect3DDevice9* device,
+            IDirect3DSurface9* rt,IDirect3DSurface9* depth,const D3DVIEWPORT9& expected,
+            std::uint64_t generation) noexcept
+        {
+            const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            const auto serial=R7AuxiliaryContentSerial;
+            auto current=[&](){return ExternalAtomicCandidates.generation==generation&&
+                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&R7AuxiliaryContentSerial==serial;};
+            IDirect3DSurface9* actual=nullptr;
+            bool ok=rt&&current()&&SUCCEEDED(device->GetRenderTarget(0,&actual))&&actual==rt;
+            ReleaseCom(actual);
+            if(!ok||!current())return false;
+            const auto slots=ExternalAtomicCandidates.simultaneousTargets;
+            if(!slots||slots>4)return false;
+            // Main native owners admit no secondary MRT. A no-op or
+            // reentrant restore must not expose another attached surface.
+            for(UINT slot=1;slot<slots;++slot){
+                const auto targetHr=device->GetRenderTarget(slot,&actual);
+                const bool detached=!actual&&(targetHr==D3DERR_NOTFOUND||SUCCEEDED(targetHr));
+                ReleaseCom(actual);
+                if(!detached||!current())return false;
+            }
+            const auto hr=device->GetDepthStencilSurface(&actual);
+            ok=actual==depth&&(depth?SUCCEEDED(hr):hr==D3DERR_NOTFOUND);
+            ReleaseCom(actual);
+            D3DVIEWPORT9 viewport{};
+            return ok&&current()&&SUCCEEDED(device->GetViewport(&viewport))&&current()&&
+                viewport.X==expected.X&&viewport.Y==expected.Y&&
+                viewport.Width==expected.Width&&viewport.Height==expected.Height&&
+                viewport.MinZ==expected.MinZ&&viewport.MaxZ==expected.MaxZ;
+        }
         // Raw R29/R30 owners already selected the eye and shader state.
         // InternalStereoPass alone cannot identify the eye or mono backup.
         // Known main color-only Clear owns no samplers and may not touch
@@ -8436,6 +8512,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                           !RestoreFixedFunctionTransforms(device,draw))
                     restoreOk=false;
                 if(!rightCurrent())restoreOk=false;
+                if(restoreOk&&rightOmission.owner)
+                    restoreOk=R7VerifyNativeOuterRestore(device,savedRt,savedDepth,savedViewport,rightGeneration);
                 R7CompleteNativeStockOmission(rightOmission,1,restoreOk&&rightDrawAttempted?rightHr:E_FAIL);
 			}
 			if(FAILED(rightHr)||!restoreOk)ExternalAtomicReplayEpoch=0;
@@ -8722,6 +8800,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 rightClearStockVerified=R7NativeMainClearStockState(device,rightClearReceipt,1,
                     rightClearResult,rightHr);
                 restoreOk=RestoreRightPassState(device,savedRt,savedDepth,savedViewport,nullptr,false,rightGeneration);
+                if(restoreOk&&rightClearReceipt.ticket.owner)
+                    restoreOk=R7VerifyNativeOuterRestore(device,savedRt,savedDepth,savedViewport,rightGeneration);
             }
             R7CompleteNativeMainClear(device,rightClearReceipt,1,rightClearResult,
                 restoreOk&&!candidateDirty&&rightClearStockVerified?rightHr:E_FAIL,true);

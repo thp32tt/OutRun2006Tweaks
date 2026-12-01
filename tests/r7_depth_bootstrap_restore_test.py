@@ -272,7 +272,8 @@ bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept {return fals
 namespace OutRunVR::DinoSidecar { void* ActiveNativeVehicleStockReplay=nullptr; }
 // Native main Clear receipt behavior is compiled with real R7 raw/stage
 // owners in r7_external_vehicle_stage_transport_test.py.
-struct R7NativeMainClearReceipt {};
+struct R7NativeMainClearReceipt { struct { void* owner=nullptr; } ticket; };
+bool R7VerifyNativeOuterRestore(IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,const D3DVIEWPORT9&,std::uint64_t){return true;}
 R7NativeMainClearReceipt R7CaptureNativeMainClear(IDirect3DDevice9*,DWORD,bool,DWORD){return {};}
 bool R7NativeMainClearStockState(IDirect3DDevice9*,const R7NativeMainClearReceipt&,unsigned,R7CandidateSeedResult,HRESULT){return true;}
 void R7CompleteNativeMainClear(IDirect3DDevice9*,R7NativeMainClearReceipt,unsigned,R7CandidateSeedResult,HRESULT,bool=false){}
