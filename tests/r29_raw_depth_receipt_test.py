@@ -580,7 +580,8 @@ using D3DCOLOR=unsigned;using D3DPRIMITIVETYPE=int;using D3DFORMAT=int;
 constexpr DWORD D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4;
 struct D3DRECT{};
 struct IDirect3DDevice9{bool game;};
-bool InternalStereoPass=false,eligible=true,captured=true;
+bool InternalStereoPass=false,eligible=true,captured=true,retiredCapture=false;
+constexpr HRESULT E_FAIL=-1;
 bool R9StereoSeeded=true,RightDepthSynchronized=true,RightStencilSynchronized=true;
 unsigned R22GameScissor=0;
 std::uint64_t ExternalAtomicReplayEpoch=77,PresentEpoch=77;
@@ -590,7 +591,7 @@ bool IsGameDevice(IDirect3DDevice9* d){return d&&d->game;}
 bool LeftDrawMayWriteDepth(IDirect3DDevice9*){return true;}
 bool LeftDrawMayWriteStencil(IDirect3DDevice9*){return false;}
 bool R22StereoCallbacksEligible(){return eligible;}
-struct R22ReplayScope{bool stateValid;explicit R22ReplayScope(IDirect3DDevice9*):stateValid(captured){} bool Current()const{return true;}};
+struct R22ReplayScope{bool stateValid;explicit R22ReplayScope(IDirect3DDevice9*):stateValid(captured){} bool Current()const{return !retiredCapture;}};
 unsigned failures=0,calls=0,expectedFamily=0;bool expectRaw=false;HRESULT result=0;
 DWORD expectedStamp=6;
 void R22FailClosedReplayState(IDirect3DDevice9*,const char*){++failures;}
@@ -619,10 +620,10 @@ int main(){
     IDirect3DDevice9 game{true},other{false};
     unsigned cases=0;
     for(unsigned family=0;family<5;++family)
-    for(unsigned mask=0;mask<16;++mask)
+    for(unsigned mask=0;mask<32;++mask)
     for(HRESULT hr:{0,-1,-17}){
         auto* d=(mask&1)?&other:&game;
-        InternalStereoPass=mask&2;eligible=!(mask&4);captured=!(mask&8);
+        InternalStereoPass=mask&2;eligible=!(mask&4);captured=!(mask&8);retiredCapture=mask&16;
         const bool top=!(mask&3);
         expectRaw=top&&(!eligible||!captured);
         expectedFamily=family;result=hr;calls=failures=0;
@@ -636,7 +637,8 @@ int main(){
         case 3:got=DrawPrimitiveUPDestR22(d,0,1,nullptr,0);break;
         case 4:got=DrawIndexedPrimitiveUPDestR22(d,0,0,3,1,nullptr,0,nullptr,0);break;
         }
-        assert(got==hr&&calls==1&&failures==unsigned(top&&eligible&&!captured));
+        const bool retired=top&&eligible&&retiredCapture;
+        assert(got==(retired?E_FAIL:hr)&&calls==unsigned(!retired)&&failures==unsigned(!retired&&top&&eligible&&!captured));
         ++cases;
     }
     std::cout<<"R22_RAW_FALLBACK_ENTRYPOINTS_PASS "<<cases<<"\n";

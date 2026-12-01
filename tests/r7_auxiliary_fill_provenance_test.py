@@ -339,8 +339,8 @@ int main(){
   assert(identity==(fault?nullptr:&auxZ));
   TrackedDepthStencil=&ld;reset();++cases;
  }
- // Exercise the actual depth-only Clear caller: its physical call may
- // restore a late target mutation before the post-call graph inspection.
+ // Exercise the actual depth-only Clear caller: a changed physical RT
+ // cannot be recovered by an obsolete Clear into that unknown target.
  for(unsigned fault=0;fault<3;++fault){
   reset();create();game.rt[0]=TrackedRenderTarget=&aux;
   game.depth=TrackedDepthStencil=&auxZ;depthTagged=true;
@@ -360,8 +360,8 @@ int main(){
    game.rt[0]=&aux;
    return S_OK;
   };
-  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL,clear)==(fault==2?E_FAIL:S_OK));
-  assert(calls==(fault==2?0u:1u));
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL,clear)==(fault?E_FAIL:S_OK));
+  assert(calls==unsigned(!fault));
   assert(R7AuxiliaryFill.Current()==(!fault));
   TrackedDepthStencil=&ld;reset();++cases;
  }

@@ -2367,14 +2367,14 @@ namespace OutRunVRStereo
             auto restore=[&](bool recoverAux){
                 bool ok=true;
                 if(!recoveryCurrent()||FAILED(bindDepth(nullptr)))ok=false;
-                if(recoverAux&&clearAux&&verifyPhysical&&rasterCurrent()){
-                    for(UINT slot=1;slot<pair.simultaneousTargets;++slot){
-                        if(!recoveryCurrent()){ok=false;break;}
+                if(recoverAux&&clearAux&&verifyPhysical&&frameCurrent()){
+                    for(UINT slot=1;slot<slots;++slot){
+                        if(!recoveryCurrent()||slots!=pair.simultaneousTargets){ok=false;break;}
                         IDirect3DSurface9* bound=nullptr;
                         const HRESULT hr=d->GetRenderTarget(slot,&bound);
                         const bool needsDetach=bound||!(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
                         ReleaseCom(bound);
-                        if(!recoveryCurrent()){ok=false;break;}
+                        if(!recoveryCurrent()||slots!=pair.simultaneousTargets){ok=false;break;}
                         if(needsDetach&&FAILED(clearAux(d,slot)))ok=false;
                     }
                 }
@@ -2393,7 +2393,7 @@ namespace OutRunVRStereo
                 // within the same raster boundary. A recovered candidate
                 // is still unavailable; never publish its partial pixels.
                 seeded=false;
-                restored=clearAux&&rasterCurrent()&&restore(true)&&verify(rt,depth,recoveryCurrent,true);
+                restored=clearAux&&frameCurrent()&&restore(true)&&verify(rt,depth,recoveryCurrent,true);
             }
             ReleaseCom(depth);ReleaseCom(rt);
             // Even the final restore setter or Release can retire ownership.

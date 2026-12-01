@@ -8461,9 +8461,9 @@ namespace OutRunVRStereo
                     R30ScopedInternalPass guard;
                     restored = outer.RestoreWvp(device, original);
                 }
-                if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
                 if (!restored)
                 {
+                    if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
                     // No HUD primitive was drawn yet, but failed c64 rollback
                     // still leaves the current eye submission unusable.
                     R29OwnerMarkRightDrawFailed();

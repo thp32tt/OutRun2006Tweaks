@@ -50,6 +50,7 @@ namespace OutRunVRStereo
         thread_local R22ScissorSnapshot R22ShadowState{};
         thread_local std::uint32_t R22InternalReplayDepth = 0;
         thread_local std::uint64_t R22ReplayGeneration = 0;
+        thread_local std::pair<std::uint64_t,std::uint64_t> R22ReplayFrame{};
         thread_local bool R22InternalViewportTouched = false;
         // Tracks mutations inside a draw replay that actually require the final
         // scissor restore; untouched mono/fallback draws can avoid two D3D9
@@ -100,21 +101,28 @@ namespace OutRunVRStereo
         bool R22CaptureGameScissor(IDirect3DDevice9* device,
             R22ScissorSnapshot& out) noexcept
         {
+            const auto generation=R7EyeStateGeneration();
+            const auto frame=R7EyeStateFrame();
+            auto current=[&](){return generation==R7EyeStateGeneration()&&frame==R7EyeStateFrame();};
+            R22ScissorSnapshot captured{};
             out = {};
-            if (!device || FAILED(device->GetViewport(&out.viewport)) ||
-                FAILED(device->GetScissorRect(&out.rect)) ||
-                FAILED(device->GetRenderState(D3DRS_SCISSORTESTENABLE, &out.enabled)))
+            if (!device || FAILED(device->GetViewport(&captured.viewport)) || !current() ||
+                FAILED(device->GetScissorRect(&captured.rect)) || !current() ||
+                FAILED(device->GetRenderState(D3DRS_SCISSORTESTENABLE, &captured.enabled)) || !current())
                 return false;
-            out.viewportValid = out.rectValid = out.enableValid = true;
+            captured.viewportValid = captured.rectValid = captured.enableValid = true;
+            out=captured;
             return true;
         }
 
         bool R22PrimeShadowState(IDirect3DDevice9* device) noexcept
         {
+            const auto generation=R7EyeStateGeneration();
+            const auto frame=R7EyeStateFrame();
             R22ScissorSnapshot captured{};
             if (!R22CaptureGameScissor(device, captured))
             {
-                R22ShadowState = {};
+                if(generation==R7EyeStateGeneration()&&frame==R7EyeStateFrame())R22ShadowState = {};
                 return false;
             }
             R22ShadowState = captured;
@@ -294,9 +302,11 @@ namespace OutRunVRStereo
             // a small StateBlock generation tracker without re-enabling R31-R34.
             ++R22ReplayStateGetterFallbacks;
             ++R22ForcedLiveRasterSamples;
+            const auto generation=R7EyeStateGeneration();
+            const auto frame=R7EyeStateFrame();
             if (!R22CaptureGameScissor(device, out))
             {
-                R22ShadowState = {};
+                if(generation==R7EyeStateGeneration()&&frame==R7EyeStateFrame())R22ShadowState = {};
                 return false;
             }
             R22ShadowState = out;
@@ -322,18 +332,20 @@ namespace OutRunVRStereo
         }
 
         bool R22ApplyGameScissor(IDirect3DDevice9* device,
-            const R22ScissorSnapshot& state, std::uint64_t generation) noexcept
+            const R22ScissorSnapshot& state, std::uint64_t generation,
+            std::pair<std::uint64_t,std::uint64_t> frame) noexcept
         {
-            if (!device || !state.Valid() || R7EyeStateGeneration()!=generation)
+            auto current=[&](){return R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame;};
+            if (!device || !state.Valid() || !current())
                 return false;
             bool ok = true;
             if (FAILED(device->SetScissorRect(&state.rect)))
                 ok = false;
-            if(R7EyeStateGeneration()!=generation)return false;
+            if(!current())return false;
             if (FAILED(device->SetRenderState(
                     D3DRS_SCISSORTESTENABLE, state.enabled)))
                 ok = false;
-            return ok&&R7EyeStateGeneration()==generation;
+            return ok&&current();
         }
 
         struct R22ReplayScope
@@ -342,20 +354,23 @@ namespace OutRunVRStereo
             bool outer = false;
             bool stateValid = false;
             std::uint64_t generation=0;
-            bool Current() const noexcept {return generation==R7EyeStateGeneration();}
+            std::pair<std::uint64_t,std::uint64_t> frame{};
+            bool Current() const noexcept {return generation==R7EyeStateGeneration()&&frame==R7EyeStateFrame();}
 
-            explicit R22ReplayScope(IDirect3DDevice9* d) noexcept : device(d),generation(R7EyeStateGeneration())
+            explicit R22ReplayScope(IDirect3DDevice9* d) noexcept : device(d),generation(R7EyeStateGeneration()),frame(R7EyeStateFrame())
             {
                 outer = R22InternalReplayDepth++ == 0;
                 if (outer)
                 {
-                    R22ReplayGeneration=generation;
+                    R22ReplayGeneration=generation;R22ReplayFrame=frame;
                     R22InternalViewportTouched = false;
                     R22InternalRasterTouched = false;
-                    stateValid = R22SnapshotShadowedGameState(device, R22GameScissor)&&Current();
+                    R22ScissorSnapshot captured{};
+                    stateValid = R22SnapshotShadowedGameState(device,captured)&&Current();
+                    if(stateValid)R22GameScissor=captured;
                 }
                 else
-                    stateValid = R22ReplayGeneration==generation&&R22GameScissor.Valid();
+                    stateValid = R22ReplayGeneration==generation&&R22ReplayFrame==frame&&R22GameScissor.Valid();
             }
 
             ~R22ReplayScope()
@@ -385,7 +400,7 @@ namespace OutRunVRStereo
                         // scissor state can skip redundant state submissions.
                         if (Current()&&(R22InternalViewportTouched || R22InternalRasterTouched))
                         {
-                            if (!R22ApplyGameScissor(device, R22GameScissor,generation))
+                            if (!R22ApplyGameScissor(device, R22GameScissor,generation,frame))
                                 restored = false;
                         }
                     }
@@ -397,7 +412,7 @@ namespace OutRunVRStereo
                     }
                     R22InternalViewportTouched = false;
                     R22InternalRasterTouched = false;
-                    R22ReplayGeneration=0;
+                    R22ReplayGeneration=0;R22ReplayFrame={};
                     R22GameScissor = {};
                 }
             }
@@ -422,8 +437,9 @@ namespace OutRunVRStereo
             const D3DVIEWPORT9* viewport)
         {
             const auto generation=R7EyeStateGeneration();
+            const auto frame=R7EyeStateFrame();
             const HRESULT hr = R22SetViewportHook.stdcall<HRESULT>(device, viewport);
-            if (generation==R7EyeStateGeneration()&&SUCCEEDED(hr) && IsGameDevice(device))
+            if (generation==R7EyeStateGeneration()&&frame==R7EyeStateFrame()&&SUCCEEDED(hr) && IsGameDevice(device))
             {
                 if (!InternalStereoPass && viewport)
                 {
@@ -431,11 +447,11 @@ namespace OutRunVRStereo
                     R22ShadowState.viewportValid = true;
                 }
                 else if (InternalStereoPass && R22InternalReplayDepth &&
-                    R22ReplayGeneration==generation&&R22GameScissor.Valid())
+                    R22ReplayGeneration==generation&&R22ReplayFrame==frame&&R22GameScissor.Valid())
                 {
                     R22InternalViewportTouched = true;
-                    if (!R22ApplyGameScissor(device, R22GameScissor,generation)&&
-                        generation==R7EyeStateGeneration())
+                    if (!R22ApplyGameScissor(device, R22GameScissor,generation,frame)&&
+                        generation==R7EyeStateGeneration()&&frame==R7EyeStateFrame())
                         NoteRestoreFailure("R22 scissor replay");
                 }
             }
@@ -446,9 +462,10 @@ namespace OutRunVRStereo
             const RECT* rect)
         {
             const auto generation=R7EyeStateGeneration();
+            const auto frame=R7EyeStateFrame();
             const HRESULT hr = R22SetScissorRectHook.stdcall<HRESULT>(device, rect);
-            if(generation!=R7EyeStateGeneration())return hr;
-            if (SUCCEEDED(hr) && R22InternalReplayDepth && IsGameDevice(device))
+            if((generation!=R7EyeStateGeneration()||frame!=R7EyeStateFrame()))return hr;
+            if (SUCCEEDED(hr) && R22InternalReplayDepth && R22ReplayGeneration==generation&&R22ReplayFrame==frame&& IsGameDevice(device))
                 R22InternalRasterTouched = true;
             if (SUCCEEDED(hr) && IsGameDevice(device) && !InternalStereoPass && rect)
             {
@@ -462,9 +479,10 @@ namespace OutRunVRStereo
             D3DRENDERSTATETYPE state, DWORD value)
         {
             const auto generation=R7EyeStateGeneration();
+            const auto frame=R7EyeStateFrame();
             const HRESULT hr = R22SetRenderStateHook.stdcall<HRESULT>(device, state, value);
-            if(generation!=R7EyeStateGeneration())return hr;
-            if (SUCCEEDED(hr) && R22InternalReplayDepth &&
+            if((generation!=R7EyeStateGeneration()||frame!=R7EyeStateFrame()))return hr;
+            if (SUCCEEDED(hr) && R22InternalReplayDepth && R22ReplayGeneration==generation&&R22ReplayFrame==frame&&
                 state == D3DRS_SCISSORTESTENABLE && IsGameDevice(device))
                 R22InternalRasterTouched = true;
             if (SUCCEEDED(hr) && IsGameDevice(device) && !InternalStereoPass &&
@@ -605,6 +623,7 @@ namespace OutRunVRStereo
                 },true,flags);
 
             R22ReplayScope replay(device);
+            if(!replay.Current())return E_FAIL;
             if (!replay.stateValid)
             {
                 R22FailClosedReplayState(device, "R22/Clear/scissor-capture");
@@ -651,6 +670,7 @@ namespace OutRunVRStereo
                     device, type, startVertex, primitiveCount);
                 });
             R22ReplayScope replay(device);
+            if(!replay.Current())return E_FAIL;
             if (!replay.stateValid)
             {
                 R22FailClosedReplayState(device, "R22/DrawPrimitive/scissor-capture");
@@ -678,6 +698,7 @@ namespace OutRunVRStereo
                     primitiveCount);
                 });
             R22ReplayScope replay(device);
+            if(!replay.Current())return E_FAIL;
             if (!replay.stateValid)
             {
                 R22FailClosedReplayState(device,
@@ -706,6 +727,7 @@ namespace OutRunVRStereo
                     device, type, primitiveCount, data, stride);
                 });
             R22ReplayScope replay(device);
+            if(!replay.Current())return E_FAIL;
             if (!replay.stateValid)
             {
                 R22FailClosedReplayState(device,
@@ -735,6 +757,7 @@ namespace OutRunVRStereo
                     indexFormat, vertexData, stride);
                 });
             R22ReplayScope replay(device);
+            if(!replay.Current())return E_FAIL;
             if (!replay.stateValid)
             {
                 R22FailClosedReplayState(device,
@@ -969,13 +992,13 @@ namespace OutRunVRStereo
             const char* site) noexcept
             : replay_(device)
         {
-            if (!replay_.stateValid)
+            if (replay_.Current()&&!replay_.stateValid)
                 R22FailClosedReplayState(device, site);
         }
 
         bool StateValid() const noexcept
         {
-            return replay_.stateValid;
+            return replay_.stateValid&&replay_.Current();
         }
 
     private:
