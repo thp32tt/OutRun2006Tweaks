@@ -7561,7 +7561,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         // live binding after the outer RIGHT owner, not just the private seed.
         bool R7VerifyNativeOuterRestore(IDirect3DDevice9* device,
             IDirect3DSurface9* rt,IDirect3DSurface9* depth,const D3DVIEWPORT9& expected,
-            std::uint64_t generation) noexcept
+            std::uint64_t generation,const RECT* expectedScissor=nullptr) noexcept
         {
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto serial=R7AuxiliaryContentSerial;
@@ -7572,6 +7572,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 viewport.X!=expected.X||viewport.Y!=expected.Y||
                 viewport.Width!=expected.Width||viewport.Height!=expected.Height||
                 viewport.MinZ!=expected.MinZ||viewport.MaxZ!=expected.MaxZ)return false;
+            if(expectedScissor){
+                RECT clip{};
+                if(FAILED(device->GetScissorRect(&clip))||!current()||
+                    clip.left!=expectedScissor->left||clip.top!=expectedScissor->top||
+                    clip.right!=expectedScissor->right||clip.bottom!=expectedScissor->bottom)return false;
+            }
             // Geometry getters can dispatch a binding callback. Finish
             // with the physical attachment identities, not the viewport.
             IDirect3DSurface9* actual=nullptr;
@@ -7598,12 +7604,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
         // target or viewport that changed during the readback itself.
         bool R7VerifyStockSamplerBoundary(R7NativeStockSamplerIdentity& identity,
             IDirect3DDevice9* device,IDirect3DSurface9* rt,IDirect3DSurface9* depth,
-            const D3DVIEWPORT9& viewport,std::uint64_t generation) noexcept
+            const D3DVIEWPORT9& viewport,std::uint64_t generation,
+            const RECT* scissor=nullptr) noexcept
         {
             if(identity.Captured())identity.Verify();
             // A failed candidate has no sampler receipt, but the caller
             // still crossed the same physical restore/COM release boundary.
-            return R7VerifyNativeOuterRestore(device,rt,depth,viewport,generation);
+            return R7VerifyNativeOuterRestore(device,rt,depth,viewport,generation,scissor);
         }
         // The raw draw finishes before its upper owner restores the live
         // LEFT attachments or temporary HUD state. Keep the native leaf
@@ -7728,12 +7735,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // A post-stock no-op restore or reentrant attachment change
             // cannot receive a physical receipt on the strength of S_OK.
             // The existing main readback also checks every secondary MRT.
-            if(!R7VerifyNativeOuterRestore(device,ExternalAtomicCandidates.provenLiveColor[eye],
-                nullptr,receipt.viewport,ticket.key.resource)||!current())return false;
-            RECT scissor{};
-            return SUCCEEDED(device->GetScissorRect(&scissor))&&current()&&
-                scissor.left==receipt.scissor.left&&scissor.top==receipt.scissor.top&&
-                scissor.right==receipt.scissor.right&&scissor.bottom==receipt.scissor.bottom;
+            // Read scissor BEFORE the final physical attachment proof.
+            // A successful scissor getter can itself change RT/Z/MRT.
+            return R7VerifyNativeOuterRestore(device,ExternalAtomicCandidates.provenLiveColor[eye],
+                nullptr,receipt.viewport,ticket.key.resource,&receipt.scissor)&&current();
         }
         void R7CompleteNativeMainClear(IDirect3DDevice9* device,R7NativeMainClearReceipt receipt,
             unsigned eye,R7CandidateSeedResult result,HRESULT stockHr,bool stockVerified=false) noexcept
@@ -7817,6 +7822,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             R7NativeOmissionTicket pendingOmission{};
             R7NativeMainClearReceipt clearReceipt{};
             R7NativeStockSamplerIdentity stockIdentity;
+            D3DVIEWPORT9 stockViewport{};RECT stockScissor{};
+            bool stockGeometryKnown=false;
             if(current()){
                 if(!captureCurrent())eye=-1;
                 RevokeDepthClearReplayBeforeLeftDraw(device,eye>=0);
@@ -7825,9 +7832,15 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(!rasterCurrent())eye=-1;
                 if(clearFlags&&eye!=1)
                     LastMainDepthClearStamp.OnPotentialWrite(clearFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL));
-                if(eye>=0&&rasterCurrent()&&clearFlags)
+                // Snapshot the ORIGINAL raster geometry before private work
+                // and before releasing the raw owner's extra COM references.
+                if(eye>=0&&rasterCurrent()){
+                    stockGeometryKnown=SUCCEEDED(device->GetViewport(&stockViewport))&&
+                        rasterCurrent()&&SUCCEEDED(device->GetScissorRect(&stockScissor))&&rasterCurrent();
+                }
+                if(eye>=0&&stockGeometryKnown&&rasterCurrent()&&clearFlags)
                     clearReceipt=R7CaptureNativeMainClear(device,clearFlags,knownClearViewport,clearColor);
-                if(eye>=0&&rasterCurrent())
+                if(eye>=0&&stockGeometryKnown&&rasterCurrent())
                     result=R7ReplayInactiveDraw(device,
                         static_cast<unsigned>(eye),rt,depth,drawCall,up,indexedUp,clearFlags==0,&pendingOmission,&stockIdentity,
                         clearFlags==D3DCLEAR_TARGET);
@@ -7848,16 +7861,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             // A same-generation Present invalidates replay, not the stock
             // operation. A retirement before this point vetoes all live IO.
-            D3DVIEWPORT9 stockViewport{};
-            // The raw caller owns extra RT/Z references until AFTER the
-            // private seed returns. Their last Release can mutate the live
-            // target even if the seed's own restoration was successful.
+            // Never take a new baseline after the final COM Release:
+            // changed viewport/scissor are dirty just like changed RT/Z.
             const bool needsViewport=eye>=0||pendingOmission.owner||stockIdentity.Captured();
-            const bool stockViewportKnown=!needsViewport||
-                (current()&&SUCCEEDED(device->GetViewport(&stockViewport))&&current());
             const bool stockBoundary=!needsViewport||
-                (stockViewportKnown&&R7VerifyStockSamplerBoundary(stockIdentity,device,
-                    expectedRT,expectedDepth,stockViewport,generation));
+                (stockGeometryKnown&&R7VerifyStockSamplerBoundary(stockIdentity,device,
+                    expectedRT,expectedDepth,stockViewport,generation,&stockScissor));
             if(!current()||!stockBoundary){
                 if(current())ExternalAtomicReplayEpoch=0;
                 LastMainDepthClearStamp.Invalidate();
@@ -7868,8 +7877,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const HRESULT hr=drawCall();
             stockIdentity.Finish();
             if(pendingOmission.owner){
-                const bool verified=SUCCEEDED(hr)&&stockViewportKnown&&rasterCurrent()&&
-                    R7VerifyNativeOuterRestore(device,expectedRT,expectedDepth,stockViewport,generation)&&rasterCurrent();
+                const bool verified=SUCCEEDED(hr)&&stockGeometryKnown&&rasterCurrent()&&
+                    R7VerifyNativeOuterRestore(device,expectedRT,expectedDepth,stockViewport,generation,&stockScissor)&&rasterCurrent();
                 R7CompleteNativeStockOmission(pendingOmission,static_cast<unsigned>(eye),verified?hr:E_FAIL);
             }
             R7CompleteNativeMainClear(device,clearReceipt,static_cast<unsigned>(eye),result,hr);
@@ -9791,7 +9800,11 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 verifyAttachments(color,depth,check);
         };
         auto verifyLiveRestore=[&](){
-            return verifyRaster(liveColor,liveDepth,originalViewport,originalScissor,restoreCurrent);
+            // One final stock graph walk suffices after reading geometry;
+            // private raster still requires its stricter two-sided proof.
+            return restoreCurrent()&&ExternalAtomicCandidates.simultaneousTargets==targetCount&&
+                R7VerifyNativeOuterRestore(device,liveColor,liveDepth,originalViewport,generation,&originalScissor)&&
+                restoreCurrent()&&ExternalAtomicCandidates.simultaneousTargets==targetCount;
         };
         const auto result=StageWholeIsolatedVehicle(current,[&](unsigned eye){
             using Check=decltype(current);

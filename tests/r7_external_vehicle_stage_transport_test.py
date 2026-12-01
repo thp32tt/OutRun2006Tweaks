@@ -1020,7 +1020,7 @@ int main(){
     }
     // Saved live COM references outlive the private raster and restore.
     // Their final Release can change the physical target before stock IO.
-    for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<4;++fault){
+    for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<6;++fault){
         Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
         assert(f.NativeStage()==IsolatedStageResult::Complete);
         f.d.rt=&f.stock[eye];f.d.depth=&f.stockZ[eye];
@@ -1034,6 +1034,8 @@ int main(){
                     if(mutation==1)d->rt=ExternalAtomicCandidates.eyes[1-selected].color;
                     if(mutation==2)d->depth=ExternalAtomicCandidates.eyes[1-selected].depth;
                     if(mutation==3)d->aux=&unexpectedAux;
+                    if(mutation==4)d->vp.MinZ=0.25f;
+                    if(mutation==5)--d->scissor.right;
                 };
                 if(fault==3)return E_FAIL;
             }else ++stock;
@@ -1588,7 +1590,7 @@ int main(){
     }
     // Actual raw Clear receipt in the post-glass native leaf. Both
     // physical stock eyes execute even when candidate admission fails.
-    for(unsigned fault=0;fault<12;++fault){
+    for(unsigned fault=0;fault<15;++fault){
         Fixture f;NativeVehicleStockReplay receipt{};
         assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
         receipt.model=2;receipt.orderedStage=true;receipt.opaqueStaged=true;
@@ -1612,6 +1614,15 @@ int main(){
                     if(eye&&fault==8)f.d.vp.MaxZ=0.75f;
                     if(eye&&fault==9){ExternalAtomicCandidates.simultaneousTargets=2;f.d.aux=&f.priv[0];}
                     if(eye&&fault==10)++f.d.scissor.left;
+                    // The returned scissor remains correct, but its getter
+                    // changes a physical binding after the stock Clear.
+                    if(eye&&fault>=12){
+                        ExternalAtomicCandidates.simultaneousTargets=2;
+                        f.d.scissorReadDelay=1;
+                        if(fault==12)f.d.scissorReadRt=&f.stock[0];
+                        if(fault==13)f.d.scissorReadDepth=&f.stockZ[0];
+                        if(fault==14)f.d.scissorReadAux=&f.priv[0];
+                    }
                     return S_OK;
                 };
                 const auto hr=R7ExecuteRawCandidateVb(&f.d,draw,false,false,
@@ -1628,7 +1639,7 @@ int main(){
     }
     // Actual raw native tail: stock draw S_OK alone cannot consume a
     // ticket after changing a physical binding or viewport.
-    for(unsigned fault=0;fault<5;++fault){
+    for(unsigned fault=0;fault<8;++fault){
         Fixture f;NativeVehicleStockReplay receipt{};
         assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
         receipt.model=2;receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
@@ -1647,6 +1658,9 @@ int main(){
                     if(eye&&fault==2)f.d.depth=&f.stockZ[0];
                     if(eye&&fault==3)f.d.vp.MinZ=0.25f;
                     if(eye&&fault==4){ExternalAtomicCandidates.simultaneousTargets=2;f.d.aux=&f.priv[0];}
+                    if(eye&&fault==5)--f.d.scissor.right;
+                    if(eye&&fault==6){f.d.scissorReadDelay=1;f.d.scissorReadRt=&f.stock[0];}
+                    if(eye&&fault==7){f.d.scissorReadDelay=1;f.d.scissorReadDepth=&f.stockZ[0];}
                     return S_OK;
                 };
                 assert(R7ExecuteRawCandidateVb(&f.d,draw)==S_OK);
