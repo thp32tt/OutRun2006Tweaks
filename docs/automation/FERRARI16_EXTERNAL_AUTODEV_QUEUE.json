@@ -4396,7 +4396,7 @@
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T17:30:00+09:00",
+  "last_updated_kst": "2026-12-01T18:00:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,23 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 171,
+      "base_head": "ae7d24100eae5380beabc8bc3b1eda29c33bad8e",
+      "source_material_sha": "16089bc2b2e1ff43384cf468a6df97e4296096aa",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "220e840389faccf5ccde334540d65307b55ad439",
+        "tests/r7_auxiliary_fill_provenance_test.py": "5cb2ed2eb83e092d0bb608894737f8f6ce3faf2a",
+        "tests/r7_external_vehicle_stage_transport_test.py": "dbdcaa5df821050406679503320afe7ae613d991"
+      },
+      "focus": "A2 actual MRT/INTZ producer and main eye sampler physical raster, A3 staged pair fallback",
+      "implementation": "R7TrySceneAuxiliaryRaster validates complete RT0/MRT/Z graph after viewport/scissor, immediately before private draw after sampler/UP changes, after failed or successful private restore before stock draw, and before producer lease publication. R7ReplayInactiveDraw revalidates private eye RT0/Z/no-MRT and geometry after sampler/UP callbacks with content serial; false proof vetoes private raster and discards candidate. Actual native stage and transport fixture demonstrates subsequent main-eye failure cannot transfer candidate pixels. Stock fallback and inactive gates preserved.",
+      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 39; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 8. Targeted extracted C++ tests on exact changed files with previous dependency snapshot via minimal N100 compile after local GitHub DNS failure. Added 4 producer/restore failures, 8 both-eye actual sampler transaction cases and 8 native stage/transfer cases. Main seed is modeled in auxiliary fixture; actual seed and transport are used in stage fixture with sampler injection mock. Full suites and Windows TUs not executed.",
+      "ci": "New exact Windows x86/x64 CI unverified; existing push CI unchanged, no skip.",
+      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Full MRT/INTZ producer-to-native stage-to-transfer still split across two fixtures; raw internal offscreen Clear admission not broadened. Additional physical getters unmeasured; 16-car asset QA, HMD/FPS untested.",
+      "next_source_action": "Unify actual producer and actual stage/transport fixtures, or implement a shared physical owner boundary reducing redundant RT/Z/MRT/viewport queries while retaining failure checks; audit raw internal Clear and failed private restore stock fallback only with exact owner proof."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 170,
       "base_head": "6c3e0d04ff66ae25b3e9738f21ca38e691e5ba7a",
       "source_material_sha": "9eadeab7d1c3da863db8c2118de8675cd1730436",
@@ -4613,23 +4630,6 @@
       "ci": "New exact-SHA Windows x86/x64 CI unverified; no skip. Prior upstream EXE/all-car smoke blockers not confirmed resolved.",
       "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Full MRT/INTZ producer to sampler to native stage to transport single fixture still incomplete. Additional stage attachment getter overhead unmeasured. Stock and inactive candidate gates preserved; Quest3 and 16-car asset QA untested.",
       "next_source_action": "Connect actual R7TrySceneAuxiliaryRaster producer/consumer to ordered native stage and R7TransferStagedVehicle in one executable fixture, including failed producer and stale stock sampler fallback. Audit raw Clear exact ownership only if blocking; measure and consolidate redundant stage readbacks without reducing physical proof."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 169,
-      "base_head": "7299892d85d270de0b763cc1126a6bc75847550f",
-      "source_material_sha": "62755621fc13852da259b73b5397b5ab4cc6d534",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "4a517b017a6694cf365decd9c20ff8805e54a025",
-        "tests/r7_auxiliary_fill_provenance_test.py": "08103deaa3bc1d83fc9b5995527adb16e908dae5",
-        "tests/r7_external_vehicle_stage_transport_test.py": "88f70e80d2e682dd4b26f2ce50487bd19f356327"
-      },
-      "focus": "A2/A4 actual offscreen MRT/INTZ producer and main-eye consumer stock sampler lifetime",
-      "implementation": "Two material commits c2a0fe50 and 62755621. Capture stock sampler identity for every successful candidate producer and main-eye consumer, including pre-native leaf and ordinary game draws. Keep pixel/vertex sampler references through private restoration and stock raster; sampler mismatch revokes candidate without changing original bindings. Recheck physical RT/MRT/Z/viewport after sampler driver getters before stock raster; dirty attachments veto stock draw and take existing restore failure path. Actual raw and base LEFT/RIGHT caller integration and generation-fenced offscreen completion. Preserve inactive admission, stock release, DLL/shared IPC ABI, original assets.",
-      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 27: 6 new actual MRT/INTZ producer/consumer cases, 5 new main-eye boundary cases and 16 prior actual native gap/tail cases. Actual extracted C++17 -Wall -Wextra -Werror on N100 minimum compile with latest R7/aux test exact blobs and prior dependency snapshot; local GitHub DNS failed. Stage transport mock updated for Captured() but full transport test not rerun; Windows TUs and GPU untested.",
-      "ci": "New exact Windows x86/x64 CI unverified; previous full suite source assertions/blob pins, upstream EXE download and all-car OVC smoke blockers remain unconfirmed resolved. No CI skip.",
-      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Actual MRT/INTZ producer, sampled main consumer and native gap/tail mock tested together; actual whole-vehicle stage-to-transport still separate extracted fixture, not one real end-to-end GPU transaction. Native raw full clear exact offscreen ownership still not admitted. Additional getter cost unmeasured. 16-car private asset QA, HMD and FPS not accepted.",
-      "next_source_action": "Connect actual MRT/INTZ producer and main consumer into StageExternalVehiclePair/FinishNativeVehicleReplacement and R7TransferStagedVehicle in one fixture with real functions, then exercise producer failure and transport fallback. Audit raw Clear exact arguments and non-internal offscreen owner only if directly blocking. Keep inactive gate."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
