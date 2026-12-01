@@ -3281,7 +3281,8 @@ namespace OutRunVRStereo
             const auto epoch=PresentEpoch,generation=pair.generation,boundary=R7CandidateBoundarySerial,serial=R7AuxiliaryContentSerial;
             auto current=[&](){return epoch==PresentEpoch&&ExternalAtomicReplayEpoch==epoch&&
                 generation==pair.generation&&boundary==R7CandidateBoundarySerial&&
-                serial==R7AuxiliaryContentSerial&&pair.device==device;};
+                serial==R7AuxiliaryContentSerial&&pair.device==device&&
+                count==pair.simultaneousTargets;};
             for(UINT slot=0;slot<count;++slot){
                 if(!current())return false;
                 IDirect3DSurface9* bound=nullptr;
@@ -3419,18 +3420,20 @@ namespace OutRunVRStereo
         bool R7StockSamplerBindingsMatch(IDirect3DDevice9* device,DWORD mask,
             IDirect3DBaseTexture9* const* expected,Current current) noexcept
         {
-            if(!current())return false;
+            auto layoutCurrent=[&](){return current()&&
+                mask==ExternalAtomicCandidates.sceneSamplerMask;};
+            if(!layoutCurrent())return false;
             for(DWORD i=0;i<21;++i){
                 if(!(mask&(1u<<i)))continue;
-                if(!current())return false;
+                if(!layoutCurrent())return false;
                 IDirect3DBaseTexture9* actual=nullptr;
                 const DWORD slot=i<16?i:D3DDMAPSAMPLER+(i-16);
                 const HRESULT hr=device->GetTexture(slot,&actual);
                 const bool match=SUCCEEDED(hr)&&actual==expected[i];
                 ReleaseCom(actual);
-                if(!match||!current())return false;
+                if(!match||!layoutCurrent())return false;
             }
-            return current();
+            return layoutCurrent();
         }
         // Keep original GetTexture references until the physical stock draw.
         // No second acquisition pass or allocation is needed.
@@ -3451,7 +3454,8 @@ namespace OutRunVRStereo
             }
             bool Current() const noexcept {
                 return SameFrame()&&ExternalAtomicReplayEpoch==epoch&&
-                    R7AuxiliaryContentSerial==serial;
+                    R7AuxiliaryContentSerial==serial&&
+                    (!mask||mask==ExternalAtomicCandidates.sceneSamplerMask);
             }
             void Release() noexcept {
                 for(auto& texture:textures)ReleaseCom(texture);
@@ -3483,8 +3487,8 @@ namespace OutRunVRStereo
                     expected[i]=textures[i];released|=textures[i]!=nullptr;
                 }
                 Release();
-                return current()&&(!released||
-                    R7StockSamplerBindingsMatch(device,savedMask,expected,current));
+                return current()&&savedMask==ExternalAtomicCandidates.sceneSamplerMask&&
+                    (!released||R7StockSamplerBindingsMatch(device,savedMask,expected,current));
             }
             void Finish() noexcept {
                 if(!mask)return;
@@ -3511,14 +3515,17 @@ namespace OutRunVRStereo
             IDirect3DBaseTexture9* captured[21]{};
             IDirect3DSurface9* surfaces[21]{};
             unsigned surfaceCount=0;
-            bool ok=proof.Current();
+            const UINT slots=pair.simultaneousTargets;
+            auto current=[&](){return proof.Current()&&pair.device==device&&
+                mask==pair.sceneSamplerMask&&slots==pair.simultaneousTargets;};
+            bool ok=slots&&slots<=4&&current();
             for(DWORD i=0;i<21&&ok;++i){
                 if(!(mask&(1u<<i)))continue;
-                if(!proof.Current()){ok=false;break;}
+                if(!current()){ok=false;break;}
                 const DWORD slot=i<16?i:D3DDMAPSAMPLER+(i-16);
                 auto*& texture=captured[i];
                 const HRESULT hr=device->GetTexture(slot,&texture);
-                ok=SUCCEEDED(hr)&&proof.Current()&&
+                ok=SUCCEEDED(hr)&&current()&&
                     (!compare||texture==identity->textures[i]);
                 if(!ok||!texture)continue;
                 bool duplicate=false;
@@ -3527,7 +3534,7 @@ namespace OutRunVRStereo
                 // Renderable cube/volume and depth subresources cannot be
                 // inferred from ordinary asset or shared mono receipts.
                 const auto type=texture->GetType();
-                DWORD usage=0;ok=proof.Current();
+                DWORD usage=0;ok=current();
                 if(ok&&type==D3DRTYPE_TEXTURE){
                     D3DSURFACE_DESC desc{};
                     ok=SUCCEEDED(static_cast<IDirect3DTexture9*>(texture)->GetLevelDesc(0,&desc));
@@ -3541,15 +3548,15 @@ namespace OutRunVRStereo
                     ok=SUCCEEDED(static_cast<IDirect3DVolumeTexture9*>(texture)->GetLevelDesc(0,&desc));
                     usage=desc.Usage;
                 }else ok=false;
-                ok=ok&&proof.Current()&&!(usage&D3DUSAGE_DEPTHSTENCIL);
+                ok=ok&&current()&&!(usage&D3DUSAGE_DEPTHSTENCIL);
                 if(ok&&(usage&D3DUSAGE_RENDERTARGET)){
                     auto*& surface=surfaces[surfaceCount++];
                     ok=type==D3DRTYPE_TEXTURE&&R7SharedSamplerTextureCurrent(device,
-                        static_cast<IDirect3DTexture9*>(texture),&surface)&&proof.Current();
+                        static_cast<IDirect3DTexture9*>(texture),&surface)&&current();
                 }
             }
-            if(ok&&surfaceCount)ok=R7AuxiliarySurfacesUnbound(device,surfaces,surfaceCount)&&proof.Current();
-            if(ok&&identity&&!compare&&proof.Current()){
+            if(ok&&surfaceCount)ok=R7AuxiliarySurfacesUnbound(device,surfaces,surfaceCount)&&current();
+            if(ok&&identity&&!compare&&current()){
                 identity->device=device;identity->generation=proof.generation;
                 identity->epoch=proof.epoch;identity->boundary=proof.boundary;
                 identity->serial=proof.serial;identity->mask=mask;
@@ -3557,7 +3564,7 @@ namespace OutRunVRStereo
             }
             for(auto& surface:surfaces)ReleaseCom(surface);
             for(auto& texture:captured)ReleaseCom(texture);
-            return ok&&proof.Current()&&(!compare||identity->Current());
+            return ok&&current()&&(!compare||identity->Current());
         }
         // Only the real, creation-proven non-discard depth attachment may
         // enter an independent producer. Lockable/unknown formats are excluded.
@@ -4858,11 +4865,13 @@ namespace OutRunVRStereo
         bool R7DepthTextureUnbound(IDirect3DDevice9* device,IDirect3DSurface9* surface,Current current,
             IDirect3DSurface9* other=nullptr) noexcept
         {
-            if(!current()||!R7AuxiliaryUnbound(device,surface,other)||!current())return false;
+            const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
+            if(!current()||!R7AuxiliaryUnbound(device,surface,other)||!current()||
+                slots!=ExternalAtomicCandidates.simultaneousTargets)return false;
             IDirect3DSurface9* depth=nullptr;
             const auto hr=device->GetDepthStencilSurface(&depth);
             const bool ok=depth?(SUCCEEDED(hr)&&depth!=surface&&depth!=other):hr==D3DERR_NOTFOUND;
-            ReleaseCom(depth);return ok&&current();
+            ReleaseCom(depth);return ok&&current()&&slots==ExternalAtomicCandidates.simultaneousTargets;
         }
         template<class Copy,class Current>
         bool R7SceneDepthSamplerProof(IDirect3DDevice9* device,const Copy& entry,
@@ -4956,10 +4965,13 @@ namespace OutRunVRStereo
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto serial=R7AuxiliaryContentSerial;
             const R7NativeAuxiliaryStamp nativeStamp{};
+            const DWORD mask=pair.sceneSamplerMask;
+            const UINT count=pair.simultaneousTargets;
             auto owner=[&](){return pair.device==device&&pair.generation==generation;};
             auto sameFrame=[&](){return owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
             auto current=[&](){return sameFrame()&&nativeStamp.Allowed()&&eye<2&&ExternalAtomicReplayEpoch==epoch&&
-                R7AuxiliaryContentSerial==serial&&
+                R7AuxiliaryContentSerial==serial&&mask==pair.sceneSamplerMask&&
+                count==pair.simultaneousTargets&&
                 !FrameStereoIncomplete&&!FrameRightDrawFailed&&pair.sceneTransferInFlight==auxiliary&&
                 !OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
                 ActiveOcclusionQueries.load(std::memory_order_acquire)==0;};
@@ -4971,8 +4983,7 @@ namespace OutRunVRStereo
                 OutRunVR::DinoSidecar::NativeSharedAuxiliaryInput sharedIdentity{};
                 OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout layout{};
                 bool depth=false,shared=false,touched=false,captured=false;} bindings[21]{};
-            const DWORD mask=pair.sceneSamplerMask;
-            bool ok=current()&&(mask&0xffffu)==0xffffu&&!(mask&~0x1fffffu),changed=false;
+            bool ok=count&&count<=4&&current()&&(mask&0xffffu)==0xffffu&&!(mask&~0x1fffffu),changed=false;
             for(DWORD i=0;i<21&&ok;++i){
                 if(!(mask&(1u<<i)))continue;
                 auto& b=bindings[i];b.slot=i<16?i:D3DDMAPSAMPLER+(i-16);b.captured=true;b.first=i;
@@ -5073,8 +5084,7 @@ namespace OutRunVRStereo
                     for(const auto& b:bindings)if(bound==b.source||bound==b.mirror)return true;
                     return false;
                 };
-                const UINT count=pair.simultaneousTargets;
-                if(!count||count>4)return false;
+                if(!count||count>4||!current())return false;
                 for(UINT slot=0;slot<count;++slot){
                     if(!current())return false;
                     IDirect3DSurface9* bound=nullptr;
@@ -10439,6 +10449,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
         const auto generation=ExternalAtomicCandidates.generation;
         const auto stageSerial=R7AuxiliaryContentSerial;
+        const UINT targetCount=ExternalAtomicCandidates.simultaneousTargets;
         const IsolatedVehicleKey stageKey{generation,boundary,epoch,input.nativeFrame,input.pose,input.player};
         const auto preparedInput=R7CaptureNativeStageInput(input);
         const auto nativeCurrent=input.nativeCurrent,publishCurrent=input.publishCurrent;
@@ -10467,7 +10478,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             !MatrixFinite(input.centerProjection)||!TargetIsBackBuffer()||
             !DrawIndexedPrimitiveHook||!SetRenderTargetHook||!SetDepthStencilSurfaceHook||
             epoch!=PresentEpoch||boundary!=R7CandidateBoundarySerial||
-            generation!=ExternalAtomicCandidates.generation||stageSerial!=R7AuxiliaryContentSerial)
+            generation!=ExternalAtomicCandidates.generation||stageSerial!=R7AuxiliaryContentSerial||
+            !targetCount||targetCount>4||targetCount!=ExternalAtomicCandidates.simultaneousTargets)
             return IsolatedStageResult::Unavailable;
         // A repeated native leaf in the same Present must not blend a
         // second vehicle into the private depth/color pair. Until A4 proves
@@ -10485,7 +10497,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             ExternalAtomicCandidates.device==device&&!R7CandidateResetInFlight;};
         auto frameCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&
             R7CandidateBoundarySerial==boundary&&ExternalAtomicReplayEpoch==epoch&&
-            R7AuxiliaryContentSerial==stageSerial&&phaseCurrent()&&FrameStereoPoseSequence==input.pose&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
+            R7AuxiliaryContentSerial==stageSerial&&targetCount==ExternalAtomicCandidates.simultaneousTargets&&
+            phaseCurrent()&&FrameStereoPoseSequence==input.pose&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
             !AnyAuxRenderTargetActive()&&!OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
             ActiveOcclusionQueries.load(std::memory_order_acquire)==0&&
             !OutRunVR::State::StateBlockTracker::Recording();};
@@ -10520,8 +10533,6 @@ if(WaitForEventQuery(slot.fence,1,0u))
         if(!frameCurrent()||FAILED(device->GetViewport(&originalViewport))||!frameCurrent()||
             FAILED(device->GetScissorRect(&originalScissor))||!frameCurrent())
             return abort(IsolatedStageResult::Unavailable);
-        const UINT targetCount=ExternalAtomicCandidates.simultaneousTargets;
-        if(!targetCount||targetCount>4)return abort(IsolatedStageResult::Unavailable);
         auto restoreCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
         auto verifyLiveRestore=[&](){
             return restoreCurrent()&&ExternalAtomicCandidates.simultaneousTargets==targetCount&&

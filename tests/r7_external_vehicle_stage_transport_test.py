@@ -1101,6 +1101,22 @@ int main(){
         if(fault)assert(!receipt.StockOnly()&&!receipt.Ready()&&!f.Transfer().handled&&!copyCalls);
         ++cases;
     }
+    // A whole-vehicle stage must keep the original MRT layout from
+    // admission through both eyes, not silently snapshot a changed layout.
+    for(unsigned fault=0;fault<3;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        if(fault==1)f.d.onViewportRead=+[](IDirect3DDevice9* d){
+            d->onViewportRead=nullptr;ExternalAtomicCandidates.simultaneousTargets=1;
+        };
+        if(fault==2)f.input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            ExternalAtomicCandidates.simultaneousTargets=1;return true;
+        };
+        const auto result=f.Stage();
+        if(!fault){assert(result==IsolatedStageResult::Complete&&rawCalls);f.Restored();}
+        else {assert(result!=IsolatedStageResult::Complete&&!rawCalls&&!ExternalAtomicReplayEpoch);
+            assert(!f.d.rtWrites&&!f.d.depthWrites&&!f.Transfer().handled);}
+        ++cases;
+    }
     // Actual stage StateBlock and seed restoration are independent
     // obligations. After a successor changes physical RT/Z/MRT/geometry,
     // neither may overwrite it. Even the same graph may be owned by an

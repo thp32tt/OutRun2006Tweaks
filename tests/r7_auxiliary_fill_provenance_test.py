@@ -287,7 +287,7 @@ struct CopyHook{
 cases=r'''
 void reset(){
  useActualMainSeed=false;
- ExternalAtomicReplayEpoch=PresentEpoch=9;R7CandidateBoundarySerial=0;ExternalAtomicCandidates.generation=1;ExternalAtomicCandidates.sceneSamplerMask=0x1fffff;
+ ExternalAtomicReplayEpoch=PresentEpoch=9;R7CandidateBoundarySerial=0;ExternalAtomicCandidates.generation=1;ExternalAtomicCandidates.sceneSamplerMask=0x1fffff;ExternalAtomicCandidates.simultaneousTargets=4;
  ExternalAtomicCandidates.ClearSharedSamples();ExternalAtomicCandidates.sceneTransferInFlight=false;game.depth=TrackedDepthStencil=nullptr;game.z=game.stencil=0;game.depthFail=false;game.colorMask=15;game.colorMaskFail=game.colorMaskSetFail=false;
  for(auto& c:ExternalAtomicCandidates.sceneCopies){ReleaseCom(c.stock);ReleaseCom(c.mirror);ReleaseCom(c.stockTexture);ReleaseCom(c.mirrorTexture);ReleaseCom(c.stockDepth);ReleaseCom(c.mirrorDepth);ReleaseCom(c.stockDepthTexture);ReleaseCom(c.mirrorDepthTexture);c={};}
  api={};privateCreate=false;privateAlloc=depthTextureAlloc=0;for(auto& c:privateCopies)c={};
@@ -4225,6 +4225,46 @@ int main(){
    assert(!R7NativeAuxiliaryStamp{}.Allowed());
   }
   currentCommand={};reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!depthTexture.refs&&!texture.refs);++cases;
+ }
+ // The exact sampler/attachment layout belongs to one transaction.
+ // A capability change during GetTexture, SetTexture or a final physical
+ // output Release cannot authorize an unchecked extra sampler/RT.
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<7;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  privateCreate=true;assert(StretchRectDest(&game,eye?&right:&left,nullptr,&aux,nullptr,0)==S_OK);
+  game.samples[0]=&texture;game.samples[20]=&texture;
+  auto* replacement=ExternalAtomicCandidates.sceneCopies[eye].mirrorTexture;
+  if(fault==1)game.onSample=+[](){game.onSample=nullptr;ExternalAtomicCandidates.sceneSamplerMask=0xffff;};
+  if(fault==2)game.onSet=+[](){game.onSet=nullptr;ExternalAtomicCandidates.simultaneousTargets=3;};
+  if(fault==3)onSurfaceRelease=+[](IDirect3DSurface9* p){if(p==&left){onSurfaceRelease=nullptr;ExternalAtomicCandidates.simultaneousTargets=3;}};
+  if(fault==4)game.onSet=+[](){game.onSet=nullptr;ExternalAtomicCandidates.sceneSamplerMask=0xffff;};
+  bool dirty=false;unsigned draws=0;
+  R7NativeStockSamplerIdentity identity;
+  auto draw=[&](){
+   ++draws;assert(game.samples[0]==replacement&&game.samples[20]==replacement);
+   if(fault==5)ExternalAtomicCandidates.sceneSamplerMask=0xffff;
+   if(fault==6)ExternalAtomicCandidates.simultaneousTargets=3;
+   return S_OK;
+  };
+  assert(R7ExecuteSceneSamplerDraw(&game,eye,draw,dirty,false,nullptr,nullptr,0,nullptr,&identity)==(fault?E_FAIL:S_OK));
+  assert(draws==unsigned(!fault||fault>=5)&&dirty==(fault==4||fault==5)&&identity.Captured()==!fault);
+  assert(game.samples[0]==&texture&&game.samples[20]==&texture);
+  identity.Release();onSurfaceRelease=nullptr;reset();assert(!texture.refs&&!replacement->refs);++cases;
+ }
+ // Retained stock identity must keep the mask through final release,
+ // including a mask change when no texture needed a substitution.
+ for(unsigned fault=0;fault<4;++fault){
+  reset();game.samples[0]=&material;
+  R7NativeStockSamplerIdentity identity;bool dirty=false;auto draw=[](){return S_OK;};
+  assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty,false,nullptr,nullptr,0,nullptr,&identity)==S_OK&&identity.Captured());
+  if(fault==1)ExternalAtomicCandidates.sceneSamplerMask=0xffff;
+  if(fault==2)game.onSample=+[](){game.onSample=nullptr;ExternalAtomicCandidates.sceneSamplerMask=0xffff;};
+  if(fault==3)onTextureFinalRelease=+[](IDirect3DBaseTexture9* p){if(p==&material){onTextureFinalRelease=nullptr;ExternalAtomicCandidates.sceneSamplerMask=0xffff;}};
+  identity.Finish();
+  assert(!identity.Captured()&&!material.refs);
+  assert(ExternalAtomicReplayEpoch==(fault?0:PresentEpoch));
+  onTextureFinalRelease=nullptr;reset();++cases;
  }
  // A successor can be admitted inside a physical sampler read after
  // retirement but before restoration. Exact private pointer reuse is not
