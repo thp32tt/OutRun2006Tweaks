@@ -286,6 +286,7 @@ void reset(){
  for(auto& z:privateZ){z={};}
  game.depthCreates=game.depthCreateOffset=game.depthBinds=game.failDepthBind=0;game.failDepthCreate=game.aliasDepth=game.badDepthDesc=false;
  game.stream=&vb;game.indices=&ib;game.offset=16;game.stride=32;
+ game.streamSets=game.indexSets=0;game.onStreamSet=game.onIndexSet=nullptr;
  game.failStreamGet=game.failIndexGet=game.failStreamSet=game.failIndexSet=game.skipStreamSet=game.skipIndexSet=false;
  onVbFinalRelease=onIbFinalRelease=nullptr;
  game.onViewport=nullptr;game.onScissorRead=nullptr;game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;

@@ -2446,12 +2446,16 @@ namespace OutRunVRStereo
         {
             if(!R7CandidatePresentBoundaryCovered||!R7CandidateResetBoundaryCovered||
                 R7CandidateResetInFlight||ExternalAtomicCandidates.sceneTransferInFlight||ExternalAtomicAllocationAttemptEpoch==PresentEpoch)return R7CandidateSeedResult::Unavailable;
-            // Only allocate/replay for a configuration capable of native publication.
-            if(!Settings::VRExternalFerrariNativeCallbackReplacement||
-                !Settings::VRDirectGpuOnly||!GameplayActive()||!R7NativeAssetsSeedReady(device))
-                return R7CandidateSeedResult::Unavailable;
             const auto epoch=PresentEpoch;
             const auto boundary=R7CandidateBoundarySerial;
+            auto sameFrame=[&](){return PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+            // Native readiness can query GPU resources. A callback may
+            // already have seeded a successor before this attempt starts.
+            if(!Settings::VRExternalFerrariNativeCallbackReplacement||
+                !Settings::VRDirectGpuOnly||!GameplayActive()||!R7NativeAssetsSeedReady(device)||
+                !sameFrame()||R7CandidateResetInFlight||ExternalAtomicCandidates.sceneTransferInFlight||
+                ExternalAtomicAllocationAttemptEpoch==epoch)
+                return R7CandidateSeedResult::Unavailable;
             ExternalAtomicAllocationAttemptEpoch=epoch;
             const auto depthGeneration=R7AutomaticDepthGeneration;
             // Clean failures may retry on a later full Clear. A physical
@@ -2461,7 +2465,7 @@ namespace OutRunVRStereo
                 // getter. Its automatic-depth generation is independent of
                 // intentional candidate-pair reallocation.
                 if(R7CandidateResetInFlight||R7AutomaticDepthGeneration!=depthGeneration){
-                    ExternalAtomicReplayEpoch=0;
+                    if(sameFrame())ExternalAtomicReplayEpoch=0;
                     return R7CandidateSeedResult::DirtyRestore;
                 }
                 if(PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&
@@ -2511,7 +2515,6 @@ namespace OutRunVRStereo
             // Cleanup and CaptureLiveProof may dispatch a replacement
             // boundary. The retired allocation attempt may not publish or
             // reset that newer pair.
-            auto sameFrame=[&](){return PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
             if(!sameFrame())return result==R7CandidateSeedResult::DirtyRestore&&
                 ExternalAtomicCandidates.generation!=generation?result:R7CandidateSeedResult::Unavailable;
             if(result==R7CandidateSeedResult::Seeded){

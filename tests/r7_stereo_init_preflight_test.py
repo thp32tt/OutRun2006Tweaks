@@ -965,7 +965,8 @@ entry_stub=r'''
 namespace Settings { bool VRExternalFerrariNativeCallbackReplacement=true,VRDirectGpuOnly=true; }
 bool GameplayActive(){return true;}
 bool seedAssetsReady=true;
-bool R7NativeAssetsSeedReady(IDirect3DDevice9*) noexcept {return seedAssetsReady;}
+void (*onSeedAssetsReady)()=nullptr;
+bool R7NativeAssetsSeedReady(IDirect3DDevice9*) noexcept {if(onSeedAssetsReady)onSeedAssetsReady();return seedAssetsReady;}
 enum class R7CandidateSeedResult{Unavailable,Seeded,DirtyRestore};
 IDirect3DSurface9 left,right,color,rc;
 IDirect3DSurface9 *TrackedDepthStencil=&left,*RightEyeDepth=&right,
@@ -1018,6 +1019,11 @@ template<class C,class D,class R>R7CandidateSeedResult R7SeedInactivePair(
     if(interruptRaster==3)TrackedRenderTarget=&rc;
     if(interruptRaster==4)ExternalAtomicReplayEpoch=0;
     if(interruptRaster==5){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=0;ExternalAtomicAllocationAttemptEpoch=PresentEpoch;}
+    if(interruptRaster==6||interruptRaster==7){
+        if(interruptRaster==6)++PresentEpoch;else ++R7CandidateBoundarySerial;
+        ExternalAtomicReplayEpoch=ExternalAtomicAllocationAttemptEpoch=PresentEpoch;
+        R7AuxiliaryContentSerial=77;
+    }
     return seedResult;
 }
 '''
@@ -1262,6 +1268,24 @@ int main(){
         assert(ExternalAtomicCandidates.resets==resets+unsigned(mode!=0));
         assert(ExternalAtomicReplayEpoch==(mode?0u:PresentEpoch));
     }
+    // A new candidate can be admitted during asset readiness or the
+    // private seed; neither stale success nor dirty failure can overwrite
+    // the successor's allocation attempt, serial or pair generation.
+    for(unsigned phase=0;phase<3;++phase)for(unsigned dirty=0;dirty<2;++dirty){
+        ++PresentEpoch;ExternalAtomicReplayEpoch=0;ExternalAtomicAllocationAttemptEpoch=0;
+        seedResult=dirty?R7CandidateSeedResult::DirtyRestore:R7CandidateSeedResult::Seeded;
+        interruptRaster=phase==0?0:phase+5;
+        onSeedAssetsReady=phase==0?+[](){
+            ++PresentEpoch;ExternalAtomicReplayEpoch=ExternalAtomicAllocationAttemptEpoch=PresentEpoch;
+            R7AuxiliaryContentSerial=77;
+        }:nullptr;
+        const auto before=ExternalAtomicCandidates.generation,clears=std::uint64_t(ExternalAtomicCandidates.sharedClears);
+        const auto rasters=rasterCalls;
+        assert(R7BeginExternalAtomicResourceTransaction(&d,vp,3,0,1,0)==R7CandidateSeedResult::Unavailable);
+        assert(ExternalAtomicReplayEpoch==PresentEpoch&&ExternalAtomicAllocationAttemptEpoch==PresentEpoch&&R7AuxiliaryContentSerial==77);
+        assert(ExternalAtomicCandidates.generation==before&&ExternalAtomicCandidates.sharedClears==clears&&rasterCalls==rasters+unsigned(phase!=0));
+    }
+    onSeedAssetsReady=nullptr;
     interruptRaster=0;seedResult=R7CandidateSeedResult::Seeded;
     left.size=4;assert(!R7DepthRetentionProven(&left));
     left.size=8;left.readFail=true;assert(!R7DepthRetentionProven(&left));
@@ -2157,7 +2181,7 @@ int main(){
         const bool drawExpected=!captureAbort;
         assert(d.draws==unsigned(drawExpected));
         assert(result==(reached?E_FAIL:S_OK));
-        assert(dirty==(reset&&!captureAbort||(reached&&mode==3&&phase>=4)));
+        assert(dirty==((reset&&!captureAbort)||(reached&&mode==3&&phase>=4)));
         if(successor){
             assert(d.stream==&d.newVb&&d.indices==&d.newIb&&d.offset==8&&d.stride==16);
             assert(d.streamSets==unsigned(phase>=4)&&d.indexSets==unsigned(phase==5));
