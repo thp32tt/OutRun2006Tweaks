@@ -4387,16 +4387,16 @@
           "next_trace": "Confirm iteration60 exact SHA CI. Trace R7 initial dirty RT/depth/viewport restore ownership (pending iteration59 hypothesis), plus whole-vehicle pair-atomic staging backend and overlay lifecycle; maintain hard disabled external live-eye gate until proven. Inspect overlay-specific material/gear visual quality only with private asset evidence."
         }
       ],
-      "latest_material_sha": "73c136189cfa33bc0479bf71ec73fc652c3bde97",
-      "latest_static_ci": "Iteration166 actual extracted R7/R30-safe native outer scope/raw shape focused 24 PASS; Windows exact CI not confirmed; prior exact iteration165 push runs unavailable through connector.",
-      "next_focus": "Connect actual offscreen MRT/INTZ producer and sampler consumer in a single ordered native leaf and transport fixture, not synthetic graph receipts. Audit alternate split R29/R30 outer restore owner: R29OwnerRestoreRightPassState still calls six-argument RestoreRightPassState while current R7 needs explicit generation; bind captured owner across upper eye setup and restore without public ABI change. Raw offscreen Clear requires independently proven non-internal owner. Keep native live admission disabled."
+      "latest_material_sha": "eb4e8f5146415666c02b0f35674777e5f71953db",
+      "latest_static_ci": "Iteration167 actual extracted split R29/R30 and R7 restore 48 PASS; Windows exact CI unverified; prior iteration166 push workflow query returned no runs.",
+      "next_focus": "Implement actual offscreen MRT/INTZ producer-to-sampler consumer-to-ordered-native-leaf-to-transport fixture rather than synthetic receipts. Extend generation capture across R32/R33 direct restore and raw draw owner; legacy R29 six-argument wrapper is compatibility-only (current-generation fallback), all inspected R30 restore callers now use captured eye scope. Audit raw offscreen Clear exact argument path only for independently proven non-internal owner. Keep native live admission disabled."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T15:36:27+09:00",
+  "last_updated_kst": "2026-12-01T16:07:32+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 167,
+      "base_head": "bc8eb669f8da0898eda8787115a80ffe31766e4a",
+      "source_material_sha": "eb4e8f5146415666c02b0f35674777e5f71953db",
+      "source_blob_sha1": {
+        "src/vr/core/r29_owner_api.hpp": "5e0585589fae06706dc5ef6ceb9bf4a5332cd86c",
+        "src/vr/d3d9/stereo_renderer_r7.inc": "99b039882646d1d8ef57587c265cb9a26a175d88",
+        "src/vr/d3d9/stereo_renderer_r29.cpp": "69553eba2e35899538e162932f511ffafb30f8fa",
+        "src/vr/d3d9/stereo_renderer_r30.cpp": "d1712d1689b0be2dc1ff8a7cc5131204bb013a7b",
+        "tests/r7_external_vehicle_stage_transport_test.py": "899280bdda63b18421e0aeee21e36f0cff3fb777"
+      },
+      "focus": "A2/A4 alternate split R29/R30 actual eye owner and nested physical state restoration; A3 native publication fence",
+      "implementation": "Repair the legacy R29 six-argument wrapper's call into seven-argument R7 restore without removing the compatibility signature. Add internal split-TU R29OwnerEyeScope, capturing resource generation before LEFT, transferring native outer receipt ownership from R7 with no heap allocation, checking current generation at each actual RIGHT RT/Z/viewport/draw edge and restore. Actual R30 F11, XYZRHW and shader screen routes hold scope through physical attachment readback and overlay projection/scissor or WVP proof. DynamicVB particle, converted VB/IB UP and R62 projection enclosing scopes survive inner stereo completion and verify final stream/index/projection with content serial; release COM refs even on failed getters. Depthless route preserves skipped redundant depth setter. R30 c64 rollback calls actual R7 independent per-register recovery; retired generation stops subsequent writes. Existing public DLL/shared IPC ABI and stable release unchanged, no activation. Material commits bbc8cb50,876a1658,eb4e8f51.",
+      "test": "Final focused extracted actual C++17 -O0 R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 48 (24 new: eight split owner RT/Z/MRT/viewport/serial/destructor cases, seven actual R7 restore and c64 failure/reset cases including mid-RT/depth reset and depthless, nine actual R30 stream/IB getter and COM release cases; 24 prior outer/raw/readback cases). Compiled exact changed blobs with previous dependency snapshot and mocked D3D9 on N100, minimum scope because local DNS could not resolve github.com. Full Windows split TUs, all workflow assertions, real GPU and user HMD not tested.",
+      "ci": "Prior bc8eb669 connector workflow lookup returned no runs. New material SHA and handoff CI not verified. Prior upstream EXE download and all-car OVC smoke blockers remain unconfirmed resolved. No CI-skip or asset changes.",
+      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. R32/R33 separate upper restore owners and real offscreen producer-to-consumer transport fixture remain. The compatibility-only legacy R29 restore wrapper uses current generation when called directly; migrated R30 actual owners use captured generation. Extra native readback cost unmeasured; Windows full compilation, all-car materials, HMD/FPS not accepted.",
+      "next_source_action": "Implement actual offscreen MRT/INTZ producer-to-sampler consumer-to-ordered-native-leaf-to-transport fixture rather than synthetic receipts. Extend generation capture across R32/R33 direct restore and raw draw owner; legacy R29 six-argument wrapper is compatibility-only (current-generation fallback), all inspected R30 restore callers now use captured eye scope. Audit raw offscreen Clear exact argument path only for independently proven non-internal owner. Keep native live admission disabled."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 166,
       "base_head": "dcd4e2e40e0b4c482cc2e0663c7337a3393daae4",
       "source_material_sha": "73c136189cfa33bc0479bf71ec73fc652c3bde97",
@@ -4615,22 +4634,6 @@
       "ci": "Prior dcd4e2e4 push workflow query returned no runs via PR-only connector. New exact material and final handoff CI pending/unverified. Previous documented upstream EXE download and all-car OVC smoke failures remain unresolved; no CI-skip.",
       "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Actual offscreen producer-to-consumer transport and alternate split R29/R30 owner remain unfinished. R29 legacy wrapper still calls six-argument RestoreRightPassState although R7 now needs captured generation; alternate build not compiled here. Extra native-only driver getters have unmeasured performance cost; Quest3/FPS and all 16 private assets not accepted.",
       "next_source_action": "Connect actual offscreen MRT/INTZ producer and sampler consumer in a single ordered native leaf and transport fixture, not synthetic graph receipts. Audit alternate split R29/R30 outer restore owner: R29OwnerRestoreRightPassState still calls six-argument RestoreRightPassState while current R7 needs explicit generation; bind captured owner across upper eye setup and restore without public ABI change. Raw offscreen Clear requires independently proven non-internal owner. Keep native live admission disabled."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 165,
-      "base_head": "ac8fd4efe8b015bdac14d6806cdcfff46d8020af",
-      "source_material_sha": "d0cd3f5419d4e406e71126e6301e4f5c9c7cb53e",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "1f3f38e091b9d678a00cb01d5bf7197416843d8d",
-        "tests/r7_external_vehicle_stage_transport_test.py": "3dff41694f6b5a3ba9bdc9bf0e0184852ab5a68a"
-      },
-      "focus": "A2/A4 physical main Clear and raw/base stock Draw completion; A3 FIFO admission",
-      "implementation": "R7CaptureNativeMainClear records actual viewport including exact depth-range bits and scissor into the native input graph and receipt. R7NativeMainClearStockState reuses physical RT0/null-Z/viewport and secondary MRT readback, then checks unchanged scissor before FIFO completion. R7ExecuteRawCandidateVb snapshots actual live attachment identities and viewport, verifies the stock callback's physical post-state before consuming a pending native omission, and avoids late raw retirement of a successor epoch. ExecuteStereoDraw verifies both actual stock eye submissions before omission completion; RIGHT retains existing outer restore requirement. Original draw/Clear HRESULT and stock callback count preserved; no public ABI, activation, asset or stable-release edits.",
-      "test": "Focused extracted actual C++17 harness at -O0: R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 17. Exact new source/test blobs, previous snapshot dependencies; 12 actual raw Clear cases (new post-stock depth range, unexpected MRT, scissor mutation, cross-eye depth range), 5 actual raw Draw cases (positive plus stock RT0, Z, viewport and MRT mutation). Minimal N100 compile due to local GitHub DNS unavailable. Full stage suite, base ExecuteStereoDraw Windows compilation, GPU pixels and HMD remain unverified.",
-      "ci": "Prior exact ac8fd4ef connector PR-only workflow lookup returned no runs; combined statuses empty. New exact material SHA CI not confirmed. Previous documented upstream EXE download and all-car OVC smoke failures remain unresolved; no CI-skip.",
-      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Actual offscreen producer-to-consumer transport and upper R29/R30 restore owners remain incomplete. Additional native-only driver getters have unmeasured performance cost; Quest3/FPS and all 16 private assets not accepted.",
-      "next_source_action": "Connect actual offscreen MRT/INTZ physical producer and sampler consumer to one ordered native leaf and transport fixture (not synthetic graph receipts). Complete R29/R30 upper RIGHT restore receipt ownership, then raw Clear exact offscreen arguments where an independently proven non-internal owner exists. Keep live admission disabled; avoid granting native credit for unknown raw/internal Clear."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
