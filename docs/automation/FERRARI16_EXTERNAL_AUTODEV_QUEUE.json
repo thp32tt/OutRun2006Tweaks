@@ -4387,9 +4387,9 @@
           "next_trace": "Confirm iteration60 exact SHA CI. Trace R7 initial dirty RT/depth/viewport restore ownership (pending iteration59 hypothesis), plus whole-vehicle pair-atomic staging backend and overlay lifecycle; maintain hard disabled external live-eye gate until proven. Inspect overlay-specific material/gear visual quality only with private asset evidence."
         }
       ],
-      "latest_material_sha": "80b2a62c697b701d320e0c36e4d1011255410393",
-      "latest_static_ci": "Iteration197 full extracted stage/transport 714 PASS, focused actual auxiliary MRT/INTZ 337 PASS with actual main-eye seed in 18 mixed gap/tail cases; complete auxiliary suite timed out; exact-SHA Windows CI unverified.",
-      "next_focus": "Integrate the real MRT/INTZ producer and real main-eye sampler replay (now sharing actual R7 seed in the gap/tail fixture) with actual ordered body/dashboard/glass staging and pair transport in one executable fixture. Investigate native queue FIFO/attachment lifetime across actual mesh StateBlock Apply and transport handoff; no runtime activation."
+      "latest_material_sha": "2ac8747729ba351854bfe52304110fe7b24a12f1",
+      "latest_static_ci": "Focused extracted C++17 stage/transport 24 PASS and actual native gap MRT/INTZ 106 PASS (full and partial graph recovery; same graph with admitted successor rejected). Full suite, Windows exact-SHA CI and HMD unverified.",
+      "next_focus": "Connect actual sparse MRT/INTZ producer and sampler replay to ordered opaque/dashboard/glass staging and pair transport in one fixture; audit sampler/UP restore if successor reuses exact bindings, including admission during getter/Release. Keep live admission disabled."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
@@ -4600,6 +4600,23 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 198,
+      "base_head": "7ec2883e986820f918292bad3096d8089a240965",
+      "source_material_sha": "2ac8747729ba351854bfe52304110fe7b24a12f1",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "404f1fd5ce8b55a82df6945f873f710bbb3ccbc2",
+        "tests/r7_external_vehicle_stage_transport_test.py": "ed692bee3bfad321002e38f4883b2c5d183f0e35",
+        "tests/r7_auxiliary_fill_provenance_test.py": "64c72e5cffb834e0a9fa99d7764910a764d4d387"
+      },
+      "focus": "A2 same-graph successor ownership across mesh StateBlock, eye seed and native sparse MRT/INTZ producer",
+      "implementation": "Reject retired full private RT/Z recovery when a successor owns the current replay epoch, including after physical getters/Release. Apply the same ownership check to mesh StateBlock restoration and auxiliary producer full MRT/Z restore; deny retired color-mask repair. Preserve unclaimed exact-graph recovery and original stock fallback; no runtime gate, ABI or asset change.",
+      "test": "Focused extracted C++17 stage/transport 24 PASS and actual native gap MRT/INTZ 106 PASS (full and partial graph recovery; same graph with admitted successor rejected). Full suite, Windows exact-SHA CI and HMD unverified.",
+      "ci": "Existing push CI unchanged; current exact-SHA Windows x86 DLL+x64 host and package unverified; no score credit.",
+      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Unified actual producer/consumer to ordered whole stage and transport not yet complete; sampler/UP binding reuse during retirement still needs audit. No GPU/HMD/FPS/16-car asset acceptance.",
+      "next_source_action": "Connect actual sparse MRT/INTZ producer and sampler replay to ordered opaque/dashboard/glass staging and pair transport in one fixture; audit sampler/UP restore if successor reuses exact bindings, including admission during getter/Release. Keep live admission disabled."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 197,
       "base_head": "a570b4fb137112c4f6398635e4ed9aa29ec2465d",
       "source_material_sha": "80b2a62c697b701d320e0c36e4d1011255410393",
@@ -4614,24 +4631,6 @@
       "ci": "Existing push CI unchanged. Current exact-SHA Windows x86 DLL+x64 host, package and full regression unverified. No score credit.",
       "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Unified actual producer/consumer -> actual mesh stage -> pair transport fixture not yet complete. Initial live-only RT0 with detached Z remains ambiguous; no recovery without private ownership witness. No actual GPU/HMD/120fps/16-car asset QA or rights acceptance.",
       "next_source_action": "Integrate the real MRT/INTZ producer and real main-eye sampler replay (now sharing actual R7 seed in the gap/tail fixture) with actual ordered body/dashboard/glass staging and pair transport in one executable fixture. Investigate native queue FIFO/attachment lifetime across actual mesh StateBlock Apply and transport handoff; no runtime activation."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 196,
-      "base_head": "f37770608e1725ad758a34b1748ed10bf6c247eb",
-      "source_material_sha": "efb1b5ce5d33e24f01e3a1ac6f94953899a8c3b8",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "d01004121f10cdde713496957a6f170906987e82",
-        "src/vr/game/external_car_native_stock_replay.hpp": "fe2d34b7a9bdd06e792fdf6cafa12714315cfb10",
-        "tests/r7_auxiliary_fill_provenance_test.py": "60fb53bb07b2f4f021a73524f9ae9133c98f2046",
-        "tests/r7_external_vehicle_stage_transport_test.py": "59a292265bf07603dfae7dab841b6da9d7894b89"
-      },
-      "focus": "A2 actual native sparse MRT/INTZ producer partial installation and A4 actual queue begin/end owner",
-      "implementation": "Track successful physical RT0/MRT/Z installations. At a retired physical frame, permit incomplete-graph recovery only with exact private RT0, exact installed sparse outputs/Z, original or full target geometry before corresponding setters, no admitted successor, and current recovery identity. No restoration retry across retired frame after the private witness may be relinquished; do not overwrite color mask on retired partial graph. Wire intermediate native queue start/end callbacks to iteration195 boundary guard; require opaque phase, closed native FIFO and no outstanding tickets before subsequent omission. Original callbacks still run once. No runtime admission, ABI, asset or v0.03 release change.",
-      "test": "Full extracted stage/transport C++17 -O0 -Wall -Wextra -Werror -pedantic PASS 690, including 12 actual intermediate begin/end cases. Focused extracted actual auxiliary producer/consumer C++17 PASS 337, including 42 new partial MRT/INTZ install cases across both eyes, graph/geometry changes, successor and generation retirement. Existing stage test stale expectation of stock draw after actual physical boundary reproduced on unchanged iteration195 source; corrected to veto all obsolete draw calls, not relaxed. Mock D3D9 and mesh; auxiliary harness still uses main-eye seed stub, stage suite uses actual seed. Local DNS unavailable, minimal N100 test build only.",
-      "ci": "Existing push CI unchanged. Exact current material/HEAD Windows x86 DLL+x64 host and complete multicar/packaging checks pending/unverified. No score credit.",
-      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Actual unified production producer/consumer->native stage->pair transport fixture not yet integrated; pre-RT0 ownership remains unresolved. No actual GPU, Quest3, measured FPS, private asset/material or rights acceptance.",
-      "next_source_action": "Combine real scene MRT/INTZ creation, sampler substitution and native FIFO with actual A2 ordered body/dashboard/glass stage and A3 pair transfer in one executable fixture; remove the seed mock from the auxiliary integration path. Extend safe recovery to retirement before private RT0 installation only when exact physical ownership can be established. Keep runtime admission false."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
