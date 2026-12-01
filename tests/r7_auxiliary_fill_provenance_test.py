@@ -224,9 +224,11 @@ struct CreateExHook{
   return createFail?E_FAIL:S_OK;
  }
 } CandidateAuxCreateExHook;
+void (*onPrivateTextureCreate)()=nullptr;
 struct TextureCreateHook{
  template<class H> H stdcall(IDirect3DDevice9* d,UINT w,UINT h,UINT,DWORD usage,D3DFORMAT f,D3DPOOL,IDirect3DTexture9** out,HANDLE*){
   ++creates;
+  if(privateCreate&&onPrivateTextureCreate)onPrivateTextureCreate();
   if(usage==D3DUSAGE_DEPTHSTENCIL&&f==0x5a544e49u){
    if(privateCreate&&createFail)return E_FAIL;
    auto* tex=privateCreate?&privateDepthTextures[depthTextureAlloc]:&depthTexture;
@@ -937,7 +939,7 @@ int main(){
   if(fault==10)game.failViewport=2;
   bool dirty=false;HRESULT result=E_FAIL;unsigned original=0,replay=0;
   auto raster=[&](){
-   if(game.rt[0]==&privateCopies[1]){++replay;assert(InternalStereoPass);if(fault!=11)assert(game.samples[0]==&privateTextures[0]);game.rt[0]->pixels+=privateCopies[0].pixels;if(fault==12){game.rt[1]=&aux;game.depth=&auxZ;}if(fault==13)++R7CandidateBoundarySerial;if(fault==14)++ExternalAtomicCandidates.generation;}
+   if(game.rt[0]==&privateCopies[1]){++replay;assert(InternalStereoPass);if(fault!=11)assert(game.samples[0]==&privateTextures[0]);game.rt[0]->pixels+=privateCopies[0].pixels;if(fault==12){game.rt[1]=&aux;game.depth=&auxZ;}if(fault==13){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=0;}if(fault==14)++ExternalAtomicCandidates.generation;}
    else{++original;assert(game.rt[0]==&unknown&&!InternalStereoPass);game.rt[0]->pixels+=aux.pixels;}
    return S_OK;
   };
@@ -3760,6 +3762,64 @@ int main(){
    assert((ExternalAtomicReplayEpoch==PresentEpoch)==(fault!=3));
   }
   onTextureFinalRelease=nullptr;reset();assert(!material.refs);++cases;
+ }
+ // A failed private allocation must not delegate stock into a graph
+ // changed during CreateTexture or its temporary COM cleanup. Exercise
+ // real sparse MRT + sampleable INTZ creation for both eyes.
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<10;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;
+  assert(StretchRectDest(&game,eye?&right:&left,nullptr,&aux,nullptr,0)==S_OK);
+  third.textureParent=fourth.textureParent=true;
+  third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;fourthTexture.level=&fourth;thirdTexture.usage=fourthTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=&auxZ;
+  game.samples[0]=&texture;
+  static unsigned mutation;mutation=fault;
+  static unsigned calls;calls=0;
+  onPrivateTextureCreate=+[](){
+   ++calls;if(calls!=(mutation==7?3u:1u))return;
+   if(!mutation||mutation==9)return;
+   createFail=true;
+   if(mutation==2)game.rt[0]=&unknown;
+   if(mutation==3)game.rt[2]=&unknown;
+   if(mutation==4)game.depth=&auxZ2;
+   if(mutation==5)--game.clip.right;
+   if(mutation==6)game.vp.MinZ=0.25f;
+   if(mutation==7)game.depth=&auxZ2;
+   if(mutation==8){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+  };
+  unsigned stock=0,mirrored=0;bool dirty=false;HRESULT hr=E_FAIL;
+  auto clear=[&](){if(InternalStereoPass)++mirrored;else ++stock;
+   game.rt[0]->pixels=31;game.rt[2]->pixels=41;game.depth->pixels=51;
+   if(fault==9&&InternalStereoPass){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+   return S_OK;};
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=true;replay.opaqueStaged=true;
+  replay.opened=replay.closed=1;
+  {
+   ScopedNativeVehicleStockReplay scope(replay);
+   assert(replay.AuxiliaryGap());
+   const bool handled=R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,0,1.f,0);
+   onPrivateTextureCreate=nullptr;
+   if(!fault){
+    assert(handled&&!dirty&&hr==S_OK&&stock==1&&mirrored==1);
+    assert(replay.auxiliary[eye]==1&&replay.pendingAuxCount==1&&!replay.openRasterTicket);
+   }else if(fault==1){
+    assert(!handled&&!dirty&&!stock&&!mirrored);assert(clear()==S_OK&&stock==1);
+   }else{
+    const bool newFrame=fault==8||fault==9;
+    assert(handled&&dirty==!newFrame&&hr==E_FAIL&&!stock&&mirrored==unsigned(fault==9));
+    assert((ExternalAtomicReplayEpoch==PresentEpoch)==newFrame);
+    assert(!ExternalAtomicCandidates.sceneCopies[2+eye].stock);
+    if(!newFrame)assert(replay.failed);
+   }
+   if(fault)assert(!replay.auxiliary[0]&&!replay.auxiliary[1]);
+  }
+  reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!depthTexture.refs);++cases;
  }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;

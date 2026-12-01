@@ -5124,9 +5124,31 @@ namespace OutRunVRStereo
                 deferred.deferredGraphDepth==expectedDepth&&R7DeferredGraphMatches(device,deferred)?
                 deferred.deferredFlags&missingDepth:0u;
             const bool deferredDepthSeed=deferredDepthFlags!=0;
+            // Once the stock raster graph is captured, even a failed
+            // private allocation has crossed driver/COM callback boundaries.
+            // A false return delegates the physical draw to the caller.
+            D3DVIEWPORT9 fallbackViewport{};RECT fallbackClip{};
+            IDirect3DSurface9* fallbackGraph[4]{};
+            UINT fallbackSlots=0;
             auto decline=[&](){
                 if(!owner()){
                     dirty=true;result=E_FAIL;return true;
+                }
+                if(fallbackSlots){
+                    D3DVIEWPORT9 v{};RECT c{};
+                    const bool safe=stockFrame()&&pair.simultaneousTargets==fallbackSlots&&
+                        SUCCEEDED(device->GetViewport(&v))&&stockFrame()&&
+                        SUCCEEDED(device->GetScissorRect(&c))&&stockFrame()&&
+                        std::memcmp(&v,&fallbackViewport,sizeof(v))==0&&
+                        std::memcmp(&c,&fallbackClip,sizeof(c))==0&&
+                        R7VerifyAuxiliaryOutputGraph(device,fallbackSlots,fallbackGraph,expectedDepth,stockFrame)&&
+                        pair.simultaneousTargets==fallbackSlots;
+                    if(!safe||!stockFrame()){
+                        // A newer Present is not our restore obligation.
+                        // Do not hand its graph to the old stock draw.
+                        dirty=!owner()||stockFrame();
+                        retire();result=E_FAIL;return true;
+                    }
                 }
                 return false;
             };
@@ -5422,6 +5444,10 @@ namespace OutRunVRStereo
                 viewport.X<desc.Width&&viewport.Y<desc.Height&&
                 viewport.Width<=desc.Width-viewport.X&&viewport.Height<=desc.Height-viewport.Y&&
                 verify(stock,expectedDepth,pre)&&pre();
+            if(captured){
+                fallbackViewport=viewport;fallbackClip=clip;fallbackSlots=slots;
+                for(UINT slot=0;slot<slots;++slot)fallbackGraph[slot]=stockGraph[slot];
+            }
             if(captured&&expectedDepth){
                 captured=SUCCEEDED(device->GetDepthStencilSurface(&stockDepth))&&stockDepth==expectedDepth&&pre()&&
                     R7AuxiliaryDepthIdentity(device,depthProof,stockDepth,depthDesc,true)&&pre();
@@ -5753,13 +5779,12 @@ namespace OutRunVRStereo
                 dirty=inputDirty||!restored||!owner();
             }
             if(dirty||!owner()){
-                if(owner())ExternalAtomicReplayEpoch=0;
+                retire();
                 result=E_FAIL;
             }else{
-                if((!privateOk||!current())&&owner()&&PresentEpoch==epoch)
-                    ExternalAtomicReplayEpoch=0;
+                if(!privateOk||!current())retire();
                 if(!owner()||(depthOnly&&!clear&&!zeroColorWrites(owner))){
-                    if(owner())ExternalAtomicReplayEpoch=0;
+                    retire();
                     dirty=true;cleanup();result=E_FAIL;return true;
                 }
                 // Sampler parity is required even before a native leaf opens:
@@ -5768,6 +5793,13 @@ namespace OutRunVRStereo
                 // the private draw restored its own bindings. Retire only the
                 // candidate in that case; the original draw still runs once.
                 stockIdentity.Verify();
+                // A Present during private replay or sampler verification
+                // terminates the original stock submission. Do not raster an
+                // old producer in the newly seeded frame.
+                if(owner()&&PresentEpoch!=epoch){
+                    stockIdentity.Release();cleanup();
+                    dirty=!owner();result=E_FAIL;return true;
+                }
                 // The sampler readback itself can reenter attachment setters.
                 // Never issue stock raster into an unrelated MRT/depth target.
                 // A failed private producer has no sampler receipt, but it
@@ -5777,6 +5809,10 @@ namespace OutRunVRStereo
                     if(owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary)
                         ExternalAtomicReplayEpoch=0;
                     dirty=true;cleanup();result=E_FAIL;return true;
+                }
+                if(PresentEpoch!=epoch){
+                    stockIdentity.Release();cleanup();
+                    dirty=!owner();result=E_FAIL;return true;
                 }
                 result=draw();
                 stockIdentity.Finish();
