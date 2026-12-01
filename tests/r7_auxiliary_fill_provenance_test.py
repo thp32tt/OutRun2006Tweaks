@@ -156,6 +156,10 @@ HRESULT IDirect3DSurface9::GetContainer(const GUID& g,void** out){
  return E_FAIL;
 }
 template<class T>void ReleaseCom(T*& p){if(p){assert(p->refs);--p->refs;p=nullptr;}}
+void (*onSurfaceRelease)(IDirect3DSurface9*)=nullptr;
+void ReleaseCom(IDirect3DSurface9*& p){
+ if(p){auto* saved=p;assert(p->refs);--p->refs;p=nullptr;if(onSurfaceRelease)onSurfaceRelease(saved);}
+}
 auto* BackBuffer=&left;auto* RightEyeSurface=&right;auto* TrackedDepthStencil=&ld;auto* RightEyeDepth=&rd;
 IDirect3DSurface9* TrackedRenderTarget=&left;
 void R7ForgetSharedSurface(IDirect3DDevice9*,IDirect3DSurface9*) noexcept;
@@ -2948,6 +2952,117 @@ int main(){
    assert(game.samples[0]==&thirdTexture&&game.samples[1]==&depthTexture&&game.samples[2]==&fourthTexture&&game.samples[20]==&thirdTexture);
   }
   TrackedDepthStencil=&ld;reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!texture.refs&&!material.refs&&!depthTexture.refs);++cases;
+ }
+ // Full Clear capture cannot certify a stale MRT/INTZ graph after a
+ // successful geometry getter mutates the physical output.
+ for(unsigned fault=0;fault<4;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;third.textureParent=fourth.textureParent=true;
+  third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;fourthTexture.level=&fourth;thirdTexture.usage=fourthTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&aux;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=nullptr;
+  static unsigned injection;injection=fault;
+  game.onScissorRead=+[](){
+   game.onScissorRead=nullptr;
+   if(injection==1)game.rt[0]=&unknown;
+   if(injection==2)game.rt[2]=&unknown;
+   if(injection==3)game.depth=&auxZ;
+  };
+  const auto captured=R7CaptureIndependentMrt(&game);
+  assert(captured.Current()==(!fault));
+  game.onScissorRead=nullptr;TrackedDepthStencil=&ld;reset();++cases;
+ }
+ // Deferred Clear and mono Clear must also end with the captured
+ // physical RT0/MRT/Z graph, not the earlier geometry-only proof.
+ for(unsigned fault=0;fault<4;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=nullptr;
+  static unsigned mutation;mutation=fault;
+  game.onScissorRead=+[](){
+   game.onScissorRead=nullptr;
+   if(mutation==1)game.rt[0]=&unknown;
+   if(mutation==2)game.rt[2]=&unknown;
+   if(mutation==3)game.depth=&auxZ;
+  };
+  const auto captured=R7CaptureAuxiliaryClear(&game,0,nullptr,D3DCLEAR_TARGET);
+  assert(captured.Current()==(!fault));
+  TrackedDepthStencil=&ld;reset();++cases;
+ }
+ for(unsigned fault=0;fault<4;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  third.textureParent=fourth.textureParent=true;
+  third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;fourthTexture.level=&fourth;thirdTexture.usage=fourthTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=&auxZ;
+  static unsigned mutation;mutation=fault;
+  game.onScissorRead=+[](){
+   game.onScissorRead=nullptr;
+   if(mutation==1)game.rt[0]=&unknown;
+   if(mutation==2)game.rt[2]=&unknown;
+   if(mutation==3)game.depth=&auxZ2;
+  };
+  const auto captured=R7CaptureDeferredClearGraph(&game);
+  assert(captured.Current()==(!fault));
+  TrackedDepthStencil=&ld;reset();++cases;
+ }
+ // A retained MRT/INTZ producer publishes its leases before releasing
+ // the temporary mirror reference. Mutate stock only at that final
+ // Release, not during the private draw or its initial restore proof.
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<8;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;assert(StretchRectDest(&game,eye?&right:&left,nullptr,&aux,nullptr,0)==S_OK);
+  third.textureParent=fourth.textureParent=true;
+  third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;fourthTexture.level=&fourth;thirdTexture.usage=fourthTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=&auxZ;
+  game.samples[0]=&texture;
+  HRESULT hr=E_FAIL;bool dirty=false;
+  auto clear=[](){game.rt[0]->pixels=31;game.rt[2]->pixels=41;game.depth->pixels=51;return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,0,1.0f,0)&&!dirty&&hr==S_OK);
+  static IDirect3DSurface9* releaseTarget;releaseTarget=ExternalAtomicCandidates.sceneCopies[2+eye].mirror;
+  static unsigned mutation;mutation=fault;
+  unsigned stock=0,mirrored=0;
+  auto draw=[&](){
+   if(InternalStereoPass)++mirrored;
+   else {++stock;onSurfaceRelease=+[](IDirect3DSurface9* released){
+    if(released!=releaseTarget)return;
+    onSurfaceRelease=nullptr;
+    if(mutation==1)game.rt[0]=&unknown;
+    if(mutation==2)game.rt[2]=&unknown;
+    if(mutation==3)game.depth=&auxZ2;
+    if(mutation==4)--game.clip.right;
+    if(mutation==5)game.vp.MinZ=0.25f;
+    if(mutation==6){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+    if(mutation==7)R7InvalidateSealedContent();
+   };}
+   ++game.rt[0]->pixels;++game.rt[2]->pixels;++game.depth->pixels;return S_OK;
+  };
+  assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty));
+  assert(!onSurfaceRelease&&stock==1&&mirrored==1);
+  const bool physicalFault=fault>=1&&fault<=5;
+  assert(dirty==physicalFault&&hr==(physicalFault?E_FAIL:S_OK));
+  assert((ExternalAtomicReplayEpoch==PresentEpoch)==(!fault||fault==6));
+  if(!fault){
+   auto& primary=ExternalAtomicCandidates.sceneCopies[2+eye];
+   auto& secondary=ExternalAtomicCandidates.sceneCopies[4+eye];
+   assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
+   TrackedDepthStencil=nullptr;
+   assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
+   assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
+   TrackedRenderTarget=&left;
+   game.samples[0]=&thirdTexture;game.samples[1]=&depthTexture;game.samples[2]=&fourthTexture;
+   unsigned draws=0;auto consume=[&](){++draws;assert(game.samples[0]==primary.mirrorTexture&&
+    game.samples[1]==primary.mirrorDepthTexture&&game.samples[2]==secondary.mirrorTexture);return S_OK;};
+   assert(R7ReplayInactiveDraw(&game,eye,eye?&right:&left,nullptr,consume,false,false)==R7CandidateSeedResult::Seeded&&draws==1);
+  }
+  TrackedDepthStencil=&ld;reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs);++cases;
  }
  // Main-eye consumer has a stock identity even before native omission.
  // The physical readback can revoke the candidate without changing stock

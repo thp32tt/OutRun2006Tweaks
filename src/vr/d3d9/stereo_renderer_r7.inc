@@ -3579,6 +3579,30 @@ namespace OutRunVRStereo
             return hr;
         }
 
+        // Physical output identity is independent of the COM references
+        // used to acquire or publish a producer lease. Check the whole
+        // graph after geometry/provenance getters and temporary Releases.
+        template<class Current>
+        bool R7VerifyAuxiliaryOutputGraph(IDirect3DDevice9* device,UINT slots,
+            IDirect3DSurface9* const* colors,IDirect3DSurface9* depth,Current&& current) noexcept
+        {
+            if(!device||!colors||!colors[0]||!slots||slots>4||!current()||
+                slots!=ExternalAtomicCandidates.simultaneousTargets)return false;
+            for(UINT i=0;i<slots;++i){
+                IDirect3DSurface9* actual=nullptr;
+                const auto hr=device->GetRenderTarget(i,&actual);
+                const bool ok=actual==colors[i]&&(actual?SUCCEEDED(hr):
+                    (i&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND)));
+                ReleaseCom(actual);
+                if(!ok||!current())return false;
+            }
+            IDirect3DSurface9* actual=nullptr;
+            const auto hr=device->GetDepthStencilSurface(&actual);
+            const bool ok=actual==depth&&(depth?SUCCEEDED(hr):hr==D3DERR_NOTFOUND);
+            ReleaseCom(actual);
+            return ok&&current()&&slots==ExternalAtomicCandidates.simultaneousTargets;
+        }
+
         // Clear is clipped by BOTH viewport and scissor. Require full actual
         // bounds and a single creation-tagged RT, not just Clear's HRESULT.
         R7AuxiliaryFillProof R7CaptureAuxiliaryClear(IDirect3DDevice9* device,
@@ -3595,6 +3619,7 @@ namespace OutRunVRStereo
                 generation==ExternalAtomicCandidates.generation&&boundary==R7CandidateBoundarySerial&&
                 serial==R7AuxiliaryContentSerial&&ExternalAtomicCandidates.device==device;};
             if(!R7CandidateDisjointOffscreenRaster(device)||!current())return {};
+            auto* const expectedDepth=TrackedDepthStencil;
             IDirect3DSurface9* rt=nullptr;
             R7AuxiliaryFillProof proof{0,epoch,generation,boundary,serial,true};
             D3DSURFACE_DESC desc{};D3DVIEWPORT9 viewport{};RECT scissor{};
@@ -3609,12 +3634,8 @@ namespace OutRunVRStereo
             if(ok)proof.surface=rt;
             ReleaseCom(rt);
             const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
-            if(!ok||!current()||!slots||slots>4)return {};
-            for(UINT slot=1;slot<slots;++slot){
-                const HRESULT hr=device->GetRenderTarget(slot,&rt);
-                ok=!rt&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
-                ReleaseCom(rt);if(!ok||!current())return {};
-            }
+            IDirect3DSurface9* colors[4]{proof.surface};
+            if(!ok||!R7VerifyAuxiliaryOutputGraph(device,slots,colors,expectedDepth,current))return {};
             return proof.Current()?proof:R7AuxiliaryFillProof{};
         }
         bool R7SceneTextureProof(IDirect3DSurface9*,std::uint64_t&,IDirect3DTexture9**) noexcept;
@@ -3664,7 +3685,8 @@ namespace OutRunVRStereo
                 FAILED(device->GetViewport(&vp))||!current()||FAILED(device->GetScissorRect(&clip))||
                 !current()||vp.X||vp.Y||vp.Width!=primary.Width||vp.Height!=primary.Height||
                 clip.left||clip.top||clip.right<=0||clip.bottom<=0||
-                static_cast<UINT>(clip.right)!=primary.Width||static_cast<UINT>(clip.bottom)!=primary.Height)return {};
+                static_cast<UINT>(clip.right)!=primary.Width||static_cast<UINT>(clip.bottom)!=primary.Height||
+                !R7VerifyAuxiliaryOutputGraph(device,slots,proof.independentColors,proof.independentDepth,current))return {};
             return proof;
         }
         bool R7SameIndependentMrt(const R7AuxiliaryFillProof& a,const R7AuxiliaryFillProof& b) noexcept
@@ -3782,6 +3804,8 @@ namespace OutRunVRStereo
             proof.deferredGraphDepth=depth;
             ReleaseCom(depth);
             if(!ok||(proof.deferredStandalonePrimary&&!proof.deferredGraphDepth)||!current()||!proof.Current())return {};
+            if(!R7VerifyAuxiliaryOutputGraph(device,slots,proof.deferredColors,proof.deferredGraphDepth,current))
+                return {};
             proof.deferredGraphSlots=slots;
             return proof;
         }
@@ -5218,22 +5242,17 @@ namespace OutRunVRStereo
             }
             if(!mrtCaptured||!pre()||(depthOnly&&multi)||((delayed||deferredDepthSeed)&&deferred.deferredGraphSlots&&
                 slots!=deferred.deferredGraphSlots)){cleanup();return decline();}
+            // Stock identities survive moving acquired COM references into
+            // the published sceneCopies entries. Never dereference them
+            // after cleanup; only compare against the actual device graph.
+            IDirect3DSurface9* stockGraph[4]{target};
+            for(UINT i=1;i<slots;++i)stockGraph[i]=outputs[i].stock;
             auto verifyAttachments=[&](IDirect3DSurface9* expected,IDirect3DSurface9* expectedZ,auto current){
-                if(!current()||!slots||slots>4)return false;
-                IDirect3DSurface9* actual=nullptr;
-                bool ok=SUCCEEDED(device->GetRenderTarget(0,&actual))&&actual==expected&&current();
-                ReleaseCom(actual);
-                for(UINT i=1;ok&&current()&&i<slots;++i){
-                    const auto hr=device->GetRenderTarget(i,&actual);
-                    auto* wanted=expected==stock?outputs[i].stock:outputs[i].mirror;
-                    ok=wanted?(SUCCEEDED(hr)&&actual==wanted):(!actual&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND));
-                    ReleaseCom(actual);
-                }
-                if(!ok||!current())return false;
-                const auto hr=device->GetDepthStencilSurface(&actual);
-                ok=expectedZ?(SUCCEEDED(hr)&&actual==expectedZ):(!actual&&hr==D3DERR_NOTFOUND);
-                ReleaseCom(actual);
-                return ok&&current();
+                if(expected==target)
+                    return R7VerifyAuxiliaryOutputGraph(device,slots,stockGraph,expectedZ,current);
+                IDirect3DSurface9* privateGraph[4]{expected};
+                for(UINT i=1;i<slots;++i)privateGraph[i]=outputs[i].mirror;
+                return R7VerifyAuxiliaryOutputGraph(device,slots,privateGraph,expectedZ,current);
             };
             auto verify=[&](IDirect3DSurface9* expected,IDirect3DSurface9* expectedZ,auto current){
                 D3DVIEWPORT9 v{};RECT c{};
@@ -5681,6 +5700,29 @@ namespace OutRunVRStereo
             }
             cleanup();
             if(!owner()){dirty=true;result=E_FAIL;return true;}
+            // Lease publication and the final temporary Release callbacks
+            // can change stock attachments without advancing the content
+            // serial. Prove the original graph before authorizing ANY
+            // consumer or native FIFO receipt. Stock already ran once;
+            // a dirty restoration must not trigger a second stock raster.
+            if(current()){
+                D3DVIEWPORT9 actualViewport{};RECT actualClip{};
+                const bool restored=SUCCEEDED(device->GetViewport(&actualViewport))&&current()&&
+                    SUCCEEDED(device->GetScissorRect(&actualClip))&&current()&&
+                    std::memcmp(&actualViewport,&viewport,sizeof(viewport))==0&&
+                    std::memcmp(&actualClip,&clip,sizeof(clip))==0&&
+                    R7VerifyAuxiliaryOutputGraph(device,slots,stockGraph,expectedDepth,current);
+                if(!owner()){
+                    dirty=true;result=E_FAIL;return true;
+                }
+                // A same-generation frame/content retirement is not a
+                // dirty physical restore. Leave the original HRESULT
+                // alone, but never credit the retired producer.
+                if(!restored&&current()){
+                    ExternalAtomicReplayEpoch=0;
+                    dirty=true;result=E_FAIL;return true;
+                }
+            }
             // The exact offscreen color/depth lease identifies the eye.
             // A known eye's full Clear is a physical initialization receipt.
             // Deferred initialization belongs to the first actual producer;
