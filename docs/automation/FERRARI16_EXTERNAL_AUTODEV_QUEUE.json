@@ -4396,7 +4396,7 @@
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T20:00:00+09:00",
+  "last_updated_kst": "2026-12-01T20:30:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,26 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 176,
+      "base_head": "1eaaa930ab30ea0b0ea896a57eac16c90ddb9ce2",
+      "source_material_sha": "5b5fc2c4ecb700780201ce8633f1d22d26523909",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "d4ed14b44bd4c7aed6cb042882fc9b7f106751dd",
+        "src/vr/d3d9/stereo_renderer.cpp": "b33922b68924bd2433d9dba062ef5dd1a2268586",
+        "tests/r7_external_vehicle_stage_transport_test.py": "74917ac1b8c09cba02cf9239e14eaf1caa76a8ce",
+        "tests/r7_disjoint_offscreen_raster_test.py": "4cd3cb999a031d6b01688051bc67e298ca2d9aff",
+        "tests/r29_raw_depth_receipt_test.py": "c2005ef19ba8e9dffcaa1dcb4debd4fe74622c79",
+        ".github/workflows/ferrari16-multicar-regression.yml": "e8eeeb019ffb454e5f50656ab32689955e5c8a4f"
+      },
+      "focus": "A2 exact retained main depth resume through R7/R9 actual binding owners and whole vehicle stage; A3 candidate rejection at real transfer",
+      "implementation": "R7ResumeProvenMainDepth freezes attachment and serial identity and verifies the full RT0/MRT/Z graph after initial getters/Release; the base R7 and R9 actual SetDepthStencilSurface owners recheck after tracked COM reference handoff even on repeated identical main bindings. StageExternalVehiclePair uses the common physical graph proof with depth last and exact MRT capacity. Preserve physical stock HRESULT and existing fallback/activation/ABI; new candidate rejection propagates to real staged transfer. Updated exact reviewed R9 scope pin and real disjoint fixture extraction; R29 test fixture API aligned enough to compile, legacy boundary matrix remains failing.",
+      "test": "R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 26 (10 newly added and 16 existing selected cases), R7_DISJOINT_OFFSCREEN_PASS (complete fixture). Minimal extracted C++17 tests on N100 using exact changed source and previous dependency snapshot, O0 for stage. R29 fixture compiled after fixing older mock API and reached its preexisting boundary matrix but failed at obsolete exact RT/Z getter count assertion; no R29 PASS. Diagnostic one-shot variant also exposed stale epoch assertion and was not committed. Full exact-SHA suite not run.",
+      "ci": "Prior exact HEAD 1eaaa930 Build 46633280203, isolated package 46633280254, HUD 46633280092 success; multicar 46633280582 failed at stale R29 right-eye assertion. Current exact Windows x86/x64 CI unverified, existing push CI enabled; no skip.",
+      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING; R29 boundary regression still failing, actual MRT/INTZ producer and native ordered stage still separate fixtures, InternalStereoPass offscreen ownership unresolved. Additional reads cost unmeasured; no headset or 16-car asset QA.",
+      "next_source_action": "Repair R29 boundary matrix with real capture/restore ownership and exact interruption semantics without lowering assertions; then integrate actual MRT/INTZ producer into actual ordered native stage and candidate/stock transport, preserving raw internal ownership fence."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 175,
       "base_head": "dbc2e6f7ff92a00fc7207b1bf9a6ca615f29a3c9",
       "source_material_sha": "ff112d46041fd6aae45e9d3b800ed23af6c25705",
@@ -4613,22 +4633,6 @@
       "ci": "Exact Windows x86 DLL/x64 host CI unverified; existing push CI unchanged, no skip.",
       "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Raw InternalStereoPass offscreen Clear remains fail-closed. Actual producer and native transport still separate fixtures. Extra physical graph queries have unmeasured cost; no HMD/FPS/16-car QA.",
       "next_source_action": "Connect actual scene MRT/INTZ producer and native ordered stage/stock-candidate transfer in one executable fixture; audit R7ResumeProvenMainDepth physical rebind proof and explicit raw offscreen caller ownership without weakening InternalStereoPass."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 174,
-      "base_head": "cc8b6a96d92289f879dd701e315474cc85c09aba",
-      "source_material_sha": "b61bace42d198723c60a44efd9eb7b8fd96773b4",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "964541f2982f3acb0853f315ccb7fda1934e4ef7",
-        "tests/r7_auxiliary_fill_provenance_test.py": "abedc731d2fab63ccd06973be3f916a5fe5d9f02"
-      },
-      "focus": "A2 actual MRT/INTZ producer lease lifetime, Clear provenance and both-eye main consumer; A3 stock/candidate transport regression",
-      "implementation": "R7VerifyAuxiliaryOutputGraph shares exact physical RT0/MRT/Z verification across mono, independent MRT and deferred Clear capture and actual private/stock producer restore. R7TrySceneAuxiliaryRaster retains immutable stock attachment identities across COM lease transfer and rechecks original geometry and physical graph after final temporary Release before native FIFO receipt or downstream sampling. Same-generation frame/content retirement preserves stock HRESULT without authorizing retired receipts; true dirty state vetoes further candidate use, no repeat stock raster. No ABI/activation change.",
-      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 67 and R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 79 (146 selected cases, 28 new: independent MRT/mono/deferred Clear late getter 12, both-eye retained MRT/INTZ release 16 including frame/content retirement and downstream sampler success). Actual changed function bodies compiled via existing C++ fixtures and previous dependency snapshot using N100 minimal compile. Auxiliary fixture models some lower ownership/seed functions; no full Windows TUs, GPU or complete producer-to-native-stage single fixture.",
-      "ci": "Exact Windows x86 DLL/x64 host CI pending/unverified; existing push CI unchanged, no skip.",
-      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. InternalStereoPass raw offscreen Clear remains fail-closed; actual producer and native stage/transport are separate fixtures. No measured HMD/FPS or 16-car asset QA.",
-      "next_source_action": "Connect actual MRT/INTZ producer to actual native ordered stage and candidate/stock transfer in a unified executable fixture, and add explicit raw offscreen call-site ownership with complete physical RT/Z/MRT and clear argument evidence; avoid loosening InternalStereoPass globally."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
