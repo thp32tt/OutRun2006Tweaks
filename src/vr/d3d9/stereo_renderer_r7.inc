@@ -4798,8 +4798,9 @@ namespace OutRunVRStereo
             std::uint32_t bits=0;
             static_assert(sizeof(bits)==sizeof(z));
             if(flags&D3DCLEAR_ZBUFFER)std::memcpy(&bits,&z,sizeof(bits));
-            return {NativeAuxiliaryRasterKind::Clear,{flags,
-                (flags&D3DCLEAR_TARGET)?color:0u,bits,(flags&D3DCLEAR_STENCIL)?stencil:0u}};
+            return {NativeAuxiliaryRasterKind::Clear,{static_cast<std::uint32_t>(flags),
+                static_cast<std::uint32_t>((flags&D3DCLEAR_TARGET)?color:0u),bits,
+                static_cast<std::uint32_t>((flags&D3DCLEAR_STENCIL)?stencil:0u)}};
         }
         // Extend an exact scene RTT with its matching physical private
         // color/depth pair. Depth is established ONLY by a full Clear on
@@ -4909,6 +4910,16 @@ namespace OutRunVRStereo
                 // changes. Repeated slots still get physically queried, but
                 // need only one parent/unbound proof per source in this scan.
                 unsigned provenSources=0,provenDepthSources=0;
+                // Each unique input still needs its physical parent/format
+                // proof. Batch only the attachment exclusion walk: the
+                // later raster owner independently rechecks actual bindings.
+                IDirect3DSurface9* detachedSources[4*count]{};
+                unsigned detachedCount=0;bool hasDepthInput=false;
+                auto rememberDetached=[&](IDirect3DSurface9* stock,IDirect3DSurface9* mirror){
+                    if(!stock||!mirror||stock==mirror||detachedCount+2>4*count)return false;
+                    detachedSources[detachedCount++]=stock;detachedSources[detachedCount++]=mirror;
+                    return true;
+                };
                 const DWORD mask=pair.sceneSamplerMask;
                 if((mask&0xffffu)!=0xffffu||(mask&~0x1fffffu))return decline();
                 for(DWORD k=0;k<21;++k){
@@ -4939,22 +4950,40 @@ namespace OutRunVRStereo
                                 if(!(provenDepthSources&bit)){
                                     IDirect3DBaseTexture9* replacement=nullptr;
                                     auto valid=[&](){return frameCurrent(before);};
-                                    ok=R7SceneDepthSamplerProof(device,c,texture,&replacement,valid);
+                                    ok=R7SceneDepthSamplerProof(device,c,texture,&replacement,valid,true);
                                     ReleaseCom(replacement);
-                                    if(ok&&valid())provenDepthSources|=bit;
+                                    ok=ok&&valid()&&rememberDetached(c.stockDepth,c.mirrorDepth);
+                                    if(ok){provenDepthSources|=bit;hasDepthInput=true;}
                                 }
                             }else if(!(provenSources&bit)){
                                 IDirect3DBaseTexture9* replacement=nullptr;
                                 auto valid=[&](){return frameCurrent(before);};
-                                ok=R7SceneColorSamplerProof(device,c,texture,&replacement,valid);
+                                ok=R7SceneColorSamplerProof(device,c,texture,&replacement,valid,true);
                                 ReleaseCom(replacement);
-                                if(ok&&valid())provenSources|=bit;
+                                ok=ok&&valid()&&rememberDetached(c.stock,c.mirror);
+                                if(ok)provenSources|=bit;
                             }
                             if(ok&&frameCurrent(before))eye=match%2;
                         }
                     }
                     ReleaseCom(texture);
                     if(!ok||!frameCurrent(before))return decline();
+                }
+                // All sources are same-eye and generation-owned. No
+                // sampler shadow replaces a driver query. Check the entire
+                // graph once, including the physical Z slot for INTZ.
+                if(detachedCount){
+                    if(!frameCurrent(before)||!R7AuxiliarySurfacesUnbound(device,detachedSources,detachedCount)||
+                        !frameCurrent(before))return decline();
+                    if(hasDepthInput){
+                        IDirect3DSurface9* bound=nullptr;
+                        const auto hr=device->GetDepthStencilSurface(&bound);
+                        bool alias=false;
+                        for(unsigned n=0;n<detachedCount;++n)alias|=bound==detachedSources[n];
+                        const bool detached=bound?(SUCCEEDED(hr)&&!alias):hr==D3DERR_NOTFOUND;
+                        ReleaseCom(bound);
+                        if(!detached||!frameCurrent(before))return decline();
+                    }
                 }
                 if(eye<0&&retainedDepth!=count)eye=retainedDepth%2;
                 if(eye<0&&previousSelected!=count)eye=previousSelected%2;
