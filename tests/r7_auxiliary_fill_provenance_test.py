@@ -2922,6 +2922,34 @@ int main(){
   }
   TrackedDepthStencil=&ld;reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!texture.refs&&!material.refs&&!depthTexture.refs);++cases;
  }
+ // Main-eye consumer has a stock identity even before native omission.
+ // The physical readback can revoke the candidate without changing stock
+ // samplers; a foreign attachment or viewport prevents the stock call.
+ for(unsigned fault=0;fault<5;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  privateCreate=true;assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  game.depth=TrackedDepthStencil=&ld;game.samples[0]=&texture;
+  game.samples[20]=&texture;game.samples[5]=&material;
+  const auto vp=game.vp;
+  R7NativeStockSamplerIdentity identity;
+  unsigned privateDraws=0,stockDraws=0;
+  auto consume=[&](){++privateDraws;assert(game.samples[0]==&privateTextures[0]&&game.samples[20]==&privateTextures[0]);return S_OK;};
+  assert(R7ReplayInactiveDraw(&game,0,&left,&ld,consume,false,false,true,nullptr,&identity)==R7CandidateSeedResult::Seeded);
+  assert(identity.Captured()&&privateDraws==1&&game.samples[0]==&texture);
+  if(fault==1)game.samples[5]=nullptr;
+  if(fault==2)game.onSample=+[](){game.onSample=nullptr;game.rt[2]=&unknown;};
+  if(fault==3)game.onSample=+[](){game.onSample=nullptr;game.vp.Width=799;};
+  if(fault==4)game.onSample=+[](){game.onSample=nullptr;++ExternalAtomicCandidates.generation;};
+  const bool safe=R7VerifyStockSamplerBoundary(identity,&game,&left,&ld,vp,1);
+  assert(safe==(fault<2));
+  if(safe)++stockDraws;
+  identity.Finish();
+  assert(stockDraws==unsigned(fault<2));
+  if(fault==1)assert(!ExternalAtomicReplayEpoch&&game.samples[5]==nullptr);
+  if(!fault)assert(ExternalAtomicReplayEpoch==PresentEpoch&&game.samples[0]==&texture&&game.samples[20]==&texture);
+  TrackedDepthStencil=&ld;reset();assert(!texture.refs&&!material.refs);++cases;
+ }
  // Actual gap/tail pipeline: a live scene copy, two MRTs plus INTZ,
  // native shadow, mixed-input downstream producer and main consumer.
  // After glass, an explicit output copy also belongs to the same FIFO.

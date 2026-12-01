@@ -300,7 +300,7 @@ struct R7SceneBindingProof {
     bool HasDepth()const noexcept{return false;}
 };
 template<class Bind>HRESULT R7ExecuteAuxiliaryDepthBind(IDirect3DDevice9*,IDirect3DSurface9*,bool,Bind&& bind){return bind();}
-struct R7NativeStockSamplerIdentity {void Verify(){}void Finish(){}};
+struct R7NativeStockSamplerIdentity {bool Captured() const{return false;}void Verify(){}void Finish(){}};
 bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept{return false;}
 bool LeftDrawMayWriteDepth(IDirect3DDevice9*){return false;}
 bool LeftDrawMayWriteStencil(IDirect3DDevice9*){return false;}

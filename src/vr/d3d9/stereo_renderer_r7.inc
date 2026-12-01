@@ -3273,6 +3273,7 @@ namespace OutRunVRStereo
             R7NativeStockSamplerIdentity(const R7NativeStockSamplerIdentity&)=delete;
             R7NativeStockSamplerIdentity& operator=(const R7NativeStockSamplerIdentity&)=delete;
             ~R7NativeStockSamplerIdentity(){Release();}
+            bool Captured() const noexcept {return mask!=0;}
             bool SameFrame() const noexcept {
                 return device&&ExternalAtomicCandidates.device==device&&
                     ExternalAtomicCandidates.generation==generation&&PresentEpoch==epoch&&
@@ -7513,6 +7514,17 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 viewport.Width==expected.Width&&viewport.Height==expected.Height&&
                 viewport.MinZ==expected.MinZ&&viewport.MaxZ==expected.MaxZ;
         }
+        // Candidate-only sampler verification can call the driver. Keep
+        // sampler mismatch a soft fallback, but never raster stock into a
+        // target or viewport that changed during the readback itself.
+        bool R7VerifyStockSamplerBoundary(R7NativeStockSamplerIdentity& identity,
+            IDirect3DDevice9* device,IDirect3DSurface9* rt,IDirect3DSurface9* depth,
+            const D3DVIEWPORT9& viewport,std::uint64_t generation) noexcept
+        {
+            if(!identity.Captured())return true;
+            identity.Verify();
+            return R7VerifyNativeOuterRestore(device,rt,depth,viewport,generation);
+        }
         // The raw draw finishes before its upper owner restores the live
         // LEFT attachments or temporary HUD state. Keep the native leaf
         // unpublishable until that actual outer transaction completes.
@@ -7756,17 +7768,15 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             // A same-generation Present invalidates replay, not the stock
             // operation. A retirement before this point vetoes all live IO.
-            stockIdentity.Verify();
-            if(!current()){
-                LastMainDepthClearStamp.Invalidate();
-                RightDepthSynchronized=false;RightStencilSynchronized=false;
-                NoteRestoreFailure("external raw stock sampler generation");
-                return E_FAIL;
-            }
             D3DVIEWPORT9 stockViewport{};
-            const bool stockViewportKnown=!pendingOmission.owner||
-                (rasterCurrent()&&SUCCEEDED(device->GetViewport(&stockViewport))&&rasterCurrent());
-            if(!current()){
+            const bool needsViewport=pendingOmission.owner||stockIdentity.Captured();
+            const bool stockViewportKnown=!needsViewport||
+                (current()&&SUCCEEDED(device->GetViewport(&stockViewport))&&current());
+            const bool stockBoundary=!stockIdentity.Captured()||
+                (stockViewportKnown&&R7VerifyStockSamplerBoundary(stockIdentity,device,
+                    expectedRT,expectedDepth,stockViewport,generation));
+            if(!current()||!stockBoundary){
+                if(current())ExternalAtomicReplayEpoch=0;
                 LastMainDepthClearStamp.Invalidate();
                 RightDepthSynchronized=false;RightStencilSynchronized=false;
                 NoteRestoreFailure("external raw stock viewport generation");
@@ -8488,8 +8498,15 @@ if(WaitForEventQuery(slot.fence,1,0u))
             R7NativeOmissionTicket leftOmission{};
             R7NativeStockSamplerIdentity leftStockIdentity;
             if(mirrorCandidate){
-                const auto replay=R7ReplayInactiveDraw(device,0,TrackedRenderTarget,
+                auto replay=R7ReplayInactiveDraw(device,0,TrackedRenderTarget,
                     TrackedDepthStencil,drawCall,up,indexedUp,true,&leftOmission,&leftStockIdentity);
+                if(!leftCurrent())return retiredLeft();
+                if(replay!=R7CandidateSeedResult::DirtyRestore&&
+                    !R7VerifyStockSamplerBoundary(leftStockIdentity,device,TrackedRenderTarget,
+                        TrackedDepthStencil,savedViewport,leftGeneration)){
+                    if(leftCurrent())ExternalAtomicReplayEpoch=0;
+                    replay=R7CandidateSeedResult::DirtyRestore;
+                }
                 if(!leftCurrent())return retiredLeft();
                 if(replay==R7CandidateSeedResult::DirtyRestore){
                     if(draw.worldStereo){
@@ -8505,7 +8522,6 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     return E_FAIL;
                 }
             }
-            leftStockIdentity.Verify();
             if(!leftCurrent())return retiredLeft();
 			const HRESULT leftHr=drawCall();
             leftStockIdentity.Finish();
@@ -8580,8 +8596,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 R7NativeOmissionTicket rightOmission{};
                 R7NativeStockSamplerIdentity rightStockIdentity;
                 if(SUCCEEDED(rightHr)&&mirrorCandidate&&ExternalAtomicReplayEpoch==PresentEpoch){
-                    const auto replay=R7ReplayInactiveDraw(device,1,RightEyeSurface,R7EffectiveRightEyeDepth(),
+                    auto replay=R7ReplayInactiveDraw(device,1,RightEyeSurface,R7EffectiveRightEyeDepth(),
                         drawCall,up,indexedUp,true,&rightOmission,&rightStockIdentity);
+                    if(replay!=R7CandidateSeedResult::DirtyRestore&&
+                        !R7VerifyStockSamplerBoundary(rightStockIdentity,device,RightEyeSurface,
+                            R7EffectiveRightEyeDepth(),savedViewport,rightGeneration)){
+                        if(rightCurrent())ExternalAtomicReplayEpoch=0;
+                        replay=R7CandidateSeedResult::DirtyRestore;
+                    }
                     if(replay==R7CandidateSeedResult::DirtyRestore){
                         rightFailure=OutRunVR::StereoFailureRestoreFailed;
                         rightHr=E_FAIL;
@@ -8590,7 +8612,6 @@ if(WaitForEventQuery(slot.fence,1,0u))
                         NoteRestoreFailure("external inactive right replay");
                     }
                 }
-                rightStockIdentity.Verify();
 				if(!rightCurrent())rightHr=E_FAIL;
 				if(SUCCEEDED(rightHr))
 				{
