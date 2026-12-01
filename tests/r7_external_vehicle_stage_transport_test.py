@@ -1001,6 +1001,34 @@ int main(){
         assert((nested!=0)==(fault==4));
         ++cases;
     }
+    // The ordered stock leaf can finish successfully yet lose its
+    // physical raster during the final native publication validator.
+    for(unsigned fault=0;fault<7;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        static unsigned mutation;mutation=fault;
+        static bool once;once=false;
+        f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            if(once||!R7NativeCompletedVehicle.present)return true;
+            once=true;auto* d=ExternalAtomicCandidates.device;
+            if(mutation==1)d->rt=RightEyeSurface;
+            if(mutation==2)d->depth=RightEyeDepth;
+            if(mutation==3)d->aux=&unexpectedAux;
+            if(mutation==4)d->vp.Width=640;
+            if(mutation==5)d->scissor.right=640;
+            if(mutation==6){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+            return mutation!=2;
+        };
+        const auto result=f.OrderedNativeStage(33);
+        assert(once);
+        const bool dirty=fault>=1&&fault<=5;
+        assert(result==(!fault?IsolatedStageResult::Complete:
+            dirty?IsolatedStageResult::DirtyRestore:IsolatedStageResult::Unavailable));
+        assert(restoreErrors==unsigned(dirty));
+        assert((ExternalAtomicReplayEpoch==PresentEpoch)==(!fault||fault==6));
+        if(!fault)assert(f.Transfer().handled&&copyCalls==2);
+        else assert(!f.Transfer().handled&&!copyCalls);
+        ++cases;
+    }
     // Native admission itself is a physical callback boundary. A
     // recursive stage must not draw a second body, and an early graph
     // mutation (including geometry) must never be adopted as stock state.

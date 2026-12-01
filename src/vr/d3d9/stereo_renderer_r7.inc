@@ -3551,6 +3551,54 @@ namespace OutRunVRStereo
             }
             ReleaseCom(depth);return ok&&proof.Current();
         }
+        // Optional candidate proof must not redirect the independent stock
+        // raster. Anchor the actual sparse output graph before probing
+        // auxiliary receipts or samplers, including untracked stock depth.
+        struct R7IndependentStockRaster {
+            UINT slots=0;
+            IDirect3DSurface9* colors[4]{};
+            IDirect3DSurface9* depth=nullptr;
+            D3DVIEWPORT9 viewport{};RECT scissor{};
+            bool captured=false;
+            template<class Current>
+            void Capture(IDirect3DDevice9* device,Current&& current) noexcept {
+                if(!current()||ExternalAtomicReplayEpoch!=PresentEpoch)return;
+                slots=ExternalAtomicCandidates.simultaneousTargets;
+                if(!slots||slots>4)return;
+                for(UINT i=0;i<slots;++i){
+                    IDirect3DSurface9* actual=nullptr;
+                    const auto hr=device->GetRenderTarget(i,&actual);
+                    colors[i]=actual;
+                    const bool ok=actual?SUCCEEDED(hr):(i&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND));
+                    ReleaseCom(actual);
+                    if(!ok||!current())return;
+                }
+                IDirect3DSurface9* actual=nullptr;
+                const auto hr=device->GetDepthStencilSurface(&actual);
+                depth=actual;
+                const bool ok=actual?SUCCEEDED(hr):hr==D3DERR_NOTFOUND;
+                ReleaseCom(actual);
+                captured=ok&&current()&&SUCCEEDED(device->GetViewport(&viewport))&&current()&&
+                    SUCCEEDED(device->GetScissorRect(&scissor))&&current();
+            }
+            template<class Current>
+            bool Verify(IDirect3DDevice9* device,Current&& current) const noexcept {
+                if(!current())return false;
+                // Inactive or initially unavailable evidence is not a new
+                // restriction on ordinary stock/mono rendering.
+                if(!captured)return true;
+                const auto serial=R7AuxiliaryContentSerial;
+                auto stable=[&](){return current()&&serial==R7AuxiliaryContentSerial;};
+                D3DVIEWPORT9 vp{};RECT clip{};
+                return SUCCEEDED(device->GetViewport(&vp))&&stable()&&
+                    SUCCEEDED(device->GetScissorRect(&clip))&&stable()&&
+                    vp.X==viewport.X&&vp.Y==viewport.Y&&vp.Width==viewport.Width&&
+                    vp.Height==viewport.Height&&vp.MinZ==viewport.MinZ&&vp.MaxZ==viewport.MaxZ&&
+                    clip.left==scissor.left&&clip.top==scissor.top&&
+                    clip.right==scissor.right&&clip.bottom==scissor.bottom&&
+                    R7VerifyAuxiliaryOutputGraph(device,slots,colors,depth,stable);
+            }
+        };
         template<class Draw>
         HRESULT R7ExecuteAuxiliaryRaster(IDirect3DDevice9* device,Draw&& draw,
             bool raw,bool allowProof=true) noexcept
@@ -3559,6 +3607,9 @@ namespace OutRunVRStereo
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
                 epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            R7IndependentStockRaster stockRaster;
+            stockRaster.Capture(device,sameOwner);
+            if(!sameOwner())return E_FAIL;
             auto checkDisjoint=[&](){
                 if(!sameOwner()||ExternalAtomicReplayEpoch!=epoch)return;
                 const bool disjoint=R7CandidateDisjointOffscreenRaster(device);
@@ -3617,7 +3668,6 @@ namespace OutRunVRStereo
                 (R7DeferredGraphHasMonoColor(proof)||sharedMrt)&&nativeStamp.NeedsPhysicalTicket()&&
                 nativeStamp.shape.Known();
             if(!sameOwner())return E_FAIL;
-            const auto nativeTicket=sharedNative?nativeStamp.ReservePhysical():0;
             auto retireNative=[&](){
                 if(!sameOwner())return;
                 ExternalAtomicReplayEpoch=0;
@@ -3625,6 +3675,15 @@ namespace OutRunVRStereo
                 if(nativeStamp.NeedsPhysicalTicket()&&active&&active==nativeStamp.replay&&
                     active->key.Same(nativeStamp.key))active->failed=true;
             };
+            if(!sameOwner())return E_FAIL;
+            if(!stockRaster.Verify(device,sameOwner)){
+                if(sameOwner()){
+                    retireNative();
+                    R7InvalidateSealedContent();
+                }
+                return E_FAIL;
+            }
+            const auto nativeTicket=sharedNative?nativeStamp.ReservePhysical():0;
             if(sharedNative&&!nativeTicket)retireNative();
             if(!sameOwner())return E_FAIL;
             const HRESULT hr=draw();
@@ -4098,6 +4157,9 @@ namespace OutRunVRStereo
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
                 epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            R7IndependentStockRaster stockRaster;
+            stockRaster.Capture(device,sameOwner);
+            if(!sameOwner())return E_FAIL;
             auto checkDisjoint=[&](){
                 if(!sameOwner()||ExternalAtomicReplayEpoch!=epoch)return;
                 const bool disjoint=R7CandidateDisjointOffscreenRaster(device);
@@ -4142,6 +4204,16 @@ namespace OutRunVRStereo
             R7InvalidateSealedContent();
             const auto serial=R7AuxiliaryContentSerial;
             if(admitted)proof.serial=serial;
+            if(!stockRaster.Verify(device,sameOwner)){
+                if(sameOwner()){
+                    ExternalAtomicReplayEpoch=0;
+                    auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
+                    if(nativeStamp.NeedsPhysicalTicket()&&active&&active==nativeStamp.replay&&
+                        active->key.Same(nativeStamp.key))active->failed=true;
+                    R7InvalidateSealedContent();
+                }
+                return E_FAIL;
+            }
             const HRESULT hr=clear();
             if(!sameOwner())return hr;
             const bool postDisjoint=nativeStamp.Allowed()&&R7CandidateDisjointOffscreenRaster(device)&&
@@ -10435,12 +10507,47 @@ if(WaitForEventQuery(slot.fence,1,0u))
         if(!R7NativeStageInputMatches(replay.stageRaster,input)){
             discard();return IsolatedStageResult::Unavailable;
         }
+        // Finish invokes the native publication validator after the last
+        // ordered glass/stock raster. Preserve its actual live graph as
+        // carefully as the admission and per-eye stage boundaries.
+        auto frameOwner=[&](){return replay.key.resource==ExternalAtomicCandidates.generation&&
+            replay.key.present==PresentEpoch&&replay.key.boundary==R7CandidateBoundarySerial&&
+            ExternalAtomicCandidates.device==device;};
+        const auto serial=R7AuxiliaryContentSerial;
+        auto* const rt=TrackedRenderTarget;auto* const depth=TrackedDepthStencil;
+        const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
+        D3DVIEWPORT9 viewport{};RECT scissor{};
+        auto verify=[&](){return frameOwner()&&slots==ExternalAtomicCandidates.simultaneousTargets&&
+            R7VerifyNativeOuterRestore(device,rt,depth,viewport,replay.key.resource,&scissor)&&
+            frameOwner()&&slots==ExternalAtomicCandidates.simultaneousTargets;};
+        auto reject=[&](bool dirty){
+            discard();
+            if(dirty&&frameOwner()){
+                LastMainDepthClearStamp.Invalidate();
+                RightDepthSynchronized=false;RightStencilSynchronized=false;
+                NoteRestoreFailure("native vehicle finish raster changed");
+                return IsolatedStageResult::DirtyRestore;
+            }
+            return IsolatedStageResult::Unavailable;
+        };
+        if(!frameOwner()||!slots||slots>4||FAILED(device->GetViewport(&viewport))||!frameOwner()||
+            FAILED(device->GetScissorRect(&scissor))||!frameOwner())
+            return reject(false);
+        if(!verify())return reject(frameOwner());
+        if(serial!=R7AuxiliaryContentSerial||!R7StagedVehicle.Same(replay.key)||
+            !R7NativeStageInputMatches(replay.stageRaster,input))
+            return reject(false);
         R7NativePublicationInput=input;
         R7NativePublicationRaster=replay.stageRaster;
         R7NativeCompletedVehicle=R7StagedVehicle;
-        if(!R7StagedVehicleCurrent(device)||!R7NativeStageInputMatches(replay.stageRaster,input)||
+        const bool admitted=R7StagedVehicleCurrent(device);
+        if(!frameOwner())return reject(false);
+        if(!verify())return reject(frameOwner());
+        if(!admitted||serial!=R7AuxiliaryContentSerial||!R7StagedVehicle.Same(replay.key)||
+            !R7NativeCompletedVehicle.Same(replay.key)||
+            !R7NativeStageInputMatches(replay.stageRaster,input)||
             !R7NativeStageInputMatches(replay.stageRaster,R7NativePublicationInput)){
-            discard();return IsolatedStageResult::Unavailable;
+            return reject(false);
         }
         return IsolatedStageResult::Complete;
     }

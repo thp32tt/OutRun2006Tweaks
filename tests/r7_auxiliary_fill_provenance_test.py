@@ -3855,6 +3855,32 @@ int main(){
   assert(ExternalAtomicReplayEpoch==PresentEpoch);
   game.onSample=nullptr;game.onScissorRead=nullptr;reset();++cases;
  }
+ // Independent stock fallback must not raster to a changed physical
+ // output graph or geometry even when the frame key remains unchanged.
+ for(unsigned mode=0;mode<3;++mode)for(unsigned fault=0;fault<6;++fault){
+  reset();create();game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=nullptr;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{return S_OK;})==S_OK);
+  assert(R7AuxiliaryFill.Current());
+  static unsigned change;change=fault;
+  auto mutate=+[](){
+   if(change==1)game.rt[0]=&unknown;
+   if(change==2)game.rt[1]=&third;
+   if(change==3)game.depth=&auxZ;
+   if(change==4)++game.vp.X;
+   if(change==5)--game.clip.right;
+  };
+  static void (*mutator)();mutator=mutate;
+  if(mode==0){
+   static unsigned reads;reads=0;
+   game.onScissorRead=+[](){if(++reads==2){game.onScissorRead=nullptr;mutator();}};
+  }else game.onSample=+[](){game.onSample=nullptr;mutator();};
+  unsigned calls=0;auto stock=[&](){++calls;return S_OK;};
+  const auto hr=mode==0?R7ExecuteAuxiliaryClear(&game,0,nullptr,1,stock):
+      R7ExecuteAuxiliaryRaster(&game,stock,mode==2);
+  assert(hr==(fault?E_FAIL:S_OK)&&calls==unsigned(!fault));
+  assert((ExternalAtomicReplayEpoch==PresentEpoch)==!fault);
+  reset();++cases;
+ }
  // Deferred retained-Z clear must not escape into a new frame during
  // physical graph capture, including an otherwise eligible producer.
  for(unsigned fault=0;fault<3;++fault){
