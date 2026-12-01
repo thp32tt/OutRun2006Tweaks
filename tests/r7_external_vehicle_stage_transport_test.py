@@ -126,6 +126,10 @@ struct IDirect3DDevice9 {
     float wvp[16]{};
     unsigned scissorWrites=0,scissorEnableWrites=0;
     bool retireOnViewport=false,retireOnScissor=false;
+    IDirect3DSurface9* scissorReadRt=nullptr;
+    IDirect3DSurface9* scissorReadDepth=nullptr;
+    IDirect3DSurface9* scissorReadAux=nullptr;
+    unsigned scissorReadDelay=0;
     HRESULT SetRenderState(DWORD,DWORD){++scissorEnableWrites;return S_OK;}
     bool wvpReadFail=false,wvpReadMismatch=false;
     HRESULT GetVertexShaderConstantF(UINT reg,float* data,UINT count){assert(reg==64&&count==4);std::memcpy(data,wvp,sizeof(wvp));if(wvpReadMismatch)data[0]+=1;return wvpReadFail?E_FAIL:S_OK;}
@@ -134,7 +138,15 @@ struct IDirect3DDevice9 {
     HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** p){*p=slot?(slot==1?aux:nullptr):rt;if(*p)++(*p)->refs;return *p?S_OK:D3DERR_NOTFOUND;}
     HRESULT GetDepthStencilSurface(IDirect3DSurface9** p);
     HRESULT GetViewport(D3DVIEWPORT9* out){*out=vp;return S_OK;}
-    HRESULT GetScissorRect(RECT* out){*out=scissor;return S_OK;}
+    HRESULT GetScissorRect(RECT* out){
+        *out=scissor;
+        if(scissorReadDelay&&!--scissorReadDelay){
+            if(scissorReadRt)rt=scissorReadRt;
+            if(scissorReadDepth)depth=scissorReadDepth;
+            if(scissorReadAux)aux=scissorReadAux;
+        }
+        return S_OK;
+    }
     HRESULT SetViewport(const D3DVIEWPORT9* v);
     HRESULT SetDepthStencilSurface(IDirect3DSurface9* s){depth=s;return S_OK;}
     HRESULT SetScissorRect(const RECT* r);
@@ -226,7 +238,7 @@ struct DrawHook {
                (d->rt==p.eyes[1].color&&d->depth==p.eyes[1].depth));
         ++rawCalls;
         if(rawCalls==rawReset){++p.generation;p.device=nullptr;return E_FAIL;}
-        if(rawCalls==rawPresent){++R7CandidateBoundarySerial;return E_FAIL;}
+        if(rawCalls==rawPresent){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=0;return E_FAIL;}
         if(rawCalls==rawFail)return E_FAIL;
         ++d->rt->draws;++d->depth->draws;
         if(rawCalls==auxAt)d->aux=&unexpectedAux;
@@ -355,6 +367,7 @@ namespace OutRunVR::DinoSidecar {
 gpu_stub=r'''
     struct MockGpu {
         unsigned count=3;bool dashboard=false;
+        inline static unsigned lateAttachmentFault=0,lateAttachmentDraw=0;
         bool HasGlassMeshes(){return dashboard?overlayGlass:true;}
         bool SelectionMatches(FerrariModelSlot,unsigned char){return true;}
         bool ReadyForCandidateSeed(IDirect3DDevice9*,FerrariModelSlot,unsigned char) const {return true;}
@@ -381,6 +394,12 @@ gpu_stub=r'''
                 }
                 assert(stageTagCount<16);
                 stageTags[stageTagCount++]=dashboard?1u:((between&&i==draws-1)||phase==IsolatedMeshPass::GlassOnly)?2u:0u;
+                if(lateAttachmentFault&&rawCalls==lateAttachmentDraw){
+                    if(lateAttachmentFault==1)d->scissorReadRt=BackBuffer;
+                    if(lateAttachmentFault==2)d->scissorReadDepth=TrackedDepthStencil;
+                    if(lateAttachmentFault==3)d->scissorReadAux=&unexpectedAux;
+                    d->scissorReadDelay=1;lateAttachmentFault=0;
+                }
                 if(!raster->Current()||FAILED(raster->draw(raster->context,3,1))) {
                     r.receipt.stateMayBeDirty=!raster->Restorable();return r;
                 }
@@ -888,6 +907,39 @@ struct Fixture {
 int main(){
 
     unsigned cases=0;
+    // A geometry getter can change attachments after the first readback.
+    // Both isolated eyes must refuse physical raster before it escapes.
+    for(unsigned eye=0;eye<2;++eye)for(unsigned fault=1;fault<=3;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        MockGpu::lateAttachmentFault=fault;MockGpu::lateAttachmentDraw=eye*5;
+        assert(f.Stage()==IsolatedStageResult::Unavailable);
+        assert(rawCalls==eye*5&&!ExternalAtomicReplayEpoch&&!restoreErrors);
+        assert(!f.d.aux&&!unexpectedAux.refs);
+        f.Restored();f.LiveUnchanged();assert(!f.Transfer().handled);
+        assert(!copyCalls&&!f.slot.published);
+        ++cases;
+    }
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+     assert(f.Transfer().handled&&copyCalls==2);++cases;}
+    // The final native callback runs outside the private pass. Whether
+    // it admits or declines the native selection, a changed stock RT/Z
+    // must be dirty, never a clean fallback or transferable pair.
+    for(unsigned fault=0;fault<2;++fault){
+        Fixture f;
+        f.input.nativeCurrent=fault==0?
+            +[](const ExternalVehicleStageInput&) noexcept {
+                if(rawCalls==10&&!InternalStereoPass){ExternalAtomicCandidates.device->rt=RightEyeSurface;return false;}
+                return true;
+            }:
+            +[](const ExternalVehicleStageInput&) noexcept {
+                if(rawCalls==10&&!InternalStereoPass){ExternalAtomicCandidates.device->depth=RightEyeDepth;return true;}
+                return true;
+            };
+        assert(f.Stage()==IsolatedStageResult::DirtyRestore);
+        assert(rawCalls==10&&restoreErrors==1&&!ExternalAtomicReplayEpoch);
+        f.LiveUnchanged();assert(!f.Transfer().handled&&!copyCalls&&!f.slot.published);
+        ++cases;
+    }
     // R22 actual outer raster restore: no stale writes after Reset,
     // including Reset from viewport/scissor setters and nested replay.
     for(unsigned fault=0;fault<6;++fault){
