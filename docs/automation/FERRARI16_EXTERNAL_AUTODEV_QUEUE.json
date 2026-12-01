@@ -4387,9 +4387,9 @@
           "next_trace": "Confirm iteration60 exact SHA CI. Trace R7 initial dirty RT/depth/viewport restore ownership (pending iteration59 hypothesis), plus whole-vehicle pair-atomic staging backend and overlay lifecycle; maintain hard disabled external live-eye gate until proven. Inspect overlay-specific material/gear visual quality only with private asset evidence."
         }
       ],
-      "latest_material_sha": "ea6ea1f048b52d8ff2b11dbaeda6e4efd5380eac",
-      "latest_static_ci": "Focused extracted C++17 native gap/partial graph/sampler/UP 210 PASS; exact native transport receipt/fence/descriptor 8 PASS. Mock GPU/mesh, full Windows CI and HMD unverified.",
-      "next_focus": "Integrate actual sparse MRT/INTZ producer and sampler replay with ordered opaque/dashboard/glass stage and atomic transfer in one fixture; investigate final physical attachment graph capacity/identity at sampler getter and Release boundaries. Keep runtime admission disabled."
+      "latest_material_sha": "5cbcc79143e03fc029b37094228f61a80ef0f2c3",
+      "latest_static_ci": "Focused extracted C++17 stage/transport 27 PASS and auxiliary gap/partial graph/sampler/UP 228 PASS; mask/capability drift and retained stock final release negatives. Mock GPU/mesh, no full Windows CI or HMD pass.",
+      "next_focus": "Combine actual sparse MRT/INTZ producer and sampler replay with ordered opaque/dashboard/glass stage and pair transport in one executable fixture. Extend direct independent shared producer and retained sampler layout fault coverage and verify actual mesh material state across dashboard StateBlock interleave. Do not activate live path."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
@@ -4600,6 +4600,23 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 200,
+      "base_head": "32482195a432557066e03d93635496c5240d025c",
+      "source_material_sha": "5cbcc79143e03fc029b37094228f61a80ef0f2c3",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "c61591658048e71e78fe33e04460a0f5fd595b91",
+        "tests/r7_external_vehicle_stage_transport_test.py": "89bb5e3bfae5d35f4af4edf829ca9e17ec125e3e",
+        "tests/r7_auxiliary_fill_provenance_test.py": "67d587316b7e9b1609086db87e65e430d46b3e99"
+      },
+      "focus": "A2 immutable attachment and sampler layout across independent producer, private consumer, retained stock input and whole vehicle stage",
+      "implementation": "Pin MRT count in detached surface proof, depth texture proof and whole-vehicle stage admission before physical getters; reject layout drift before private draw. Pin both sampler mask and MRT count throughout independent shared producer input scan and private scene sampler capture/substitution/raster. Check stock sampler mask after every read and final release, including retained identity with no substitution. If exact restoration cannot be proved, reject dirty state rather than authorize stock raster. No runtime activation, ABI, asset or v0.03 change.",
+      "test": "Focused extracted C++17 stage/transport 27 PASS and auxiliary gap/partial graph/sampler/UP 228 PASS; mask/capability drift and retained stock final release negatives. Mock GPU/mesh, no full Windows CI or HMD pass.",
+      "ci": "Push CI unchanged; exact-SHA Windows x86 DLL/x64 host, full regression and package unverified. No score credit.",
+      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Unified actual producer-to-mesh-to-transport fixture incomplete; direct shared producer changed-area fault coverage incomplete; no GPU/HMD/FPS/16-car material acceptance.",
+      "next_source_action": "Combine actual sparse MRT/INTZ producer and sampler replay with ordered opaque/dashboard/glass stage and pair transport in one executable fixture. Extend direct independent shared producer and retained sampler layout fault coverage and verify actual mesh material state across dashboard StateBlock interleave. Do not activate live path."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 199,
       "base_head": "53eebb2aece53caaa6f0224dce347a1154b01c0f",
       "source_material_sha": "ea6ea1f048b52d8ff2b11dbaeda6e4efd5380eac",
@@ -4614,23 +4631,6 @@
       "ci": "Existing push CI unchanged. Exact-SHA Windows x86 DLL+x64 host and full regression unverified; no score credit.",
       "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Unified producer/consumer to actual ordered mesh and transport fixture remains incomplete; actual GPU/HMD/FPS/16-car asset acceptance untested.",
       "next_source_action": "Integrate actual sparse MRT/INTZ producer and sampler replay with ordered opaque/dashboard/glass stage and atomic transfer in one fixture; investigate final physical attachment graph capacity/identity at sampler getter and Release boundaries. Keep runtime admission disabled."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 198,
-      "base_head": "7ec2883e986820f918292bad3096d8089a240965",
-      "source_material_sha": "2ac8747729ba351854bfe52304110fe7b24a12f1",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "404f1fd5ce8b55a82df6945f873f710bbb3ccbc2",
-        "tests/r7_external_vehicle_stage_transport_test.py": "ed692bee3bfad321002e38f4883b2c5d183f0e35",
-        "tests/r7_auxiliary_fill_provenance_test.py": "64c72e5cffb834e0a9fa99d7764910a764d4d387"
-      },
-      "focus": "A2 same-graph successor ownership across mesh StateBlock, eye seed and native sparse MRT/INTZ producer",
-      "implementation": "Reject retired full private RT/Z recovery when a successor owns the current replay epoch, including after physical getters/Release. Apply the same ownership check to mesh StateBlock restoration and auxiliary producer full MRT/Z restore; deny retired color-mask repair. Preserve unclaimed exact-graph recovery and original stock fallback; no runtime gate, ABI or asset change.",
-      "test": "Focused extracted C++17 stage/transport 24 PASS and actual native gap MRT/INTZ 106 PASS (full and partial graph recovery; same graph with admitted successor rejected). Full suite, Windows exact-SHA CI and HMD unverified.",
-      "ci": "Existing push CI unchanged; current exact-SHA Windows x86 DLL+x64 host and package unverified; no score credit.",
-      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Unified actual producer/consumer to ordered whole stage and transport not yet complete; sampler/UP binding reuse during retirement still needs audit. No GPU/HMD/FPS/16-car asset acceptance.",
-      "next_source_action": "Connect actual sparse MRT/INTZ producer and sampler replay to ordered opaque/dashboard/glass staging and pair transport in one fixture; audit sampler/UP restore if successor reuses exact bindings, including admission during getter/Release. Keep live admission disabled."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
