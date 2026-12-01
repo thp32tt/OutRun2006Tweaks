@@ -4387,9 +4387,9 @@
           "next_trace": "Confirm iteration60 exact SHA CI. Trace R7 initial dirty RT/depth/viewport restore ownership (pending iteration59 hypothesis), plus whole-vehicle pair-atomic staging backend and overlay lifecycle; maintain hard disabled external live-eye gate until proven. Inspect overlay-specific material/gear visual quality only with private asset evidence."
         }
       ],
-      "latest_material_sha": "c3c5b45a712bfdf18eaf833bce8caf576ec16cb2",
-      "latest_static_ci": "Iteration194 focused capture/restore/entrypoint/MRT and auxiliary Clear regression PASS; full exact-SHA CI unverified.",
-      "next_focus": "Integrate real scene MRT/INTZ producer and sampler consumer into ordered external opaque/dashboard/glass/HUD stage and transport fixture. Continue exact physical identity recovery for partial graph interrupted by Present/Reset; do not overwrite successor attachments. Trace R23 cached raster preflight and StateBlock transitions only as direct dependencies. Keep native admission false."
+      "latest_material_sha": "c411bd3c473ad627b5ba51a49e1f92cbbc6c427f",
+      "latest_static_ci": "Iteration195 focused actual extracted C++ stage/transport 78 cases and atomic seed preflight PASS; full Windows and exact-SHA CI unverified.",
+      "next_focus": "Connect actual R7 scene MRT/INTZ producer and sampler consumer through native ordered opaque/dashboard/glass/HUD and pair transport fixture. Extend physical recovery to the initial live-color/depth-null and driver-reset geometry cases only with unambiguous ownership. Maintain fail-closed admission."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
@@ -4600,6 +4600,23 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 195,
+      "base_head": "e5d48176b59507d98eab209ddb7ee9aa33aeb608",
+      "source_material_sha": "c411bd3c473ad627b5ba51a49e1f92cbbc6c427f",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "76a4b018d9542ed8062c0d735e98c2a9b621c074",
+        "tests/r7_external_vehicle_stage_transport_test.py": "010cf1eb3c6bbf0464a91d689e8586c773ea6022",
+        "tests/r7_stereo_init_preflight_test.py": "4cd5e7533e3668c3566a3bc48662134a0882f286"
+      },
+      "focus": "A2 real private eye partial install and ordered native queue lifetime",
+      "implementation": "Remember attempted private color/depth identities across RT0/Z installation. If physical Present/chain boundary retires the frame before the full graph is installed, recover only a verified exact private color plus expected null/attempted private Z and original/requested geometry, no MRT, no admitted successor replay; retain the captured recovery boundary through restoration. Changed successor graph is untouched; old pixels cannot publish. Intermediate ordered vehicle queue boundaries now reject stale key/native sample/revoked replay before their no-op success return and invalidate only same-frame receipt. No live gate, ABI, v0.03 or asset changes.",
+      "test": "Focused extracted actual C++17 -O0 -Wall -Wextra -Werror -pedantic stage/transport PASS 78 (24 new RT/Z partial recovery/successor variants, 4 intermediate queue cases, 50 retained). Actual atomic pair allocator/seed preflight also PASS. Local GitHub DNS unavailable; minimal targeted N100 compile, no whole-repo build. GPU mocked; no HMD or measured FPS.",
+      "ci": "Existing push workflows unchanged, full current exact SHA Windows x86 DLL+x64 host, package and full regression unverified. No score credit.",
+      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Real producer/consumer through ordered whole-stage and transport not yet complete; initial stock RT/Z-null and driver-reset viewport geometry recovery not proved. No 16-car private asset/PBR/rights or headset validation.",
+      "next_source_action": "Connect actual R7 scene MRT/INTZ producer and sampler consumer through native ordered opaque/dashboard/glass/HUD and pair transport fixture. Extend physical recovery to the initial live-color/depth-null and driver-reset geometry cases only with unambiguous ownership. Maintain fail-closed admission."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 194,
       "base_head": "d77b5c00393821969693af2eb8d893eb12349dfe",
       "source_material_sha": "c3c5b45a712bfdf18eaf833bce8caf576ec16cb2",
@@ -4618,30 +4635,6 @@
       "ci": "Previous material SHA 18c861c6284eb40fd813f681bf37663de138e920: Windows Build 46735094894 and package 46735094713 success; multicar 46735094715 failure in depth-only auxiliary Clear test with late physical RT change; HUD Inspector 46735094897 failure in P0 R30 left c64 rollback ordering. This batch corrected the latter source ordering and the former unsafe test expectation; focused regression passed. Current exact-SHA CI pending/unverified; push CI not skipped.",
       "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. End-to-end real MRT/INTZ producer/consumer-to-native-leaf-to-transport integration and partial attachment restoration across actual retired physical boundary still incomplete. R23 raster-cache preflight and stateblock transitions remain. No actual GPU/HMD/120fps or private 16-car model/PBR/rights certification.",
       "next_source_action": "Integrate real scene MRT/INTZ producer and sampler consumer into ordered external opaque/dashboard/glass/HUD stage and transport fixture. Continue exact physical identity recovery for partial graph interrupted by Present/Reset; do not overwrite successor attachments. Trace R23 cached raster preflight and StateBlock transitions only as direct dependencies. Keep native admission false."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 193,
-      "base_head": "b4734ae706ef982398524f4721cd057e63fd11c9",
-      "source_material_sha": "18c861c6284eb40fd813f681bf37663de138e920",
-      "source_blob_sha1": {
-        ".github/workflows/ferrari16-multicar-regression.yml": "6a384a39c48e4915c3ef976250ad345a83218b68",
-        "src/vr/core/r29_owner_api.hpp": "f48ea8ef096d76fcf258aeb29b83a993a62e6e7d",
-        "src/vr/d3d9/stereo_renderer_r29.cpp": "5c58b2199dedaae59ad351caf902719492be9d1b",
-        "src/vr/d3d9/stereo_renderer_r30.cpp": "7e8cd28a7722c2f85c54bc2885af048b94695966",
-        "src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp": "be2251c9792a711ce19e0babd7ee9da0958d2d45",
-        "src/vr/d3d9/stereo_renderer_r33.cpp": "db77bec19cd921fdcb73374c7e998ed91fd89ed1",
-        "src/vr/d3d9/stereo_renderer_r7.inc": "21c7f165a5e20871399c7970613540f7e9142c89",
-        "tests/r29_raw_depth_receipt_test.py": "d29b80dd30de88dc33ea64a74845288f53b586d9",
-        "tests/r7_depth_bootstrap_restore_test.py": "e5b0a6dc20a69fdaeaeff6bc439a744fc2fb51ef",
-        "tests/r7_external_vehicle_stage_transport_test.py": "ca33a16efb40aee55da1b386526a248629a90802"
-      },
-      "focus": "A2 physical split/legacy R30-R33 restore callers and stream lifetimes; A3/A4 raw and native completion retirement; A1 direct dependencies only",
-      "implementation": "Capture generation plus PresentEpoch and physical boundary in R29OwnerEyeScope before LEFT, propagate to shared R7 restore and R32/R33. Three legacy R30 safe physical eye routes now hold original frame from before LEFT, stop obsolete RIGHT/restore and do not report completion to a successor. Split R30 F11, XYZRHW, HUD, VB/IB and particle UP caller fences guard stale completion/fallback including COM release; fixed function projection and R33 rollback/physical draw paths also stop on retirement. R7 raw owner now rejects obsolete stock raster after any changed Present or physical swap-chain boundary regardless of UP or candidate reseed; preserve same-frame verified stock fallback and actual physical HRESULT. Exact scope pins updated only for reviewed changed R29/safe files and reviewed existing R22/R32 ownership deltas; R32 header guard permits only exact interface delta. Stable v0.03, shared ABI, runtime admission and assets unchanged.",
-      "test": "Focused final extraction tests on N100 C++17 -O0 -Wall -Wextra -Werror -pedantic: actual split R29/R32/vehicle stage fixture 62 PASS (28 new physical-frame and successor-receipt cases + 34 retained); actual raw regression prefix R7_RAW_CAPTURE_GENERATION_PASS 96, R7_UNMIRRORED_RASTER_PASS 1920, R29_RAW_DEPTH_RECEIPT_PASS 1714. Three legacy R30 restore calls verified captured original frame before LEFT via source assertion. GPU calls mocked; full R30/R33 Windows build/full fixture not yet verified. Local git DNS failed, no large N100 build.",
-      "ci": "Previous source b42a8bfce1faf98fc0cdb33b663265d748f8649c Build 46728476302, package 46728476113, HUD 46728476081 success; multicar 46728476179 failed in r29_raw_depth_receipt_test.py physical retirement expectation. This batch changes production raw boundary behavior and regression, focused extraction passes. Existing push CI unchanged, no skip; exact current source Windows x86 DLL+x64 host and full regression pending/unverified.",
-      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Actual MRT/INTZ producer/consumer end-to-end ordered stage integration not completed. R22 scissor replay generation-only and partial physical graph recovery remain. GPU/HMD/FPS/16-car private asset quality/rights not certified.",
-      "next_source_action": "Carry physical-frame ownership into R22 replay scissor/viewport and remaining partial attachment installation recovery, then integrate actual MRT/INTZ producer and sampler consumer with ordered vehicle opaque/dashboard/glass/HUD stage and real pair transport. No live admission."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
