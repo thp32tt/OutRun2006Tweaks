@@ -4396,7 +4396,7 @@
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T16:37:00+09:00",
+  "last_updated_kst": "2026-12-01T17:07:03+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,23 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 169,
+      "base_head": "7299892d85d270de0b763cc1126a6bc75847550f",
+      "source_material_sha": "62755621fc13852da259b73b5397b5ab4cc6d534",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "4a517b017a6694cf365decd9c20ff8805e54a025",
+        "tests/r7_auxiliary_fill_provenance_test.py": "08103deaa3bc1d83fc9b5995527adb16e908dae5",
+        "tests/r7_external_vehicle_stage_transport_test.py": "88f70e80d2e682dd4b26f2ce50487bd19f356327"
+      },
+      "focus": "A2/A4 actual offscreen MRT/INTZ producer and main-eye consumer stock sampler lifetime",
+      "implementation": "Two material commits c2a0fe50 and 62755621. Capture stock sampler identity for every successful candidate producer and main-eye consumer, including pre-native leaf and ordinary game draws. Keep pixel/vertex sampler references through private restoration and stock raster; sampler mismatch revokes candidate without changing original bindings. Recheck physical RT/MRT/Z/viewport after sampler driver getters before stock raster; dirty attachments veto stock draw and take existing restore failure path. Actual raw and base LEFT/RIGHT caller integration and generation-fenced offscreen completion. Preserve inactive admission, stock release, DLL/shared IPC ABI, original assets.",
+      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 27: 6 new actual MRT/INTZ producer/consumer cases, 5 new main-eye boundary cases and 16 prior actual native gap/tail cases. Actual extracted C++17 -Wall -Wextra -Werror on N100 minimum compile with latest R7/aux test exact blobs and prior dependency snapshot; local GitHub DNS failed. Stage transport mock updated for Captured() but full transport test not rerun; Windows TUs and GPU untested.",
+      "ci": "New exact Windows x86/x64 CI unverified; previous full suite source assertions/blob pins, upstream EXE download and all-car OVC smoke blockers remain unconfirmed resolved. No CI skip.",
+      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Actual MRT/INTZ producer, sampled main consumer and native gap/tail mock tested together; actual whole-vehicle stage-to-transport still separate extracted fixture, not one real end-to-end GPU transaction. Native raw full clear exact offscreen ownership still not admitted. Additional getter cost unmeasured. 16-car private asset QA, HMD and FPS not accepted.",
+      "next_source_action": "Connect actual MRT/INTZ producer and main consumer into StageExternalVehiclePair/FinishNativeVehicleReplacement and R7TransferStagedVehicle in one fixture with real functions, then exercise producer failure and transport fallback. Audit raw Clear exact arguments and non-internal offscreen owner only if directly blocking. Keep inactive gate."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 168,
       "base_head": "a2f2417c3013386b142df10efae9f972d17b67fb",
       "source_material_sha": "0da357972a5960fa9e18c1c316f90289fe073601",
@@ -4616,25 +4633,6 @@
       "ci": "New exact SHA Windows x86/x64 CI unverified. Prior upstream EXE download/all-car OVC smoke issues unconfirmed resolved. Legacy source assertions/blob pins need check on next push CI; no skip.",
       "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Actual MRT/INTZ producer-to-sampler-to-ordered-native-leaf-to-transport fixture unfinished; R22 StateBlock Apply shadow lifetime remains to audit. Native readback cost, HMD/FPS, 16-car private QA and activation unverified.",
       "next_source_action": "Implement actual MRT/INTZ producer-to-sampler-to-ordered-native-leaf-to-transport fixture, including producer failure and sampler substitution/restoration. Audit R22 StateBlock Apply only if directly blocking. Preserve inactive gate and stock fallback."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 167,
-      "base_head": "bc8eb669f8da0898eda8787115a80ffe31766e4a",
-      "source_material_sha": "eb4e8f5146415666c02b0f35674777e5f71953db",
-      "source_blob_sha1": {
-        "src/vr/core/r29_owner_api.hpp": "5e0585589fae06706dc5ef6ceb9bf4a5332cd86c",
-        "src/vr/d3d9/stereo_renderer_r7.inc": "99b039882646d1d8ef57587c265cb9a26a175d88",
-        "src/vr/d3d9/stereo_renderer_r29.cpp": "69553eba2e35899538e162932f511ffafb30f8fa",
-        "src/vr/d3d9/stereo_renderer_r30.cpp": "d1712d1689b0be2dc1ff8a7cc5131204bb013a7b",
-        "tests/r7_external_vehicle_stage_transport_test.py": "899280bdda63b18421e0aeee21e36f0cff3fb777"
-      },
-      "focus": "A2/A4 alternate split R29/R30 actual eye owner and nested physical state restoration; A3 native publication fence",
-      "implementation": "Repair the legacy R29 six-argument wrapper's call into seven-argument R7 restore without removing the compatibility signature. Add internal split-TU R29OwnerEyeScope, capturing resource generation before LEFT, transferring native outer receipt ownership from R7 with no heap allocation, checking current generation at each actual RIGHT RT/Z/viewport/draw edge and restore. Actual R30 F11, XYZRHW and shader screen routes hold scope through physical attachment readback and overlay projection/scissor or WVP proof. DynamicVB particle, converted VB/IB UP and R62 projection enclosing scopes survive inner stereo completion and verify final stream/index/projection with content serial; release COM refs even on failed getters. Depthless route preserves skipped redundant depth setter. R30 c64 rollback calls actual R7 independent per-register recovery; retired generation stops subsequent writes. Existing public DLL/shared IPC ABI and stable release unchanged, no activation. Material commits bbc8cb50,876a1658,eb4e8f51.",
-      "test": "Final focused extracted actual C++17 -O0 R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 48 (24 new: eight split owner RT/Z/MRT/viewport/serial/destructor cases, seven actual R7 restore and c64 failure/reset cases including mid-RT/depth reset and depthless, nine actual R30 stream/IB getter and COM release cases; 24 prior outer/raw/readback cases). Compiled exact changed blobs with previous dependency snapshot and mocked D3D9 on N100, minimum scope because local DNS could not resolve github.com. Full Windows split TUs, all workflow assertions, real GPU and user HMD not tested.",
-      "ci": "Prior bc8eb669 connector workflow lookup returned no runs. New material SHA and handoff CI not verified. Prior upstream EXE download and all-car OVC smoke blockers remain unconfirmed resolved. No CI-skip or asset changes.",
-      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. R32/R33 separate upper restore owners and real offscreen producer-to-consumer transport fixture remain. The compatibility-only legacy R29 restore wrapper uses current generation when called directly; migrated R30 actual owners use captured generation. Extra native readback cost unmeasured; Windows full compilation, all-car materials, HMD/FPS not accepted.",
-      "next_source_action": "Implement actual offscreen MRT/INTZ producer-to-sampler consumer-to-ordered-native-leaf-to-transport fixture rather than synthetic receipts. Extend generation capture across R32/R33 direct restore and raw draw owner; legacy R29 six-argument wrapper is compatibility-only (current-generation fallback), all inspected R30 restore callers now use captured eye scope. Audit raw offscreen Clear exact argument path only for independently proven non-internal owner. Keep native live admission disabled."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
