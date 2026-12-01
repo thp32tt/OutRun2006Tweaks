@@ -5946,6 +5946,12 @@ namespace OutRunVRStereo
                 if(!restored&&owner())restore(true);
                 dirty=inputDirty||!restored||!owner();
             }
+            // A retired Present/boundary cannot authorize the old stock
+            // raster or report its restore failure against a new frame.
+            if(owner()&&!stockFrame()){
+                stockIdentity.Release();cleanup();
+                dirty=!owner();result=E_FAIL;return true;
+            }
             if(dirty||!owner()){
                 retire();
                 result=E_FAIL;
@@ -5964,7 +5970,7 @@ namespace OutRunVRStereo
                 // A Present during private replay or sampler verification
                 // terminates the original stock submission. Do not raster an
                 // old producer in the newly seeded frame.
-                if(owner()&&PresentEpoch!=epoch){
+                if(owner()&&!stockFrame()){
                     stockIdentity.Release();cleanup();
                     dirty=!owner();result=E_FAIL;return true;
                 }
@@ -5973,12 +5979,11 @@ namespace OutRunVRStereo
                 // A failed private producer has no sampler receipt, but it
                 // still crossed the same physical restore boundary. Validate
                 // the stock destination for BOTH success and fallback.
-                if(!owner()||!verify(stock,stockDepth,owner)){
-                    if(owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary)
-                        ExternalAtomicReplayEpoch=0;
-                    dirty=true;cleanup();result=E_FAIL;return true;
+                if(!stockFrame()||!verify(stock,stockDepth,stockFrame)){
+                    dirty=!owner()||stockFrame();
+                    retire();cleanup();result=E_FAIL;return true;
                 }
-                if(PresentEpoch!=epoch){
+                if(!stockFrame()){
                     stockIdentity.Release();cleanup();
                     dirty=!owner();result=E_FAIL;return true;
                 }
@@ -6225,10 +6230,14 @@ namespace OutRunVRStereo
                 }
                 const bool layouts=mirror&&target&&captureLayout(source,mirror,copySource)&&
                     captureLayout(destination,target,copyDestination);
+                // Layout/lease capture may retire the owner before any
+                // physical copy. Do not invalidate or raster its successor.
+                if(!owner()){ReleaseCom(target);ReleaseCom(mirror);result=E_FAIL;return true;}
                 R7InvalidateSealedContent();
                 const auto serial=before+1;
                 const auto ticket=layouts&&current(serial)&&rectsCurrent()?reserve():0;
                 if(!layouts||!mirror||!target||!current(serial)||!rectsCurrent()||(nativePhysical&&!ticket))retire();
+                if(!owner()){ReleaseCom(target);ReleaseCom(mirror);result=E_FAIL;return true;}
                 result=stock();
                 if(SUCCEEDED(result)&&mirror&&target&&current(serial)&&rectsCurrent()&&
                     pair.sceneCopies[selected].stock==source&&pair.sceneCopies[selected].mirror==mirror&&
@@ -6251,7 +6260,13 @@ namespace OutRunVRStereo
             // Propagate a full explicit copy through a scene-dependent RTT
             // graph, but only from the single current physical producer.
             // The stock copy still executes exactly once on every rejection.
-            auto reject=[&](){if(tainted>=0)retire();return false;};
+            auto reject=[&](){
+                // A false return delegates the physical copy to StretchRectDest.
+                // Never delegate an old submission after its owner retired.
+                if(!owner()){result=E_FAIL;return true;}
+                if(tainted>=0)retire();
+                return false;
+            };
             int upstream=-1;
             if(tainted>=0){
                 for(unsigned i=0;i<copyCount;++i){
@@ -6378,14 +6393,21 @@ namespace OutRunVRStereo
             // The stock surface can only contain the most recent physical
             // producer's pixels. Keep the other eye allocation but retire its
             // content receipt BEFORE overwrite; no stale private substitution.
-            if(owner())for(auto& entry:pair.sceneCopies)
+            auto releaseCopyLeases=[&](){
+                ReleaseCom(candidate);ReleaseCom(mirror);ReleaseCom(stockLease);
+                ReleaseCom(mirrorTexture);ReleaseCom(stockTexture);
+            };
+            if(!owner()){releaseCopyLeases();result=E_FAIL;return true;}
+            for(auto& entry:pair.sceneCopies)
                 if(entry.stock==destination){entry.epoch=0;entry.depthSerial=0;entry.depthTextureEpoch=0;}
-            if(owner())R7ForgetSharedSurface(device,destination);
+            R7ForgetSharedSurface(device,destination);
+            if(!owner()){releaseCopyLeases();result=E_FAIL;return true;}
             if(!current(before))retire();
             R7InvalidateSealedContent();
             const auto serial=before+1;
             const auto ticket=layouts&&current(serial)&&rectsCurrent()?reserve():0;
             if(!layouts||!candidate||!current(serial)||!rectsCurrent()||(nativePhysical&&!ticket))retire();
+            if(!owner()){releaseCopyLeases();result=E_FAIL;return true;}
             result=stock();
             proof.serial=serial;
             bool ok=SUCCEEDED(result)&&candidate&&mirror&&current(serial)&&rectsCurrent()&&
@@ -6532,6 +6554,7 @@ namespace OutRunVRStereo
             }
             const auto token=captured?nativeStamp.ReservePhysical():0;
             if(nativePhysical&&!token)retire();
+            if(!owner()){release();return E_FAIL;}
             // Preserve the original operation and HRESULT exactly once. The
             // private replay cannot change bindings, viewport or input state.
             const HRESULT hr=write(source,destination);
@@ -6579,6 +6602,10 @@ namespace OutRunVRStereo
             IDirect3DSurface9* destination,const RECT* destinationRect,
             D3DTEXTUREFILTERTYPE filter)
         {
+            const auto copyGeneration=ExternalAtomicCandidates.generation;
+            const auto copyEpoch=PresentEpoch,copyBoundary=R7CandidateBoundarySerial;
+            auto copyOwner=[&](){return copyGeneration==ExternalAtomicCandidates.generation&&
+                copyEpoch==PresentEpoch&&copyBoundary==R7CandidateBoundarySerial;};
             HRESULT sceneResult=E_FAIL;
             if(R7TrySceneAuxiliaryStretch(device,source,sourceRect,destination,destinationRect,filter,sceneResult))
                 return sceneResult;
@@ -6615,10 +6642,7 @@ namespace OutRunVRStereo
             }
             const auto sharedIdentity=shared?R7SharedInputIdentity(source,proof.id):
                 NativeSharedAuxiliaryInput{};
-            const auto copyGeneration=ExternalAtomicCandidates.generation;
-            const auto copyEpoch=PresentEpoch,copyBoundary=R7CandidateBoundarySerial;
-            auto copyOwner=[&](){return copyGeneration==ExternalAtomicCandidates.generation&&
-                copyEpoch==PresentEpoch&&copyBoundary==R7CandidateBoundarySerial;};
+            if(!copyOwner())return E_FAIL;
             auto sharedCurrent=[&](){
                 if(!shared)return true;
                 auto retained=proof;
@@ -6632,6 +6656,7 @@ namespace OutRunVRStereo
             const HRESULT hr=R7ExecuteAtomicSurfaceWrite(device,source,destination,false,
                 [&](IDirect3DSurface9* s,IDirect3DSurface9* d){
                     if(!physical){
+                        if(!copyOwner())return E_FAIL;
                         physical=true;
                         if(!rectsCurrent()&&copyOwner())ExternalAtomicReplayEpoch=0;
                         const auto result=StretchRectHook.stdcall<HRESULT>(device,s,sourceRect,d,destinationRect,filter);

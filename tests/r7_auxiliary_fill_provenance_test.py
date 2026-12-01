@@ -947,6 +947,7 @@ int main(){
   if(fault>=6&&fault<=9&&fault!=7){assert(!handled&&!dirty&&!original&&!replay);TrackedDepthStencil=&ld;++cases;continue;}
   assert(handled);
   if(fault==2||fault==10||fault==14){assert(dirty&&result==E_FAIL&&!original);if(fault!=14)assert(!ExternalAtomicReplayEpoch);}
+  else if(fault==13){assert(!dirty&&result==E_FAIL&&!original&&replay==1&&!ExternalAtomicReplayEpoch);}
   else{assert(!dirty&&result==S_OK&&original==1);assert(game.rt[0]==&unknown&&game.samples[0]==(fault==5?&secondTexture:&texture));
    assert(game.vp.X==2&&game.clip.left==4);
    if(fault==0||fault==11){
@@ -3982,6 +3983,37 @@ int main(){
   assert(R7ExecuteAuxiliaryRaster(&game,stock,raw!=0)==S_OK&&calls==1);
   assert(ExternalAtomicReplayEpoch==PresentEpoch);
   reset();++cases;
+ }
+ // A scene RTT allocation, existing RTT composite or direct shared
+ // source proof can synchronously retire its Present/boundary before the
+ // first physical StretchRect. Preserve the replacement serial/receipt.
+ for(unsigned eye=0;eye<2;++eye)for(unsigned route=0;route<3;++route)for(unsigned fault=0;fault<3;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  privateCreate=true;auto* live=eye?&right:&left;
+  live->pixels=11;(eye?cr:cl).pixels=21;
+  if(route==1)assert(StretchRectDest(&game,live,nullptr,&aux,nullptr,0)==S_OK);
+  if(route==2)assert(ColorFillDest(&game,&aux,nullptr,72)==S_OK);
+  const auto before=copies;const auto serial=R7AuxiliaryContentSerial;
+  static unsigned mutation;mutation=fault;
+  if(fault&&route==0)onPrivateTextureCreate=+[](){
+   onPrivateTextureCreate=nullptr;
+   if(mutation==1)++PresentEpoch;else ++R7CandidateBoundarySerial;
+   ExternalAtomicReplayEpoch=PresentEpoch;
+  };
+  if(fault&&route!=0)onSurfaceRelease=+[](IDirect3DSurface9* p){
+   if(p!=&left&&p!=&right)return;
+   onSurfaceRelease=nullptr;
+   if(mutation==1)++PresentEpoch;else ++R7CandidateBoundarySerial;
+   ExternalAtomicReplayEpoch=PresentEpoch;
+  };
+  const auto hr=route==0?StretchRectDest(&game,live,nullptr,&aux,nullptr,0):
+      StretchRectDest(&game,&aux,nullptr,live,nullptr,0);
+  onPrivateTextureCreate=nullptr;onSurfaceRelease=nullptr;
+  assert(hr==(fault?E_FAIL:S_OK)&&copies==before+(fault?0u:2u));
+  assert(ExternalAtomicReplayEpoch==PresentEpoch);
+  assert(R7AuxiliaryContentSerial==serial+unsigned(!fault));
+  reset();assert(!texture.refs&&!aux.refs);++cases;
  }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;
