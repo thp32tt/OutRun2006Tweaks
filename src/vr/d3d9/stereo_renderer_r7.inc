@@ -9628,7 +9628,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
         auto current=[&](){return frameCurrent()&&R7VehicleResourcesCurrent(device,input,epoch)&&
             input.nativeCurrent(input)&&frameCurrent()&&R7VehicleResourcesCurrent(device,input,epoch)&&frameCurrent();};
         auto abort=[&](IsolatedStageResult result){
-            const bool sameFrame=PresentEpoch==epoch&&ExternalAtomicCandidates.generation==generation;
+            const bool sameFrame=PresentEpoch==epoch&&ExternalAtomicCandidates.generation==generation&&
+                R7CandidateBoundarySerial==boundary;
             if(sameFrame){ExternalAtomicReplayEpoch=0;R7StagedVehicle={};}
             if(result==IsolatedStageResult::DirtyRestore||!ownerCurrent()){
                 if(sameFrame){LastMainDepthClearStamp.Invalidate();
@@ -9693,13 +9694,21 @@ if(WaitForEventQuery(slot.fence,1,0u))
             return check();
         };
         auto restoreCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
-        auto verifyLiveRestore=[&](){
+        // The final geometry getter can synchronously change RT0, Z or MRT
+        // without rasterizing. Recheck physical attachments after both geometry
+        // getters before authorizing a private DIP or handing stock state back.
+        auto verifyRaster=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth,
+            const D3DVIEWPORT9& expectedVp,const RECT& expectedClip,auto&& check){
             D3DVIEWPORT9 vp{};RECT scissor{};
-            return verifyAttachments(liveColor,liveDepth,restoreCurrent)&&
-                SUCCEEDED(device->GetViewport(&vp))&&restoreCurrent()&&
-                SUCCEEDED(device->GetScissorRect(&scissor))&&restoreCurrent()&&
-                std::memcmp(&vp,&originalViewport,sizeof(vp))==0&&
-                std::memcmp(&scissor,&originalScissor,sizeof(scissor))==0;
+            return verifyAttachments(color,depth,check)&&
+                SUCCEEDED(device->GetViewport(&vp))&&check()&&
+                SUCCEEDED(device->GetScissorRect(&scissor))&&check()&&
+                std::memcmp(&vp,&expectedVp,sizeof(vp))==0&&
+                std::memcmp(&scissor,&expectedClip,sizeof(scissor))==0&&
+                verifyAttachments(color,depth,check);
+        };
+        auto verifyLiveRestore=[&](){
+            return verifyRaster(liveColor,liveDepth,originalViewport,originalScissor,restoreCurrent);
         };
         const auto result=StageWholeIsolatedVehicle(current,[&](unsigned eye){
             using Check=decltype(current);
@@ -9707,12 +9716,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // Non-capturing raster thunk shares the physical attachment
             // proof with the final live-state readback.
             auto verifyPrivate=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth){
-                D3DVIEWPORT9 vp{};RECT scissor{};
-                return verifyAttachments(color,depth,current)&&
-                    SUCCEEDED(device->GetViewport(&vp))&&current()&&
-                    SUCCEEDED(device->GetScissorRect(&scissor))&&current()&&
-                    std::memcmp(&vp,&rasterViewport,sizeof(vp))==0&&
-                    std::memcmp(&scissor,&rasterScissor,sizeof(scissor))==0;
+                // The native/asset callbacks were checked immediately before
+                // this physical readback. Do not invoke them between the final
+                // attachment proof and the actual draw.
+                return current()&&verifyRaster(color,depth,rasterViewport,rasterScissor,frameCurrent);
             };
             using Verify=decltype(verifyPrivate);
             struct RasterContext {
@@ -9785,12 +9792,21 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 return IsolatedStageResult::DirtyRestore;
             // Same-generation Present is a clean candidate retirement, not a
             // license to inspect or modify the next frame's live attachments.
+            const bool admitted=seeded==R7CandidateSeedResult::Seeded&&current();
             if(rasterEntered&&restoreCurrent()&&!verifyLiveRestore())
                 return IsolatedStageResult::DirtyRestore;
-            return seeded==R7CandidateSeedResult::Seeded&&current()?
+            return admitted&&frameCurrent()?
                 IsolatedStageResult::Complete:IsolatedStageResult::Unavailable;
         });
-        if(result!=IsolatedStageResult::Complete||!current())return abort(result);
+        if(result==IsolatedStageResult::DirtyRestore)return abort(result);
+        const bool admitted=result==IsolatedStageResult::Complete&&current();
+        // Even a rejected native admission callback can change stock state
+        // after the last eye restore. Never call this a clean fallback until
+        // the original physical raster has been proved in the same boundary.
+        if(restoreCurrent()&&!verifyLiveRestore())
+            return abort(IsolatedStageResult::DirtyRestore);
+        if(!admitted||!frameCurrent()||!R7VehicleResourcesCurrent(device,input,epoch)||!frameCurrent())
+            return abort(IsolatedStageResult::Unavailable);
         if(phase==IsolatedMeshPass::OpaqueOnly){
             auto& saved=ordered->stageRaster;
             std::memcpy(saved.view,eyeView,sizeof(eyeView));
