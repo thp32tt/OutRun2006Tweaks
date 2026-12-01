@@ -19,10 +19,10 @@ input_owner = r7[r7.index("template<class Draw,class Current>\n        HRESULT R
 # Both base R7 eye calls must route through the very helper compiled below.
 base_draw = r7[r7.index("HRESULT ExecuteStereoDraw("):r7.index("HRESULT __stdcall DrawPrimitiveDest(")]
 assert "R7ReplayInactiveDraw(device,0,TrackedRenderTarget,\n                    TrackedDepthStencil,drawCall,up,indexedUp,true,&leftOmission,&leftStockIdentity)" in base_draw
-assert "R7ReplayInactiveDraw(device,1,RightEyeSurface,RightEyeDepth,\n                        drawCall,up,indexedUp,true,&rightOmission,&rightStockIdentity)" in base_draw
+assert "R7ReplayInactiveDraw(device,1,RightEyeSurface,R7EffectiveRightEyeDepth(),\n                        drawCall,up,indexedUp,true,&rightOmission,&rightStockIdentity)" in base_draw
 assert base_draw.count("replay==R7CandidateSeedResult::DirtyRestore") == 2
-assert base_draw.index("const HRESULT leftHr=drawCall();") < base_draw.index("R7CompleteNativeStockOmission(leftOmission,0,leftHr);")
-assert base_draw.index("rightHr=drawCall();") < base_draw.index("restoreOk=RestoreRightPassState") < base_draw.index("R7CompleteNativeStockOmission(rightOmission,1,restoreOk&&rightDrawAttempted?rightHr:E_FAIL);")
+assert base_draw.index("const HRESULT leftHr=drawCall();") < base_draw.index("R7CompleteNativeStockOmission(leftOmission,0,leftStockVerified?leftHr:E_FAIL);")
+assert base_draw.index("rightHr=drawCall();") < base_draw.index("restoreOk=RestoreRightPassState") < base_draw.index("R7CompleteNativeStockOmission(rightOmission,1,\n                    restoreOk&&rightDrawAttempted&&rightStockVerified?rightHr:E_FAIL);")
 base_up = r7[r7.index("HRESULT __stdcall DrawPrimitiveUPDest("):r7.index("HRESULT __stdcall DrawIndexedPrimitiveUPDest(")]
 base_iup = r7[r7.index("HRESULT __stdcall DrawIndexedPrimitiveUPDest("):r7.index("HRESULT __stdcall ClearDest(")]
 assert "ExecuteStereoDraw(device,call,true,true);" in base_up

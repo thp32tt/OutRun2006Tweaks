@@ -25,6 +25,8 @@ namespace OutRunVR::QuestCockpitV2 {
 '''
 
 b=s.index("// Replay one physical draw",a)
+g=s.index("        template<class Current>\n        bool R7VerifyAuxiliaryOutputGraph(",s.index("// Physical output identity is independent"))
+graph=s[g:s.index("        // Clear is clipped by BOTH",g)]
 depth=s[s.index("HRESULT __stdcall SetDepthStencilSurfaceDest("):s.index("HRESULT __stdcall QueryIssueDest(")]
 binding=s[s.index("struct R7SceneBindingProof {"):s.index("// A full bound Clear may survive")]
 readback=s[s.index("HRESULT __stdcall CandidateReadbackDest("):s.index("HRESULT __stdcall UpdateSurfaceDest(")]
@@ -125,7 +127,7 @@ struct ReadbackHook{unsigned calls=0;template<class H>H stdcall(IDirect3DDevice9
 cases=r'''
 int main(){
  ExternalAtomicCandidates.sharedSamples[0]={1,PresentEpoch,0,&aux};ExternalAtomicCandidates.sharedSamples[1]={2,PresentEpoch,0,&aux2};
- assert(R7CandidateDisjointOffscreenRaster(&game));assert(game.calls==5);
+ assert(R7CandidateDisjointOffscreenRaster(&game));assert(game.calls==10);
  assert(!ExternalAtomicCandidates.sharedSamples[0].id&&ExternalAtomicCandidates.sharedSamples[1].id==2);
  ExternalAtomicCandidates.sceneCopies[6].stockTexture=&stockTex;ExternalAtomicCandidates.sceneCopies[6].mirrorTexture=&privateTex;
  for(unsigned slot:{0u,16u,20u}){
@@ -262,6 +264,6 @@ int main(){
 }
 '''
 with tempfile.TemporaryDirectory() as d:
- p=Path(d);(p/"probe.cpp").write_text(native_types+semantic+stub+s[a:b]+seal+binding+depth+scene_source+readback+cases)
+ p=Path(d);(p/"probe.cpp").write_text(native_types+semantic+stub+s[a:b]+graph+seal+binding+depth+scene_source+readback+cases)
  subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror",str(p/"probe.cpp"),"-o",str(p/"probe")],check=True)
  subprocess.run([str(p/"probe")],check=True)

@@ -2736,26 +2736,35 @@ namespace OutRunVRStereo
         {
             auto& p=ExternalAtomicCandidates;
             const auto serial=R7AuxiliaryContentSerial;
-            auto current=[&](){return epoch&&PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch&&
-                R7AuxiliaryContentSerial==serial&&
+            const UINT slots=p.simultaneousTargets;
+            auto* const color=TrackedRenderTarget;
+            auto* const trackedDepth=TrackedDepthStencil;
+            auto current=[&](){return device&&epoch&&PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch&&
+                R7AuxiliaryContentSerial==serial&&p.simultaneousTargets==slots&&
                 p.generation==generation&&R7CandidateBoundarySerial==boundary&&p.device==device&&
-                !R7CandidateResetInFlight&&!R7VehicleStageInFlight&&TargetIsBackBuffer()&&
-                p.provenLiveColor[0]==TrackedRenderTarget&&p.provenLiveColor[1]==RightEyeSurface&&
+                !InternalStereoPass&&!R7CandidateResetInFlight&&!R7VehicleStageInFlight&&
+                !p.sceneTransferInFlight&&TargetIsBackBuffer()&&
+                TrackedRenderTarget==color&&TrackedDepthStencil==trackedDepth&&
+                p.provenLiveColor[0]==color&&p.provenLiveColor[1]==RightEyeSurface&&
                 R7RetainedMainDepthPair()&&(!surface||p.provenLiveDepth[0]==surface);};
-            if(!current()||!p.simultaneousTargets||p.simultaneousTargets>4)return false;
+            if(!current()||!slots||slots>4||!color)return false;
             IDirect3DSurface9* rt=nullptr;IDirect3DSurface9* ds=nullptr;
-            bool ok=SUCCEEDED(device->GetRenderTarget(0,&rt))&&current()&&rt==TrackedRenderTarget;
+            bool ok=SUCCEEDED(device->GetRenderTarget(0,&rt))&&current()&&rt==color;
             if(ok){
                 const auto hr=device->GetDepthStencilSurface(&ds);
                 ok=current()&&ds==surface&&(surface?SUCCEEDED(hr):hr==D3DERR_NOTFOUND);
             }
             ReleaseCom(ds);ReleaseCom(rt);
-            for(UINT n=1;ok&&current()&&n<p.simultaneousTargets;++n){
+            for(UINT n=1;ok&&current()&&n<slots;++n){
                 const HRESULT hr=device->GetRenderTarget(n,&rt);
                 ok=!rt&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
                 ReleaseCom(rt);
             }
-            return ok&&current();
+            // A late MRT getter or final temporary Release may have changed
+            // the earlier RT/Z. Recheck the complete original physical graph
+            // with depth last; never carry a stale retained-depth receipt.
+            IDirect3DSurface9* colors[4]{color,nullptr,nullptr,nullptr};
+            return ok&&R7VerifyAuxiliaryOutputGraph(device,slots,colors,surface,current);
         }
 
         // Replay one physical draw while its exact eye transforms and shaders are bound.
@@ -9148,6 +9157,15 @@ if(WaitForEventQuery(slot.fence,1,0u))
 				LastMainDepthClearStamp.OnBindingChange(changed);
 				if(changed) TrackedStencilFormatKnown=false;
 				ReplaceSurfaceRef(TrackedDepthStencil,surface);
+                // The tracked-reference handoff is also a COM boundary.
+                // Recheck even an identical main Z bind: a driver callback
+                // may have changed the actual attachments without a new shadow.
+                if(candidateActive&&sameOwner()&&ExternalAtomicReplayEpoch==epoch&&TargetIsBackBuffer()){
+                    const bool verified=R7ResumeProvenMainDepth(device,surface,generation,epoch,boundary);
+                    if(!sameOwner())return hr;
+                    if(!verified)ExternalAtomicReplayEpoch=0;
+                }
+                if(candidateActive&&!sameOwner())return hr;
                 // A verified null main Z binding is a non-writing HUD
                 // transition. Retain the exact allocated right Z and its
                 // synchronization state; physical right passes use the
@@ -9846,18 +9864,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const UINT targetCount=ExternalAtomicCandidates.simultaneousTargets;
         if(!targetCount||targetCount>4)return abort(IsolatedStageResult::Unavailable);
         auto verifyAttachments=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth,auto&& check){
-            IDirect3DSurface9* rt=nullptr;IDirect3DSurface9* ds=nullptr;
-            bool ok=check()&&SUCCEEDED(device->GetRenderTarget(0,&rt))&&check()&&rt==color&&
-                SUCCEEDED(device->GetDepthStencilSurface(&ds))&&check()&&ds==depth;
-            ReleaseCom(ds);ReleaseCom(rt);
-            if(!ok||!check())return false;
-            for(UINT i=1;i<targetCount;++i){
-                const HRESULT hr=device->GetRenderTarget(i,&rt);
-                ok=!rt&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
-                ReleaseCom(rt);
-                if(!ok||!check())return false;
-            }
-            return check();
+            // The same physical graph proof as auxiliary producer/restore:
+            // reject a changed MRT capacity and read depth after every color.
+            IDirect3DSurface9* colors[4]{color,nullptr,nullptr,nullptr};
+            return depth&&R7VerifyAuxiliaryOutputGraph(device,targetCount,colors,depth,check);
         };
         auto restoreCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
         // The final geometry getter can synchronously change RT0, Z or MRT

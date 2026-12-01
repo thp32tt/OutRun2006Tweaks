@@ -47,6 +47,8 @@ a=safe.index("template<class Draw>\n        HRESULT R30SafeCandidateRaw(")
 safe_raw=safe[a:safe.index("// R26-safe comparison owner:",a)]
 a=r7.index("void RevokeDepthClearReplayBeforeLeftDraw(")
 revoke=r7[a:r7.index("// Direct stock fallbacks",a)]
+a=r7.index("        template<class Current>\n        bool R7VerifyAuxiliaryOutputGraph(",r7.index("// Physical output identity is independent"))
+graph_verify=r7[a:r7.index("        // Clear is clipped by BOTH",a)]
 a=r7.index("bool R7RetainedMainDepthPair()")
 native_replay_eye=r7[a:r7.index("// Narrow shared-source owner:",a)]
 a=r7.index("HRESULT __stdcall SetDepthStencilSurfaceDest(")
@@ -136,16 +138,24 @@ struct IDirect3DDevice9 {
     IDirect3DSurface9* scissorReadAux=nullptr;
     unsigned scissorReadDelay=0;
     void (*onViewportRead)(IDirect3DDevice9*)=nullptr;
+    void (*onRtRead)(IDirect3DDevice9*,UINT)=nullptr;
+    bool corruptDepthAfterScissor=false;
     HRESULT SetRenderState(DWORD,DWORD){++scissorEnableWrites;return S_OK;}
     bool wvpReadFail=false,wvpReadMismatch=false;
     HRESULT GetVertexShaderConstantF(UINT reg,float* data,UINT count){assert(reg==64&&count==4);std::memcpy(data,wvp,sizeof(wvp));if(wvpReadMismatch)data[0]+=1;return wvpReadFail?E_FAIL:S_OK;}
     HRESULT SetVertexShaderConstantF(UINT reg,const float* data,UINT count);
     HRESULT StretchRect(IDirect3DSurface9*,const RECT*,IDirect3DSurface9*,const RECT*,D3DTEXTUREFILTERTYPE);
-    HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** p){*p=slot?(slot==1?aux:nullptr):rt;if(*p)++(*p)->refs;return *p?S_OK:D3DERR_NOTFOUND;}
+    HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** p){*p=slot?(slot==1?aux:nullptr):rt;if(*p)++(*p)->refs;if(onRtRead)onRtRead(this,slot);return *p?S_OK:D3DERR_NOTFOUND;}
     HRESULT GetDepthStencilSurface(IDirect3DSurface9** p);
     HRESULT GetViewport(D3DVIEWPORT9* out){*out=vp;if(onViewportRead)onViewportRead(this);return S_OK;}
     HRESULT GetScissorRect(RECT* out){
         *out=scissor;
+        if(corruptDepthAfterScissor){
+            corruptDepthAfterScissor=false;
+            onRtRead=+[](IDirect3DDevice9* d,UINT slot){
+                if(slot==1){d->onRtRead=nullptr;d->depth=nullptr;}
+            };
+        }
         if(scissorReadDelay&&!--scissorReadDelay){
             if(scissorReadRt)rt=scissorReadRt;
             if(scissorReadDepth)depth=scissorReadDepth;
@@ -312,7 +322,8 @@ ULONGLONG R9LastMainDepthRestoreLogMs=0;
 bool R9CaptureMainDepth(IDirect3DSurface9*,const char*){return false;}
 bool R9GetDesc(IDirect3DSurface9* s,D3DSURFACE_DESC& d){return s&&SUCCEEDED(s->GetDesc(&d));}
 namespace Settings {bool VRTelemetry=false;}
-void ReplaceSurfaceRef(IDirect3DSurface9*& old,IDirect3DSurface9* now){old=now;}
+void (*onTrackedReplace)()=nullptr;
+void ReplaceSurfaceRef(IDirect3DSurface9*& old,IDirect3DSurface9* now){old=now;if(onTrackedReplace){auto cb=onTrackedReplace;onTrackedReplace=nullptr;cb();}}
 struct R7SceneBindingProof {
     IDirect3DDevice9* device;std::uint64_t generation,epoch,boundary,serial;
     bool HasDepth()const noexcept{return false;}
@@ -408,6 +419,7 @@ gpu_stub=r'''
                     if(lateAttachmentFault==1)d->scissorReadRt=BackBuffer;
                     if(lateAttachmentFault==2)d->scissorReadDepth=TrackedDepthStencil;
                     if(lateAttachmentFault==3)d->scissorReadAux=&unexpectedAux;
+                    if(lateAttachmentFault==4)d->corruptDepthAfterScissor=true;
                     d->scissorReadDelay=1;lateAttachmentFault=0;
                 }
                 if(!raster->Current()||FAILED(raster->draw(raster->context,3,1))) {
@@ -1503,6 +1515,37 @@ int main(){
         assert(std::memcmp(&vp,&f.d.vp,sizeof(vp))==0&&std::memcmp(&clip,&f.d.scissor,sizeof(clip))==0);
         f.Restored();f.LiveUnchanged();assert(!f.Transfer().handled);++cases;
     }
+    // A late secondary RT read must not certify an earlier Z.
+    // Run through both actual base and R9 physical bind callers, then
+    // through the real staged candidate transfer.
+    for(unsigned owner=0;owner<2;++owner)for(unsigned fault=0;fault<4;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        assert(f.NativeStage()==IsolatedStageResult::Complete);
+        auto bind=owner?SetDepthStencilSurfaceDestR9:SetDepthStencilSurfaceDest;
+        if(fault==1)f.d.onRtRead=+[](IDirect3DDevice9* d,UINT slot){
+            if(slot==1){d->onRtRead=nullptr;d->depth=nullptr;}
+        };
+        if(fault==2)onTrackedReplace=+[](){ExternalAtomicCandidates.device->depth=nullptr;};
+        if(fault==3)onTrackedReplace=+[](){ExternalAtomicCandidates.device->aux=&unexpectedAux;};
+        // Even a repeated identical bind needs the real final proof.
+        assert(bind(&f.d,&f.stockZ[0])==S_OK);
+        assert(f.d.depthWrites>0&&TrackedDepthStencil==&f.stockZ[0]);
+        f.d.depth=&f.stockZ[0];f.d.aux=nullptr;
+        if(fault)assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled&&!copyCalls);
+        else assert(ExternalAtomicReplayEpoch==PresentEpoch&&f.Transfer().handled&&copyCalls==2);
+        ++cases;
+    }
+    // Actual whole-vehicle draw: mutate Z in a late MRT getter after
+    // the private geometry read. No private DIP may touch stock/no Z.
+    for(unsigned fault=0;fault<2;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        if(fault){MockGpu::lateAttachmentFault=4;MockGpu::lateAttachmentDraw=0;}
+        const auto result=f.Stage();
+        assert(result==(fault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+        assert(rawCalls==(fault?0u:10u));
+        if(fault)assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
+        f.Restored();f.LiveUnchanged();++cases;
+    }
     // Actual game depth binding -> isolated main draw -> later native Z
     // or final descriptor. No private or live depth writes while detached.
     for(unsigned owner=0;owner<2;++owner)for(unsigned fault=0;fault<8;++fault){
@@ -2031,6 +2074,6 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_restore+r32_restore_support+r32_restore+r32_resolve+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+native_replay_eye+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_restore+r32_restore_support+r32_restore+r32_resolve+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

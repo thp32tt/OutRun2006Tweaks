@@ -498,6 +498,14 @@ namespace OutRunVRStereo
                 TrackedStencilFormatKnown=false;
             }
 			ReplaceSurfaceRef(TrackedDepthStencil, surface);
+            // R9 owns this callback instead of R7. Prove the final physical
+            // main graph after the tracked COM handoff, including no-op binds.
+            if(candidateActive&&sameOwner()&&ExternalAtomicReplayEpoch==epoch&&TargetIsBackBuffer()){
+                const bool verified=R7ResumeProvenMainDepth(device,surface,generation,epoch,boundary);
+                if(!sameOwner())return hr;
+                if(!verified)ExternalAtomicReplayEpoch=0;
+            }
+            if(candidateActive&&!sameOwner())return hr;
 			if (!changed)
 				return hr;
 
