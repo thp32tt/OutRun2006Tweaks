@@ -312,6 +312,7 @@ struct StretchHook {
 } StretchRectHook;
 HRESULT IDirect3DDevice9::StretchRect(IDirect3DSurface9* src,const RECT* a,IDirect3DSurface9* dst,const RECT* b,D3DTEXTUREFILTERTYPE filter){return StretchRectHook.stdcall<HRESULT>(this,src,a,dst,b,filter);}
 unsigned fencePolls=0,pollFault=0,DirectTransportFenceTimeouts=0,issueFailAt=0;
+void (*onFencePoll)()=nullptr;
 unsigned copyMutationAt=0,copyResetAt=0,copyRecreateAt=0;
 void R7InvalidateSealedContent() noexcept;
 std::uint64_t fakeTicks=0;
@@ -322,7 +323,7 @@ struct Event {
     void AddRef(){++refs;}
     void Release(){assert(refs);--refs;}
     HRESULT Issue(DWORD){++fenceCalls;if(fenceRevoke)ExternalAtomicReplayEpoch=0;return fenceCalls==issueFailAt?E_FAIL:S_OK;}
-    HRESULT GetData(void*,unsigned,unsigned){++fencePolls;assert(refs);
+    HRESULT GetData(void*,unsigned,unsigned){++fencePolls;assert(refs);if(onFencePoll)onFencePoll();
         if(pollFault==1)return S_FALSE;
         if(pollFault==2)return E_FAIL;
         if(pollFault==3)++bodyGeneration;
@@ -596,6 +597,7 @@ struct Fixture {
         FrameStereoMetadata.valid=true;FrameStereoMetadata.poseSequence=7;FrameStereoMetadata.eyeFov[0].angleLeft=-1;FrameStereoMetadata.eyeFov[1].angleLeft=1;DirectTransportResourcesReady=true;
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=copyFailSecond=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
+        onFencePoll=nullptr;
         rawMutationAt=auxRestoreCalls=0;auxRestoreFail=lateRestoreAux=false;
         rawSuccessor=rawSuccessorFault=rawSuccessorEpoch=stateRestoreAttempts=0;
         rawSuccessorAdmitted=true;
@@ -2401,6 +2403,38 @@ int main(){
         if(fault==3)ExternalAtomicReplayEpoch=0;
         if(fault==4)ActiveDirectTransportSlot=1;
         assert(f.Publish(ticket)==(fault==0)&&f.slot.published==(fault==0));++cases;
+    }
+    // A slot can retain the exact handles, frame and fence while its
+    // native vehicle receipt changes during validation or EVENT readback.
+    for(unsigned phase=0;phase<3;++phase)for(unsigned fault=0;fault<2;++fault){
+        Fixture f;static bool mutate;mutate=false;
+        f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            if(mutate)++DirectTransportSlots[0].nativeVehicle.player;
+            return true;
+        };
+        assert(f.NativeStage()==IsolatedStageResult::Complete);
+        auto ticket=f.Queue();
+        if(phase==2)assert(f.Complete(ticket));
+        if(fault&&phase==1)onFencePoll=+[](){onFencePoll=nullptr;++DirectTransportSlots[0].nativeVehicle.player;};
+        if(fault&&phase!=1)mutate=true;
+        const bool ok=phase==2?R7AuthorizeAtomicDescriptor(&f.d,ticket,7):f.Complete(ticket);
+        assert(ok==!fault&&!f.slot.published);
+        assert(f.slot.nativeVehicle.player==ticket.nativeVehicle.player+unsigned(fault));
+        assert(f.slot.frameId==ticket.frame);
+        assert(f.slot.producerPending==(fault&&phase!=2));
+        assert(f.slot.atomicFenceComplete==(!fault||phase==2));
+        assert(!f.event.refs);++cases;
+    }
+    // A stock ticket must not certify a newly attached candidate key.
+    for(unsigned fault=0;fault<2;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+        copyFail=2;auto ticket=f.Queue();
+        assert(!ticket.nativeVehicle.Same(ticket.nativeVehicle));
+        if(fault)onFencePoll=+[](){onFencePoll=nullptr;DirectTransportSlots[0].nativeVehicle=R7NativeCompletedVehicle;};
+        assert(f.Complete(ticket)==!fault&&!f.slot.published);
+        assert(f.slot.producerPending==bool(fault)&&f.slot.atomicFenceComplete==!fault);
+        assert(f.slot.nativeVehicle.Same(R7NativeCompletedVehicle)==bool(fault));
+        ++cases;
     }
     {Fixture f;R7ExpectedPhysicalPresentScope scope(&f.d,true);NativeVehicleStockReplay receipt{};
      assert(!BeginNativeVehicleReplacement(&f.d,f.input,receipt)&&f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}

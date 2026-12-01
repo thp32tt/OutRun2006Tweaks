@@ -5168,13 +5168,15 @@ namespace OutRunVRStereo
                 // every attempted slot, even if an earlier restore fails.
                 const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
                 auto recovery=[&](){return owner()&&PresentEpoch==recoveryEpoch&&
-                    R7CandidateBoundarySerial==recoveryBoundary;};
+                    R7CandidateBoundarySerial==recoveryBoundary&&
+                    (sameFrame()||ExternalAtomicReplayEpoch!=PresentEpoch);};
                 for(auto& b:bindings)if(b.touched){
                     if(!recovery())break;
                     if(!sameFrame()){
                         // Only undo our exact, still-installed private
-                        // substitution. Do not restore an unrelated slot
-                        // or overwrite a new owner's sampler binding.
+                        // substitution, and only while the new frame is
+                        // unclaimed. Identical pointers alone cannot prove
+                        // ownership after a successor has been admitted.
                         if(!b.replacement)continue;
                         IDirect3DBaseTexture9* actual=nullptr;
                         const bool ours=SUCCEEDED(device->GetTexture(b.slot,&actual))&&actual==b.replacement;
@@ -5243,25 +5245,31 @@ namespace OutRunVRStereo
             // optional candidate was revoked, recover the old UP-cleared
             // slots, but not a different non-null input installed meanwhile.
             const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
-            auto recovery=[&](){return owner()&&PresentEpoch==recoveryEpoch&&
-                R7CandidateBoundarySerial==recoveryBoundary;};
             const bool retired=!sameFrame();
-            const bool successor=retired&&ExternalAtomicReplayEpoch&&ExternalAtomicReplayEpoch==PresentEpoch;
-            bool restoreStream=!retired,restoreIndex=indexed&&!retired;
-            if(retired&&!successor&&recovery()){
+            auto recovery=[&](){return owner()&&PresentEpoch==recoveryEpoch&&
+                R7CandidateBoundarySerial==recoveryBoundary&&
+                (!retired||ExternalAtomicReplayEpoch!=PresentEpoch);};
+            const bool restoreStream=!retired||vb;
+            const bool restoreIndex=indexed&&(!retired||ib);
+            // Prove an unclaimed retired input immediately before its
+            // own restore: the other input getter/setter can install a new
+            // binding without advancing the frame or replay epoch.
+            auto stillClearedStream=[&](){
+                if(!retired)return true;
                 IDirect3DVertexBuffer9* actual=nullptr;UINT o=0,s=0;
-                const bool read=SUCCEEDED(device->GetStreamSource(0,&actual,&o,&s));
-                restoreStream=read&&!actual&&vb;
+                const bool cleared=SUCCEEDED(device->GetStreamSource(0,&actual,&o,&s))&&!actual;
                 ReleaseCom(actual);
-                if(indexed&&recovery()){
-                    IDirect3DIndexBuffer9* actualIb=nullptr;
-                    const bool readIb=SUCCEEDED(device->GetIndices(&actualIb));
-                    restoreIndex=readIb&&!actualIb&&ib;
-                    ReleaseCom(actualIb);
-                }
-            }
-            if(restoreStream&&recovery()&&FAILED(device->SetStreamSource(0,vb,vb?offset:0u,vb?stride:0u))&&sameFrame())dirty=true;
-            if(restoreIndex&&recovery()&&FAILED(device->SetIndices(ib))&&sameFrame())dirty=true;
+                return cleared&&recovery();
+            };
+            auto stillClearedIndex=[&](){
+                if(!retired)return true;
+                IDirect3DIndexBuffer9* actual=nullptr;
+                const bool cleared=SUCCEEDED(device->GetIndices(&actual))&&!actual;
+                ReleaseCom(actual);
+                return cleared&&recovery();
+            };
+            if(restoreStream&&recovery()&&stillClearedStream()&&FAILED(device->SetStreamSource(0,vb,vb?offset:0u,vb?stride:0u))&&sameFrame())dirty=true;
+            if(restoreIndex&&recovery()&&stillClearedIndex()&&FAILED(device->SetIndices(ib))&&sameFrame())dirty=true;
             auto verify=[&](IDirect3DVertexBuffer9* expectedVb,IDirect3DIndexBuffer9* expectedIb){
                 if(!sameFrame())return;
                 IDirect3DVertexBuffer9* actual=nullptr;UINT actualOffset=0,actualStride=0;
@@ -7785,7 +7793,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 slot.atomicBoundary==ticket.boundary&&slot.atomicRasterSerial==ticket.rasterSerial&&
                 !slot.atomicCopyQuarantined&&slot.frameId==ticket.frame&&slot.pendingFrameId==ticket.frame&&
                 slot.producerPending&&!slot.published&&!slot.atomicFenceComplete&&fence&&left&&right&&
-                slot.fence==fence&&slot.leftSurface==left&&slot.rightSurface==right;};
+                slot.fence==fence&&slot.leftSurface==left&&slot.rightSurface==right&&
+                (candidate?key.Same(slot.nativeVehicle):!slot.nativeVehicle.Same(slot.nativeVehicle));};
             auto current=[&](){return owned()&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                 (candidate?(key.Same(slot.nativeVehicle)&&key.Same(R7NativeCompletedVehicle)&&
                     R7StagedVehicleCurrent(device)):!slot.nativeVehicle.Same(slot.nativeVehicle))&&owned();};
@@ -7830,7 +7839,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 slot.atomicTransportGeneration==ticket.generation&&slot.atomicBoundary==ticket.boundary&&
                 slot.atomicRasterSerial==ticket.rasterSerial&&!slot.atomicCopyQuarantined&&slot.frameId==ticket.frame&&
                 slot.atomicFenceComplete&&!slot.producerPending&&!slot.pendingFrameId&&!slot.published&&
-                slot.leftSurface&&slot.rightSurface&&slot.leftHandle&&slot.rightHandle&&slot.fence;};
+                slot.leftSurface&&slot.rightSurface&&slot.leftHandle&&slot.rightHandle&&slot.fence&&
+                (candidate?key.Same(slot.nativeVehicle):!slot.nativeVehicle.Same(slot.nativeVehicle));};
             if(!owned())return false;
             const bool current=pose&&pose==FrameStereoPoseSequence&&FrameStereoMetadata.valid&&
                 FrameStereoMetadata.poseSequence==pose&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&

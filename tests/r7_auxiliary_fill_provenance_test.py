@@ -144,8 +144,9 @@ struct IDirect3DDevice9{
  IDirect3DVertexBuffer9* stream=&vb;IDirect3DIndexBuffer9* indices=&ib;UINT offset=16,stride=32;
  bool failStreamGet=false,failIndexGet=false,failStreamSet=false,failIndexSet=false,skipStreamSet=false,skipIndexSet=false;
  HRESULT SetRenderState(DWORD state,DWORD value){assert(state==D3DRS_COLORWRITEENABLE);if(colorMaskSetFail)return E_FAIL;colorMask=value;return S_OK;}
- HRESULT GetStreamSource(UINT,IDirect3DVertexBuffer9** out,UINT* o,UINT* s){*out=stream;if(*out)++(*out)->refs;*o=offset;*s=stride;return failStreamGet?E_FAIL:S_OK;}
- HRESULT GetIndices(IDirect3DIndexBuffer9** out){*out=indices;if(*out)++(*out)->refs;return failIndexGet?E_FAIL:S_OK;}
+ void (*onStreamGet)()=nullptr;void (*onIndexGet)()=nullptr;
+ HRESULT GetStreamSource(UINT,IDirect3DVertexBuffer9** out,UINT* o,UINT* s){*out=stream;if(*out)++(*out)->refs;*o=offset;*s=stride;if(onStreamGet)onStreamGet();return failStreamGet?E_FAIL:S_OK;}
+ HRESULT GetIndices(IDirect3DIndexBuffer9** out){*out=indices;if(*out)++(*out)->refs;if(onIndexGet)onIndexGet();return failIndexGet?E_FAIL:S_OK;}
  unsigned streamSets=0,indexSets=0;void (*onStreamSet)()=nullptr;void (*onIndexSet)()=nullptr;
  HRESULT SetStreamSource(UINT,IDirect3DVertexBuffer9* v,UINT o,UINT s){++streamSets;if(!skipStreamSet){stream=v;offset=o;stride=s;}if(onStreamSet)onStreamSet();return failStreamSet?E_FAIL:S_OK;}
  HRESULT SetIndices(IDirect3DIndexBuffer9* i){++indexSets;if(!skipIndexSet)indices=i;if(onIndexSet)onIndexSet();return failIndexSet?E_FAIL:S_OK;}
@@ -300,6 +301,7 @@ void reset(){
  game.depthCreates=game.depthCreateOffset=game.depthBinds=game.failDepthBind=0;game.failDepthCreate=game.aliasDepth=game.badDepthDesc=false;
  game.stream=&vb;game.indices=&ib;game.offset=16;game.stride=32;
  game.streamSets=game.indexSets=0;game.onStreamSet=game.onIndexSet=nullptr;
+ game.onStreamGet=game.onIndexGet=nullptr;
  game.failStreamGet=game.failIndexGet=game.failStreamSet=game.failIndexSet=game.skipStreamSet=game.skipIndexSet=false;
  onVbFinalRelease=onIbFinalRelease=nullptr;
  game.onViewport=nullptr;game.onScissorRead=nullptr;game.onAttachmentBind=nullptr;game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
@@ -4144,7 +4146,8 @@ int main(){
    assert(!dirty&&hr==(fault?E_FAIL:S_OK)&&mirrored==1&&stock==unsigned(!fault));
    assert(ExternalAtomicReplayEpoch==(!fault||admitted?PresentEpoch:0));
    assert(replay.auxiliary[eye]==before+unsigned(!fault));
-   assert(game.samples[0]==(fault==6?&material:&texture)&&game.samples[20]==&texture);
+   auto* expectedSampler=fault&&admitted?ExternalAtomicCandidates.sceneCopies[eye].mirrorTexture:&texture;
+   assert(game.samples[0]==(fault==6?static_cast<IDirect3DBaseTexture9*>(&material):expectedSampler)&&game.samples[20]==expectedSampler);
    assert(game.samples[1]==(fault==7?&material:nullptr));
    if((fault&&admitted)||(fault>=2&&fault<=5)){
     assert(game.rt[0]==(fault==2?&unknown:primary.mirror));
@@ -4223,11 +4226,37 @@ int main(){
   }
   currentCommand={};reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!depthTexture.refs&&!texture.refs);++cases;
  }
+ // A successor can be admitted inside a physical sampler read after
+ // retirement but before restoration. Exact private pointer reuse is not
+ // permission to change either pixel or vertex sampler.
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<4;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  privateCreate=true;
+  assert(StretchRectDest(&game,eye?&right:&left,nullptr,&aux,nullptr,0)==S_OK);
+  game.samples[0]=game.samples[20]=&texture;
+  auto* replacement=ExternalAtomicCandidates.sceneCopies[eye].mirrorTexture;
+  bool dirty=false;unsigned draws=0;
+  auto draw=[&](){
+   ++draws;assert(game.samples[0]==replacement&&game.samples[20]==replacement);
+   ++PresentEpoch;ExternalAtomicReplayEpoch=0;
+   if(fault==1)ExternalAtomicReplayEpoch=PresentEpoch;
+   if(fault==2)game.onSample=+[](){game.onSample=nullptr;ExternalAtomicReplayEpoch=PresentEpoch;};
+   if(fault==3)game.onSet=+[](){game.onSet=nullptr;ExternalAtomicReplayEpoch=PresentEpoch;};
+   return S_OK;
+  };
+  assert(R7ExecuteSceneSamplerDraw(&game,eye,draw,dirty)==E_FAIL&&!dirty&&draws==1);
+  assert(game.samples[0]==((fault==1||fault==2)?replacement:&texture));
+  assert(game.samples[20]==(fault?replacement:&texture));
+  assert(game.sets==(fault==0?4u:fault==3?3u:2u));
+  assert(ExternalAtomicReplayEpoch==(fault?PresentEpoch:0));
+  reset();assert(!texture.refs&&!replacement->refs);++cases;
+ }
  // Both actual replay callers use the same UP restoration transaction.
  // A successor may keep the same RT/Z graph yet change only vertex/index
  // bindings. Preserve that new input, including explicitly null slots.
  for(unsigned route=0;route<2;++route)for(unsigned eye=0;eye<2;++eye)
- for(unsigned indexed=0;indexed<2;++indexed)for(unsigned fault=0;fault<8;++fault){
+ for(unsigned indexed=0;indexed<2;++indexed)for(unsigned fault=0;fault<12;++fault){
   reset();IDirect3DVertexBuffer9 replacementVb{};IDirect3DIndexBuffer9 replacementIb{};
   if(route){
    IDirect3DTexture9* out=nullptr;
@@ -4255,6 +4284,12 @@ int main(){
      ExternalAtomicReplayEpoch=fault==5?0:PresentEpoch;
      if(fault==3||fault==4||fault==5){game.stream=&replacementVb;game.offset=7;game.stride=24;if(indexed)game.indices=&replacementIb;}
     }
+    if(fault>=8){
+     ++PresentEpoch;ExternalAtomicReplayEpoch=0;
+     if(fault==9)game.onStreamGet=+[](){game.onStreamGet=nullptr;ExternalAtomicReplayEpoch=PresentEpoch;};
+     if(fault==10&&indexed)game.onIndexGet=+[](){game.onIndexGet=nullptr;ExternalAtomicReplayEpoch=PresentEpoch;};
+     if(fault==11)game.onStreamSet=+[](){game.onStreamSet=nullptr;game.indices=newIb;};
+    }
    }else{
     ++stockDraws;assert(game.stream==&vb&&game.indices==&ib);
     game.stream=nullptr;if(indexed)game.indices=nullptr;
@@ -4272,15 +4307,21 @@ int main(){
    assert(result==(retired?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::Seeded)&&!pending.owner);
   }
   assert(privateDraws==1);
-  assert(ExternalAtomicReplayEpoch==(fault==5?0:PresentEpoch));
+  assert(ExternalAtomicReplayEpoch==((fault==5||fault==8||fault==11||(fault==10&&!indexed))?0:PresentEpoch));
   if(fault==1||fault==2){assert(!game.stream&&game.indices==(indexed?nullptr:&ib));assert(!game.streamSets&&!game.indexSets);}
-  if(fault>=3&&retired){
+  if(fault>=3&&fault<8&&retired){
    assert(game.stream==&replacementVb&&game.offset==7&&game.stride==24);
    assert(game.indices==((indexed||fault>=6)?&replacementIb:&ib));
    assert(game.streamSets==unsigned(fault>=6));
    assert(game.indexSets==unsigned(fault==7&&indexed));
   }
   if(!retired)assert(game.streamSets==1&&game.indexSets==indexed);
+  if(fault>=8){
+   assert(game.stream==(fault==9?nullptr:&vb));
+   assert(game.indices==(fault==11?&replacementIb:((indexed&&(fault==9||fault==10))?nullptr:&ib)));
+   assert(game.streamSets==unsigned(fault!=9));
+   assert(game.indexSets==unsigned(indexed&&fault==8));
+  }
   assert(!vb.refs&&!ib.refs&&!replacementVb.refs&&!replacementIb.refs);
   reset();++cases;
  }
