@@ -68,6 +68,9 @@ r29_poll=r29[a:r29.index("void R29OwnerRetireDirectTransportSlotPublication(",a)
 a=r29.index("R29OwnerDirectTransportCopyResult\n    R29OwnerCopyDirectTransportEyesAndIssueFence(")
 r29_copy=r29[a:r29.index("bool R29OwnerTryGetEffectTelemetrySnapshot(",a)]
 r32=(root/"src/vr/d3d9/stereo_renderer_r32.cpp").read_text()
+r22=(root/"src/vr/d3d9/stereo_renderer_r22.cpp").read_text()
+a=r22.index("        bool R22ApplyGameScissor(")
+r22_restore=r22[a:r22.index("        void R22FailClosedReplayState(",a)]
 a=r32.index("        bool R32RestoreWvp(")
 r32_restore=r32[a:r32.index("        template <typename LowerDraw>",a)]
 a=r32.index("std::uint32_t R32RejectedTransportGeneration=0;")
@@ -121,6 +124,9 @@ struct IDirect3DDevice9 {
     bool retireOnRt=false,retireOnDepth=false;
     unsigned rtWrites=0,depthWrites=0,viewportWrites=0,wvpWrites=0,wvpFailAt=0,wvpRetireAt=0;
     float wvp[16]{};
+    unsigned scissorWrites=0,scissorEnableWrites=0;
+    bool retireOnViewport=false,retireOnScissor=false;
+    HRESULT SetRenderState(DWORD,DWORD){++scissorEnableWrites;return S_OK;}
     bool wvpReadFail=false,wvpReadMismatch=false;
     HRESULT GetVertexShaderConstantF(UINT reg,float* data,UINT count){assert(reg==64&&count==4);std::memcpy(data,wvp,sizeof(wvp));if(wvpReadMismatch)data[0]+=1;return wvpReadFail?E_FAIL:S_OK;}
     HRESULT SetVertexShaderConstantF(UINT reg,const float* data,UINT count);
@@ -129,9 +135,9 @@ struct IDirect3DDevice9 {
     HRESULT GetDepthStencilSurface(IDirect3DSurface9** p);
     HRESULT GetViewport(D3DVIEWPORT9* out){*out=vp;return S_OK;}
     HRESULT GetScissorRect(RECT* out){*out=scissor;return S_OK;}
-    HRESULT SetViewport(const D3DVIEWPORT9* v){++viewportWrites;if(rejectViewportWidth==v->Width)return E_FAIL;vp=*v;return S_OK;}
+    HRESULT SetViewport(const D3DVIEWPORT9* v);
     HRESULT SetDepthStencilSurface(IDirect3DSurface9* s){depth=s;return S_OK;}
-    HRESULT SetScissorRect(const RECT* r){scissor=*r;return S_OK;}
+    HRESULT SetScissorRect(const RECT* r);
 };
 struct R7AtomicCandidatePair {
     struct Eye {IDirect3DSurface9 *color=nullptr,*depth=nullptr;} eyes[2]{};
@@ -195,6 +201,8 @@ struct DepthHook {
     template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* s){++d->depthWrites;if(!d->depthBindNoOp)d->depth=s;if(d->retireOnDepth)++ExternalAtomicCandidates.generation;return S_OK;}
 } SetDepthStencilSurfaceHook;
 std::uint64_t R7EyeStateGeneration() noexcept{return ExternalAtomicCandidates.generation;}
+HRESULT IDirect3DDevice9::SetViewport(const D3DVIEWPORT9* v){++viewportWrites;if(rejectViewportWidth==v->Width)return E_FAIL;vp=*v;if(retireOnViewport)++ExternalAtomicCandidates.generation;return S_OK;}
+HRESULT IDirect3DDevice9::SetScissorRect(const RECT* r){++scissorWrites;scissor=*r;if(retireOnScissor)++ExternalAtomicCandidates.generation;return S_OK;}
 constexpr UINT OutRunWvpRegister=64,OutRunWvpRegisterCount=4;
 HRESULT IDirect3DDevice9::SetVertexShaderConstantF(UINT reg,const float* data,UINT count){
     assert(count==1&&reg>=64&&reg<68);
@@ -426,6 +434,16 @@ bool R13ReadGpuCompletionSnapshotWithRebind(R13GpuCompletionSnapshot& s){++ackRe
  for(unsigned i=0;i<OutRunVR::RenderFrameRingSize;++i){s.completedFrameId[i]=ackFrame[i];}return true;}
 namespace spdlog {template<class... T>void warn(const char*,T...){} template<class... T>void info(const char*,T...){}}
 struct R29OwnerDirectTransportCopyResult {HRESULT hr;bool copyFailed;};
+'''
+r22_restore_support=r'''
+constexpr DWORD D3DRS_SCISSORTESTENABLE=174;
+struct R22ScissorSnapshot{D3DVIEWPORT9 viewport{};RECT rect{};DWORD enabled=1;bool valid=false;bool Valid()const{return valid;}};
+R22ScissorSnapshot R22GameScissor{};
+unsigned R22InternalReplayDepth=0;std::uint64_t R22ReplayGeneration=0;
+bool R22InternalViewportTouched=false,R22InternalRasterTouched=false,R9MonoBackupGap=false;
+bool R22SnapshotShadowedGameState(IDirect3DDevice9* d,R22ScissorSnapshot& out){out={d->vp,d->scissor,1,true};return true;}
+struct R22ViewportHook{explicit operator bool()const{return true;}template<class T>T stdcall(IDirect3DDevice9* d,const D3DVIEWPORT9* vp){return d->SetViewport(vp);}} R22SetViewportHook;
+void R20CancelInitialSeed(IDirect3DDevice9*){}
 '''
 r32_restore_support=r'''
 constexpr UINT R30SupportWvpFirstRegister=64,R30SupportWvpRegisterCount=4;
@@ -870,6 +888,25 @@ struct Fixture {
 int main(){
 
     unsigned cases=0;
+    // R22 actual outer raster restore: no stale writes after Reset,
+    // including Reset from viewport/scissor setters and nested replay.
+    for(unsigned fault=0;fault<6;++fault){
+        Fixture f;
+        {
+            R22ReplayScope scope(&f.d);assert(scope.stateValid);
+            R22InternalViewportTouched=true;R22InternalRasterTouched=true;
+            if(fault==1)++ExternalAtomicCandidates.generation;
+            if(fault==2)f.d.retireOnViewport=true;
+            if(fault==3)f.d.retireOnScissor=true;
+            if(fault==4){++ExternalAtomicCandidates.generation;R22ReplayScope nested(&f.d);assert(!nested.stateValid);}
+            if(fault==5)f.d.rejectViewportWidth=f.d.vp.Width;
+        }
+        assert(!R22InternalReplayDepth&&!R22ReplayGeneration&&!R22GameScissor.Valid());
+        assert(f.d.viewportWrites==(fault!=1&&fault!=4?1u:0u));
+        assert(f.d.scissorWrites==(fault==0||fault==3||fault==5?1u:0u));
+        assert(f.d.scissorEnableWrites==(fault==0||fault==5?1u:0u));
+        ++cases;
+    }
     // R32 actual restore owner, including skipped full viewport, depthless,
     // batch failure recovery, generation retirement and native c64 readback.
     for(unsigned fault=0;fault<10;++fault){
@@ -1822,6 +1859,6 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_restore_support+r32_restore+r32_resolve+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_restore+r32_restore_support+r32_restore+r32_resolve+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

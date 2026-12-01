@@ -330,6 +330,7 @@ namespace OutRunVRStereo
             const bool capture=rasterScope.NativeActive()&&rasterScope.NativeCurrent()&&
                 SUCCEEDED(device->GetScissorRect(&savedScissor))&&rasterScope.NativeCurrent()&&
                 SUCCEEDED(device->GetViewport(&savedViewport))&&rasterScope.NativeCurrent();
+            if(!rasterScope.Current())return E_FAIL;
             const HRESULT hr=R32ReviewRunRasterReplayGuard(
                 device, site, [&]() noexcept { return drawCall(true); },
                 onGuardActive);
@@ -1576,6 +1577,7 @@ namespace OutRunVRStereo
                         OutRunVR::StereoFailureRightWvpUploadFailed;
                     rightHr = E_FAIL;
                 }
+                if(!eyeScope.Current())rightHr=E_FAIL;
                 // RIGHT RT/depth/viewport/c64 setters can synchronously
                 // reenter game code after LEFT's source was validated.
                 // Reject a changed physical C993 or original game WVP
@@ -1638,6 +1640,10 @@ namespace OutRunVRStereo
                         rightHr = E_FAIL;
                     }
                 }
+                if(SUCCEEDED(rightHr)&&exactNativeHud&&
+                    !OutRunVR::HudNativeSource::SameSourceAfterNativeUpload(
+                        hudBeforeLeft,captureNativeHudSource()))
+                    rightHr=E_FAIL;
                 if(!eyeScope.Current())rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr))
                 {

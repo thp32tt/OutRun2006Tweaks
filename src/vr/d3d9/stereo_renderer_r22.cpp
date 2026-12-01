@@ -49,6 +49,7 @@ namespace OutRunVRStereo
         thread_local R22ScissorSnapshot R22GameScissor{};
         thread_local R22ScissorSnapshot R22ShadowState{};
         thread_local std::uint32_t R22InternalReplayDepth = 0;
+        thread_local std::uint64_t R22ReplayGeneration = 0;
         thread_local bool R22InternalViewportTouched = false;
         // Tracks mutations inside a draw replay that actually require the final
         // scissor restore; untouched mono/fallback draws can avoid two D3D9
@@ -321,17 +322,18 @@ namespace OutRunVRStereo
         }
 
         bool R22ApplyGameScissor(IDirect3DDevice9* device,
-            const R22ScissorSnapshot& state) noexcept
+            const R22ScissorSnapshot& state, std::uint64_t generation) noexcept
         {
-            if (!device || !state.Valid())
+            if (!device || !state.Valid() || R7EyeStateGeneration()!=generation)
                 return false;
             bool ok = true;
             if (FAILED(device->SetScissorRect(&state.rect)))
                 ok = false;
+            if(R7EyeStateGeneration()!=generation)return false;
             if (FAILED(device->SetRenderState(
                     D3DRS_SCISSORTESTENABLE, state.enabled)))
                 ok = false;
-            return ok;
+            return ok&&R7EyeStateGeneration()==generation;
         }
 
         struct R22ReplayScope
@@ -339,18 +341,21 @@ namespace OutRunVRStereo
             IDirect3DDevice9* device = nullptr;
             bool outer = false;
             bool stateValid = false;
+            std::uint64_t generation=0;
+            bool Current() const noexcept {return generation==R7EyeStateGeneration();}
 
-            explicit R22ReplayScope(IDirect3DDevice9* d) noexcept : device(d)
+            explicit R22ReplayScope(IDirect3DDevice9* d) noexcept : device(d),generation(R7EyeStateGeneration())
             {
                 outer = R22InternalReplayDepth++ == 0;
                 if (outer)
                 {
+                    R22ReplayGeneration=generation;
                     R22InternalViewportTouched = false;
                     R22InternalRasterTouched = false;
-                    stateValid = R22SnapshotShadowedGameState(device, R22GameScissor);
+                    stateValid = R22SnapshotShadowedGameState(device, R22GameScissor)&&Current();
                 }
                 else
-                    stateValid = R22GameScissor.Valid();
+                    stateValid = R22ReplayGeneration==generation&&R22GameScissor.Valid();
             }
 
             ~R22ReplayScope()
@@ -360,7 +365,7 @@ namespace OutRunVRStereo
                 if (outer)
                 {
                     bool restored = true;
-                    if (R22GameScissor.Valid())
+                    if (stateValid&&Current()&&R22GameScissor.Valid())
                     {
                         // SetViewportDestR22 intentionally restores only scissor state
                         // while an internal eye pass is active. Restoring the viewport
@@ -378,19 +383,21 @@ namespace OutRunVRStereo
                         // Every stereo viewport switch is still restored. Only a
                         // draw that neither switched viewport nor changed the
                         // scissor state can skip redundant state submissions.
-                        if (R22InternalViewportTouched || R22InternalRasterTouched)
+                        if (Current()&&(R22InternalViewportTouched || R22InternalRasterTouched))
                         {
-                            if (!R22ApplyGameScissor(device, R22GameScissor))
+                            if (!R22ApplyGameScissor(device, R22GameScissor,generation))
                                 restored = false;
                         }
                     }
-                    if (!restored)
+                    if (!restored&&Current())
                     {
                         R20CancelInitialSeed(device);
                         R9MonoBackupGap = true;
                         NoteRestoreFailure("R22 final viewport/scissor restore");
                     }
                     R22InternalViewportTouched = false;
+                    R22InternalRasterTouched = false;
+                    R22ReplayGeneration=0;
                     R22GameScissor = {};
                 }
             }
@@ -414,8 +421,9 @@ namespace OutRunVRStereo
         HRESULT __stdcall SetViewportDestR22(IDirect3DDevice9* device,
             const D3DVIEWPORT9* viewport)
         {
+            const auto generation=R7EyeStateGeneration();
             const HRESULT hr = R22SetViewportHook.stdcall<HRESULT>(device, viewport);
-            if (SUCCEEDED(hr) && IsGameDevice(device))
+            if (generation==R7EyeStateGeneration()&&SUCCEEDED(hr) && IsGameDevice(device))
             {
                 if (!InternalStereoPass && viewport)
                 {
@@ -423,10 +431,11 @@ namespace OutRunVRStereo
                     R22ShadowState.viewportValid = true;
                 }
                 else if (InternalStereoPass && R22InternalReplayDepth &&
-                    R22GameScissor.Valid())
+                    R22ReplayGeneration==generation&&R22GameScissor.Valid())
                 {
                     R22InternalViewportTouched = true;
-                    if (!R22ApplyGameScissor(device, R22GameScissor))
+                    if (!R22ApplyGameScissor(device, R22GameScissor,generation)&&
+                        generation==R7EyeStateGeneration())
                         NoteRestoreFailure("R22 scissor replay");
                 }
             }
@@ -436,7 +445,9 @@ namespace OutRunVRStereo
         HRESULT __stdcall SetScissorRectDestR22(IDirect3DDevice9* device,
             const RECT* rect)
         {
+            const auto generation=R7EyeStateGeneration();
             const HRESULT hr = R22SetScissorRectHook.stdcall<HRESULT>(device, rect);
+            if(generation!=R7EyeStateGeneration())return hr;
             if (SUCCEEDED(hr) && R22InternalReplayDepth && IsGameDevice(device))
                 R22InternalRasterTouched = true;
             if (SUCCEEDED(hr) && IsGameDevice(device) && !InternalStereoPass && rect)
@@ -450,7 +461,9 @@ namespace OutRunVRStereo
         HRESULT __stdcall SetRenderStateDestR22(IDirect3DDevice9* device,
             D3DRENDERSTATETYPE state, DWORD value)
         {
+            const auto generation=R7EyeStateGeneration();
             const HRESULT hr = R22SetRenderStateHook.stdcall<HRESULT>(device, state, value);
+            if(generation!=R7EyeStateGeneration())return hr;
             if (SUCCEEDED(hr) && R22InternalReplayDepth &&
                 state == D3DRS_SCISSORTESTENABLE && IsGameDevice(device))
                 R22InternalRasterTouched = true;
@@ -611,6 +624,7 @@ namespace OutRunVRStereo
             const HRESULT hr = R22ClearR20Hook.stdcall<HRESULT>(
                 device, count, rects, flags, color, z, stencil);
 
+            if(!replay.Current())return hr;
             R22ObserveDepthBaseline(mainBefore, fullGameClear, flags, hr);
 
             if (SUCCEEDED(hr) && mainBefore && !fullGameClear)
