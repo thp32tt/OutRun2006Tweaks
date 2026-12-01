@@ -832,6 +832,46 @@ int main(){
         assert(std::memcmp(&vp,&f.d.vp,sizeof(vp))==0&&std::memcmp(&clip,&f.d.scissor,sizeof(clip))==0);
         f.Restored();f.LiveUnchanged();assert(!f.Transfer().handled);++cases;
     }
+    // A real native publication callback is not a transport ownership
+    // check. Retire the destination at successive candidate validations.
+    for(unsigned fault=1;fault<=7;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+        static unsigned calls,retire;calls=0;retire=fault;
+        R7NativePublicationInput.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            if(++calls==retire)DirectTransportSlots[0].leftHandle=DirectTransportSlots[1].leftHandle;
+            return true;
+        };
+        auto tr=f.Transfer();assert(tr.handled&&FAILED(tr.hr)&&!f.slot.published&&!f.slot.producerPending);
+        assert(copyCalls==(fault<=3?0u:fault<=5?1u:2u)&&!fenceCalls);
+        assert(f.stock[0].pixels==1&&f.stock[1].pixels==1);++cases;
+    }
+    // Reject aliases before either candidate or stock physical write.
+    for(unsigned fault=0;fault<8;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+        if(fault==0)f.slot.leftSurface=f.slot.rightSurface;
+        if(fault==1)f.slot.leftHandle=f.slot.rightHandle;
+        if(fault==2)f.slot.leftSurface=&f.stock[0];
+        if(fault==3)f.slot.rightSurface=&f.priv[1];
+        if(fault==4)f.slot.leftSurface=&f.stockZ[0];
+        if(fault==5)f.slot.leftSurface=DirectTransportSlots[1].leftSurface;
+        if(fault==6)f.slot.rightHandle=DirectTransportSlots[1].rightHandle;
+        if(fault==7)f.slot.fence=DirectTransportSlots[1].fence;
+        auto tr=f.Transfer();assert(tr.handled&&FAILED(tr.hr)&&!copyCalls&&!fenceCalls);
+        assert(f.stock[0].pixels==1&&f.stock[1].pixels==1);++cases;
+    }
+    // The exact fenced destination must survive through the descriptor,
+    // including changes made without a generation increment.
+    for(unsigned stage=0;stage<2;++stage)for(unsigned fault=0;fault<5;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto ticket=f.Queue();
+        if(stage)assert(f.Complete(ticket));
+        if(fault==0)f.slot.leftSurface=&f.reserveOutput[0];
+        if(fault==1)f.slot.rightSurface=&f.reserveOutput[1];
+        if(fault==2)f.slot.leftHandle=&f.reserveOutput[0];
+        if(fault==3)f.slot.rightHandle=&f.reserveOutput[1];
+        if(fault==4)f.slot.fence=&f.reserveEvent;
+        assert(!(stage?f.Publish(ticket):f.Complete(ticket))&&!f.slot.published);
+        assert(testRing.slots[2].frameId==0);++cases;
+    }
     // Actual A4 begin/finish and stock-only decision with A2/A3.
     for(unsigned fault=0;fault<=5;++fault){
         Fixture f;const auto r=f.NativeStage(fault);

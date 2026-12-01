@@ -31,18 +31,27 @@ template<class OwnerCurrent,class CandidateCurrent,class CopyEye,class Fence>
 IsolatedPairTransfer TransferIsolatedPair(OwnerCurrent ownerCurrent,
     CandidateCurrent candidateCurrent,CopyEye copyEye,Fence fence) noexcept {
     if(!ownerCurrent())return IsolatedPairTransfer::Retired;
+    // Candidate validation may invoke a native callback. It is not an
+    // ownership check for the transport slot; recheck after each callback
+    // BEFORE another physical copy, including a callback that returns true.
     bool candidate=candidateCurrent();
+    if(!ownerCurrent())return IsolatedPairTransfer::Retired;
     if(candidate) {
         for(unsigned eye=0;eye<2;++eye) {
             if(!ownerCurrent())return IsolatedPairTransfer::Retired;
-            if(!candidateCurrent()||!copyEye(true,eye)) {candidate=false;break;}
+            const bool admitted=candidateCurrent();
             if(!ownerCurrent())return IsolatedPairTransfer::Retired;
-            if(!candidateCurrent()){candidate=false;break;}
+            if(!admitted||!copyEye(true,eye)) {candidate=false;break;}
+            if(!ownerCurrent())return IsolatedPairTransfer::Retired;
+            candidate=candidateCurrent();
+            if(!ownerCurrent())return IsolatedPairTransfer::Retired;
+            if(!candidate)break;
         }
     }
     // A receipt can be retired without replacing the device. If that
     // occurs before the fence, overwrite BOTH unpublished candidate eyes.
-    if(candidate&&!candidateCurrent())candidate=false;
+    if(candidate)candidate=candidateCurrent();
+    if(!ownerCurrent())return IsolatedPairTransfer::Retired;
     if(!candidate) {
         for(unsigned eye=0;eye<2;++eye) {
             if(!ownerCurrent())return IsolatedPairTransfer::Retired;
@@ -56,7 +65,11 @@ IsolatedPairTransfer TransferIsolatedPair(OwnerCurrent ownerCurrent,
     if(!ownerCurrent())return IsolatedPairTransfer::Retired;
     // The EVENT Issue itself may synchronously invalidate the scene
     // receipt. Never certify that slot; its owner must quarantine it.
-    if(candidate&&!candidateCurrent())return IsolatedPairTransfer::FenceFailed;
+    if(candidate){
+        const bool admitted=candidateCurrent();
+        if(!ownerCurrent())return IsolatedPairTransfer::Retired;
+        if(!admitted)return IsolatedPairTransfer::FenceFailed;
+    }
     return candidate?IsolatedPairTransfer::Candidate:IsolatedPairTransfer::Stock;
 }
 } // namespace OutRunVR::DinoSidecar

@@ -6355,18 +6355,47 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             R7TransferLease(const R7TransferLease&)=delete;
         };
         struct R7StagedTransfer {bool handled=false;HRESULT hr=E_FAIL;bool copyFailed=true;};
+        // A ring slot is an independent unpublished destination. A bad
+        // allocation/owner must not turn a private copy into a live-eye write
+        // or overwrite another slot still visible to the GPU/host.
+        bool R7TransportTargetDisjoint(const DirectTransportSlot& slot,
+            IDirect3DSurface9* stockLeft,IDirect3DSurface9* stockRight) noexcept
+        {
+            const auto* left=slot.leftSurface;const auto* right=slot.rightSurface;
+            const auto lh=slot.leftHandle,rh=slot.rightHandle;
+            if(!left||!right||left==right||!lh||!rh||lh==rh||!slot.fence||
+                !stockLeft||!stockRight||stockLeft==stockRight||
+                left==stockLeft||left==stockRight||right==stockLeft||right==stockRight)
+                return false;
+            for(const auto& eye:ExternalAtomicCandidates.eyes)
+                if(left==eye.color||right==eye.color||left==eye.depth||right==eye.depth)return false;
+            for(const auto* depth:ExternalAtomicCandidates.provenLiveDepth)
+                if(left==depth||right==depth)return false;
+            if(left==TrackedDepthStencil||right==TrackedDepthStencil||
+                left==RightEyeDepth||right==RightEyeDepth)return false;
+            for(const auto& other:DirectTransportSlots){
+                if(&other==&slot)continue;
+                if(left==other.leftSurface||left==other.rightSurface||
+                    right==other.leftSurface||right==other.rightSurface||
+                    lh==other.leftHandle||lh==other.rightHandle||
+                    rh==other.leftHandle||rh==other.rightHandle||slot.fence==other.fence)return false;
+            }
+            return true;
+        }
         template<class Current>
         R7StagedTransfer R7SubmitStockTransport(IDirect3DDevice9* device,DirectTransportSlot& slot,
             IDirect3DSurface9* stockLeft,IDirect3DSurface9* stockRight,bool exact,Current&& owner) noexcept
         {
             auto* const left=slot.leftSurface;auto* const right=slot.rightSurface;
             auto* const fence=slot.fence;
-            if(!device||!stockLeft||!stockRight||!left||!right||!fence||!owner()||
+            const auto lh=slot.leftHandle,rh=slot.rightHandle;
+            if(!device||!owner()||!R7TransportTargetDisjoint(slot,stockLeft,stockRight)||
                 slot.published||slot.producerPending||slot.atomicCopyQuarantined)return {true,E_FAIL,true};
             slot.atomicCopyQuarantined=true;
             auto same=[&](){return owner()&&slot.leftSurface==left&&slot.rightSurface==right&&
-                slot.fence==fence&&slot.atomicCopyQuarantined&&!slot.published&&!slot.producerPending&&
-                BackBuffer==stockLeft&&RightEyeSurface==stockRight;};
+                slot.fence==fence&&slot.leftHandle==lh&&slot.rightHandle==rh&&
+                slot.atomicCopyQuarantined&&!slot.published&&!slot.producerPending&&
+                BackBuffer==stockLeft&&RightEyeSurface==stockRight&&R7TransportTargetDisjoint(slot,stockLeft,stockRight);};
             HRESULT hr=E_FAIL;bool copied=false;
             {
                 R7TransferLease leftLease(left),rightLease(right),stockLeftLease(stockLeft),stockRightLease(stockRight);
@@ -6402,6 +6431,11 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             using namespace OutRunVR::DinoSidecar;
             const auto key=R7StagedVehicle;
             const auto input=R7NativePublicationInput;
+            const auto serial=R7AuxiliaryContentSerial;
+            auto* const left=ExternalAtomicCandidates.eyes[0].color;
+            auto* const right=ExternalAtomicCandidates.eyes[1].color;
+            auto* const leftZ=ExternalAtomicCandidates.eyes[0].depth;
+            auto* const rightZ=ExternalAtomicCandidates.eyes[1].depth;
             // Only the actual native model transaction can authorize a
             // staged pair. Validate the live native identity at each copy
             // and again after EVENT Issue, not merely the stored key.
@@ -6418,8 +6452,10 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     ExternalAtomicCandidates.provenLiveColor[1]==RightEyeSurface&&
                     ExternalAtomicCandidates.provenLiveDepth[0]==TrackedDepthStencil&&
                     ExternalAtomicCandidates.provenLiveDepth[1]==RightEyeDepth&&
-                    ExternalAtomicCandidates.eyes[0].color&&ExternalAtomicCandidates.eyes[0].depth&&
-                    ExternalAtomicCandidates.eyes[1].color&&ExternalAtomicCandidates.eyes[1].depth;
+                    left&&right&&leftZ&&rightZ&&left!=right&&leftZ!=rightZ&&
+                    ExternalAtomicCandidates.eyes[0].color==left&&ExternalAtomicCandidates.eyes[0].depth==leftZ&&
+                    ExternalAtomicCandidates.eyes[1].color==right&&ExternalAtomicCandidates.eyes[1].depth==rightZ&&
+                    R7AuxiliaryContentSerial==serial;
             };
             return input.publishCurrent&&current()&&input.publishCurrent(input)&&current();
         }
@@ -6435,29 +6471,40 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             slot.atomicPresentEpoch=0;slot.atomicTransportGeneration=0;slot.atomicFenceComplete=false;
             slot.atomicBoundary=slot.atomicRasterSerial=0;
             const auto key=R7NativeCompletedVehicle;
-            if(stockLeft!=BackBuffer||stockRight!=RightEyeSurface||
-                !R7StagedVehicleCurrent(device)){
+            const auto generation=ExternalAtomicCandidates.generation;
+            const auto boundary=R7CandidateBoundarySerial,epoch=PresentEpoch;
+            const auto transport=DirectTransportGeneration;
+            auto* const left=slot.leftSurface;auto* const right=slot.rightSurface;
+            auto* const event=slot.fence;
+            const auto lh=slot.leftHandle,rh=slot.rightHandle;
+            const auto admissionSerial=R7AuxiliaryContentSerial;
+            auto slotCurrent=[&](){return ExternalAtomicCandidates.generation==generation&&
+                R7CandidateBoundarySerial==boundary&&PresentEpoch==epoch&&
+                DirectTransportGeneration==transport&&DirectTransportResourcesReady&&!R7CandidateResetInFlight&&
+                !slot.published&&!slot.producerPending&&slot.leftSurface==left&&slot.rightSurface==right&&
+                slot.fence==event&&slot.leftHandle==lh&&slot.rightHandle==rh&&
+                stockLeft==BackBuffer&&stockRight==RightEyeSurface&&R7TransportTargetDisjoint(slot,stockLeft,stockRight);};
+            if(!slotCurrent())return {true,E_FAIL,true};
+            const bool admitted=R7StagedVehicleCurrent(device);
+            if(!slotCurrent()||slot.atomicCopyQuarantined)return {true,E_FAIL,true};
+            if(!admitted||R7AuxiliaryContentSerial!=admissionSerial){
                 if(key.present==PresentEpoch&&key.resource==ExternalAtomicCandidates.generation)
                     R7ReportNativePair(key,"CANDIDATE_REVOKED_STOCK_ROUTE",S_OK);
                 return {};
             }
-            const auto generation=ExternalAtomicCandidates.generation;
-            const auto boundary=R7CandidateBoundarySerial,epoch=PresentEpoch;
             R7SubmittedRasterEpoch=epoch;
             const auto rasterSerial=R7SubmittedRasterSerial;
-            const auto transport=DirectTransportGeneration;
-            auto* const left=slot.leftSurface;auto* const right=slot.rightSurface;
-            auto* const event=slot.fence;
             bool reserved=false;
-            auto ownerCurrent=[&](){return ExternalAtomicCandidates.generation==generation&&
-                R7CandidateBoundarySerial==boundary&&PresentEpoch==epoch&&
+            auto ownerCurrent=[&](){return slotCurrent()&&
                 R7SubmittedRasterEpoch==epoch&&R7SubmittedRasterSerial==rasterSerial&&
-                DirectTransportGeneration==transport&&DirectTransportResourcesReady&&
-                !slot.published&&!slot.producerPending&&slot.atomicCopyQuarantined==reserved&&left&&right&&event&&
-                slot.leftSurface==left&&slot.rightSurface==right&&slot.fence==event&&
-                stockLeft==BackBuffer&&stockRight==RightEyeSurface&&
-                !FrameStereoIncomplete&&!FrameRightDrawFailed;};
-            auto candidateCurrent=[&](){return R7StagedVehicleCurrent(device);};
+                slot.atomicCopyQuarantined==reserved&&!FrameStereoIncomplete&&!FrameRightDrawFailed;};
+            auto* const candidateLeft=ExternalAtomicCandidates.eyes[0].color;
+            auto* const candidateRight=ExternalAtomicCandidates.eyes[1].color;
+            auto candidateCurrent=[&](){return key.Same(R7NativeCompletedVehicle)&&
+                ExternalAtomicCandidates.eyes[0].color==candidateLeft&&
+                ExternalAtomicCandidates.eyes[1].color==candidateRight&&R7StagedVehicleCurrent(device)&&
+                key.Same(R7NativeCompletedVehicle)&&ExternalAtomicCandidates.eyes[0].color==candidateLeft&&
+                ExternalAtomicCandidates.eyes[1].color==candidateRight;};
             if(!ownerCurrent())return {true,E_FAIL,true};
             // Reserve before any driver calls; raw/reentrant ring scans cannot
             // select this slot while its EVENT has not yet been issued.
@@ -6469,8 +6516,6 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             {
             R7TransferLease leftLease(left),rightLease(right),stockLeftLease(stockLeft),stockRightLease(stockRight);
             R7TransferLease eventLease(event);
-            auto* const candidateLeft=ExternalAtomicCandidates.eyes[0].color;
-            auto* const candidateRight=ExternalAtomicCandidates.eyes[1].color;
             if(!ownerCurrent()||!candidateLeft||!candidateRight)return {true,E_FAIL,true};
             R7TransferLease candidateLeftLease(candidateLeft),candidateRightLease(candidateRight);
             result=TransferIsolatedPair(ownerCurrent,candidateCurrent,
@@ -6478,9 +6523,10 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     auto* src=candidate?(eye?candidateRight:candidateLeft):
                         (eye?stockRight:stockLeft);
                     auto* dst=eye?right:left;
+                    if(!ownerCurrent())return false;
                     last=StretchRectHook.stdcall<HRESULT>(device,src,nullptr,dst,nullptr,filter);
                     if(FAILED(last)&&filter!=D3DTEXF_NONE&&ownerCurrent()&&
-                        (!candidate||candidateCurrent()))
+                        (!candidate||candidateCurrent())&&ownerCurrent())
                         last=StretchRectHook.stdcall<HRESULT>(device,src,nullptr,dst,nullptr,D3DTEXF_NONE);
                     return SUCCEEDED(last);
                 },
@@ -6505,7 +6551,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             // Never recycle a slot with a possibly unqueued EVENT. Do not
             // quarantine a replacement allocated by a reentrant reset.
             if(DirectTransportGeneration==transport&&DirectTransportResourcesReady&&
-                slot.leftSurface==left&&slot.rightSurface==right&&slot.fence==event)
+                slot.leftSurface==left&&slot.rightSurface==right&&slot.fence==event&&
+                slot.leftHandle==lh&&slot.rightHandle==rh)
                 slot.atomicCopyQuarantined=true;
             R7ReportNativePair(key,"PAIR_REJECTED",hr);
             return {true,hr,result!=IsolatedPairTransfer::FenceFailed};
@@ -6614,19 +6661,37 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             std::uint32_t generation=0,frame=0,index=0;
             OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};
             std::uint64_t boundary=0,rasterSerial=0;
+            // Local-only identity, not an IPC or public ABI field. A fence
+            // may not certify a replacement slot with the same frame ID.
+            const void* left=nullptr;const void* right=nullptr;const void* event=nullptr;
+            const void* leftHandle=nullptr;const void* rightHandle=nullptr;
             explicit operator bool() const noexcept{return frame!=0;}
+            bool MatchesSlot(const DirectTransportSlot& slot) const noexcept {
+                return left&&right&&event&&leftHandle&&rightHandle&&left!=right&&leftHandle!=rightHandle&&
+                    left==slot.leftSurface&&right==slot.rightSurface&&event==slot.fence&&
+                    leftHandle==slot.leftHandle&&rightHandle==slot.rightHandle;
+            }
         };
+        R7AtomicPresentTicket R7MakeAtomicPresentTicket(std::uint32_t index) noexcept
+        {
+            if(index>=DirectTransportSlots.size())return {};
+            const auto& slot=DirectTransportSlots[index];
+            return {slot.atomicPresentEpoch,slot.atomicTransportGeneration,slot.frameId,index,
+                slot.nativeVehicle,slot.atomicBoundary,slot.atomicRasterSerial,
+                slot.leftSurface,slot.rightSurface,slot.fence,slot.leftHandle,slot.rightHandle};
+        }
         R7AtomicPresentTicket R7CaptureAtomicPresent(std::uint32_t frameId) noexcept
         {
             if(!frameId||ActiveDirectTransportSlot>=DirectTransportSlots.size())return {};
             const auto& slot=DirectTransportSlots[ActiveDirectTransportSlot];
             if(!slot.atomicPresentEpoch||slot.frameId!=frameId)return {};
-            return {slot.atomicPresentEpoch,slot.atomicTransportGeneration,frameId,ActiveDirectTransportSlot,
-                slot.nativeVehicle,slot.atomicBoundary,slot.atomicRasterSerial};
+            return R7MakeAtomicPresentTicket(ActiveDirectTransportSlot);
         }
         bool R7AtomicTicketFrameCurrent(const R7AtomicPresentTicket& ticket) noexcept
         {
-            return ticket&&ticket.epoch==PresentEpoch&&R7SubmittedRasterEpoch==ticket.epoch&&
+            return ticket&&ticket.index<DirectTransportSlots.size()&&
+                ticket.MatchesSlot(DirectTransportSlots[ticket.index])&&
+                ticket.epoch==PresentEpoch&&R7SubmittedRasterEpoch==ticket.epoch&&
                 ticket.rasterSerial==R7SubmittedRasterSerial&&ticket.boundary==R7CandidateBoundarySerial&&
                 ticket.generation&&ticket.generation==DirectTransportGeneration&&
                 DirectTransportResourcesReady&&!R7CandidateResetInFlight&&
@@ -6683,7 +6748,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 for(const auto& eye:ExternalAtomicCandidates.eyes)
                     privateAlias|=slot.leftSurface==eye.color||slot.rightSurface==eye.color||
                         slot.leftSurface==eye.depth||slot.rightSurface==eye.depth;
-                if(privateAlias)continue;
+                if(privateAlias||!R7TransportTargetDisjoint(slot,stockLeft,stockRight))continue;
                 auto* const left=slot.leftSurface;auto* const right=slot.rightSurface;
                 auto* const event=slot.fence;
                 const auto lh=slot.leftHandle,rh=slot.rightHandle;
@@ -6732,7 +6797,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     slot.fence==event&&slot.leftHandle==lh&&slot.rightHandle==rh&&
                     slot.producerPending&&slot.atomicCopyQuarantined&&
                     slot.pendingFrameId==primary.frame&&!slot.published;};
-                auto current=[&](){return owned()&&primaryCurrent();};
+                auto current=[&](){return owned()&&primaryCurrent()&&R7TransportTargetDisjoint(slot,stockLeft,stockRight);};
                 // Pending+quarantine precede all driver calls. A failed EVENT
                 // must never allow a stale prior query result to recycle this slot.
                 InternalPassScope guard;
@@ -6759,8 +6824,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 slot.atomicPresentEpoch=primary.epoch;slot.atomicTransportGeneration=primary.generation;
                 slot.atomicBoundary=primary.boundary;slot.atomicRasterSerial=primary.rasterSerial;
                 slot.frameId=primary.frame;
-                return {primary.epoch,primary.generation,primary.frame,index,{},
-                    primary.boundary,primary.rasterSerial};
+                return R7MakeAtomicPresentTicket(index);
             }
             return {};
         }
@@ -6807,8 +6871,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             if(FAILED(stock.hr)||!rewriting()||slot.atomicCopyQuarantined)return {};
             slot.producerPending=true;slot.pendingFrameId=primary.frame;
             R7ReportNativePair(primary.nativeVehicle,"STOCK_NO_RESERVE_EVENT_QUEUED",S_OK);
-            return {primary.epoch,primary.generation,primary.frame,primary.index,{},
-                primary.boundary,primary.rasterSerial};
+            return R7MakeAtomicPresentTicket(primary.index);
         }
         // This runs on the actual pre-Present path. If no backup or safe
         // same-slot rewrite exists, the selector must hold the last frame.

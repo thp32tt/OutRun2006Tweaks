@@ -55,5 +55,18 @@ int main(){
         assert(r==(mode==0?IsolatedPairTransfer::Candidate:mode==1?IsolatedPairTransfer::FenceFailed:IsolatedPairTransfer::Retired));
         ++cases;
     }
+    // A true-returning candidate validator can retire the transport owner.
+    // No physical copy or fence may run after any such callback.
+    for(unsigned revoke=1;revoke<=7;++revoke){
+        bool owner=true;unsigned checks=0,copies=0,fences=0;
+        const auto result=TransferIsolatedPair([&](){return owner;},[&](){
+            if(++checks==revoke)owner=false;
+            return true;
+        },[&](bool external,unsigned){assert(owner&&external);++copies;return true;},
+        [&](){assert(owner);++fences;return true;});
+        assert(result==IsolatedPairTransfer::Retired&&checks==revoke);
+        assert(copies==(revoke<=2?0u:revoke<=4?1u:2u));
+        assert(fences==unsigned(revoke==7));++cases;
+    }
     std::cout<<"ISOLATED_WHOLE_VEHICLE_PAIR_PASS "<<cases<<"\n";
 }

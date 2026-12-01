@@ -4600,6 +4600,17 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 160,
+      "base_head": "c86a236c48efc08955505280660e16b5c55b2c13",
+      "focus": "A2/A3 exact native pair transfer owner and fenced descriptor identity",
+      "implementation": "Fence the native candidate publication callback with transport ownership checks before each physical copy and after final EVENT validation; bind the actual independent transport slot surfaces/handles/query through submission, reserve and descriptor. Reject live/private/other slot aliases before any write, including stock fallback. Validate native candidate eye identity and auxiliary serial across publication callback. Add actual native stage/transport owner mutation, alias and fenced descriptor identity negatives plus generic true-returning callback retirement matrix.",
+      "test": "Draft production source + regression: extracted actual C++17 stage/transport 318 PASS; generic isolated transaction 508 PASS, including true-returning callback owner retirement, eight alias and ten fenced destination substitutions. N100 minimal temporary source compile -O0 (ChatGPT environment GitHub DNS unavailable). Prior 159 final c86a236c Windows Build 46566787211 and exact package 46566787226 success; all-car 46566787204 failed OVC smoke, PBR-HLSL job success. HMD UNTESTED.",
+      "ci": "New exact SHA pending.",
+      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Full 16-car OVC smoke and actual GPU mixed graph/HMD/FPS remain unverified. No activation, ABI, v0.03 or private asset changes.",
+      "next_source_action": "Integrate mixed auxiliary graph receipts through ordered native stage, final candidate/stock EVENT and descriptor publication; extend failure injection for native gap/tail and reserve ownership."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 159,
       "base_head": "20e386ba48ed8e5739bc554ee879198ef015deb5",
       "focus": "A2/A4 eye-specific MRT/INTZ initialization receipt and deferred producer content",
@@ -4608,17 +4619,6 @@
       "ci": "6e8d42e420a824ef87a023daf480c682b89d784c: Build 46566385206, HUD 46566385244, all-car 46566385366, exact package 46566385347 in progress at observation. Final SHA pending; no HMD pass.",
       "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Combined mocked physical owner path exercised, real GPU mixed MRT/INTZ, native whole-vehicle final transport with complete mixed graph, full 16-car material/runtime and measured FPS still unverified. No activation, ABI, v0.03 or private asset changes.",
       "next_source_action": "Next production slice: connect actual mixed auxiliary graph receipts to native finish and final descriptor transport across the completed whole-vehicle pair, preserving early screen ordering and stock fallback. Check exact Windows CI at integration gate; profile real GPU before further caching."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 157,
-      "base_head": "7b126182d818daa08c5de1b58484f220010288ca",
-      "focus": "A2 split vehicle raster continuity with A1 attachment restoration and A3 transfer",
-      "implementation": "Native leaf now owns a value receipt of both camera transforms, viewport including depth range and scissor from completed opaque/dashboard stage. Late glass checks exact transform continuity and uses the earlier private raster geometry even if intervening native passes change live viewport/scissor. Existing R7 attachment transaction separately captures and restores current live geometry, verifies private vs live bindings and retires candidate on mismatch, setter failure or missing phase receipt. Final native finish requires both phases and receipt. Added actual ordered stage+transfer positive geometry-change case and camera drift, missing receipt and viewport setter failure negatives. Follow-up connects both actual main-eye copy/fill owners to an explicit-write ordering fence even without a native HUD semantic token; pre-opaque or post-glass writes still use the existing proof paths, offscreen producers remain eligible. Added unknown-semantic scene copy, shared copy and fill positives/negatives.",
-      "test": "b1bf040b9ad936b000980cf2748f51343400c207: actual ordered stage/transport C++17 -O0 -Wall -Wextra -Werror -pedantic 286 PASS (N100 minimal extracted test; exact production code, changed local harness optimization only). Follow-up copy/fill integration and final SHA CI pending. Previous 156 Windows Build, x86/x64 package and HUD success; all-car failure at OVC smoke. HMD UNTESTED.",
-      "ci": "New exact SHA pending.",
-      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Early screen composite before glass still conservatively declines. Mixed actual MRT/shadow/copy/consumer final transport and GPU performance not verified; allocation role matching conservative. Guard, ABI, v0.03 and original stock route unchanged. Explicit main writes between phases remain conservative stock fallback.",
-      "next_source_action": "Run final focused auxiliary copy/fill and stage/transport regression, then connect the preserved actual independent MRT/INTZ producer, explicit copy and mixed consumer receipts to the final native pair transfer without moving early screen operations across glass."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
