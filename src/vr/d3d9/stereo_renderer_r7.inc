@@ -7507,7 +7507,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             using Replay=OutRunVR::DinoSidecar::NativeVehicleStockReplay;
             Replay* owner=nullptr;
             OutRunVR::DinoSidecar::IsolatedVehicleKey key{};
-            R7NativeOuterRasterScope() noexcept {
+            explicit R7NativeOuterRasterScope(bool capture=true) noexcept {
+                if(!capture)return;
                 auto* r=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
                 if(r&&r->AuxiliaryOwner()&&ExternalAtomicReplayEpoch==PresentEpoch&&
                     r->key.resource==ExternalAtomicCandidates.generation&&

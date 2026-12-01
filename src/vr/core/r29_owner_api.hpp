@@ -13,6 +13,8 @@
 #include <d3d9.h>
 #include "../runtime_eligibility.hpp"
 #include "../ipc/protocol.hpp"
+#include "../game/external_car_isolated_transaction.hpp"
+namespace OutRunVR::DinoSidecar { struct NativeVehicleStockReplay; }
 
 namespace OutRunVRStereo
 {
@@ -99,6 +101,30 @@ namespace OutRunVRStereo
         IDirect3DDevice9* device, IDirect3DSurface9* target,
         IDirect3DSurface9* depth, const D3DVIEWPORT9& viewport,
         const float* originalWvp, bool restoreWvp) noexcept;
+    // Internal split-TU transaction, not part of the DLL/shared IPC ABI.
+    // The generation is captured BEFORE LEFT, never borrowed again at restore.
+    class R29OwnerEyeScope final
+    {
+        std::uint64_t generation_=0;
+        OutRunVR::DinoSidecar::NativeVehicleStockReplay* nativeOwner_=nullptr;
+        OutRunVR::DinoSidecar::IsolatedVehicleKey nativeKey_{};
+    public:
+        R29OwnerEyeScope() noexcept;
+        ~R29OwnerEyeScope();
+        R29OwnerEyeScope(const R29OwnerEyeScope&)=delete;
+        R29OwnerEyeScope& operator=(const R29OwnerEyeScope&)=delete;
+        bool Current() const noexcept;
+        bool NativeActive() const noexcept {return nativeOwner_!=nullptr;}
+        bool NativeCurrent() const noexcept;
+        std::uint64_t ContentSerial() const noexcept;
+        bool ReadbackCurrent(std::uint64_t serial) const noexcept;
+        bool Restore(IDirect3DDevice9* device,IDirect3DSurface9* rt,
+            IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,
+            const float* wvp,bool restoreWvp,bool depthless=false) const noexcept;
+        void Complete(bool restored) noexcept;
+        void Complete(bool restored,IDirect3DDevice9* device,IDirect3DSurface9* rt,
+            IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) noexcept;
+    };
     bool R29OwnerStereoWanted() noexcept;
     bool R29OwnerTargetIsBackBuffer() noexcept;
     bool R29OwnerExchangeInternalStereoPass(bool active) noexcept;

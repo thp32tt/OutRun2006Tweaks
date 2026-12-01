@@ -3921,6 +3921,7 @@ namespace OutRunVRStereo
                 return Attempt::Declined();
 
             R30CaptureSkyGlowSceneBeforeHud(device);
+            R29OwnerEyeScope outer;
             const auto rawDraw = [&]() noexcept {
                 return R29OwnerCallRawDrawIndexedPrimitive(
                     device, type, baseVertexIndex, minVertexIndex,
@@ -3928,20 +3929,22 @@ namespace OutRunVRStereo
             };
             const auto setEye = [&](int eye) noexcept {
                 R30ScopedInternalPass guard;
-                return SUCCEEDED(device->SetTransform(
+                return outer.Current()&&SUCCEEDED(device->SetTransform(
                            D3DTS_PROJECTION,
-                           &eyeProjection[eye])) &&
+                           &eyeProjection[eye])) && outer.Current()&&
                     SUCCEEDED(device->SetScissorRect(
-                        &eyeScissors[eye]));
+                        &eyeScissors[eye]))&&outer.Current();
             };
             const auto restoreOverlay = [&]() noexcept {
                 R30ScopedInternalPass guard;
+                if(!outer.Current())return false;
                 const bool projection = SUCCEEDED(
                     device->SetTransform(
                         D3DTS_PROJECTION, &stockProjection));
+                if(!outer.Current())return false;
                 const bool scissor = SUCCEEDED(
                     device->SetScissorRect(&stockScissor));
-                return projection && scissor;
+                return projection && scissor&&outer.Current();
             };
 
             if (!setEye(0))
@@ -3974,6 +3977,11 @@ namespace OutRunVRStereo
                 return Attempt::AfterDraw(leftHr, restored, static_cast<HRESULT>(E_FAIL));
             }
 
+            if(!outer.Current()){
+                R29OwnerNoteRestoreFailure("R84/F11 retired eye owner");
+                R29OwnerArmMonoSafety();
+                return Attempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
+            }
             const auto frame = R29OwnerCaptureFrameSnapshot();
             IDirect3DSurface9* const savedRt =
                 R29OwnerBorrowTrackedRenderTarget();
@@ -3985,30 +3993,40 @@ namespace OutRunVRStereo
             bool restoreOk = true;
             {
                 R30ScopedInternalPass guard;
-                rightHr = R29OwnerCallOriginalSetRenderTarget(
-                    device, 0u, frame.rightEyeSurface);
-                if (SUCCEEDED(rightHr))
+                rightHr = outer.Current()?R29OwnerCallOriginalSetRenderTarget(
+                    device, 0u, frame.rightEyeSurface):E_FAIL;
+                if (SUCCEEDED(rightHr)&&outer.Current())
                     rightHr =
                         R29OwnerCallOriginalSetDepthStencilSurface(
                             device,
                             savedDepth ?
                                 frame.rightEyeDepth : nullptr);
-                if (SUCCEEDED(rightHr))
+                if (SUCCEEDED(rightHr)&&outer.Current())
                     rightHr = device->SetViewport(
                         &state.viewport);
-                if (SUCCEEDED(rightHr) && !setEye(1))
+                if (SUCCEEDED(rightHr)&&outer.Current() && !setEye(1))
                     rightHr = E_FAIL;
-                if (SUCCEEDED(rightHr))
+                if (SUCCEEDED(rightHr)&&outer.Current())
                 {
                     rightFailure =
                         OutRunVR::StereoFailureRightDrawFailed;
                     rightHr = rawDraw();
                 }
-                restoreOk = R29OwnerRestoreRightPassState(
-                    device, savedRt, savedDepth,
-                    state.viewport, nullptr, false);
+                if(!outer.Current())rightHr=E_FAIL;
+                restoreOk = outer.Restore(device,savedRt,savedDepth,state.viewport,nullptr,false);
             }
             restoreOk = restoreOverlay() && restoreOk;
+            bool nativeRestored=restoreOk;
+            if(outer.NativeActive()&&nativeRestored&&outer.NativeCurrent()){
+                const auto serial=outer.ContentSerial();
+                D3DMATRIX projection{};RECT scissor{};
+                nativeRestored=SUCCEEDED(device->GetTransform(D3DTS_PROJECTION,&projection))&&
+                    outer.ReadbackCurrent(serial)&&std::memcmp(&projection,&stockProjection,sizeof(projection))==0&&
+                    SUCCEEDED(device->GetScissorRect(&scissor))&&outer.ReadbackCurrent(serial)&&
+                    scissor.left==stockScissor.left&&scissor.top==stockScissor.top&&
+                    scissor.right==stockScissor.right&&scissor.bottom==stockScissor.bottom;
+            }
+            outer.Complete(SUCCEEDED(rightHr)&&nativeRestored,device,savedRt,savedDepth,state.viewport);
 
             if (SUCCEEDED(rightHr) && restoreOk)
             {
@@ -6086,25 +6104,7 @@ namespace OutRunVRStereo
             return true;
         }
 
-        // Mirror R9's exact RT/viewport/WVP restore order while omitting only
-        // the provably redundant null-depth setter. On any uncertain state,
-        // callers use the original complete R29/R9 restoration unchanged.
-        inline bool R30RestoreDepthlessRightPassState(
-            IDirect3DDevice9* device, IDirect3DSurface9* savedRt,
-            const D3DVIEWPORT9& savedViewport,
-            const float* originalConstants, bool restoreWvp) noexcept
-        {
-            bool ok = true;
-            if (savedRt && FAILED(R29OwnerCallOriginalSetRenderTarget(
-                    device, 0u, savedRt)))
-                ok = false;
-            if (FAILED(device->SetViewport(&savedViewport)))
-                ok = false;
-            if (restoreWvp &&
-                !R29OwnerSetWvpOneRegisterAtATime(device, originalConstants))
-                ok = false;
-            return ok;
-        }
+        // Depthless and ordinary restores share the captured R29 eye scope.
 
 
         // The original 6 +TIME E8 parents feed both queued sprite quads
@@ -6320,6 +6320,7 @@ namespace OutRunVRStereo
             // route passes an attempt bit because SetStreamSource can fail
             // before any GPU Draw; that exact case must remain eligible for
             // native DrawPrimitiveUP fallback without poisoning this Present.
+            R29OwnerEyeScope outer;
             const bool deferLeftAccounting =
                 physicalLeftDrawAttempted != nullptr;
             if (!deferLeftAccounting)
@@ -6474,7 +6475,12 @@ namespace OutRunVRStereo
                 return leftHr;
             }
 
-            // Capture after the left-eye draw; reuse one coherent R29 owner view.
+            // The physical LEFT may retire the entire lower owner.
+            if(!outer.Current()){
+                R29OwnerNoteRestoreFailure("R30 XYZRHW retired eye owner");
+                R29OwnerArmMonoSafety();
+                return leftHr;
+            }
             const auto frame = R29OwnerCaptureFrameSnapshot();
             IDirect3DSurface9* savedRt = R29OwnerBorrowTrackedRenderTarget();
             IDirect3DSurface9* savedDepth = frame.trackedDepthStencil;
@@ -6489,17 +6495,17 @@ namespace OutRunVRStereo
             bool restoreOk = true;
             {
                 R30ScopedInternalPass guard;
-                rightHr = R29OwnerCallOriginalSetRenderTarget(
-                    device, 0u, frame.rightEyeSurface);
-                if (SUCCEEDED(rightHr) && !depthlessPass)
+                rightHr = outer.Current()?R29OwnerCallOriginalSetRenderTarget(
+                    device, 0u, frame.rightEyeSurface):E_FAIL;
+                if (SUCCEEDED(rightHr)&&outer.Current() && !depthlessPass)
                     rightHr = R29OwnerCallOriginalSetDepthStencilSurface(
                         device, savedDepth ? frame.rightEyeDepth : nullptr);
-                if (SUCCEEDED(rightHr))
+                if (SUCCEEDED(rightHr)&&outer.Current())
                     rightHr = device->SetViewport(&state.viewport);
                 // Native setters after LEFT can reenter a new +TIME queue
                 // node or original c64 writer. RIGHT's already transformed
                 // vertices must belong to the same physical source.
-                if (SUCCEEDED(rightHr) && exactStage)
+                if (SUCCEEDED(rightHr)&&outer.Current() && exactStage)
                 {
                     OutRunVR::StageExtensionPhysical::Source atRight{};
                     if (!R30CaptureStagePhysicalSource(atRight) ||
@@ -6515,7 +6521,7 @@ namespace OutRunVRStereo
                 // and original game c64 generation. RT/depth/viewport
                 // setters after LEFT can reenter a different GOAL child.
                 // Only the original exact producer may submit RIGHT.
-                if (SUCCEEDED(rightHr) && exactGoal)
+                if (SUCCEEDED(rightHr)&&outer.Current() && exactGoal)
                 {
                     OutRunVR::GoalPhysical::Source atRight{};
                     if (!R30CaptureGoalPhysicalSource(atRight) ||
@@ -6531,7 +6537,7 @@ namespace OutRunVRStereo
                 // producer boundary. LEFT's post-draw snapshot is not enough:
                 // prove that the exact same vehicle/SpriteNode/pose/shader/FVF
                 // still owns the physical command immediately before RIGHT.
-                if (SUCCEEDED(rightHr) && exactRank)
+                if (SUCCEEDED(rightHr)&&outer.Current() && exactRank)
                 {
                     OutRunVR::RankMarker::PhysicalRankSource atRight{};
                     if (!R30CaptureProjectedRankPhysicalSource(
@@ -6549,7 +6555,7 @@ namespace OutRunVRStereo
                 // The RT/depth/viewport setters above can reenter game code;
                 // a post-LEFT stamp alone must not authorize a different
                 // SpriteNode/pose/draw serial to receive the transformed eye.
-                if (SUCCEEDED(rightHr) && protectFixedFnRankHud &&
+                if (SUCCEEDED(rightHr)&&outer.Current() && protectFixedFnRankHud &&
                     !OutRunVR::HudNativeSource::SameFixedFnRankHudAfterLeft(
                         fixedRankBefore, captureFixedRankHud()))
                 {
@@ -6557,18 +6563,16 @@ namespace OutRunVRStereo
                         OutRunVR::StereoFailureRightStateFailed;
                     rightHr = E_FAIL;
                 }
-                if (SUCCEEDED(rightHr))
+                if (SUCCEEDED(rightHr)&&outer.Current())
                 {
                     rightFailure =
                         OutRunVR::StereoFailureRightDrawFailed;
                     rightHr = rightDraw();
                 }
-                restoreOk = depthlessPass
-                    ? R30RestoreDepthlessRightPassState(
-                        device, savedRt, state.viewport, nullptr, false)
-                    : R29OwnerRestoreRightPassState(
-                        device, savedRt, savedDepth, state.viewport, nullptr, false);
+                if(!outer.Current())rightHr=E_FAIL;
+                restoreOk=outer.Restore(device,savedRt,savedDepth,state.viewport,nullptr,false,depthlessPass);
             }
+            outer.Complete(SUCCEEDED(rightHr)&&restoreOk,device,savedRt,savedDepth,state.viewport);
 
             // Left success does not prove the right GPU Draw/restore.
             OutRunVR::UniversalTrace::ScopedDraw::RecordR30EyePair(
@@ -8373,18 +8377,19 @@ namespace OutRunVRStereo
 
             // From this point the draw is owned by R30. The steady-state frame
             // intentionally has no complete independent mono history.
+            R29OwnerEyeScope outer;
             bool leftWvpOk = false;
             {
                 R30ScopedInternalPass guard;
-                leftWvpOk = R29OwnerSetWvpOneRegisterAtATime(
-                    device, eyeConstants[0]);
+                leftWvpOk = outer.Current()&&R29OwnerSetWvpOneRegisterAtATime(
+                    device, eyeConstants[0])&&outer.Current();
             }
             if (!leftWvpOk)
             {
                 bool restored = false;
                 {
                     R30ScopedInternalPass guard;
-                    restored = R29OwnerSetWvpOneRegisterAtATime(device, original);
+                    restored = outer.Current()&&R29OwnerSetWvpOneRegisterAtATime(device, original);
                 }
                 if (!restored)
                 {
@@ -8420,7 +8425,7 @@ namespace OutRunVRStereo
                 bool restored = false;
                 {
                     R30ScopedInternalPass guard;
-                    restored = R29OwnerSetWvpOneRegisterAtATime(device, original);
+                    restored = outer.Current()&&R29OwnerSetWvpOneRegisterAtATime(device, original);
                 }
                 R29OwnerReportStereoFailure(OutRunVR::StereoFailureLeftDrawFailed,
                     site, leftHr);
@@ -8447,7 +8452,7 @@ namespace OutRunVRStereo
                     bool restored = false;
                     {
                         R30ScopedInternalPass guard;
-                        restored = R29OwnerSetWvpOneRegisterAtATime(
+                        restored = outer.Current()&&R29OwnerSetWvpOneRegisterAtATime(
                             device, original);
                     }
                     R29OwnerMarkRightDrawFailed();
@@ -8474,7 +8479,7 @@ namespace OutRunVRStereo
                     bool restored = false;
                     {
                         R30ScopedInternalPass guard;
-                        restored = R29OwnerSetWvpOneRegisterAtATime(
+                        restored = outer.Current()&&R29OwnerSetWvpOneRegisterAtATime(
                             device, original);
                     }
                     R29OwnerMarkRightDrawFailed();
@@ -8509,7 +8514,7 @@ namespace OutRunVRStereo
                 bool restored = false;
                 {
                     R30ScopedInternalPass guard;
-                    restored = R29OwnerSetWvpOneRegisterAtATime(
+                    restored = outer.Current()&&R29OwnerSetWvpOneRegisterAtATime(
                         device, original);
                 }
                 R29OwnerMarkRightDrawFailed();
@@ -8526,7 +8531,12 @@ namespace OutRunVRStereo
                 return R30ScreenDrawAttempt::AfterDraw(leftHr, restored, static_cast<HRESULT>(E_FAIL));
             }
 
-            // Game left-eye draw may update tracked surfaces.
+            // Do not borrow successor attachments after LEFT retired its owner.
+            if(!outer.Current()){
+                R29OwnerNoteRestoreFailure("R30 HUD retired eye owner");
+                R29OwnerArmMonoSafety();
+                return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
+            }
             frame = R29OwnerCaptureFrameSnapshot();
             IDirect3DSurface9* savedRt = R29OwnerBorrowTrackedRenderTarget();
             IDirect3DSurface9* savedDepth = frame.trackedDepthStencil;
@@ -8541,16 +8551,16 @@ namespace OutRunVRStereo
             bool restoreOk = true;
             {
                 R30ScopedInternalPass guard;
-                rightHr = R29OwnerCallOriginalSetRenderTarget(
-                    device, 0u, frame.rightEyeSurface);
-                if (SUCCEEDED(rightHr) && !depthlessPass)
+                rightHr = outer.Current()?R29OwnerCallOriginalSetRenderTarget(
+                    device, 0u, frame.rightEyeSurface):E_FAIL;
+                if (SUCCEEDED(rightHr)&&outer.Current() && !depthlessPass)
                 {
                     rightHr = R29OwnerCallOriginalSetDepthStencilSurface(
                         device, savedDepth ? frame.rightEyeDepth : nullptr);
                 }
-                if (SUCCEEDED(rightHr))
+                if (SUCCEEDED(rightHr)&&outer.Current())
                     rightHr = device->SetViewport(&savedViewport);
-                if (SUCCEEDED(rightHr) &&
+                if (SUCCEEDED(rightHr)&&outer.Current() &&
                     !R29OwnerSetWvpOneRegisterAtATime(device, eyeConstants[1]))
                 {
                     rightFailure =
@@ -8561,7 +8571,7 @@ namespace OutRunVRStereo
                 // another original callback after the post-LEFT fence.
                 // Revalidate the same C993 call and original c64 writer
                 // before issuing any second physical GPU submission.
-                if (SUCCEEDED(rightHr) && exactCentre)
+                if (SUCCEEDED(rightHr)&&outer.Current() && exactCentre)
                 {
                     const CentrePhysicalSource atRight = captureCentre();
                     if (!OutRunVR::LensCentre::SameCentreForRightEye(
@@ -8574,7 +8584,7 @@ namespace OutRunVRStereo
                 }
                 // RIGHT RT/depth/viewport/c64 setters may replace the
                 // physical +TIME source after its LEFT Draw succeeded.
-                if (SUCCEEDED(rightHr) && exactStage)
+                if (SUCCEEDED(rightHr)&&outer.Current() && exactStage)
                 {
                     OutRunVR::StageExtensionPhysical::Source atRight{};
                     if (!R30CaptureStagePhysicalSource(atRight) ||
@@ -8586,17 +8596,23 @@ namespace OutRunVRStereo
                         rightHr = E_FAIL;
                     }
                 }
-                if (SUCCEEDED(rightHr))
+                if (SUCCEEDED(rightHr)&&outer.Current())
                 {
                     rightFailure = OutRunVR::StereoFailureRightDrawFailed;
                     rightHr = actualDraw();
                 }
-                restoreOk = depthlessPass
-                    ? R30RestoreDepthlessRightPassState(
-                        device, savedRt, savedViewport, original, true)
-                    : R29OwnerRestoreRightPassState(
-                        device, savedRt, savedDepth, savedViewport, original, true);
+                if(!outer.Current())rightHr=E_FAIL;
+                restoreOk=outer.Restore(device,savedRt,savedDepth,savedViewport,original,true,depthlessPass);
             }
+            bool nativeRestored=restoreOk;
+            if(outer.NativeActive()&&nativeRestored&&outer.NativeCurrent()){
+                const auto serial=outer.ContentSerial();
+                float wvp[16]{};
+                nativeRestored=SUCCEEDED(device->GetVertexShaderConstantF(
+                    R30SupportWvpFirstRegister,wvp,R30SupportWvpRegisterCount))&&
+                    outer.ReadbackCurrent(serial)&&std::memcmp(wvp,original,sizeof(wvp))==0;
+            }
+            outer.Complete(SUCCEEDED(rightHr)&&nativeRestored,device,savedRt,savedDepth,savedViewport);
 
             // Never publish a completed stereo draw or its pose metadata
             // before BOTH physical eyes and the game render state are valid.

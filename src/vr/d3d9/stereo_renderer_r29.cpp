@@ -1350,7 +1350,60 @@ namespace OutRunVRStereo
         const float* originalWvp, bool restoreWvp) noexcept
     {
         return RestoreRightPassState(
-            device, target, depth, viewport, originalWvp, restoreWvp);
+            device, target, depth, viewport, originalWvp, restoreWvp,R7EyeStateGeneration());
+    }
+
+    R29OwnerEyeScope::R29OwnerEyeScope() noexcept : generation_(R7EyeStateGeneration())
+    {
+        R7NativeOuterRasterScope scope;
+        nativeOwner_=scope.owner;nativeKey_=scope.key;scope.owner=nullptr;
+    }
+    R29OwnerEyeScope::~R29OwnerEyeScope(){Complete(false);}
+    bool R29OwnerEyeScope::Current() const noexcept
+    {
+        return R7EyeStateGeneration()==generation_;
+    }
+    bool R29OwnerEyeScope::NativeCurrent() const noexcept
+    {
+        using namespace OutRunVR::DinoSidecar;
+        return nativeOwner_&&ActiveNativeVehicleStockReplay==nativeOwner_&&
+            nativeOwner_->key.Same(nativeKey_)&&!nativeOwner_->failed&&Current()&&
+            nativeKey_.present==PresentEpoch&&nativeKey_.boundary==R7CandidateBoundarySerial&&
+            ExternalAtomicReplayEpoch==PresentEpoch;
+    }
+    std::uint64_t R29OwnerEyeScope::ContentSerial() const noexcept {return R7AuxiliaryContentSerial;}
+    bool R29OwnerEyeScope::ReadbackCurrent(std::uint64_t serial) const noexcept
+    {
+        return NativeCurrent()&&serial==R7AuxiliaryContentSerial;
+    }
+    bool R29OwnerEyeScope::Restore(IDirect3DDevice9* device,IDirect3DSurface9* rt,
+        IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,
+        const float* wvp,bool restoreWvp,bool depthless) const noexcept
+    {
+        if(!Current())return false;
+        if(!depthless)return RestoreRightPassState(device,rt,depth,viewport,wvp,restoreWvp,generation_)&&Current();
+        // Preserve the proven null-depth fast route, with independent
+        // restoration after ordinary HRESULT failure but never after Reset.
+        bool ok=true;
+        if(rt&&FAILED(R29OwnerCallOriginalSetRenderTarget(device,0u,rt)))ok=false;
+        if(!Current())return false;
+        if(FAILED(device->SetViewport(&viewport)))ok=false;
+        if(!Current())return false;
+        if(restoreWvp&&!RestoreWvpOneRegisterAtATime(device,wvp))ok=false;
+        return ok&&Current();
+    }
+    void R29OwnerEyeScope::Complete(bool restored) noexcept
+    {
+        R7NativeOuterRasterScope scope(false);
+        scope.owner=nativeOwner_;scope.key=nativeKey_;nativeOwner_=nullptr;
+        scope.Complete(restored&&Current());
+    }
+    void R29OwnerEyeScope::Complete(bool restored,IDirect3DDevice9* device,IDirect3DSurface9* rt,
+        IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) noexcept
+    {
+        R7NativeOuterRasterScope scope(false);
+        scope.owner=nativeOwner_;scope.key=nativeKey_;nativeOwner_=nullptr;
+        scope.Complete(restored&&Current(),device,rt,depth,viewport);
     }
 
     bool R29OwnerStereoWanted() noexcept

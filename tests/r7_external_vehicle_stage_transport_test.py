@@ -32,6 +32,11 @@ a=r7.index("const char* NativeVehicleReplacementBlockReason()",a)
 native_api=r7[a:r7.index("void R7SetDirectResetRasterOwner(",a)]
 a=r7.index("bool R7NativeStockOnlyDraw()")
 native_omit=r7[a:r7.index("bool RestoreRightPassState(",a)]
+a=r7.index("bool RestoreRightPassState(",a)
+right_restore=r7[a:r7.index("bool TryBootstrapRightDepthFromRecentClear(",a)]
+owner_header=(root/"src/vr/core/r29_owner_api.hpp").read_text()
+a=owner_header.index("    class R29OwnerEyeScope final")
+owner_decl=owner_header[a:owner_header.index("    bool R29OwnerStereoWanted()",a)]
 safe=(root/"src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp").read_text()
 a=safe.index("template<class Draw>\n        HRESULT R30SafeCandidateRaw(")
 safe_raw=safe[a:safe.index("// R26-safe comparison owner:",a)]
@@ -49,6 +54,8 @@ sem=(root/"src/vr/game/render_semantics.hpp").read_text()
 command=sem[sem.index("    struct PhysicalDrawCommand final"):sem.index("    // An ambiguous screen draw")]
 r13=(root/"src/vr/d3d9/stereo_renderer_r13.cpp").read_text()
 r29=(root/"src/vr/d3d9/stereo_renderer_r29.cpp").read_text()
+a=r29.index("    HRESULT R29OwnerCallOriginalSetRenderTarget(")
+owner_impl=r29[a:r29.index("    bool R29OwnerStereoWanted()",a)]
 a=r13.index("bool R13ReadAtomicReserveAcks(")
 r13_resolve=r13[a:r13.index("void R13ResetCommonPre(",a)]
 a=r29.index("bool R29OwnerGetDirectTransportStamp(")
@@ -101,6 +108,7 @@ struct IDirect3DDevice9 {
     HRESULT GetViewport(D3DVIEWPORT9* out){*out=vp;return S_OK;}
     HRESULT GetScissorRect(RECT* out){*out=scissor;return S_OK;}
     HRESULT SetViewport(const D3DVIEWPORT9* v){if(rejectViewportWidth==v->Width)return E_FAIL;vp=*v;return S_OK;}
+    HRESULT SetDepthStencilSurface(IDirect3DSurface9* s){depth=s;return S_OK;}
     HRESULT SetScissorRect(const RECT* r){scissor=*r;return S_OK;}
 };
 struct R7AtomicCandidatePair {
@@ -162,6 +170,8 @@ struct DepthHook {
     explicit operator bool()const{return true;}
     template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* s){if(!d->depthBindNoOp)d->depth=s;return S_OK;}
 } SetDepthStencilSurfaceHook;
+std::uint64_t R7EyeStateGeneration() noexcept{return ExternalAtomicCandidates.generation;}
+bool RestoreWvpOneRegisterAtATime(IDirect3DDevice9*,const float*){return true;}
 void R7InvalidateSealedContent() noexcept;
 HRESULT IDirect3DDevice9::GetDepthStencilSurface(IDirect3DSurface9** p){
     *p=depth;if(*p)++(*p)->refs;
@@ -822,6 +832,39 @@ struct Fixture {
 };
 int main(){
     unsigned cases=0;
+    // Actual split-TU R29 bridge and R7 restore. A stale generation never
+    // writes saved RT/Z/viewport; native publication waits for final readback.
+    for(unsigned fault=0;fault<8;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+        receipt.opened=receipt.closed=3;receipt.physicalEntries=3;
+        receipt.omitted[0]=receipt.omitted[1]=1;
+        ScopedNativeVehicleStockReplay owner(receipt);
+        const auto vp=f.d.vp;
+        auto* depth=fault==1?nullptr:&f.stockZ[0];
+        {
+            R29OwnerEyeScope outer;
+            assert(outer.Current()&&outer.NativeActive()&&!receipt.Ready());
+            f.d.rt=&f.stock[1];f.d.depth=fault==1?nullptr:&f.stockZ[1];
+            if(fault==2)++ExternalAtomicCandidates.generation;
+            if(fault==3)f.d.depthBindNoOp=true;
+            if(fault==4)f.d.rejectViewportWidth=vp.Width;
+            bool restored=false;
+            {InternalPassScope guard;restored=outer.Restore(&f.d,&f.stock[0],depth,vp,nullptr,false,fault==1);}
+            assert(restored==(fault!=2&&fault!=4));
+            if(fault==2)assert(f.d.rt==&f.stock[1]&&f.d.depth==&f.stockZ[1]);
+            if(fault==5)f.d.aux=&f.priv[0],ExternalAtomicCandidates.simultaneousTargets=2;
+            if(fault==6)++R7AuxiliaryContentSerial;
+            const auto serial=outer.ContentSerial();
+            if(fault==6)++R7AuxiliaryContentSerial;
+            if(fault!=7)outer.Complete(restored&&outer.ReadbackCurrent(serial),&f.d,&f.stock[0],depth,vp);
+        }
+        assert(!receipt.outerRasterScopes);
+        if(fault<2)assert(receipt.Ready()&&ExternalAtomicReplayEpoch==PresentEpoch);
+        else assert(receipt.failed&&!receipt.Ready());
+        ++cases;
+    }
     // Actual outer scope blocks a balanced leaf until the physical restore.
     for(unsigned fault=0;fault<9;++fault){
         Fixture f;NativeVehicleStockReplay receipt{};
@@ -1662,6 +1705,6 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+right_restore+owner_decl+owner_impl+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
