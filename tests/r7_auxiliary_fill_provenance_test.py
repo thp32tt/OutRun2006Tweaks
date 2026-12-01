@@ -3766,7 +3766,7 @@ int main(){
  // A failed private allocation must not delegate stock into a graph
  // changed during CreateTexture or its temporary COM cleanup. Exercise
  // real sparse MRT + sampleable INTZ creation for both eyes.
- for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<10;++fault){
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<18;++fault){
   reset();using namespace OutRunVR::DinoSidecar;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
@@ -3782,7 +3782,7 @@ int main(){
   static unsigned calls;calls=0;
   onPrivateTextureCreate=+[](){
    ++calls;if(calls!=(mutation==7?3u:1u))return;
-   if(!mutation||mutation==9)return;
+   if(!mutation||mutation>=9)return;
    createFail=true;
    if(mutation==2)game.rt[0]=&unknown;
    if(mutation==3)game.rt[2]=&unknown;
@@ -3791,6 +3791,16 @@ int main(){
    if(mutation==6)game.vp.MinZ=0.25f;
    if(mutation==7)game.depth=&auxZ2;
    if(mutation==8){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+  };
+  if(fault>=10)game.onSample=+[](){
+   game.onSample=nullptr;
+   if(mutation==10||mutation==11)game.failSlot=0;
+   if(mutation==11||mutation==12)game.rt[2]=&unknown;
+   if(mutation==13)game.rt[0]=&unknown;
+   if(mutation==14)game.depth=&auxZ2;
+   if(mutation==15)--game.clip.right;
+   if(mutation==16)game.vp.MinZ=0.25f;
+   if(mutation==17){game.failSlot=0;++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
   };
   unsigned stock=0,mirrored=0;bool dirty=false;HRESULT hr=E_FAIL;
   auto clear=[&](){if(InternalStereoPass)++mirrored;else ++stock;
@@ -3804,14 +3814,14 @@ int main(){
    ScopedNativeVehicleStockReplay scope(replay);
    assert(replay.AuxiliaryGap());
    const bool handled=R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,0,1.f,0);
-   onPrivateTextureCreate=nullptr;
+   onPrivateTextureCreate=nullptr;game.onSample=nullptr;game.failSlot=-1;
    if(!fault){
     assert(handled&&!dirty&&hr==S_OK&&stock==1&&mirrored==1);
     assert(replay.auxiliary[eye]==1&&replay.pendingAuxCount==1&&!replay.openRasterTicket);
-   }else if(fault==1){
+   }else if(fault==1||fault==10){
     assert(!handled&&!dirty&&!stock&&!mirrored);assert(clear()==S_OK&&stock==1);
    }else{
-    const bool newFrame=fault==8||fault==9;
+    const bool newFrame=fault==8||fault==9||fault==17;
     assert(handled&&dirty==!newFrame&&hr==E_FAIL&&!stock&&mirrored==unsigned(fault==9));
     assert((ExternalAtomicReplayEpoch==PresentEpoch)==newFrame);
     assert(!ExternalAtomicCandidates.sceneCopies[2+eye].stock);

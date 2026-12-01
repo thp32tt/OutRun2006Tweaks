@@ -5134,6 +5134,9 @@ namespace OutRunVRStereo
                 if(!owner()){
                     dirty=true;result=E_FAIL;return true;
                 }
+                if(!stockFrame()){
+                    result=E_FAIL;return true;
+                }
                 if(fallbackSlots){
                     D3DVIEWPORT9 v{};RECT c{};
                     const bool safe=stockFrame()&&pair.simultaneousTargets==fallbackSlots&&
@@ -5154,6 +5157,38 @@ namespace OutRunVRStereo
             };
             if(!frameCurrent(before))return decline();
             if(privateAlias||(selected==count&&((!delayed&&!fullColor&&!fullDepthOnly)||!hasScene)))return false;
+            // Fresh producers and full reseeds query scene samplers before
+            // allocating the output graph. Anchor the original physical
+            // graph BEFORE that scan, not to whichever graph survives it.
+            if(selected==count||fullColor||fullDepthOnly){
+                const UINT slots=pair.simultaneousTargets;
+                bool captured=slots&&slots<=4&&stockFrame();
+                // A pre-existing untracked Z binding is an unsupported
+                // producer, not evidence that our inspection dirtied it.
+                IDirect3DSurface9* initialDepth=nullptr;
+                if(captured){
+                    const auto hr=device->GetDepthStencilSurface(&initialDepth);
+                    captured=stockFrame()&&initialDepth==expectedDepth&&
+                        (initialDepth?SUCCEEDED(hr):hr==D3DERR_NOTFOUND);
+                    ReleaseCom(initialDepth);
+                    captured=captured&&stockFrame();
+                }
+                for(UINT slot=0;captured&&slot<slots;++slot){
+                    IDirect3DSurface9* surface=nullptr;
+                    const auto hr=device->GetRenderTarget(slot,&surface);
+                    captured=stockFrame()&&(slot?(surface?SUCCEEDED(hr):
+                        (hr==D3DERR_NOTFOUND||SUCCEEDED(hr))):
+                        (SUCCEEDED(hr)&&surface==target));
+                    fallbackGraph[slot]=surface;
+                    ReleaseCom(surface);
+                    captured=captured&&stockFrame();
+                }
+                if(!captured||!stockFrame()||
+                    FAILED(device->GetViewport(&fallbackViewport))||!stockFrame()||
+                    FAILED(device->GetScissorRect(&fallbackClip))||!stockFrame())return decline();
+                fallbackSlots=slots;
+                if(decline())return true;
+            }
             if(!R7CandidateOffscreenRasterAdmission(device,target,true)||!frameCurrent(before))return decline();
             // A full Clear may change the physical producer's eye. The
             // current scene sampler/retained depth identifies the new eye;
@@ -5444,7 +5479,14 @@ namespace OutRunVRStereo
                 viewport.X<desc.Width&&viewport.Y<desc.Height&&
                 viewport.Width<=desc.Width-viewport.X&&viewport.Height<=desc.Height-viewport.Y&&
                 verify(stock,expectedDepth,pre)&&pre();
-            if(captured){
+            if(captured&&fallbackSlots){
+                captured=slots==fallbackSlots&&
+                    std::memcmp(&viewport,&fallbackViewport,sizeof(viewport))==0&&
+                    std::memcmp(&clip,&fallbackClip,sizeof(clip))==0;
+                for(UINT slot=0;captured&&slot<slots;++slot)
+                    captured=stockGraph[slot]==fallbackGraph[slot];
+                if(!captured){cleanup();return decline();}
+            }else if(captured){
                 fallbackViewport=viewport;fallbackClip=clip;fallbackSlots=slots;
                 for(UINT slot=0;slot<slots;++slot)fallbackGraph[slot]=stockGraph[slot];
             }
