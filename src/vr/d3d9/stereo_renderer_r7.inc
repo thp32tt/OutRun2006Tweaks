@@ -7500,6 +7500,53 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 viewport.Width==expected.Width&&viewport.Height==expected.Height&&
                 viewport.MinZ==expected.MinZ&&viewport.MaxZ==expected.MaxZ;
         }
+        // The raw draw finishes before its upper owner restores the live
+        // LEFT attachments or temporary HUD state. Keep the native leaf
+        // unpublishable until that actual outer transaction completes.
+        struct R7NativeOuterRasterScope {
+            using Replay=OutRunVR::DinoSidecar::NativeVehicleStockReplay;
+            Replay* owner=nullptr;
+            OutRunVR::DinoSidecar::IsolatedVehicleKey key{};
+            R7NativeOuterRasterScope() noexcept {
+                auto* r=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
+                if(r&&r->AuxiliaryOwner()&&ExternalAtomicReplayEpoch==PresentEpoch&&
+                    r->key.resource==ExternalAtomicCandidates.generation&&
+                    r->key.present==PresentEpoch&&r->key.boundary==R7CandidateBoundarySerial){
+                    owner=r;key=r->key;++r->outerRasterScopes;
+                }
+            }
+            bool Active() const noexcept {return owner!=nullptr;}
+            bool SameOwner() const noexcept {
+                return owner&&OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay==owner&&owner->key.Same(key);
+            }
+            bool FrameCurrent() const noexcept {
+                return key.resource==ExternalAtomicCandidates.generation&&key.present==PresentEpoch&&
+                    key.boundary==R7CandidateBoundarySerial;
+            }
+            bool Current() const noexcept {
+                return SameOwner()&&FrameCurrent()&&ExternalAtomicReplayEpoch==PresentEpoch&&!owner->failed;
+            }
+            void Complete(bool restored) noexcept {
+                if(!owner)return;
+                const bool ok=restored&&Current();
+                if(SameOwner()){
+                    if(owner->outerRasterScopes)--owner->outerRasterScopes;
+                    else owner->failed=true;
+                    if(!ok)owner->failed=true;
+                }
+                if(!ok&&FrameCurrent())ExternalAtomicReplayEpoch=0;
+                owner=nullptr;
+            }
+            void Complete(bool restored,IDirect3DDevice9* device,IDirect3DSurface9* rt,
+                IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) noexcept {
+                if(!owner)return;
+                Complete(restored&&Current()&&
+                    R7VerifyNativeOuterRestore(device,rt,depth,viewport,key.resource)&&Current());
+            }
+            ~R7NativeOuterRasterScope(){Complete(false);}
+            R7NativeOuterRasterScope(const R7NativeOuterRasterScope&)=delete;
+            R7NativeOuterRasterScope& operator=(const R7NativeOuterRasterScope&)=delete;
+        };
         // Raw R29/R30 owners already selected the eye and shader state.
         // InternalStereoPass alone cannot identify the eye or mono backup.
         // Known main color-only Clear owns no samplers and may not touch
@@ -9504,7 +9551,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(!split)return true;
             return ActiveNativeVehicleStockReplay==ordered&&ordered->orderedStage&&
                 !ordered->failed&&!ordered->group&&!ordered->physicalDepth&&
-                !ordered->openRasterTicket&&ordered->key.Same(stageKey)&&
+                !ordered->openRasterTicket&&!ordered->outerRasterScopes&&ordered->key.Same(stageKey)&&
                 (phase==IsolatedMeshPass::OpaqueOnly?
                     (!ordered->opened&&!ordered->closed&&!ordered->opaqueStaged&&!ordered->glassStaged):
                     (ordered->Ready()&&ordered->opaqueStaged&&!ordered->glassStaged&&ordered->stageRaster.valid));

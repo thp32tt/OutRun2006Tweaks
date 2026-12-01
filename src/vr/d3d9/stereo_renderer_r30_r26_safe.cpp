@@ -73,10 +73,12 @@ namespace OutRunVRStereo
         // When no private scene is seeded, execute the exact stock call.
         template<class Draw>
         HRESULT R30SafeCandidateRaw(IDirect3DDevice9* device,Draw&& draw,
+            OutRunVR::DinoSidecar::NativeAuxiliaryRasterShape shape,
             bool up=false,bool indexedUp=false) noexcept
         {
             if(!ExternalAtomicReplayEpoch||ExternalAtomicReplayEpoch!=PresentEpoch)
                 return draw();
+            OutRunVR::DinoSidecar::ScopedNativeAuxiliaryRasterShape physicalShape(shape);
             return R7ExecuteRawCandidateVb(device,draw,up,indexedUp);
         }
 
@@ -3318,6 +3320,7 @@ namespace OutRunVRStereo
                 return E_NOTIMPL;
 
             R30CaptureSkyGlowSceneBeforeHud(device);
+            R7NativeOuterRasterScope nativeOuter;
             const auto rightGeneration = ExternalAtomicCandidates.generation;
             auto rightCurrent = [&]() { return ExternalAtomicCandidates.generation == rightGeneration; };
             auto setEye = [&](int eye) {
@@ -3393,6 +3396,16 @@ namespace OutRunVRStereo
                     savedRt, savedDepth, state.viewport, nullptr, false, rightGeneration);
             }
             restored = restoreRaster() && restored;
+            bool nativeRasterRestored=restored;
+            if(nativeOuter.Active()&&nativeRasterRestored&&nativeOuter.Current()){
+                RECT scissor{};D3DMATRIX projection{};
+                nativeRasterRestored=SUCCEEDED(device->GetScissorRect(&scissor))&&nativeOuter.Current()&&
+                    scissor.left==stockScissor.left&&scissor.top==stockScissor.top&&
+                    scissor.right==stockScissor.right&&scissor.bottom==stockScissor.bottom&&
+                    SUCCEEDED(device->GetTransform(D3DTS_PROJECTION,&projection))&&nativeOuter.Current()&&
+                    std::memcmp(&projection,&stockProjection,sizeof(projection))==0;
+            }
+            nativeOuter.Complete(SUCCEEDED(rightHr)&&nativeRasterRestored,device,savedRt,savedDepth,state.viewport);
             // Review 01499: a failed RIGHT setter/draw or raster restore did
             // not submit a complete stereo pair. Preserve the existing
             // caller HRESULT and Present poison; only fix false success
@@ -4765,6 +4778,7 @@ namespace OutRunVRStereo
             // Most routes enter with a physical LEFT Draw next. R62 can fail
             // its private projection SetTransform before the raw Draw, so let
             // that caller defer accounting until an actual GPU submission.
+            R7NativeOuterRasterScope nativeOuter;
             const bool deferLeftAccounting =
                 physicalLeftDrawAttempted != nullptr;
             if (!deferLeftAccounting)
@@ -4904,6 +4918,7 @@ namespace OutRunVRStereo
             // completes a physical stereo pair. The existing failure path
             // still poisons the frame and retains the LEFT HRESULT.
             const bool pairComplete = SUCCEEDED(rightHr) && restoreOk;
+            nativeOuter.Complete(pairComplete,device,savedRt,savedDepth,state.viewport);
 
             if (pairComplete)
             {
@@ -5068,12 +5083,14 @@ namespace OutRunVRStereo
             auto leftDraw = [&]() {
                 return R30SafeCandidateRaw(device,[&](){return DrawPrimitiveUPHook.stdcall<HRESULT>(
                     device, type, primitiveCount,
-                    scratch.left.data(), stride);},true);
+                    scratch.left.data(), stride);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::PrimitiveUP,{static_cast<unsigned>(type),primitiveCount,stride}},true);
             };
             auto rightDraw = [&]() {
                 return R30SafeCandidateRaw(device,[&](){return DrawPrimitiveUPHook.stdcall<HRESULT>(
                     device, type, primitiveCount,
-                    scratch.right.data(), stride);},true);
+                    scratch.right.data(), stride);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::PrimitiveUP,{static_cast<unsigned>(type),primitiveCount,stride}},true);
             };
             const auto sourceCommand =
                 OutRunVR::GameSemantic::CapturePhysicalDrawCommand();
@@ -5238,13 +5255,15 @@ namespace OutRunVRStereo
                 return R30SafeCandidateRaw(device,[&](){return DrawIndexedPrimitiveUPHook.stdcall<HRESULT>(
                     device, type, drawMinVertex, numVertices,
                     primitiveCount, drawIndices, indexFormat,
-                    scratch.left.data(), stride);},true,true);
+                    scratch.left.data(), stride);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::IndexedUP,{static_cast<unsigned>(type),drawMinVertex,numVertices,primitiveCount,static_cast<unsigned>(indexFormat),stride}},true,true);
             };
             auto rightDraw = [&]() {
                 return R30SafeCandidateRaw(device,[&](){return DrawIndexedPrimitiveUPHook.stdcall<HRESULT>(
                     device, type, drawMinVertex, numVertices,
                     primitiveCount, drawIndices, indexFormat,
-                    scratch.right.data(), stride);},true,true);
+                    scratch.right.data(), stride);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::IndexedUP,{static_cast<unsigned>(type),drawMinVertex,numVertices,primitiveCount,static_cast<unsigned>(indexFormat),stride}},true,true);
             };
             const auto visualRoute = R30CaptureVisualRouteTrace();
             R30StereoPassTrace physicalTrace{};
@@ -5339,12 +5358,14 @@ namespace OutRunVRStereo
             auto leftDraw = [&]() {
                 return R30SafeCandidateRaw(device,[&](){return DrawPrimitiveUPHook.stdcall<HRESULT>(
                     device, type, primitiveCount,
-                    scratch.left.data(), stride);},true);
+                    scratch.left.data(), stride);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::PrimitiveUP,{static_cast<unsigned>(type),primitiveCount,stride}},true);
             };
             auto rightDraw = [&]() {
                 return R30SafeCandidateRaw(device,[&](){return DrawPrimitiveUPHook.stdcall<HRESULT>(
                     device, type, primitiveCount,
-                    scratch.right.data(), stride);},true);
+                    scratch.right.data(), stride);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::PrimitiveUP,{static_cast<unsigned>(type),primitiveCount,stride}},true);
             };
             const auto visualRoute = R30CaptureVisualRouteTrace();
             R30StereoPassTrace physicalTrace{};
@@ -5608,12 +5629,14 @@ namespace OutRunVRStereo
             auto leftDraw = [&]() {
                 return R30SafeCandidateRaw(device,[&](){return DrawIndexedPrimitiveUPHook.stdcall<HRESULT>(
                     device, type, 0u, vertexCount, primitiveCount,
-                    rebased, ibDesc.Format, scratch.left.data(), stride);},true,true);
+                    rebased, ibDesc.Format, scratch.left.data(), stride);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::IndexedUP,{static_cast<unsigned>(type),0u,vertexCount,primitiveCount,static_cast<unsigned>(ibDesc.Format),stride}},true,true);
             };
             auto rightDraw = [&]() {
                 return R30SafeCandidateRaw(device,[&](){return DrawIndexedPrimitiveUPHook.stdcall<HRESULT>(
                     device, type, 0u, vertexCount, primitiveCount,
-                    rebased, ibDesc.Format, scratch.right.data(), stride);},true,true);
+                    rebased, ibDesc.Format, scratch.right.data(), stride);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::IndexedUP,{static_cast<unsigned>(type),0u,vertexCount,primitiveCount,static_cast<unsigned>(ibDesc.Format),stride}},true,true);
             };
             const auto visualRoute = R30CaptureVisualRouteTrace();
             R30StereoPassTrace physicalTrace{};
@@ -7514,6 +7537,7 @@ namespace OutRunVRStereo
                 LeftDrawMayWriteStencil(device))
                 R9NoteMainDepthContentWrite();
 
+            R7NativeOuterRasterScope nativeOuter;
             if (lensTransaction.sample) lensTransaction.left.Capture(device);
             lensTransaction.leftDrawAttempted = true;
             const HRESULT leftHr = actualDraw();
@@ -7698,6 +7722,7 @@ namespace OutRunVRStereo
                 lensTransaction.restoreOk = restoreOk;
                 if (rightCurrent() && lensTransaction.sample) lensTransaction.post.Capture(device);
             }
+            nativeOuter.Complete(SUCCEEDED(rightHr)&&restoreOk,device,savedRt,savedDepth,savedViewport);
             lensTransaction.Emit(lensTransaction.rightStage, leftHr);
 
             if (visualRoute.enabled && !visualRoute.lens)
@@ -8815,6 +8840,7 @@ namespace OutRunVRStereo
                 Settings::VRTelemetry &&
                 (exactResult || exactProjectedRival ||
                  exactProjectedRank);
+            R7NativeOuterRasterScope projectionOuter;
             const HRESULT hr = R30ExecuteXyzrhwStereo(
                 device, state, leftDraw, rightDraw,
                 projected
@@ -8830,6 +8856,13 @@ namespace OutRunVRStereo
                     D3DTS_PROJECTION, &originalProjection);
             }
             const bool restored = SUCCEEDED(projectionRestoreHr);
+            bool nativeProjectionRestored=restored;
+            if(projectionOuter.Active()&&nativeProjectionRestored&&projectionOuter.Current()){
+                D3DMATRIX projection{};
+                nativeProjectionRestored=SUCCEEDED(device->GetTransform(D3DTS_PROJECTION,&projection))&&
+                    projectionOuter.Current()&&std::memcmp(&projection,&originalProjection,sizeof(projection))==0;
+            }
+            projectionOuter.Complete(SUCCEEDED(hr)&&nativeProjectionRestored);
             if (!restored)
             {
                 NoteRestoreFailure(
@@ -9040,7 +9073,8 @@ namespace OutRunVRStereo
                 [&]() {
                     return R30SafeCandidateRaw(device,[&](){return DrawIndexedPrimitiveHook.stdcall<HRESULT>(
                         device, type, baseVertexIndex, minVertexIndex,
-                        numVertices, startIndex, primitiveCount);});
+                        numVertices, startIndex, primitiveCount);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::Indexed,{static_cast<unsigned>(type),static_cast<unsigned>(baseVertexIndex),minVertexIndex,numVertices,startIndex,primitiveCount}});
                 }, "DIP");
         }
 
@@ -9084,7 +9118,8 @@ namespace OutRunVRStereo
             const HRESULT stageFixedFn = R62TryStageExtensionFixedFunction(
                 device, type, primitiveCount, [&]() {
                     return R30SafeCandidateRaw(device,[&](){return DrawPrimitiveHook.stdcall<HRESULT>(
-                        device, type, startVertex, primitiveCount);});
+                        device, type, startVertex, primitiveCount);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::Primitive,{static_cast<unsigned>(type),startVertex,primitiveCount}});
                 }, "DP");
             if (stageFixedFn != E_NOTIMPL)
                 return stageFixedFn;
@@ -9095,7 +9130,8 @@ namespace OutRunVRStereo
 
             auto actual = [&]() {
                 return R30SafeCandidateRaw(device,[&](){return DrawPrimitiveHook.stdcall<HRESULT>(
-                    device, type, startVertex, primitiveCount);});
+                    device, type, startVertex, primitiveCount);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::Primitive,{static_cast<unsigned>(type),startVertex,primitiveCount}});
             };
             auto r29 = [&]() {
                 return R30DrawPrimitiveR29Hook.stdcall<HRESULT>(
@@ -9135,7 +9171,8 @@ namespace OutRunVRStereo
                 device, [&]() {
                     return R30SafeCandidateRaw(device,[&](){return DrawIndexedPrimitiveHook.stdcall<HRESULT>(
                         device, type, baseVertexIndex, minVertexIndex,
-                        numVertices, startIndex, primitiveCount);});
+                        numVertices, startIndex, primitiveCount);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::Indexed,{static_cast<unsigned>(type),static_cast<unsigned>(baseVertexIndex),minVertexIndex,numVertices,startIndex,primitiveCount}});
                 });
             if (externalImGui != E_NOTIMPL)
                 return externalImGui;
@@ -9192,7 +9229,8 @@ namespace OutRunVRStereo
             auto actual = [&]() {
                 return R30SafeCandidateRaw(device,[&](){return DrawIndexedPrimitiveHook.stdcall<HRESULT>(device, type,
                     baseVertexIndex, minVertexIndex, numVertices, startIndex,
-                    primitiveCount);});
+                    primitiveCount);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::Indexed,{static_cast<unsigned>(type),static_cast<unsigned>(baseVertexIndex),minVertexIndex,numVertices,startIndex,primitiveCount}});
             };
             auto r29 = [&]() {
                 return R30DrawIndexedPrimitiveR29Hook.stdcall<HRESULT>(device, type,
@@ -9236,7 +9274,8 @@ namespace OutRunVRStereo
                 const HRESULT stageFixedFn = R62TryStageExtensionFixedFunction(
                     device, type, primitiveCount, [&]() {
                         return R30SafeCandidateRaw(device,[&](){return DrawPrimitiveUPHook.stdcall<HRESULT>(
-                            device, type, primitiveCount, data, stride);},true);
+                            device, type, primitiveCount, data, stride);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::PrimitiveUP,{static_cast<unsigned>(type),primitiveCount,stride}},true);
                     }, "DPUP");
                 if (stageFixedFn != E_NOTIMPL)
                     return stageFixedFn;
@@ -9248,7 +9287,8 @@ namespace OutRunVRStereo
 
             auto actual = [&]() {
                 return R30SafeCandidateRaw(device,[&](){return DrawPrimitiveUPHook.stdcall<HRESULT>(
-                    device, type, primitiveCount, data, stride);},true);
+                    device, type, primitiveCount, data, stride);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::PrimitiveUP,{static_cast<unsigned>(type),primitiveCount,stride}},true);
             };
             auto r29 = [&]() {
                 return R30DrawPrimitiveUPR29Hook.stdcall<HRESULT>(
@@ -9290,7 +9330,8 @@ namespace OutRunVRStereo
                     device, type, primitiveCount, [&]() {
                         return R30SafeCandidateRaw(device,[&](){return DrawIndexedPrimitiveUPHook.stdcall<HRESULT>(
                             device, type, minVertexIndex, numVertices, primitiveCount,
-                            indexData, indexFormat, vertexData, stride);},true,true);
+                            indexData, indexFormat, vertexData, stride);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::IndexedUP,{static_cast<unsigned>(type),minVertexIndex,numVertices,primitiveCount,static_cast<unsigned>(indexFormat),stride}},true,true);
                     }, "DIPUP");
                 if (stageFixedFn != E_NOTIMPL)
                     return stageFixedFn;
@@ -9304,7 +9345,8 @@ namespace OutRunVRStereo
             auto actual = [&]() {
                 return R30SafeCandidateRaw(device,[&](){return DrawIndexedPrimitiveUPHook.stdcall<HRESULT>(device, type,
                     minVertexIndex, numVertices, primitiveCount, indexData,
-                    indexFormat, vertexData, stride);},true,true);
+                    indexFormat, vertexData, stride);},
+                    {OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::IndexedUP,{static_cast<unsigned>(type),minVertexIndex,numVertices,primitiveCount,static_cast<unsigned>(indexFormat),stride}},true,true);
             };
             auto r29 = [&]() {
                 return R30DrawIndexedPrimitiveUPR29Hook.stdcall<HRESULT>(device,

@@ -201,6 +201,9 @@ struct NativeVehicleStageRaster {
 struct NativeVehicleStockReplay {
     IsolatedVehicleKey key{};
     unsigned opened=0,closed=0,physicalDepth=0,physicalEntries=0;
+    // Upper HUD/world owners must close their physical restore before a
+    // balanced raw-eye FIFO can authorize a queue boundary or publication.
+    unsigned outerRasterScopes=0;
     unsigned omitted[2]{},entryOmitted[2]{};
     std::uint64_t nextRasterTicket=0,openRasterTicket=0;
     std::uint64_t ReserveRasterTicket() noexcept {
@@ -262,12 +265,12 @@ struct NativeVehicleStockReplay {
         // A between-queue auxiliary burst must close before the next body
         // queue begins. Never match it against a later native entry.
         if(group||physicalDepth||opened!=closed||opened>=3||!empty||
-            openRasterTicket||pendingAuxCount||pendingAuxEye!=2)failed=true;
+            openRasterTicket||pendingAuxCount||pendingAuxEye!=2||outerRasterScopes)failed=true;
         group=true;++opened;
     }
     void Close(bool empty) noexcept {
         if(!group||physicalDepth||opened!=closed+1||!empty||
-            openRasterTicket||pendingAuxCount||pendingAuxEye!=2)failed=true;
+            openRasterTicket||pendingAuxCount||pendingAuxEye!=2||outerRasterScopes)failed=true;
         group=false;++closed;
     }
     // Called by the actual native queue begin/end hooks. The original
@@ -286,7 +289,7 @@ struct NativeVehicleStockReplay {
         if(!group||physicalDepth||!owned)failed=true;
         ++physicalDepth;++physicalEntries;
         if(physicalDepth==1){
-            if(openRasterTicket||pendingAuxCount||pendingAuxEye!=2)failed=true;
+            if(openRasterTicket||pendingAuxCount||pendingAuxEye!=2||outerRasterScopes)failed=true;
             entryOmitted[0]=omitted[0];entryOmitted[1]=omitted[1];
             entryAuxiliary[0]=auxiliary[0];entryAuxiliary[1]=auxiliary[1];
             entrySharedAuxiliary=sharedAuxiliary;
@@ -301,7 +304,7 @@ struct NativeVehicleStockReplay {
             const auto al=auxiliary[0]-entryAuxiliary[0],ar=auxiliary[1]-entryAuxiliary[1];
             // An owned entry may contain only proven native auxiliary
             // draws, but never an empty/unobserved or one-eye entry.
-            if((!l&&!al&&sharedAuxiliary==entrySharedAuxiliary)||l!=r||al!=ar||openRasterTicket||pendingAuxCount||pendingAuxEye!=2)failed=true;
+            if((!l&&!al&&sharedAuxiliary==entrySharedAuxiliary)||l!=r||al!=ar||openRasterTicket||pendingAuxCount||pendingAuxEye!=2||outerRasterScopes)failed=true;
         }
     }
     bool StockOnly() const noexcept {return group&&physicalDepth==1&&!failed;}
@@ -318,7 +321,7 @@ struct NativeVehicleStockReplay {
     bool Ready() const noexcept {
         return !failed&&!group&&!physicalDepth&&opened==3&&closed==3&&
             physicalEntries&&omitted[0]&&omitted[0]==omitted[1]&&
-            auxiliary[0]==auxiliary[1]&&!openRasterTicket&&!pendingAuxCount&&pendingAuxEye==2&&key.Same(key);
+            auxiliary[0]==auxiliary[1]&&!openRasterTicket&&!pendingAuxCount&&pendingAuxEye==2&&!outerRasterScopes&&key.Same(key);
     }
 };
 inline thread_local NativeVehicleStockReplay* ActiveNativeVehicleStockReplay=nullptr;

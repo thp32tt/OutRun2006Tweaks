@@ -819,6 +819,33 @@ struct Fixture {
 };
 int main(){
     unsigned cases=0;
+    // Actual outer scope blocks a balanced leaf until the physical restore.
+    for(unsigned fault=0;fault<8;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+        receipt.opened=receipt.closed=3;receipt.physicalEntries=3;
+        receipt.omitted[0]=receipt.omitted[1]=1;
+        ScopedNativeVehicleStockReplay owner(receipt);
+        assert(receipt.Ready());
+        const auto saved=f.d.vp;
+        {
+            R7NativeOuterRasterScope outer;
+            assert(outer.Active()&&receipt.outerRasterScopes==1&&!receipt.Ready());
+            if(fault==1)f.d.rt=&f.stock[1];
+            if(fault==2)f.d.depth=&f.stockZ[1];
+            if(fault==3)f.d.vp.MaxZ=0.5f;
+            if(fault==4){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+            if(fault==5){R7NativeOuterRasterScope inner;assert(receipt.outerRasterScopes==2);inner.Complete(true);assert(!receipt.Ready());}
+            if(fault==6)receipt.Open(true);
+            if(fault!=7)outer.Complete(true,&f.d,&f.stock[0],&f.stockZ[0],saved);
+        }
+        assert(!receipt.outerRasterScopes);
+        if(fault==0||fault==5)assert(receipt.Ready()&&ExternalAtomicReplayEpoch==PresentEpoch);
+        else if(fault==4)assert(receipt.failed&&ExternalAtomicReplayEpoch==PresentEpoch);
+        else assert(receipt.failed&&!receipt.Ready()&&!ExternalAtomicReplayEpoch);
+        ++cases;
+    }
     // Actual native outer readback: success HRESULT from a no-op restore
     // is insufficient. Prove LEFT attachment identities including null Z.
     for(unsigned fault=0;fault<10;++fault){
