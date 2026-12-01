@@ -6011,14 +6011,56 @@ namespace OutRunVRStereo
                     }
                     return ok&&valid();
                 };
+                // Track the last successful installation of each physical
+                // attachment. A Present may retire the frame between the
+                // RT0, sparse MRT and INTZ setters, before privateGraphReady.
+                // Do not infer ownership from the attempted draw or from
+                // the tracked stock bindings.
+                IDirect3DSurface9* installed[4]{};
+                for(UINT slot=0;slot<slots;++slot)installed[slot]=stockGraph[slot];
+                auto* installedDepth=stockDepth;
+                bool installationReliable=true,viewportInstalled=false,scissorInstalled=false;
+                auto installTarget=[&](UINT slot,IDirect3DSurface9* target){
+                    if(!current())return false;
+                    const auto hr=SetRenderTargetHook.stdcall<HRESULT>(device,slot,target);
+                    if(SUCCEEDED(hr))installed[slot]=target;
+                    else installationReliable=false;
+                    return SUCCEEDED(hr)&&current();
+                };
+                auto installDepth=[&](IDirect3DSurface9* target){
+                    if(!current())return false;
+                    const auto hr=bindZ(target);
+                    if(SUCCEEDED(hr))installedDepth=target;
+                    else installationReliable=false;
+                    return SUCCEEDED(hr)&&current();
+                };
+                auto installExtra=[&](bool detach){
+                    for(UINT slot=1;slot<slots;++slot){
+                        if(!detach&&!outputs[slot].stock)continue;
+                        if(!installTarget(slot,detach?nullptr:outputs[slot].mirror))return false;
+                    }
+                    return current();
+                };
+                auto installViewport=[&](){
+                    if(!current())return false;
+                    const auto hr=device->SetViewport(&viewport);
+                    viewportInstalled=SUCCEEDED(hr);
+                    installationReliable&=viewportInstalled;
+                    return viewportInstalled&&current();
+                };
+                auto installScissor=[&](){
+                    if(!current())return false;
+                    const auto hr=device->SetScissorRect(&clip);
+                    scissorInstalled=SUCCEEDED(hr);
+                    installationReliable&=scissorInstalled;
+                    return scissorInstalled&&current();
+                };
                 bool inputDirty=false,privateGraphReady=false;
-                if((!stockDepth||(SUCCEEDED(bindZ(nullptr))&&current()))&&
-                    (!multi||bindExtra(false,true,current))&&
-                    SUCCEEDED(bind(mirror))&&current()&&
-                    (!multi||bindExtra(true,false,current))&&
-                    (!mirrorDepth||(SUCCEEDED(bindZ(mirrorDepth))&&current()))&&
-                    SUCCEEDED(device->SetViewport(&viewport))&&current()&&
-                    SUCCEEDED(device->SetScissorRect(&clip))&&current()&&verify(mirror,mirrorDepth,current)){
+                if((!stockDepth||installDepth(nullptr))&&
+                    (!multi||installExtra(true))&&installTarget(0,mirror)&&
+                    (!multi||installExtra(false))&&
+                    (!mirrorDepth||installDepth(mirrorDepth))&&
+                    installViewport()&&installScissor()&&verify(mirror,mirrorDepth,current)){
                     privateGraphReady=true;
                     // Only the private attachments receive the deferred
                     // Clear. The original stock Clear already ran once.
@@ -6046,14 +6088,37 @@ namespace OutRunVRStereo
                     }
                 }
                 // A newer Present can install its own sparse MRT/Z graph
-                // without replacing the device generation. Only recover
-                // across that boundary while our full private graph remains
-                // bound. Fence every recovery setter against a second change.
+                // without replacing the device generation. In the incomplete
+                // case a physically installed private RT0 is necessary:
+                // merely detaching a live depth or MRT proves no ownership.
                 const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
+                bool partialRecovery=false;
                 auto recovery=[&](){return owner()&&PresentEpoch==recoveryEpoch&&
-                    R7CandidateBoundarySerial==recoveryBoundary;};
-                const bool recoverable=stockFrame()||
+                    R7CandidateBoundarySerial==recoveryBoundary&&
+                    (!partialRecovery||ExternalAtomicReplayEpoch!=PresentEpoch);};
+                bool recoverable=stockFrame()||
                     (privateGraphReady&&recovery()&&verify(mirror,mirrorDepth,recovery));
+                if(!recoverable&&!privateGraphReady&&installationReliable&&installed[0]==mirror){
+                    partialRecovery=true;
+                    // SetRenderTarget resets the viewport to the full target.
+                    // Before the corresponding explicit setter, admit only
+                    // the original or exact full-target raster rectangle.
+                    // After the setter, require the requested value.
+                    const D3DVIEWPORT9 full{0,0,desc.Width,desc.Height,0.0f,1.0f};
+                    const RECT fullClip{0,0,static_cast<LONG>(desc.Width),static_cast<LONG>(desc.Height)};
+                    D3DVIEWPORT9 actualVp{};RECT actualClip{};
+                    auto graphCurrent=[&](){
+                        return R7VerifyAuxiliaryOutputGraph(device,slots,installed,installedDepth,recovery);
+                    };
+                    recoverable=recovery()&&graphCurrent()&&
+                        SUCCEEDED(device->GetViewport(&actualVp))&&recovery()&&
+                        SUCCEEDED(device->GetScissorRect(&actualClip))&&recovery()&&
+                        (std::memcmp(&actualVp,&viewport,sizeof(actualVp))==0||
+                            (!viewportInstalled&&std::memcmp(&actualVp,&full,sizeof(actualVp))==0))&&
+                        (std::memcmp(&actualClip,&clip,sizeof(actualClip))==0||
+                            (!scissorInstalled&&std::memcmp(&actualClip,&fullClip,sizeof(actualClip))==0))&&
+                        (!depthOnly||clear||zeroColorWrites(recovery))&&graphCurrent()&&recovery();
+                }
                 auto restore=[&](bool detachUnexpected){
                     bool restored=true;
                     if(stockDepth||detachUnexpected)
@@ -6065,14 +6130,19 @@ namespace OutRunVRStereo
                     if(!recovery()||FAILED(device->SetViewport(&viewport)))restored=false;
                     if(!recovery()||FAILED(device->SetScissorRect(&clip)))restored=false;
                     if(depthOnly&&!clear&&!zeroColorWrites(recovery)){
-                        if(!recovery()||FAILED(device->SetRenderState(D3DRS_COLORWRITEENABLE,0))||
+                        // A retired partial graph conveys no authority to
+                        // overwrite a successor's color-write mask.
+                        if(partialRecovery||!recovery()||FAILED(device->SetRenderState(D3DRS_COLORWRITEENABLE,0))||
                             !zeroColorWrites(recovery))restored=false;
                     }
                     return recovery()&&verify(stock,stockDepth,recovery)&&restored&&
                         (!depthOnly||clear||zeroColorWrites(recovery));
                 };
                 const bool restored=recoverable&&recovery()&&restore(!privateOk);
-                if(!restored&&recoverable&&recovery())restore(true);
+                // After crossing a frame, a failed restore may have
+                // relinquished the private RT0 witness. Never retry into
+                // an unproved successor graph.
+                if(!restored&&recoverable&&stockFrame()&&recovery())restore(true);
                 dirty=inputDirty||!restored||!owner();
             }
             // A retired Present/boundary cannot authorize the old stock
@@ -10636,7 +10706,17 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             return false;
         }
-        if(before?(replay.opened!=0):(replay.closed!=3))return true;
+        if(before?(replay.opened!=0):(replay.closed!=3)){
+            // The real begin/end hooks also call this at the intervening
+            // queue boundaries. Require the opaque stage and a closed
+            // auxiliary FIFO before any further stock-only omission.
+            if(replay.opaqueStaged&&!replay.glassStaged&&!replay.group&&
+                !replay.physicalDepth&&replay.opened==replay.closed&&
+                !replay.openRasterTicket&&!replay.pendingAuxCount&&
+                replay.pendingAuxEye==2&&!replay.outerRasterScopes)return true;
+            replay.failed=true;ExternalAtomicReplayEpoch=0;R7StagedVehicle={};
+            return false;
+        }
         const auto result=StageExternalVehiclePair(device,input,&replay,
             before?IsolatedMeshPass::OpaqueOnly:IsolatedMeshPass::GlassOnly);
         if(result==IsolatedStageResult::Complete)return true;

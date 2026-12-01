@@ -1011,19 +1011,29 @@ int main(){
             assert(ExternalAtomicReplayEpoch==(fault==5?PresentEpoch:0u));
             f.LiveUnchanged();++cases;
         }
-    // Intermediate ordered queue boundaries must not accept a stale
-    // physical frame or a changed vehicle sample just because they skip a draw.
-    for(unsigned fault=0;fault<4;++fault){
+    // Exercise the actual native queue begin/end caller, not just the
+    // StageNativeVehicleQueueBoundary helper. Intermediate operations
+    // perform no extra vehicle draw but must check the immutable owner.
+    for(unsigned closing=0;closing<2;++closing)for(unsigned fault=0;fault<6;++fault){
         Fixture f;NativeVehicleStockReplay receipt{};
         assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
-        receipt.orderedStage=true;receipt.opened=1;
+        receipt.orderedStage=true;receipt.opaqueStaged=fault!=4;
+        receipt.opened=closing?2:1;receipt.closed=1;receipt.group=closing;
+        receipt.stageContext=&f;
+        receipt.stageBoundary=[](void* context,NativeVehicleStockReplay& r,bool before) noexcept{
+            auto& x=*static_cast<Fixture*>(context);
+            return StageNativeVehicleQueueBoundary(&x.d,x.input,r,before);
+        };
         ScopedNativeVehicleStockReplay scope(receipt);
         if(fault==1){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
         if(fault==2){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=PresentEpoch;}
         if(fault==3)++f.input.nativeFrame;
-        assert(StageNativeVehicleQueueBoundary(&f.d,f.input,receipt,true)==(!fault));
+        if(fault==5)ExternalAtomicReplayEpoch=0;
+        if(closing)receipt.CloseAtBoundary(true);else receipt.OpenAtBoundary(true);
         assert(receipt.failed==bool(fault)&&!rawCalls);
-        assert(ExternalAtomicReplayEpoch==(fault==3?0u:PresentEpoch));
+        assert(receipt.opened==2&&receipt.closed==(closing?2u:1u));
+        assert(ExternalAtomicReplayEpoch==(fault>=3?0u:PresentEpoch));
+        if(fault)assert(!receipt.StockOnly()&&!receipt.Ready()&&!f.Transfer().handled&&!copyCalls);
         ++cases;
     }
     // Actual stage StateBlock and seed restoration are independent
@@ -1401,9 +1411,9 @@ int main(){
         f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];f.d.aux=nullptr;
         ++cases;
     }
-    // A candidate revocation at the write-mask getter does not erase
-    // the stock attachment/geometry obligation. Keep stock on an unchanged
-    // graph; reject before any stock/private DIP on an escaped graph.
+    // A physical frame boundary at the write-mask getter retires the
+    // original command, even if its stock graph remains unchanged.
+    // Never issue the old stock/private DIP into that new frame.
     for(unsigned fault=0;fault<5;++fault){
         Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
         assert(f.NativeStage()==IsolatedStageResult::Complete);
@@ -1417,8 +1427,8 @@ int main(){
         };
         unsigned stock=0,priv=0;
         auto draw=[&](){if(f.d.rt==&f.priv[0])++priv;else ++stock;return S_OK;};
-        assert(R7ExecuteRawCandidateVb(&f.d,draw)==(fault>=2?E_FAIL:S_OK));
-        assert(priv==unsigned(!fault)&&stock==unsigned(fault<2));
+        assert(R7ExecuteRawCandidateVb(&f.d,draw)==(fault?E_FAIL:S_OK));
+        assert(priv==unsigned(!fault)&&stock==unsigned(!fault));
         LastMainDepthClearStamp.flags=0;f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];f.d.aux=nullptr;
         if(fault)assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
         else assert(f.Transfer().handled&&copyCalls==2);

@@ -323,13 +323,13 @@ struct NativeVehicleStockReplay {
     // Called by the actual native queue begin/end hooks. The original
     // queue operation still runs even when a candidate stage is rejected.
     void OpenAtBoundary(bool empty) noexcept {
-        if(orderedStage&&!opened&&empty&&!failed&&
+        if(orderedStage&&empty&&!failed&&
             (!stageBoundary||!stageBoundary(stageContext,*this,true)))failed=true;
         Open(empty);
     }
     void CloseAtBoundary(bool empty) noexcept {
         Close(empty);
-        if(orderedStage&&closed==3&&!failed&&
+        if(orderedStage&&!failed&&
             (!stageBoundary||!stageBoundary(stageContext,*this,false)))failed=true;
     }
     void EnterPhysical(bool owned) noexcept {

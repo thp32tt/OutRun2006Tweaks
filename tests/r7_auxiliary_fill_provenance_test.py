@@ -62,7 +62,7 @@ stub=r'''
 #include <cstring>
 #include <iostream>
 using HRESULT=int;using UINT=unsigned;using DWORD=unsigned;using BOOL=int;using INT=int;
-using HANDLE=void*;using D3DFORMAT=unsigned;using D3DMULTISAMPLE_TYPE=unsigned;
+using HANDLE=void*;using D3DFORMAT=unsigned;using D3DMULTISAMPLE_TYPE=unsigned;using LONG=int;
 using D3DCOMPOSERECTSOP=unsigned;using D3DCOLOR=unsigned;using D3DTEXTUREFILTERTYPE=unsigned;
 constexpr BOOL FALSE=0;
 using D3DPOOL=unsigned;constexpr DWORD D3DUSAGE_RENDERTARGET=1,D3DPOOL_DEFAULT=0,D3DMULTISAMPLE_NONE=0;
@@ -141,6 +141,7 @@ struct IDirect3DDevice9{
  HRESULT SetStreamSource(UINT,IDirect3DVertexBuffer9* v,UINT o,UINT s){++streamSets;if(!skipStreamSet){stream=v;offset=o;stride=s;}if(onStreamSet)onStreamSet();return failStreamSet?E_FAIL:S_OK;}
  HRESULT SetIndices(IDirect3DIndexBuffer9* i){++indexSets;if(!skipIndexSet)indices=i;if(onIndexSet)onIndexSet();return failIndexSet?E_FAIL:S_OK;}
  unsigned binds=0,failBind=0,skipBind=0;unsigned viewportSets=0,failViewport=0;
+ void (*onAttachmentBind)(unsigned,IDirect3DSurface9*)=nullptr;
  void (*onViewport)()=nullptr;
  void (*onScissorRead)()=nullptr;
  unsigned depthCreates=0,depthCreateOffset=0,depthBinds=0,failDepthBind=0;bool failDepthCreate=false,aliasDepth=false,badDepthDesc=false;
@@ -207,8 +208,8 @@ struct Stamp{void Invalidate(){}} LastMainDepthClearStamp;
 struct InternalPassScope{bool old=InternalStereoPass;InternalPassScope(){InternalStereoPass=true;}~InternalPassScope(){InternalStereoPass=old;}};
 std::atomic<bool> OcclusionQueryTrackingUnavailable{false};std::atomic<int> ActiveOcclusionQueries{0};
 bool R7CandidateOffscreenRasterAdmission(IDirect3DDevice9* d,IDirect3DSurface9* t,bool=false){return d==&game&&d->rt[0]==t&&TrackedRenderTarget==t&&d->depth==TrackedDepthStencil;}
-struct RtHook{template<class H>H stdcall(IDirect3DDevice9* d,UINT slot,IDirect3DSurface9* rt){++d->binds;if(d->binds!=d->skipBind)d->rt[slot]=rt;d->vp={};d->clip={};return d->binds==d->failBind?E_FAIL:S_OK;}} SetRenderTargetHook;
-struct DsHook{template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* z){++d->depthBinds;d->depth=z;return d->depthBinds==d->failDepthBind?E_FAIL:S_OK;}} SetDepthStencilSurfaceHook;
+struct RtHook{template<class H>H stdcall(IDirect3DDevice9* d,UINT slot,IDirect3DSurface9* rt){++d->binds;if(d->binds!=d->skipBind)d->rt[slot]=rt;d->vp={};d->clip={};if(d->onAttachmentBind)d->onAttachmentBind(slot,rt);return d->binds==d->failBind?E_FAIL:S_OK;}} SetRenderTargetHook;
+struct DsHook{template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* z){++d->depthBinds;d->depth=z;if(d->onAttachmentBind)d->onAttachmentBind(4,z);return d->depthBinds==d->failDepthBind?E_FAIL:S_OK;}} SetDepthStencilSurfaceHook;
 unsigned creates=0,copies=0,fills=0,composes=0,copyFail=0,copyReentry=0;
 bool createFail=false,fillFail=false,fillReentry=false,delegateBase=false,privateCreate=false;unsigned privateAlloc=0,depthTextureAlloc=0;
 void R7InvalidateSealedContent() noexcept;
@@ -289,7 +290,7 @@ void reset(){
  game.streamSets=game.indexSets=0;game.onStreamSet=game.onIndexSet=nullptr;
  game.failStreamGet=game.failIndexGet=game.failStreamSet=game.failIndexSet=game.skipStreamSet=game.skipIndexSet=false;
  onVbFinalRelease=onIbFinalRelease=nullptr;
- game.onViewport=nullptr;game.onScissorRead=nullptr;game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
+ game.onViewport=nullptr;game.onScissorRead=nullptr;game.onAttachmentBind=nullptr;game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
  copyCallbackAt=0;onCopy=nullptr;creates=copies=fills=composes=copyFail=copyReentry=0;createFail=fillFail=fillReentry=delegateBase=false;
  cl.pixels=cr.pixels=left.pixels=right.pixels=0;
 }
@@ -4131,6 +4132,73 @@ int main(){
    }else assert(game.rt[0]==&third&&game.rt[2]==&fourth&&game.depth==&auxZ);
   }
   currentCommand={};reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!depthTexture.refs&&!texture.refs&&!material.refs);++cases;
+ }
+ // Partial installation of an actual native sparse MRT/INTZ producer.
+ // The RT0 witness plus exact installed attachments allows recovery only
+ // before a new replay owns the frame; no producer/consumer receipt escapes.
+ for(unsigned eye=0;eye<2;++eye)for(unsigned phase=0;phase<3;++phase)
+ for(unsigned fault=0;fault<7;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;assert(StretchRectDest(&game,eye?&right:&left,nullptr,&aux,nullptr,0)==S_OK);
+  third.textureParent=fourth.textureParent=true;
+  third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;fourthTexture.level=&fourth;thirdTexture.usage=fourthTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=&auxZ;
+  game.samples[0]=&texture;game.samples[20]=&texture;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=true;replay.opaqueStaged=true;replay.opened=replay.closed=1;
+  bool dirty=false;HRESULT hr=E_FAIL;
+  {
+   ScopedNativeVehicleStockReplay scope(replay);assert(replay.AuxiliaryGap());
+   auto clear=[](){game.rt[0]->pixels=31;game.rt[2]->pixels=41;game.depth->pixels=51;return S_OK;};
+   assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,0,1.f,0)&&!dirty&&hr==S_OK);
+   auto& primary=ExternalAtomicCandidates.sceneCopies[2+eye];
+   auto& secondary=ExternalAtomicCandidates.sceneCopies[4+eye];
+   const auto before=replay.auxiliary[eye];
+   // A legal retained producer can have a partial viewport. The mock RT
+   // setter resets it to full size, exactly as the D3D9 RT0 owner does.
+   game.vp.Width=640;game.clip.right=640;
+   static unsigned selected,at,injection,bindsAt,depthBindsAt;
+   selected=eye;at=phase;injection=fault;bindsAt=depthBindsAt=0;
+   game.onAttachmentBind=+[](unsigned slot,IDirect3DSurface9* bound){
+    auto& p=ExternalAtomicCandidates.sceneCopies[2+selected];
+    auto& q=ExternalAtomicCandidates.sceneCopies[4+selected];
+    if(!((at==0&&slot==0&&bound==p.mirror)||(at==1&&slot==2&&bound==q.mirror)||
+         (at==2&&slot==4&&bound==p.mirrorDepth)))return;
+    game.onAttachmentBind=nullptr;
+    if(at==1)++PresentEpoch;else ++R7CandidateBoundarySerial;
+    ExternalAtomicReplayEpoch=injection==5?PresentEpoch:0;
+    if(injection==1)game.rt[0]=&unknown;
+    if(injection==2)game.rt[2]=&unknown;
+    if(injection==3)game.depth=&auxZ2;
+    if(injection==4)game.vp.Width=799;
+    if(injection==6)++ExternalAtomicCandidates.generation;
+    bindsAt=game.binds;depthBindsAt=game.depthBinds;
+   };
+   currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+   ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,{4,0,0,12,0,1}});
+   unsigned draws=0;auto draw=[&](){++draws;return S_OK;};
+   assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty)&&hr==E_FAIL&&!draws);
+   assert(!game.onAttachmentBind&&dirty==(fault==6)&&replay.auxiliary[eye]==before);
+   if(!fault){
+    assert(game.rt[0]==&third&&game.rt[2]==&fourth&&game.depth==&auxZ);
+    assert(game.vp.Width==640&&game.clip.right==640);
+    assert(game.binds>bindsAt&&game.depthBinds>depthBindsAt);
+   }else{
+    assert(game.binds==bindsAt&&game.depthBinds==depthBindsAt);
+    assert(game.rt[0]==(fault==1?&unknown:primary.mirror));
+    assert(game.rt[2]==(fault==2?&unknown:(phase?secondary.mirror:nullptr)));
+    assert(game.depth==(fault==3?&auxZ2:(phase==2?primary.mirrorDepth:nullptr)));
+    if(fault==4)assert(game.vp.Width==799);
+   }
+   assert(ExternalAtomicReplayEpoch==(fault==5?PresentEpoch:0));
+   // The old native FIFO is unable to authorize a downstream consumer.
+   assert(!R7NativeAuxiliaryStamp{}.Allowed());
+  }
+  currentCommand={};reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!depthTexture.refs&&!texture.refs);++cases;
  }
  // Both actual replay callers use the same UP restoration transaction.
  // A successor may keep the same RT/Z graph yet change only vertex/index
