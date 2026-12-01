@@ -10029,7 +10029,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         };
         if(!phaseCurrent()||R7VehicleStageInFlight||ExternalAtomicCandidates.sceneTransferInFlight||R7ExpectedPhysicalPresentDevice||InternalStereoPass||!IsGameDevice(device)||!GameplayActive()||
             !input.nativeCurrent||!input.nativeFrame||!input.pose||!input.player||
-            !input.nativeCurrent(input)||FrameStereoIncomplete||FrameRightDrawFailed||
+            FrameStereoIncomplete||FrameRightDrawFailed||
             FrameStereoPoseSequence!=input.pose||!FrameStereoMetadata.valid||
             !ExternalAtomicReplayEpoch||ExternalAtomicReplayEpoch!=PresentEpoch||
             !MatrixFinite(input.world)||!MatrixFinite(input.centerView)||
@@ -10059,7 +10059,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             ActiveOcclusionQueries.load(std::memory_order_acquire)==0&&
             !OutRunVR::State::StateBlockTracker::Recording();};
         auto current=[&](){return frameCurrent()&&R7VehicleResourcesCurrent(device,input,epoch)&&
-            input.nativeCurrent(input)&&frameCurrent()&&R7VehicleResourcesCurrent(device,input,epoch)&&frameCurrent();};
+            frameCurrent()&&nativeCurrent(input)&&frameCurrent()&&
+            R7VehicleResourcesCurrent(device,input,epoch)&&frameCurrent();};
         auto abort=[&](IsolatedStageResult result){
             const bool sameFrame=PresentEpoch==epoch&&ExternalAtomicCandidates.generation==generation&&
                 R7CandidateBoundarySerial==boundary;
@@ -10072,16 +10073,6 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             return IsolatedStageResult::Unavailable;
         };
-        // The prepared callback supplies only native center matrices.
-        // Reuse R7's verified Quest native inverse pair for the SAME pose,
-        // not caller-supplied arbitrary eye offsets or per-mesh relatching.
-        D3DMATRIX eyeView[2]{},eyeProjection[2]{};
-        if(!current()||!R7PrepareVehicleEyeTransforms(input,eyeView,eyeProjection)||!current())
-            return abort(IsolatedStageResult::Unavailable);
-        auto& body=GlobalGpu();auto& dash=GlobalDashboardGpu();
-        // Asset loading is forbidden after original body omission.
-        if(!R7VehicleStageAssetsReady(device,input,epoch)||!current())
-            return abort(IsolatedStageResult::Unavailable);
         auto* const liveColor=TrackedRenderTarget;
         auto* const liveDepth=TrackedDepthStencil;
         if(!liveColor||!liveDepth||liveColor!=ExternalAtomicCandidates.provenLiveColor[0]||
@@ -10093,9 +10084,39 @@ if(WaitForEventQuery(slot.fence,1,0u))
         // The per-eye seed restores both; a successful setter alone does not
         // prove that a reentrant state-block callback left them installed.
         D3DVIEWPORT9 originalViewport{};RECT originalScissor{};
-        if(!current()||FAILED(device->GetViewport(&originalViewport))||!current()||
-            FAILED(device->GetScissorRect(&originalScissor))||!current())
+        // Do not invoke a native validation callback until the live raster
+        // is anchored and StageScope excludes recursive stage admission.
+        if(!frameCurrent()||FAILED(device->GetViewport(&originalViewport))||!frameCurrent()||
+            FAILED(device->GetScissorRect(&originalScissor))||!frameCurrent())
             return abort(IsolatedStageResult::Unavailable);
+        const UINT targetCount=ExternalAtomicCandidates.simultaneousTargets;
+        if(!targetCount||targetCount>4)return abort(IsolatedStageResult::Unavailable);
+        auto restoreCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+        auto verifyLiveRestore=[&](){
+            return restoreCurrent()&&ExternalAtomicCandidates.simultaneousTargets==targetCount&&
+                R7VerifyNativeOuterRestore(device,liveColor,liveDepth,originalViewport,generation,&originalScissor)&&
+                restoreCurrent()&&ExternalAtomicCandidates.simultaneousTargets==targetCount;
+        };
+        auto liveEscaped=[&](){return restoreCurrent()&&!verifyLiveRestore()&&restoreCurrent();};
+        if(liveEscaped())return abort(IsolatedStageResult::DirtyRestore);
+        if(!frameCurrent())return abort(IsolatedStageResult::Unavailable);
+        // The first native callback and all subsequent asset/eye admission
+        // must leave the original live graph untouched, even on decline.
+        auto declinePrepared=[&](){
+            return abort(liveEscaped()?IsolatedStageResult::DirtyRestore:IsolatedStageResult::Unavailable);
+        };
+        // The prepared callback supplies only native center matrices.
+        // Reuse R7's verified Quest native inverse pair for the SAME pose,
+        // not caller-supplied arbitrary eye offsets or per-mesh relatching.
+        D3DMATRIX eyeView[2]{},eyeProjection[2]{};
+        if(!current()||!R7PrepareVehicleEyeTransforms(input,eyeView,eyeProjection)||!current())
+            return declinePrepared();
+        auto& body=GlobalGpu();auto& dash=GlobalDashboardGpu();
+        // Asset loading is forbidden after original body omission.
+        if(!R7VehicleStageAssetsReady(device,input,epoch)||!current())
+            return declinePrepared();
+        if(liveEscaped())return abort(IsolatedStageResult::DirtyRestore);
+        if(!frameCurrent())return abort(IsolatedStageResult::Unavailable);
         D3DVIEWPORT9 rasterViewport=originalViewport;
         RECT rasterScissor=originalScissor;
         static_assert(sizeof(eyeView)==sizeof(NativeVehicleStageRaster::view));
@@ -10110,15 +10131,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
             rasterViewport={saved.viewport[0],saved.viewport[1],saved.viewport[2],saved.viewport[3],saved.minZ,saved.maxZ};
             rasterScissor={saved.scissor[0],saved.scissor[1],saved.scissor[2],saved.scissor[3]};
         }
-        const UINT targetCount=ExternalAtomicCandidates.simultaneousTargets;
-        if(!targetCount||targetCount>4)return abort(IsolatedStageResult::Unavailable);
         auto verifyAttachments=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth,auto&& check){
             // The same physical graph proof as auxiliary producer/restore:
             // reject a changed MRT capacity and read depth after every color.
             IDirect3DSurface9* colors[4]{color,nullptr,nullptr,nullptr};
             return depth&&R7VerifyAuxiliaryOutputGraph(device,targetCount,colors,depth,check);
         };
-        auto restoreCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
         // The final geometry getter can synchronously change RT0, Z or MRT
         // without rasterizing. Recheck physical attachments after both geometry
         // getters before authorizing a private DIP or handing stock state back.
@@ -10131,13 +10149,6 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 std::memcmp(&vp,&expectedVp,sizeof(vp))==0&&
                 std::memcmp(&scissor,&expectedClip,sizeof(scissor))==0&&
                 verifyAttachments(color,depth,check);
-        };
-        auto verifyLiveRestore=[&](){
-            // One final stock graph walk suffices after reading geometry;
-            // private raster still requires its stricter two-sided proof.
-            return restoreCurrent()&&ExternalAtomicCandidates.simultaneousTargets==targetCount&&
-                R7VerifyNativeOuterRestore(device,liveColor,liveDepth,originalViewport,generation,&originalScissor)&&
-                restoreCurrent()&&ExternalAtomicCandidates.simultaneousTargets==targetCount;
         };
         const auto result=StageWholeIsolatedVehicle(current,[&](unsigned eye){
             using Check=decltype(current);
@@ -10223,7 +10234,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const bool admitted=seeded==R7CandidateSeedResult::Seeded&&current();
             // Even a seed declined before invoking the mesh callback
             // may have crossed a physical attachment getter/Release.
-            if(restoreCurrent()&&!verifyLiveRestore())
+            if(liveEscaped())
                 return IsolatedStageResult::DirtyRestore;
             return admitted&&frameCurrent()?
                 IsolatedStageResult::Complete:IsolatedStageResult::Unavailable;
@@ -10233,10 +10244,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
         // Even a rejected native admission callback can change stock state
         // after the last eye restore. Never call this a clean fallback until
         // the original physical raster has been proved in the same boundary.
-        if(restoreCurrent()&&!verifyLiveRestore())
+        if(liveEscaped())
             return abort(IsolatedStageResult::DirtyRestore);
         if(!admitted||!frameCurrent()||!R7VehicleResourcesCurrent(device,input,epoch)||!frameCurrent())
-            return abort(IsolatedStageResult::Unavailable);
+            return declinePrepared();
+        if(liveEscaped())return abort(IsolatedStageResult::DirtyRestore);
+        if(!frameCurrent())return abort(IsolatedStageResult::Unavailable);
         if(phase==IsolatedMeshPass::OpaqueOnly){
             auto& saved=ordered->stageRaster;
             std::memcpy(saved.view,eyeView,sizeof(eyeView));
@@ -10322,6 +10335,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
         OutRunVR::DinoSidecar::NativeVehicleStockReplay& replay) noexcept
     {
         using namespace OutRunVR::DinoSidecar;
+        static thread_local bool admitting=false;
+        if(admitting)return false;
+        struct AdmissionScope {
+            bool& active;
+            explicit AdmissionScope(bool& flag):active(flag){active=true;}
+            ~AdmissionScope(){active=false;}
+        } admission(admitting);
         const IsolatedVehicleKey key{ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
             PresentEpoch,input.nativeFrame,input.pose,input.player};
         const auto prepared=R7CaptureNativeStageInput(input);
@@ -10332,12 +10352,40 @@ if(WaitForEventQuery(slot.fence,1,0u))
             !TrackedDepthStencil||!R7RetainedMainDepthPair()||
             ExternalAtomicCandidates.provenLiveDepth[0]!=TrackedDepthStencil||
             ExternalAtomicCandidates.device!=device||!prepared.nativeCurrent||!prepared.publishCurrent||
-            !sameOwner()||!prepared.nativeCurrent(input)||!sameOwner()||
-            !prepared.publishCurrent(input)||!sameOwner()||!NativeVehicleReplacementBackendReady()||
-            FrameStereoPoseSequence!=input.pose||!input.nativeFrame||!input.player||
+            !sameOwner()||FrameStereoPoseSequence!=input.pose||!input.nativeFrame||!input.player||
             (R7StagedVehicle.present==PresentEpoch&&
              R7StagedVehicle.resource==ExternalAtomicCandidates.generation&&
              R7StagedVehicle.boundary==R7CandidateBoundarySerial))return false;
+        // Native admission runs before the actual stock callback and
+        // before any opaque stage. Preserve the physical graph across both
+        // validators; never authorize omission against a changed viewport.
+        const auto serial=R7AuxiliaryContentSerial;
+        auto* const rt=TrackedRenderTarget;
+        auto* const depth=TrackedDepthStencil;
+        const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
+        auto frameOwner=[&](){return ExternalAtomicCandidates.device==device&&
+            key.resource==ExternalAtomicCandidates.generation&&key.present==PresentEpoch&&
+            key.boundary==R7CandidateBoundarySerial;};
+        D3DVIEWPORT9 viewport{};RECT scissor{};
+        auto verify=[&](){return frameOwner()&&slots==ExternalAtomicCandidates.simultaneousTargets&&
+            R7VerifyNativeOuterRestore(device,rt,depth,viewport,key.resource,&scissor)&&frameOwner()&&
+            slots==ExternalAtomicCandidates.simultaneousTargets;};
+        if(!slots||slots>4||FAILED(device->GetViewport(&viewport))||!frameOwner()||
+            FAILED(device->GetScissorRect(&scissor))||!frameOwner()||!verify()||
+            !sameOwner()||serial!=R7AuxiliaryContentSerial)return false;
+        auto decline=[&](){
+            if(frameOwner()&&!verify()&&frameOwner()){
+                ExternalAtomicReplayEpoch=0;
+                LastMainDepthClearStamp.Invalidate();
+                RightDepthSynchronized=false;RightStencilSynchronized=false;
+                NoteRestoreFailure("native vehicle admission raster changed");
+            }
+            return false;
+        };
+        if(!prepared.nativeCurrent(input)||!sameOwner()||
+            !prepared.publishCurrent(input)||!sameOwner()||
+            serial!=R7AuxiliaryContentSerial||!NativeVehicleReplacementBackendReady())
+            return decline();
         // The native sample may need a gear overlay that the initial Clear
         // did not need. Never start stock omission when either participating
         // asset was not admitted at the same Present's seed.
@@ -10346,7 +10394,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             !sameOwner()||!R7VehicleStageAssetsReady(device,input,key.present)||
             !R7VehicleResourcesCurrent(device,input,key.present)||!sameOwner()||
             !NativeVehicleReplacementBackendReady()||!R7NativeStageInputMatches(prepared,input))
-            return false;
+            return decline();
+        if(!verify()||!sameOwner()||serial!=R7AuxiliaryContentSerial)
+            return decline();
         replay=OutRunVR::DinoSidecar::NativeVehicleStockReplay{};
         replay.key=key;
         replay.stageRaster=prepared;

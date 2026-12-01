@@ -1001,6 +1001,95 @@ int main(){
         assert((nested!=0)==(fault==4));
         ++cases;
     }
+    // Native admission itself is a physical callback boundary. A
+    // recursive stage must not draw a second body, and an early graph
+    // mutation (including geometry) must never be adopted as stock state.
+    for(unsigned fault=0;fault<8;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        static Fixture* active;active=&f;
+        static unsigned mutation;mutation=fault;
+        static bool once;once=false;
+        f.input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            if(once)return true;
+            once=true;
+            auto& f=*active;
+            if(mutation==1)f.d.rt=&f.stock[1];
+            if(mutation==2)f.d.depth=&f.stockZ[1];
+            if(mutation==3)f.d.aux=&unexpectedAux;
+            if(mutation==4)f.d.vp.Width=640;
+            if(mutation==5)f.d.scissor.right=640;
+            if(mutation==6){
+                assert(StageExternalVehiclePair(&f.d,f.input)==IsolatedStageResult::Unavailable);
+                assert(!rawCalls);
+            }
+            if(mutation==7){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+            return mutation!=2;
+        };
+        const auto result=f.Stage();
+        const bool complete=!fault||fault==6;
+        const bool dirty=fault>=1&&fault<=5;
+        assert(result==(complete?IsolatedStageResult::Complete:
+            dirty?IsolatedStageResult::DirtyRestore:IsolatedStageResult::Unavailable));
+        assert(rawCalls==(complete?10u:0u)&&restoreErrors==unsigned(dirty));
+        assert((ExternalAtomicReplayEpoch==PresentEpoch)==(complete||fault==7));
+        if(!complete){assert(!f.Transfer().handled&&!copyCalls);}
+        else {f.Restored();assert(f.Transfer().handled&&copyCalls==2);}
+        ++cases;
+    }
+    // Recursive admission is declined without modifying the inner receipt.
+    {Fixture f;NativeVehicleStockReplay receipt{};
+     static Fixture* active;active=&f;
+     static bool nested;nested=false;
+     f.input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {
+        if(!nested){nested=true;NativeVehicleStockReplay inner{};inner.model=42;
+            assert(!BeginNativeVehicleReplacement(&active->d,active->input,inner)&&inner.model==42);}
+        return true;
+     };
+     assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt)&&nested&&!rawCalls);++cases;}
+    // Begin's actual two validators may decline without touching the
+    // original graph, but cannot change it and authorize stock omission.
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        static unsigned mutation;mutation=fault;
+        f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            auto* d=ExternalAtomicCandidates.device;
+            if(mutation==1)d->rt=RightEyeSurface;
+            if(mutation==2)d->vp.Width=640;
+            if(mutation==3)d->scissor.right=640;
+            if(mutation==4){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+            return mutation!=1;
+        };
+        NativeVehicleStockReplay receipt{};receipt.model=42;
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt)==(!fault));
+        assert(!rawCalls&&!copyCalls&&restoreErrors==unsigned(fault>=1&&fault<=3));
+        assert((ExternalAtomicReplayEpoch==PresentEpoch)==(!fault||fault==4));
+        if(fault)assert(receipt.model==42);
+        ++cases;
+    }
+    // The real ordered queue caller must stop staging when a validator
+    // mutates the stock graph before opaque or glass. A clean leaf reaches
+    // the real transfer; a failed leaf retains both native stock eyes.
+    for(unsigned phase=0;phase<2;++phase)for(unsigned fault=0;fault<4;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        static unsigned at,mutation;at=phase;mutation=fault;
+        static bool once;once=false;
+        f.input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            auto* replay=ActiveNativeVehicleStockReplay;
+            if(once||!replay||replay->closed!=(at?3u:0u))return true;
+            once=true;auto* d=ExternalAtomicCandidates.device;
+            if(mutation==1)d->rt=RightEyeSurface;
+            if(mutation==2)d->depth=RightEyeDepth;
+            if(mutation==3)d->scissor.right=640;
+            return mutation!=2;
+        };
+        const auto result=f.OrderedNativeStage(33);
+        assert(once&&result==(fault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+        assert(rawCalls==(fault?(phase?8u:0u):10u));
+        assert(f.stock[0].draws==3&&f.stock[1].draws==3);
+        if(fault){assert(restoreErrors==1&&!ExternalAtomicReplayEpoch&&!f.Transfer().handled&&!copyCalls);}
+        else {f.Restored();assert(f.Transfer().handled&&copyCalls==2);}
+        ++cases;
+    }
     // The final native callback runs outside the private pass. Whether
     // it admits or declines the native selection, a changed stock RT/Z
     // must be dirty, never a clean fallback or transferable pair.
