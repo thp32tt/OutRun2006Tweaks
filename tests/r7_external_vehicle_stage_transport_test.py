@@ -1162,7 +1162,7 @@ int main(){
     }
     // Actual raw Clear receipt in the post-glass native leaf. Both
     // physical stock eyes execute even when candidate admission fails.
-    for(unsigned fault=0;fault<8;++fault){
+    for(unsigned fault=0;fault<12;++fault){
         Fixture f;NativeVehicleStockReplay receipt{};
         assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
         receipt.model=2;receipt.orderedStage=true;receipt.opaqueStaged=true;
@@ -1176,12 +1176,16 @@ int main(){
             for(unsigned eye=0;eye<2;++eye){
                 f.d.rt=&f.stock[eye];f.d.depth=nullptr;
                 f.d.vp.Width=eye&&fault==3?700:800;
+                if(eye&&fault==11)f.d.vp.MinZ=0.25f;
                 const DWORD color=eye&&fault==2?0x11223345u:0x11223344u;
                 auto draw=[&](){
                     if(f.d.rt==&f.priv[eye]){assert(!f.d.depth);++privateCalls;return S_OK;}
                     assert(f.d.rt==&f.stock[eye]);++stockCalls;
                     if(eye&&fault==5)R7InvalidateSealedContent();
                     if(eye&&fault==6)return E_FAIL;
+                    if(eye&&fault==8)f.d.vp.MaxZ=0.75f;
+                    if(eye&&fault==9){ExternalAtomicCandidates.simultaneousTargets=2;f.d.aux=&f.priv[0];}
+                    if(eye&&fault==10)++f.d.scissor.left;
                     return S_OK;
                 };
                 const auto hr=R7ExecuteRawCandidateVb(&f.d,draw,false,false,
@@ -1192,9 +1196,40 @@ int main(){
                 !receipt.openRasterTicket&&!receipt.pendingAuxCount&&ExternalAtomicReplayEpoch==PresentEpoch);
             else assert(!ExternalAtomicReplayEpoch&&!receipt.Ready());
         }
-        assert(stockCalls==2&&privateCalls==(!fault||fault==2||fault==3||fault==5||fault==6?2u:fault==7?1u:0u));
+        assert(stockCalls==2&&privateCalls==(!fault||fault==2||fault==3||fault==5||fault==6||fault>=8?2u:fault==7?1u:0u));
         assert(f.privZ[0].draws==z0&&f.privZ[1].draws==z1);
         ++cases;
+    }
+    // Actual raw native tail: stock draw S_OK alone cannot consume a
+    // ticket after changing a physical binding or viewport.
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.model=2;receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+        receipt.opened=receipt.closed=3;receipt.omitted[0]=receipt.omitted[1]=1;receipt.physicalEntries=3;
+        unsigned privateCalls=0,stockCalls=0;
+        {
+            ScopedNativeVehicleStockReplay owner(receipt);
+            OutRunVR::GameSemantic::auxSemantic=2;
+            for(unsigned eye=0;eye<2;++eye){
+                f.d.rt=&f.stock[eye];f.d.depth=&f.stockZ[eye];
+                ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,0,1}});
+                auto draw=[&](){
+                    if(f.d.rt==&f.priv[eye]){++privateCalls;return S_OK;}
+                    assert(f.d.rt==&f.stock[eye]);++stockCalls;
+                    if(eye&&fault==1)f.d.rt=&f.stock[0];
+                    if(eye&&fault==2)f.d.depth=&f.stockZ[0];
+                    if(eye&&fault==3)f.d.vp.MinZ=0.25f;
+                    if(eye&&fault==4){ExternalAtomicCandidates.simultaneousTargets=2;f.d.aux=&f.priv[0];}
+                    return S_OK;
+                };
+                assert(R7ExecuteRawCandidateVb(&f.d,draw)==S_OK);
+            }
+            OutRunVR::GameSemantic::auxSemantic=0;
+            if(!fault)assert(receipt.Ready()&&receipt.auxiliary[0]==1&&receipt.auxiliary[1]==1&&ExternalAtomicReplayEpoch==PresentEpoch);
+            else assert(receipt.failed&&!ExternalAtomicReplayEpoch&&!receipt.Ready());
+        }
+        assert(stockCalls==2&&privateCalls==2);++cases;
     }
     // An unclassified main auxiliary draw must not pass the leaf FIFO
     // without a physical ticket.
