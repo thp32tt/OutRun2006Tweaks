@@ -30,7 +30,7 @@ native_semantics=s[s.index("        bool R7NativeNonBodyCommand("):s.index("    
 main_stub=r'''
 enum class R7CandidateSeedResult { Seeded,Unavailable,DirtyRestore };
 template<class Draw>
-R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9*,unsigned,IDirect3DSurface9*,IDirect3DSurface9*,Draw& draw,bool stockOnly){
+R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9*,unsigned,IDirect3DSurface9*,IDirect3DSurface9*,Draw& draw,bool stockOnly,bool=false){
  if(ExternalAtomicReplayEpoch!=PresentEpoch)return R7CandidateSeedResult::Unavailable;
  return stockOnly||SUCCEEDED(draw())?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
 }

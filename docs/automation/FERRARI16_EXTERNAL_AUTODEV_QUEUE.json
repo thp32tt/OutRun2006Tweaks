@@ -4600,6 +4600,17 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 161,
+      "base_head": "43d96c7e82becda743fe77629bce0ad63d74fd7f",
+      "focus": "A2/A4 physically depthless main HUD replay, retained scene depth and exact native finish/transport",
+      "implementation": "R7 private attachment transaction now permits explicit verified null Z for a color-only single-eye raster, never binds or mutates retained private scene depth, and restores exact stock null Z. Retain exact original depth pair over verified main detach/rebind, use effective right Z rather than mutating the global owner in R9/R29, and route the actual R9 physical depth callback through auxiliary binding and retained proof. Regular stereo and raw owners, ClearDest color-only route, native paired graph mainDepthAbsent, begin gate and completed native publication use the same physical contract. Reject null Z omission, early screen before glass, missing eye and mismatched depth attachment receipt. Actual split native leaf and final transport regressions cover null tail, original rebind and stock reserve.",
+      "test": "Focused source-only C++17 -O0: actual stage/native/R7/R9 binding and transport 349 PASS; actual bootstrap/restore 24+20 PASS; actual ClearDest generation 14 and follow-up 414 PASS, including null color-only and forbidden Z/stencil candidate clear dispatch. D3D and mesh owner mocked; N100 minimal compile using prior GitHub source snapshot dependencies, no full build. Previous exact 43d96c7e HUD 46570039194, Windows Build 46570039138 and isolated package 46570039146 PASS; all-car 46570039254 failed. Runtime UNTESTED.",
+      "ci": "New exact SHA pending.",
+      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS A6 PENDING. No change to activation, public ABI, v0.03 or external assets. Full real mixed graph GPU, 16-car OVC/material/runtime and FPS unverified.",
+      "next_source_action": "Next slice: add the actual raw R29/R30 candidate draw physical null-Z selection and stock execution regression; fence the retained depth binding readback against reentrant auxiliary content mutation. Continue real mixed RTT/INTZ and native leaf integration."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 160,
       "base_head": "c86a236c48efc08955505280660e16b5c55b2c13",
       "focus": "A2/A3 exact native pair transfer owner and fenced descriptor identity",
@@ -4608,17 +4619,6 @@
       "ci": "New exact SHA pending.",
       "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Full 16-car OVC smoke and actual GPU mixed graph/HMD/FPS remain unverified. No activation, ABI, v0.03 or private asset changes.",
       "next_source_action": "Continue production A2/A4: handle physically proven depthless main HUD replay and exact stock Z-null restoration without touching the retained private scene depth, then integrate real mixed RTT/INTZ producers with full ordered leaf. Preserve early-screen ordering and stock fallback; profile real GPU before claiming 120fps."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 159,
-      "base_head": "20e386ba48ed8e5739bc554ee879198ef015deb5",
-      "focus": "A2/A4 eye-specific MRT/INTZ initialization receipt and deferred producer content",
-      "implementation": "The real R7 scene auxiliary raster now captures exact full Clear flags/color/depth bits/stencil from ClearDest. Each eye-specific Clear owns the same native physical ticket as its following MRT/INTZ draw; missing API proof or mismatched initialization rejects the candidate, preserving original stock fallback. Deferred graph initialization is included in the next producer receipt, with inactive input graph equality. Add mixed actual clear/shadow/consumer positive and mismatched color/Z/stencil/missing proof negatives plus normalized deferred shape checks. Follow-up batches actual eye-inference source attachment exclusion into one physical MRT walk and one depth query for mixed color/INTZ, preserving each unique parent/format proof and later per-raster binding verification. Add real scene copy -> two MRT + INTZ clear/shadow -> mixed downstream Clear -> native main shadow/HUD -> post-glass explicit copy regression in both native windows.",
-      "test": "6e8d42e420a824ef87a023daf480c682b89d784c: focused extracted production C++17 auxiliary owner 21 PASS, including mixed MRT/INTZ gap/tail, exact full-clear argument negatives, depth alias and consumer mismatch. Earlier bfe18038 focused 11 PASS. Follow-up against identical production source: actual ClearDest probe 410 follow-up and 14 generation cases PASS; nondefault full-clear forwarding and native main-clear denial/stock fallback PASS. Updated preexisting missing native test doubles; no production gate weakening. N100 minimal temporary compile because local environment cannot resolve GitHub; full CI pending.",
-      "ci": "6e8d42e420a824ef87a023daf480c682b89d784c: Build 46566385206, HUD 46566385244, all-car 46566385366, exact package 46566385347 in progress at observation. Final SHA pending; no HMD pass.",
-      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Combined mocked physical owner path exercised, real GPU mixed MRT/INTZ, native whole-vehicle final transport with complete mixed graph, full 16-car material/runtime and measured FPS still unverified. No activation, ABI, v0.03 or private asset changes.",
-      "next_source_action": "Next production slice: connect actual mixed auxiliary graph receipts to native finish and final descriptor transport across the completed whole-vehicle pair, preserving early screen ordering and stock fallback. Check exact Windows CI at integration gate; profile real GPU before further caching."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [

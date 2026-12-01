@@ -477,17 +477,10 @@ namespace OutRunVRStereo
 
             const auto before = FrameFailureReason;
             HRESULT hr = D3D_OK;
-            if (!TrackedDepthStencil)
-            {
-                IDirect3DSurface9* savedRightDepth = RightEyeDepth;
-                RightEyeDepth = nullptr;
-                hr = stereoR7Draw();
-                RightEyeDepth = savedRightDepth;
-            }
-            else
-            {
-                hr = stereoR7Draw();
-            }
+            // The R7 physical caller selects the effective attachment.
+            // Never temporarily overwrite the owning global COM pointer:
+            // a nested Reset or native callback could retire it.
+            hr = stereoR7Draw();
 
             if (zeroDisparity && savedIdentity != 0)
             {
@@ -1127,7 +1120,7 @@ namespace OutRunVRStereo
         view.height = BackBufferDesc.Height;
         view.backBuffer = BackBuffer;
         view.rightEyeSurface = RightEyeSurface;
-        view.rightEyeDepth = RightEyeDepth;
+        view.rightEyeDepth = R7EffectiveRightEyeDepth();
         view.trackedDepthStencil = TrackedDepthStencil;
         view.presentEpoch = PresentEpoch;
         view.poseSequence = FrameStereoPoseSequence;
@@ -1315,7 +1308,7 @@ namespace OutRunVRStereo
 
     IDirect3DSurface9* R29OwnerBorrowRightEyeDepth() noexcept
     {
-        return RightEyeDepth;
+        return R7EffectiveRightEyeDepth();
     }
 
     void R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(IDirect3DDevice9* device) noexcept

@@ -59,6 +59,7 @@ unsigned bootstrapCandidateClears=0;
 bool inCandidate=false;
 bool testingFollowup=false;
 unsigned followupCalls[2]{},followupClears[2]{};
+bool followupDepthless[2]{};
 
 HRESULT candidateClearHr=0;
 HRESULT call(){++step;if(step==retireStep)++ExternalAtomicCandidates.generation;return step==failAt?E_FAIL:0;}
@@ -81,6 +82,7 @@ struct InternalPassScope{};
 IDirect3DSurface9 leftRt,leftDepth,rightRt,rightDepth;
 IDirect3DSurface9 *TrackedRenderTarget=&leftRt,*TrackedDepthStencil=&leftDepth,
     *RightEyeSurface=&rightRt,*RightEyeDepth=&rightDepth;
+IDirect3DSurface9* R7EffectiveRightEyeDepth() noexcept{return TrackedDepthStencil?RightEyeDepth:nullptr;}
 D3DSURFACE_DESC BackBufferDesc{},LastMainDepthClearDesc{};
 OutRunVR::DepthClearReplayStamp LastMainDepthClearStamp{};
 bool RightDepthSynchronized=false,RightStencilSynchronized=false,FirstDepthBootstrapLogged=true;
@@ -92,9 +94,11 @@ R7CandidateSeedResult bootstrapReplay=R7CandidateSeedResult::Unavailable;
 R7CandidateSeedResult followupResults[2]{R7CandidateSeedResult::Seeded,R7CandidateSeedResult::Seeded};
 unsigned bootstrapReplayCalls=0;
 template<class Call> R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9*,
-    unsigned eye,IDirect3DSurface9* rt,IDirect3DSurface9* depth,Call& clear){
+    unsigned eye,IDirect3DSurface9* rt,IDirect3DSurface9* depth,Call& clear,bool=false,bool depthless=false){
     if(testingFollowup){
-        assert(eye<2&&rt==(eye?RightEyeSurface:TrackedRenderTarget)&&depth==(eye?RightEyeDepth:TrackedDepthStencil));
+        assert(eye<2&&rt==(eye?RightEyeSurface:TrackedRenderTarget)&&depth==(eye?R7EffectiveRightEyeDepth():TrackedDepthStencil));
+        followupDepthless[eye]=depthless;
+        if(!depth&&!depthless){++followupCalls[eye];return R7CandidateSeedResult::Unavailable;}
         ++followupCalls[eye];
         const auto outcome=followupResults[eye];
         if(outcome==R7CandidateSeedResult::Seeded){
@@ -469,6 +473,19 @@ int main(){
         assert(!ExternalAtomicReplayEpoch&&coverageCalls==0);
         retireStep=0;
         ++retireCases;
+    }
+    // Null main Z is an explicit color-only candidate route, never a
+    // depth/stencil clear proof. Right physical bind follows the null Z.
+    for(unsigned flags:{1u,2u,3u,4u}){
+        ResetProbe(0);testingFollowup=true;ExternalAtomicReplayEpoch=PresentEpoch;
+        TrackedDepthStencil=nullptr;followupDepthless[0]=followupDepthless[1]=false;
+        followupResults[0]=followupResults[1]=R7CandidateSeedResult::Seeded;
+        assert(ClearDest(&dev,0,nullptr,flags,0,1.f,0)==D3D_OK);
+        assert(followupCalls[0]==1&&followupDepthless[0]==(flags==1));
+        assert(followupCalls[1]==unsigned(flags==1)&&followupDepthless[1]==(flags==1));
+        assert((ExternalAtomicReplayEpoch==PresentEpoch)==(flags==1));
+        assert(RightEyeDepth==&rightDepth);
+        TrackedDepthStencil=&leftDepth;++cases;
     }
     std::cout<<"R7_CLEAR_GENERATION_PASS "<<retireCases<<"\n";
     std::cout<<"R7_FOLLOWUP_CLEAR_PASS "<<cases<<"\n";

@@ -472,11 +472,31 @@ namespace OutRunVRStereo
 			if (!IsGameDevice(device) || InternalStereoPass)
 				return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device, surface);
 			++R9DepthCalls;
-			const HRESULT hr = SetDepthStencilSurfaceHook.stdcall<HRESULT>(device, surface);
-			if (FAILED(hr))
+            // R9 replaces the R7 depth callback, not just its policy.
+            // Carry the optional candidate's actual attachment proof here
+            // as well; do not certify a null pointer solely from the shadow.
+            const auto generation=ExternalAtomicCandidates.generation;
+            const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            const bool candidateActive=epoch&&ExternalAtomicReplayEpoch==epoch;
+            auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
+                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            const bool auxiliary=candidateActive&&(!TargetIsBackBuffer()||
+                R7SceneBindingProof{device,generation,epoch,boundary,R7AuxiliaryContentSerial}.HasDepth());
+            const HRESULT hr=R7ExecuteAuxiliaryDepthBind(device,surface,auxiliary,[&](){
+                return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,surface);
+            });
+			if (FAILED(hr)||(candidateActive&&!sameOwner()))
 				return hr;
 
 			const bool changed = TrackedDepthStencil != surface;
+            if(candidateActive&&changed){
+                const bool main=TargetIsBackBuffer();
+                const bool retained=!main||R7ResumeProvenMainDepth(device,surface,generation,epoch,boundary);
+                if(!sameOwner())return hr;
+                if(!retained)ExternalAtomicReplayEpoch=0;
+                LastMainDepthClearStamp.OnBindingChange(true);
+                TrackedStencilFormatKnown=false;
+            }
 			ReplaceSurfaceRef(TrackedDepthStencil, surface);
 			if (!changed)
 				return hr;
@@ -732,19 +752,9 @@ namespace OutRunVRStereo
 
 			const auto before = FrameFailureReason;
 			HRESULT hr = D3D_OK;
-			if (!TrackedDepthStencil)
-			{
-				// R7 always binds RightEyeDepth in its right pass.  When the game
-				// explicitly uses no depth on the left, make the right eye null too.
-				IDirect3DSurface9* savedRightDepth = RightEyeDepth;
-				RightEyeDepth = nullptr;
-				hr = legacyDraw();
-				RightEyeDepth = savedRightDepth;
-			}
-			else
-			{
-				hr = legacyDraw();
-			}
+            // R7 selects the effective null right attachment without
+            // temporarily replacing the allocated right depth owner.
+            hr = legacyDraw();
 			R9ObserveLegacyFailure(before, site, hr);
 			return hr;
 		}

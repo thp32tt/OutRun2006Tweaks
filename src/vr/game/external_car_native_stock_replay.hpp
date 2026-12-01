@@ -123,13 +123,14 @@ struct NativeAuxiliaryInputGraph {
     // For each scene-dependent sampler, one-based index of its first
     // occurrence. Distinguishes a duplicate binding from a second RTT.
     std::uint8_t aliases[21]{};
-    bool captured=false;
+    bool captured=false,mainDepthAbsent=false;
     std::uint8_t sceneRoles[21]{},outputRoles[4]{};
     NativeSharedAuxiliaryInput sharedInputs[21]{};
     // The deferred full clear is part of the producer, not a draw count.
     NativeAuxiliaryRasterShape initialization{};
     bool Same(const NativeAuxiliaryInputGraph& rhs) const noexcept {
-        if(captured!=rhs.captured||color!=rhs.color||depth!=rhs.depth||shared!=rhs.shared||
+        if(captured!=rhs.captured||mainDepthAbsent!=rhs.mainDepthAbsent||
+            color!=rhs.color||depth!=rhs.depth||shared!=rhs.shared||
             !initialization.Same(rhs.initialization))return false;
         for(unsigned i=0;i<21;++i){
             if(aliases[i]!=rhs.aliases[i]||sceneRoles[i]!=rhs.sceneRoles[i])return false;
