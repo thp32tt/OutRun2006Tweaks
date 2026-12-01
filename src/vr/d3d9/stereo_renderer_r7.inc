@@ -8308,7 +8308,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             auto rasterCurrent=[&](){return current()&&R7CandidateBoundarySerial==boundary&&
                 PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch;};
             auto successor=[&](){return current()&&(PresentEpoch!=epoch||
-                (R7CandidateBoundarySerial!=boundary&&ExternalAtomicReplayEpoch==PresentEpoch));};
+                (R7CandidateBoundarySerial!=boundary&&(up||ExternalAtomicReplayEpoch==PresentEpoch)));};
             // An already-proven scene-derived RTT may be extended by the
             // actual raw caller, including UP input restoration, not an inferred main-eye projection.
             HRESULT auxResult=E_FAIL;bool auxDirty=false;
@@ -8390,6 +8390,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             ReleaseCom(depth);ReleaseCom(rt);
             // A fresh Present or an explicitly reseeded same-generation
             // boundary is not the old raw call's stock fallback owner.
+            // UP also clears the live input slots, so even a revoked
+            // same-generation boundary cannot authorize the old UP draw.
             if(successor())return E_FAIL;
             if(result!=R7CandidateSeedResult::Seeded||!rasterCurrent())
                 ExternalAtomicReplayEpoch=0;

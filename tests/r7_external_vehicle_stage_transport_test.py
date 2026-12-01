@@ -1015,7 +1015,7 @@ int main(){
     // UP raw replay and the real pair transport gate. The GPU mesh and
     // sampler are mocked, but the UP owner, both RT/Z transactions, FIFO
     // receipts and pair copy are the actual production functions.
-    for(unsigned indexed=0;indexed<2;++indexed)for(unsigned fault=0;fault<6;++fault){
+    for(unsigned indexed=0;indexed<2;++indexed)for(unsigned fault=0;fault<7;++fault){
         Fixture f;NativeVehicleStockReplay receipt{};
         assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
         receipt.model=2;receipt.orderedStage=true;receipt.stageContext=&f;
@@ -1051,9 +1051,9 @@ int main(){
                     f.d.stream=nullptr;if(indexed)f.d.indices=nullptr;
                     if(f.d.rt==&f.priv[eye]){
                         ++privCalls;f.d.rt->pixels=70+eye;
-                        if(eye&&fault>=1&&fault<=3){
+                        if(eye&&((fault>=1&&fault<=3)||fault==6)){
                             if(fault==1)++PresentEpoch;else ++R7CandidateBoundarySerial;
-                            ExternalAtomicReplayEpoch=PresentEpoch;
+                            ExternalAtomicReplayEpoch=fault==6?0:PresentEpoch;
                             if(fault!=3){f.d.stream=&newVb;f.d.indices=&newIb;f.d.streamOffset=7;f.d.streamStride=24;}
                         }
                     }else{++stockCalls;f.d.rt->pixels=30+eye;}
@@ -1062,8 +1062,8 @@ int main(){
                 const bool reject=eye&&fault&&!(fault==5&&!indexed);
                 const auto hr=R7ExecuteRawCandidateVb(&f.d,hud,true,indexed);
                 assert(hr==(reject?E_FAIL:S_OK));
-                if(reject&&fault<=3){
-                    assert(ExternalAtomicReplayEpoch==PresentEpoch&&!restoreErrors);
+                if(reject&&(fault<=3||fault==6)){
+                    assert(ExternalAtomicReplayEpoch==(fault==6?0:PresentEpoch)&&!restoreErrors);
                     assert(f.d.stream==(fault==3?nullptr:&newVb));
                     assert(f.d.indices==(fault==3?(indexed?nullptr:&ib):&newIb));
                 }
