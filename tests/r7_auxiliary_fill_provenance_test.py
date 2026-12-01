@@ -165,6 +165,13 @@ HRESULT IDirect3DSurface9::GetContainer(const GUID& g,void** out){
 }
 template<class T>void ReleaseCom(T*& p){if(p){assert(p->refs);--p->refs;p=nullptr;}}
 void (*onSurfaceRelease)(IDirect3DSurface9*)=nullptr;
+void (*onVbFinalRelease)()=nullptr;void (*onIbFinalRelease)()=nullptr;
+void ReleaseCom(IDirect3DVertexBuffer9*& p){
+ if(p){auto* saved=p;assert(p->refs);--p->refs;p=nullptr;if(!saved->refs&&onVbFinalRelease)onVbFinalRelease();}
+}
+void ReleaseCom(IDirect3DIndexBuffer9*& p){
+ if(p){auto* saved=p;assert(p->refs);--p->refs;p=nullptr;if(!saved->refs&&onIbFinalRelease)onIbFinalRelease();}
+}
 void ReleaseCom(IDirect3DSurface9*& p){
  if(p){auto* saved=p;assert(p->refs);--p->refs;p=nullptr;if(onSurfaceRelease)onSurfaceRelease(saved);}
 }
@@ -271,6 +278,7 @@ void reset(){
  game.depthCreates=game.depthCreateOffset=game.depthBinds=game.failDepthBind=0;game.failDepthCreate=game.aliasDepth=game.badDepthDesc=false;
  game.stream=&vb;game.indices=&ib;game.offset=16;game.stride=32;
  game.failStreamGet=game.failIndexGet=game.failStreamSet=game.failIndexSet=game.skipStreamSet=game.skipIndexSet=false;
+ onVbFinalRelease=onIbFinalRelease=nullptr;
  game.onViewport=nullptr;game.onScissorRead=nullptr;game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
  copyCallbackAt=0;onCopy=nullptr;creates=copies=fills=composes=copyFail=copyReentry=0;createFail=fillFail=fillReentry=delegateBase=false;
  cl.pixels=cr.pixels=left.pixels=right.pixels=0;
@@ -1462,7 +1470,7 @@ int main(){
   TrackedDepthStencil=&ld;reset();++cases;
  }
  // Real scene UP replay restores input before the single stock call.
- for(unsigned fault=0;fault<8;++fault){
+ for(unsigned fault=0;fault<11;++fault){
   reset();IDirect3DTexture9* first=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
   texture.usage=1;privateCreate=true;left.pixels=11;cl.pixels=21;
@@ -1474,10 +1482,14 @@ int main(){
   game.skipStreamSet=fault==6;game.skipIndexSet=fault==7;
   bool dirty=false;HRESULT hr=E_FAIL;unsigned stock=0,replay=0;
   auto draw=[&](){assert(game.stream==&vb&&game.offset==16&&game.stride==32&&game.indices==&ib);
-    if(InternalStereoPass){++replay;}else{++stock;}
+    if(InternalStereoPass){++replay;
+     if(fault==8)onVbFinalRelease=+[](){onVbFinalRelease=nullptr;game.stream=nullptr;};
+     if(fault==9)onIbFinalRelease=+[](){onIbFinalRelease=nullptr;game.indices=nullptr;};
+     if(fault==10)onVbFinalRelease=+[](){onVbFinalRelease=nullptr;};
+    }else{++stock;}
     game.stream=nullptr;if(indexed){game.indices=nullptr;}return S_OK;};
   assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty,0,false,true,indexed));
-  if(fault<2){assert(!dirty&&hr==S_OK&&stock==1&&replay==1&&!game.stream&&game.indices==(indexed?nullptr:&ib));}
+  if(fault<2||fault==10){assert(!dirty&&hr==S_OK&&stock==1&&replay==1&&!game.stream&&game.indices==(indexed?nullptr:&ib));}
   else if(fault<4){assert(!dirty&&hr==S_OK&&stock==1&&!replay&&!ExternalAtomicReplayEpoch);}
   else assert(dirty&&hr==E_FAIL&&!stock&&replay==1&&!ExternalAtomicReplayEpoch);
   assert(!vb.refs&&!ib.refs);TrackedDepthStencil=&ld;reset();++cases;
@@ -1896,7 +1908,7 @@ int main(){
  // Actual main-eye caller delegates to the same checked UP input owner.
  // The attachment owner is mocked here; actual input and sampler calls
  // are extracted production functions.
- for(unsigned fault=0;fault<10;++fault){
+ for(unsigned fault=0;fault<14;++fault){
   reset();const bool indexed=fault!=0;
   game.failStreamGet=fault==2;game.failIndexGet=fault==3;
   game.failStreamSet=fault==4;game.failIndexSet=fault==5;
@@ -1904,17 +1916,22 @@ int main(){
   unsigned draws=0;
   auto draw=[&](){
    ++draws;game.stream=nullptr;if(indexed)game.indices=nullptr;
-   if(fault==8)++PresentEpoch;
+   if(fault==8){++PresentEpoch;ExternalAtomicReplayEpoch=0;}
+   if(fault==10)onVbFinalRelease=+[](){onVbFinalRelease=nullptr;game.stream=nullptr;};
+   if(fault==11)onIbFinalRelease=+[](){onIbFinalRelease=nullptr;game.indices=nullptr;};
+   if(fault==12){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+   if(fault==13)onIbFinalRelease=+[](){onIbFinalRelease=nullptr;};
    return fault==9?E_FAIL:S_OK;
   };
   R7NativeOmissionTicket pending{};
   const auto result=R7ReplayInactiveDraw(&game,0,&left,&ld,draw,true,indexed,true,&pending);
-  if(fault<2){assert(result==R7CandidateSeedResult::Seeded&&draws==1);}
+  if(fault<2||fault==13){assert(result==R7CandidateSeedResult::Seeded&&draws==1);}
   else if(fault<4){assert(result==R7CandidateSeedResult::Unavailable&&!draws&&!ExternalAtomicReplayEpoch);}
-  else if(fault<8){assert(result==R7CandidateSeedResult::DirtyRestore&&draws==1&&!ExternalAtomicReplayEpoch);}
-  else{assert(result==R7CandidateSeedResult::Unavailable&&draws==1&&!ExternalAtomicReplayEpoch);}
-  if(fault!=6)assert(game.stream==&vb&&game.offset==16&&game.stride==32);
-  if(fault!=7)assert(game.indices==&ib);
+  else if(fault<8||fault==10||fault==11){assert(result==R7CandidateSeedResult::DirtyRestore&&draws==1&&!ExternalAtomicReplayEpoch);}
+  else{assert(result==R7CandidateSeedResult::Unavailable&&draws==1);
+   assert(ExternalAtomicReplayEpoch==(fault==12?PresentEpoch:0));}
+  if(fault!=6&&fault!=10)assert(game.stream==&vb&&game.offset==16&&game.stride==32);
+  if(fault!=7&&fault!=11)assert(game.indices==&ib);
   assert(!vb.refs&&!ib.refs&&!pending.owner);++cases;
  }
  // The exact native shadow producer can initialize and raster once

@@ -197,6 +197,9 @@ struct NativeVehicleStageRaster {
     float world[16]{},centerView[16]{},centerProjection[16]{};
     std::uint64_t bodyGeneration=0,dashboardGeneration=0;
     unsigned slot=0,carId=0;
+    float speedKph=0.f,rpm=0.f;
+    std::uint32_t gear=0;
+    bool dashboardValid=false;
     bool includeDashboard=false,inputCaptured=false;
     float view[2][16]{},projection[2][16]{};
     std::uint32_t viewport[4]{};

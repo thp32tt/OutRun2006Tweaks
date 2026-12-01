@@ -4953,7 +4953,24 @@ namespace OutRunVRStereo
                 if(!owner()||FAILED(device->GetIndices(&actualIb))||actualIb!=ib)dirty=true;
                 ReleaseCom(actualIb);
             }
+            auto* const expectedVb=vb;auto* const expectedIb=ib;
             ReleaseCom(ib);ReleaseCom(vb);
+            // The saved input references themselves can dispatch callbacks
+            // on Release. Do not hand stock an escaped UP input binding.
+            // Identities are comparison-only after Release.
+            if(owner()&&!dirty){
+                IDirect3DVertexBuffer9* finalVb=nullptr;UINT finalOffset=0,finalStride=0;
+                const bool streamOk=SUCCEEDED(device->GetStreamSource(0,&finalVb,&finalOffset,&finalStride))&&
+                    finalVb==expectedVb&&(!expectedVb||(finalOffset==offset&&finalStride==stride));
+                ReleaseCom(finalVb);
+                if(!streamOk||!owner())dirty=true;
+                if(indexed&&owner()){
+                    IDirect3DIndexBuffer9* finalIb=nullptr;
+                    const bool indexOk=SUCCEEDED(device->GetIndices(&finalIb))&&finalIb==expectedIb;
+                    ReleaseCom(finalIb);
+                    if(!indexOk||!owner())dirty=true;
+                }
+            }
             if(!owner())dirty=true;
             return dirty||!current()?E_FAIL:hr;
         }
@@ -7602,6 +7619,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
             R7NativeStockSamplerIdentity* stockIdentity=nullptr,bool depthlessColorOnly=false) noexcept
         {
             if(pendingOmission)*pendingOmission={};
+            const auto inputGeneration=ExternalAtomicCandidates.generation;
+            const auto inputEpoch=PresentEpoch,inputBoundary=R7CandidateBoundarySerial;
+            auto sameInputFrame=[&](){return ExternalAtomicCandidates.generation==inputGeneration&&
+                PresentEpoch==inputEpoch&&R7CandidateBoundarySerial==inputBoundary;};
             if(!R7NativeOrderedMainScreenAllowed(!allowStockOnly,!depth)){
                 ExternalAtomicReplayEpoch=0;
                 return R7CandidateSeedResult::Unavailable;
@@ -7683,7 +7704,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 }
                 else R7RecordNativeStockOmission(omission,eye,R7CandidateSeedResult::Unavailable);
             }
-            if(inputRestoreFailed||result!=R7CandidateSeedResult::Seeded)
+            if((inputRestoreFailed||result!=R7CandidateSeedResult::Seeded)&&sameInputFrame())
                 ExternalAtomicReplayEpoch=0;
             return inputRestoreFailed?R7CandidateSeedResult::DirtyRestore:result;
         }
@@ -9813,6 +9834,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             saved.dashboardGeneration==input.dashboardGeneration&&
             saved.slot==static_cast<unsigned>(input.slot)&&saved.carId==input.carId&&
             saved.includeDashboard==input.includeDashboard&&
+            saved.dashboardValid==input.dashboard.valid&&saved.gear==input.dashboard.gear&&
+            !std::memcmp(&saved.speedKph,&input.dashboard.speedKph,sizeof(float))&&
+            !std::memcmp(&saved.rpm,&input.dashboard.rpm,sizeof(float))&&
             !std::memcmp(saved.world,&input.world,sizeof(saved.world))&&
             !std::memcmp(saved.centerView,&input.centerView,sizeof(saved.centerView))&&
             !std::memcmp(saved.centerProjection,&input.centerProjection,sizeof(saved.centerProjection));
@@ -9829,6 +9853,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
         std::memcpy(saved.centerProjection,&input.centerProjection,sizeof(saved.centerProjection));
         saved.bodyGeneration=input.bodyGeneration;saved.dashboardGeneration=input.dashboardGeneration;
         saved.slot=static_cast<unsigned>(input.slot);saved.carId=input.carId;
+        saved.speedKph=input.dashboard.speedKph;saved.rpm=input.dashboard.rpm;
+        saved.gear=input.dashboard.gear;saved.dashboardValid=input.dashboard.valid;
         saved.includeDashboard=input.includeDashboard;saved.inputCaptured=true;
         return saved;
     }
@@ -9846,7 +9872,15 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const auto generation=ExternalAtomicCandidates.generation;
         const auto stageSerial=R7AuxiliaryContentSerial;
         const IsolatedVehicleKey stageKey{generation,boundary,epoch,input.nativeFrame,input.pose,input.player};
+        const auto preparedInput=R7CaptureNativeStageInput(input);
+        const auto nativeCurrent=input.nativeCurrent,publishCurrent=input.publishCurrent;
         auto phaseCurrent=[&](){
+            // Even the unsplit stage must use one immutable native sample.
+            // Never allow a reentrant owner to change gauge or geometry
+            // between individual meshes/eyes under the same frame key.
+            if(!stageKey.Same({generation,boundary,epoch,input.nativeFrame,input.pose,input.player})||
+                nativeCurrent!=input.nativeCurrent||publishCurrent!=input.publishCurrent||
+                !R7NativeStageInputMatches(preparedInput,input))return false;
             if(!split)return true;
             return ActiveNativeVehicleStockReplay==ordered&&ordered->orderedStage&&
                 !ordered->failed&&!ordered->group&&!ordered->physicalDepth&&
