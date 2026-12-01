@@ -2055,6 +2055,22 @@ int main(){
    assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
    assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
    TrackedRenderTarget=&left;game.samples[0]=&texture;game.samples[1]=&thirdTexture;
+   game.samples[20]=&texture;
+   R7AuxiliaryFillProof inputs{aux.textureId,PresentEpoch,ExternalAtomicCandidates.generation,
+      R7CandidateBoundarySerial,R7AuxiliaryContentSerial,false,true};
+   R7NativeStockSamplerIdentity retainedInputs;
+   game.rtGets=0;
+   assert(R7AuxiliaryRasterInputsIndependent(&game,inputs,&retainedInputs));
+   assert(game.rtGets==ExternalAtomicCandidates.simultaneousTargets&&retainedInputs.mask);
+   game.rtGets=0;
+   assert(R7AuxiliaryRasterInputsIndependent(&game,inputs,&retainedInputs,true));
+   assert(game.rtGets==ExternalAtomicCandidates.simultaneousTargets);
+   game.samples[20]=&thirdTexture;
+   assert(!R7AuxiliaryRasterInputsIndependent(&game,inputs,&retainedInputs,true));
+   game.samples[20]=&texture;retainedInputs.Release();
+   game.rt[3]=&third;
+   assert(!R7AuxiliaryRasterInputsIndependent(&game,inputs));
+   game.rt[3]=nullptr;game.samples[20]=nullptr;
    bool dirty=false;auto composite=[&](){assert(aux.pixels==11&&third.pixels==21);return S_OK;};
    assert(R7ExecuteSceneSamplerDraw(&game,0,composite,dirty)==S_OK&&!dirty);
    assert(R7ExecuteSceneSamplerDraw(&game,1,composite,dirty)==S_OK&&!dirty);

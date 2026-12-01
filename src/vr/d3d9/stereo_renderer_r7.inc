@@ -2986,11 +2986,12 @@ namespace OutRunVRStereo
             if(pair.generation==generation&&pair.device==device&&(!known||!current()))
                 pair.ClearSharedSamples();
         }
-        bool R7AuxiliaryUnbound(IDirect3DDevice9* device,IDirect3DSurface9* surface,
-            IDirect3DSurface9* other=nullptr) noexcept
+        bool R7AuxiliarySurfacesUnbound(IDirect3DDevice9* device,
+            IDirect3DSurface9* const* surfaces,unsigned surfaceCount) noexcept
         {
             const auto& pair=ExternalAtomicCandidates;
-            if(!surface||surface==other||!pair.simultaneousTargets||pair.simultaneousTargets>4)return false;
+            if(!surfaces||!surfaceCount||surfaceCount>21||!pair.simultaneousTargets||
+                pair.simultaneousTargets>4)return false;
             auto eligible=[&](IDirect3DSurface9* s){
                 if(!s||s==BackBuffer||s==RightEyeSurface||
                     s==TrackedDepthStencil||s==RightEyeDepth)return false;
@@ -2999,7 +3000,8 @@ namespace OutRunVRStereo
                         s==pair.eyes[eye].color||s==pair.eyes[eye].depth)return false;
                 return true;
             };
-            if(!eligible(surface)||(other&&!eligible(other)))return false;
+            for(unsigned i=0;i<surfaceCount;++i)
+                if(!eligible(surfaces[i]))return false;
             const UINT count=pair.simultaneousTargets;
             const auto epoch=PresentEpoch,generation=pair.generation,boundary=R7CandidateBoundarySerial,serial=R7AuxiliaryContentSerial;
             auto current=[&](){return epoch==PresentEpoch&&ExternalAtomicReplayEpoch==epoch&&
@@ -3009,11 +3011,20 @@ namespace OutRunVRStereo
                 if(!current())return false;
                 IDirect3DSurface9* bound=nullptr;
                 const HRESULT hr=device->GetRenderTarget(slot,&bound);
-                const bool ok=(SUCCEEDED(hr)&&bound&&bound!=surface&&bound!=other)||
+                bool aliases=false;
+                for(unsigned i=0;i<surfaceCount;++i)aliases|=bound==surfaces[i];
+                const bool ok=(SUCCEEDED(hr)&&bound&&!aliases)||
                     (slot!=0&&hr==D3DERR_NOTFOUND&&!bound);
                 ReleaseCom(bound);if(!ok||!current())return false;
             }
             return current();
+        }
+        bool R7AuxiliaryUnbound(IDirect3DDevice9* device,IDirect3DSurface9* surface,
+            IDirect3DSurface9* other=nullptr) noexcept
+        {
+            if(!surface||surface==other)return false;
+            IDirect3DSurface9* surfaces[]{surface,other};
+            return R7AuxiliarySurfacesUnbound(device,surfaces,other?2u:1u);
         }
         R7AuxiliaryFillProof R7CaptureAuxiliaryFill(IDirect3DDevice9* device,
             IDirect3DSurface9* surface) noexcept
@@ -3119,51 +3130,114 @@ namespace OutRunVRStereo
         }
         bool R7SharedSamplerTextureCurrent(IDirect3DDevice9* device,IDirect3DTexture9* texture,
             IDirect3DSurface9** retained=nullptr) noexcept;
-        bool R7AuxiliaryRasterInputsIndependent(IDirect3DDevice9* device,
-            const R7AuxiliaryFillProof& proof) noexcept
-        {
-            // Inspect real bindings, not SetTexture shadows: state blocks
-            // can restore sampling state without invoking those hooks.
-            // Ordinary 2D inputs and independently proven, unbound mono RTTs
-            // may feed a new mono producer. Unknown/eye-specific/depth inputs
-            // remain unproven; no dependency can be inferred from a shadow.
-            const DWORD mask=ExternalAtomicCandidates.sceneSamplerMask;
-            if((mask&0xffffu)!=0xffffu||(mask&~0x1fffffu))return false;
-            for(DWORD i=0;i<21;++i){
-                if(!(mask&(1u<<i)))continue;
-                if(!proof.Current())return false;
-                const DWORD slot=i<16?i:D3DDMAPSAMPLER+(i-16);
-                IDirect3DBaseTexture9* texture=nullptr;
-                const HRESULT hr=device->GetTexture(slot,&texture);
-                bool ok=SUCCEEDED(hr)&&proof.Current();
-                if(ok&&texture){
-                    // Static environment/volume textures are independent
-                    // inputs too; renderable cube/volume and depth remain
-                    // unsupported because their subresources lack receipts.
-                    const auto type=texture->GetType();
-                    DWORD usage=0;ok=proof.Current();
-                    if(ok&&type==D3DRTYPE_TEXTURE){
-                        D3DSURFACE_DESC desc{};
-                        ok=SUCCEEDED(static_cast<IDirect3DTexture9*>(texture)->GetLevelDesc(0,&desc));
-                        usage=desc.Usage;
-                    }else if(ok&&type==D3DRTYPE_CUBETEXTURE){
-                        D3DSURFACE_DESC desc{};
-                        ok=SUCCEEDED(static_cast<IDirect3DCubeTexture9*>(texture)->GetLevelDesc(0,&desc));
-                        usage=desc.Usage;
-                    }else if(ok&&type==D3DRTYPE_VOLUMETEXTURE){
-                        D3DVOLUME_DESC desc{};
-                        ok=SUCCEEDED(static_cast<IDirect3DVolumeTexture9*>(texture)->GetLevelDesc(0,&desc));
-                        usage=desc.Usage;
-                    }else ok=false;
-                    ok=ok&&proof.Current()&&!(usage&D3DUSAGE_DEPTHSTENCIL);
-                    if(ok&&(usage&D3DUSAGE_RENDERTARGET))
-                        ok=type==D3DRTYPE_TEXTURE&&R7SharedSamplerTextureCurrent(device,
-                            static_cast<IDirect3DTexture9*>(texture))&&proof.Current();
-                }
-                ReleaseCom(texture);
-                if(!ok||!proof.Current())return false;
+        // Keep original GetTexture references until the physical stock draw.
+        // No second acquisition pass or allocation is needed.
+        struct R7NativeStockSamplerIdentity {
+            IDirect3DBaseTexture9* textures[21]{};
+            IDirect3DDevice9* device=nullptr;
+            std::uint64_t generation=0,epoch=0,boundary=0;
+            DWORD mask=0;
+            R7NativeStockSamplerIdentity()=default;
+            R7NativeStockSamplerIdentity(const R7NativeStockSamplerIdentity&)=delete;
+            R7NativeStockSamplerIdentity& operator=(const R7NativeStockSamplerIdentity&)=delete;
+            ~R7NativeStockSamplerIdentity(){Release();}
+            bool SameFrame() const noexcept {
+                return device&&ExternalAtomicCandidates.device==device&&
+                    ExternalAtomicCandidates.generation==generation&&PresentEpoch==epoch&&
+                    R7CandidateBoundarySerial==boundary;
             }
-            return proof.Current();
+            bool Current() const noexcept {
+                return SameFrame()&&ExternalAtomicReplayEpoch==epoch;
+            }
+            void Release() noexcept {
+                for(auto& texture:textures)ReleaseCom(texture);
+                mask=0;
+            }
+            // A changed stock binding rejects the candidate; never rewrite
+            // the game's stock bindings at the physical call boundary.
+            bool Verify() noexcept {
+                if(!mask)return true;
+                bool ok=Current();
+                for(DWORD i=0;i<21&&ok;++i){
+                    if(!(mask&(1u<<i)))continue;
+                    IDirect3DBaseTexture9* actual=nullptr;
+                    const DWORD slot=i<16?i:D3DDMAPSAMPLER+(i-16);
+                    const HRESULT hr=device->GetTexture(slot,&actual);
+                    ok=SUCCEEDED(hr)&&actual==textures[i];
+                    ReleaseCom(actual);
+                    ok=ok&&Current();
+                }
+                if(!ok&&SameFrame())ExternalAtomicReplayEpoch=0;
+                return ok;
+            }
+            void Finish() noexcept {
+                if(!mask)return;
+                Verify();
+                Release();
+            }
+        };
+        bool R7AuxiliaryRasterInputsIndependent(IDirect3DDevice9* device,
+            const R7AuxiliaryFillProof& proof,R7NativeStockSamplerIdentity* identity=nullptr,
+            bool compare=false) noexcept
+        {
+            // Query every actual binding (state blocks can bypass hooks).
+            // Hold each getter reference across the scan, so pointer reuse
+            // cannot turn a different resource into a duplicate. Prove each
+            // unique resource once and check all detached RTTs in one MRT walk.
+            const auto& pair=ExternalAtomicCandidates;
+            const DWORD mask=pair.sceneSamplerMask;
+            if((mask&0xffffu)!=0xffffu||(mask&~0x1fffffu)||
+                (compare&&(!identity||identity->mask!=mask||!identity->Current()))||
+                (!compare&&identity&&identity->mask))return false;
+            IDirect3DBaseTexture9* captured[21]{};
+            IDirect3DSurface9* surfaces[21]{};
+            unsigned surfaceCount=0;
+            bool ok=proof.Current();
+            for(DWORD i=0;i<21&&ok;++i){
+                if(!(mask&(1u<<i)))continue;
+                if(!proof.Current()){ok=false;break;}
+                const DWORD slot=i<16?i:D3DDMAPSAMPLER+(i-16);
+                auto*& texture=captured[i];
+                const HRESULT hr=device->GetTexture(slot,&texture);
+                ok=SUCCEEDED(hr)&&proof.Current()&&
+                    (!compare||texture==identity->textures[i]);
+                if(!ok||!texture)continue;
+                bool duplicate=false;
+                for(DWORD j=0;j<i;++j)if(captured[j]==texture){duplicate=true;break;}
+                if(duplicate)continue;
+                // Renderable cube/volume and depth subresources cannot be
+                // inferred from ordinary asset or shared mono receipts.
+                const auto type=texture->GetType();
+                DWORD usage=0;ok=proof.Current();
+                if(ok&&type==D3DRTYPE_TEXTURE){
+                    D3DSURFACE_DESC desc{};
+                    ok=SUCCEEDED(static_cast<IDirect3DTexture9*>(texture)->GetLevelDesc(0,&desc));
+                    usage=desc.Usage;
+                }else if(ok&&type==D3DRTYPE_CUBETEXTURE){
+                    D3DSURFACE_DESC desc{};
+                    ok=SUCCEEDED(static_cast<IDirect3DCubeTexture9*>(texture)->GetLevelDesc(0,&desc));
+                    usage=desc.Usage;
+                }else if(ok&&type==D3DRTYPE_VOLUMETEXTURE){
+                    D3DVOLUME_DESC desc{};
+                    ok=SUCCEEDED(static_cast<IDirect3DVolumeTexture9*>(texture)->GetLevelDesc(0,&desc));
+                    usage=desc.Usage;
+                }else ok=false;
+                ok=ok&&proof.Current()&&!(usage&D3DUSAGE_DEPTHSTENCIL);
+                if(ok&&(usage&D3DUSAGE_RENDERTARGET)){
+                    auto*& surface=surfaces[surfaceCount++];
+                    ok=type==D3DRTYPE_TEXTURE&&R7SharedSamplerTextureCurrent(device,
+                        static_cast<IDirect3DTexture9*>(texture),&surface)&&proof.Current();
+                }
+            }
+            if(ok&&surfaceCount)ok=R7AuxiliarySurfacesUnbound(device,surfaces,surfaceCount)&&proof.Current();
+            if(ok&&identity&&!compare&&proof.Current()){
+                identity->device=device;identity->generation=proof.generation;
+                identity->epoch=proof.epoch;identity->boundary=proof.boundary;identity->mask=mask;
+                for(unsigned i=0;i<21;++i){identity->textures[i]=captured[i];captured[i]=nullptr;}
+            }
+            for(auto& surface:surfaces)ReleaseCom(surface);
+            for(auto& texture:captured)ReleaseCom(texture);
+            return ok&&proof.Current()&&(!compare||identity->Current());
         }
         // Only the real, creation-proven non-discard depth attachment may
         // enter an independent producer. Lockable/unknown formats are excluded.
@@ -3264,12 +3338,14 @@ namespace OutRunVRStereo
                 ExternalAtomicReplayEpoch=0;
             if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
             bool retain=admitted&&sameOwner()&&serial==proof.serial+1&&serial==R7AuxiliaryContentSerial;
+            R7NativeStockSamplerIdentity sharedInputIdentity;
             const bool sampled=retain;
             // Even a proven mono raster changes the exact clear-only seed.
             proof.deferredClear=nullptr;proof.deferredGraphSlots=0;
             if(retain){
                 proof.serial=serial;
-                retain=R7AuxiliaryBoundCurrent(device,proof)&&R7AuxiliaryRasterInputsIndependent(device,proof)&&
+                retain=R7AuxiliaryBoundCurrent(device,proof)&&
+                    R7AuxiliaryRasterInputsIndependent(device,proof,&sharedInputIdentity)&&
                     R7AuxiliaryBoundCurrent(device,proof);
             }
             if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
@@ -3321,12 +3397,15 @@ namespace OutRunVRStereo
                 return hr;
             }
             const bool verified=retain&&callSerial==proof.serial&&SUCCEEDED(hr)&&
-                R7AuxiliaryBoundCurrent(device,proof)&&R7AuxiliaryRasterInputsIndependent(device,proof)&&
+                R7AuxiliaryBoundCurrent(device,proof)&&
+                R7AuxiliaryRasterInputsIndependent(device,proof,&sharedInputIdentity,true)&&
                 R7AuxiliaryBoundCurrent(device,proof);
+            sharedInputIdentity.Release();
+            if(!sameOwner())return hr;
             if(sameOwner()&&callSerial!=R7AuxiliaryContentSerial){
                 ExternalAtomicCandidates.ClearSharedSamples();R7InvalidateSealedContent();
             }
-            else if(verified){
+            else if(verified&&proof.Current()){
                 proof.samplerIndependent=R7AuxiliarySamplerRasterIndependent(device,proof);
                 if(proof.Current()&&R7AuxiliaryBoundCurrent(device,proof)&&nativeStamp.Allowed()){
                     R7AuxiliaryFill=proof;
@@ -4343,52 +4422,6 @@ namespace OutRunVRStereo
         // Run only within the private eye attachment transaction. Capture
         // actual samplers (including vertex/displacement slots), not shadows
         // that state blocks can bypass. Unknown RTTs cannot prove scene pixels.
-        // Keep original GetTexture references until the physical stock draw.
-        // No second acquisition pass or allocation is needed.
-        struct R7NativeStockSamplerIdentity {
-            IDirect3DBaseTexture9* textures[21]{};
-            IDirect3DDevice9* device=nullptr;
-            std::uint64_t generation=0,epoch=0,boundary=0;
-            DWORD mask=0;
-            R7NativeStockSamplerIdentity()=default;
-            R7NativeStockSamplerIdentity(const R7NativeStockSamplerIdentity&)=delete;
-            R7NativeStockSamplerIdentity& operator=(const R7NativeStockSamplerIdentity&)=delete;
-            ~R7NativeStockSamplerIdentity(){Release();}
-            bool SameFrame() const noexcept {
-                return device&&ExternalAtomicCandidates.device==device&&
-                    ExternalAtomicCandidates.generation==generation&&PresentEpoch==epoch&&
-                    R7CandidateBoundarySerial==boundary;
-            }
-            bool Current() const noexcept {
-                return SameFrame()&&ExternalAtomicReplayEpoch==epoch;
-            }
-            void Release() noexcept {
-                for(auto& texture:textures)ReleaseCom(texture);
-                mask=0;
-            }
-            // A changed stock binding rejects the candidate; never rewrite
-            // the game's stock bindings at the physical call boundary.
-            bool Verify() noexcept {
-                if(!mask)return true;
-                bool ok=Current();
-                for(DWORD i=0;i<21&&ok;++i){
-                    if(!(mask&(1u<<i)))continue;
-                    IDirect3DBaseTexture9* actual=nullptr;
-                    const DWORD slot=i<16?i:D3DDMAPSAMPLER+(i-16);
-                    const HRESULT hr=device->GetTexture(slot,&actual);
-                    ok=SUCCEEDED(hr)&&actual==textures[i];
-                    ReleaseCom(actual);
-                    ok=ok&&Current();
-                }
-                if(!ok&&SameFrame())ExternalAtomicReplayEpoch=0;
-                return ok;
-            }
-            void Finish() noexcept {
-                if(!mask)return;
-                Verify();
-                Release();
-            }
-        };
         template<class Draw>
         HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9* device,unsigned eye,
             Draw& draw,bool& dirty,bool auxiliary=false,IDirect3DBaseTexture9* forbidden=nullptr,
