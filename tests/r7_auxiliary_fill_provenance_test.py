@@ -1932,7 +1932,7 @@ int main(){
   game.onSample=nullptr;currentCommand={};OutRunVR::QuestCockpitV2::passenger=false;TrackedDepthStencil=&ld;++cases;
  }
  // Hold original COM identities across private and stock submissions.
- for(unsigned fault=0;fault<5;++fault){
+ for(unsigned fault=0;fault<7;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
   currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
@@ -1948,8 +1948,10 @@ int main(){
    if(fault==1)game.samples[0]=&texture;
    if(fault==2)game.samples[1]=&material;
    if(fault==3)game.failSlot=0;
-   assert(identity.Verify()==(fault==0||fault==4));
+   if(fault==5)R7InvalidateSealedContent();
+   assert(identity.Verify()==(fault==0||fault==4||fault==6));
    if(fault==4)game.samples[0]=nullptr;
+   if(fault==6)R7InvalidateSealedContent();
    identity.Finish();
    R7CompleteNativeStockOmission(ticket,0,S_OK);
    assert(replay.auxiliary[0]==unsigned(!fault));

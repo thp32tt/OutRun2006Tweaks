@@ -4601,6 +4601,18 @@
     "latest_feature_batch": {
       "task_id": "EXT16-011",
       "iteration": 154,
+      "substep": "stage-attachment-recovery-and-native-raster-fence",
+      "base_head": "e987bbb19635e65b8a5074a4233beb79e138cba7",
+      "focus": "A2/A3/A4 physical stage attachment recovery, sampler lifetime and native raster fence",
+      "implementation": "R7SeedInactivePair recovers unexpected auxiliary MRT slots before restoring live RT0/Z/viewport/scissor, with bounded retry if physical verification fails after restore. Clear/regular eye replay/whole-vehicle stage use raw slot detach callback. Successful recovery still rejects incomplete candidate; failed recovery remains DirtyRestore. StageExternalVehiclePair fences the whole body/dashboard/glass stage against intervening physical content writes. Retained stock sampler identities and native omission tickets fence actual stock draw/outer restoration against serial changes and COM-release reentry. No new successful-path MRT recovery calls. Correct stale isolated test mocks for current shared copy/native receipt interface.",
+      "test": "N100 bounded extracted production C++17: actual isolated stage/transport 274 PASS, auxiliary provenance 818 PASS, init preflight PASS including 147 UP and 205 attachment transactions; raw 96 capture + 1920 unmirrored + 1714 R29 + 240 R22 PASS. Mocked D3D, not Windows/GPU/HMD.",
+      "ci": "Base e987bbb1 exact SHA: Build 46542996744 SUCCESS, HUD 46542996251 SUCCESS, isolated package 46542996209 SUCCESS, all-car 46542996507 FAILURE. New exact SHA CI pending.",
+      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Mixed producer/copy/consumer integration with actual final transport still incomplete. v0.03, ABI, original fallback and activation guard remain unchanged. Windows exact-SHA and HMD UNTESTED; 120fps not measured.",
+      "next_source_action": "Join actual producer, explicit copy and consumer callbacks with native finish/paired transport harness, including render ordering of preserved native overlay versus external body; retain activation guard and all-stock fallback."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
+      "iteration": 154,
       "requested_iteration": 153,
       "substep": "shared-content-identity-after-concurrent-154",
       "base_head": "85d9d1377202d5cab95e1bcd8edf525d08ebd681",
@@ -4610,17 +4622,6 @@
       "ci": "Concurrent 154 exact CI not rechecked; new exact SHA CI pending.",
       "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Actual mixed producer/copy/consumer to stage transport still needs unified integration; no activation or performance PASS. Guard, stock fallback, ABI and v0.03 preserved.",
       "next_source_action": "Connect real mixed producer/copy/consumer sequence to FinishNativeVehicleReplacement and isolated pair transport in unified integration harness; verify native shared input identity with physical Windows rendering, continue safe P3 optimization without enabling guard."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 154,
-      "base_head": "cae75088c3d627de60d7f26284b35e829a2b28b7",
-      "focus": "P3 independent shared MRT sampler deduplication and stable physical input identities",
-      "implementation": "Independent shared producer captures each actual slot, proves unique COM texture once, batches every retained RTT in one physical MRT attachment walk, and compares exact pre/post stock inputs inside the existing verification scan. No per-frame cache; all references released before receipt. Shared native callers integrated.",
-      "test": "Bounded N100 extracted C++17: auxiliary provenance 812 PASS (new shared MRT duplicate-slot, one physical attachment walk, changed input and bound alias checks); raw capture generation 96 PASS; unmirrored raster 1920 PASS; R29 raw depth 1714 PASS; R22 fallback 240 PASS; isolated stage transport 252 PASS. Exact GPU/HMD untested.",
-      "ci": "New exact SHA CI pending.",
-      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. GPU/HMD untested. Physical getter count improvement is scoped to shared RTT input proof; no measured GPU frame-time claim.",
-      "next_source_action": "Unify private/stock mixed producer, copy and consumer with real stage selection/transport; continue asset and live GPU coverage without removing guard."
     }
   },
   "development_batch_policy": {

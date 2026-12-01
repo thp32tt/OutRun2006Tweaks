@@ -113,7 +113,8 @@ IDirect3DSurface9 *BackBuffer=nullptr,*TrackedRenderTarget=nullptr,*TrackedDepth
 struct Stamp {unsigned invalidated=0;void Invalidate(){++invalidated;}} LastMainDepthClearStamp;
 bool RightDepthSynchronized=true,RightStencilSynchronized=true;
 unsigned restoreErrors=0,rawCalls=0,rawFail=0,rawReset=0,rawPresent=0,copyCalls=0,copyFail=0,copyFailSecond=0,fenceCalls=0,fenceRevoke=0;
-unsigned auxAt=0,viewportAt=0,scissorAt=0;bool restoreMismatch=false;
+unsigned auxAt=0,viewportAt=0,scissorAt=0,rawMutationAt=0,auxRestoreCalls=0;
+bool restoreMismatch=false,auxRestoreFail=false,lateRestoreAux=false;
 IDirect3DSurface9 unexpectedAux{};
 bool nativeValid=true,allowPublication=true,overlayDirty=false,overlayGlass=false,publishValid=true;
 bool bodyAdmission=true,dashAdmission=true;
@@ -129,12 +130,19 @@ void NoteRestoreFailure(const char*){++restoreErrors;}
 struct InternalPassScope {bool old=InternalStereoPass;InternalPassScope(){InternalStereoPass=true;}~InternalPassScope(){InternalStereoPass=old;}};
 struct RtHook {
     explicit operator bool()const{return true;}
-    template<class H>H stdcall(IDirect3DDevice9* d,UINT,IDirect3DSurface9* s){assert(InternalStereoPass);d->rt=(restoreMismatch&&s==BackBuffer&&rawCalls)?RightEyeSurface:s;return S_OK;}
+    template<class H>H stdcall(IDirect3DDevice9* d,UINT slot,IDirect3DSurface9* s){
+        assert(InternalStereoPass);
+        if(slot){assert(slot==1&&!s);++auxRestoreCalls;if(auxRestoreFail)return E_FAIL;d->aux=nullptr;return S_OK;}
+        d->rt=(restoreMismatch&&s==BackBuffer&&rawCalls)?RightEyeSurface:s;
+        if(lateRestoreAux&&s==BackBuffer&&rawCalls){d->aux=&unexpectedAux;lateRestoreAux=false;}
+        return S_OK;
+    }
 } SetRenderTargetHook;
 struct DepthHook {
     explicit operator bool()const{return true;}
     template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* s){assert(InternalStereoPass);d->depth=s;return S_OK;}
 } SetDepthStencilSurfaceHook;
+void R7InvalidateSealedContent() noexcept;
 struct DrawHook {
     explicit operator bool()const{return true;}
     template<class H>H stdcall(IDirect3DDevice9* d,int,int,UINT,UINT,UINT,UINT){
@@ -148,6 +156,7 @@ struct DrawHook {
         if(rawCalls==rawFail)return E_FAIL;
         ++d->rt->draws;++d->depth->draws;
         if(rawCalls==auxAt)d->aux=&unexpectedAux;
+        if(rawCalls==rawMutationAt)R7InvalidateSealedContent();
         if(rawCalls==viewportAt)++d->vp.X;
         if(rawCalls==scissorAt)--d->scissor.right;
         if(rawCalls==rawAssetRetire)++(retireDashboard?dashGeneration:bodyGeneration);
@@ -377,7 +386,8 @@ struct Fixture {
         FrameStereoMetadata.valid=true;FrameStereoMetadata.poseSequence=7;FrameStereoMetadata.eyeFov[0].angleLeft=-1;FrameStereoMetadata.eyeFov[1].angleLeft=1;DirectTransportResourcesReady=true;
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=copyFailSecond=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
-        R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
+        rawMutationAt=auxRestoreCalls=0;auxRestoreFail=lateRestoreAux=false;
+        R7SubmittedRasterEpoch=R7SubmittedRasterSerial=R7AuxiliaryContentSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
         nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};
         NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;R7NativeCompletedVehicle={};
         bodyGeneration=dashGeneration=1;rawAssetRetire=copyAssetRetire=0;retireDashboard=false;
@@ -915,11 +925,27 @@ int main(){
     }
     {Fixture f;f.slot.producerPending=true;pollFault=4;
      assert(FAILED(R29OwnerPollDirectTransportSlotProducer(0))&&f.slot.producerPending&&!f.event.refs);++cases;}
-    for(unsigned at=1;at<=10;++at){
-        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;auxAt=at;
-        assert(f.Stage()==IsolatedStageResult::DirtyRestore&&rawCalls==at&&restoreErrors==1);
-        assert(!unexpectedAux.refs&&!ExternalAtomicReplayEpoch);f.LiveUnchanged();++cases;
+    // Private-stage MRT escape is recovered before stock RT0/depth.
+    // A failed detach remains dirty, never an eligible stock continuation.
+    for(unsigned at=1;at<=10;++at)for(unsigned fail=0;fail<2;++fail){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;auxAt=at;auxRestoreFail=fail!=0;
+        assert(f.Stage()==(fail?IsolatedStageResult::DirtyRestore:IsolatedStageResult::Unavailable));
+        assert(rawCalls==at&&restoreErrors==fail&&auxRestoreCalls==1);
+        assert(!unexpectedAux.refs&&!ExternalAtomicReplayEpoch&&f.d.aux==(fail?&unexpectedAux:nullptr));
+        f.LiveUnchanged();f.Restored();assert(!f.Transfer().handled);++cases;
     }
+    {Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;lateRestoreAux=true;
+     assert(f.Stage()==IsolatedStageResult::Unavailable&&rawCalls==5&&!restoreErrors&&auxRestoreCalls==1);
+     assert(!f.d.aux&&!unexpectedAux.refs);f.Restored();f.LiveUnchanged();++cases;}
+    for(unsigned at=1;at<=10;++at){
+        Fixture f;rawMutationAt=at;
+        assert(f.NativeStage()==IsolatedStageResult::Unavailable&&rawCalls==at&&!restoreErrors);
+        assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
+        f.Restored();assert(f.stock[0].draws==3&&f.stock[1].draws==3);
+        assert(f.stock[0].pixels==1&&f.stock[1].pixels==1);++cases;
+    }
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete&&!auxRestoreCalls);
+     auto transfer=f.Transfer();assert(transfer.handled&&SUCCEEDED(transfer.hr));++cases;}
     {Fixture f;restoreMismatch=true;
      assert(f.Stage()==IsolatedStageResult::DirtyRestore&&rawCalls==5&&restoreErrors==1&&!ExternalAtomicReplayEpoch);++cases;}
     for(unsigned reset=0;reset<=2;++reset){

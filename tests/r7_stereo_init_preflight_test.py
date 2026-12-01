@@ -646,7 +646,7 @@ assert "ExecuteStereoDraw(device,call,true,true,true);" in iup
 assert "R7ExecuteRawCandidateVb(device,call,true);" in up
 assert "R7ExecuteRawCandidateVb(device,call,true,true);" in iup
 assert "InternalStereoPass&&!OutRunVR::DinoSidecar::ActiveExternalStereoMesh" in up and "InternalStereoPass&&!OutRunVR::DinoSidecar::ActiveExternalStereoMesh" in iup
-assert "[&](){return drawCall();},eye,1,false,omitRaster,true);" in source
+assert "[&](){return drawCall();},eye,1,false,omitRaster,true," in source
 assert "if(changed&&TargetIsBackBuffer()&&!resumed)ExternalAtomicReplayEpoch=0;" in source
 assert "if(changed&&!resumed&&StereoResourcesReady&&TargetIsBackBuffer())" in source
 assert "ExternalAtomicReplayEpoch=0;" in clear
@@ -797,7 +797,8 @@ assert "FrameStereoMetadata={};ExternalAtomicReplayEpoch=0;if(++PresentEpoch" in
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"explicit_surface.cpp"
     exe=Path(temp)/"explicit_surface"
-    cpp.write_text(native_types+semantic+copy_stub+seal+native_stamp+source[source.index("int R7SceneAuxiliarySource("):source.index("bool R7SceneStandaloneProof(",source.index("int R7SceneAuxiliarySource("))]+copy_owner+copy_cases)
+    cpp.write_text(native_types+semantic+copy_stub+seal+native_stamp+source[source.index("int R7SceneAuxiliarySource("):source.index("bool R7SceneStandaloneProof(",source.index("int R7SceneAuxiliarySource("))]+r"""OutRunVR::DinoSidecar::NativeSharedAuxiliaryInput R7SharedInputIdentity(IDirect3DSurface9*) noexcept{return {};}
+"""+copy_owner+copy_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
@@ -1006,7 +1007,7 @@ unsigned interruptRaster=0;
 R7CandidateSeedResult seedResult=R7CandidateSeedResult::Seeded;
 template<class C,class D,class R>R7CandidateSeedResult R7SeedInactivePair(
     Pair&,IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,C,D,R raster,
-    unsigned=0,unsigned=2,bool=true,bool omit=false,bool=false){
+    unsigned=0,unsigned=2,bool=true,bool omit=false,bool=false,HRESULT(*)(IDirect3DDevice9*,UINT) noexcept=nullptr){
     ++rasterCalls;if(seedResult==R7CandidateSeedResult::Seeded&&!omit)raster();
     if(interruptRaster==1)++PresentEpoch;
     if(interruptRaster==2)ExternalAtomicCandidates.Reset();
@@ -2130,7 +2131,10 @@ struct IDirect3DDevice9{
         ++indexSets;return event(5);
     }
 };
-template<class Draw>HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9*,unsigned,Draw& draw,bool&){return draw();}
+struct R7NativeStockSamplerIdentity {};
+struct MockNativeInputs {};
+std::uint64_t R7AuxiliaryContentSerial=0;
+template<class Draw>HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9*,unsigned,Draw& draw,bool&,bool,void*,void*,unsigned,MockNativeInputs*,R7NativeStockSamplerIdentity*){return draw();}
 template<class DrawCall>R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9* d,unsigned,
     IDirect3DSurface9*,IDirect3DSurface9*,DrawCall& draw,bool omit=false){
     const auto gen=ExternalAtomicCandidates.generation,serial=R7CandidateBoundarySerial;
@@ -2141,7 +2145,7 @@ template<class DrawCall>R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevic
     return R7CandidateSeedResult::Seeded;
 }
 '''
-up_input_stub += "struct R7NativeOmissionTicket {void* owner=nullptr;bool auxiliary=false;};\nbool omitNative=false;unsigned omissionFailures=0;\nR7NativeOmissionTicket R7CaptureNativeStockOmission(){return {omitNative?&omitNative:nullptr};}\nvoid R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult r){assert(r!=R7CandidateSeedResult::Seeded);++omissionFailures;}\n"
+up_input_stub += "struct R7NativeOmissionTicket {void* owner=nullptr;bool auxiliary=false;MockNativeInputs inputs{};std::uint64_t serial=0;};\nbool omitNative=false;unsigned omissionFailures=0;\nR7NativeOmissionTicket R7CaptureNativeStockOmission(){return {omitNative?&omitNative:nullptr};}\nvoid R7RecordNativeStockOmission(const R7NativeOmissionTicket&,unsigned,R7CandidateSeedResult r){assert(r!=R7CandidateSeedResult::Seeded);++omissionFailures;}\n"
 up_input_cases=r'''
 int main(){
     unsigned cases=0;
