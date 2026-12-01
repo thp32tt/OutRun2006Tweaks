@@ -3087,7 +3087,7 @@ int main(){
  // A retained MRT/INTZ producer publishes its leases before releasing
  // the temporary mirror reference. Mutate stock only at that final
  // Release, not during the private draw or its initial restore proof.
- for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<8;++fault){
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<14;++fault){
   reset();IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
@@ -3105,7 +3105,8 @@ int main(){
   unsigned stock=0,mirrored=0;
   auto draw=[&](){
    if(InternalStereoPass)++mirrored;
-   else {++stock;onSurfaceRelease=+[](IDirect3DSurface9* released){
+   else {++stock;if(fault==13){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+    onSurfaceRelease=+[](IDirect3DSurface9* released){
     if(released!=releaseTarget)return;
     onSurfaceRelease=nullptr;
     if(mutation==1)game.rt[0]=&unknown;
@@ -3114,15 +3115,20 @@ int main(){
     if(mutation==4)--game.clip.right;
     if(mutation==5)game.vp.MinZ=0.25f;
     if(mutation==6){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
-    if(mutation==7)R7InvalidateSealedContent();
+    if(mutation==7||(mutation>=8&&mutation<=12))R7InvalidateSealedContent();
+    if(mutation==8)game.rt[0]=&unknown;
+    if(mutation==9)game.rt[2]=&unknown;
+    if(mutation==10)game.depth=&auxZ2;
+    if(mutation==11)--game.clip.right;
+    if(mutation==12)game.vp.MinZ=0.25f;
    };}
    ++game.rt[0]->pixels;++game.rt[2]->pixels;++game.depth->pixels;return S_OK;
   };
   assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty));
   assert(!onSurfaceRelease&&stock==1&&mirrored==1);
-  const bool physicalFault=fault>=1&&fault<=5;
+  const bool physicalFault=(fault>=1&&fault<=5)||(fault>=8&&fault<=12);
   assert(dirty==physicalFault&&hr==(physicalFault?E_FAIL:S_OK));
-  assert((ExternalAtomicReplayEpoch==PresentEpoch)==(!fault||fault==6));
+  assert((ExternalAtomicReplayEpoch==PresentEpoch)==(!fault||fault==6||fault==13));
   if(!fault){
    auto& primary=ExternalAtomicCandidates.sceneCopies[2+eye];
    auto& secondary=ExternalAtomicCandidates.sceneCopies[4+eye];
@@ -3137,6 +3143,31 @@ int main(){
    assert(R7ReplayInactiveDraw(&game,eye,eye?&right:&left,nullptr,consume,false,false)==R7CandidateSeedResult::Seeded&&draws==1);
   }
   TrackedDepthStencil=&ld;reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs);++cases;
+ }
+ // The actual native omission caller must not omit body or auxiliary
+ // raster after a candidate was revoked, nor revoke a newer Present.
+ for(unsigned fault=0;fault<4;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=true;replay.opaqueStaged=true;
+  {
+   ScopedNativeVehicleStockReplay scope(replay);
+   if(fault==3){replay.Open(true);{ScopedNativeVehiclePhysical physical(true);++replay.omitted[0];++replay.omitted[1];}replay.Close(true);
+    assert(replay.AuxiliaryGap());ExternalAtomicReplayEpoch=0;
+    assert(!R7CaptureNativeStockOmission().owner&&replay.failed);
+   }else{
+    replay.Open(true);ScopedNativeVehiclePhysical physical(true);
+    if(fault==1)ExternalAtomicReplayEpoch=0;
+    if(fault==2){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+    const auto ticket=R7CaptureNativeStockOmission();
+    assert(bool(ticket.owner)==(!fault));
+    if(!fault){R7CompleteNativeStockOmission(ticket,0,S_OK);const auto second=R7CaptureNativeStockOmission();
+     assert(second.owner);R7CompleteNativeStockOmission(second,1,S_OK);}
+    else assert(replay.failed);
+    if(fault==2)assert(ExternalAtomicReplayEpoch==PresentEpoch);
+   }
+  }
+  reset();++cases;
  }
  // Main-eye consumer has a stock identity even before native omission.
  // The physical readback can revoke the candidate without changing stock
@@ -3194,7 +3225,7 @@ int main(){
  // Actual gap/tail pipeline: a live scene copy, two MRTs plus INTZ,
  // native shadow, mixed-input downstream producer and main consumer.
  // After glass, an explicit output copy also belongs to the same FIFO.
- for(unsigned tail=0;tail<2;++tail)for(unsigned fault=0;fault<8;++fault){
+ for(unsigned tail=0;tail<2;++tail)for(unsigned fault=0;fault<9;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
@@ -3234,11 +3265,26 @@ int main(){
     if(eye&&fault==5)game.vp.Width=799;
     if(eye&&fault==6)game.clip.right=799;
     if(eye&&fault==7)game.vp.MinZ=0.25f;
+    static IDirect3DSurface9* retireOnRelease=nullptr;
+    retireOnRelease=primary.mirror;
     auto shadow=[&](){
      if(InternalStereoPass){++mirrored;assert(game.rt[0]==primary.mirror&&game.rt[2]==secondary.mirror&&game.depth==primary.mirrorDepth);}
-     else ++stock;
+     else{
+      ++stock;
+      if(eye&&fault==8)onSurfaceRelease=+[](IDirect3DSurface9* surface){
+       if(surface!=retireOnRelease)return;
+       onSurfaceRelease=nullptr;
+       R7InvalidateSealedContent();game.rt[2]=&unknown;
+      };
+     }
      ++game.rt[0]->pixels;++game.rt[2]->pixels;++game.depth->pixels;return S_OK;};
-    assert(R7TrySceneAuxiliaryRaster(&game,shadow,false,hr,dirty)&&!dirty&&hr==S_OK);
+    assert(R7TrySceneAuxiliaryRaster(&game,shadow,false,hr,dirty));
+    if(eye&&fault==8){
+     assert(dirty&&hr==E_FAIL&&!onSurfaceRelease&&replay.failed&&!ExternalAtomicReplayEpoch);
+     assert(stock==2&&mirrored==2&&!R7CaptureNativeStockOmission().owner);
+     break;
+    }
+    assert(!dirty&&hr==S_OK);
     if(eye&&fault>=5){assert(!ExternalAtomicReplayEpoch&&replay.failed&&stock==2&&mirrored==2);break;}
     assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
     TrackedDepthStencil=nullptr;

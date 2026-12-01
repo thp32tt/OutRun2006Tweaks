@@ -4977,6 +4977,16 @@ namespace OutRunVRStereo
             const auto before=R7AuxiliaryContentSerial;
             const R7NativeAuxiliaryStamp nativeStamp{};
             auto owner=[&](){return pair.generation==generation&&pair.device==device;};
+            // Candidate admission can be revoked independently of the stock
+            // attachment restore obligation. Never inspect a newer Present.
+            auto stockFrame=[&](){return owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+            auto retire=[&](){
+                if(!stockFrame())return;
+                ExternalAtomicReplayEpoch=0;
+                auto* active=ActiveNativeVehicleStockReplay;
+                if(nativeStamp.NeedsPhysicalTicket()&&active&&active==nativeStamp.replay&&
+                    active->key.Same(nativeStamp.key))active->failed=true;
+            };
             auto frameCurrent=[&](std::uint64_t serial){return owner()&&nativeStamp.Allowed()&&epoch&&PresentEpoch==epoch&&
                 ExternalAtomicReplayEpoch==epoch&&R7CandidateBoundarySerial==boundary&&
                 R7AuxiliaryContentSerial==serial&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
@@ -5662,7 +5672,8 @@ namespace OutRunVRStereo
                 if(owner())ExternalAtomicReplayEpoch=0;
                 result=E_FAIL;
             }else{
-                if(!privateOk||!current())ExternalAtomicReplayEpoch=0;
+                if((!privateOk||!current())&&owner()&&PresentEpoch==epoch)
+                    ExternalAtomicReplayEpoch=0;
                 if(!owner()||(depthOnly&&!clear&&!zeroColorWrites(owner))){
                     if(owner())ExternalAtomicReplayEpoch=0;
                     dirty=true;cleanup();result=E_FAIL;return true;
@@ -5740,7 +5751,11 @@ namespace OutRunVRStereo
                         ReleaseCom(retiredMirrorTexture);ReleaseCom(retiredStockTexture);
                         ReleaseCom(transferredMirrorTexture);ReleaseCom(transferredStockTexture);
                     }
-                }else if(owner())ExternalAtomicReplayEpoch=0;
+                }else{
+                    // A stock call may synchronously retire the frame. Its
+                    // old candidate must not revoke a newly seeded Present.
+                    retire();
+                }
             }
             cleanup();
             if(!owner()){dirty=true;result=E_FAIL;return true;}
@@ -5749,21 +5764,23 @@ namespace OutRunVRStereo
             // serial. Prove the original graph before authorizing ANY
             // consumer or native FIFO receipt. Stock already ran once;
             // a dirty restoration must not trigger a second stock raster.
-            if(current()){
+            if(stockFrame()){
                 D3DVIEWPORT9 actualViewport{};RECT actualClip{};
-                const bool restored=SUCCEEDED(device->GetViewport(&actualViewport))&&current()&&
-                    SUCCEEDED(device->GetScissorRect(&actualClip))&&current()&&
+                const bool restored=SUCCEEDED(device->GetViewport(&actualViewport))&&stockFrame()&&
+                    SUCCEEDED(device->GetScissorRect(&actualClip))&&stockFrame()&&
                     std::memcmp(&actualViewport,&viewport,sizeof(viewport))==0&&
                     std::memcmp(&actualClip,&clip,sizeof(clip))==0&&
-                    R7VerifyAuxiliaryOutputGraph(device,slots,stockGraph,expectedDepth,current);
+                    pair.simultaneousTargets==slots&&
+                    R7VerifyAuxiliaryOutputGraph(device,slots,stockGraph,expectedDepth,stockFrame)&&
+                    pair.simultaneousTargets==slots;
                 if(!owner()){
                     dirty=true;result=E_FAIL;return true;
                 }
-                // A same-generation frame/content retirement is not a
-                // dirty physical restore. Leave the original HRESULT
-                // alone, but never credit the retired producer.
-                if(!restored&&current()){
-                    ExternalAtomicReplayEpoch=0;
+                // Content or native FIFO retirement does not excuse an
+                // escaped stock output. Only an actual frame boundary
+                // cancels the old physical restore obligation.
+                if(!restored&&stockFrame()){
+                    retire();
                     dirty=true;result=E_FAIL;return true;
                 }
             }
@@ -5801,8 +5818,7 @@ namespace OutRunVRStereo
             }
             if(!current()||!nativeStamp.CompletePhysical(nativeTicket)||
                 !nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole,nativeInputs)){
-                if(owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary)
-                    ExternalAtomicReplayEpoch=0;
+                retire();
             }
             return true;
         }
@@ -7460,11 +7476,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
             using namespace OutRunVR::DinoSidecar;
             auto* replay=ActiveNativeVehicleStockReplay;
             if(!replay||!replay->group)return false;
-            if(replay->failed||replay->key.resource!=ExternalAtomicCandidates.generation||
-                replay->key.boundary!=R7CandidateBoundarySerial||
-                replay->key.present!=PresentEpoch||replay->key.pose!=FrameStereoPoseSequence){
+            const bool sameFrame=replay->key.resource==ExternalAtomicCandidates.generation&&
+                replay->key.boundary==R7CandidateBoundarySerial&&replay->key.present==PresentEpoch;
+            if(!sameFrame||replay->failed||!ExternalAtomicReplayEpoch||
+                ExternalAtomicReplayEpoch!=PresentEpoch||replay->key.pose!=FrameStereoPoseSequence){
                 replay->failed=true;
-                ExternalAtomicReplayEpoch=0;
+                if(sameFrame)ExternalAtomicReplayEpoch=0;
                 return false;
             }
             // Keep proven non-body physical commands in the isolated scene
@@ -7495,6 +7512,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
         R7NativeOmissionTicket R7CaptureNativeStockOmission() noexcept
         {
             using namespace OutRunVR::DinoSidecar;
+            auto* active=ActiveNativeVehicleStockReplay;
+            if(active&&(!ExternalAtomicReplayEpoch||ExternalAtomicReplayEpoch!=PresentEpoch||
+                active->key.resource!=ExternalAtomicCandidates.generation||
+                active->key.boundary!=R7CandidateBoundarySerial||active->key.present!=PresentEpoch)){
+                active->failed=true;
+                return {};
+            }
             if(R7NativeStockOnlyDraw()){
                 auto* replay=ActiveNativeVehicleStockReplay;
                 const auto token=replay->ReserveRasterTicket();
