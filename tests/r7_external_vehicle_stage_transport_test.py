@@ -32,6 +32,8 @@ a=r7.index("const char* NativeVehicleReplacementBlockReason()",a)
 native_api=r7[a:r7.index("void R7SetDirectResetRasterOwner(",a)]
 a=r7.index("bool R7NativeStockOnlyDraw()")
 native_omit=r7[a:r7.index("bool RestoreRightPassState(",a)]
+a=r7.index("template<class Draw,class Current>\n        HRESULT R7SceneAuxiliaryInputDraw(")
+actual_up=r7[a:r7.index("        // Compare only Clear components",a)]
 a=r7.index("bool RestoreRightPassState(",a)
 right_restore=r7[a:r7.index("bool TryBootstrapRightDepthFromRecentClear(",a)]
 a=r7.index("bool RestoreWvpOneRegisterAtATime(")
@@ -125,6 +127,12 @@ struct IDirect3DDevice9 {
     HRESULT GetStreamSource(UINT,IDirect3DVertexBuffer9** p,UINT* o,UINT* s){
         *p=stream;if(*p)++(*p)->refs;*o=streamOffset;*s=streamStride;return streamReadFail?E_FAIL:S_OK;}
     HRESULT GetIndices(IDirect3DIndexBuffer9** p){*p=indices;if(*p)++(*p)->refs;return indexReadFail?E_FAIL:S_OK;}
+    unsigned streamSets=0,indexSets=0;bool streamRestoreFail=false,indexRestoreFail=false;
+    HRESULT SetStreamSource(UINT slot,IDirect3DVertexBuffer9* p,UINT offset,UINT stride){
+        assert(slot==0);++streamSets;if(streamRestoreFail)return E_FAIL;
+        stream=p;streamOffset=offset;streamStride=stride;return S_OK;}
+    HRESULT SetIndices(IDirect3DIndexBuffer9* p){
+        ++indexSets;if(indexRestoreFail)return E_FAIL;indices=p;return S_OK;}
     D3DVIEWPORT9 vp{};RECT scissor{};unsigned rejectViewportWidth=0;
     bool depthReadFail=false,depthBindNoOp=false,mutateDepthRead=false;
     unsigned depthReads=0,mutateDepthAt=0;
@@ -359,10 +367,7 @@ template<class Draw>HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9* device,u
     if(mainSamplerOutputFault==3)device->aux=&unexpectedAux;
     return draw();
 }
-template<class Draw,class Current>HRESULT R7SceneAuxiliaryInputDraw(IDirect3DDevice9*,Draw& draw,bool,bool,bool&,Current current){
-    return current()?draw():E_FAIL;
-}
-unsigned DirectTransportWidth=800,DirectTransportHeight=600,DirectTransportRingBackpressure=0;
+ unsigned DirectTransportWidth=800,DirectTransportHeight=600,DirectTransportRingBackpressure=0;
 std::uint64_t R7StagedTransportFaultGeneration=0;
 bool EnsureDirectTransportResources(IDirect3DDevice9*){return DirectTransportResourcesReady;}
 bool FrameIdAtOrAfter(std::uint32_t a,std::uint32_t b){return static_cast<std::int32_t>(a-b)>=0;}
@@ -1005,6 +1010,77 @@ int main(){
         if(fault==1)assert(f.d.rt==&f.stock[1-eye]&&f.d.depth==&f.stockZ[1-eye]);
         if(fault==2)assert(f.d.rt==&f.priv[eye]&&f.d.vp.Width==640&&f.d.scissor.right==640);
         ++cases;
+    }
+    // Actual ordered body/dashboard/glass stage followed by native HUD
+    // UP raw replay and the real pair transport gate. The GPU mesh and
+    // sampler are mocked, but the UP owner, both RT/Z transactions, FIFO
+    // receipts and pair copy are the actual production functions.
+    for(unsigned indexed=0;indexed<2;++indexed)for(unsigned fault=0;fault<6;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.model=2;receipt.orderedStage=true;receipt.stageContext=&f;
+        receipt.stageBoundary=[](void* ctx,NativeVehicleStockReplay& r,bool before) noexcept {
+            auto& v=*static_cast<Fixture*>(ctx);
+            return StageNativeVehicleQueueBoundary(&v.d,v.input,r,before);
+        };
+        IDirect3DVertexBuffer9 vb{},newVb{};IDirect3DIndexBuffer9 ib{},newIb{};
+        unsigned privCalls=0,stockCalls=0;
+        {
+            ScopedNativeVehicleStockReplay owner(receipt);
+            for(unsigned group=0;group<3;++group){
+                receipt.OpenAtBoundary(true);
+                {ScopedNativeVehiclePhysical p(true);
+                 for(unsigned eye=0;eye<2;++eye){
+                    auto ticket=R7CaptureNativeStockOmission();assert(ticket.owner);
+                    ++f.stock[eye].draws;++f.stockZ[eye].draws;
+                    R7CompleteNativeStockOmission(ticket,eye,S_OK);
+                 }}
+                receipt.CloseAtBoundary(true);
+            }
+            assert(receipt.AuxiliaryTail()&&rawCalls==10);
+            OutRunVR::GameSemantic::auxSemantic=2;
+            for(unsigned eye=0;eye<2;++eye){
+                f.d.rt=&f.stock[eye];f.d.depth=&f.stockZ[eye];
+                f.d.stream=&vb;f.d.indices=&ib;f.d.streamOffset=16;f.d.streamStride=32;
+                f.d.streamRestoreFail=eye&&fault==4;
+                f.d.indexRestoreFail=eye&&fault==5&&indexed;
+                ScopedNativeAuxiliaryRasterShape shape({indexed?NativeAuxiliaryRasterKind::IndexedUP:
+                    NativeAuxiliaryRasterKind::PrimitiveUP,{4,1,32}});
+                auto hud=[&](){
+                    assert(f.d.stream==&vb&&f.d.indices==&ib);
+                    f.d.stream=nullptr;if(indexed)f.d.indices=nullptr;
+                    if(f.d.rt==&f.priv[eye]){
+                        ++privCalls;f.d.rt->pixels=70+eye;
+                        if(eye&&fault>=1&&fault<=3){
+                            if(fault==1)++PresentEpoch;else ++R7CandidateBoundarySerial;
+                            ExternalAtomicReplayEpoch=PresentEpoch;
+                            if(fault!=3){f.d.stream=&newVb;f.d.indices=&newIb;f.d.streamOffset=7;f.d.streamStride=24;}
+                        }
+                    }else{++stockCalls;f.d.rt->pixels=30+eye;}
+                    return S_OK;
+                };
+                const bool reject=eye&&fault&&!(fault==5&&!indexed);
+                const auto hr=R7ExecuteRawCandidateVb(&f.d,hud,true,indexed);
+                assert(hr==(reject?E_FAIL:S_OK));
+                if(reject&&fault<=3){
+                    assert(ExternalAtomicReplayEpoch==PresentEpoch&&!restoreErrors);
+                    assert(f.d.stream==(fault==3?nullptr:&newVb));
+                    assert(f.d.indices==(fault==3?(indexed?nullptr:&ib):&newIb));
+                }
+                if(reject)break;
+            }
+            f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];
+            OutRunVR::GameSemantic::auxSemantic=0;
+        }
+        const bool success=!fault||(fault==5&&!indexed);
+        const auto result=FinishNativeVehicleReplacement(&f.d,f.input,receipt);
+        assert((result==IsolatedStageResult::Complete)==success);
+        assert(privCalls==2&&stockCalls==(success?2u:1u));
+        auto transfer=f.Transfer();
+        assert(transfer.handled==success);
+        if(success)assert(SUCCEEDED(transfer.hr)&&f.output[0].pixels==70&&f.output[1].pixels==71&&copyCalls==2);
+        else assert(!copyCalls);
+        assert(!vb.refs&&!ib.refs&&!newVb.refs&&!newIb.refs);++cases;
     }
     // A geometry getter can change attachments after the first readback.
     // Both isolated eyes must refuse physical raster before it escapes.
@@ -2356,6 +2432,6 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+native_replay_eye+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_restore+r32_restore_support+r32_restore+r32_resolve+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_restore+r32_restore_support+r32_restore+r32_resolve+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

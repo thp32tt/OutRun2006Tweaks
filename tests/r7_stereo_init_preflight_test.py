@@ -1014,8 +1014,8 @@ template<class C,class D,class R>R7CandidateSeedResult R7SeedInactivePair(
     unsigned=0,unsigned=2,bool=true,bool omit=false,bool=false,HRESULT(*)(IDirect3DDevice9*,UINT) noexcept=nullptr,
     const D3DVIEWPORT9* =nullptr,const RECT* =nullptr,bool=false){
     ++rasterCalls;if(seedResult==R7CandidateSeedResult::Seeded&&!omit)raster();
-    if(interruptRaster==1)++PresentEpoch;
-    if(interruptRaster==2)ExternalAtomicCandidates.Reset();
+    if(interruptRaster==1){++PresentEpoch;ExternalAtomicReplayEpoch=0;}
+    if(interruptRaster==2){ExternalAtomicCandidates.Reset();ExternalAtomicReplayEpoch=0;}
     if(interruptRaster==3)TrackedRenderTarget=&rc;
     if(interruptRaster==4)ExternalAtomicReplayEpoch=0;
     if(interruptRaster==5){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=0;ExternalAtomicAllocationAttemptEpoch=PresentEpoch;}
