@@ -27,6 +27,14 @@ namespace OutRunVR::QuestCockpitV2 {
 '''
 main_replay=s[s.index("        bool R7NativeStockOnlyDraw()"):s.index("        // Raw R29/R30 owners")]
 native_semantics=s[s.index("        bool R7NativeNonBodyCommand("):s.index("        bool R7CandidateOffscreenRasterAdmission(")]
+# Exercise the real admission predicate alongside the deliberately narrower
+# fixture's existing admission stub. The rest of the fixture stays unchanged.
+actual_admission=s[s.index("        bool R7CandidateOffscreenRasterAdmission("):s.index("        bool R7CandidateDisjointOffscreenRaster(",s.index("        bool R7CandidateOffscreenRasterAdmission("))].replace("R7CandidateOffscreenRasterAdmission(","ActualOffscreenAdmission(")
+admission_support=r'''
+bool R7CandidateResetInFlight=false,R7VehicleStageInFlight=false;
+struct {std::uint64_t present=0;} R7StagedVehicle;
+bool TargetIsBackBuffer(){return TrackedRenderTarget==BackBuffer;}
+'''
 main_stub=r'''
 enum class R7CandidateSeedResult { Seeded,Unavailable,DirtyRestore };
 template<class Draw>
@@ -273,6 +281,72 @@ void create(){
 }
 int main(){
  unsigned cases=0;
+ // A successful sampler getter can change the actual output graph without
+ // changing the tracked graph or generation. Only the unchanged graph wins.
+ for(unsigned fault=0;fault<8;++fault){
+  reset();game.rt[0]=TrackedRenderTarget=&aux;game.rt[2]=&third;
+  game.depth=TrackedDepthStencil=&auxZ;
+  auto& c=ExternalAtomicCandidates.sceneCopies[0];
+  c.stockTexture=&texture;texture.AddRef();
+  static unsigned injection;injection=fault;
+  game.onSample=+[](){
+   game.onSample=nullptr;
+   if(injection==1)game.rt[0]=&unknown;
+   if(injection==2)game.rt[2]=&unknown;
+   if(injection==3)game.depth=&auxZ2;
+   if(injection==4)++R7AuxiliaryContentSerial;
+   if(injection==5)TrackedDepthStencil=&auxZ2;
+   if(injection==6)InternalStereoPass=true;
+   if(injection==7)++ExternalAtomicCandidates.generation;
+  };
+  assert(ActualOffscreenAdmission(&game,nullptr)==(!fault));
+  game.onSample=nullptr;TrackedDepthStencil=&ld;reset();assert(!texture.refs&&!aux.refs&&!auxZ.refs&&!third.refs);++cases;
+ }
+ // Depth-clear receipt must name the actual post-getter RT/MRT/Z graph.
+ for(unsigned fault=0;fault<4;++fault){
+  reset();create();game.rt[0]=TrackedRenderTarget=&aux;
+  game.depth=TrackedDepthStencil=&auxZ;depthTagged=true;
+  auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;
+  const auto proof=R7CaptureAuxiliaryClear(&game,0,nullptr,D3DCLEAR_TARGET);
+  assert(proof.Current());
+  static unsigned mutation;mutation=fault;
+  game.onScissorRead=+[](){
+   game.onScissorRead=nullptr;
+   if(mutation==1)game.rt[0]=&unknown;
+   if(mutation==2)game.rt[2]=&third;
+   if(mutation==3)game.depth=&auxZ2;
+  };
+  IDirect3DSurface9* identity=nullptr;
+  assert(R7CaptureAuxiliaryDepthClear(&game,proof,D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL,identity)==(!fault));
+  assert(identity==(fault?nullptr:&auxZ));
+  TrackedDepthStencil=&ld;reset();++cases;
+ }
+ // Exercise the actual depth-only Clear caller: its physical call may
+ // restore a late target mutation before the post-call graph inspection.
+ for(unsigned fault=0;fault<3;++fault){
+  reset();create();game.rt[0]=TrackedRenderTarget=&aux;
+  game.depth=TrackedDepthStencil=&auxZ;depthTagged=true;
+  auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,D3DCLEAR_TARGET,[]{return S_OK;})==S_OK);
+  assert(R7AuxiliaryFill.Current());
+  static unsigned mutation;mutation=fault;
+  game.onScissorRead=+[](){
+   game.onScissorRead=nullptr;
+   if(mutation==1)game.rt[0]=&left;
+   if(mutation==2)++ExternalAtomicCandidates.generation;
+  };
+  unsigned calls=0;
+  auto clear=[&](){
+   ++calls;
+   assert(ExternalAtomicReplayEpoch==(fault==1?0:PresentEpoch));
+   game.rt[0]=&aux;
+   return S_OK;
+  };
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL,clear)==(fault==2?E_FAIL:S_OK));
+  assert(calls==(fault==2?0u:1u));
+  assert(R7AuxiliaryFill.Current()==(!fault));
+  TrackedDepthStencil=&ld;reset();++cases;
+ }
  for(unsigned mask=0;mask<64;++mask){
   reset();IDirect3DSurface9* out=nullptr;HANDLE handle=nullptr;
   delegateBase=mask&1;createFail=mask&2;R7AuxiliaryCreationCovered=!(mask&4);
@@ -3577,6 +3651,6 @@ int main(){
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
- p=Path(tmp);(p/"test.cpp").write_text(native_types+semantic+stub+seal+native_semantics+s[a:b]+main_stub+main_replay+cases)
+ p=Path(tmp);(p/"test.cpp").write_text(native_types+semantic+stub+seal+native_semantics+s[a:b]+admission_support+actual_admission+main_stub+main_replay+cases)
  subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror",str(p/"test.cpp"),"-o",str(p/"test")],check=True)
  subprocess.run([str(p/"test")],check=True)

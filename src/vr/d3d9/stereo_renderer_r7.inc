@@ -2625,6 +2625,9 @@ namespace OutRunVRStereo
                     R7NativeNonBodyCommand(command,passenger)))));
             }
         };
+        template<class Current>
+        bool R7VerifyAuxiliaryOutputGraph(IDirect3DDevice9* device,UINT slots,
+            IDirect3DSurface9* const* colors,IDirect3DSurface9* depth,Current&& current) noexcept;
         bool R7CandidateOffscreenRasterAdmission(IDirect3DDevice9* device,IDirect3DSurface9* allowedSceneTarget,
             bool sceneMrt=false) noexcept
         {
@@ -2641,9 +2644,16 @@ namespace OutRunVRStereo
                 !pair.simultaneousTargets||pair.simultaneousTargets>4)
                 return false;
             const auto epoch=PresentEpoch,generation=pair.generation,boundary=R7CandidateBoundarySerial;
+            const auto serial=R7AuxiliaryContentSerial;
+            const UINT slots=pair.simultaneousTargets;
+            auto* const trackedColor=TrackedRenderTarget;
+            auto* const trackedDepth=TrackedDepthStencil;
+            IDirect3DSurface9* colors[4]{};
             auto current=[&](){return PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch&&
                 pair.generation==generation&&R7CandidateBoundarySerial==boundary&&
-                pair.device==device&&!R7CandidateResetInFlight&&!pair.sceneTransferInFlight&&!R7VehicleStageInFlight&&
+                pair.device==device&&R7AuxiliaryContentSerial==serial&&pair.simultaneousTargets==slots&&
+                TrackedRenderTarget==trackedColor&&TrackedDepthStencil==trackedDepth&&!InternalStereoPass&&!TargetIsBackBuffer()&&
+                !R7CandidateResetInFlight&&!pair.sceneTransferInFlight&&!R7VehicleStageInFlight&&
                 (R7StagedVehicle.present!=epoch||R7CandidateReadbackCovered)&&nativeAuxAllowed();};
             auto distinct=[&](IDirect3DSurface9* surface,bool primary=false,bool depthSlot=false){
                 if(!surface)return true;
@@ -2660,16 +2670,16 @@ namespace OutRunVRStereo
             IDirect3DSurface9* rt=nullptr;
             auto hr=device->GetRenderTarget(0,&rt);
             bool ok=SUCCEEDED(hr)&&rt&&current()&&rt==TrackedRenderTarget&&distinct(rt,true)&&(!allowedSceneTarget||rt==allowedSceneTarget);
-            if(ok)R7ForgetSharedSurface(device,rt);
+            if(ok){colors[0]=rt;R7ForgetSharedSurface(device,rt);}
             ReleaseCom(rt);if(!ok||!current())return false;
-            for(UINT i=1;i<pair.simultaneousTargets;++i){
+            for(UINT i=1;i<slots;++i){
                 hr=device->GetRenderTarget(i,&rt);
                 // An offscreen MRT is independent only if EVERY actually
                 // bound color attachment is disjoint from both stock and
                 // private eye pairs. Do not trust the MRT shadow flags.
                 ok=current()&&((SUCCEEDED(hr)&&rt&&distinct(rt))||
                     (hr==D3DERR_NOTFOUND&&!rt));
-                if(ok&&rt)R7ForgetSharedSurface(device,rt);
+                if(ok){colors[i]=rt;if(rt)R7ForgetSharedSurface(device,rt);}
                 ReleaseCom(rt);if(!ok||!current())return false;
             }
             IDirect3DSurface9* depth=nullptr;
@@ -2684,7 +2694,6 @@ namespace OutRunVRStereo
             bool hasSceneTexture=false;
             for(const auto& copy:pair.sceneCopies)if(copy.stockTexture||copy.stockDepthTexture)hasSceneTexture=true;
             if(hasSceneTexture&&!allowedSceneTarget){
-                const auto serial=R7AuxiliaryContentSerial;
                 const DWORD mask=pair.sceneSamplerMask;
                 if((mask&0xffffu)!=0xffffu||(mask&~0x1fffffu))return false;
                 for(DWORD i=0;i<21;++i){
@@ -2700,7 +2709,10 @@ namespace OutRunVRStereo
                     if(!independent||!current()||serial!=R7AuxiliaryContentSerial)return false;
                 }
             }
-            return current();
+            // Sampler queries, resource provenance and temporary Releases
+            // are driver boundaries too. Never authorize a producer using
+            // an output graph captured before those calls.
+            return R7VerifyAuxiliaryOutputGraph(device,slots,colors,trackedDepth,current);
         }
         bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9* device) noexcept
         {
@@ -3429,6 +3441,9 @@ namespace OutRunVRStereo
         }
         // Capture identity only across a full physically covered depth clear
         // on the same single color attachment. No copy/reconstructed depth.
+        template<class Current>
+        bool R7VerifyAuxiliaryOutputGraph(IDirect3DDevice9* device,UINT slots,
+            IDirect3DSurface9* const* colors,IDirect3DSurface9* depth,Current&& current) noexcept;
         bool R7CaptureAuxiliaryDepthClear(IDirect3DDevice9* device,const R7AuxiliaryFillProof& proof,
             DWORD flags,IDirect3DSurface9*& identity) noexcept
         {
@@ -3450,6 +3465,14 @@ namespace OutRunVRStereo
                 static_cast<UINT>(clip.right)==desc.Width&&static_cast<UINT>(clip.bottom)==desc.Height;
             auto* exact=depth;ReleaseCom(depth);ReleaseCom(rt);
             if(!ok||!proof.Current())return false;
+            const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
+            IDirect3DSurface9* colors[4]{proof.surface,nullptr,nullptr,nullptr};
+            if(proof.independentSlots){
+                if(proof.independentSlots!=slots||slots>4)return false;
+                for(UINT i=0;i<slots;++i)colors[i]=proof.independentColors[i];
+            }
+            auto current=[&](){return proof.Current();};
+            if(!R7VerifyAuxiliaryOutputGraph(device,slots,colors,exact,current))return false;
             identity=exact;return true;
         }
 
@@ -4020,8 +4043,17 @@ namespace OutRunVRStereo
             const bool depthWrite=(flags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL))!=0;
             if(depthWrite){
                 proof.depth=nullptr;proof.depthFlags=0;
-                if(!count&&!rects&&proof.Current())
+                if(!count&&!rects&&proof.Current()){
                     R7CaptureAuxiliaryDepthClear(device,proof,flags,clearedDepth);
+                    // Depth provenance queries follow the earlier disjoint
+                    // admission. If they reenter a main/private output, revoke
+                    // the candidate BEFORE the original physical Clear, even
+                    // if the driver restores the offscreen graph on return.
+                    if(generation==ExternalAtomicCandidates.generation&&
+                        PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&
+                        ExternalAtomicReplayEpoch==epoch&&!R7CandidateDisjointOffscreenRaster(device))
+                        ExternalAtomicReplayEpoch=0;
+                }
             }
             if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
             const bool admitted=proof.Current()&&nativeStamp.Allowed();
