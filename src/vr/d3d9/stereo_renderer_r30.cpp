@@ -6105,6 +6105,26 @@ namespace OutRunVRStereo
         }
 
         // Depthless and ordinary restores share the captured R29 eye scope.
+        // UP rewrites stream 0 (and indexed UP rewrites IB). The enclosing
+        // owner must finish this last state restoration before native credit.
+        bool R30VerifyNativeStreamRestore(IDirect3DDevice9* device,const R29OwnerEyeScope& outer,
+            IDirect3DVertexBuffer9* vb,UINT offset,UINT stride,
+            bool indexed=false,IDirect3DIndexBuffer9* ib=nullptr) noexcept
+        {
+            if(!outer.NativeActive())return true;
+            if(!outer.NativeCurrent())return false;
+            const auto serial=outer.ContentSerial();
+            IDirect3DVertexBuffer9* actual=nullptr;UINT actualOffset=0,actualStride=0;
+            bool ok=SUCCEEDED(device->GetStreamSource(0,&actual,&actualOffset,&actualStride))&&
+                outer.ReadbackCurrent(serial)&&actual==vb&&(!vb||(actualOffset==offset&&actualStride==stride));
+            R30ReleaseCom(actual);
+            if(indexed&&ok&&outer.ReadbackCurrent(serial)){
+                IDirect3DIndexBuffer9* actualIndices=nullptr;
+                ok=SUCCEEDED(device->GetIndices(&actualIndices))&&outer.ReadbackCurrent(serial)&&actualIndices==ib;
+                R30ReleaseCom(actualIndices);
+            }
+            return ok&&outer.ReadbackCurrent(serial);
+        }
 
 
         // The original 6 +TIME E8 parents feed both queued sprite quads
@@ -6713,12 +6733,15 @@ namespace OutRunVRStereo
                         }
                         else
                         {
+                            R29OwnerEyeScope streamOuter;
                             bool physicalDrawAttempted = false;
                             auto physicalEye = [&](unsigned eye) {
                                 R30ScopedInternalPass guard;
+                                if(!streamOuter.Current())return static_cast<HRESULT>(E_FAIL);
                                 const HRESULT bind =
                                     R30ParticleGpuRing.bindEye(eye);
                                 if (FAILED(bind)) return bind;
+                                if(!streamOuter.Current())return static_cast<HRESULT>(E_FAIL);
                                 // Mark BEFORE issuing the real driver call: even a
                                 // failed Draw may already have rasterized fragments.
                                 physicalDrawAttempted = true;
@@ -6737,13 +6760,17 @@ namespace OutRunVRStereo
                             bool streamRestored = false;
                             {
                                 R30ScopedInternalPass guard;
-                                streamRestored = OutRunVR::StereoLowerDraw::FinishSpeculativeUpStream(
+                                streamRestored = streamOuter.Current()&&OutRunVR::StereoLowerDraw::FinishSpeculativeUpStream(
                                     physicalDrawAttempted,
                                     [&]() { return SUCCEEDED(device->SetStreamSource(
                                         0, savedStream, savedOffset, savedStride)); },
-                                    [&]() { return R30ParticleGpuRing.finishUp(); });
+                                    [&]() { return R30ParticleGpuRing.finishUp(); })&&streamOuter.Current();
                             }
+                            const auto restoreSerial=streamOuter.ContentSerial();
+                            const bool nativeStreamRestored=streamRestored&&R30VerifyNativeStreamRestore(
+                                device,streamOuter,physicalDrawAttempted?nullptr:savedStream,savedOffset,savedStride);
                             if (savedStream) savedStream->Release();
+                            streamOuter.Complete(SUCCEEDED(gpuHr)&&nativeStreamRestored&&streamOuter.ReadbackCurrent(restoreSerial));
                             if (!streamRestored)
                             {
                                 R29OwnerMarkRightDrawFailed();
@@ -7052,6 +7079,7 @@ namespace OutRunVRStereo
                     device, type, primitiveCount,
                     scratch.right.data(), stride);
             };
+            R29OwnerEyeScope streamOuter;
             const HRESULT hr = R30ExecuteXyzrhwStereo(
                 device, state, leftDraw, rightDraw,
                 "R30.6/DrawPrimitiveVB-ShadowXYZRHW");
@@ -7059,9 +7087,12 @@ namespace OutRunVRStereo
             bool streamRestored = false;
             {
                 R30ScopedInternalPass guard;
-                streamRestored = SUCCEEDED(device->SetStreamSource(
-                    0, vb, streamOffset, stride));
+                streamRestored = streamOuter.Current()&&SUCCEEDED(device->SetStreamSource(
+                    0, vb, streamOffset, stride))&&streamOuter.Current();
             }
+            const auto restoreSerial=streamOuter.ContentSerial();
+            const bool nativeStreamRestored=streamRestored&&R30VerifyNativeStreamRestore(
+                device,streamOuter,vb,streamOffset,stride);
             if (!streamRestored)
             {
                 // LEFT may already have rasterized. Losing the game's VB
@@ -7073,6 +7104,7 @@ namespace OutRunVRStereo
                 R29OwnerArmMonoSafety();
             }
             vb->Release();
+            streamOuter.Complete(SUCCEEDED(hr)&&nativeStreamRestored&&streamOuter.ReadbackCurrent(restoreSerial));
             return OutRunVR::StereoLowerDraw::Attempt<HRESULT>::AfterRoute(
                 hr, leftAttempted, streamRestored, static_cast<HRESULT>(E_NOTIMPL),
                 static_cast<HRESULT>(E_FAIL));
@@ -7233,13 +7265,16 @@ namespace OutRunVRStereo
             // Entering the eye setup may mutate driver state even if the
             // projection setter fails before rawDraw. Such failures are
             // handled, never interpreted as a safe pre-admission decline.
+            R29OwnerEyeScope projectionOuter;
             bool leftRouteEntered = false;
             const auto drawEye = [&](int eye) -> HRESULT {
                 if (eye == 0) leftRouteEntered = true;
                 R30ScopedInternalPass guard;
+                if(!projectionOuter.Current())return E_FAIL;
                 const HRESULT set = device->SetTransform(
                     D3DTS_PROJECTION, &eyeProjection[eye]);
                 if (FAILED(set)) return set;
+                if(!projectionOuter.Current())return E_FAIL;
                 return rawDraw();
             };
             const HRESULT hr = R30ExecuteXyzrhwStereo(
@@ -7255,9 +7290,17 @@ namespace OutRunVRStereo
             bool restored = false;
             {
                 R30ScopedInternalPass guard;
-                restored = SUCCEEDED(device->SetTransform(
-                    D3DTS_PROJECTION, &originalProjection));
+                restored = projectionOuter.Current()&&SUCCEEDED(device->SetTransform(
+                    D3DTS_PROJECTION, &originalProjection))&&projectionOuter.Current();
             }
+            bool nativeRestored=restored;
+            if(projectionOuter.NativeActive()&&nativeRestored&&projectionOuter.NativeCurrent()){
+                const auto serial=projectionOuter.ContentSerial();
+                D3DMATRIX actual{};
+                nativeRestored=SUCCEEDED(device->GetTransform(D3DTS_PROJECTION,&actual))&&
+                    projectionOuter.ReadbackCurrent(serial)&&std::memcmp(&actual,&originalProjection,sizeof(actual))==0;
+            }
+            projectionOuter.Complete(SUCCEEDED(hr)&&nativeRestored);
             if (!restored)
             {
                 // Fixed-function native HUD, rank and ESC share the game's
@@ -7620,6 +7663,7 @@ namespace OutRunVRStereo
                     device, type, 0u, vertexCount, primitiveCount,
                     rebased, ibShadow->indexFormat, scratch.right.data(), stride);
             };
+            R29OwnerEyeScope streamOuter;
             const HRESULT hr = R30ExecuteXyzrhwStereo(
                 device, state, leftDraw, rightDraw,
                 "R30.6/DrawIndexedPrimitiveVB-ShadowXYZRHW");
@@ -7627,12 +7671,16 @@ namespace OutRunVRStereo
             bool restoreOk = false;
             {
                 R30ScopedInternalPass guard;
-                const bool streamRestored = SUCCEEDED(
+                const bool streamRestored = streamOuter.Current()&&SUCCEEDED(
                     device->SetStreamSource(0, vb, streamOffset, stride));
-                // Restore both families even if the first setter fails.
-                const bool indicesRestored = SUCCEEDED(device->SetIndices(ib));
-                restoreOk = streamRestored && indicesRestored;
+                // Restore both families even if the first setter fails,
+                // but never issue an old binding into a retired owner.
+                const bool indicesRestored = streamOuter.Current()&&SUCCEEDED(device->SetIndices(ib));
+                restoreOk = streamRestored&&indicesRestored&&streamOuter.Current();
             }
+            const auto restoreSerial=streamOuter.ContentSerial();
+            const bool nativeStreamRestored=restoreOk&&R30VerifyNativeStreamRestore(
+                device,streamOuter,vb,streamOffset,stride,true,ib);
             if (!restoreOk)
             {
                 R29OwnerMarkRightDrawFailed();
@@ -7642,6 +7690,7 @@ namespace OutRunVRStereo
             }
             ib->Release();
             vb->Release();
+            streamOuter.Complete(SUCCEEDED(hr)&&nativeStreamRestored&&streamOuter.ReadbackCurrent(restoreSerial));
             return OutRunVR::StereoLowerDraw::Attempt<HRESULT>::AfterRoute(
                 hr, leftAttempted, restoreOk, static_cast<HRESULT>(E_NOTIMPL),
                 static_cast<HRESULT>(E_FAIL));

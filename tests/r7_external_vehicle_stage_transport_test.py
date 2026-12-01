@@ -37,6 +37,9 @@ right_restore=r7[a:r7.index("bool TryBootstrapRightDepthFromRecentClear(",a)]
 owner_header=(root/"src/vr/core/r29_owner_api.hpp").read_text()
 a=owner_header.index("    class R29OwnerEyeScope final")
 owner_decl=owner_header[a:owner_header.index("    bool R29OwnerStereoWanted()",a)]
+split_r30=(root/"src/vr/d3d9/stereo_renderer_r30.cpp").read_text()
+a=split_r30.index("        bool R30VerifyNativeStreamRestore(")
+split_stream=split_r30[a:split_r30.index("// The original 6 +TIME",a)]
 safe=(root/"src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp").read_text()
 a=safe.index("template<class Draw>\n        HRESULT R30SafeCandidateRaw(")
 safe_raw=safe[a:safe.index("// R26-safe comparison owner:",a)]
@@ -95,10 +98,19 @@ struct D3DSURFACE_DESC {unsigned Width=800,Height=600,Format=1,MultiSampleType=0
 struct IDirect3DSurface9 {unsigned refs=0,draws=0,pixels=0;void AddRef(){++refs;}void Release(){assert(refs);--refs;} HRESULT GetDesc(D3DSURFACE_DESC* d){*d={};return S_OK;}};
 template<class T>void ReleaseCom(T*& p){if(p){p->Release();p=nullptr;}}
 struct IDirect3DSwapChain9{unsigned refs=0;void Release(){assert(refs);--refs;}};
+struct IDirect3DVertexBuffer9{unsigned refs=0;void Release(){assert(refs);--refs;}};
+struct IDirect3DIndexBuffer9{unsigned refs=0;void Release(){assert(refs);--refs;}};
+template<class T>void R30ReleaseCom(T*& p){ReleaseCom(p);}
 struct IDirect3DDevice9 {
     IDirect3DSwapChain9 chain;unsigned GetNumberOfSwapChains(){return 1;}
     HRESULT GetSwapChain(unsigned,IDirect3DSwapChain9** out){*out=&chain;++chain.refs;return S_OK;}
     IDirect3DSurface9 *rt=nullptr,*depth=nullptr,*aux=nullptr;
+    IDirect3DVertexBuffer9* stream=nullptr;IDirect3DIndexBuffer9* indices=nullptr;
+    UINT streamOffset=0,streamStride=0;
+    bool streamReadFail=false,indexReadFail=false;
+    HRESULT GetStreamSource(UINT,IDirect3DVertexBuffer9** p,UINT* o,UINT* s){
+        *p=stream;if(*p)++(*p)->refs;*o=streamOffset;*s=streamStride;return streamReadFail?E_FAIL:S_OK;}
+    HRESULT GetIndices(IDirect3DIndexBuffer9** p){*p=indices;if(*p)++(*p)->refs;return indexReadFail?E_FAIL:S_OK;}
     D3DVIEWPORT9 vp{};RECT scissor{};unsigned rejectViewportWidth=0;
     bool depthReadFail=false,depthBindNoOp=false,mutateDepthRead=false;
     unsigned depthReads=0,mutateDepthAt=0;
@@ -863,6 +875,29 @@ int main(){
         assert(!receipt.outerRasterScopes);
         if(fault<2)assert(receipt.Ready()&&ExternalAtomicReplayEpoch==PresentEpoch);
         else assert(receipt.failed&&!receipt.Ready());
+        ++cases;
+    }
+    // Actual split stream/IB readback, including failed getters that
+    // still return COM references. Null stream does not compare stale stride.
+    for(unsigned fault=0;fault<9;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+        receipt.opened=receipt.closed=3;receipt.physicalEntries=3;
+        receipt.omitted[0]=receipt.omitted[1]=1;
+        ScopedNativeVehicleStockReplay owner(receipt);
+        IDirect3DVertexBuffer9 vb{},other{};IDirect3DIndexBuffer9 ib{},otherIb{};
+        f.d.stream=fault==1?nullptr:fault==2?&other:&vb;
+        f.d.indices=fault==5?&otherIb:&ib;
+        f.d.streamOffset=fault==3?8:4;f.d.streamStride=fault==4?16:32;
+        f.d.streamReadFail=fault==6;f.d.indexReadFail=fault==7;
+        R29OwnerEyeScope outer;
+        if(fault==8)++PresentEpoch;
+        const bool ok=R30VerifyNativeStreamRestore(&f.d,outer,fault==1?nullptr:&vb,4,32,true,&ib);
+        assert(ok==(fault<2));
+        outer.Complete(ok);
+        assert(!vb.refs&&!other.refs&&!ib.refs&&!otherIb.refs&&!receipt.outerRasterScopes);
+        assert(receipt.Ready()==(fault<2));
         ++cases;
     }
     // Actual outer scope blocks a balanced leaf until the physical restore.
@@ -1705,6 +1740,6 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+right_restore+owner_decl+owner_impl+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
