@@ -2220,6 +2220,32 @@ int main(){
   assert(stock==(fault==1?1u:2u)&&mirrored==stock);
   currentCommand={};TrackedDepthStencil=&ld;reset();++cases;
  }
+ // Post-glass native tail: actual shared HUD copy and ColorFill
+ // are paired until the leaf finishes, including color/rectangle identity.
+ for(unsigned fault=0;fault<5;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;assert(ColorFillDest(&game,&aux,nullptr,72)==S_OK);
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=true;replay.opaqueStaged=replay.glassStaged=true;
+  replay.opened=replay.closed=3;replay.physicalEntries=1;replay.omitted[0]=replay.omitted[1]=1;
+  {
+   ScopedNativeVehicleStockReplay owner(replay);assert(replay.AuxiliaryTail());
+   for(unsigned eye=0;eye<2;++eye){
+    if(eye&&fault==1)break;
+    auto* live=eye?&right:&left;
+    assert(StretchRectDest(&game,&aux,nullptr,live,nullptr,0)==S_OK);
+    if(!ExternalAtomicReplayEpoch)break;
+    RECT part{0,0,100,100};if(eye&&fault==3)part.right=101;
+    if(eye&&fault==4)fillFail=true;
+    assert(ColorFillDest(&game,live,&part,eye&&fault==2?74:73)==(eye&&fault==4?E_FAIL:S_OK));
+   }
+  }
+  assert(replay.Ready()==(!fault));
+  if(!fault)assert(replay.auxiliary[0]==2&&replay.auxiliary[1]==2&&cl.pixels==73&&cr.pixels==73);
+  currentCommand={};reset();++cases;
+ }
  // Native scene-derived partial copies preserve the already initialized
  // untouched pixels on both physical and private attachments.
  for(unsigned fault=0;fault<9;++fault){

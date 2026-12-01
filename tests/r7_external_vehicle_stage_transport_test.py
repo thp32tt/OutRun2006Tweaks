@@ -571,7 +571,7 @@ struct Fixture {
                     if(fault==10)receipt.stageRaster.valid=false;
                 }
                 receipt.CloseAtBoundary(true);
-                if(g==0&&fault>=12&&receipt.AuxiliaryGap()){
+                if(g==0&&fault>=12&&fault<=15&&receipt.AuxiliaryGap()){
                     OutRunVR::GameSemantic::auxSemantic=1;
                     for(unsigned eye=0;eye<2;++eye){
                         if(eye&&fault==13)break;
@@ -594,7 +594,7 @@ struct Fixture {
             }
             if(fault==8||fault==11)assert(d.vp.Width==640&&d.vp.MinZ==0.25f&&d.scissor.right==640);
             if(fault==8){assert(receipt.glassStaged&&rawCalls==10);}
-            if(fault==0||fault==6){
+            if(fault==0||fault==6||fault>=16){
                 assert(receipt.glassStaged&&rawCalls==10&&stageTagCount==10);
                 assert(stageTags[0]==0&&stageTags[1]==0&&stageTags[2]==1&&stageTags[3]==1);
                 assert(stageTags[4]==0&&stageTags[5]==0&&stageTags[6]==1&&stageTags[7]==1);
@@ -604,11 +604,19 @@ struct Fixture {
                 assert(R7NativeOrderedMainScreenAllowed(false,true));
                 // A trailing HUD physically replays into the completed pair
                 // before final transport, not under the native glass.
+                assert(receipt.AuxiliaryTail());
                 for(unsigned eye=0;eye<2;++eye){
+                    if(eye&&fault==17)break;
+                    ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,
+                        {4,eye&&fault==18?3u:0u,1}});
                     d.rt=&stock[eye];d.depth=&stockZ[eye];
+                    auto ticket=R7CaptureNativeStockOmission();
+                    assert(ticket.owner==&receipt&&ticket.auxiliary);
                     auto hud=[&](){d.rt->pixels=7+eye;return S_OK;};
                     assert(R7ReplayInactiveEye(&d,eye,d.rt,d.depth,hud)==R7CandidateSeedResult::Seeded);
+                    ticket.serial=R7AuxiliaryContentSerial;
                     d.rt->pixels=3+eye;
+                    R7CompleteNativeStockOmission(ticket,eye,S_OK);
                 }
                 d.rt=&stock[0];d.depth=&stockZ[0];
                 OutRunVR::GameSemantic::auxSemantic=0;
@@ -627,14 +635,16 @@ struct Fixture {
 };
 int main(){
     unsigned cases=0;
-    for(unsigned fault=0;fault<16;++fault){
+    for(unsigned fault=0;fault<19;++fault){
         Fixture f;auto r=f.OrderedNativeStage(fault);
-        assert((r==IsolatedStageResult::Complete)==(!fault||fault==8||fault==12));
+        assert((r==IsolatedStageResult::Complete)==(!fault||fault==8||fault==12||fault==16));
         if(!fault){
             assert(f.stock[0].draws==5&&f.stock[1].draws==5);
             assert(f.priv[0].draws==7&&f.priv[1].draws==7);
             auto t=f.Transfer();assert(t.handled&&SUCCEEDED(t.hr));
             assert(f.output[0].pixels==7&&f.output[1].pixels==8&&rawCalls==10);
+        }else if(fault==16){
+            auto tr=f.Transfer();assert(tr.handled&&SUCCEEDED(tr.hr)&&f.output[0].pixels==7&&f.output[1].pixels==8);
         }else if(fault==8||fault==12){
             auto tr=f.Transfer();assert(tr.handled&&SUCCEEDED(tr.hr)&&rawCalls==10);
             if(fault==8)assert(f.d.vp.Width==640&&f.d.scissor.right==640);

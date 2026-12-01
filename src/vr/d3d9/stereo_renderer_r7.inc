@@ -2513,9 +2513,10 @@ namespace OutRunVRStereo
                 OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
             bool nested=replay&&replay->group;
             bool gap=replay&&replay->AuxiliaryGap();
-            OutRunVR::GameSemantic::PhysicalDrawCommand command=(nested||gap)?
+            bool tail=replay&&replay->AuxiliaryTail();
+            OutRunVR::GameSemantic::PhysicalDrawCommand command=(nested||gap||tail)?
                 OutRunVR::GameSemantic::CapturePhysicalDrawCommand():OutRunVR::GameSemantic::PhysicalDrawCommand{};
-            bool passenger=(nested||gap)&&OutRunVR::QuestCockpitV2::ExactPassengerRenderActive();
+            bool passenger=(nested||gap||tail)&&OutRunVR::QuestCockpitV2::ExactPassengerRenderActive();
             OutRunVR::DinoSidecar::NativeAuxiliaryRasterShape shape=OutRunVR::DinoSidecar::ActiveNativeAuxiliaryRasterShape;
             OutRunVR::DinoSidecar::IsolatedVehicleKey key=replay?replay->key:OutRunVR::DinoSidecar::IsolatedVehicleKey{};
             unsigned group=replay?replay->opened:0,entry=replay?replay->physicalEntries:0,
@@ -2523,9 +2524,10 @@ namespace OutRunVRStereo
             bool Current() const noexcept {
                 if(replay!=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay)return false;
                 if(!replay)return true;
-                if(replay->failed||replay->group!=nested||replay->AuxiliaryGap()!=gap||replay->opened!=group||
+                if(replay->failed||replay->group!=nested||replay->AuxiliaryGap()!=gap||
+                    replay->AuxiliaryTail()!=tail||replay->opened!=group||
                     replay->physicalEntries!=entry||replay->physicalDepth!=depth)return false;
-                if(!nested&&!gap)return !depth;
+                if(!nested&&!gap&&!tail)return !depth;
                 return key.Same(replay->key)&&key.resource==ExternalAtomicCandidates.generation&&
                     key.boundary==R7CandidateBoundarySerial&&key.present==PresentEpoch&&
                     key.pose==FrameStereoPoseSequence&&
@@ -2539,14 +2541,14 @@ namespace OutRunVRStereo
                 OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Main,unsigned attachmentRole=0,
                 const OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph& inputs={}) const noexcept {
                 if(!Current())return false;
-                if(!gap&&(!nested||!depth))return true;
+                if(!gap&&!tail&&(!nested||!depth))return true;
                 auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
                 if(!active||!active->AuxiliaryOwner())return false;
                 // A gap is not a PMT body owner. Real offscreen/copy
                 // transactions already prove the actual attachment graph;
                 // require their physical API shape, even without a HUD token.
                 // Main draws must still have an exact native non-body owner.
-                if(gap){
+                if(gap||tail){
                     if(!shape.Known()||(domain==OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Main&&
                         !R7NativeNonBodyCommand(command,passenger)))return false;
                 }else if(depth!=1||!R7NativeNonBodyCommand(command,passenger))return false;
@@ -2557,7 +2559,7 @@ namespace OutRunVRStereo
             }
             // Offscreen operations do not use the main-eye omission ticket.
             // Reserve the same single-use physical owner before either draw.
-            bool NeedsPhysicalTicket() const noexcept {return gap||(nested&&depth!=0);}
+            bool NeedsPhysicalTicket() const noexcept {return gap||tail||(nested&&depth!=0);}
             std::uint64_t ReservePhysical() const noexcept {
                 if(!NeedsPhysicalTicket()||!Allowed())return 0;
                 return OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay->ReserveRasterTicket();
@@ -2575,7 +2577,7 @@ namespace OutRunVRStereo
             bool Allowed() const noexcept {
                 return Current()&&(!replay||
                     (((!replay->omitted[0]&&!replay->omitted[1])||R7CandidateReadbackCovered)&&
-                    (!gap||R7CandidateReadbackCovered)&&
+                    ((!gap&&!tail)||R7CandidateReadbackCovered)&&
                     (!nested||(depth<=1&&group>=1&&group<=3&&R7CandidateReadbackCovered&&
                     R7NativeNonBodyCommand(command,passenger)))));
             }
@@ -5895,7 +5897,8 @@ namespace OutRunVRStereo
             // physical write and the private copy. A shared source must have
             // been proven by the caller; unknown writes receive no credit.
             const bool sharedInput=!fill&&sharedCurrent();
-            const bool nativePhysical=nativeCopy&&!fill&&dstEye>=0&&nativeStamp.NeedsPhysicalTicket();
+            const bool nativePhysical=((nativeCopy&&!fill)||(fill&&nativeStamp.tail))&&
+                dstEye>=0&&nativeStamp.NeedsPhysicalTicket();
             OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph copyInputs{};
             if(nativePhysical&&sharedInput){
                 if(sharedIdentity&&sharedIdentity->Same(R7SharedInputIdentity(source))){
@@ -5905,7 +5908,7 @@ namespace OutRunVRStereo
             }
             const auto token=nativePhysical&&nativeStamp.shape.Known()&&current()&&
                 liveMatches(dstEye,destination)&&pair.eyes[dstEye].color&&
-                (sharedInput||(liveMatches(srcEye,source)&&pair.eyes[srcEye].color))?
+                (fill||sharedInput||(liveMatches(srcEye,source)&&pair.eyes[srcEye].color))?
                 nativeStamp.ReservePhysical():0;
             if(nativePhysical&&!token)ExternalAtomicReplayEpoch=0;
             // Preserve the original operation and HRESULT exactly once. The
@@ -5936,7 +5939,7 @@ namespace OutRunVRStereo
             else if(nativePhysical&&(!nativeStamp.CompletePhysical(token)||
                 !nativeStamp.RecordEye(static_cast<unsigned>(dstEye),
                     OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::CopyToScene,
-                    shared?2u:(srcEye==dstEye?3u:4u),copyInputs)))
+                    fill?5u:(shared?2u:(srcEye==dstEye?3u:4u)),copyInputs)))
                 ExternalAtomicReplayEpoch=0;
             return hr;
         }
@@ -6031,11 +6034,30 @@ namespace OutRunVRStereo
         HRESULT __stdcall ColorFillDest(IDirect3DDevice9* device,
             IDirect3DSurface9* destination,const RECT* rect,D3DCOLOR color)
         {
+            using namespace OutRunVR::DinoSidecar;
+            const RECT saved=rect?*rect:RECT{};
+            const ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Fill,
+                {static_cast<std::uint32_t>(color),unsigned(bool(rect)),static_cast<std::uint32_t>(saved.left),
+                 static_cast<std::uint32_t>(saved.top),static_cast<std::uint32_t>(saved.right),
+                 static_cast<std::uint32_t>(saved.bottom)}});
             const R7NativeAuxiliaryStamp nativeStamp{};
             auto proof=rect?R7AuxiliaryFillProof{}:R7CaptureAuxiliaryFill(device,destination);
+            const auto generation=ExternalAtomicCandidates.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            auto rectCurrent=[&](){return !rect||(rect->left==saved.left&&rect->top==saved.top&&rect->right==saved.right&&rect->bottom==saved.bottom);};
+            bool physical=false;
             const HRESULT hr=R7ExecuteAtomicSurfaceWrite(device,nullptr,destination,true,
                 [&](IDirect3DSurface9*,IDirect3DSurface9* d){
-                    return ColorFillHook.stdcall<HRESULT>(device,d,rect,color);
+                    if(!physical){
+                        physical=true;
+                        if(!rectCurrent()&&sameOwner())ExternalAtomicReplayEpoch=0;
+                        const auto result=ColorFillHook.stdcall<HRESULT>(device,d,rect,color);
+                        if(!rectCurrent()&&sameOwner())ExternalAtomicReplayEpoch=0;
+                        return result;
+                    }
+                    if(!rectCurrent())return E_FAIL;
+                    const auto result=ColorFillHook.stdcall<HRESULT>(device,d,rect?&saved:nullptr,color);
+                    return rectCurrent()?result:E_FAIL;
                 });
             if(proof.id&&nativeStamp.Allowed()&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
                 ++proof.serial;

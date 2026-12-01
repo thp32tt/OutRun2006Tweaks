@@ -80,7 +80,7 @@ inline bool NativeModelLayoutMatches(int model,const std::uint32_t* layout,unsig
 }
 // Actual API shape, not inferred pixel equality. Unknown legacy shapes
 // can pair individually but may never accumulate a same-eye burst.
-enum class NativeAuxiliaryRasterKind : unsigned { Unknown,Primitive,Indexed,PrimitiveUP,IndexedUP,Stretch };
+enum class NativeAuxiliaryRasterKind : unsigned { Unknown,Primitive,Indexed,PrimitiveUP,IndexedUP,Stretch,Fill };
 struct NativeAuxiliaryRasterShape {
     NativeAuxiliaryRasterKind kind=NativeAuxiliaryRasterKind::Unknown;
     std::uint32_t args[10]{};
@@ -273,7 +273,12 @@ struct NativeVehicleStockReplay {
         return orderedStage&&opaqueStaged&&!glassStaged&&!group&&!physicalDepth&&
             opened==closed&&opened>0&&opened<3;
     }
-    bool AuxiliaryOwner() const noexcept {return !failed&&(StockOnly()||AuxiliaryGap());}
+    // Glass has finished, but the original native leaf can still issue
+    // HUD/resolve work before returning. Close this last window at Finish.
+    bool AuxiliaryTail() const noexcept {
+        return orderedStage&&opaqueStaged&&glassStaged&&!group&&!physicalDepth&&opened==3&&closed==3;
+    }
+    bool AuxiliaryOwner() const noexcept {return !failed&&(StockOnly()||AuxiliaryGap()||AuxiliaryTail());}
     bool Ready() const noexcept {
         return !failed&&!group&&!physicalDepth&&opened==3&&closed==3&&
             physicalEntries&&omitted[0]&&omitted[0]==omitted[1]&&
