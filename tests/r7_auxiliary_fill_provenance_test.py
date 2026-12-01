@@ -3831,6 +3831,59 @@ int main(){
   }
   reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!depthTexture.refs);++cases;
  }
+ // Old auxiliary fallback calls may not raster into a replacement Present.
+ // Exercise the real Clear and base/raw Draw owners and both frame fences.
+ for(unsigned mode=0;mode<3;++mode)for(unsigned fault=0;fault<3;++fault){
+  reset();create();game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=nullptr;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{return S_OK;})==S_OK);
+  assert(R7AuxiliaryFill.Current());
+  static unsigned mutation;mutation=fault;
+  if(mode==0)game.onScissorRead=+[](){
+   game.onScissorRead=nullptr;
+   if(mutation==1){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+   if(mutation==2){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=PresentEpoch;}
+  };
+  else game.onSample=+[](){
+   game.onSample=nullptr;
+   if(mutation==1){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+   if(mutation==2){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=PresentEpoch;}
+  };
+  unsigned draws=0;auto draw=[&](){++draws;return S_OK;};
+  const auto hr=mode==0?R7ExecuteAuxiliaryClear(&game,0,nullptr,1,draw):
+     R7ExecuteAuxiliaryRaster(&game,draw,mode==2);
+  assert(hr==(fault?E_FAIL:S_OK)&&draws==unsigned(!fault));
+  assert(ExternalAtomicReplayEpoch==PresentEpoch);
+  game.onSample=nullptr;game.onScissorRead=nullptr;reset();++cases;
+ }
+ // Deferred retained-Z clear must not escape into a new frame during
+ // physical graph capture, including an otherwise eligible producer.
+ for(unsigned fault=0;fault<3;++fault){
+  reset();IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=&auxZ;
+  auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;
+  bool dirty=false;HRESULT hr=E_FAIL;
+  auto clear=[](){return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true)&&!dirty);
+  unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=TrackedRenderTarget=&unknown;return S_OK;},&unknown,true)==S_OK);
+  static unsigned mutation;mutation=fault;
+  game.onScissorRead=+[](){
+   game.onScissorRead=nullptr;
+   if(mutation==1){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+   if(mutation==2){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=PresentEpoch;}
+  };
+  unsigned calls=0;auto stock=[&](){++calls;return S_OK;};
+  auto seed=+[](IDirect3DDevice9*,DWORD,D3DCOLOR,float,DWORD)->HRESULT{return S_OK;};
+  assert(R7TryDeferredRetainedColorClear(&game,0,nullptr,1,stock,hr,dirty,seed,50,1.f,0));
+  assert(!dirty&&hr==(fault?E_FAIL:S_OK)&&calls==unsigned(!fault));
+  assert(ExternalAtomicReplayEpoch==PresentEpoch);
+  if(!fault)assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredDepthOwner);
+  game.onScissorRead=nullptr;reset();++cases;
+ }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;
  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&filled,nullptr)==S_OK);

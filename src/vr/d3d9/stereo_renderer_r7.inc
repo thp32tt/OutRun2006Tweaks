@@ -3559,17 +3559,21 @@ namespace OutRunVRStereo
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
                 epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            auto checkDisjoint=[&](){
+                if(!sameOwner()||ExternalAtomicReplayEpoch!=epoch)return;
+                const bool disjoint=R7CandidateDisjointOffscreenRaster(device);
+                if(sameOwner()&&!disjoint)ExternalAtomicReplayEpoch=0;
+            };
             const R7NativeAuxiliaryStamp nativeStamp{};
             auto proof=R7AuxiliaryFill;
             const bool admitted=allowProof&&nativeStamp.Allowed()&&R7AuxiliaryBoundCurrent(device,proof);
-            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            if(!sameOwner())return E_FAIL;
             if(raw)R7InvalidateSealedContent();
             else RevokeDepthClearReplayBeforeLeftDraw(device);
-            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            if(!sameOwner())return E_FAIL;
             const auto serial=R7AuxiliaryContentSerial;
-            if(sameOwner()&&ExternalAtomicReplayEpoch==epoch&&!R7CandidateDisjointOffscreenRaster(device))
-                ExternalAtomicReplayEpoch=0;
-            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            checkDisjoint();
+            if(!sameOwner())return E_FAIL;
             bool retain=admitted&&sameOwner()&&serial==proof.serial+1&&serial==R7AuxiliaryContentSerial;
             R7NativeStockSamplerIdentity sharedInputIdentity;
             const bool sampled=retain;
@@ -3581,16 +3585,14 @@ namespace OutRunVRStereo
                     R7AuxiliaryRasterInputsIndependent(device,proof,&sharedInputIdentity)&&
                     R7AuxiliaryBoundCurrent(device,proof);
             }
-            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
-            if(sampled&&sameOwner()&&ExternalAtomicReplayEpoch==epoch&&!R7CandidateDisjointOffscreenRaster(device))
-                ExternalAtomicReplayEpoch=0;
-            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            if(!sameOwner())return E_FAIL;
+            if(sampled)checkDisjoint();
+            if(!sameOwner())return E_FAIL;
             if(retain){
                 proof.samplerIndependent=R7AuxiliarySamplerRasterIndependent(device,proof);
-                if(sameOwner()&&ExternalAtomicReplayEpoch==epoch&&!R7CandidateDisjointOffscreenRaster(device))
-                    ExternalAtomicReplayEpoch=0;
+                checkDisjoint();
             }
-            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            if(!sameOwner())return E_FAIL;
             if(sameOwner()&&serial!=R7AuxiliaryContentSerial){
                 ExternalAtomicCandidates.ClearSharedSamples();R7InvalidateSealedContent();
             }
@@ -3614,6 +3616,7 @@ namespace OutRunVRStereo
             const bool sharedNative=retain&&proof.samplerIndependent&&
                 (R7DeferredGraphHasMonoColor(proof)||sharedMrt)&&nativeStamp.NeedsPhysicalTicket()&&
                 nativeStamp.shape.Known();
+            if(!sameOwner())return E_FAIL;
             const auto nativeTicket=sharedNative?nativeStamp.ReservePhysical():0;
             auto retireNative=[&](){
                 if(!sameOwner())return;
@@ -3623,16 +3626,17 @@ namespace OutRunVRStereo
                     active->key.Same(nativeStamp.key))active->failed=true;
             };
             if(sharedNative&&!nativeTicket)retireNative();
-            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            if(!sameOwner())return E_FAIL;
             const HRESULT hr=draw();
             if(!sameOwner()){
                 if(raw&&generation==ExternalAtomicCandidates.generation&&PresentEpoch==epoch)
                     ExternalAtomicReplayEpoch=0;
                 return hr;
             }
-            if(!nativeStamp.Allowed()||!R7CandidateDisjointOffscreenRaster(device)||
-                !nativeStamp.Allowed())ExternalAtomicReplayEpoch=0;
+            const bool postDisjoint=nativeStamp.Allowed()&&R7CandidateDisjointOffscreenRaster(device)&&
+                nativeStamp.Allowed();
             if(!sameOwner())return hr;
+            if(!postDisjoint)ExternalAtomicReplayEpoch=0;
             if(FAILED(hr))retireNative();
             if(callSerial!=R7AuxiliaryContentSerial){
                 // A nested callback can create a receipt subsequently
@@ -4054,7 +4058,11 @@ namespace OutRunVRStereo
                 R7AuxiliaryContentSerial==serial&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                 !OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
                 ActiveOcclusionQueries.load(std::memory_order_acquire)==0;};
-            auto decline=[&](){if(!owner()){dirty=true;result=E_FAIL;return true;}return false;};
+            auto sameOwner=[&](){return owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+            auto decline=[&](){
+                if(!sameOwner()){dirty=!owner();result=E_FAIL;return true;}
+                return false;
+            };
             auto graph=R7CaptureDeferredClearGraph(device);
             if(!graph.deferredDepthOwner||!graph.Current()||!current(before)||
                 !R7CandidateOffscreenRasterAdmission(device,graph.surface,true)||!current(before)||
@@ -4088,6 +4096,13 @@ namespace OutRunVRStereo
         {
             const auto generation=ExternalAtomicCandidates.generation;
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
+                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            auto checkDisjoint=[&](){
+                if(!sameOwner()||ExternalAtomicReplayEpoch!=epoch)return;
+                const bool disjoint=R7CandidateDisjointOffscreenRaster(device);
+                if(sameOwner()&&!disjoint)ExternalAtomicReplayEpoch=0;
+            };
             const R7NativeAuxiliaryStamp nativeStamp{};
             const bool color=(flags&D3DCLEAR_TARGET)!=0;
             const auto previousGraph=R7AuxiliaryFill.Current()?R7AuxiliaryFill:R7AuxiliaryFillProof{};
@@ -4105,11 +4120,9 @@ namespace OutRunVRStereo
             proof.deferredClear=nullptr;
             // Getters can reenter the renderer. Recheck physical isolation
             // before the stock write, even if full coverage was declined.
-            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
-            if(ExternalAtomicReplayEpoch==epoch&&PresentEpoch==epoch&&
-                R7CandidateBoundarySerial==boundary&&!R7CandidateDisjointOffscreenRaster(device))
-                ExternalAtomicReplayEpoch=0;
-            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            if(!sameOwner())return E_FAIL;
+            checkDisjoint();
+            if(!sameOwner())return E_FAIL;
             IDirect3DSurface9* clearedDepth=nullptr;
             const bool depthWrite=(flags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL))!=0;
             if(depthWrite){
@@ -4120,24 +4133,22 @@ namespace OutRunVRStereo
                     // admission. If they reenter a main/private output, revoke
                     // the candidate BEFORE the original physical Clear, even
                     // if the driver restores the offscreen graph on return.
-                    if(generation==ExternalAtomicCandidates.generation&&
-                        PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&
-                        ExternalAtomicReplayEpoch==epoch&&!R7CandidateDisjointOffscreenRaster(device))
-                        ExternalAtomicReplayEpoch=0;
+                    checkDisjoint();
                 }
             }
-            if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
+            if(!sameOwner())return E_FAIL;
             const bool admitted=proof.Current()&&nativeStamp.Allowed();
             if(!nativeStamp.Allowed())ExternalAtomicReplayEpoch=0;
             R7InvalidateSealedContent();
             const auto serial=R7AuxiliaryContentSerial;
             if(admitted)proof.serial=serial;
             const HRESULT hr=clear();
-            const bool sameOwner=generation==ExternalAtomicCandidates.generation&&
-                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;
-            if(sameOwner&&(!nativeStamp.Allowed()||!R7CandidateDisjointOffscreenRaster(device)||
-                !nativeStamp.Allowed()))ExternalAtomicReplayEpoch=0;
-            if(sameOwner&&generation==ExternalAtomicCandidates.generation&&R7AuxiliaryContentSerial!=serial){
+            if(!sameOwner())return hr;
+            const bool postDisjoint=nativeStamp.Allowed()&&R7CandidateDisjointOffscreenRaster(device)&&
+                nativeStamp.Allowed();
+            if(!sameOwner())return hr;
+            if(!postDisjoint)ExternalAtomicReplayEpoch=0;
+            if(R7AuxiliaryContentSerial!=serial){
                 ExternalAtomicCandidates.ClearSharedSamples();
                 // The outer physical write may follow a nested receipt.
                 ++R7AuxiliaryContentSerial;
@@ -5103,27 +5114,6 @@ namespace OutRunVRStereo
                 }
             }
             const unsigned previousSelected=selected;
-            // A fresh producer may be cleared before its scene sampler is
-            // bound. Promote only an uninterrupted, exact clear-only receipt;
-            // any intervening raster, bind, explicit write or Reset revokes it.
-            const auto deferred=R7AuxiliaryFill;
-            const bool deferredGraph=selected==count&&!knownTarget&&!clear&&deferred.Current()&&deferred.awaitingUnbind&&
-                deferred.deferredClear&&deferred.surface==target&&
-                (deferred.deferredGraphSlots?deferred.deferredGraphDepth:deferred.depth)==expectedDepth&&
-                (!deferred.deferredGraphSlots||R7DeferredGraphMatches(device,deferred));
-            const bool delayedColor=deferredGraph&&(deferred.deferredFlags&D3DCLEAR_TARGET);
-            const bool delayedDepth=deferredGraph&&!delayedColor&&expectedDepth&&
-                deferred.deferredGraphSlots&&(deferred.deferredFlags&D3DCLEAR_ZBUFFER);
-            const bool delayed=delayedColor||delayedDepth;
-            // A prior depth-only clear can seed a fresh color producer
-            // even when its scene sampler is already bound at this Clear.
-            // Replay only missing Z/stencil bits before the current Clear.
-            const DWORD missingDepth=(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)&~clearFlags;
-            const DWORD deferredDepthFlags=fullColor&&selected==count&&!knownTarget&&expectedDepth&&
-                deferred.Current()&&deferred.deferredGraphSlots&&!deferred.deferredDepthOwner&&
-                deferred.deferredGraphDepth==expectedDepth&&R7DeferredGraphMatches(device,deferred)?
-                deferred.deferredFlags&missingDepth:0u;
-            const bool deferredDepthSeed=deferredDepthFlags!=0;
             // Once the stock raster graph is captured, even a failed
             // private allocation has crossed driver/COM callback boundaries.
             // A false return delegates the physical draw to the caller.
@@ -5156,11 +5146,11 @@ namespace OutRunVRStereo
                 return false;
             };
             if(!frameCurrent(before))return decline();
-            if(privateAlias||(selected==count&&((!delayed&&!fullColor&&!fullDepthOnly)||!hasScene)))return false;
+            if(privateAlias||(!hasScene&&selected==count))return false;
             // Fresh producers and full reseeds query scene samplers before
             // allocating the output graph. Anchor the original physical
             // graph BEFORE that scan, not to whichever graph survives it.
-            if(selected==count||fullColor||fullDepthOnly){
+            if(selected!=count||fullColor||fullDepthOnly||(!knownTarget&&hasScene&&!clear)){
                 const UINT slots=pair.simultaneousTargets;
                 bool captured=slots&&slots<=4&&stockFrame();
                 // A pre-existing untracked Z binding is an unsupported
@@ -5189,6 +5179,29 @@ namespace OutRunVRStereo
                 fallbackSlots=slots;
                 if(decline())return true;
             }
+            // A fresh producer may be cleared before its scene sampler is
+            // bound. Promote only an uninterrupted, exact clear-only receipt;
+            // any intervening raster, bind, explicit write or Reset revokes it.
+            const auto deferred=R7AuxiliaryFill;
+            const bool deferredGraph=selected==count&&!knownTarget&&!clear&&deferred.Current()&&deferred.awaitingUnbind&&
+                deferred.deferredClear&&deferred.surface==target&&
+                (deferred.deferredGraphSlots?deferred.deferredGraphDepth:deferred.depth)==expectedDepth&&
+                (!deferred.deferredGraphSlots||R7DeferredGraphMatches(device,deferred));
+            const bool delayedColor=deferredGraph&&(deferred.deferredFlags&D3DCLEAR_TARGET);
+            const bool delayedDepth=deferredGraph&&!delayedColor&&expectedDepth&&
+                deferred.deferredGraphSlots&&(deferred.deferredFlags&D3DCLEAR_ZBUFFER);
+            const bool delayed=delayedColor||delayedDepth;
+            // A prior depth-only clear can seed a fresh color producer
+            // even when its scene sampler is already bound at this Clear.
+            // Replay only missing Z/stencil bits before the current Clear.
+            const DWORD missingDepth=(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)&~clearFlags;
+            const DWORD deferredDepthFlags=fullColor&&selected==count&&!knownTarget&&expectedDepth&&
+                deferred.Current()&&deferred.deferredGraphSlots&&!deferred.deferredDepthOwner&&
+                deferred.deferredGraphDepth==expectedDepth&&R7DeferredGraphMatches(device,deferred)?
+                deferred.deferredFlags&missingDepth:0u;
+            const bool deferredDepthSeed=deferredDepthFlags!=0;
+            if(!frameCurrent(before))return decline();
+            if(selected==count&&(!delayed&&!fullColor&&!fullDepthOnly))return decline();
             if(!R7CandidateOffscreenRasterAdmission(device,target,true)||!frameCurrent(before))return decline();
             // A full Clear may change the physical producer's eye. The
             // current scene sampler/retained depth identifies the new eye;
@@ -8080,8 +8093,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             // Raw owners may render a genuinely independent auxiliary pass.
             // Never bypass the ownership fence if the getters retired a pair.
-            if(R7CandidateDisjointOffscreenRaster(device)){
-                if(!current())return E_FAIL;
+            const bool disjoint=R7CandidateDisjointOffscreenRaster(device);
+            if(!current()||PresentEpoch!=epoch||R7CandidateBoundarySerial!=boundary)return E_FAIL;
+            if(disjoint){
                 // Raw Clear lacks rectangle/coverage arguments here; do not
                 // promote it as a full-color producer.
                 return R7ExecuteAuxiliaryRaster(device,drawCall,true,clearFlags==0);
@@ -9187,6 +9201,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 return R7ExecuteRawCandidateVb(device,call,false,false,flags,count==0&&!rects,color);
             }
             const auto admissionGeneration=ExternalAtomicCandidates.generation;
+            const auto admissionEpoch=PresentEpoch,admissionBoundary=R7CandidateBoundarySerial;
+            auto admissionCurrent=[&](){return ExternalAtomicCandidates.generation==admissionGeneration&&
+                PresentEpoch==admissionEpoch&&R7CandidateBoundarySerial==admissionBoundary;};
             auto retiredClear=[&](){
                 ExternalAtomicReplayEpoch=0;
                 LastMainDepthClearStamp.Invalidate();
@@ -9209,15 +9226,17 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 return sceneClear;
             }
             if(R7CandidateDisjointOffscreenRaster(device)){
+                if(!admissionCurrent())return E_FAIL;
                 const HRESULT hr=R7ExecuteAuxiliaryClear(device,count,rects,flags,auxClear,
                     deferredClear,color,z,stencil);
-                if(FAILED(hr))ExternalAtomicReplayEpoch=0;
+                if(FAILED(hr)&&admissionCurrent())ExternalAtomicReplayEpoch=0;
                 if(ExternalAtomicCandidates.generation!=admissionGeneration)retiredClear();
                 return hr;
             }
             if(ExternalAtomicCandidates.generation!=admissionGeneration){
                 retiredClear();return E_FAIL;
             }
+            if(!admissionCurrent())return E_FAIL;
             R7InvalidateSealedContent();
             // A subsequent eligible Clear must update the existing isolated pair.
             // Never reseed from a partial/color-only clear or discard a valid
