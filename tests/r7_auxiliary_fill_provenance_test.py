@@ -3910,6 +3910,79 @@ int main(){
   if(!fault)assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredDepthOwner);
   game.onScissorRead=nullptr;reset();++cases;
  }
+ // A failed initial graph read cannot authorize a candidate even when
+ // later readbacks succeed. Legacy mono still makes one stock call.
+ for(unsigned mode=0;mode<3;++mode)for(unsigned fault=0;fault<3;++fault){
+  reset();create();game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=nullptr;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{return S_OK;})==S_OK);
+  assert(R7AuxiliaryFill.Current());
+  game.depthFail=fault==1;
+  if(fault==2)ExternalAtomicReplayEpoch=0;
+  unsigned calls=0;auto stock=[&](){++calls;game.depthFail=false;return S_OK;};
+  const auto hr=mode==0?R7ExecuteAuxiliaryClear(&game,0,nullptr,1,stock):
+     R7ExecuteAuxiliaryRaster(&game,stock,mode==2);
+  assert(hr==S_OK&&calls==1);
+  assert((ExternalAtomicReplayEpoch==PresentEpoch)==!fault);
+  assert(R7AuxiliaryFill.Current()==!fault);
+  reset();++cases;
+ }
+ // Retained-Z producer must preserve the original graph before fallback
+ // as well as before the physical full-color clear.
+ for(unsigned fault=0;fault<7;++fault){
+  reset();IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=&auxZ;
+  auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;
+  bool dirty=false;HRESULT hr=E_FAIL;
+  auto clear=[](){return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true)&&!dirty);
+  unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=TrackedRenderTarget=&unknown;return S_OK;},&unknown,true)==S_OK);
+  static unsigned change,reads;change=fault;reads=0;
+  if(fault==6)game.depthFail=true;
+  else game.onScissorRead=+[](){
+   if(++reads!=2)return;
+   game.onScissorRead=nullptr;
+   if(change==1)game.rt[0]=&third;
+   if(change==2)game.rt[1]=&third;
+   if(change==3)game.depth=&auxZ2;
+   if(change==4)++game.vp.X;
+   if(change==5)--game.clip.right;
+  };
+  unsigned calls=0;auto stock=[&](){++calls;return S_OK;};
+  auto seed=+[](IDirect3DDevice9*,DWORD,D3DCOLOR,float,DWORD)->HRESULT{return S_OK;};
+  const bool handled=R7TryDeferredRetainedColorClear(&game,0,nullptr,1,stock,hr,dirty,seed,50,1.f,0);
+  assert(handled==(fault!=6));
+  assert(dirty==(fault>=1&&fault<=5));
+  assert(calls==unsigned(!fault));
+  assert((ExternalAtomicReplayEpoch==PresentEpoch)==!fault);
+  if(!fault)assert(hr==S_OK&&R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredDepthOwner);
+  else if(fault!=6)assert(hr==E_FAIL);
+  game.depthFail=false;game.onScissorRead=nullptr;reset();++cases;
+ }
+ // The retained-depth fast rejection cannot probe or invalidate an
+ // ordinary stock clear when no exact retained depth lease exists.
+ {reset();create();game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=nullptr;
+  const auto gets=game.rtGets;
+  bool dirty=false;HRESULT hr=E_FAIL;unsigned calls=0;
+  auto stock=[&](){++calls;return S_OK;};
+  auto seed=+[](IDirect3DDevice9*,DWORD,D3DCOLOR,float,DWORD)->HRESULT{return S_OK;};
+  assert(!R7TryDeferredRetainedColorClear(&game,0,nullptr,1,stock,hr,dirty,seed,50,1.f,0));
+  assert(!calls&&!dirty&&game.rtGets==gets&&ExternalAtomicReplayEpoch==PresentEpoch);
+  reset();++cases;}
+ // A raw stock call that retires its boundary may not revoke a newly
+ // seeded pair with the same PresentEpoch.
+ for(unsigned raw=0;raw<2;++raw){
+  reset();create();game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=nullptr;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{return S_OK;})==S_OK);
+  unsigned calls=0;auto stock=[&](){++calls;++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=PresentEpoch;return S_OK;};
+  assert(R7ExecuteAuxiliaryRaster(&game,stock,raw!=0)==S_OK&&calls==1);
+  assert(ExternalAtomicReplayEpoch==PresentEpoch);
+  reset();++cases;
+ }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;
  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&filled,nullptr)==S_OK);

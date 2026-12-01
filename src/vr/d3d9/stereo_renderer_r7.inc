@@ -3559,10 +3559,13 @@ namespace OutRunVRStereo
             IDirect3DSurface9* colors[4]{};
             IDirect3DSurface9* depth=nullptr;
             D3DVIEWPORT9 viewport{};RECT scissor{};
-            bool captured=false;
+            bool attempted=false,captured=false;
             template<class Current>
             void Capture(IDirect3DDevice9* device,Current&& current) noexcept {
-                if(!current()||ExternalAtomicReplayEpoch!=PresentEpoch)return;
+                if(!current()||!ExternalAtomicReplayEpoch||ExternalAtomicReplayEpoch!=PresentEpoch)return;
+                attempted=true;
+                const auto serial=R7AuxiliaryContentSerial;
+                auto stable=[&](){return current()&&serial==R7AuxiliaryContentSerial&&ExternalAtomicReplayEpoch==PresentEpoch;};
                 slots=ExternalAtomicCandidates.simultaneousTargets;
                 if(!slots||slots>4)return;
                 for(UINT i=0;i<slots;++i){
@@ -3571,16 +3574,19 @@ namespace OutRunVRStereo
                     colors[i]=actual;
                     const bool ok=actual?SUCCEEDED(hr):(i&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND));
                     ReleaseCom(actual);
-                    if(!ok||!current())return;
+                    if(!ok||!stable())return;
                 }
                 IDirect3DSurface9* actual=nullptr;
                 const auto hr=device->GetDepthStencilSurface(&actual);
                 depth=actual;
                 const bool ok=actual?SUCCEEDED(hr):hr==D3DERR_NOTFOUND;
                 ReleaseCom(actual);
-                captured=ok&&current()&&SUCCEEDED(device->GetViewport(&viewport))&&current()&&
-                    SUCCEEDED(device->GetScissorRect(&scissor))&&current();
+                captured=ok&&stable()&&SUCCEEDED(device->GetViewport(&viewport))&&stable()&&
+                    SUCCEEDED(device->GetScissorRect(&scissor))&&stable()&&
+                    slots==ExternalAtomicCandidates.simultaneousTargets;
             }
+            // Unknown initial stock state permits legacy mono, not a candidate receipt.
+            bool CandidateEvidenceMissing() const noexcept {return attempted&&!captured;}
             template<class Current>
             bool Verify(IDirect3DDevice9* device,Current&& current) const noexcept {
                 if(!current())return false;
@@ -3607,15 +3613,21 @@ namespace OutRunVRStereo
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
                 epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            const R7NativeAuxiliaryStamp nativeStamp{};
             R7IndependentStockRaster stockRaster;
             stockRaster.Capture(device,sameOwner);
             if(!sameOwner())return E_FAIL;
+            if(stockRaster.CandidateEvidenceMissing()||!nativeStamp.Allowed()){
+                ExternalAtomicReplayEpoch=0;
+                auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
+                if(nativeStamp.NeedsPhysicalTicket()&&active&&active==nativeStamp.replay&&
+                    active->key.Same(nativeStamp.key))active->failed=true;
+            }
             auto checkDisjoint=[&](){
                 if(!sameOwner()||ExternalAtomicReplayEpoch!=epoch)return;
                 const bool disjoint=R7CandidateDisjointOffscreenRaster(device);
                 if(sameOwner()&&!disjoint)ExternalAtomicReplayEpoch=0;
             };
-            const R7NativeAuxiliaryStamp nativeStamp{};
             auto proof=R7AuxiliaryFill;
             const bool admitted=allowProof&&nativeStamp.Allowed()&&R7AuxiliaryBoundCurrent(device,proof);
             if(!sameOwner())return E_FAIL;
@@ -3687,11 +3699,7 @@ namespace OutRunVRStereo
             if(sharedNative&&!nativeTicket)retireNative();
             if(!sameOwner())return E_FAIL;
             const HRESULT hr=draw();
-            if(!sameOwner()){
-                if(raw&&generation==ExternalAtomicCandidates.generation&&PresentEpoch==epoch)
-                    ExternalAtomicReplayEpoch=0;
-                return hr;
-            }
+            if(!sameOwner())return hr;
             const bool postDisjoint=nativeStamp.Allowed()&&R7CandidateDisjointOffscreenRaster(device)&&
                 nativeStamp.Allowed();
             if(!sameOwner())return hr;
@@ -4118,10 +4126,33 @@ namespace OutRunVRStereo
                 !OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
                 ActiveOcclusionQueries.load(std::memory_order_acquire)==0;};
             auto sameOwner=[&](){return owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+            if(!current(before))return false;
+            // A retained-Z color clear is a narrow producer route. Avoid
+            // a second physical graph scan on ordinary main/mono clears.
+            bool retained=false;
+            if(TrackedDepthStencil)for(const auto& c:pair.sceneCopies)
+                retained|=c.stockDepth==TrackedDepthStencil&&c.depthSerial&&
+                    c.depthSerial==before&&c.epoch==epoch&&c.boundary==boundary;
+            if(!retained)return false;
+            R7IndependentStockRaster stockRaster;
+            auto retire=[&](){
+                if(!sameOwner())return;
+                ExternalAtomicReplayEpoch=0;
+                auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
+                if(nativeStamp.NeedsPhysicalTicket()&&active&&active==nativeStamp.replay&&
+                    active->key.Same(nativeStamp.key))active->failed=true;
+            };
             auto decline=[&](){
                 if(!sameOwner()){dirty=!owner();result=E_FAIL;return true;}
+                if(!stockRaster.Verify(device,sameOwner)){
+                    dirty=!owner()||sameOwner();
+                    retire();result=E_FAIL;return true;
+                }
+                if(stockRaster.CandidateEvidenceMissing())retire();
                 return false;
             };
+            stockRaster.Capture(device,sameOwner);
+            if(!current(before)||stockRaster.CandidateEvidenceMissing())return decline();
             auto graph=R7CaptureDeferredClearGraph(device);
             if(!graph.deferredDepthOwner||!graph.Current()||!current(before)||
                 !R7CandidateOffscreenRasterAdmission(device,graph.surface,true)||!current(before)||
@@ -4129,6 +4160,11 @@ namespace OutRunVRStereo
                 return decline();
             R7InvalidateSealedContent();
             const auto serial=before+1;
+            if(!current(serial))return decline();
+            if(!stockRaster.Verify(device,sameOwner)){
+                dirty=!owner()||sameOwner();
+                retire();result=E_FAIL;return true;
+            }
             if(!current(serial))return decline();
             result=clear();
             if(!owner()){dirty=true;return true;}
@@ -4143,8 +4179,7 @@ namespace OutRunVRStereo
                 graph.deferredClear=deferred;graph.deferredFlags=flags;
                 graph.deferredColor=color;graph.deferredZ=z;graph.deferredStencil=stencil;
                 R7AuxiliaryFill=graph;
-            }else if(owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary)
-                ExternalAtomicReplayEpoch=0;
+            }else retire();
             return true;
         }
         template<class Clear>
@@ -4157,15 +4192,21 @@ namespace OutRunVRStereo
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
                 epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            const R7NativeAuxiliaryStamp nativeStamp{};
             R7IndependentStockRaster stockRaster;
             stockRaster.Capture(device,sameOwner);
             if(!sameOwner())return E_FAIL;
+            if(stockRaster.CandidateEvidenceMissing()||!nativeStamp.Allowed()){
+                ExternalAtomicReplayEpoch=0;
+                auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
+                if(nativeStamp.NeedsPhysicalTicket()&&active&&active==nativeStamp.replay&&
+                    active->key.Same(nativeStamp.key))active->failed=true;
+            }
             auto checkDisjoint=[&](){
                 if(!sameOwner()||ExternalAtomicReplayEpoch!=epoch)return;
                 const bool disjoint=R7CandidateDisjointOffscreenRaster(device);
                 if(sameOwner()&&!disjoint)ExternalAtomicReplayEpoch=0;
             };
-            const R7NativeAuxiliaryStamp nativeStamp{};
             const bool color=(flags&D3DCLEAR_TARGET)!=0;
             const auto previousGraph=R7AuxiliaryFill.Current()?R7AuxiliaryFill:R7AuxiliaryFillProof{};
             const bool graphEligible=deferred&&!count&&!rects&&flags&&
