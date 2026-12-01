@@ -513,6 +513,10 @@ struct Fixture {
                 if(!g&&fault==0){
                     assert(receipt.opaqueStaged&&!receipt.glassStaged&&rawCalls==8);
                     assert(!R7StagedVehicle.Same(receipt.key));
+                    // Explicit writes are distinct from recognized native
+                    // shadow/passenger raster commands even with no token.
+                    assert(R7NativeOrderedMainScreenAllowed());
+                    assert(!R7NativeOrderedMainScreenAllowed(false,true));
                     assert(!Transfer().handled&&!copyCalls);
                 }
                 {
@@ -577,6 +581,7 @@ struct Fixture {
                 assert(stageTags[8]==2&&stageTags[9]==2);
                 OutRunVR::GameSemantic::auxSemantic=2;
                 assert(R7NativeOrderedMainScreenAllowed());
+                assert(R7NativeOrderedMainScreenAllowed(false,true));
                 // A trailing HUD physically replays into the completed pair
                 // before final transport, not under the native glass.
                 for(unsigned eye=0;eye<2;++eye){

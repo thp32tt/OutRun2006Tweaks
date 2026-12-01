@@ -2483,14 +2483,19 @@ namespace OutRunVRStereo
         // Native 3D passenger/shadow and independent offscreen producers
         // retain their physical order. Unproven main screen ordering retires
         // only the optional private pair, never the original submission.
-        bool R7NativeOrderedMainScreenAllowed(bool clearing=false) noexcept
+        bool R7NativeOrderedMainScreenAllowed(bool clearing=false,bool explicitWrite=false) noexcept
         {
             const auto* replay=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
             if(!replay||!replay->orderedStage||replay->glassStaged)return true;
             // A main color/depth Clear between phases would remove the
             // opaque body before the glass pass. Offscreen Clear is handled
             // by its existing separate physical owner.
-            if(clearing)return !replay->opaqueStaged;
+            // StretchRect/ColorFill/explicit writes may lack a native draw
+            // semantic entirely. A write into a live eye between the two
+            // stages can overwrite opaque pixels; it is not a verified 3D
+            // passenger/shadow raster. Before opaque or after glass the
+            // existing physical copy owners may prove the operation normally.
+            if(clearing||explicitWrite)return !replay->opaqueStaged;
             const auto command=OutRunVR::GameSemantic::CapturePhysicalDrawCommand();
             return !command.DeniesGenericWorldFallback()&&!command.IsDirectWorldLensCentre();
         }
@@ -5542,7 +5547,7 @@ namespace OutRunVRStereo
             const int tainted=R7SceneAuxiliarySource(source);
             int srcEye=source&&source==BackBuffer?0:source&&source==RightEyeSurface?1:-1;
             const int dstEye=destination&&destination==BackBuffer?0:destination&&destination==RightEyeSurface?1:-1;
-            if(dstEye>=0&&!R7NativeOrderedMainScreenAllowed()){
+            if(dstEye>=0&&!R7NativeOrderedMainScreenAllowed(false,true)){
                 ExternalAtomicReplayEpoch=0;
                 return false; // the common owner executes the stock copy once
             }
@@ -5848,7 +5853,7 @@ namespace OutRunVRStereo
             const auto boundary=R7CandidateBoundarySerial;
             const int dstEye=eyeFor(destination);
             const int srcEye=eyeFor(source);
-            if(dstEye>=0&&!R7NativeOrderedMainScreenAllowed()){
+            if(dstEye>=0&&!R7NativeOrderedMainScreenAllowed(false,true)){
                 ExternalAtomicReplayEpoch=0;
                 return write(source,destination);
             }
