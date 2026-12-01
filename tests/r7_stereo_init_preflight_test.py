@@ -145,7 +145,7 @@ atomic_stub=r'''
 #include <cassert>
 #include <cstdint>
 #include <cstring>
-std::uint64_t R7CandidateBoundarySerial=0,R7AuxiliaryContentSerial=0,PresentEpoch=9;
+std::uint64_t R7CandidateBoundarySerial=0,R7AuxiliaryContentSerial=0,PresentEpoch=9,ExternalAtomicReplayEpoch=0;
 #include <initializer_list>
 using HRESULT=int;
 using UINT=unsigned;

@@ -2329,22 +2329,36 @@ namespace OutRunVRStereo
             if(!rasterCurrent())return declineCapture();
             bool seeded=true;
             IDirect3DSurface9* completedPrivateColor=nullptr,*completedPrivateDepth=nullptr;
+            IDirect3DSurface9* attemptedPrivateColor=nullptr,*attemptedPrivateDepth=nullptr;
+            bool privateDepthAttempted=false;
             for(unsigned i=firstEye;i<firstEye+eyeCount;++i){
                 completedPrivateColor=nullptr;completedPrivateDepth=nullptr;
+                attemptedPrivateColor=nullptr;attemptedPrivateDepth=nullptr;privateDepthAttempted=false;
                 const auto& eye=pair.eyes[i];
+                // Snapshot identities before the driver can retire the frame.
+                auto* const privateColor=eye.color;
                 // A physically depthless stock pass must never attach or
                 // write the retained private scene Z/stencil.
                 auto* const privateDepth=depthlessColorOnly?nullptr:eye.depth;
-                if(!rasterCurrent()||FAILED(bindDepth(nullptr))||!rasterCurrent()||
-                    FAILED(bindColor(eye.color))||!rasterCurrent()||
-                    FAILED(bindDepth(privateDepth))||!rasterCurrent()||
-                    FAILED(d->SetViewport(&rasterViewport))||!rasterCurrent()||
-                    FAILED(d->SetScissorRect(&rasterScissor))||!rasterCurrent()||
-                    !verify(eye.color,privateDepth,rasterCurrent)){
+                if(!rasterCurrent()||FAILED(bindDepth(nullptr))||!rasterCurrent()){
                     seeded=false;break;
                 }
-                completedPrivateColor=eye.color;completedPrivateDepth=privateDepth;
-                if(FAILED(clearEye())||!rasterCurrent()||!verify(eye.color,privateDepth,rasterCurrent)){
+                // A setter may install the private RT and retire the frame
+                // before its HRESULT returns. Remember the attempted graph
+                // even though no depth/geometry/raster has completed yet.
+                attemptedPrivateColor=privateColor;
+                if(FAILED(bindColor(privateColor))||!rasterCurrent()){
+                    seeded=false;break;
+                }
+                attemptedPrivateDepth=privateDepth;privateDepthAttempted=true;
+                if(FAILED(bindDepth(privateDepth))||!rasterCurrent()||
+                    FAILED(d->SetViewport(&rasterViewport))||!rasterCurrent()||
+                    FAILED(d->SetScissorRect(&rasterScissor))||!rasterCurrent()||
+                    !verify(privateColor,privateDepth,rasterCurrent)){
+                    seeded=false;break;
+                }
+                completedPrivateColor=privateColor;completedPrivateDepth=privateDepth;
+                if(FAILED(clearEye())||!rasterCurrent()||!verify(privateColor,privateDepth,rasterCurrent)){
                     seeded=false;break;
                 }
             }
@@ -2353,12 +2367,32 @@ namespace OutRunVRStereo
             // it is STILL the actual graph. Replacement RT/Z/MRT or geometry
             // belongs to the successor, not to this saved state.
             const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
+            bool recoveringPartial=false;
             auto recoveryCurrent=[&](){return current()&&(!verifyPhysical||
-                (PresentEpoch==recoveryEpoch&&R7CandidateBoundarySerial==recoveryBoundary));};
-            if(verifyPhysical&&current()&&!frameCurrent()&&
-                (!completedPrivateColor||!verify(completedPrivateColor,completedPrivateDepth,recoveryCurrent))){
-                ReleaseCom(depth);ReleaseCom(rt);
-                return current()?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::DirtyRestore;
+                (PresentEpoch==recoveryEpoch&&R7CandidateBoundarySerial==recoveryBoundary))&&
+                (!recoveringPartial||ExternalAtomicReplayEpoch!=PresentEpoch);};
+            if(verifyPhysical&&current()&&!frameCurrent()){
+                bool ownsOldGraph=completedPrivateColor&&
+                    verify(completedPrivateColor,completedPrivateDepth,recoveryCurrent);
+                if(!completedPrivateColor&&attemptedPrivateColor){
+                    // Partial install: a private RT0 is the ownership
+                    // witness, not a null Z on an otherwise live graph.
+                    // Never touch a successor's admitted replay, unknown
+                    // MRTs, or independently changed geometry. Only accept
+                    // the captured live or requested private rectangle.
+                    recoveringPartial=true;
+                    auto partialMatches=[&](IDirect3DSurface9* z){
+                        return verify(attemptedPrivateColor,z,recoveryCurrent,true)||
+                            verify(attemptedPrivateColor,z,recoveryCurrent);
+                    };
+                    ownsOldGraph=recoveryCurrent()&&
+                        (partialMatches(nullptr)||(privateDepthAttempted&&attemptedPrivateDepth&&
+                            partialMatches(attemptedPrivateDepth)))&&recoveryCurrent();
+                }
+                if(!ownsOldGraph){
+                    ReleaseCom(depth);ReleaseCom(rt);
+                    return current()?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::DirtyRestore;
+                }
             }
             // The captured live MRT graph contained only RT0. A failed
             // private raster may have installed an unexpected auxiliary slot.
@@ -10588,6 +10622,20 @@ if(WaitForEventQuery(slot.fence,1,0u))
     {
         using namespace OutRunVR::DinoSidecar;
         if(!replay.orderedStage||replay.failed||ActiveNativeVehicleStockReplay!=&replay)return false;
+        // Even intermediate queue boundaries must belong to the immutable
+        // vehicle sample. Otherwise a skipped stage would authorize a stale
+        // omission in the successor frame before Finish can reject it.
+        const IsolatedVehicleKey now{ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
+            PresentEpoch,input.nativeFrame,input.pose,input.player};
+        if(ExternalAtomicCandidates.device!=device||!replay.key.Same(now)||
+            ExternalAtomicReplayEpoch!=PresentEpoch||!R7NativeStageInputMatches(replay.stageRaster,input)){
+            replay.failed=true;
+            if(replay.key.resource==ExternalAtomicCandidates.generation&&
+                replay.key.present==PresentEpoch&&replay.key.boundary==R7CandidateBoundarySerial){
+                ExternalAtomicReplayEpoch=0;R7StagedVehicle={};
+            }
+            return false;
+        }
         if(before?(replay.opened!=0):(replay.closed!=3))return true;
         const auto result=StageExternalVehiclePair(device,input,&replay,
             before?IsolatedMeshPass::OpaqueOnly:IsolatedMeshPass::GlassOnly);

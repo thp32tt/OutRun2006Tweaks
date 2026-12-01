@@ -140,6 +140,7 @@ struct IDirect3DDevice9 {
     unsigned depthReads=0,mutateDepthAt=0;
     bool retireOnRt=false,retireOnDepth=false;
     unsigned frameRetireOnRt=0,frameRetireOnDepth=0;
+    void (*onPrivateBind)(IDirect3DDevice9*,bool)=nullptr;
     unsigned rtWrites=0,depthWrites=0,viewportWrites=0,wvpWrites=0,wvpFailAt=0,wvpRetireAt=0;
     float wvp[16]{};
     unsigned scissorWrites=0,scissorEnableWrites=0;
@@ -238,12 +239,13 @@ struct RtHook {
         if(d->retireOnRt)++ExternalAtomicCandidates.generation;
         if(d->frameRetireOnRt==1)++PresentEpoch;else if(d->frameRetireOnRt==2)++R7CandidateBoundarySerial;
         if(lateRestoreAux&&s==BackBuffer&&rawCalls){d->aux=&unexpectedAux;lateRestoreAux=false;}
+        if(d->onPrivateBind&&s!=BackBuffer&&s!=RightEyeSurface)d->onPrivateBind(d,false);
         return S_OK;
     }
 } SetRenderTargetHook;
 struct DepthHook {
     explicit operator bool()const{return true;}
-    template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* s){++d->depthWrites;if(!d->depthBindNoOp)d->depth=s;if(d->retireOnDepth)++ExternalAtomicCandidates.generation;if(d->frameRetireOnDepth==1)++PresentEpoch;else if(d->frameRetireOnDepth==2)++R7CandidateBoundarySerial;return S_OK;}
+    template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* s){++d->depthWrites;if(!d->depthBindNoOp)d->depth=s;if(d->retireOnDepth)++ExternalAtomicCandidates.generation;if(d->frameRetireOnDepth==1)++PresentEpoch;else if(d->frameRetireOnDepth==2)++R7CandidateBoundarySerial;if(d->onPrivateBind&&s&&s!=TrackedDepthStencil&&s!=RightEyeDepth)d->onPrivateBind(d,true);return S_OK;}
 } SetDepthStencilSurfaceHook;
 std::uint64_t R7EyeStateGeneration() noexcept{return ExternalAtomicCandidates.generation;}
 std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame() noexcept{return {PresentEpoch,R7CandidateBoundarySerial};}
@@ -978,6 +980,52 @@ struct Fixture {
 int main(){
 
     unsigned cases=0;
+    // Actual whole-vehicle caller: a physical boundary during private
+    // RT0/Z install must restore the still-owned partial graph, without
+    // raster or publication. An unrelated successor graph is untouched.
+    for(unsigned depthPhase=0;depthPhase<2;++depthPhase)
+        for(unsigned mode=0;mode<2;++mode)for(unsigned fault=0;fault<6;++fault){
+            Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+            static unsigned at,retire,injection;at=depthPhase;retire=mode;injection=fault;
+            f.d.onPrivateBind=+[](IDirect3DDevice9* d,bool depth){
+                if(depth!=bool(at))return;
+                d->onPrivateBind=nullptr;
+                if(retire)++PresentEpoch;else ++R7CandidateBoundarySerial;
+                ExternalAtomicReplayEpoch=0;
+                if(injection==1)d->rt=RightEyeSurface;
+                if(injection==2)d->depth=RightEyeDepth;
+                if(injection==3)d->aux=&unexpectedAux;
+                if(injection==4)d->vp.Width=640;
+                if(injection==5)ExternalAtomicReplayEpoch=PresentEpoch;
+            };
+            assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls&&!restoreErrors);
+            assert(!f.Transfer().handled&&!copyCalls);
+            if(!fault)f.Restored();
+            else {
+                assert(f.d.rtWrites==1&&f.d.depthWrites==1+depthPhase);
+                assert(f.d.rt==(fault==1?&f.stock[1]:&f.priv[0]));
+                assert(f.d.depth==(fault==2?&f.stockZ[1]:(depthPhase?&f.privZ[0]:nullptr)));
+                assert(f.d.aux==(fault==3?&unexpectedAux:nullptr));
+                assert(f.d.vp.Width==(fault==4?640u:800u));
+            }
+            assert(ExternalAtomicReplayEpoch==(fault==5?PresentEpoch:0u));
+            f.LiveUnchanged();++cases;
+        }
+    // Intermediate ordered queue boundaries must not accept a stale
+    // physical frame or a changed vehicle sample just because they skip a draw.
+    for(unsigned fault=0;fault<4;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=true;receipt.opened=1;
+        ScopedNativeVehicleStockReplay scope(receipt);
+        if(fault==1){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+        if(fault==2){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=PresentEpoch;}
+        if(fault==3)++f.input.nativeFrame;
+        assert(StageNativeVehicleQueueBoundary(&f.d,f.input,receipt,true)==(!fault));
+        assert(receipt.failed==bool(fault)&&!rawCalls);
+        assert(ExternalAtomicReplayEpoch==(fault==3?0u:PresentEpoch));
+        ++cases;
+    }
     // Actual stage StateBlock and seed restoration are independent
     // obligations. After a successor changes physical RT/Z/MRT/geometry,
     // neither may overwrite it. An unchanged old private graph can still
