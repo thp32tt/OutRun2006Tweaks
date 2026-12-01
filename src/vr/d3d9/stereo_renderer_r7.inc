@@ -3236,6 +3236,9 @@ namespace OutRunVRStereo
         // Verify every slot against the initialized graph. A transition
         // may remove one secondary output or switch RT0 before the remaining detach.
         // The caller holds the exact content serial through the driver bind.
+        template<class Current>
+        bool R7VerifyAuxiliaryOutputGraph(IDirect3DDevice9* device,UINT slots,
+            IDirect3DSurface9* const* colors,IDirect3DSurface9* depth,Current&& current) noexcept;
         bool R7IndependentMrtMatches(IDirect3DDevice9* device,const R7AuxiliaryFillProof& proof,
             IDirect3DSurface9* expectedDepth,UINT change=4,IDirect3DSurface9* requested=nullptr) noexcept
         {
@@ -3257,10 +3260,12 @@ namespace OutRunVRStereo
                         if(requested==c.mirror||requested==c.mirrorDepth||requested==c.stockDepth)return false;
                 }
             }
+            IDirect3DSurface9* colors[4]{};
             for(UINT n=0;n<slots;++n){
                 IDirect3DSurface9* actual=nullptr;
                 const auto hr=device->GetRenderTarget(n,&actual);
                 auto* wanted=n==change?requested:(n?proof.independentColors[n]:primary);
+                colors[n]=wanted;
                 bool ok=current()&&actual==wanted&&(wanted?SUCCEEDED(hr):
                     (n&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND)));
                 if(ok&&actual&&actual==proof.independentColors[n]){
@@ -3270,11 +3275,10 @@ namespace OutRunVRStereo
                 ReleaseCom(actual);
                 if(!ok||!current())return false;
             }
-            IDirect3DSurface9* depth=nullptr;
-            const auto hr=device->GetDepthStencilSurface(&depth);
-            const bool ok=depth==expectedDepth&&(depth?SUCCEEDED(hr):hr==D3DERR_NOTFOUND);
-            ReleaseCom(depth);
-            return ok&&current();
+            // A later MRT tag getter/Release can redirect an earlier slot.
+            // Verify the complete physical output graph before carrying or
+            // publishing any independent color receipt.
+            return R7VerifyAuxiliaryOutputGraph(device,slots,colors,expectedDepth,current);
         }
 
         // A fully initialized auxiliary color may be extended by a single
@@ -3286,23 +3290,26 @@ namespace OutRunVRStereo
             if(!proof.Current()||!proof.awaitingUnbind||InternalStereoPass||
                 ExternalAtomicCandidates.device!=device||!R7CandidateDisjointOffscreenRaster(device)||
                 !proof.Current())return false;
+            auto* const expectedDepth=TrackedDepthStencil;
+            const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
+            auto current=[&](){return proof.Current()&&proof.awaitingUnbind&&
+                ExternalAtomicCandidates.device==device&&!InternalStereoPass&&
+                !ExternalAtomicCandidates.sceneTransferInFlight&&
+                ExternalAtomicCandidates.simultaneousTargets==slots&&
+                TrackedDepthStencil==expectedDepth&&TrackedRenderTarget==proof.surface;};
+            if(!current()||!slots||slots>4)return false;
             if(proof.independentSlots)return !proof.independentReplacement&&
                 proof.independentDepth==TrackedDepthStencil&&proof.surface==TrackedRenderTarget&&
-                R7IndependentMrtMatches(device,proof,proof.independentDepth);
+                R7IndependentMrtMatches(device,proof,expectedDepth)&&current();
             if(!R7DeferredGraphHasMonoColor(proof))return false;
             IDirect3DSurface9* rt=nullptr;
             std::uint64_t id=0;
             bool ok=SUCCEEDED(device->GetRenderTarget(0,&rt))&&rt&&proof.Current()&&
                 rt==proof.surface&&rt==TrackedRenderTarget&&R7ReadAuxiliaryCreation(rt,id)&&id==proof.id&&proof.Current();
             ReleaseCom(rt);
-            const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
-            if(!ok||!proof.Current()||!slots||slots>4)return false;
-            for(UINT slot=1;slot<slots;++slot){
-                const HRESULT hr=device->GetRenderTarget(slot,&rt);
-                ok=!rt&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
-                ReleaseCom(rt);if(!ok||!proof.Current())return false;
-            }
-            return proof.Current();
+            if(!ok||!current())return false;
+            IDirect3DSurface9* colors[4]{proof.surface};
+            return R7VerifyAuxiliaryOutputGraph(device,slots,colors,expectedDepth,current);
         }
         bool R7SharedSamplerTextureCurrent(IDirect3DDevice9* device,IDirect3DTexture9* texture,
             IDirect3DSurface9** retained=nullptr,
@@ -3573,21 +3580,30 @@ namespace OutRunVRStereo
                 (R7DeferredGraphHasMonoColor(proof)||sharedMrt)&&nativeStamp.NeedsPhysicalTicket()&&
                 nativeStamp.shape.Known();
             const auto nativeTicket=sharedNative?nativeStamp.ReservePhysical():0;
-            if(sharedNative&&!nativeTicket)ExternalAtomicReplayEpoch=0;
+            auto retireNative=[&](){
+                if(!sameOwner())return;
+                ExternalAtomicReplayEpoch=0;
+                auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
+                if(nativeStamp.NeedsPhysicalTicket()&&active&&active==nativeStamp.replay&&
+                    active->key.Same(nativeStamp.key))active->failed=true;
+            };
+            if(sharedNative&&!nativeTicket)retireNative();
             if(generation!=ExternalAtomicCandidates.generation)return E_FAIL;
             const HRESULT hr=draw();
             if(!sameOwner()){
-                if(raw&&generation==ExternalAtomicCandidates.generation)ExternalAtomicReplayEpoch=0;
+                if(raw&&generation==ExternalAtomicCandidates.generation&&PresentEpoch==epoch)
+                    ExternalAtomicReplayEpoch=0;
                 return hr;
             }
             if(!nativeStamp.Allowed()||!R7CandidateDisjointOffscreenRaster(device)||
                 !nativeStamp.Allowed())ExternalAtomicReplayEpoch=0;
             if(!sameOwner())return hr;
-            if(FAILED(hr))ExternalAtomicReplayEpoch=0;
+            if(FAILED(hr))retireNative();
             if(callSerial!=R7AuxiliaryContentSerial){
                 // A nested callback can create a receipt subsequently
                 // overwritten by the outer physical draw.
                 ExternalAtomicCandidates.ClearSharedSamples();R7InvalidateSealedContent();
+                if(nativeTicket)retireNative();
                 return hr;
             }
             const bool verified=retain&&callSerial==proof.serial&&SUCCEEDED(hr)&&
@@ -3596,6 +3612,7 @@ namespace OutRunVRStereo
                 R7AuxiliaryBoundCurrent(device,proof);
             sharedInputIdentity.Release();
             if(!sameOwner())return hr;
+            bool nativeRecorded=false;
             if(sameOwner()&&callSerial!=R7AuxiliaryContentSerial){
                 ExternalAtomicCandidates.ClearSharedSamples();R7InvalidateSealedContent();
             }
@@ -3603,14 +3620,18 @@ namespace OutRunVRStereo
                 proof.samplerIndependent=R7AuxiliarySamplerRasterIndependent(device,proof);
                 if(proof.Current()&&R7AuxiliaryBoundCurrent(device,proof)&&nativeStamp.Allowed()){
                     R7AuxiliaryFill=proof;
-                    if(sharedNative&&(!proof.samplerIndependent||!nativeStamp.RecordShared(nativeTicket)))
-                        ExternalAtomicReplayEpoch=0;
+                    if(sharedNative)
+                        nativeRecorded=proof.samplerIndependent&&nativeStamp.RecordShared(nativeTicket);
                 }
                 if(sameOwner()&&!nativeStamp.Allowed())ExternalAtomicReplayEpoch=0;
                 if(sameOwner()&&callSerial!=R7AuxiliaryContentSerial){
                     ExternalAtomicCandidates.ClearSharedSamples();R7InvalidateSealedContent();
                 }
             }
+            // A reserved FIFO entry is single use. A failed post-draw
+            // sampler/output proof must reject the native candidate now,
+            // rather than leave an open ticket until the next body queue.
+            if(nativeTicket&&!nativeRecorded)retireNative();
             return hr;
         }
 
@@ -9785,6 +9806,33 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 dash.IsolatedCandidateSeedAdmitted(epoch)&&!dash.HasGlassMeshes()));
     }
 
+    bool R7NativeStageInputMatches(const OutRunVR::DinoSidecar::NativeVehicleStageRaster& saved,
+        const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input) noexcept
+    {
+        return saved.inputCaptured&&saved.bodyGeneration==input.bodyGeneration&&
+            saved.dashboardGeneration==input.dashboardGeneration&&
+            saved.slot==static_cast<unsigned>(input.slot)&&saved.carId==input.carId&&
+            saved.includeDashboard==input.includeDashboard&&
+            !std::memcmp(saved.world,&input.world,sizeof(saved.world))&&
+            !std::memcmp(saved.centerView,&input.centerView,sizeof(saved.centerView))&&
+            !std::memcmp(saved.centerProjection,&input.centerProjection,sizeof(saved.centerProjection));
+    }
+    OutRunVR::DinoSidecar::NativeVehicleStageRaster R7CaptureNativeStageInput(
+        const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input) noexcept
+    {
+        OutRunVR::DinoSidecar::NativeVehicleStageRaster saved{};
+        static_assert(sizeof(saved.world)==sizeof(input.world));
+        static_assert(sizeof(saved.centerView)==sizeof(input.centerView));
+        static_assert(sizeof(saved.centerProjection)==sizeof(input.centerProjection));
+        std::memcpy(saved.world,&input.world,sizeof(saved.world));
+        std::memcpy(saved.centerView,&input.centerView,sizeof(saved.centerView));
+        std::memcpy(saved.centerProjection,&input.centerProjection,sizeof(saved.centerProjection));
+        saved.bodyGeneration=input.bodyGeneration;saved.dashboardGeneration=input.dashboardGeneration;
+        saved.slot=static_cast<unsigned>(input.slot);saved.carId=input.carId;
+        saved.includeDashboard=input.includeDashboard;saved.inputCaptured=true;
+        return saved;
+    }
+
     OutRunVR::DinoSidecar::IsolatedStageResult StageExternalVehiclePair(
         IDirect3DDevice9* device,
         const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,
@@ -9803,6 +9851,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             return ActiveNativeVehicleStockReplay==ordered&&ordered->orderedStage&&
                 !ordered->failed&&!ordered->group&&!ordered->physicalDepth&&
                 !ordered->openRasterTicket&&!ordered->outerRasterScopes&&ordered->key.Same(stageKey)&&
+                R7NativeStageInputMatches(ordered->stageRaster,input)&&
                 (phase==IsolatedMeshPass::OpaqueOnly?
                     (!ordered->opened&&!ordered->closed&&!ordered->opaqueStaged&&!ordered->glassStaged):
                     (ordered->Ready()&&ordered->opaqueStaged&&!ordered->glassStaged&&ordered->stageRaster.valid));
@@ -10103,6 +10152,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         using namespace OutRunVR::DinoSidecar;
         const IsolatedVehicleKey key{ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
             PresentEpoch,input.nativeFrame,input.pose,input.player};
+        const auto prepared=R7CaptureNativeStageInput(input);
         const auto sameOwner=[&](){return key.Same({ExternalAtomicCandidates.generation,
             R7CandidateBoundarySerial,PresentEpoch,input.nativeFrame,input.pose,input.player});};
         if(!NativeVehicleReplacementBackendReady()||!IsGameDevice(device)||
@@ -10121,10 +10171,11 @@ if(WaitForEventQuery(slot.fence,1,0u))
         if(!R7PrepareVehicleEyeTransforms(input,eyeView,eyeProjection)||
             !sameOwner()||!R7VehicleStageAssetsReady(device,input,key.present)||
             !R7VehicleResourcesCurrent(device,input,key.present)||!sameOwner()||
-            !NativeVehicleReplacementBackendReady())
+            !NativeVehicleReplacementBackendReady()||!R7NativeStageInputMatches(prepared,input))
             return false;
         replay=OutRunVR::DinoSidecar::NativeVehicleStockReplay{};
         replay.key=key;
+        replay.stageRaster=prepared;
         return true;
     }
     OutRunVR::DinoSidecar::IsolatedStageResult FinishNativeVehicleReplacement(
@@ -10144,7 +10195,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 R7NativePublicationInput={};
             }
         };
-        if(!replay.Ready()||!replay.key.Same(now)||!NativeVehicleReplacementBackendReady()){
+        if(!replay.Ready()||!replay.key.Same(now)||!NativeVehicleReplacementBackendReady()||
+            !R7NativeStageInputMatches(replay.stageRaster,input)){
             discard();return IsolatedStageResult::Unavailable;
         }
         // An ordered leaf has already inserted opaque/dashboard and glass
@@ -10154,6 +10206,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             StageExternalVehiclePair(device,input);
         if(result!=IsolatedStageResult::Complete||!R7StagedVehicle.Same(replay.key)){
             discard();return result==IsolatedStageResult::DirtyRestore?result:IsolatedStageResult::Unavailable;
+        }
+        if(!R7NativeStageInputMatches(replay.stageRaster,input)){
+            discard();return IsolatedStageResult::Unavailable;
         }
         R7NativePublicationInput=input;
         R7NativeCompletedVehicle=R7StagedVehicle;

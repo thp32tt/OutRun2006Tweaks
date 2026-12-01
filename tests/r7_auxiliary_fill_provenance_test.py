@@ -258,7 +258,7 @@ struct CopyHook{
 cases=r'''
 void reset(){
  ExternalAtomicReplayEpoch=PresentEpoch=9;R7CandidateBoundarySerial=0;ExternalAtomicCandidates.generation=1;ExternalAtomicCandidates.sceneSamplerMask=0x1fffff;
- ExternalAtomicCandidates.ClearSharedSamples();ExternalAtomicCandidates.sceneTransferInFlight=false;game.depth=nullptr;game.z=game.stencil=0;game.depthFail=false;game.colorMask=15;game.colorMaskFail=game.colorMaskSetFail=false;
+ ExternalAtomicCandidates.ClearSharedSamples();ExternalAtomicCandidates.sceneTransferInFlight=false;game.depth=TrackedDepthStencil=nullptr;game.z=game.stencil=0;game.depthFail=false;game.colorMask=15;game.colorMaskFail=game.colorMaskSetFail=false;
  for(auto& c:ExternalAtomicCandidates.sceneCopies){ReleaseCom(c.stock);ReleaseCom(c.mirror);ReleaseCom(c.stockTexture);ReleaseCom(c.mirrorTexture);ReleaseCom(c.stockDepth);ReleaseCom(c.mirrorDepth);ReleaseCom(c.stockDepthTexture);ReleaseCom(c.mirrorDepthTexture);c={};}
  api={};privateCreate=false;privateAlloc=depthTextureAlloc=0;for(auto& c:privateCopies)c={};
  R7AuxiliaryFill={};R7AuxiliaryContentSerial=0;R7AuxiliaryTextureCovered=R7AuxiliaryCreationCovered=R7CandidateReadbackCovered=true;
@@ -398,6 +398,19 @@ int main(){
  reset();create();assert(ColorFillDest(&game,&aux,nullptr,42)==S_OK);
  assert(R7AuxiliaryComposeDest(&game,&left,&aux,nullptr,1,nullptr,0,0,0)==E_FAIL);
  assert(composes==1&&!ExternalAtomicReplayEpoch&&!R7AuxiliaryFill.Current());cases++;
+ // A mono receipt must re-prove actual Z and every MRT after acquiring RT0.
+ for(unsigned fault=0;fault<4;++fault){
+  reset();create();game.rt[0]=TrackedRenderTarget=&aux;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{return S_OK;})==S_OK);
+  assert(R7AuxiliaryFill.Current());
+  if(fault==1)game.depth=&auxZ;
+  if(fault==2)game.rt[2]=&unknown;
+  if(fault==3)onSurfaceRelease=+[](IDirect3DSurface9* p){
+   if(p==&aux){onSurfaceRelease=nullptr;game.depth=&auxZ;}
+  };
+  assert(R7AuxiliaryBoundCurrent(&game,R7AuxiliaryFill)==(!fault));
+  assert(!onSurfaceRelease);reset();++cases;
+ }
  // Actual full bound Clear -> physical RT0 transition -> shared copy.
  for(unsigned fault=0;fault<18;++fault){
   reset();create();game.rt[0]=TrackedRenderTarget=&aux;D3DRECT rect{};
@@ -695,7 +708,8 @@ int main(){
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&rtt,nullptr)==S_OK);
   texture.usage=1;game.rt[0]=TrackedRenderTarget=&aux;
   assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{aux.pixels=100;return S_OK;})==S_OK);
-  if(fault==1||fault==2||fault==3||fault==12)game.depth=&ld;
+  if(fault==1||fault==2||fault==3)game.depth=&ld;
+  if(fault==12)game.depth=TrackedDepthStencil=&auxZ;
   if(fault==1)game.z=1;
   if(fault==2)game.stencil=1;
   if(fault==3)game.depthFail=true;
@@ -703,7 +717,7 @@ int main(){
   game.samples[0]=&material;
   auto draw=[](){++aux.pixels;return S_OK;};
   assert(R7ExecuteAuxiliaryRaster(&game,draw,false)==S_OK);
-  game.depth=nullptr;game.depthFail=false;
+  game.depth=TrackedDepthStencil=nullptr;game.depthFail=false;
   assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=TrackedRenderTarget=&left;return S_OK;})==S_OK);
   game.samples[0]=&texture;bool dirty=false;unsigned draws=0;
   if(fault==5)++aux.textureId;
@@ -811,7 +825,7 @@ int main(){
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
   texture.usage=1;auxZ.desc.Usage=2;auxZ.desc.Format=D3DFMT_D24S8;
   auxZ2.desc=auxZ.desc;depthTagged=fault!=1;
-  game.rt[0]=TrackedRenderTarget=&aux;game.depth=&auxZ;game.z=1;game.stencil=1;
+  game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=&auxZ;game.z=1;game.stencil=1;
   if(fault==2)auxZ.desc.Width=900;
   if(fault==3)auxZ.desc.Format=99;
   if(fault==4)game.depth=&ld;
@@ -821,7 +835,7 @@ int main(){
   if(fault==8)R7InvalidateSealedContent();
   auto raster=[](){aux.pixels=21;return S_OK;};
   assert(R7ExecuteAuxiliaryRaster(&game,raster,false)==S_OK);
-  game.depth=nullptr;
+  game.depth=TrackedDepthStencil=nullptr;
   assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=TrackedRenderTarget=&left;return S_OK;})==S_OK);
   game.samples[0]=&texture;bool dirty=false;unsigned draws=0;
   auto consume=[&](){++draws;assert(aux.pixels==21);return S_OK;};
@@ -2120,7 +2134,7 @@ int main(){
  }
  // A shared native auxiliary-only entry needs one real independently
  // initialized raster, not a fabricated left/right receipt.
- for(unsigned fault=0;fault<6;++fault){
+ for(unsigned fault=0;fault<8;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
@@ -2138,8 +2152,11 @@ int main(){
    auto draw=[&](){++draws;++aux.pixels;
     if(fault==2)currentCommand={};
     if(fault==3)return E_FAIL;
+    if(fault==6)game.depth=&auxZ;
+    if(fault==7)R7InvalidateSealedContent();
     return S_OK;};
    assert(R7ExecuteAuxiliaryRaster(&game,draw,false)==(fault==3?E_FAIL:S_OK));
+   if(fault>=6)assert(replay.failed&&!ExternalAtomicReplayEpoch&&!replay.sharedAuxiliary);
    replay.LeavePhysical();replay.Close(true);
   }
   assert(draws==1&&replay.sharedAuxiliary==unsigned(!fault)&&replay.failed==bool(fault));

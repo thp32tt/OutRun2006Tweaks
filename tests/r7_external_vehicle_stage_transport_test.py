@@ -701,7 +701,7 @@ struct Fixture {
                 }
                 if(g==1&&receipt.opaqueStaged&&!receipt.failed){
                     if(fault==3)++bodyGeneration;
-                    if(fault==4)++R7CandidateBoundarySerial;
+                    if(fault==4){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=0;}
                     if(fault==5){
                         OutRunVR::GameSemantic::auxSemantic=2;
                         assert(!R7NativeOrderedMainScreenAllowed());
@@ -741,6 +741,11 @@ struct Fixture {
                     }
                     if(fault==9)nativeEyes[1][12]=0.08f;
                     if(fault==10)receipt.stageRaster.valid=false;
+                    if(fault==19)input.world.m[3][0]=0.25f;
+                    if(fault==20)input.slot=FerrariModelSlot::GenericId;
+                    if(fault==21)++input.carId;
+                    if(fault==22)input.bodyGeneration=++bodyGeneration;
+                    if(fault==23){input.includeDashboard=false;input.dashboardGeneration=0;}
                 }
                 receipt.CloseAtBoundary(true);
                 if(g==0&&fault>=12&&fault<=15&&receipt.AuxiliaryGap()){
@@ -766,7 +771,7 @@ struct Fixture {
             }
             if(fault==8||fault==11)assert(d.vp.Width==640&&d.vp.MinZ==0.25f&&d.scissor.right==640);
             if(fault==8){assert(receipt.glassStaged&&rawCalls==10);}
-            if(fault==0||fault==6||fault>=16){
+            if(fault==0||fault==6||(fault>=16&&fault<=18)||fault==24){
                 assert(receipt.glassStaged&&rawCalls==10&&stageTagCount==10);
                 assert(stageTags[0]==0&&stageTags[1]==0&&stageTags[2]==1&&stageTags[3]==1);
                 assert(stageTags[4]==0&&stageTags[5]==0&&stageTags[6]==1&&stageTags[7]==1);
@@ -793,6 +798,7 @@ struct Fixture {
                 d.rt=&stock[0];d.depth=&stockZ[0];
                 OutRunVR::GameSemantic::auxSemantic=0;
                 if(fault==6)++dashGeneration;
+                if(fault==24)input.world.m[3][0]=0.25f;
             }
         }
         return FinishNativeVehicleReplacement(&d,input,receipt);
@@ -1318,8 +1324,10 @@ int main(){
         assert(!f.stock[0].refs&&!f.stock[1].refs&&!f.stockZ[0].refs&&!f.stockZ[1].refs&&!f.priv[0].refs);
         ++cases;
     }
-    for(unsigned fault=0;fault<19;++fault){
+    for(unsigned fault=0;fault<25;++fault){
         Fixture f;auto r=f.OrderedNativeStage(fault);
+        if(fault>=19&&fault<=23)assert(rawCalls==8);
+        if(fault==24)assert(rawCalls==10);
         assert((r==IsolatedStageResult::Complete)==(!fault||fault==8||fault==12||fault==16));
         if(!fault){
             assert(f.stock[0].draws==5&&f.stock[1].draws==5);

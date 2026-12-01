@@ -192,6 +192,12 @@ struct NativeAuxiliaryDrawIdentity {
 // phases must use the same camera and private raster rectangle even when
 // intervening native auxiliary passes change the live viewport/scissor.
 struct NativeVehicleStageRaster {
+    // Freeze the native input before the first stock body omission.
+    // This is local render-thread evidence, not a host/IPC structure.
+    float world[16]{},centerView[16]{},centerProjection[16]{};
+    std::uint64_t bodyGeneration=0,dashboardGeneration=0;
+    unsigned slot=0,carId=0;
+    bool includeDashboard=false,inputCaptured=false;
     float view[2][16]{},projection[2][16]{};
     std::uint32_t viewport[4]{};
     float minZ=0,maxZ=1;
