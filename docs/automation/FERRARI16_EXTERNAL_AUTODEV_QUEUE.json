@@ -4600,6 +4600,24 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 190,
+      "base_head": "e79e3533f52beff1cc84f3849784a383ceccf01a",
+      "source_material_sha": "fef4c1a3423060f8ba6f69118b03f0b33cb28c78",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "3bee69fea1f798ad34deb44c385c774adf17927f",
+        "tests/r7_external_vehicle_stage_transport_test.py": "0b1dc60b108b13d56d97997faf02896d0c75cc6a",
+        "tests/r7_stereo_init_preflight_test.py": "b390754782db486b1f4a786d6bc7be451a57cef9",
+        "tests/r7_auxiliary_fill_provenance_test.py": "07cc1b54daa4db4580cc09e5b52133f40075a074"
+      },
+      "focus": "A2 actual vehicle StateBlock and isolated pair restore; A1 direct seed dependency; A3/A4 native raw and sparse MRT/INTZ producer/sampler ownership",
+      "implementation": "Track Present epoch and physical boundary through real pair seed. Recover the old complete private graph after retirement only when exact RT/Z/MRT/viewport/scissor still match; preserve changed successor graph and fence each recovery setter. Actual vehicle stage supplies ownership-aware StateBlock restoration callback; skip Apply on replacement graph and discard old vehicle, preserve raw stock fallback on same frame but refuse obsolete raw draw or retirement of reseeded pair. Apply same complete graph restore contract to the actual offscreen producer, restore only still-installed private sampler substitutions on new boundary, preserve successor and unrelated bindings, and avoid rereading or rewriting new sampler state. No additional physical readback on ordinary unchanged-frame restore, no activation, ABI, asset or v0.03 changes.",
+      "test": "Final source fef4c1a3: R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 55 (24 new +31 prior); R7_AUXILIARY_FILL_PROVENANCE_PASS 103 (32 new +71 prior); extracted A1 allocation/reuse/reset/fault-injection fixture PASS. Actual production functions compiled C++17 with -Wall -Wextra -Werror; stage -O0 focused subset, auxiliary and seed extraction focused only on N100 after local DNS failure. D3D9 and GPU StateBlock physical calls mocked; no full suite or Windows/GPU acceptance.",
+      "ci": "Existing push CI unchanged, no skip. Exact Windows x86 DLL+x64 host/multicar/HUD acceptance pending/unverified.",
+      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Partial bind retirement and same-graph newer shader/stream ownership cannot yet be proven safe by graph identity alone. Legacy base ExecuteStereoDraw outer RIGHT/WVP restore and UP stream/index restoration still need explicit successor ownership proof. Full physical MRT/INTZ producer/consumer plus opaque/dashboard/glass/passenger/HUD and real atomic transport end-to-end fixture incomplete. No measured FPS, HMD or 16-car asset/rights certification.",
+      "next_source_action": "Extend the ownership-aware recovery contract to actual UP stream/index restore and base stereo LEFT/RIGHT/WVP and Clear callers, including retirement during partially installed RT/Z/MRT and same-graph successor pipeline changes. Integrate the physical MRT/INTZ producer/consumer receipts into the ordered whole-vehicle stage/transport fixture without enabling runtime admission."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 189,
       "base_head": "8ced9242530a2e84a8d4e62566c2ecf376a2f515",
       "source_material_sha": "89978d0521033a6996c97349d5ffc2526dd18706",
@@ -4613,22 +4631,6 @@
       "ci": "Existing push CI unchanged, no skip. Exact Windows x86 DLL+x64 host/multicar and full test suite pending/unverified.",
       "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. No unified real physical both-eye MRT/INTZ producer/consumer through native ordered body/dashboard/glass and transport fixture. Reentrant same-generation attachment/input restoration still needs ownership-aware recovery design, not blindly skipping restore. No measured FPS, GPU/HMD or 16-car asset/rights acceptance.",
       "next_source_action": "Connect actual offscreen MRT/INTZ producer/consumer with the ordered opaque/dashboard/glass and native shadow/passenger/HUD stage/transport fixture. Explicitly test ownership-aware recovery when a newer boundary installs a different physical graph during private raster; preserve legitimate stock restore without overwriting that new graph."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 188,
-      "base_head": "003b1797e22d2d8e61e2f4aed5e43d1ab376c3ce",
-      "source_material_sha": "8b1ad5f18e5f67a4e724fc6cffc937841600ed31",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "8f4d4bdaa8dcb39fefaf82bc1f87421cd66af938",
-        "tests/r7_auxiliary_fill_provenance_test.py": "49e8dd931a62667163a3900916f4f04b567b3dc5"
-      },
-      "focus": "A2 actual independent shared RTT producer and retained-Z deferred Clear, A3/A4 native candidate receipt retirement",
-      "implementation": "Track whether initial physical stock graph capture was attempted and require matching content serial, candidate epoch and MRT capacity throughout capture. Revoke candidate and matching native receipt on failed initial evidence while preserving one legitimate stock mono raster. Apply same graph proof to retained-depth deferred Clear before admission/fallback and physical clear; reject changed RT/MRT/Z/viewport/scissor and retain newer owner boundary. Skip the physical graph capture when no current retained depth lease exists. Raw independent stock draw no longer revokes a replacement boundary after its original call returns. No runtime activation, ABI, assets or stable release changes.",
-      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 49 focused extracted C++17 mock cases: 19 new and 30 existing nearby cases, compile -Wall -Wextra -Werror. Exact GitHub source dependencies fetched at base SHA; minimal N100 compile. Full previous regression suite, Windows exact-SHA CI and GPU hardware unverified.",
-      "ci": "Existing push CI unchanged, no skip; Windows x86 DLL+x64 host/multicar exact-SHA acceptance pending.",
-      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Still no unified actual physical both-eye MRT/INTZ producer/consumer and ordered whole-vehicle stage/transport fixture. Initial unreadable stock graph may execute legacy stock once without candidate credit; no GPU performance measurement or 16-car material/rights acceptance.",
-      "next_source_action": "Connect physical MRT/INTZ producer and consumer receipts through the actual ordered native leaf queue, opaque/dashboard/glass and atomic transport in one executable fixture; then address demonstrated wiring or resource lifetime defects without enabling the candidate."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
