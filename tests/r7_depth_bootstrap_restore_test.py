@@ -266,9 +266,11 @@ template<class Call> HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9*,Call&& ca
 }
 bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept {return false;}
 bool sceneClearRoute=false,sceneClearDirty=false;unsigned sceneClearCalls=0;
-template<class Clear> bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Clear& clear,bool isClear,HRESULT& hr,bool& dirty,DWORD flags,bool full){
+template<class Clear> bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Clear& clear,bool isClear,HRESULT& hr,bool& dirty,DWORD flags,bool full,
+    bool up,bool indexed,bool known,D3DCOLOR color,float z,DWORD stencil){
+    assert(isClear&&!up&&!indexed&&known&&color==0&&z==1.f&&stencil==0);
     if(!sceneClearRoute)return false;
-    assert(isClear&&flags==7&&full);++sceneClearCalls;
+    assert(flags==7&&full);++sceneClearCalls;
     dirty=sceneClearDirty;hr=dirty?E_FAIL:clear();return true;
 }
 // Deferred retained-depth implementation is exercised in the auxiliary
