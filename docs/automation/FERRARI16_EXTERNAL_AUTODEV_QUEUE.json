@@ -4396,7 +4396,7 @@
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T22:30:00+09:00",
+  "last_updated_kst": "2026-12-01T23:01:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,22 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 181,
+      "base_head": "342b428fe568766812e43dc345edc9154b624574",
+      "source_material_sha": "5095bda053f6c6bf60905490f7c6c7fb2fd55ff0",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "858e849744f84badcb74429c67d168f78d0a617f",
+        "tests/r7_auxiliary_fill_provenance_test.py": "0f26f934a88977e206dd0d01855dd9690620e61d"
+      },
+      "focus": "A2 actual scene input/stock fallback, A3 candidate parity, A4 shared MRT producer lifetime",
+      "implementation": "R7ExecuteSceneSamplerDraw verifies original physical sampler identities after releasing temporary COM refs, vetoing dirty fallback. R7NativeStockSamplerIdentity::Finish compares retained stock bindings after final release and retires only the original frame. R7ExecuteAuxiliaryRaster verifies retained inputs again before stock producer and after cleanup before recording shared MRT/native receipt; original physical draw remains single-call. Null-only cleanup avoids added reads. No live admission, stock depth, IPC ABI, assets or release changes.",
+      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 972 full extracted production C++17 mock cases; eight new cases including late final COM release, failed readback, new Present and real independent MRT producer receipt positive/negative. Exact changed source/test and fetched dependency snapshot; N100 focused compile only because local GitHub DNS unavailable.",
+      "ci": "Windows x86 DLL+x64 host and full 16-car exact-SHA CI not verified; ordinary push CI unchanged; no skip.",
+      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Actual MRT/INTZ producer with ordered vehicle stage and transport still not a single production integration fixture. Extra sampler reads not measured; no HMD/asset QA/activation.",
+      "next_source_action": "Wire real MRT/INTZ producers into ordered A2 opaque/dashboard/glass and A3 candidate/stock transfer fixture without synthetic receipts; add mixed producer/consumer failure proof, then reduce redundant physical sampler reads under explicit ownership."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 180,
       "base_head": "b887f1c80f98d26015f4caa76cce6a74c41c2ee0",
       "source_material_sha": "737d93d51b7b9017cb1e68dc3c84013a8a82caf7",
@@ -4615,24 +4631,6 @@
       "ci": "Exact Windows x86 DLL+x64 host and 16-car CI not confirmed; ordinary push CI unchanged, no skip.",
       "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Actual MRT/INTZ integration in single production fixture, late sampler Release proof and performance measurement remain. No HMD or 16-car asset/material/mesh QA or activation.",
       "next_source_action": "Close R7ExecuteSceneSamplerDraw final COM cleanup/stock sampler identity gap, then connect actual MRT/INTZ producer to ordered stage/transport without synthetic receipt; reduce redundant physical reads only with ownership proof."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 179,
-      "base_head": "51cc1a32506a165e71f4476e21b67db33fb6f3d2",
-      "source_material_sha": "54c86b644941c82f724b22d756428a092f183d20",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "9424b791fa2aaf57cccc9148f85be190bb994f63",
-        "src/vr/game/external_car_native_stock_replay.hpp": "1ef4bf7c19962592d7e05a5046eb9b3555bf5e6a",
-        "tests/r7_auxiliary_fill_provenance_test.py": "8e151c777dc217399c4dd9f2cb335339748c44ac",
-        "tests/r7_external_vehicle_stage_transport_test.py": "07cd20792de3c8fc92ce75b990a59ca3e818b0aa"
-      },
-      "focus": "A2 immutable native whole-vehicle stage input; A3 shared MRT/depth receipt and native FIFO failure",
-      "implementation": "R7IndependentMrtMatches rechecks all output identities after creation-tag queries. R7AuxiliaryBoundCurrent proves actual tracked Z and complete RT graph before carrying mono/MRT receipts. R7ExecuteAuxiliaryRaster retires failed reserved native physical tickets immediately and preserves newer Present after old raw draw. NativeVehicleStageRaster pins world, center camera, selection and body/dashboard generations at Begin; actual ordered opaque/glass boundary and Finish reject changed input before candidate publication. Internal-only receipt fields; no public IPC ABI, admission gate, assets, v0.03 or release changes.",
-      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 957 full actual extracted C++17 mock suite, including 6 new cases; original first Clear failure diagnosed as mock tracked non-null Z versus physical null Z. Reset and valid depth cases now keep physical/tracked depth consistent, preserving negative cases. R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 25 selected ordered-stage cases (19 existing + 6 new); old boundary injection now retires old epoch as actual owner does. Exact changed GitHub sources, auxiliary exact dependency snapshot and stage previous dependency snapshot; minimal N100 compile. Full stage suite, exact Windows build and real GPU not run.",
-      "ci": "Exact Windows x86 DLL+x64 host and full 16-car CI not confirmed; ordinary push CI unchanged; no skip.",
-      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Actual MRT/INTZ producer and ordered stage/transport still not a single end-to-end production fixture. Added graph queries unmeasured; no HMD, model material/mesh QA or runtime activation.",
-      "next_source_action": "Integrate actual retained MRT/INTZ producer and main sampler replay in the real ordered stage/transport fixture, then optimize repeated physical graph checks with ownership-proven batching. Preserve raw internal fail-closed, stock scene depth and both-eye publication."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
