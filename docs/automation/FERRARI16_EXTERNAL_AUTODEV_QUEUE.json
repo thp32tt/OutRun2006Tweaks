@@ -4600,6 +4600,22 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 189,
+      "base_head": "8ced9242530a2e84a8d4e62566c2ecf376a2f515",
+      "source_material_sha": "89978d0521033a6996c97349d5ffc2526dd18706",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "99e70ffadccea5be7469e8c2742d40ec3392d756",
+        "tests/r7_auxiliary_fill_provenance_test.py": "769b8039b1b894ca761ee66cdbdaba4b4b78fc4d"
+      },
+      "focus": "A2 actual independent RTT producer/consumer, stock raster/copy submission; A3/A4 native post-glass fill receipt",
+      "implementation": "Fence retired Present and same-generation boundary before physical stock raster, scene RTT allocation/composite, shared-source StretchRect and ColorFill. Refuse delegated old submissions on pre-raster owner retirement, retain replacement replay epoch/content serial, release temporary COM leases, and guard common native physical copy/fill after layout and ticket acquisition. Recompute dirty restore reporting after cleanup so a new same-generation boundary is not poisoned by the old call. Same-frame legitimate stock fallback remains once; no activation or ABI/assets/release changes. Existing same-generation attachment/input restoration contract remains, not a proof of full reentrant state isolation.",
+      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 42 focused C++17 extracted actual production cases: 27 new (RTT allocation, composite, direct shared copy, native post-glass fill, standalone fill; left/right where applicable, Present and boundary faults) and 15 existing offscreen raster cases. g++ -Wall -Wextra -Werror, N100 minimal isolated test after local GitHub DNS and initial N100 connector failures. First checkpoint 33 PASS; final 42 PASS. Full suite not run locally.",
+      "ci": "Existing push CI unchanged, no skip. Exact Windows x86 DLL+x64 host/multicar and full test suite pending/unverified.",
+      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. No unified real physical both-eye MRT/INTZ producer/consumer through native ordered body/dashboard/glass and transport fixture. Reentrant same-generation attachment/input restoration still needs ownership-aware recovery design, not blindly skipping restore. No measured FPS, GPU/HMD or 16-car asset/rights acceptance.",
+      "next_source_action": "Connect actual offscreen MRT/INTZ producer/consumer with the ordered opaque/dashboard/glass and native shadow/passenger/HUD stage/transport fixture. Explicitly test ownership-aware recovery when a newer boundary installs a different physical graph during private raster; preserve legitimate stock restore without overwriting that new graph."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 188,
       "base_head": "003b1797e22d2d8e61e2f4aed5e43d1ab376c3ce",
       "source_material_sha": "8b1ad5f18e5f67a4e724fc6cffc937841600ed31",
@@ -4613,23 +4629,6 @@
       "ci": "Existing push CI unchanged, no skip; Windows x86 DLL+x64 host/multicar exact-SHA acceptance pending.",
       "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Still no unified actual physical both-eye MRT/INTZ producer/consumer and ordered whole-vehicle stage/transport fixture. Initial unreadable stock graph may execute legacy stock once without candidate credit; no GPU performance measurement or 16-car material/rights acceptance.",
       "next_source_action": "Connect physical MRT/INTZ producer and consumer receipts through the actual ordered native leaf queue, opaque/dashboard/glass and atomic transport in one executable fixture; then address demonstrated wiring or resource lifetime defects without enabling the candidate."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 187,
-      "base_head": "6f8257c099eecbf944c80a835f04c960aebbe83e",
-      "source_material_sha": "a1ffa6378a42a7023f8a4cb6234440c5e3fce73c",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "83d205152ba7dc0b69447113a3d295962d43b23e",
-        "tests/r7_auxiliary_fill_provenance_test.py": "be68d591bb198653e072f321ac8beb5f440c4372",
-        "tests/r7_external_vehicle_stage_transport_test.py": "f477609f31cb19538d44b913cd529bd5b5615246"
-      },
-      "focus": "A2 independent auxiliary RTT stock Clear and Draw graph preservation; A3/A4 ordered whole-vehicle final publication boundary",
-      "implementation": "Anchor the sparse physical RT0/MRT/depth/viewport/scissor before independent auxiliary proof and sampler reads while candidate replay is active. Verify unchanged stock graph before the one physical Clear or base/raw Draw; on a same-frame changed graph revoke replay and native receipt, do not issue obsolete stock raster. On a retired frame do not touch its replacement. Initially unavailable snapshot retains ordinary stock fallback. FinishNativeVehicleReplacement anchors and verifies the live main RT/Z/MRT and geometry around the final native publication validator, including failed validation, discarding dirty candidates and invalidating depth/stencil synchronization only for the same owner. No activation, ABI, stable release or assets changed.",
-      "test": "Focused actual extracted C++17 mock regression: R7_AUXILIARY_FILL_PROVENANCE_PASS 18 new cases; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 7 new cases. First attempt at the full auxiliary fixture exceeded 90 s; full previous cases not claimed passed. Stage focused test reused prior iteration's unchanged dependencies; mock D3D9/GPU only. Minimal N100 compile because local GitHub access unavailable.",
-      "ci": "Exact Windows x86 DLL+x64 host and multicar push CI pending/unverified; existing push triggers unchanged, no skip.",
-      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Unified actual physical both-eye MRT/INTZ producer/consumer and ordered opaque/dashboard/glass/transport fixture incomplete; initial unavailable stock capture intentionally falls back without new physical proof, full regression and runtime unverified. No 16-car asset or measured performance certification.",
-      "next_source_action": "Integrate actual both-eye physical MRT/INTZ producer and consumption receipts into ordered opaque/dashboard/glass with native shadow/passenger/HUD and atomic transport; address initially unavailable capture evidence without breaking legitimate stock and reduce duplicated physical queries with provenance."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
