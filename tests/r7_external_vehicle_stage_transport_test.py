@@ -150,7 +150,7 @@ struct IDirect3DDevice9 {
     HRESULT GetViewport(D3DVIEWPORT9* out){*out=vp;if(onViewportRead)onViewportRead(this);return S_OK;}
     HRESULT GetScissorRect(RECT* out){
         *out=scissor;
-        if(corruptDepthAfterScissor){
+        if(corruptDepthAfterScissor&&scissorReadDelay==1){
             corruptDepthAfterScissor=false;
             onRtRead=+[](IDirect3DDevice9* d,UINT slot){
                 if(slot==1){d->onRtRead=nullptr;d->depth=nullptr;}
@@ -193,7 +193,7 @@ bool HostDirectTransportReady(){return true;}
 IDirect3DSurface9 *BackBuffer=nullptr,*TrackedRenderTarget=nullptr,*TrackedDepthStencil=nullptr,*RightEyeSurface=nullptr,*RightEyeDepth=nullptr;
 IDirect3DSurface9* R7EffectiveRightEyeDepth() noexcept{return TrackedDepthStencil?RightEyeDepth:nullptr;}
 struct Stamp {unsigned invalidated=0;DWORD flags=0;void Invalidate(){++invalidated;}
-    bool Current(std::uint64_t)const{return false;}
+    bool Current(std::uint64_t)const{return flags!=0;}
     void OnPotentialWrite(DWORD){} void OnBindingChange(bool changed){if(changed)Invalidate();}} LastMainDepthClearStamp;
 bool RightDepthSynchronized=true,RightStencilSynchronized=true;
 unsigned restoreErrors=0,rawCalls=0,rawFail=0,rawReset=0,rawPresent=0,copyCalls=0,copyFail=0,copyFailSecond=0,fenceCalls=0,fenceRevoke=0;
@@ -331,7 +331,8 @@ struct R7SceneBindingProof {
 template<class Bind>HRESULT R7ExecuteAuxiliaryDepthBind(IDirect3DDevice9*,IDirect3DSurface9*,bool,Bind&& bind){return bind();}
 struct R7NativeStockSamplerIdentity {bool Captured() const{return false;}void Verify(){}void Finish(){}};
 bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept{return false;}
-bool LeftDrawMayWriteDepth(IDirect3DDevice9*){return false;}
+void (*onDepthMaskRead)(IDirect3DDevice9*)=nullptr;
+bool LeftDrawMayWriteDepth(IDirect3DDevice9* d){if(onDepthMaskRead){auto cb=onDepthMaskRead;onDepthMaskRead=nullptr;cb(d);}return false;}
 bool LeftDrawMayWriteStencil(IDirect3DDevice9*){return false;}
 template<class Draw>bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Draw&,bool,HRESULT&,bool&,DWORD,bool,bool,bool){return false;}
 template<class Draw>HRESULT R7ExecuteAuxiliaryRaster(IDirect3DDevice9*,Draw& draw,bool,bool){return draw();}
@@ -1028,6 +1029,45 @@ int main(){
         assert(f.d.rtWrites==writes);
         if(fault)assert(!ExternalAtomicReplayEpoch);
         f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];f.d.aux=nullptr;
+        ++cases;
+    }
+    // A candidate revocation at the write-mask getter does not erase
+    // the stock attachment/geometry obligation. Keep stock on an unchanged
+    // graph; reject before any stock/private DIP on an escaped graph.
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        assert(f.NativeStage()==IsolatedStageResult::Complete);
+        LastMainDepthClearStamp.flags=D3DCLEAR_ZBUFFER;
+        static unsigned injection;injection=fault;
+        if(fault)onDepthMaskRead=+[](IDirect3DDevice9* d){
+            ++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=0;
+            if(injection==2)d->rt=RightEyeSurface;
+            if(injection==3)d->depth=RightEyeDepth;
+            if(injection==4)d->aux=&unexpectedAux;
+        };
+        unsigned stock=0,priv=0;
+        auto draw=[&](){if(f.d.rt==&f.priv[0])++priv;else ++stock;return S_OK;};
+        assert(R7ExecuteRawCandidateVb(&f.d,draw)==(fault>=2?E_FAIL:S_OK));
+        assert(priv==unsigned(!fault)&&stock==unsigned(fault<2));
+        LastMainDepthClearStamp.flags=0;f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];f.d.aux=nullptr;
+        if(fault)assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
+        else assert(f.Transfer().handled&&copyCalls==2);
+        ++cases;
+    }
+    // A seed's own pre-bind proof must read depth after the last MRT
+    // getter. A false-success live Z capture cannot become private work.
+    for(unsigned fault=0;fault<2;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        if(fault){
+            f.d.scissorReadDelay=2;
+            f.d.corruptDepthAfterScissor=true;
+        }
+        unsigned calls=0;
+        auto draw=[&](){++calls;return S_OK;};
+        const auto result=R7ReplayInactiveEye(&f.d,0,&f.stock[0],&f.stockZ[0],draw);
+        assert(result==(fault?R7CandidateSeedResult::DirtyRestore:R7CandidateSeedResult::Seeded));
+        assert(calls==unsigned(!fault));
+        f.d.depth=&f.stockZ[0];f.d.aux=nullptr;
         ++cases;
     }
     // Saved live COM references outlive the private raster and restore.

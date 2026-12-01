@@ -423,10 +423,15 @@ int main() {
     // after a successful inner replay. Same-generation Present declines
     // candidate raster but keeps one physical stock call and its HRESULT.
     static unsigned interruptMode=0;
+    static bool interrupted=false;
     auto interrupt=+[](){
+        if(interrupted)return;
+        interrupted=true;
         if(interruptMode==1)++ExternalAtomicCandidates.generation;
         if(interruptMode==2)++R7CandidateBoundarySerial;
         if(interruptMode==3)++PresentEpoch;
+        // Real Reset/extra Present owners retire the old candidate receipt.
+        ExternalAtomicReplayEpoch=0;
     };
     unsigned boundaryCases=0;
     for(unsigned eye=0;eye<2;++eye)
@@ -435,7 +440,7 @@ int main() {
     for(bool failedGetter:{false,true}){
         game.rt=eye?&rightColor:&leftColor;game.depth=eye?&rightDepth:&leftDepth;
         game.rtFail=failedGetter&&phase==1;game.depthFail=failedGetter&&phase==2;
-        game.rtGets=game.depthGets=0;
+        game.rtGets=game.depthGets=0;interrupted=false;
         game.onRtGet=phase==1?interrupt:nullptr;
         game.onDepthGet=phase==2?interrupt:nullptr;
         onDepthMask=phase==3?interrupt:nullptr;
@@ -460,7 +465,11 @@ int main() {
         const bool reached=phase!=0&&!(eye&&phase==3);
         const bool retired=reached&&interruptMode==1&&phase!=7;
         const bool replay=!(reached&&phase<=3);
-        assert(game.rtGets==1&&game.depthGets==unsigned(phase!=1));
+        // Count physical reads of initial capture, four private graph
+        // proofs and the final stock proof, not just the old single capture.
+        const unsigned expectedReads=replay?(retired?5u:6u):
+            (phase==3&&reached&&!retired?2u:1u);
+        assert(game.rtGets==expectedReads&&game.depthGets==(phase==1?0u:expectedReads));
         assert(replayCalls==unsigned(replay));
         assert(calls==unsigned(!retired)&&hr==(retired?E_FAIL:-17));
         assert(restoreFailures==unsigned(retired));
@@ -580,7 +589,7 @@ bool IsGameDevice(IDirect3DDevice9* d){return d&&d->game;}
 bool LeftDrawMayWriteDepth(IDirect3DDevice9*){return true;}
 bool LeftDrawMayWriteStencil(IDirect3DDevice9*){return false;}
 bool R22StereoCallbacksEligible(){return eligible;}
-struct R22ReplayScope{bool stateValid;explicit R22ReplayScope(IDirect3DDevice9*):stateValid(captured){}};
+struct R22ReplayScope{bool stateValid;explicit R22ReplayScope(IDirect3DDevice9*):stateValid(captured){} bool Current()const{return true;}};
 unsigned failures=0,calls=0,expectedFamily=0;bool expectRaw=false;HRESULT result=0;
 DWORD expectedStamp=6;
 void R22FailClosedReplayState(IDirect3DDevice9*,const char*){++failures;}

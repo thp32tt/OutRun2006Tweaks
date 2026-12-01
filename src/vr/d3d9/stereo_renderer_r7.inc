@@ -2278,9 +2278,8 @@ namespace OutRunVRStereo
                     std::memcmp(&vp,live?&viewport:&rasterViewport,sizeof(vp))||
                     std::memcmp(&clip,live?&scissor:&rasterScissor,sizeof(clip)))return false;
                 IDirect3DSurface9* color=nullptr;IDirect3DSurface9* z=nullptr;
-                bool ok=SUCCEEDED(d->GetRenderTarget(0,&color))&&check()&&color==expectedColor&&
-                    readDepth(&z,expectedZ)&&check();
-                ReleaseCom(z);ReleaseCom(color);
+                bool ok=SUCCEEDED(d->GetRenderTarget(0,&color))&&check()&&color==expectedColor;
+                ReleaseCom(color);
                 if(!ok||!check())return false;
                 for(UINT slot=1;slot<slots;++slot){
                     const HRESULT hr=d->GetRenderTarget(slot,&color);
@@ -2288,7 +2287,11 @@ namespace OutRunVRStereo
                     ReleaseCom(color);
                     if(!ok||!check())return false;
                 }
-                return slots==pair.simultaneousTargets&&check();
+                // A secondary RT getter/Release can alter Z. Finish the
+                // physical proof with the expected depth, including null Z.
+                ok=readDepth(&z,expectedZ)&&check();
+                ReleaseCom(z);
+                return ok&&slots==pair.simultaneousTargets&&check();
             };
             // Stock-only PMT omission is read-only. Release the capture
             // references before the final live verification; their Release
@@ -7907,20 +7910,22 @@ if(WaitForEventQuery(slot.fence,1,0u))
             R7NativeStockSamplerIdentity stockIdentity;
             D3DVIEWPORT9 stockViewport{};RECT stockScissor{};
             bool stockGeometryKnown=false;
+            // Once a main eye was physically identified, it remains a
+            // stock restore obligation even if a subsequent callback
+            // revokes the optional private candidate.
+            const bool stockEyeCaptured=eye>=0;
             if(current()){
-                if(!captureCurrent())eye=-1;
+                if(stockEyeCaptured&&captureCurrent()){
+                    stockGeometryKnown=SUCCEEDED(device->GetViewport(&stockViewport))&&
+                        captureCurrent()&&SUCCEEDED(device->GetScissorRect(&stockScissor))&&captureCurrent();
+                }
+                if(!captureCurrent()||!stockGeometryKnown)eye=-1;
                 RevokeDepthClearReplayBeforeLeftDraw(device,eye>=0);
                 // Depth/stencil write-mask queries may themselves retire
                 // ownership or end the candidate frame.
                 if(!rasterCurrent())eye=-1;
                 if(clearFlags&&eye!=1)
                     LastMainDepthClearStamp.OnPotentialWrite(clearFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL));
-                // Snapshot the ORIGINAL raster geometry before private work
-                // and before releasing the raw owner's extra COM references.
-                if(eye>=0&&rasterCurrent()){
-                    stockGeometryKnown=SUCCEEDED(device->GetViewport(&stockViewport))&&
-                        rasterCurrent()&&SUCCEEDED(device->GetScissorRect(&stockScissor))&&rasterCurrent();
-                }
                 if(eye>=0&&stockGeometryKnown&&rasterCurrent()&&clearFlags)
                     clearReceipt=R7CaptureNativeMainClear(device,clearFlags,knownClearViewport,clearColor);
                 if(eye>=0&&stockGeometryKnown&&rasterCurrent())
@@ -7946,7 +7951,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // operation. A retirement before this point vetoes all live IO.
             // Never take a new baseline after the final COM Release:
             // changed viewport/scissor are dirty just like changed RT/Z.
-            const bool needsViewport=eye>=0||pendingOmission.owner||stockIdentity.Captured();
+            const bool needsViewport=stockEyeCaptured||pendingOmission.owner||stockIdentity.Captured();
             const bool stockBoundary=!needsViewport||
                 (stockGeometryKnown&&R7VerifyStockSamplerBoundary(stockIdentity,device,
                     expectedRT,expectedDepth,stockViewport,generation,&stockScissor));
@@ -9927,14 +9932,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
                         c.device,D3DPT_TRIANGLELIST,0,0,vertices,0,triangles);
                     return SUCCEEDED(hr)&&!(*c.verify)(c.color,c.depth)?E_FAIL:hr;
                 }};
-            bool stateDirty=false,rasterEntered=false;
+            bool stateDirty=false;
             InternalPassScope guard;
             const auto seeded=R7SeedInactivePair(ExternalAtomicCandidates,device,
                 liveColor,liveDepth,
                 [&](IDirect3DSurface9* s){return SetRenderTargetHook.stdcall<HRESULT>(device,0u,s);},
                 [&](IDirect3DSurface9* s){return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,s);},
                 [&]() -> HRESULT {
-                    rasterEntered=true;
                     if(!current())return E_FAIL;
                     // Keep one body state block across opaque and glass.
                     // The dashboard is independently saved/restored while
@@ -9973,7 +9977,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // Same-generation Present is a clean candidate retirement, not a
             // license to inspect or modify the next frame's live attachments.
             const bool admitted=seeded==R7CandidateSeedResult::Seeded&&current();
-            if(rasterEntered&&restoreCurrent()&&!verifyLiveRestore())
+            // Even a seed declined before invoking the mesh callback
+            // may have crossed a physical attachment getter/Release.
+            if(restoreCurrent()&&!verifyLiveRestore())
                 return IsolatedStageResult::DirtyRestore;
             return admitted&&frameCurrent()?
                 IsolatedStageResult::Complete:IsolatedStageResult::Unavailable;
