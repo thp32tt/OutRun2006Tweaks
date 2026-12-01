@@ -32,6 +32,9 @@ a=r7.index("const char* NativeVehicleReplacementBlockReason()",a)
 native_api=r7[a:r7.index("void R7SetDirectResetRasterOwner(",a)]
 a=r7.index("bool R7NativeStockOnlyDraw()")
 native_omit=r7[a:r7.index("bool RestoreRightPassState(",a)]
+safe=(root/"src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp").read_text()
+a=safe.index("template<class Draw>\n        HRESULT R30SafeCandidateRaw(")
+safe_raw=safe[a:safe.index("// R26-safe comparison owner:",a)]
 a=r7.index("void RevokeDepthClearReplayBeforeLeftDraw(")
 revoke=r7[a:r7.index("// Direct stock fallbacks",a)]
 a=r7.index("bool R7RetainedMainDepthPair()")
@@ -846,6 +849,45 @@ int main(){
         else assert(receipt.failed&&!receipt.Ready()&&!ExternalAtomicReplayEpoch);
         ++cases;
     }
+    // Actual R26-safe caller preserves physical draw shape through a
+    // same-eye burst, exact stock callback and the native leaf FIFO.
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+        receipt.opened=receipt.closed=3;receipt.physicalEntries=3;
+        receipt.omitted[0]=receipt.omitted[1]=1;
+        ScopedNativeVehicleStockReplay owner(receipt);
+        OutRunVR::GameSemantic::auxSemantic=2;
+        unsigned stock=0,priv=0;
+        if(fault==4)ExternalAtomicReplayEpoch=0;
+        {
+            R7NativeOuterRasterScope outer;
+            for(unsigned eye=0;eye<2;++eye){
+                f.d.rt=&f.stock[eye];f.d.depth=&f.stockZ[eye];
+                for(unsigned call=0;call<2;++call){
+                    auto draw=[&](){
+                        if(f.d.rt==&f.priv[eye])++priv;
+                        else {assert(f.d.rt==&f.stock[eye]);++stock;}
+                        return S_OK;
+                    };
+                    auto kind=eye&&fault==1?NativeAuxiliaryRasterKind::IndexedUP:NativeAuxiliaryRasterKind::PrimitiveUP;
+                    unsigned stride=eye&&fault==2?24u:32u;
+                    unsigned count=eye&&fault==3&&call==1?3u:2u;
+                    assert(R30SafeCandidateRaw(&f.d,draw,{kind,{4,count,stride}},true)==S_OK);
+                    assert(!ActiveNativeAuxiliaryRasterShape.Known());
+                }
+            }
+            f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];
+            outer.Complete(true,&f.d,&f.stock[0],&f.stockZ[0],f.d.vp);
+        }
+        OutRunVR::GameSemantic::auxSemantic=0;
+        assert(stock==4);
+        if(!fault)assert(priv==4&&receipt.Ready()&&receipt.auxiliary[0]==2&&receipt.auxiliary[1]==2);
+        else if(fault==4)assert(!priv&&!ExternalAtomicReplayEpoch);
+        else assert(receipt.failed&&!receipt.Ready()&&!ExternalAtomicReplayEpoch);
+        ++cases;
+    }
     // Actual native outer readback: success HRESULT from a no-op restore
     // is insufficient. Prove LEFT attachment identities including null Z.
     for(unsigned fault=0;fault<10;++fault){
@@ -1618,6 +1660,6 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+native_replay_eye+native_omit+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

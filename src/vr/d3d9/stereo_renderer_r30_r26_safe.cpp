@@ -5369,6 +5369,7 @@ namespace OutRunVRStereo
             };
             const auto visualRoute = R30CaptureVisualRouteTrace();
             R30StereoPassTrace physicalTrace{};
+            R7NativeOuterRasterScope streamOuter;
             const HRESULT hr = R30ExecuteXyzrhwStereo(
                 device, state, leftDraw, rightDraw,
                 "R30.6/DrawPrimitiveVB-ShadowXYZRHW",
@@ -5377,16 +5378,24 @@ namespace OutRunVRStereo
                 visualRoute, state, physicalTrace, hr,
                 "DP", primitiveCount, vertexCount, stride);
 
+            bool streamRestored=false;
             {
                 InternalPassScope guard;
-                if (FAILED(device->SetStreamSource(
-                        0, vb, streamOffset, stride)))
+                streamRestored=SUCCEEDED(device->SetStreamSource(0,vb,streamOffset,stride));
+                if (!streamRestored)
                 {
                     NoteRestoreFailure("R30.6 VB stream restore");
                     R30ArmSafeFallback();
                 }
             }
+            if(streamOuter.Active()&&streamRestored&&streamOuter.Current()){
+                IDirect3DVertexBuffer9* actual=nullptr;UINT offset=0,actualStride=0;
+                streamRestored=SUCCEEDED(device->GetStreamSource(0,&actual,&offset,&actualStride))&&
+                    streamOuter.Current()&&actual==vb&&offset==streamOffset&&actualStride==stride;
+                ReleaseCom(actual);
+            }
             vb->Release();
+            streamOuter.Complete(SUCCEEDED(hr)&&streamRestored);
             return hr;
         }
 
@@ -5640,6 +5649,7 @@ namespace OutRunVRStereo
             };
             const auto visualRoute = R30CaptureVisualRouteTrace();
             R30StereoPassTrace physicalTrace{};
+            R7NativeOuterRasterScope streamOuter;
             const HRESULT hr = R30ExecuteXyzrhwStereo(
                 device, state, leftDraw, rightDraw,
                 "R30.6/DrawIndexedPrimitiveVB-ShadowXYZRHW",
@@ -5648,19 +5658,28 @@ namespace OutRunVRStereo
                 visualRoute, state, physicalTrace, hr,
                 "DIP", primitiveCount, vertexCount, stride);
 
+            bool streamRestored=false;
             {
                 InternalPassScope guard;
-                bool restoreOk = SUCCEEDED(device->SetStreamSource(
-                    0, vb, streamOffset, stride));
-                restoreOk = SUCCEEDED(device->SetIndices(ib)) && restoreOk;
-                if (!restoreOk)
+                streamRestored=SUCCEEDED(device->SetStreamSource(0,vb,streamOffset,stride));
+                streamRestored=SUCCEEDED(device->SetIndices(ib))&&streamRestored;
+                if (!streamRestored)
                 {
                     NoteRestoreFailure("R30.6 VB/IB restore");
                     R30ArmSafeFallback();
                 }
             }
+            if(streamOuter.Active()&&streamRestored&&streamOuter.Current()){
+                IDirect3DVertexBuffer9* actual=nullptr;IDirect3DIndexBuffer9* actualIndices=nullptr;
+                UINT offset=0,actualStride=0;
+                streamRestored=SUCCEEDED(device->GetStreamSource(0,&actual,&offset,&actualStride))&&
+                    streamOuter.Current()&&actual==vb&&offset==streamOffset&&actualStride==stride&&
+                    SUCCEEDED(device->GetIndices(&actualIndices))&&streamOuter.Current()&&actualIndices==ib;
+                ReleaseCom(actualIndices);ReleaseCom(actual);
+            }
             ib->Release();
             vb->Release();
+            streamOuter.Complete(SUCCEEDED(hr)&&streamRestored);
             return hr;
         }
 
