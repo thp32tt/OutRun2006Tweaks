@@ -1354,7 +1354,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
     static void __cdecl NativeModelQueueBegin()
     {
         using namespace OutRunVR::DinoSidecar;
-        if(auto* replay=ActiveNativeVehicleStockReplay)replay->Open(NativeModelQueueEmpty());
+        if(auto* replay=ActiveNativeVehicleStockReplay)replay->OpenAtBoundary(NativeModelQueueEmpty());
         Module::fn_ptr<void(__cdecl*)()>(0x52B0)();
         if(auto* replay=ActiveNativeVehicleStockReplay){
             const auto* mode=Module::exe_ptr<const std::uint32_t>(0x4999b0);
@@ -1366,7 +1366,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
     {
         using namespace OutRunVR::DinoSidecar;
         Module::fn_ptr<void(__cdecl*)()>(0x52C0)();
-        if(auto* replay=ActiveNativeVehicleStockReplay)replay->Close(NativeModelQueueEmpty());
+        if(auto* replay=ActiveNativeVehicleStockReplay)replay->CloseAtBoundary(NativeModelQueueEmpty());
     }
     static void __cdecl OnNativeRaceModel(EVWORK_CAR* player,int model,int variant)
     {
@@ -1491,6 +1491,22 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
             QueryPerformanceFrequency(&frequency)&&frequency.QuadPart>0&&
             QueryPerformanceCounter(&beginQpc);
         replay.model=model;
+        struct QueueStageContext {
+            IDirect3DDevice9* device;const ExternalVehicleStageInput* input;
+            bool timing;LONGLONG ticks=0;
+        };
+        QueueStageContext queueStage{ticket.device,&input,timing};
+        replay.orderedStage=true;
+        replay.stageContext=&queueStage;
+        replay.stageBoundary=[](void* context,NativeVehicleStockReplay& owner,bool before) noexcept {
+            auto& stage=*static_cast<QueueStageContext*>(context);
+            LARGE_INTEGER start{},end{};
+            const bool measured=stage.timing&&QueryPerformanceCounter(&start);
+            const bool ok=OutRunVRStereo::StageNativeVehicleQueueBoundary(stage.device,*stage.input,owner,before);
+            if(measured&&QueryPerformanceCounter(&end)&&end.QuadPart>=start.QuadPart)
+                stage.ticks+=end.QuadPart-start.QuadPart;
+            return ok;
+        };
         {
             ScopedNativeVehicleStockReplay stock(replay);
             original(player,model,variant); // native geometry/side effects exactly once
@@ -1507,10 +1523,10 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
                     input.nativeFrame,input.pose,model,static_cast<unsigned>(input.carId),replay.opened,replay.closed,
                     replay.omitted[0],replay.omitted[1],static_cast<unsigned>(result),
                     GlobalGpu().MaterialModeName(),GlobalGpu().NormalMapsOnGpu(),GlobalGpu().OrmMapsOnGpu(),
-                    timing&&stockQpc.QuadPart>=beginQpc.QuadPart?
-                        1000.0*double(stockQpc.QuadPart-beginQpc.QuadPart)/double(frequency.QuadPart):-1.0,
+                    timing&&stockQpc.QuadPart-beginQpc.QuadPart>=queueStage.ticks?
+                        1000.0*double(stockQpc.QuadPart-beginQpc.QuadPart-queueStage.ticks)/double(frequency.QuadPart):-1.0,
                     timing&&endQpc.QuadPart>=stockQpc.QuadPart&&stockQpc.QuadPart!=0?
-                        1000.0*double(endQpc.QuadPart-stockQpc.QuadPart)/double(frequency.QuadPart):-1.0);
+                        1000.0*double(endQpc.QuadPart-stockQpc.QuadPart+queueStage.ticks)/double(frequency.QuadPart):-1.0);
         }
     }
     static bool InstallNativeModelEdges() noexcept

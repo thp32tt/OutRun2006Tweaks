@@ -32,6 +32,8 @@ a=r7.index("const char* NativeVehicleReplacementBlockReason()",a)
 native_api=r7[a:r7.index("void R7SetDirectResetRasterOwner(",a)]
 a=r7.index("bool R7NativeStockOnlyDraw()")
 native_omit=r7[a:r7.index("template<class DrawCall>",a)]
+a=r7.index("template<class DrawCall>\n        R7CandidateSeedResult R7ReplayInactiveEye(")
+native_replay_eye=r7[a:r7.index("// Narrow shared-source owner:",a)]
 native_predicate=r7[r7.index("bool R7NativeNonBodyCommand("):r7.index("bool R7CandidateOffscreenRasterAdmission(")]
 sem=(root/"src/vr/game/render_semantics.hpp").read_text()
 command=sem[sem.index("    struct PhysicalDrawCommand final"):sem.index("    // An ambiguous screen draw")]
@@ -492,6 +494,93 @@ struct Fixture {
         if(fault==5)++dashGeneration;
         return FinishNativeVehicleReplacement(&d,input,receipt);
     }
+    IsolatedStageResult OrderedNativeStage(unsigned fault){
+        NativeVehicleStockReplay receipt{};
+        if(!BeginNativeVehicleReplacement(&d,input,receipt))return IsolatedStageResult::Unavailable;
+        receipt.model=2;receipt.orderedStage=true;receipt.stageContext=this;
+        receipt.stageBoundary=[](void* ctx,NativeVehicleStockReplay& r,bool before) noexcept {
+            auto& f=*static_cast<Fixture*>(ctx);
+            return StageNativeVehicleQueueBoundary(&f.d,f.input,r,before);
+        };
+        {
+            ScopedNativeVehicleStockReplay scope(receipt);
+            if(fault==1)rawFail=2; // early opaque
+            if(fault==2)rawFail=10; // second glass
+            if(fault==7)receipt.stageBoundary=nullptr;
+            for(unsigned g=0;g<3;++g){
+                receipt.OpenAtBoundary(true);
+                if(!g&&fault==0){
+                    assert(receipt.opaqueStaged&&!receipt.glassStaged&&rawCalls==8);
+                    assert(!R7StagedVehicle.Same(receipt.key));
+                    assert(!Transfer().handled&&!copyCalls);
+                }
+                {
+                    ScopedNativeVehiclePhysical p(true);
+                    for(unsigned eye=0;eye<2;++eye){
+                        auto ticket=R7CaptureNativeStockOmission();
+                        ++stock[eye].draws;++stockZ[eye].draws;
+                        if(ticket.owner)R7CompleteNativeStockOmission(ticket,eye,S_OK);
+                    }
+                }
+                if(g==1&&receipt.opaqueStaged&&!receipt.failed){
+                    if(fault==3)++bodyGeneration;
+                    if(fault==4)++R7CandidateBoundarySerial;
+                    if(fault==5){
+                        OutRunVR::GameSemantic::auxSemantic=2;
+                        assert(!R7NativeOrderedMainScreenAllowed());
+                        ExternalAtomicReplayEpoch=0; // actual main replay veto tested in auxiliary harness
+                    }else if(fault==0||fault==6){
+                        // Physical shadow and passenger replay use the actual
+                        // private eye attachment transaction, after opaque
+                        // depth and before glass. Stock submissions stay live.
+                        for(unsigned semantic:{1u,4u}){
+                            OutRunVR::GameSemantic::auxSemantic=semantic;
+                            assert(R7NativeOrderedMainScreenAllowed());
+                            ScopedNativeVehiclePhysical p(true);
+                            for(unsigned eye=0;eye<2;++eye){
+                                auto* color=&stock[eye];auto* depth=&stockZ[eye];
+                                d.rt=color;d.depth=depth;
+                                auto ticket=R7CaptureNativeStockOmission();
+                                auto draw=[&](){
+                                    assert(d.rt==&priv[eye]&&d.depth==&privZ[eye]);
+                                    assert(stageTagCount==8&&privZ[eye].draws==4u+(semantic==4));
+                                    ++d.rt->draws;++d.depth->draws;
+                                    return S_OK;
+                                };
+                                assert(R7ReplayInactiveEye(&d,eye,color,depth,draw)==R7CandidateSeedResult::Seeded);
+                                ticket.serial=R7AuxiliaryContentSerial;
+                                ++color->draws;++depth->draws;
+                                R7CompleteNativeStockOmission(ticket,eye,S_OK);
+                            }
+                            d.rt=&stock[0];d.depth=&stockZ[0];
+                        }
+                    }
+                    OutRunVR::GameSemantic::auxSemantic=0;
+                }
+                receipt.CloseAtBoundary(true);
+            }
+            if(fault==0||fault==6){
+                assert(receipt.glassStaged&&rawCalls==10&&stageTagCount==10);
+                assert(stageTags[0]==0&&stageTags[1]==0&&stageTags[2]==1&&stageTags[3]==1);
+                assert(stageTags[4]==0&&stageTags[5]==0&&stageTags[6]==1&&stageTags[7]==1);
+                assert(stageTags[8]==2&&stageTags[9]==2);
+                OutRunVR::GameSemantic::auxSemantic=2;
+                assert(R7NativeOrderedMainScreenAllowed());
+                // A trailing HUD physically replays into the completed pair
+                // before final transport, not under the native glass.
+                for(unsigned eye=0;eye<2;++eye){
+                    d.rt=&stock[eye];d.depth=&stockZ[eye];
+                    auto hud=[&](){d.rt->pixels=7+eye;return S_OK;};
+                    assert(R7ReplayInactiveEye(&d,eye,d.rt,d.depth,hud)==R7CandidateSeedResult::Seeded);
+                    d.rt->pixels=3+eye;
+                }
+                d.rt=&stock[0];d.depth=&stockZ[0];
+                OutRunVR::GameSemantic::auxSemantic=0;
+                if(fault==6)++dashGeneration;
+            }
+        }
+        return FinishNativeVehicleReplacement(&d,input,receipt);
+    }
     R7StagedTransfer Transfer(){return R7TransferStagedVehicle(&d,slot,&stock[0],&stock[1],D3DTEXF_NONE);}
     R7AtomicPresentTicket Queue(){auto result=Transfer();assert(result.handled&&SUCCEEDED(result.hr));slot.producerPending=true;slot.frameId=slot.pendingFrameId=71;return R7CaptureAtomicPresent(71);}
     bool Complete(const R7AtomicPresentTicket& ticket){return R7CompleteAtomicPairAfterPresent(&d,ticket);}
@@ -502,6 +591,17 @@ struct Fixture {
 };
 int main(){
     unsigned cases=0;
+    for(unsigned fault=0;fault<8;++fault){
+        Fixture f;auto r=f.OrderedNativeStage(fault);
+        assert((r==IsolatedStageResult::Complete)==(!fault));
+        if(!fault){
+            assert(f.stock[0].draws==5&&f.stock[1].draws==5);
+            assert(f.priv[0].draws==7&&f.priv[1].draws==7);
+            auto t=f.Transfer();assert(t.handled&&SUCCEEDED(t.hr));
+            assert(f.output[0].pixels==7&&f.output[1].pixels==8&&rawCalls==10);
+        }else assert(!f.Transfer().handled&&!ExternalAtomicReplayEpoch);
+        f.Restored();++cases;
+    }
     for(unsigned fault=6;fault<=17;++fault){
         Fixture f;
         const auto result=f.NativeStage(fault);
@@ -973,6 +1073,6 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+native_predicate+native_omit+stock_copy+transfer+resolve+completion+publisher+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+native_predicate+native_omit+native_replay_eye+stock_copy+transfer+resolve+completion+publisher+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r32_resolve+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

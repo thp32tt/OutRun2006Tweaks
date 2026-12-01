@@ -1931,6 +1931,37 @@ int main(){
   assert(!texture.refs&&!thirdTexture.refs);
   game.onSample=nullptr;currentCommand={};OutRunVR::QuestCockpitV2::passenger=false;TrackedDepthStencil=&ld;++cases;
  }
+ // Ordered queue stage preserves native 3D producers, but declines a
+ // screen composite before glass. Real main replay and both explicit copy
+ // paths must leave the original physical submission available.
+ for(unsigned fault=0;fault<4;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=true;replay.opaqueStaged=true;replay.glassStaged=fault==0;
+  currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;
+  if(fault==2)assert(ColorFillDest(&game,&aux,nullptr,72)==S_OK);
+  if(fault==3){left.pixels=11;cl.pixels=21;
+   assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);}
+  {
+   ScopedNativeVehicleStockReplay owner(replay);
+   assert(R7NativeOrderedMainScreenAllowed(true)==(fault==0));
+   if(fault<2){
+    unsigned privateCalls=0;auto draw=[&](){++privateCalls;return S_OK;};
+    auto result=R7ReplayInactiveDraw(&game,0,&left,&ld,draw,false,false);
+    assert(result==(fault?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::Seeded));
+    assert(privateCalls==unsigned(!fault));
+   }else{
+    const auto before=copies;
+    assert(StretchRectDest(&game,&aux,nullptr,&left,nullptr,0)==S_OK);
+    assert(copies==before+1);
+   }
+  }
+  assert((ExternalAtomicReplayEpoch==PresentEpoch)==(!fault));
+  currentCommand={};reset();++cases;
+ }
  // Hold original COM identities across private and stock submissions.
  for(unsigned fault=0;fault<7;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;

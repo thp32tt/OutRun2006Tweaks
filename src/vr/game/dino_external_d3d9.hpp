@@ -1253,6 +1253,11 @@ bool BeginNativeVehicleReplacement(IDirect3DDevice9* device,
 OutRunVR::DinoSidecar::IsolatedStageResult FinishNativeVehicleReplacement(
     IDirect3DDevice9* device,const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,
     const OutRunVR::DinoSidecar::NativeVehicleStockReplay& replay) noexcept;
+// Ordered native queue boundary: opaque/dashboard before the first queue,
+// glass after the third. Only the final native receipt may publish the pair.
+bool StageNativeVehicleQueueBoundary(IDirect3DDevice9* device,
+    const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,
+    OutRunVR::DinoSidecar::NativeVehicleStockReplay& replay,bool before) noexcept;
 // A1/A2: renders the selected body/optional dashboard into the existing
 // replayed private scene pair. Never changes the live render target pixels.
 OutRunVR::DinoSidecar::IsolatedStageResult StageExternalVehiclePair(

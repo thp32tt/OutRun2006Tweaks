@@ -135,6 +135,7 @@ struct Hook {
 };
 Hook DrawPrimitiveHook{0}, DrawIndexedPrimitiveHook{1},
      DrawPrimitiveUPHook{2}, DrawIndexedPrimitiveUPHook{3};
+bool R7NativeOrderedMainScreenAllowed(bool=false){return true;}
 struct R7NativeStockSamplerIdentity {bool Verify(){return true;}void Finish(){}};
 template<class Draw> HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9*,unsigned,Draw& draw,bool&,bool,void*,void*,unsigned,
     OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph*,R7NativeStockSamplerIdentity*){return draw();}

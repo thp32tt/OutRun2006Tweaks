@@ -2131,6 +2131,7 @@ struct IDirect3DDevice9{
         ++indexSets;return event(5);
     }
 };
+bool R7NativeOrderedMainScreenAllowed(bool=false){return true;}
 struct R7NativeStockSamplerIdentity {};
 struct MockNativeInputs {};
 std::uint64_t R7AuxiliaryContentSerial=0;

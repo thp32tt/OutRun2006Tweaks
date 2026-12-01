@@ -190,6 +190,12 @@ struct NativeVehicleStockReplay {
         ++auxiliary[eye];
     }
     int model=-1;
+    // Opt-in ordered native queue staging. The leaf owns the input and
+    // callback context until the original function returns. No COM owner
+    // or pointer to a transient queue entry survives the leaf.
+    bool orderedStage=false,opaqueStaged=false,glassStaged=false;
+    void* stageContext=nullptr;
+    bool (*stageBoundary)(void*,NativeVehicleStockReplay&,bool) noexcept=nullptr;
     bool group=false,failed=false;
     bool OwnsObject(std::uint32_t object) const noexcept {
         const auto* profile=NativeModelProfileFor(model);
@@ -205,6 +211,18 @@ struct NativeVehicleStockReplay {
     void Close(bool empty) noexcept {
         if(!group||physicalDepth||opened!=closed+1||!empty)failed=true;
         group=false;++closed;
+    }
+    // Called by the actual native queue begin/end hooks. The original
+    // queue operation still runs even when a candidate stage is rejected.
+    void OpenAtBoundary(bool empty) noexcept {
+        if(orderedStage&&!opened&&empty&&!failed&&
+            (!stageBoundary||!stageBoundary(stageContext,*this,true)))failed=true;
+        Open(empty);
+    }
+    void CloseAtBoundary(bool empty) noexcept {
+        Close(empty);
+        if(orderedStage&&closed==3&&!failed&&
+            (!stageBoundary||!stageBoundary(stageContext,*this,false)))failed=true;
     }
     void EnterPhysical(bool owned) noexcept {
         if(!group||physicalDepth||!owned)failed=true;

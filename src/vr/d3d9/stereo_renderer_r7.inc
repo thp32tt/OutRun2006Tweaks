@@ -2467,6 +2467,22 @@ namespace OutRunVRStereo
         {
             return passenger||command.IsDirectCarBaseShadow()||command.NeedsScreenStereoOrOriginal();
         }
+        // While the replacement has opaque depth but not its glass, a
+        // screen composite cannot be reordered behind the pending glass.
+        // Native 3D passenger/shadow and independent offscreen producers
+        // retain their physical order. Unproven main screen ordering retires
+        // only the optional private pair, never the original submission.
+        bool R7NativeOrderedMainScreenAllowed(bool clearing=false) noexcept
+        {
+            const auto* replay=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
+            if(!replay||!replay->orderedStage||replay->glassStaged)return true;
+            // A main color/depth Clear between phases would remove the
+            // opaque body before the glass pass. Offscreen Clear is handled
+            // by its existing separate physical owner.
+            if(clearing)return !replay->opaqueStaged;
+            const auto command=OutRunVR::GameSemantic::CapturePhysicalDrawCommand();
+            return !command.DeniesGenericWorldFallback()&&!command.IsDirectWorldLensCentre();
+        }
         bool R7SameNativeAuxCommand(const OutRunVR::GameSemantic::PhysicalDrawCommand& a,
             const OutRunVR::GameSemantic::PhysicalDrawCommand& b) noexcept
         {
@@ -5505,6 +5521,10 @@ namespace OutRunVRStereo
             const int tainted=R7SceneAuxiliarySource(source);
             int srcEye=source&&source==BackBuffer?0:source&&source==RightEyeSurface?1:-1;
             const int dstEye=destination&&destination==BackBuffer?0:destination&&destination==RightEyeSurface?1:-1;
+            if(dstEye>=0&&!R7NativeOrderedMainScreenAllowed()){
+                ExternalAtomicReplayEpoch=0;
+                return false; // the common owner executes the stock copy once
+            }
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto before=R7AuxiliaryContentSerial;
             // A copy is a physical submission with its own shape, not the
@@ -5798,6 +5818,10 @@ namespace OutRunVRStereo
             const auto boundary=R7CandidateBoundarySerial;
             const int dstEye=eyeFor(destination);
             const int srcEye=eyeFor(source);
+            if(dstEye>=0&&!R7NativeOrderedMainScreenAllowed()){
+                ExternalAtomicReplayEpoch=0;
+                return write(source,destination);
+            }
             const auto writeSerial=R7AuxiliaryContentSerial;
             auto current=[&](){return pair.generation==generation&&pair.device==device&&nativeStamp.Allowed()&&
                 PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch&&
@@ -7054,6 +7078,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
             R7NativeStockSamplerIdentity* stockIdentity=nullptr) noexcept
         {
             if(pendingOmission)*pendingOmission={};
+            if(!R7NativeOrderedMainScreenAllowed(!allowStockOnly)){
+                ExternalAtomicReplayEpoch=0;
+                return R7CandidateSeedResult::Unavailable;
+            }
             auto omission=allowStockOnly?R7CaptureNativeStockOmission():R7NativeOmissionTicket{};
             if(omission.owner&&!pendingOmission){
                 R7RecordNativeStockOmission(omission,eye,R7CandidateSeedResult::Unavailable);
@@ -8210,6 +8238,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // A subsequent eligible Clear must update the existing isolated pair.
             // Never reseed from a partial/color-only clear or discard a valid
             // scene solely because the game clears its depth between passes.
+            if(flags&&!R7NativeOrderedMainScreenAllowed(true))ExternalAtomicReplayEpoch=0;
             LastMainDepthClearStamp.OnPotentialWrite(flags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL));
             const bool candidate=StereoWanted()&&TargetIsBackBuffer();
             bool duplicate=candidate;
@@ -8292,6 +8321,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             if(FAILED(rightHr)){FrameRightDrawFailed=true;if((flags&D3DCLEAR_ZBUFFER)!=0)RightDepthSynchronized=false;if((flags&D3DCLEAR_STENCIL)!=0&&SurfaceHasStencil(TrackedDepthStencil))RightStencilSynchronized=false;PoisonFrame(OutRunVR::StereoFailureClearFailed);}else if(ClearCoversStereoBackbuffer(device,count,rects)){if((flags&D3DCLEAR_ZBUFFER)!=0)RightDepthSynchronized=true;if((flags&D3DCLEAR_STENCIL)!=0&&SurfaceHasStencil(TrackedDepthStencil))RightStencilSynchronized=true;
                 if(ExternalAtomicReplayEpoch!=PresentEpoch&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
+                    !OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay&&
                     (flags&(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER))==(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER)&&
                     (Settings::VRExternalFerrariTest||Settings::VRF50ExternalModel))
                 {
@@ -8922,13 +8952,27 @@ if(WaitForEventQuery(slot.fence,1,0u))
 
     OutRunVR::DinoSidecar::IsolatedStageResult StageExternalVehiclePair(
         IDirect3DDevice9* device,
-        const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input) noexcept
+        const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,
+        OutRunVR::DinoSidecar::NativeVehicleStockReplay* ordered,
+        OutRunVR::DinoSidecar::IsolatedMeshPass phase) noexcept
     {
         using namespace OutRunVR::DinoSidecar;
+        const bool split=ordered!=nullptr;
+        if(split!=(phase!=IsolatedMeshPass::All))return IsolatedStageResult::Unavailable;
         const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
         const auto generation=ExternalAtomicCandidates.generation;
         const auto stageSerial=R7AuxiliaryContentSerial;
-        if(R7VehicleStageInFlight||ExternalAtomicCandidates.sceneTransferInFlight||R7ExpectedPhysicalPresentDevice||InternalStereoPass||!IsGameDevice(device)||!GameplayActive()||
+        const IsolatedVehicleKey stageKey{generation,boundary,epoch,input.nativeFrame,input.pose,input.player};
+        auto phaseCurrent=[&](){
+            if(!split)return true;
+            return ActiveNativeVehicleStockReplay==ordered&&ordered->orderedStage&&
+                !ordered->failed&&!ordered->group&&!ordered->physicalDepth&&
+                !ordered->openRasterTicket&&ordered->key.Same(stageKey)&&
+                (phase==IsolatedMeshPass::OpaqueOnly?
+                    (!ordered->opened&&!ordered->closed&&!ordered->opaqueStaged&&!ordered->glassStaged):
+                    (ordered->Ready()&&ordered->opaqueStaged&&!ordered->glassStaged));
+        };
+        if(!phaseCurrent()||R7VehicleStageInFlight||ExternalAtomicCandidates.sceneTransferInFlight||R7ExpectedPhysicalPresentDevice||InternalStereoPass||!IsGameDevice(device)||!GameplayActive()||
             !input.nativeCurrent||!input.nativeFrame||!input.pose||!input.player||
             !input.nativeCurrent(input)||FrameStereoIncomplete||FrameRightDrawFailed||
             FrameStereoPoseSequence!=input.pose||!FrameStereoMetadata.valid||
@@ -8955,7 +8999,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             ExternalAtomicCandidates.device==device&&!R7CandidateResetInFlight;};
         auto frameCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&
             R7CandidateBoundarySerial==boundary&&ExternalAtomicReplayEpoch==epoch&&
-            R7AuxiliaryContentSerial==stageSerial&&FrameStereoPoseSequence==input.pose&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
+            R7AuxiliaryContentSerial==stageSerial&&phaseCurrent()&&FrameStereoPoseSequence==input.pose&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
             !AnyAuxRenderTargetActive()&&!OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
             ActiveOcclusionQueries.load(std::memory_order_acquire)==0&&
             !OutRunVR::State::StateBlockTracker::Recording();};
@@ -9085,9 +9129,18 @@ if(WaitForEventQuery(slot.fence,1,0u))
                         }};
                     const auto drawn=body.DrawNativeScene(device,input.world,eyeView[eye],
                         eyeProjection[eye],input.dashboard,0,input.nativeFrame,input.pose,0,&raster,
-                        IsolatedMeshPass::All,input.includeDashboard?&between:nullptr);
+                        phase,phase==IsolatedMeshPass::All&&input.includeDashboard?&between:nullptr);
                     stateDirty=drawn.receipt.stateMayBeDirty;
                     if(!drawn.isolatedEyeComplete||!current())return E_FAIL;
+                    // In ordered mode the body state block is restored
+                    // before the independent dashboard begins. Native
+                    // passenger/depth draws can then occur before glass.
+                    if(phase==IsolatedMeshPass::OpaqueOnly&&input.includeDashboard){
+                        bool dashboardDirty=false;
+                        const bool dashboardOk=drawDashboard(dashboardDirty);
+                        stateDirty|=dashboardDirty;
+                        if(!dashboardOk||stateDirty||!current())return E_FAIL;
+                    }
                     return S_OK;
                 },eye,1,false,false,true,[](IDirect3DDevice9* d,UINT slot) noexcept {
                     return SetRenderTargetHook.stdcall<HRESULT>(d,slot,static_cast<IDirect3DSurface9*>(nullptr));
@@ -9102,8 +9155,37 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 IsolatedStageResult::Complete:IsolatedStageResult::Unavailable;
         });
         if(result!=IsolatedStageResult::Complete||!current())return abort(result);
-        R7StagedVehicle={generation,boundary,epoch,input.nativeFrame,input.pose,input.player};
+        if(phase==IsolatedMeshPass::OpaqueOnly)ordered->opaqueStaged=true;
+        else {
+            R7StagedVehicle=stageKey;
+            if(split)ordered->glassStaged=true;
+        }
         return IsolatedStageResult::Complete;
+    }
+
+    OutRunVR::DinoSidecar::IsolatedStageResult StageExternalVehiclePair(
+        IDirect3DDevice9* device,
+        const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input) noexcept
+    {
+        return StageExternalVehiclePair(device,input,nullptr,OutRunVR::DinoSidecar::IsolatedMeshPass::All);
+    }
+
+    bool StageNativeVehicleQueueBoundary(IDirect3DDevice9* device,
+        const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,
+        OutRunVR::DinoSidecar::NativeVehicleStockReplay& replay,bool before) noexcept
+    {
+        using namespace OutRunVR::DinoSidecar;
+        if(!replay.orderedStage||replay.failed||ActiveNativeVehicleStockReplay!=&replay)return false;
+        if(before?(replay.opened!=0):(replay.closed!=3))return true;
+        const auto result=StageExternalVehiclePair(device,input,&replay,
+            before?IsolatedMeshPass::OpaqueOnly:IsolatedMeshPass::GlassOnly);
+        if(result==IsolatedStageResult::Complete)return true;
+        replay.failed=true;
+        if(replay.key.resource==ExternalAtomicCandidates.generation&&
+            replay.key.present==PresentEpoch&&replay.key.boundary==R7CandidateBoundarySerial){
+            ExternalAtomicReplayEpoch=0;R7StagedVehicle={};
+        }
+        return false;
     }
 
     const char* NativeVehicleReplacementBlockReason() noexcept
@@ -9192,7 +9274,11 @@ if(WaitForEventQuery(slot.fence,1,0u))
         if(!replay.Ready()||!replay.key.Same(now)||!NativeVehicleReplacementBackendReady()){
             discard();return IsolatedStageResult::Unavailable;
         }
-        const auto result=StageExternalVehiclePair(device,input);
+        // An ordered leaf has already inserted opaque/dashboard and glass
+        // at the native queue boundaries. Never draw it a second time.
+        const auto result=replay.orderedStage?
+            (replay.opaqueStaged&&replay.glassStaged?IsolatedStageResult::Complete:IsolatedStageResult::Unavailable):
+            StageExternalVehiclePair(device,input);
         if(result!=IsolatedStageResult::Complete||!R7StagedVehicle.Same(replay.key)){
             discard();return result==IsolatedStageResult::DirtyRestore?result:IsolatedStageResult::Unavailable;
         }

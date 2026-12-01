@@ -275,11 +275,13 @@ jobs:
           assert 'if(stateOk&&!interleaveFailed&&!result.isolatedEyeComplete&&current())' in gpu
           assert 'IsolatedCandidateSeedAdmitted(epoch)' in admission
           assert stage.index('dash.DrawNativeScene(') < stage.index('const IsolatedMeshInterleave between') < stage.index('body.DrawNativeScene(')
-          assert 'IsolatedMeshPass::All,input.includeDashboard?&between:nullptr' in stage
+          assert 'phase,phase==IsolatedMeshPass::All&&input.includeDashboard?&between:nullptr' in stage
+          assert 'StageNativeVehicleQueueBoundary' in stage and 'IsolatedMeshPass::OpaqueOnly' in stage and 'IsolatedMeshPass::GlassOnly' in stage
           assert native.index('pass==1u&&between') < native.index('between->draw(between->context,interleaveDirty)') < native.index('for(unsigned order=0;order<')
           assert 'input.publishCurrent(input)' in r7
           assert 'NativeEpochCounter.load(std::memory_order_acquire)!=input.nativeFrame' in source
-          assert 'R7StagedVehicle={generation,boundary,epoch,input.nativeFrame,input.pose,input.player};' in stage
+          assert 'R7StagedVehicle=stageKey;' in stage and 'ordered->opaqueStaged=true' in stage and 'ordered->glassStaged=true' in stage
+          assert 'replay->OpenAtBoundary(NativeModelQueueEmpty())' in source and 'replay->CloseAtBoundary(NativeModelQueueEmpty())' in source
           assert 'TransferIsolatedPair(ownerCurrent,candidateCurrent,' in r7
           assert 'R7TransferStagedVehicle(' in r13
           assert 'R7TransferStagedVehicle(' in Path('src/vr/d3d9/stereo_renderer_r29.cpp').read_text()

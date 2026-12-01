@@ -4600,6 +4600,17 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 155,
+      "base_head": "70b21296d682d690def573aae55b4d9bf4d2f262",
+      "focus": "A2 ordered native queue opaque/dashboard and glass staging with A3/A4 preserved physical replay",
+      "implementation": "NativeModelQueueBegin/End now use OpenAtBoundary/CloseAtBoundary with a leaf-owned stage context. First verified empty queue begins with both opaque/dashboard eyes staged; last completed native queue stages both glass eyes. Finish accepts only both completed phases and native stock omission receipts, with no duplicate whole-body stage. Middle native shadow/passenger depth replay remains in physical order; main screen/scene-copy composite before glass and intervening main clear decline to stock, without suppressing original draws. Queue phase uses current frame/pose/resource, actual attachment/state restoration, and stage lifetime fences. Diagnostic CPU timing separates staged time from native leaf. Updated CI contract checks and extracted mock signatures.",
+      "test": "Extracted actual stage/transport C++17 282 PASS on ordered phase implementation before final main-clear/timing adjustments; new tests exercise actual private eye attachment replay, shadow/passenger, trailing HUD and transport plus early/late faults. Final changes and auxiliary/raw/preflight suites not fully verified: N100 command/internal execution errors and heavy load. Actual Windows GPU/HMD UNTESTED.",
+      "ci": "New exact SHA CI pending; no previous SHA CI repeated.",
+      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Mixed RTT producer/copy/consumer still needs unified final stage+transport hardware integration; exact early-screen composition currently conservative stock fallback. Native queue placement has no actual Windows visual proof. Guard and original stock calls, v0.03 and public IPC ABI unchanged.",
+      "next_source_action": "Run changed-area exact-SHA CI, resolve any harness compile issues, then connect actual independent RTT/shadow/copy/consumer to ordered phase transport; prove native queue ordering on Windows and preserve screen composites without moving them across glass. Keep publication guard."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 154,
       "substep": "stage-attachment-recovery-and-native-raster-fence",
       "base_head": "e987bbb19635e65b8a5074a4233beb79e138cba7",
@@ -4609,19 +4620,6 @@
       "ci": "Base e987bbb1 exact SHA: Build 46542996744 SUCCESS, HUD 46542996251 SUCCESS, isolated package 46542996209 SUCCESS, all-car 46542996507 FAILURE. New exact SHA CI pending.",
       "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Mixed producer/copy/consumer integration with actual final transport still incomplete. v0.03, ABI, original fallback and activation guard remain unchanged. Windows exact-SHA and HMD UNTESTED; 120fps not measured.",
       "next_source_action": "Join actual producer, explicit copy and consumer callbacks with native finish/paired transport harness, including render ordering of preserved native overlay versus external body; retain activation guard and all-stock fallback."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 154,
-      "requested_iteration": 153,
-      "substep": "shared-content-identity-after-concurrent-154",
-      "base_head": "85d9d1377202d5cab95e1bcd8edf525d08ebd681",
-      "focus": "A2/A3/A4 native shared RTT content identity across sampler and explicit HUD copy",
-      "implementation": "Shared sample registry retains an immutable publication revision with creation id across read-only copies. Native mixed sampler graph carries exact shared content identity per canonical/duplicate slot, while eye-specific color/depth continue to match topology. Direct shared StretchRect to each live eye records and checks the same source publication identity in the physical FIFO. Different independently proven RTTs or overwritten content no longer match just because slots/rectangles agree. Retain concurrent 153 sampler lifetime and 154 batched MRT input proofs; no additional D3D getter for registry identity.",
-      "test": "Merged against 85d9d137: extracted production C++17 auxiliary provenance 816 PASS; four new negative/positive cases (different shared RTT, rewritten content, ordinary serial advance, different HUD copy source). Windows/GPU/HMD untested.",
-      "ci": "Concurrent 154 exact CI not rechecked; new exact SHA CI pending.",
-      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Actual mixed producer/copy/consumer to stage transport still needs unified integration; no activation or performance PASS. Guard, stock fallback, ABI and v0.03 preserved.",
-      "next_source_action": "Connect real mixed producer/copy/consumer sequence to FinishNativeVehicleReplacement and isolated pair transport in unified integration harness; verify native shared input identity with physical Windows rendering, continue safe P3 optimization without enabling guard."
     }
   },
   "development_batch_policy": {
