@@ -152,6 +152,16 @@ struct NativeAuxiliaryDrawIdentity {
             domain==rhs.domain&&attachmentRole==rhs.attachmentRole&&inputs.Same(rhs.inputs);
     }
 };
+// Per-native-leaf value receipt, with no borrowed COM state. Both mesh
+// phases must use the same camera and private raster rectangle even when
+// intervening native auxiliary passes change the live viewport/scissor.
+struct NativeVehicleStageRaster {
+    float view[2][16]{},projection[2][16]{};
+    std::uint32_t viewport[4]{};
+    float minZ=0,maxZ=1;
+    std::int32_t scissor[4]{};
+    bool valid=false;
+};
 struct NativeVehicleStockReplay {
     IsolatedVehicleKey key{};
     unsigned opened=0,closed=0,physicalDepth=0,physicalEntries=0;
@@ -201,6 +211,7 @@ struct NativeVehicleStockReplay {
     // callback context until the original function returns. No COM owner
     // or pointer to a transient queue entry survives the leaf.
     bool orderedStage=false,opaqueStaged=false,glassStaged=false;
+    NativeVehicleStageRaster stageRaster{};
     void* stageContext=nullptr;
     bool (*stageBoundary)(void*,NativeVehicleStockReplay&,bool) noexcept=nullptr;
     bool group=false,failed=false;

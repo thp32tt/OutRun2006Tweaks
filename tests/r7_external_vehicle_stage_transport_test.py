@@ -66,7 +66,7 @@ constexpr int D3DPT_TRIANGLELIST=4,D3DISSUE_END=1;
 bool SUCCEEDED(HRESULT hr){return hr>=0;} bool FAILED(HRESULT hr){return hr<0;}
 enum D3DTEXTUREFILTERTYPE {D3DTEXF_NONE,D3DTEXF_LINEAR};
 struct RECT {int left=0,top=0,right=800,bottom=600;};
-struct D3DVIEWPORT9 {UINT X=0,Y=0,Width=800,Height=600;};
+struct D3DVIEWPORT9 {UINT X=0,Y=0,Width=800,Height=600;float MinZ=0,MaxZ=1;};
 struct D3DMATRIX {float m[4][4]{};};
 bool MatrixFinite(const D3DMATRIX& m){for(auto& row:m.m)for(float f:row)if(!std::isfinite(f))return false;return true;}
 D3DMATRIX MultiplyMatrix(const D3DMATRIX& a,const D3DMATRIX& b){
@@ -80,13 +80,13 @@ struct IDirect3DDevice9 {
     IDirect3DSwapChain9 chain;unsigned GetNumberOfSwapChains(){return 1;}
     HRESULT GetSwapChain(unsigned,IDirect3DSwapChain9** out){*out=&chain;++chain.refs;return S_OK;}
     IDirect3DSurface9 *rt=nullptr,*depth=nullptr,*aux=nullptr;
-    D3DVIEWPORT9 vp{};RECT scissor{};
+    D3DVIEWPORT9 vp{};RECT scissor{};unsigned rejectViewportWidth=0;
     HRESULT StretchRect(IDirect3DSurface9*,const RECT*,IDirect3DSurface9*,const RECT*,D3DTEXTUREFILTERTYPE);
     HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** p){*p=slot?(slot==1?aux:nullptr):rt;if(*p)++(*p)->refs;return *p?S_OK:D3DERR_NOTFOUND;}
     HRESULT GetDepthStencilSurface(IDirect3DSurface9** p){*p=depth;if(*p)++(*p)->refs;return *p?S_OK:D3DERR_NOTFOUND;}
     HRESULT GetViewport(D3DVIEWPORT9* out){*out=vp;return S_OK;}
     HRESULT GetScissorRect(RECT* out){*out=scissor;return S_OK;}
-    HRESULT SetViewport(const D3DVIEWPORT9* v){vp=*v;return S_OK;}
+    HRESULT SetViewport(const D3DVIEWPORT9* v){if(rejectViewportWidth==v->Width)return E_FAIL;vp=*v;return S_OK;}
     HRESULT SetScissorRect(const RECT* r){scissor=*r;return S_OK;}
 };
 struct R7AtomicCandidatePair {
@@ -260,6 +260,7 @@ gpu_stub=r'''
             const bool right=d->rt==ExternalAtomicCandidates.eyes[1].color;
             assert(view.m[3][0]==(right?0.06f:0.f));
             assert(projection.m[2][0]==(right?1.f:-1.f));
+            if(phase==IsolatedMeshPass::GlassOnly)assert(d->vp.Width==800&&d->vp.MinZ==0&&d->scissor.right==800);
             const unsigned draws=phase==IsolatedMeshPass::All?count:
                 phase==IsolatedMeshPass::OpaqueOnly?count-1:1;
             for(unsigned i=0;i<draws;++i){
@@ -557,8 +558,18 @@ struct Fixture {
                     }
                     OutRunVR::GameSemantic::auxSemantic=0;
                 }
+                if(g==2&&receipt.opaqueStaged&&!receipt.failed){
+                    if(fault==8||fault==11){
+                        d.vp.Width=640;d.vp.MinZ=0.25f;d.scissor.right=640;
+                        if(fault==11)d.rejectViewportWidth=800;
+                    }
+                    if(fault==9)nativeEyes[1][12]=0.08f;
+                    if(fault==10)receipt.stageRaster.valid=false;
+                }
                 receipt.CloseAtBoundary(true);
             }
+            if(fault==8||fault==11)assert(d.vp.Width==640&&d.vp.MinZ==0.25f&&d.scissor.right==640);
+            if(fault==8){assert(receipt.glassStaged&&rawCalls==10);}
             if(fault==0||fault==6){
                 assert(receipt.glassStaged&&rawCalls==10&&stageTagCount==10);
                 assert(stageTags[0]==0&&stageTags[1]==0&&stageTags[2]==1&&stageTags[3]==1);
@@ -591,14 +602,17 @@ struct Fixture {
 };
 int main(){
     unsigned cases=0;
-    for(unsigned fault=0;fault<8;++fault){
+    for(unsigned fault=0;fault<12;++fault){
         Fixture f;auto r=f.OrderedNativeStage(fault);
-        assert((r==IsolatedStageResult::Complete)==(!fault));
+        assert((r==IsolatedStageResult::Complete)==(!fault||fault==8));
         if(!fault){
             assert(f.stock[0].draws==5&&f.stock[1].draws==5);
             assert(f.priv[0].draws==7&&f.priv[1].draws==7);
             auto t=f.Transfer();assert(t.handled&&SUCCEEDED(t.hr));
             assert(f.output[0].pixels==7&&f.output[1].pixels==8&&rawCalls==10);
+        }else if(fault==8){
+            auto tr=f.Transfer();assert(tr.handled&&SUCCEEDED(tr.hr)&&rawCalls==10);
+            assert(f.d.vp.Width==640&&f.d.scissor.right==640);
         }else assert(!f.Transfer().handled&&!ExternalAtomicReplayEpoch);
         f.Restored();++cases;
     }

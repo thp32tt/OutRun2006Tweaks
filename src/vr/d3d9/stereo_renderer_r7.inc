@@ -2192,7 +2192,8 @@ namespace OutRunVRStereo
             IDirect3DSurface9* expectedDepth,BindColor bindColor,
             BindDepth bindDepth,ClearEye clearEye,unsigned firstEye=0,unsigned eyeCount=2,
             bool requireFullViewport=true,bool omitRaster=false,bool verifyPhysical=false,
-            HRESULT(*clearAux)(IDirect3DDevice9*,UINT) noexcept=nullptr) noexcept
+            HRESULT(*clearAux)(IDirect3DDevice9*,UINT) noexcept=nullptr,
+            const D3DVIEWPORT9* privateViewport=nullptr,const RECT* privateScissor=nullptr) noexcept
         {
             if(firstEye>=2||!eyeCount||eyeCount>2-firstEye||
                 !d||pair.device!=d||!expectedRt||!expectedDepth||
@@ -2225,6 +2226,16 @@ namespace OutRunVRStereo
                 return current()?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::DirtyRestore;
             };
             if(!captured)return declineCapture();
+            // A split vehicle pass may rasterize with its earlier geometry,
+            // but must restore the actual live geometry captured NOW.
+            if(bool(privateViewport)!=bool(privateScissor))return declineCapture();
+            const D3DVIEWPORT9 rasterViewport=privateViewport?*privateViewport:viewport;
+            const RECT rasterScissor=privateScissor?*privateScissor:scissor;
+            if(!rasterViewport.Width||!rasterViewport.Height||
+                rasterViewport.X>=pair.colorDesc.Width||rasterViewport.Y>=pair.colorDesc.Height||
+                rasterViewport.Width>pair.colorDesc.Width-rasterViewport.X||
+                rasterViewport.Height>pair.colorDesc.Height-rasterViewport.Y||
+                (privateViewport&&(omitRaster||requireFullViewport)))return declineCapture();
             // The shadow MRT flags are not a physical binding proof. Leaving
             // any auxiliary target attached would let the replay write into
             // the live scene, even though RT0 and depth are private.
@@ -2250,7 +2261,7 @@ namespace OutRunVRStereo
             // D3D setters can return success while a callback changes the
             // actual binding. Probe before raster (not just after pixels have
             // escaped) and after recovery, for all production scene replay.
-            auto verify=[&](IDirect3DSurface9* expectedColor,IDirect3DSurface9* expectedZ,auto check){
+            auto verify=[&](IDirect3DSurface9* expectedColor,IDirect3DSurface9* expectedZ,auto check,bool live=false){
                 if(!verifyPhysical)return true;
                 IDirect3DSurface9* color=nullptr;IDirect3DSurface9* z=nullptr;
                 D3DVIEWPORT9 vp{};RECT clip{};
@@ -2266,8 +2277,8 @@ namespace OutRunVRStereo
                 }
                 return SUCCEEDED(d->GetViewport(&vp))&&check()&&
                     SUCCEEDED(d->GetScissorRect(&clip))&&check()&&
-                    std::memcmp(&vp,&viewport,sizeof(vp))==0&&
-                    std::memcmp(&clip,&scissor,sizeof(clip))==0;
+                    std::memcmp(&vp,live?&viewport:&rasterViewport,sizeof(vp))==0&&
+                    std::memcmp(&clip,live?&scissor:&rasterScissor,sizeof(clip))==0;
             };
             bool seeded=true;
             for(unsigned i=firstEye;i<firstEye+eyeCount;++i){
@@ -2275,8 +2286,8 @@ namespace OutRunVRStereo
                 if(!rasterCurrent()||FAILED(bindDepth(nullptr))||!rasterCurrent()||
                     FAILED(bindColor(eye.color))||!rasterCurrent()||
                     FAILED(bindDepth(eye.depth))||!rasterCurrent()||
-                    FAILED(d->SetViewport(&viewport))||!rasterCurrent()||
-                    FAILED(d->SetScissorRect(&scissor))||!rasterCurrent()||
+                    FAILED(d->SetViewport(&rasterViewport))||!rasterCurrent()||
+                    FAILED(d->SetScissorRect(&rasterScissor))||!rasterCurrent()||
                     !verify(eye.color,eye.depth,rasterCurrent)||FAILED(clearEye())||!rasterCurrent()||
                     !verify(eye.color,eye.depth,rasterCurrent)){
                     seeded=false;break;
@@ -2309,13 +2320,13 @@ namespace OutRunVRStereo
                 return ok&&current();
             };
             bool restored=restore(!seeded);
-            if(restored&&!verify(rt,depth,current)){
+            if(restored&&!verify(rt,depth,current,true)){
                 // A driver callback during the first restore may attach an
                 // MRT after the failed-raster cleanup. Retry once, only
                 // within the same raster boundary. A recovered candidate
                 // is still unavailable; never publish its partial pixels.
                 seeded=false;
-                restored=clearAux&&rasterCurrent()&&restore(true)&&verify(rt,depth,current);
+                restored=clearAux&&rasterCurrent()&&restore(true)&&verify(rt,depth,current,true);
             }
             ReleaseCom(depth);ReleaseCom(rt);
             // Even the final restore setter or Release can retire ownership.
@@ -8989,7 +9000,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 !ordered->openRasterTicket&&ordered->key.Same(stageKey)&&
                 (phase==IsolatedMeshPass::OpaqueOnly?
                     (!ordered->opened&&!ordered->closed&&!ordered->opaqueStaged&&!ordered->glassStaged):
-                    (ordered->Ready()&&ordered->opaqueStaged&&!ordered->glassStaged));
+                    (ordered->Ready()&&ordered->opaqueStaged&&!ordered->glassStaged&&ordered->stageRaster.valid));
         };
         if(!phaseCurrent()||R7VehicleStageInFlight||ExternalAtomicCandidates.sceneTransferInFlight||R7ExpectedPhysicalPresentDevice||InternalStereoPass||!IsGameDevice(device)||!GameplayActive()||
             !input.nativeCurrent||!input.nativeFrame||!input.pose||!input.player||
@@ -9059,6 +9070,20 @@ if(WaitForEventQuery(slot.fence,1,0u))
         if(!current()||FAILED(device->GetViewport(&originalViewport))||!current()||
             FAILED(device->GetScissorRect(&originalScissor))||!current())
             return abort(IsolatedStageResult::Unavailable);
+        D3DVIEWPORT9 rasterViewport=originalViewport;
+        RECT rasterScissor=originalScissor;
+        static_assert(sizeof(eyeView)==sizeof(NativeVehicleStageRaster::view));
+        static_assert(sizeof(eyeProjection)==sizeof(NativeVehicleStageRaster::projection));
+        if(phase==IsolatedMeshPass::GlassOnly){
+            const auto& saved=ordered->stageRaster;
+            // A changed camera under the same pose sequence is not a
+            // compatible depth scene. Reject rather than blend mismatched eyes.
+            if(std::memcmp(saved.view,eyeView,sizeof(eyeView))||
+                std::memcmp(saved.projection,eyeProjection,sizeof(eyeProjection)))
+                return abort(IsolatedStageResult::Unavailable);
+            rasterViewport={saved.viewport[0],saved.viewport[1],saved.viewport[2],saved.viewport[3],saved.minZ,saved.maxZ};
+            rasterScissor={saved.scissor[0],saved.scissor[1],saved.scissor[2],saved.scissor[3]};
+        }
         const UINT targetCount=ExternalAtomicCandidates.simultaneousTargets;
         if(!targetCount||targetCount>4)return abort(IsolatedStageResult::Unavailable);
         auto verifyAttachments=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth,auto&& check){
@@ -9094,8 +9119,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 return verifyAttachments(color,depth,current)&&
                     SUCCEEDED(device->GetViewport(&vp))&&current()&&
                     SUCCEEDED(device->GetScissorRect(&scissor))&&current()&&
-                    std::memcmp(&vp,&originalViewport,sizeof(vp))==0&&
-                    std::memcmp(&scissor,&originalScissor,sizeof(scissor))==0;
+                    std::memcmp(&vp,&rasterViewport,sizeof(vp))==0&&
+                    std::memcmp(&scissor,&rasterScissor,sizeof(scissor))==0;
             };
             using Verify=decltype(verifyPrivate);
             struct RasterContext {
@@ -9163,7 +9188,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     return S_OK;
                 },eye,1,false,false,true,[](IDirect3DDevice9* d,UINT slot) noexcept {
                     return SetRenderTargetHook.stdcall<HRESULT>(d,slot,static_cast<IDirect3DSurface9*>(nullptr));
-                });
+                },&rasterViewport,&rasterScissor);
             if(stateDirty||seeded==R7CandidateSeedResult::DirtyRestore)
                 return IsolatedStageResult::DirtyRestore;
             // Same-generation Present is a clean candidate retirement, not a
@@ -9174,8 +9199,17 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 IsolatedStageResult::Complete:IsolatedStageResult::Unavailable;
         });
         if(result!=IsolatedStageResult::Complete||!current())return abort(result);
-        if(phase==IsolatedMeshPass::OpaqueOnly)ordered->opaqueStaged=true;
-        else {
+        if(phase==IsolatedMeshPass::OpaqueOnly){
+            auto& saved=ordered->stageRaster;
+            std::memcpy(saved.view,eyeView,sizeof(eyeView));
+            std::memcpy(saved.projection,eyeProjection,sizeof(eyeProjection));
+            saved.viewport[0]=rasterViewport.X;saved.viewport[1]=rasterViewport.Y;
+            saved.viewport[2]=rasterViewport.Width;saved.viewport[3]=rasterViewport.Height;
+            saved.minZ=rasterViewport.MinZ;saved.maxZ=rasterViewport.MaxZ;
+            saved.scissor[0]=rasterScissor.left;saved.scissor[1]=rasterScissor.top;
+            saved.scissor[2]=rasterScissor.right;saved.scissor[3]=rasterScissor.bottom;
+            saved.valid=true;ordered->opaqueStaged=true;
+        }else {
             R7StagedVehicle=stageKey;
             if(split)ordered->glassStaged=true;
         }
@@ -9296,7 +9330,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         // An ordered leaf has already inserted opaque/dashboard and glass
         // at the native queue boundaries. Never draw it a second time.
         const auto result=replay.orderedStage?
-            (replay.opaqueStaged&&replay.glassStaged?IsolatedStageResult::Complete:IsolatedStageResult::Unavailable):
+            (replay.opaqueStaged&&replay.glassStaged&&replay.stageRaster.valid?IsolatedStageResult::Complete:IsolatedStageResult::Unavailable):
             StageExternalVehiclePair(device,input);
         if(result!=IsolatedStageResult::Complete||!R7StagedVehicle.Same(replay.key)){
             discard();return result==IsolatedStageResult::DirtyRestore?result:IsolatedStageResult::Unavailable;
