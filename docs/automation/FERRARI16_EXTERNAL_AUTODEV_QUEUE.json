@@ -4387,16 +4387,16 @@
           "next_trace": "Confirm iteration60 exact SHA CI. Trace R7 initial dirty RT/depth/viewport restore ownership (pending iteration59 hypothesis), plus whole-vehicle pair-atomic staging backend and overlay lifecycle; maintain hard disabled external live-eye gate until proven. Inspect overlay-specific material/gear visual quality only with private asset evidence."
         }
       ],
-      "latest_material_sha": "e4c6087fb4c0e8deae8c218ec906b2f6794b2466",
-      "latest_static_ci": "Iteration60 strict dashboard PBR test amended after initial exact CI legacy missing-body assertion failure; final exact SHA CI as recorded. Iteration59 all four applicable exact workflows success and credited once.",
-      "next_focus": "Check new exact SHA CI once; implement depth-only standalone tagged legal RT0 owner (non-texture color placeholder, no sampleable color credit) and actual same-eye detached depth consumer, or independent native compositor coverage. Keep guard closed and stock fallback; no redundant audit."
+      "latest_material_sha": "e6c5978f249f0e095df09637eea5b0669f12790e",
+      "latest_static_ci": "Iteration162 focused actual-body C++17 mocks passed; final exact Windows/all-car CI pending.",
+      "next_focus": "Wire actual offscreen MRT/INTZ producer outputs, sampler attachment-role and serial ownership into the same full native leaf/transport path (not synthetic graph receipts); check upper raw Clear owners and exact physical outer restore. Continue A2/A4 and A3 transport fallback, then measured P3."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T05:29:00+09:00",
+  "last_updated_kst": "2026-12-01T13:42:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4559,26 +4559,26 @@
       }
     ],
     "previous_policy": {
-      "title": "Continuous Ferrari16 external source trace, regression debugging and real fixes every :00/:30",
+      "revision": "20261125-P0",
+      "execution_contract": [
+        "Every :00/:30 cycle re-read latest HEAD and this plan; implement first unfinished milestone, not a new rotating topic. Start with production D3D9 code, not another boolean proof model.",
+        "Commit one meaningful backend slice with regression and exact SHA CI; continue next slice from actual source. If blocked, identify exact D3D9 call/ownership constraint and implement a smaller directly useful dependency or alternate viable approach inside same milestone; no docs-only completion.",
+        "After two consecutive cycles without implementation progress on a milestone, explicitly change architecture or approach within P0; do not merely rerun the same trace. Do not claim progress by weakening gates.",
+        "Advance milestone only on concrete production implementation plus appropriate tests and exact-SHA evidence; partial milestones stay IN_PROGRESS, track source SHA and remaining gap. Keep EXT16-011 ACTIVE and same ID.",
+        "RuntimeExternalCarAtomicStageReady must ultimately be backed by actual capability/transaction ownership; keep fail-closed on unsupported paths. Never remove guard as substitute for renderer.",
+        "Synthetic mock tests do not prove GPU physical behavior; runtime and user headset QA remain UNTESTED. Protect v0.03, ABI, private assets and N100 resource limits."
+      ],
       "acceptance": [
-        "Trace a distinct concrete render/loader/ABI/OVC/PBR path per cycle even when no new source fault is found",
-        "Fix confirmed defects with positive/negative regressions, source SHA and exact-SHA CI; never change code just to fabricate progress",
-        "When no change is warranted, preserve current behavior, record trace evidence/failed hypotheses and rotate next focus without closing the continuous task",
-        "Protect v0.03, x86 player, Quest3 physical QA, current model licensing, approved rights and deployment isolation"
+        "OVERRIDING PRIORITY: follow queue.atomic_stereo_plan; first unfinished A1-A6, starting A1 actual R7 D3D9 isolated left/right color+depth resource ownership and transaction entrypoint. Implement production backend, not another pure policy predicate or unrelated validator.",
+        "While A1-A4 incomplete, do NOT rotate to independent OVC/GLB/PBR/packaging fixes. Only investigate defects directly preventing current backend implementation. Existing ROTATING_FOCUS or generic defect-first wording is subordinate to this P0 plan.",
+        "Make a real source slice plus positive/negative regression and exact-SHA CI; advance milestone only with concrete production integration evidence. If blocked, implement smaller dependency/alternative in same milestone; after two no-implementation cycles switch approach, not topic.",
+        "Never blindly turn RuntimeExternalCarAtomicStageReady true. Implement real isolated whole-vehicle L/R color+depth stage, pair publication and native body-only callback integration before opt-in activation. Preserve stock both-eye fallback and scene depth, reset, state restoration, passengers, HUD and v0.03.",
+        "Keep EXT16-011 ACTIVE, record milestone evidence and next source slice. No new TASK_ID, no duplicate scores, no private asset upload, no automatic Quest3 pass."
       ],
+      "priority_rule": "P0: implement the missing whole-vehicle atomic stereo renderer before unrelated validation or asset cleanup. While A1-A4 incomplete, only backend implementation or tests/defects directly blocking its milestones count as primary work; no rotating off to independent OVC/GLB/PBR/package validators. CI follow-up is secondary.",
       "focus_rotation": [
-        "DX9Ex R7: left/right raster staging, texture/depth ownership, proof of all-or-stock transaction, failing right-eye injection",
-        "D3D9 R30/R33: direct/raw DIP bypass, HRESULT recovery, state restoration and original fallback",
-        "Retail x86 body wrapper ABI 46BD30/469600: preserve stock dashboard, shadow, passengers and glass, positive/negative call graph",
-        "v0.03 versus latest: 4:3 theatre/menu fullscreen, initial OpenXR focus and VDXR eye projections, no 2D fallback",
-        "Actual 16 car material contracts: OVC4 mesh integrity, DDS mip chains, tangent/UV, per-material normal+ORM and CRC",
-        "Glass transparency and PBR shading: alpha sort in both eyes, normal-map shader paths, reflections and depth write regression",
-        "Windows x86 DLL+x64 host exact-SHA tests: 16-car corrupt input negatives, packaging, isolated launch and reversible rollback",
-        "Slot provenance and optional exact 328 GTS / 575 SA / F430 Spider / Testarossa Spider: source-to-OVC quality without unsupported asset promotion",
-        "Graphics performance diagnosis: D3D9 render pass duplication, stereo replay, state churn, GPU synchronization and allocation; do not guess FPS",
-        "Repeat previous blocked hypotheses with new counterexamples: baseline vs latest branch for driver cockpit, speed/RPM gear, player overlays"
-      ],
-      "priority_rule": "No docs-only loops. First real code/model conversion, changed-area tests, then one exact-SHA end-to-end gate; duplicate SHA repeat forbidden."
+        "P0 ATOMIC_STEREO_BACKEND: implement first unfinished A1-A6 milestone in queue.atomic_stereo_plan; A1 real R7 isolated L/R color+depth ownership -> A2 whole vehicle staging -> A3 atomic pair publication -> A4 native callback integration. No unrelated validation rotation until A1-A4 done."
+      ]
     },
     "execution_contract": [
       "OVERRIDE previous single-slice workflow: A1-A3 backend implementation batch is integrated inactive. Start actual A4 body-only leaf and stock-only replay integration next; fix A1-A3 only where directly blocking A4, no exhaustive A1 review.",
@@ -4600,6 +4600,23 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 162,
+      "base_head": "1cd9972e40c348ec7f57dc22f12665ae24783a1e",
+      "source_material_sha": "e6c5978f249f0e095df09637eea5b0669f12790e",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "dd9cf1f4a60df592de95758e4bcbc17c1e7fa37a",
+        "tests/r7_external_vehicle_stage_transport_test.py": "22c597a67ed54b1104ae2a75951f6cf810165f4d",
+        "tests/r7_depth_bootstrap_restore_test.py": "04cb69c6a53b2829f00d2840a220cba9d8a7114f"
+      },
+      "focus": "A2/A4 actual main Clear ownership through post-glass native FIFO and mixed graph transfer",
+      "implementation": "Add physical post-glass depthless color-only full-viewport Clear receipt. Actual ClearDest captures exact flags, color and viewport before each private eye raster and completes only after real stock draw, exact RT/null-Z/viewport readback and right outer restore; internal ClearDest passes known arguments to raw owner. Native tail accepts only explicit Clear shape with no sampled inputs, matches eye FIFO and content serial. Unknown/partial clear or early ordered clear retires candidate only; unclassified native auxiliary draw must not bypass its physical ticket. Preserve exact original Clear submission/HRESULT and fallback, no asset/ABI/stable release changes. Mixed MRT/INTZ graph value receipts followed by real split stage, depthless Clear, HUD, optional retained Z rebind and EVENT/descriptor candidate or reserved stock transfer.",
+      "test": "Focused actual extracted C++17 -O0: R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 371; R30_SHARED_RESTORE_GENERATION_PASS 20; R7_BOOTSTRAP_GENERATION_PASS 24; R7_CLEAR_GENERATION_PASS 14; R7_FOLLOWUP_CLEAR_PASS 414; R7_AUXILIARY_FILL_PROVENANCE_PASS 855. Exact new source/test blobs with prior source snapshot dependencies on N100 minimal compile, no full game build. D3D9 and GPU mesh mocked, mixed graph value receipts are not real GPU producer pixels. Windows x86 DLL/x64 host CI pending. Runtime UNTESTED.",
+      "ci": "New final exact SHA push CI pending; do not infer from source-only mocks.",
+      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Mixed real GPU producer and all 16 OVC/material/HMD/FPS remain unverified. No activation, public ABI, v0.03 or private assets changed.",
+      "next_source_action": "Wire actual offscreen MRT/INTZ producer outputs, sampler attachment-role and serial ownership into the same full native leaf/transport path (not synthetic graph receipts); check upper raw Clear owners and exact physical outer restore. Continue A2/A4 and A3 transport fallback, then measured P3."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 161,
       "base_head": "43d96c7e82becda743fe77629bce0ad63d74fd7f",
       "focus": "A2/A4 physically depthless main HUD replay, retained scene depth and exact native finish/transport",
@@ -4608,17 +4625,6 @@
       "ci": "e2a602d9 exact package 46574085002 failed literal stock right-depth route marker; final source restores actual original nonnull binding and unmodified parity self-test passes locally. All-car 46574085015 OVC smoke failure, PBR HLSL job PASS. e2a602d9 Build/HUD observed in progress. Final exact SHA CI pending.",
       "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS A6 PENDING. No change to activation, public ABI, v0.03 or external assets. Full real mixed graph GPU, 16-car OVC/material/runtime and FPS unverified.",
       "next_source_action": "Continue A2/A4 actual mixed RTT/INTZ whole-leaf integration, including precise main color-only Clear receipt and post-glass ordering; then carry real auxiliary outputs to candidate/stock final descriptor. Do not infer Quest3/FPS or 16-car quality from CPU mocks."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 160,
-      "base_head": "c86a236c48efc08955505280660e16b5c55b2c13",
-      "focus": "A2/A3 exact native pair transfer owner and fenced descriptor identity",
-      "implementation": "Fence the native candidate publication callback with transport ownership checks before each physical copy and after final EVENT validation; bind the actual independent transport slot surfaces/handles/query through submission, reserve and descriptor. Reject live/private/other slot aliases before any write, including stock fallback. Validate native candidate eye identity and auxiliary serial across publication callback. Add actual native stage/transport owner mutation, alias and fenced descriptor identity negatives plus generic true-returning callback retirement matrix. Second slice distinguishes a successful candidate EVENT with candidate-only revocation from an actual failed EVENT. The slot retains its fenced candidate ticket, permanently retires candidate epoch, and uses the real pre-Present stock reserve or completed same-slot stock rewrite; owner/scene mutation still rejects. Revalidate after COM lease release and before final slot commit. Extend mixed MRT/INTZ receipt FIFO through actual ordered native stage and final transfer/descriptor, including attachment-role, clear-depth, sampled-depth-role and missing-tail negatives.",
-      "test": "First source checkpoint 5e1d49e3: extracted actual C++17 stage/transport 318 PASS and generic isolated transaction 508 PASS. Final production draft: stage/transport 327 PASS, generic transaction 508 PASS, including mixed MRT/INTZ receipt boundary through real split stage, both candidate and stock descriptor publication, and four successful/failed EVENT fallback modes. Native mixed offscreen graph itself was exercised by prior 159 auxiliary owner tests; new stage harness passes its value receipt, not real GPU pixels. N100 minimal temporary source compile -O0; GitHub DNS unavailable from ChatGPT environment. Prior 159 exact c86a236c Build 46566787211 and package 46566787226 success; multicar 46566787204 failed OVC smoke, PBR-HLSL job success. HMD UNTESTED.",
-      "ci": "New exact SHA pending.",
-      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Full 16-car OVC smoke and actual GPU mixed graph/HMD/FPS remain unverified. No activation, ABI, v0.03 or private asset changes.",
-      "next_source_action": "Continue production A2/A4: handle physically proven depthless main HUD replay and exact stock Z-null restoration without touching the retained private scene depth, then integrate real mixed RTT/INTZ producers with full ordered leaf. Preserve early-screen ordering and stock fallback; profile real GPU before claiming 120fps."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -4643,28 +4649,6 @@
       "A5 one-car F50 isolated package and instrumentation",
       "A6 installed 16-car expansion and materials"
     ],
-    "previous_policy": {
-      "revision": "20261125-P0",
-      "execution_contract": [
-        "Every :00/:30 cycle re-read latest HEAD and this plan; implement first unfinished milestone, not a new rotating topic. Start with production D3D9 code, not another boolean proof model.",
-        "Commit one meaningful backend slice with regression and exact SHA CI; continue next slice from actual source. If blocked, identify exact D3D9 call/ownership constraint and implement a smaller directly useful dependency or alternate viable approach inside same milestone; no docs-only completion.",
-        "After two consecutive cycles without implementation progress on a milestone, explicitly change architecture or approach within P0; do not merely rerun the same trace. Do not claim progress by weakening gates.",
-        "Advance milestone only on concrete production implementation plus appropriate tests and exact-SHA evidence; partial milestones stay IN_PROGRESS, track source SHA and remaining gap. Keep EXT16-011 ACTIVE and same ID.",
-        "RuntimeExternalCarAtomicStageReady must ultimately be backed by actual capability/transaction ownership; keep fail-closed on unsupported paths. Never remove guard as substitute for renderer.",
-        "Synthetic mock tests do not prove GPU physical behavior; runtime and user headset QA remain UNTESTED. Protect v0.03, ABI, private assets and N100 resource limits."
-      ],
-      "acceptance": [
-        "OVERRIDING PRIORITY: follow queue.atomic_stereo_plan; first unfinished A1-A6, starting A1 actual R7 D3D9 isolated left/right color+depth resource ownership and transaction entrypoint. Implement production backend, not another pure policy predicate or unrelated validator.",
-        "While A1-A4 incomplete, do NOT rotate to independent OVC/GLB/PBR/packaging fixes. Only investigate defects directly preventing current backend implementation. Existing ROTATING_FOCUS or generic defect-first wording is subordinate to this P0 plan.",
-        "Make a real source slice plus positive/negative regression and exact-SHA CI; advance milestone only with concrete production integration evidence. If blocked, implement smaller dependency/alternative in same milestone; after two no-implementation cycles switch approach, not topic.",
-        "Never blindly turn RuntimeExternalCarAtomicStageReady true. Implement real isolated whole-vehicle L/R color+depth stage, pair publication and native body-only callback integration before opt-in activation. Preserve stock both-eye fallback and scene depth, reset, state restoration, passengers, HUD and v0.03.",
-        "Keep EXT16-011 ACTIVE, record milestone evidence and next source slice. No new TASK_ID, no duplicate scores, no private asset upload, no automatic Quest3 pass."
-      ],
-      "priority_rule": "P0: implement the missing whole-vehicle atomic stereo renderer before unrelated validation or asset cleanup. While A1-A4 incomplete, only backend implementation or tests/defects directly blocking its milestones count as primary work; no rotating off to independent OVC/GLB/PBR/package validators. CI follow-up is secondary.",
-      "focus_rotation": [
-        "P0 ATOMIC_STEREO_BACKEND: implement first unfinished A1-A6 milestone in queue.atomic_stereo_plan; A1 real R7 isolated L/R color+depth ownership -> A2 whole vehicle staging -> A3 atomic pair publication -> A4 native callback integration. No unrelated validation rotation until A1-A4 done."
-      ]
-    },
     "operator_priority_completion": {
       "revision": "20261127-P0-P3-UNTIL-DONE",
       "stop_before_all_priorities_complete": false,
