@@ -2264,38 +2264,52 @@ namespace OutRunVRStereo
                 isolated=isolated&&rasterCurrent();
             }
             if(!isolated||!rasterCurrent())return declineCapture();
-            // Stock-only PMT omission is a read-only proof, not a private
-            // raster. Both private attachments were created and seeded for
-            // this generation. Do not bind or restore any state when no
-            // pixels will be written. The live draw still executes once.
-            if(omitRaster){
-                if(requireFullViewport||eyeCount!=1)return declineCapture();
-                ReleaseCom(depth);ReleaseCom(rt);
-                if(!current())return R7CandidateSeedResult::DirtyRestore;
-                return rasterCurrent()?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
-            }
-            // D3D setters can return success while a callback changes the
-            // actual binding. Probe before raster (not just after pixels have
-            // escaped) and after recovery, for all production scene replay.
+            // The initial geometry/MRT getters may have changed the
+            // captured live RT/Z. Verify geometry first and the complete
+            // attachment graph last, so no geometry getter follows the
+            // final physical destination proof.
+            const UINT slots=pair.simultaneousTargets;
             auto verify=[&](IDirect3DSurface9* expectedColor,IDirect3DSurface9* expectedZ,auto check,bool live=false){
                 if(!verifyPhysical)return true;
-                IDirect3DSurface9* color=nullptr;IDirect3DSurface9* z=nullptr;
                 D3DVIEWPORT9 vp{};RECT clip{};
-                bool ok=check()&&SUCCEEDED(d->GetRenderTarget(0,&color))&&check()&&color==expectedColor&&
+                if(!check()||!slots||slots>4||slots!=pair.simultaneousTargets||
+                    FAILED(d->GetViewport(&vp))||!check()||
+                    FAILED(d->GetScissorRect(&clip))||!check()||
+                    std::memcmp(&vp,live?&viewport:&rasterViewport,sizeof(vp))||
+                    std::memcmp(&clip,live?&scissor:&rasterScissor,sizeof(clip)))return false;
+                IDirect3DSurface9* color=nullptr;IDirect3DSurface9* z=nullptr;
+                bool ok=SUCCEEDED(d->GetRenderTarget(0,&color))&&check()&&color==expectedColor&&
                     readDepth(&z,expectedZ)&&check();
                 ReleaseCom(z);ReleaseCom(color);
                 if(!ok||!check())return false;
-                for(UINT slot=1;slot<pair.simultaneousTargets;++slot){
+                for(UINT slot=1;slot<slots;++slot){
                     const HRESULT hr=d->GetRenderTarget(slot,&color);
                     ok=!color&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
                     ReleaseCom(color);
                     if(!ok||!check())return false;
                 }
-                return SUCCEEDED(d->GetViewport(&vp))&&check()&&
-                    SUCCEEDED(d->GetScissorRect(&clip))&&check()&&
-                    std::memcmp(&vp,live?&viewport:&rasterViewport,sizeof(vp))==0&&
-                    std::memcmp(&clip,live?&scissor:&rasterScissor,sizeof(clip))==0;
+                return slots==pair.simultaneousTargets&&check();
             };
+            // Stock-only PMT omission is read-only. Release the capture
+            // references before the final live verification; their Release
+            // callbacks can also change bindings.
+            if(omitRaster){
+                if(requireFullViewport||eyeCount!=1)return declineCapture();
+                ReleaseCom(depth);ReleaseCom(rt);
+                if(!current())return R7CandidateSeedResult::DirtyRestore;
+                if(!rasterCurrent())return R7CandidateSeedResult::Unavailable;
+                if(!verify(expectedRt,expectedDepth,current,true))
+                    return R7CandidateSeedResult::DirtyRestore;
+                return rasterCurrent()?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
+            }
+            // No private write has happened yet. An originally valid live
+            // capture that changed during subsequent readback is not a clean
+            // fallback: the caller must not issue its stock draw blindly.
+            if(!verify(rt,depth,current,true)){
+                ReleaseCom(depth);ReleaseCom(rt);
+                return R7CandidateSeedResult::DirtyRestore;
+            }
+            if(!rasterCurrent())return declineCapture();
             bool seeded=true;
             for(unsigned i=firstEye;i<firstEye+eyeCount;++i){
                 const auto& eye=pair.eyes[i];
@@ -2352,6 +2366,11 @@ namespace OutRunVRStereo
             // Present alone keeps saved attachments valid but ends the raster
             // receipt; a generation change cannot prove a usable live target.
             if(!restored||!current())return R7CandidateSeedResult::DirtyRestore;
+            // Releasing the saved live references occurs AFTER restoration.
+            // Re-prove the same live graph before allowing the caller's
+            // physical stock draw, even when the private raster failed.
+            if(R7CandidateBoundarySerial==boundary&&!verify(expectedRt,expectedDepth,current,true))
+                return R7CandidateSeedResult::DirtyRestore;
             return seeded&&rasterCurrent()?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
         }
 
@@ -2758,8 +2777,10 @@ namespace OutRunVRStereo
                 [&](){return drawCall();},eye,1,false,omitRaster,true,[](IDirect3DDevice9* d,UINT slot) noexcept {
                     return SetRenderTargetHook.stdcall<HRESULT>(d,slot,static_cast<IDirect3DSurface9*>(nullptr));
                 },nullptr,nullptr,depthless);
+            const auto sameFrame=[&](){return PresentEpoch==epoch&&
+                R7CandidateBoundarySerial==boundary&&ExternalAtomicCandidates.generation==generation;};
             if(result!=R7CandidateSeedResult::Seeded){
-                ExternalAtomicReplayEpoch=0;
+                if(sameFrame())ExternalAtomicReplayEpoch=0;
                 return result;
             }
             if(PresentEpoch!=epoch||ExternalAtomicReplayEpoch!=epoch||R7CandidateBoundarySerial!=boundary||
@@ -2767,7 +2788,7 @@ namespace OutRunVRStereo
                 liveColor!=(eye==0?TrackedRenderTarget:RightEyeSurface)||
                 liveDepth!=(eye==0?TrackedDepthStencil:R7EffectiveRightEyeDepth())||
                 (depthless&&!R7RetainedMainDepthPair())){
-                ExternalAtomicReplayEpoch=0;
+                if(sameFrame())ExternalAtomicReplayEpoch=0;
                 return ExternalAtomicCandidates.generation!=generation?
                     R7CandidateSeedResult::DirtyRestore:R7CandidateSeedResult::Unavailable;
             }
@@ -7546,8 +7567,15 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const auto serial=R7AuxiliaryContentSerial;
             auto current=[&](){return ExternalAtomicCandidates.generation==generation&&
                 PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&R7AuxiliaryContentSerial==serial;};
+            D3DVIEWPORT9 viewport{};
+            if(!rt||!current()||FAILED(device->GetViewport(&viewport))||!current()||
+                viewport.X!=expected.X||viewport.Y!=expected.Y||
+                viewport.Width!=expected.Width||viewport.Height!=expected.Height||
+                viewport.MinZ!=expected.MinZ||viewport.MaxZ!=expected.MaxZ)return false;
+            // Geometry getters can dispatch a binding callback. Finish
+            // with the physical attachment identities, not the viewport.
             IDirect3DSurface9* actual=nullptr;
-            bool ok=rt&&current()&&SUCCEEDED(device->GetRenderTarget(0,&actual))&&actual==rt;
+            bool ok=SUCCEEDED(device->GetRenderTarget(0,&actual))&&actual==rt;
             ReleaseCom(actual);
             if(!ok||!current())return false;
             const auto slots=ExternalAtomicCandidates.simultaneousTargets;
@@ -7563,11 +7591,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const auto hr=device->GetDepthStencilSurface(&actual);
             ok=actual==depth&&(depth?SUCCEEDED(hr):hr==D3DERR_NOTFOUND);
             ReleaseCom(actual);
-            D3DVIEWPORT9 viewport{};
-            return ok&&current()&&SUCCEEDED(device->GetViewport(&viewport))&&current()&&
-                viewport.X==expected.X&&viewport.Y==expected.Y&&
-                viewport.Width==expected.Width&&viewport.Height==expected.Height&&
-                viewport.MinZ==expected.MinZ&&viewport.MaxZ==expected.MaxZ;
+            return ok&&current()&&slots==ExternalAtomicCandidates.simultaneousTargets;
         }
         // Candidate-only sampler verification can call the driver. Keep
         // sampler mismatch a soft fallback, but never raster stock into a
@@ -7576,8 +7600,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             IDirect3DDevice9* device,IDirect3DSurface9* rt,IDirect3DSurface9* depth,
             const D3DVIEWPORT9& viewport,std::uint64_t generation) noexcept
         {
-            if(!identity.Captured())return true;
-            identity.Verify();
+            if(identity.Captured())identity.Verify();
+            // A failed candidate has no sampler receipt, but the caller
+            // still crossed the same physical restore/COM release boundary.
             return R7VerifyNativeOuterRestore(device,rt,depth,viewport,generation);
         }
         // The raw draw finishes before its upper owner restores the live
@@ -7824,10 +7849,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // A same-generation Present invalidates replay, not the stock
             // operation. A retirement before this point vetoes all live IO.
             D3DVIEWPORT9 stockViewport{};
-            const bool needsViewport=pendingOmission.owner||stockIdentity.Captured();
+            // The raw caller owns extra RT/Z references until AFTER the
+            // private seed returns. Their last Release can mutate the live
+            // target even if the seed's own restoration was successful.
+            const bool needsViewport=eye>=0||pendingOmission.owner||stockIdentity.Captured();
             const bool stockViewportKnown=!needsViewport||
                 (current()&&SUCCEEDED(device->GetViewport(&stockViewport))&&current());
-            const bool stockBoundary=!stockIdentity.Captured()||
+            const bool stockBoundary=!needsViewport||
                 (stockViewportKnown&&R7VerifyStockSamplerBoundary(stockIdentity,device,
                     expectedRT,expectedDepth,stockViewport,generation));
             if(!current()||!stockBoundary){
