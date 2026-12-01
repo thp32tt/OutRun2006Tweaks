@@ -85,7 +85,8 @@ struct IDirect3DSurface9{
  std::uint64_t id=0,textureId=0,depthTextureId=0;unsigned refs=0;bool tagFail=false;unsigned pixels=0,edge=0;D3DSURFACE_DESC desc{};bool textureParent=false,containerFail=false;
  void AddRef(){++refs;}
  HRESULT GetContainer(const GUID&,void**);
- HRESULT GetDesc(D3DSURFACE_DESC* d){*d=desc;return S_OK;}
+ void (*onDesc)()=nullptr;
+ HRESULT GetDesc(D3DSURFACE_DESC* d){*d=desc;if(onDesc)onDesc();return S_OK;}
  HRESULT SetPrivateData(const GUID& guid,const void* p,DWORD n,DWORD){assert(n==8);if(tagFail)return E_FAIL;auto& value=guid.a==0xb7e28f62?textureId:guid.a==0x8f26c185?depthTextureId:id;std::memcpy(&value,p,8);return S_OK;}
  HRESULT GetPrivateData(const GUID& guid,void* p,DWORD* n){auto value=guid.a==0xb7e28f62?textureId:guid.a==0x8f26c185?depthTextureId:id;if(!value)return E_FAIL;std::memcpy(p,&value,8);*n=8;return S_OK;}
 };
@@ -955,7 +956,7 @@ int main(){
     assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=TrackedRenderTarget=&left;return S_OK;})==S_OK);
     assert(StretchRectDest(&game,&unknown,nullptr,&left,nullptr,0)==S_OK&&cl.pixels==49);
    }else if(fault==7){assert(!replay&&!ExternalAtomicReplayEpoch&&game.rt[1]==&aux&&!game.depth);}
-   else if(fault==12||fault==13){assert(replay==1&&!ExternalAtomicReplayEpoch&&!game.rt[1]&&!game.depth);}
+   else if(fault==12){assert(replay==1&&!ExternalAtomicReplayEpoch&&!game.rt[1]&&!game.depth);}
    else assert(!replay&&!ExternalAtomicReplayEpoch);
   }
   TrackedDepthStencil=&ld;++cases;
@@ -4014,6 +4015,50 @@ int main(){
   assert(ExternalAtomicReplayEpoch==PresentEpoch);
   assert(R7AuxiliaryContentSerial==serial+unsigned(!fault));
   reset();assert(!texture.refs&&!aux.refs);++cases;
+ }
+ // Native post-glass physical ColorFill must not raster after the
+ // layout proof retires the original FIFO owner. Same-eye leases release
+ // on both cancellation and successful physical/isolated writes.
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<3;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=true;replay.opaqueStaged=replay.glassStaged=true;
+  replay.opened=replay.closed=3;replay.physicalEntries=1;replay.omitted[0]=replay.omitted[1]=1;
+  auto* live=eye?&right:&left;auto* candidate=eye?&cr:&cl;
+  static unsigned mutation;mutation=fault;
+  if(fault)live->onDesc=+[](){
+   if(mutation==1)++PresentEpoch;else ++R7CandidateBoundarySerial;
+   ExternalAtomicReplayEpoch=PresentEpoch;
+  };
+  {
+   ScopedNativeVehicleStockReplay scope(replay);assert(replay.AuxiliaryTail());
+   RECT part{0,0,100,100};
+   const auto hr=ColorFillDest(&game,live,&part,73);
+   assert(hr==(fault?E_FAIL:S_OK)&&fills==(fault?0u:2u));
+   assert(ExternalAtomicReplayEpoch==PresentEpoch);
+   assert(replay.auxiliary[eye]==unsigned(!fault));
+  }
+  live->onDesc=nullptr;
+  assert(!live->refs&&!candidate->refs);
+  reset();++cases;
+ }
+ // Full standalone fill proof also crosses physical GetContainer/RT
+ // readback before the common copy/write owner captures its own boundary.
+ for(unsigned fault=0;fault<3;++fault){
+  reset();create();
+  static unsigned mutation;mutation=fault;
+  if(fault)onSurfaceRelease=+[](IDirect3DSurface9* p){
+   if(p!=&left)return;
+   onSurfaceRelease=nullptr;
+   if(mutation==1)++PresentEpoch;else ++R7CandidateBoundarySerial;
+   ExternalAtomicReplayEpoch=PresentEpoch;
+  };
+  const auto serial=R7AuxiliaryContentSerial;
+  const auto hr=ColorFillDest(&game,&aux,nullptr,73);
+  onSurfaceRelease=nullptr;
+  assert(hr==(fault?E_FAIL:S_OK)&&fills==unsigned(!fault));
+  assert(R7AuxiliaryContentSerial==serial+unsigned(!fault)&&ExternalAtomicReplayEpoch==PresentEpoch);
+  reset();++cases;
  }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;

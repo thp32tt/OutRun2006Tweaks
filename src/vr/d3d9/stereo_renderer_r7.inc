@@ -5980,8 +5980,9 @@ namespace OutRunVRStereo
                 // still crossed the same physical restore boundary. Validate
                 // the stock destination for BOTH success and fallback.
                 if(!stockFrame()||!verify(stock,stockDepth,stockFrame)){
+                    retire();cleanup();
                     dirty=!owner()||stockFrame();
-                    retire();cleanup();result=E_FAIL;return true;
+                    result=E_FAIL;return true;
                 }
                 if(!stockFrame()){
                     stockIdentity.Release();cleanup();
@@ -6696,14 +6697,16 @@ namespace OutRunVRStereo
                  static_cast<std::uint32_t>(saved.top),static_cast<std::uint32_t>(saved.right),
                  static_cast<std::uint32_t>(saved.bottom)}});
             const R7NativeAuxiliaryStamp nativeStamp{};
-            auto proof=rect?R7AuxiliaryFillProof{}:R7CaptureAuxiliaryFill(device,destination);
             const auto generation=ExternalAtomicCandidates.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            auto proof=rect?R7AuxiliaryFillProof{}:R7CaptureAuxiliaryFill(device,destination);
+            if(!sameOwner())return E_FAIL;
             auto rectCurrent=[&](){return !rect||(rect->left==saved.left&&rect->top==saved.top&&rect->right==saved.right&&rect->bottom==saved.bottom);};
             bool physical=false;
             const HRESULT hr=R7ExecuteAtomicSurfaceWrite(device,nullptr,destination,true,
                 [&](IDirect3DSurface9*,IDirect3DSurface9* d){
                     if(!physical){
+                        if(!sameOwner())return E_FAIL;
                         physical=true;
                         if(!rectCurrent()&&sameOwner())ExternalAtomicReplayEpoch=0;
                         const auto result=ColorFillHook.stdcall<HRESULT>(device,d,rect,color);
