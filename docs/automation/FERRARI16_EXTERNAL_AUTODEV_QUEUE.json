@@ -4387,16 +4387,16 @@
           "next_trace": "Confirm iteration60 exact SHA CI. Trace R7 initial dirty RT/depth/viewport restore ownership (pending iteration59 hypothesis), plus whole-vehicle pair-atomic staging backend and overlay lifecycle; maintain hard disabled external live-eye gate until proven. Inspect overlay-specific material/gear visual quality only with private asset evidence."
         }
       ],
-      "latest_material_sha": "1ac79bdcd17a5cfd633e3b35ff72c233d6d5acfa",
-      "latest_static_ci": "Iteration163 focused actual-body 863+375 PASS; new exact Windows/all-car CI pending; iteration162 all-car OVC smoke failed.",
-      "next_focus": "Continue real A2/A4 mixed native leaf integration: exercise actual producer and actual consumer under the same ordered-stage and transport fixture, then audit direct live/shared copy/fill and raw offscreen Clear ownership and actual restore. Do not activate based on mock receipts."
+      "latest_material_sha": "e499e58b1b410275a0b36d792261bdab71c620c4",
+      "latest_static_ci": "Iteration164 targeted actual-body 9+10 PASS; full focused suites timed out; new exact CI pending; previous Build upstream download/All-Car OVC failure.",
+      "next_focus": "Wire actual MRT/INTZ producer and sampler consumer into one real ordered-stage transfer fixture; audit raw offscreen Clear full argument path and R29/R30 outer physical restore receipt owners. Check latest exact CI first and resolve real compile failures; use compact extraction tests rather than repeated N100 full compiles."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-01T14:08:04+09:00",
+  "last_updated_kst": "2026-12-01T14:37:48+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -4600,6 +4600,24 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 164,
+      "base_head": "23d47595dc788cb555249834c3779a66113a0596",
+      "source_material_sha": "e499e58b1b410275a0b36d792261bdab71c620c4",
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "897f7d10dfdd2b0e40e83aec8276943672deb4ff",
+        "tests/r7_auxiliary_fill_provenance_test.py": "cce746afb52e402bc3ae1530637c08de21236e26",
+        "tests/r7_external_vehicle_stage_transport_test.py": "dc68fa888f6b178fe1a1eb290201eaa69406876e",
+        "tests/r7_depth_bootstrap_restore_test.py": "101b2cf50fd2bcb661969e74f52b007c93d616d2"
+      },
+      "focus": "A2/A4 direct native Copy/Fill lifetime, matching layouts and actual main outer restore before A3 native FIFO completion",
+      "implementation": "R7ExecuteAtomicSurfaceWrite holds private source/destination COM leases across the physical stock callback for native copies and fills; captures physical layouts into the same native graph, rejects same-generation attachment replacement and mismatch, releases leases before FIFO completion, retires only its own epoch on late failure, preserves stock call and HRESULT. Fill must obtain a physical ticket whenever a native owner requires one, not only tail. R7VerifyNativeOuterRestore verifies original left RT0, detached secondary MRT slots, actual depth or null Z and viewport including Z range with generation/epoch/boundary/content serial guards. Called by actual ExecuteStereoDraw and ClearDest after outer RIGHT restore before completing native receipt. No activation, ABI, asset or release edits.",
+      "test": "Focused actual extracted C++17 tests with only changed case blocks: direct shared HUD copy/fill tail 9 PASS, outer physical restore 10 PASS (19 total), exact changed draft and prior source snapshot dependencies. Tests cover wrong size/format, same-generation private target substitution, null Z, wrong RT/Z/viewport/Z range, unexpected MRT, failed read and stale generation. Full auxiliary/transport/bootstrap invocation and auxiliary-only full invocation timed out on N100; not PASS. Bootstrap stub adjusted for ticket owner; its full suite unverified. Local GitHub DNS unavailable; no full game build or HMD test.",
+      "ci": "New exact SHA CI pending. Previous 163 Build failed at upstream EXE download; all-car OVC smoke failed; PBR HLSL/HUD/isolated package succeeded.",
+      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Full changed suite and Windows compile unverified, all-car OVC and HMD/FPS still unverified. No live readiness changes. Direct native copy descriptor reads and COM leases add bounded CPU work; measure later.",
+      "next_source_action": "Wire actual MRT/INTZ producer and sampler consumer into one real ordered-stage transfer fixture; audit raw offscreen Clear full argument path and R29/R30 outer physical restore receipt owners. Check latest exact CI first and resolve real compile failures; use compact extraction tests rather than repeated N100 full compiles."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 163,
       "base_head": "ae31ba4d0ddce33122ea236a396a1148e0609901",
       "source_material_sha": "1ac79bdcd17a5cfd633e3b35ff72c233d6d5acfa",
@@ -4612,26 +4630,9 @@
       "focus": "A2/A4 actual mixed MRT/INTZ producer and sampler graph, explicit copy geometry, A3 leaf publication rejection",
       "implementation": "Carry value-only physical surface layouts (size/format/MSAA/quality), raster viewport/scissor/Z-range, retained depth role vs exact seed bits into native FIFO. Actual R7SceneDepthSamplerProof and R7SceneColorSamplerProof expose already-verified descriptor without extra sampler driver queries; per-role sampled layout is captured in actual sampler replacement. Actual R7TrySceneAuxiliaryRaster publishes output layout/geometry/depth lineage after verified stock and private operations; Clear explicitly captures no sampled textures. R7TrySceneAuxiliaryStretch captures immutable layout of stock/private source and destination from live leases before physical write in native leaf only; fail candidate on mismatch or changed serial, keep original copy exactly once. No live activation/ABI/release/asset changes. Add actual gap/tail producer mismatch viewport, scissor, depth range and native physical copy mismatch size/format regressions, plus split stage/transport receipt mismatches for output format, depth seed, retained role and sampled depth layout.",
       "test": "Focused actual extracted C++17 -O0: R7_AUXILIARY_FILL_PROVENANCE_PASS 863; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 375. N100 minimal compile on exact changed blobs with previous source snapshot dependencies; local GitHub DNS unavailable. Actual D3D9 owner code uses mocked driver; stage harness consumes value receipts rather than real GPU MRT pixels. No new full Windows build or 16-car material QA.",
-      "ci": "New final exact SHA push CI pending. Previous exact ae31ba4d Build/HUD/isolated package success; All-Car OVC smoke failure; PBR HLSL success.",
+      "ci": "Exact 23d47595: isolated package 46580795416 and HUD Inspector 46580795115 success; Build 46580795058 failed at Download upstream replacement EXE (not evidence of compilation failure); All-Car 46580795042 pbr-hlsl success, multicar failure at read-only OVC header/CRC/asset-layout/corruption smoke. No acceptance.",
       "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. No user HMD, GPU frame timing or all-car OVC acceptance. Extra value fields increase bounded native FIFO memory; actual performance not measured.",
       "next_source_action": "Continue real A2/A4 mixed native leaf integration: exercise actual producer and actual consumer under the same ordered-stage and transport fixture, then audit direct live/shared copy/fill and raw offscreen Clear ownership and actual restore. Do not activate based on mock receipts."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 162,
-      "base_head": "1cd9972e40c348ec7f57dc22f12665ae24783a1e",
-      "source_material_sha": "e6c5978f249f0e095df09637eea5b0669f12790e",
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "dd9cf1f4a60df592de95758e4bcbc17c1e7fa37a",
-        "tests/r7_external_vehicle_stage_transport_test.py": "22c597a67ed54b1104ae2a75951f6cf810165f4d",
-        "tests/r7_depth_bootstrap_restore_test.py": "04cb69c6a53b2829f00d2840a220cba9d8a7114f"
-      },
-      "focus": "A2/A4 actual main Clear ownership through post-glass native FIFO and mixed graph transfer",
-      "implementation": "Add physical post-glass depthless color-only full-viewport Clear receipt. Actual ClearDest captures exact flags, color and viewport before each private eye raster and completes only after real stock draw, exact RT/null-Z/viewport readback and right outer restore; internal ClearDest passes known arguments to raw owner. Native tail accepts only explicit Clear shape with no sampled inputs, matches eye FIFO and content serial. Unknown/partial clear or early ordered clear retires candidate only; unclassified native auxiliary draw must not bypass its physical ticket. Preserve exact original Clear submission/HRESULT and fallback, no asset/ABI/stable release changes. Mixed MRT/INTZ graph value receipts followed by real split stage, depthless Clear, HUD, optional retained Z rebind and EVENT/descriptor candidate or reserved stock transfer.",
-      "test": "Focused actual extracted C++17 -O0: R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 371; R30_SHARED_RESTORE_GENERATION_PASS 20; R7_BOOTSTRAP_GENERATION_PASS 24; R7_CLEAR_GENERATION_PASS 14; R7_FOLLOWUP_CLEAR_PASS 414; R7_AUXILIARY_FILL_PROVENANCE_PASS 855. Exact new source/test blobs with prior source snapshot dependencies on N100 minimal compile, no full game build. D3D9 and GPU mesh mocked, mixed graph value receipts are not real GPU producer pixels. Windows x86 DLL/x64 host CI pending. Runtime UNTESTED.",
-      "ci": "Exact ae31ba4d: Build 46577926153, HUD Inspector 46577926198, isolated package 46577926354 success. All-Car 46577926099 failure; pbr-hlsl job success; multicar job 142404988137 failed at read-only OVC header/CRC/asset-layout/corruption smoke. No full acceptance or asset credit.",
-      "remaining": "EXT16-011 ACTIVE; A1-A5 IN_PROGRESS, A6 PENDING. Mixed real GPU producer and all 16 OVC/material/HMD/FPS remain unverified. No activation, public ABI, v0.03 or private assets changed.",
-      "next_source_action": "Wire actual offscreen MRT/INTZ producer outputs, sampler attachment-role and serial ownership into the same full native leaf/transport path (not synthetic graph receipts); check upper raw Clear owners and exact physical outer restore. Continue A2/A4 and A3 transport fallback, then measured P3."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
