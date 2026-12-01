@@ -265,10 +265,16 @@ template<class Call> HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9*,Call&& ca
     return call();
 }
 bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept {return false;}
+namespace OutRunVR::DinoSidecar { void* ActiveNativeVehicleStockReplay=nullptr; }
+bool nativeClearAllowed=true;
+bool R7NativeOrderedMainScreenAllowed(bool clearing=false,bool explicitWrite=false){
+    assert(clearing&&!explicitWrite);return nativeClearAllowed;
+}
 bool sceneClearRoute=false,sceneClearDirty=false;unsigned sceneClearCalls=0;
+D3DCOLOR expectedSceneColor=0;float expectedSceneZ=1.f;DWORD expectedSceneStencil=0;
 template<class Clear> bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Clear& clear,bool isClear,HRESULT& hr,bool& dirty,DWORD flags,bool full,
     bool up,bool indexed,bool known,D3DCOLOR color,float z,DWORD stencil){
-    assert(isClear&&!up&&!indexed&&known&&color==0&&z==1.f&&stencil==0);
+    assert(isClear&&!up&&!indexed&&known&&color==expectedSceneColor&&z==expectedSceneZ&&stencil==expectedSceneStencil);
     if(!sceneClearRoute)return false;
     assert(flags==7&&full);++sceneClearCalls;
     dirty=sceneClearDirty;hr=dirty?E_FAIL:clear();return true;
@@ -321,6 +327,8 @@ void ResetProbe(unsigned failure){
     InternalStereoPass=false;StereoBaseCallbacksArmed=true;
     internalClearCalls=internalClearFlags=0;ExternalAtomicReplayEpoch=0;
     sceneClearRoute=sceneClearDirty=false;sceneClearCalls=0;
+    OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay=nullptr;nativeClearAllowed=true;
+    expectedSceneColor=0;expectedSceneZ=1.f;expectedSceneStencil=0;
     R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;
 }
 int main(){
@@ -396,6 +404,17 @@ int main(){
         assert(deferredClearCalls==1&&step==unsigned(!dirty)&&notes==unsigned(dirty));
         deferredClearRoute=false;
     }
+    ResetProbe(0);sceneClearRoute=true;ExternalAtomicReplayEpoch=PresentEpoch;
+    expectedSceneColor=0xff114422u;expectedSceneZ=0.25f;expectedSceneStencil=9;
+    assert(ClearDest(&dev,0,nullptr,7,expectedSceneColor,expectedSceneZ,expectedSceneStencil)==D3D_OK);
+    assert(sceneClearCalls==1&&step==1);
+    // A native main clear forbidden by the ordered opaque/glass boundary
+    // must still execute stock, without reseeding the optional candidate.
+    ResetProbe(0);testingFollowup=true;ExternalAtomicReplayEpoch=PresentEpoch;
+    Settings::VRExternalFerrariTest=true;
+    OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay=&dev;nativeClearAllowed=false;
+    assert(ClearDest(&dev,0,nullptr,7,0,1.f,0)==D3D_OK);
+    assert(!ExternalAtomicReplayEpoch&&!candidateCalls&&!followupCalls[0]&&!followupCalls[1]&&clearCalls==2);
     // Actual follow-up Clear path: each eye is replayed before its live Clear.
     // The stock clear count and HRESULT must survive unavailable candidates.
     unsigned cases=0;
