@@ -118,6 +118,21 @@ struct NativeSharedAuxiliaryInput {
 constexpr std::uint8_t NativeSceneCopyRole(unsigned slot) noexcept {
     return static_cast<std::uint8_t>(slot/2u+1u);
 }
+// Value-only layout of a physically proved attachment. Pair roles are
+// allocation indices, not proof that the two eyes use equivalent surfaces.
+struct NativeAuxiliaryAttachmentLayout {
+    std::uint32_t width=0,height=0,format=0,samples=0,quality=0;
+    template<class Desc>
+    static NativeAuxiliaryAttachmentLayout From(const Desc& d) noexcept {
+        return {static_cast<std::uint32_t>(d.Width),static_cast<std::uint32_t>(d.Height),
+            static_cast<std::uint32_t>(d.Format),static_cast<std::uint32_t>(d.MultiSampleType),
+            static_cast<std::uint32_t>(d.MultiSampleQuality)};
+    }
+    bool Same(const NativeAuxiliaryAttachmentLayout& rhs) const noexcept {
+        return width==rhs.width&&height==rhs.height&&format==rhs.format&&
+            samples==rhs.samples&&quality==rhs.quality;
+    }
+};
 struct NativeAuxiliaryInputGraph {
     std::uint32_t color=0,depth=0,shared=0;
     // For each scene-dependent sampler, one-based index of its first
@@ -126,17 +141,34 @@ struct NativeAuxiliaryInputGraph {
     bool captured=false,mainDepthAbsent=false;
     std::uint8_t sceneRoles[21]{},outputRoles[4]{};
     NativeSharedAuxiliaryInput sharedInputs[21]{};
+    // One layout per normalized logical scene role, not per sampler.
+    // Color and INTZ may share a role but never a physical attachment.
+    NativeAuxiliaryAttachmentLayout sampledColor[4]{},sampledDepth[4]{},
+        outputColor[4]{},outputDepth{},copySource{},copyDestination{};
+    std::uint32_t viewport[4]{},depthRange[2]{};
+    std::int32_t scissor[4]{};
+    std::uint8_t retainedDepthRole=0;
+    std::uint32_t depthSeedFlags=0;
+    bool rasterCaptured=false;
     // The deferred full clear is part of the producer, not a draw count.
     NativeAuxiliaryRasterShape initialization{};
     bool Same(const NativeAuxiliaryInputGraph& rhs) const noexcept {
         if(captured!=rhs.captured||mainDepthAbsent!=rhs.mainDepthAbsent||
             color!=rhs.color||depth!=rhs.depth||shared!=rhs.shared||
+            rasterCaptured!=rhs.rasterCaptured||retainedDepthRole!=rhs.retainedDepthRole||
+            depthSeedFlags!=rhs.depthSeedFlags||!outputDepth.Same(rhs.outputDepth)||
+            !copySource.Same(rhs.copySource)||!copyDestination.Same(rhs.copyDestination)||
             !initialization.Same(rhs.initialization))return false;
         for(unsigned i=0;i<21;++i){
             if(aliases[i]!=rhs.aliases[i]||sceneRoles[i]!=rhs.sceneRoles[i])return false;
             if((shared&(std::uint32_t{1}<<i))&&!sharedInputs[i].Same(rhs.sharedInputs[i]))return false;
         }
-        for(unsigned i=0;i<4;++i)if(outputRoles[i]!=rhs.outputRoles[i])return false;
+        for(unsigned i=0;i<4;++i){
+            if(outputRoles[i]!=rhs.outputRoles[i]||!sampledColor[i].Same(rhs.sampledColor[i])||
+                !sampledDepth[i].Same(rhs.sampledDepth[i])||!outputColor[i].Same(rhs.outputColor[i])||
+                viewport[i]!=rhs.viewport[i]||scissor[i]!=rhs.scissor[i])return false;
+        }
+        if(depthRange[0]!=rhs.depthRange[0]||depthRange[1]!=rhs.depthRange[1])return false;
         return true;
     }
 };

@@ -716,6 +716,12 @@ struct Fixture {
                 graph.color=1u;graph.aliases[0]=1;graph.sceneRoles[0]=1;
                 graph.outputRoles[0]=2;graph.outputRoles[2]=3;
                 graph.initialization={NativeAuxiliaryRasterKind::Clear,{7,31,0x3f800000u,0}};
+                graph.rasterCaptured=true;graph.viewport[2]=800;graph.viewport[3]=600;
+                graph.outputColor[0]={800,600,1,0,0};graph.outputColor[2]={800,600,1,0,0};
+                graph.outputDepth={800,600,0x5a544e49u,0,0};graph.depthSeedFlags=6;
+                if(eye&&fault==15)graph.outputColor[2].format=2;
+                if(eye&&fault==16)graph.depthSeedFlags=2;
+                if(eye&&fault==17)graph.retainedDepthRole=3;
                 if(eye&&fault==1)graph.outputRoles[2]=4;
                 if(eye&&fault==2)graph.initialization.args[2]=0x3f000000u;
                 ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,{4,0,0,12,0,1}});
@@ -726,6 +732,10 @@ struct Fixture {
                 ticket.inputs.captured=true;ticket.inputs.color=5u|(1u<<20);ticket.inputs.depth=2;
                 ticket.inputs.aliases[0]=ticket.inputs.aliases[20]=1;ticket.inputs.aliases[1]=2;ticket.inputs.aliases[2]=3;
                 ticket.inputs.sceneRoles[0]=ticket.inputs.sceneRoles[20]=ticket.inputs.sceneRoles[1]=2;ticket.inputs.sceneRoles[2]=3;
+                ticket.inputs.sampledColor[1]={800,600,1,0,0};
+                ticket.inputs.sampledColor[2]={800,600,1,0,0};
+                ticket.inputs.sampledDepth[1]={800,600,0x5a544e49u,0,0};
+                if(eye&&fault==18)ticket.inputs.sampledDepth[1].width=640;
                 if(eye&&fault==3)ticket.inputs.sceneRoles[1]=4;
                 d.rt=&stock[eye];d.depth=&stockZ[eye];
                 auto draw=[&](){assert(d.rt==&priv[eye]&&d.depth==&privZ[eye]);++d.rt->draws;++d.depth->draws;return S_OK;};
@@ -829,9 +839,9 @@ int main(){
     }
     // Mixed graph evidence at the native receipt boundary, followed by
     // real split stage, actual final copy, EVENT and descriptor writer.
-    for(unsigned fault=0;fault<15;++fault){
+    for(unsigned fault=0;fault<19;++fault){
         Fixture f;const auto result=f.MixedReceiptStage(fault);
-        if((fault>=1&&fault<=4)||fault==7||fault==8||fault==11||fault==12){
+        if((fault>=1&&fault<=4)||fault==7||fault==8||fault==11||fault==12||fault>=15){
             assert(result==IsolatedStageResult::Unavailable&&!ExternalAtomicReplayEpoch);
             assert(!f.Transfer().handled&&!copyCalls&&!fenceCalls);++cases;continue;
         }

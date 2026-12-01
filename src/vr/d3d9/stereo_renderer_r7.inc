@@ -4496,10 +4496,12 @@ namespace OutRunVRStereo
         template<class Copy,class Current>
         bool R7SceneDepthSamplerProof(IDirect3DDevice9* device,const Copy& entry,
             IDirect3DBaseTexture9* input,IDirect3DBaseTexture9** replacement,Current current,
-            bool deferAttachments=false) noexcept
+            bool deferAttachments=false,
+            OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout* layout=nullptr) noexcept
         {
             if(!replacement)return false;
             *replacement=nullptr;
+            if(layout)*layout={};
             const auto c=entry;
             if(!current()||!c.depthTextureId||c.depthTextureEpoch!=PresentEpoch||
                 c.epoch!=PresentEpoch||c.boundary!=R7CandidateBoundarySerial||
@@ -4516,7 +4518,10 @@ namespace OutRunVRStereo
                 mirrorParent==c.mirrorDepthTexture&&current()&&sd.Width==md.Width&&sd.Height==md.Height&&
                 sd.Format==md.Format&&(deferAttachments||R7DepthTextureUnbound(device,stock,current,mirror))&&current();
             ReleaseCom(stockParent);ReleaseCom(mirror);ReleaseCom(stock);
-            if(ok&&current()){*replacement=mirrorParent;mirrorParent=nullptr;}
+            if(ok&&current()){
+                if(layout)*layout=OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout::From(sd);
+                *replacement=mirrorParent;mirrorParent=nullptr;
+            }
             ReleaseCom(mirrorParent);return *replacement&&current();
         }
         // Color RTTs obey the same detached-input rule as depth. A cached
@@ -4525,10 +4530,12 @@ namespace OutRunVRStereo
         template<class Copy,class Current>
         bool R7SceneColorSamplerProof(IDirect3DDevice9* device,const Copy& entry,
             IDirect3DBaseTexture9* input,IDirect3DBaseTexture9** replacement,Current current,
-            bool deferAttachments=false) noexcept
+            bool deferAttachments=false,
+            OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout* layout=nullptr) noexcept
         {
             if(!replacement)return false;
             *replacement=nullptr;
+            if(layout)*layout={};
             const auto c=entry;
             if(!current()||!c.colorValid||!c.id||c.epoch!=PresentEpoch||
                 c.boundary!=R7CandidateBoundarySerial||!c.stock||!c.mirror||
@@ -4556,7 +4563,10 @@ namespace OutRunVRStereo
                 (deferAttachments||R7AuxiliaryUnbound(device,stock,mirror))&&current();
             ReleaseCom(level);ReleaseCom(stockDevice);ReleaseCom(mirrorDevice);
             ReleaseCom(mirror);ReleaseCom(stock);
-            if(ok&&current()){*replacement=parent;parent=nullptr;}
+            if(ok&&current()){
+                if(layout)*layout=OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout::From(sd);
+                *replacement=parent;parent=nullptr;
+            }
             ReleaseCom(parent);return *replacement&&current();
         }
         // Run only within the private eye attachment transaction. Capture
@@ -4587,6 +4597,7 @@ namespace OutRunVRStereo
                 unsigned first=0;
                 std::uint8_t sceneRole=0;
                 OutRunVR::DinoSidecar::NativeSharedAuxiliaryInput sharedIdentity{};
+                OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout layout{};
                 bool depth=false,shared=false,touched=false,captured=false;} bindings[21]{};
             const DWORD mask=pair.sceneSamplerMask;
             bool ok=current()&&(mask&0xffffu)==0xffffu&&!(mask&~0x1fffffu),changed=false;
@@ -4628,14 +4639,14 @@ namespace OutRunVRStereo
                     b.sceneRole=OutRunVR::DinoSidecar::NativeSceneCopyRole(
                         static_cast<unsigned>(selected-&pair.sceneCopies[0]));
                 if(matched&&!privateInput&&!ambiguous&&depthMatch){
-                    ok=R7SceneDepthSamplerProof(device,c,b.stock,&b.replacement,current,true)&&current();
+                    ok=R7SceneDepthSamplerProof(device,c,b.stock,&b.replacement,current,true,nativeInputs?&b.layout:nullptr)&&current();
                     if(ok){b.source=c.stockDepth;b.mirror=c.mirrorDepth;b.depth=true;}
                 }else if(matched&&!privateInput&&!ambiguous){
                     // Unlike the standalone immediate-copy serial, this
                     // immutable snapshot survives ordinary main-eye rasters.
                     // Every explicit writer and offscreen attachment owner
                     // retires the epoch before it can mutate this texture.
-                    ok=R7SceneColorSamplerProof(device,c,b.stock,&b.replacement,current,true)&&current();
+                    ok=R7SceneColorSamplerProof(device,c,b.stock,&b.replacement,current,true,nativeInputs?&b.layout:nullptr)&&current();
                     if(ok){b.source=c.stock;b.mirror=c.mirror;}
                 }else if(tainted||privateInput)ok=false;
                 else{
@@ -4724,15 +4735,21 @@ namespace OutRunVRStereo
                     if(source.shared){
                         inputs.shared|=bit;inputs.sharedInputs[i]=source.sharedIdentity;
                     }
-                    else if(source.depth)inputs.depth|=bit;
-                    else inputs.color|=bit;
+                    else{
+                        if(!source.sceneRole||source.sceneRole>4){ok=false;break;}
+                        if(source.depth){
+                            inputs.depth|=bit;inputs.sampledDepth[source.sceneRole-1]=source.layout;
+                        }else{
+                            inputs.color|=bit;inputs.sampledColor[source.sceneRole-1]=source.layout;
+                        }
+                    }
                     inputs.aliases[i]=static_cast<std::uint8_t>(first+1);
                     inputs.sceneRoles[i]=source.sceneRole;
                 }
             }
             bool substitutes=false;
             for(const auto& b:bindings)substitutes|=b.replacement!=nullptr;
-            ok=completeCapture&&(!substitutes||detached());
+            ok=ok&&completeCapture&&(!substitutes||detached());
             for(auto& b:bindings)if(ok&&b.replacement){
                 b.touched=true;changed=true;
                 ok=current()&&SUCCEEDED(device->SetTexture(b.slot,b.replacement))&&current();
@@ -5622,11 +5639,31 @@ namespace OutRunVRStereo
             if(delayed||deferredDepthSeed)
                 nativeInputs.initialization=R7SceneClearShape(delayed?deferred.deferredFlags:deferredDepthFlags,
                     deferred.deferredColor,deferred.deferredZ,deferred.deferredStencil);
-            // Equal MRT masks cannot pair different logical RTT routes.
-            nativeInputs.outputRoles[0]=OutRunVR::DinoSidecar::NativeSceneCopyRole(selected);
-            for(unsigned slot=1;slot<4;++slot)
-                if(outputs[slot].selected<count)
-                    nativeInputs.outputRoles[slot]=OutRunVR::DinoSidecar::NativeSceneCopyRole(outputs[slot].selected);
+            // Match the physically verified output graph, not just its
+            // allocation roles. Identical MRT masks can hide format/size,
+            // viewport/scissor and retained-Z lineage differences.
+            if(nativePhysical){
+                if(clear)nativeInputs.captured=true; // Clear samples no textures
+                nativeInputs.rasterCaptured=true;
+                nativeInputs.viewport[0]=viewport.X;nativeInputs.viewport[1]=viewport.Y;
+                nativeInputs.viewport[2]=viewport.Width;nativeInputs.viewport[3]=viewport.Height;
+                std::memcpy(&nativeInputs.depthRange[0],&viewport.MinZ,sizeof(float));
+                std::memcpy(&nativeInputs.depthRange[1],&viewport.MaxZ,sizeof(float));
+                nativeInputs.scissor[0]=clip.left;nativeInputs.scissor[1]=clip.top;
+                nativeInputs.scissor[2]=clip.right;nativeInputs.scissor[3]=clip.bottom;
+                nativeInputs.outputRoles[0]=NativeSceneCopyRole(selected);
+                nativeInputs.outputColor[0]=NativeAuxiliaryAttachmentLayout::From(desc);
+                for(unsigned slot=1;slot<4;++slot)
+                    if(outputs[slot].selected<count){
+                        nativeInputs.outputRoles[slot]=NativeSceneCopyRole(outputs[slot].selected);
+                        nativeInputs.outputColor[slot]=NativeAuxiliaryAttachmentLayout::From(outputs[slot].desc);
+                    }
+                if(expectedDepth){
+                    nativeInputs.outputDepth=NativeAuxiliaryAttachmentLayout::From(depthDesc);
+                    nativeInputs.retainedDepthRole=seed?0:NativeSceneCopyRole(depthSource);
+                    nativeInputs.depthSeedFlags=seed?seedFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL):0;
+                }
+            }
             if(!current()||!nativeStamp.CompletePhysical(nativeTicket)||
                 !nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole,nativeInputs))
                 ExternalAtomicReplayEpoch=0;
@@ -5691,10 +5728,21 @@ namespace OutRunVRStereo
             auto retire=[&](){if(owner())ExternalAtomicReplayEpoch=0;};
             const bool nativePhysical=nativeStamp.NeedsPhysicalTicket();
             auto reserve=[&](){return nativePhysical?nativeStamp.ReservePhysical():0;};
+            NativeAuxiliaryAttachmentLayout copySource{},copyDestination{};
+            auto captureLayout=[&](IDirect3DSurface9* live,IDirect3DSurface9* isolated,
+                NativeAuxiliaryAttachmentLayout& layout){
+                if(!nativePhysical)return true; // no extra getters outside the native leaf
+                D3DSURFACE_DESC a{},b{};
+                if(!live||!isolated||!current(before)||FAILED(live->GetDesc(&a))||
+                    !current(before)||FAILED(isolated->GetDesc(&b))||!current(before))return false;
+                layout=NativeAuxiliaryAttachmentLayout::From(a);
+                return layout.width&&layout.height&&layout.Same(NativeAuxiliaryAttachmentLayout::From(b));
+            };
             auto complete=[&](std::uint64_t token,unsigned eye,NativeAuxiliaryRasterDomain domain,
                 unsigned role,int sourceSlot,int destinationSlot){
                 NativeAuxiliaryInputGraph inputs{};
                 inputs.captured=true;
+                inputs.copySource=copySource;inputs.copyDestination=copyDestination;
                 if(sourceSlot>=0){
                     inputs.color=1u;inputs.aliases[0]=1u;
                     inputs.sceneRoles[0]=NativeSceneCopyRole(static_cast<unsigned>(sourceSlot));
@@ -5734,10 +5782,12 @@ namespace OutRunVRStereo
                     mirror=proof.mirror;mirror->AddRef();
                     if(current(before)){target=pair.eyes[dstEye].color;target->AddRef();}
                 }
+                const bool layouts=mirror&&target&&captureLayout(source,mirror,copySource)&&
+                    captureLayout(destination,target,copyDestination);
                 R7InvalidateSealedContent();
                 const auto serial=before+1;
-                const auto ticket=mirror&&target&&current(serial)&&rectsCurrent()?reserve():0;
-                if(!mirror||!target||!current(serial)||!rectsCurrent()||(nativePhysical&&!ticket))retire();
+                const auto ticket=layouts&&current(serial)&&rectsCurrent()?reserve():0;
+                if(!layouts||!mirror||!target||!current(serial)||!rectsCurrent()||(nativePhysical&&!ticket))retire();
                 result=stock();
                 if(SUCCEEDED(result)&&mirror&&target&&current(serial)&&rectsCurrent()&&
                     pair.sceneCopies[selected].stock==source&&pair.sceneCopies[selected].mirror==mirror&&
@@ -5879,6 +5929,11 @@ namespace OutRunVRStereo
                 R7AuxiliaryUnbound(device,mirror)&&inputCurrent(before)){
                 candidate=input;candidate->AddRef();
             }
+            // Before the stock write, capture source and destination layouts
+            // while both private leases are alive. Null rectangles imply the
+            // whole actual surface, not an equal region across different sizes.
+            const bool layouts=candidate&&mirror&&captureLayout(source,candidate,copySource)&&
+                captureLayout(destination,mirror,copyDestination);
             // The stock surface can only contain the most recent physical
             // producer's pixels. Keep the other eye allocation but retire its
             // content receipt BEFORE overwrite; no stale private substitution.
@@ -5888,8 +5943,8 @@ namespace OutRunVRStereo
             if(!current(before))retire();
             R7InvalidateSealedContent();
             const auto serial=before+1;
-            const auto ticket=candidate&&current(serial)&&rectsCurrent()?reserve():0;
-            if(!candidate||!current(serial)||!rectsCurrent()||(nativePhysical&&!ticket))retire();
+            const auto ticket=layouts&&current(serial)&&rectsCurrent()?reserve():0;
+            if(!layouts||!candidate||!current(serial)||!rectsCurrent()||(nativePhysical&&!ticket))retire();
             result=stock();
             proof.serial=serial;
             bool ok=SUCCEEDED(result)&&candidate&&mirror&&current(serial)&&rectsCurrent()&&

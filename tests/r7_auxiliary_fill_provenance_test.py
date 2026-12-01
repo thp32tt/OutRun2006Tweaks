@@ -54,7 +54,7 @@ constexpr GUID IID_IDirect3DDevice9{1,0,0,{}},IID_IDirect3DTexture9{2,0,0,{}};
 struct RECT{int left=0,top=0,right=800,bottom=600;};
 struct D3DRECT{};struct D3DRECTPATCH_INFO{};struct D3DTRIPATCH_INFO{};
 struct D3DSURFACE_DESC{UINT Width=800,Height=600;DWORD Usage=1;D3DPOOL Pool=0;D3DMULTISAMPLE_TYPE MultiSampleType=0;D3DFORMAT Format=1;DWORD MultiSampleQuality=0;};
-struct D3DVIEWPORT9{UINT X=0,Y=0,Width=800,Height=600;};
+struct D3DVIEWPORT9{UINT X=0,Y=0,Width=800,Height=600;float MinZ=0,MaxZ=1;};
 constexpr DWORD D3DRS_ZENABLE=7,D3DRS_STENCILENABLE=52,D3DRS_COLORWRITEENABLE=168,D3DZB_FALSE=0;
 constexpr DWORD D3DCLEAR_TARGET=1,D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4,D3DUSAGE_DEPTHSTENCIL=2,D3DDMAPSAMPLER=256,D3DRTYPE_TEXTURE=3,D3DRTYPE_CUBETEXTURE=4,D3DRTYPE_VOLUMETEXTURE=5;
 constexpr D3DFORMAT D3DFMT_D16=80,D3DFMT_D32=71,D3DFMT_D24X8=77,D3DFMT_D24S8=75,D3DFMT_D24X4S4=79,D3DFMT_D15S1=73,D3DFMT_D24FS8=83;
@@ -2286,7 +2286,7 @@ int main(){
  }
  // Actual native physical copy/resolve graph: each eye seeds an
  // independent RTT and composites it back to that eye in FIFO order.
- for(unsigned fault=0;fault<8;++fault){
+ for(unsigned fault=0;fault<10;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
@@ -2308,7 +2308,11 @@ int main(){
       if(eye&&fault==2){copyFail=copies+2;}
       if(eye&&fault==3){copyCallbackAt=copies+1;onCopy=[](){currentCommand={};};}
       if(eye&&fault==4){copyCallbackAt=copies+1;onCopy=[](){assert(!ActiveNativeVehicleStockReplay->ReserveRasterTicket());};}
+      if(eye&&fault==8){output->desc.Width=640;privateCopies[privateAlloc].desc.Width=640;}
+      if(eye&&fault==9){output->desc.Format=2;privateCopies[privateAlloc].desc.Format=2;}
+      const auto before=copies;
       assert(StretchRectDest(&game,live,nullptr,output,nullptr,eye&&fault==5?1:0)==S_OK);
+      if(eye&&fault>=8)assert(copies==before+2&&replay.failed&&!ExternalAtomicReplayEpoch);
       if(!ExternalAtomicReplayEpoch)break;
       RECT part{0,0,100,100};if(eye&&fault==6)part.right=101;
       if(eye&&fault==7){copyCallbackAt=copies+2;onCopy=[](){++R7CandidateBoundarySerial;};}
@@ -2858,7 +2862,7 @@ int main(){
  // Actual gap/tail pipeline: a live scene copy, two MRTs plus INTZ,
  // native shadow, mixed-input downstream producer and main consumer.
  // After glass, an explicit output copy also belongs to the same FIFO.
- for(unsigned tail=0;tail<2;++tail)for(unsigned fault=0;fault<5;++fault){
+ for(unsigned tail=0;tail<2;++tail)for(unsigned fault=0;fault<8;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
@@ -2892,11 +2896,18 @@ int main(){
     auto& secondary=ExternalAtomicCandidates.sceneCopies[4+eye];
     assert(primary.depthTextureEpoch==PresentEpoch&&secondary.colorValid);
     ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,{4,0,0,12,0,1}});
+    // Same logical roles but different physical raster geometry must not
+    // match a completed first-eye receipt. A partial viewport is legal for
+    // a retained producer, so it reaches the actual private + stock owner.
+    if(eye&&fault==5)game.vp.Width=799;
+    if(eye&&fault==6)game.clip.right=799;
+    if(eye&&fault==7)game.vp.MinZ=0.25f;
     auto shadow=[&](){
      if(InternalStereoPass){++mirrored;assert(game.rt[0]==primary.mirror&&game.rt[2]==secondary.mirror&&game.depth==primary.mirrorDepth);}
      else ++stock;
      ++game.rt[0]->pixels;++game.rt[2]->pixels;++game.depth->pixels;return S_OK;};
     assert(R7TrySceneAuxiliaryRaster(&game,shadow,false,hr,dirty)&&!dirty&&hr==S_OK);
+    if(eye&&fault>=5){assert(!ExternalAtomicReplayEpoch&&replay.failed&&stock==2&&mirrored==2);break;}
     assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
     TrackedDepthStencil=nullptr;
     assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
@@ -2924,6 +2935,8 @@ int main(){
     R7NativeOmissionTicket ticket{};
     assert(R7ReplayInactiveDraw(&game,eye,live,eye?&rd:&ld,consume,false,false,true,&ticket)==R7CandidateSeedResult::Seeded);
     assert(ticket.inputs.depth==2&&ticket.inputs.color==(eye&&fault==3?(1u|(1u<<20)):(5u|(1u<<20))));
+    assert(ticket.inputs.sampledColor[1].width==800&&ticket.inputs.sampledDepth[1].format==R7SampleableDepthFormat);
+    assert(ticket.inputs.sampledDepth[1].height==600&&ticket.inputs.sampledColor[1].format==third.desc.Format);
     R7CompleteNativeStockOmission(ticket,eye,S_OK);
     if(!ExternalAtomicReplayEpoch)break;
     if(tail)assert(StretchRectDest(&game,&fourth,nullptr,live,nullptr,0)==S_OK);
