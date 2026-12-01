@@ -4517,6 +4517,7 @@ namespace OutRunVRStereo
                 IDirect3DBaseTexture9* replacement=nullptr;
                 IDirect3DSurface9* source=nullptr,*mirror=nullptr;
                 unsigned first=0;
+                std::uint8_t sceneRole=0;
                 OutRunVR::DinoSidecar::NativeSharedAuxiliaryInput sharedIdentity{};
                 bool depth=false,shared=false,touched=false,captured=false;} bindings[21]{};
             const DWORD mask=pair.sceneSamplerMask;
@@ -4555,6 +4556,9 @@ namespace OutRunVRStereo
                     if(b.stock==entry.mirrorTexture||b.stock==entry.mirrorDepthTexture)privateInput=true;
                 }
                 const auto& c=*selected;
+                if(matched&&!privateInput&&!ambiguous)
+                    b.sceneRole=OutRunVR::DinoSidecar::NativeSceneCopyRole(
+                        static_cast<unsigned>(selected-&pair.sceneCopies[0]));
                 if(matched&&!privateInput&&!ambiguous&&depthMatch){
                     ok=R7SceneDepthSamplerProof(device,c,b.stock,&b.replacement,current,true)&&current();
                     if(ok){b.source=c.stockDepth;b.mirror=c.mirrorDepth;b.depth=true;}
@@ -4655,6 +4659,7 @@ namespace OutRunVRStereo
                     else if(source.depth)inputs.depth|=bit;
                     else inputs.color|=bit;
                     inputs.aliases[i]=static_cast<std::uint8_t>(first+1);
+                    inputs.sceneRoles[i]=source.sceneRole;
                 }
             }
             bool substitutes=false;
@@ -5497,6 +5502,11 @@ namespace OutRunVRStereo
             if(!owner()){dirty=true;result=E_FAIL;return true;}
             // The exact offscreen color/depth lease identifies the eye.
             // Clears/copies are initialization, not physical draw receipts.
+            // Equal MRT masks cannot pair different logical RTT routes.
+            nativeInputs.outputRoles[0]=OutRunVR::DinoSidecar::NativeSceneCopyRole(selected);
+            for(unsigned slot=1;slot<4;++slot)
+                if(outputs[slot].selected<count)
+                    nativeInputs.outputRoles[slot]=OutRunVR::DinoSidecar::NativeSceneCopyRole(outputs[slot].selected);
             if(!current()||(!clear&&(!nativeStamp.CompletePhysical(nativeTicket)||
                 !nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole,nativeInputs))))
                 ExternalAtomicReplayEpoch=0;
@@ -5561,9 +5571,18 @@ namespace OutRunVRStereo
             auto retire=[&](){if(owner())ExternalAtomicReplayEpoch=0;};
             const bool nativePhysical=nativeStamp.NeedsPhysicalTicket();
             auto reserve=[&](){return nativePhysical?nativeStamp.ReservePhysical():0;};
-            auto complete=[&](std::uint64_t token,unsigned eye,NativeAuxiliaryRasterDomain domain,unsigned role){
+            auto complete=[&](std::uint64_t token,unsigned eye,NativeAuxiliaryRasterDomain domain,
+                unsigned role,int sourceSlot,int destinationSlot){
+                NativeAuxiliaryInputGraph inputs{};
+                inputs.captured=true;
+                if(sourceSlot>=0){
+                    inputs.color=1u;inputs.aliases[0]=1u;
+                    inputs.sceneRoles[0]=NativeSceneCopyRole(static_cast<unsigned>(sourceSlot));
+                }
+                if(destinationSlot>=0)
+                    inputs.outputRoles[0]=NativeSceneCopyRole(static_cast<unsigned>(destinationSlot));
                 if(nativePhysical&&(!token||!nativeStamp.CompletePhysical(token)||
-                    !nativeStamp.RecordEye(eye,domain,role)))retire();
+                    !nativeStamp.RecordEye(eye,domain,role,inputs)))retire();
             };
             constexpr unsigned copyCount=sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0]);
             auto advanceOther=[&](unsigned selected,std::uint64_t serial){
@@ -5615,7 +5634,7 @@ namespace OutRunVRStereo
                 }else retire();
                 ReleaseCom(target);ReleaseCom(mirror);
                 if(!current(serial)||!rectsCurrent())retire();
-                else complete(ticket,static_cast<unsigned>(dstEye),NativeAuxiliaryRasterDomain::CopyToScene,1u);
+                else complete(ticket,static_cast<unsigned>(dstEye),NativeAuxiliaryRasterDomain::CopyToScene,1u,selected,-1);
                 return true;
             }
             // Propagate a full explicit copy through a scene-dependent RTT
@@ -5777,7 +5796,7 @@ namespace OutRunVRStereo
             ReleaseCom(mirror);ReleaseCom(stockLease);ReleaseCom(mirrorTexture);ReleaseCom(stockTexture);
             if(!current(serial)||!rectsCurrent())retire();
             else complete(ticket,static_cast<unsigned>(srcEye),NativeAuxiliaryRasterDomain::CopyToAuxiliary,
-                upstream>=0?2u:1u);
+                upstream>=0?2u:1u,upstream,static_cast<int>(selected));
             return true;
         }
 

@@ -2251,6 +2251,46 @@ int main(){
    assert(left.pixels==11&&right.pixels==31&&cl.pixels==21&&cr.pixels==41);}
   currentCommand={};reset();++cases;
  }
+ // Two independently seeded scene RTT routes: identical sampler slots
+ // and copy rectangles are insufficient when the logical allocation differs.
+ for(unsigned fault=0;fault<2;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;
+  unknown.textureParent=third.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;third.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;thirdTexture.level=&third;secondTexture.usage=thirdTexture.usage=1;
+  left.pixels=11;cl.pixels=21;right.pixels=31;cr.pixels=41;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  assert(StretchRectDest(&game,&right,nullptr,&unknown,nullptr,0)==S_OK);
+  assert(StretchRectDest(&game,&right,nullptr,&third,nullptr,0)==S_OK);
+  NativeAuxiliaryInputGraph l{},r{};bool dirty=false;
+  game.samples[0]=game.samples[20]=&texture;
+  auto draw=[](){return S_OK;};
+  assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty,false,nullptr,nullptr,0,&l)==S_OK&&!dirty);
+  game.samples[0]=game.samples[20]=fault?&thirdTexture:&secondTexture;
+  assert(R7ExecuteSceneSamplerDraw(&game,1,draw,dirty,false,nullptr,nullptr,0,&r)==S_OK&&!dirty);
+  assert(l.sceneRoles[0]==1&&l.sceneRoles[20]==1&&r.sceneRoles[0]==1+fault&&r.sceneRoles[20]==1+fault);
+  assert(l.Same(r)==(!fault));
+  game.samples[0]=game.samples[20]=nullptr;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+  {
+   ScopedNativeVehicleStockReplay owner(replay);
+   replay.Open(true);
+   {ScopedNativeVehiclePhysical body(true);++replay.omitted[0];++replay.omitted[1];}
+   {ScopedNativeVehiclePhysical copyOwner(true);
+    const auto before=copies;
+    assert(StretchRectDest(&game,&aux,nullptr,&left,nullptr,0)==S_OK);
+    assert(StretchRectDest(&game,fault?&third:&unknown,nullptr,&right,nullptr,0)==S_OK);
+    assert(copies==before+4&&left.pixels==11&&right.pixels==31);
+   }
+   replay.Close(true);
+  }
+  assert(replay.failed==bool(fault)&&bool(ExternalAtomicReplayEpoch)==(!fault));
+  currentCommand={};reset();++cases;
+ }
  // Shared HUD copy to live eyes: each physical copy is mirrored once,
  // paired with exact rectangle/filter, source role and content identity.
  for(unsigned fault=0;fault<8;++fault){

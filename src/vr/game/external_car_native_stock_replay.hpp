@@ -113,19 +113,26 @@ struct NativeSharedAuxiliaryInput {
         return Valid()&&rhs.Valid()&&creation==rhs.creation&&revision==rhs.revision;
     }
 };
+// Normalize the paired allocation index, never the COM address.
+// Zero denotes a live-scene/unused edge; another role fails the native FIFO.
+constexpr std::uint8_t NativeSceneCopyRole(unsigned slot) noexcept {
+    return static_cast<std::uint8_t>(slot/2u+1u);
+}
 struct NativeAuxiliaryInputGraph {
     std::uint32_t color=0,depth=0,shared=0;
     // For each scene-dependent sampler, one-based index of its first
     // occurrence. Distinguishes a duplicate binding from a second RTT.
     std::uint8_t aliases[21]{};
     bool captured=false;
+    std::uint8_t sceneRoles[21]{},outputRoles[4]{};
     NativeSharedAuxiliaryInput sharedInputs[21]{};
     bool Same(const NativeAuxiliaryInputGraph& rhs) const noexcept {
         if(captured!=rhs.captured||color!=rhs.color||depth!=rhs.depth||shared!=rhs.shared)return false;
         for(unsigned i=0;i<21;++i){
-            if(aliases[i]!=rhs.aliases[i])return false;
+            if(aliases[i]!=rhs.aliases[i]||sceneRoles[i]!=rhs.sceneRoles[i])return false;
             if((shared&(std::uint32_t{1}<<i))&&!sharedInputs[i].Same(rhs.sharedInputs[i]))return false;
         }
+        for(unsigned i=0;i<4;++i)if(outputRoles[i]!=rhs.outputRoles[i])return false;
         return true;
     }
 };
