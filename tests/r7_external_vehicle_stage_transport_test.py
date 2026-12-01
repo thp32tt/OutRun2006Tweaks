@@ -320,10 +320,14 @@ template<class Draw>bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Draw&,bool,
 template<class Draw>HRESULT R7ExecuteAuxiliaryRaster(IDirect3DDevice9*,Draw& draw,bool,bool){return draw();}
 namespace OutRunVR::DinoSidecar {bool ActiveExternalStereoMesh=false;}
 struct IDirect3DBaseTexture9;
-template<class Draw>HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9*,unsigned,Draw& draw,bool&,bool,
+unsigned mainSamplerOutputFault=0;
+template<class Draw>HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9* device,unsigned,Draw& draw,bool&,bool,
     IDirect3DBaseTexture9*,IDirect3DBaseTexture9* const*,unsigned,
     OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph* graph,R7NativeStockSamplerIdentity*){
     if(graph)graph->captured=true;
+    if(mainSamplerOutputFault==1)device->rt=BackBuffer;
+    if(mainSamplerOutputFault==2)device->depth=TrackedDepthStencil;
+    if(mainSamplerOutputFault==3)device->aux=&unexpectedAux;
     return draw();
 }
 template<class Draw,class Current>HRESULT R7SceneAuxiliaryInputDraw(IDirect3DDevice9*,Draw& draw,bool,bool,bool&,Current current){
@@ -938,6 +942,25 @@ int main(){
         assert(f.Stage()==IsolatedStageResult::DirtyRestore);
         assert(rawCalls==10&&restoreErrors==1&&!ExternalAtomicReplayEpoch);
         f.LiveUnchanged();assert(!f.Transfer().handled&&!copyCalls&&!f.slot.published);
+        ++cases;
+    }
+    // Actual main-eye consumer and final transfer owner. A sampler-side
+    // escape after native staging cannot transfer the candidate pair.
+    for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<4;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        assert(f.NativeStage()==IsolatedStageResult::Complete);
+        f.d.rt=&f.stock[eye];f.d.depth=&f.stockZ[eye];
+        mainSamplerOutputFault=fault;
+        unsigned draws=0;auto draw=[&](){
+            assert(f.d.rt==&f.priv[eye]&&f.d.depth==&f.privZ[eye]&&!f.d.aux);
+            ++draws;return S_OK;};
+        const auto result=R7ReplayInactiveDraw(&f.d,eye,&f.stock[eye],&f.stockZ[eye],draw,false,false);
+        mainSamplerOutputFault=0;
+        assert(result==(fault?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::Seeded));
+        assert(draws==unsigned(!fault)&&f.d.rt==&f.stock[eye]&&f.d.depth==&f.stockZ[eye]&&!f.d.aux);
+        f.d.rt=&f.stock[0];f.d.depth=&f.stockZ[0];
+        if(fault){assert(!f.Transfer().handled&&!copyCalls&&!f.slot.published);}
+        else {assert(f.Transfer().handled&&copyCalls==2);}
         ++cases;
     }
     // R22 actual outer raster restore: no stale writes after Reset,
