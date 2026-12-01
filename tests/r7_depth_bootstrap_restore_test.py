@@ -25,7 +25,7 @@ import re
 owners = list(re.finditer(r"\bRestoreRightPassState\s*\((.*?)\);", r30safe, re.S))
 assert len(owners) == 3
 for call in owners:
-    assert call.group(1).rstrip().endswith(", rightGeneration")
+    assert call.group(1).rstrip().endswith(", rightGeneration,rightFrame")
     snapshot = r30safe.rfind("const auto rightGeneration = ExternalAtomicCandidates.generation;", 0, call.start())
     bind = r30safe.rfind("rightHr = ", snapshot, call.start())
     assert 0 <= snapshot < bind < call.start()
@@ -33,6 +33,7 @@ for call in owners:
     assert "SetRenderTargetHook.stdcall<HRESULT>" in section
     assert "rightCurrent()" in section
     assert "ExternalAtomicCandidates.generation == rightGeneration" in section
+    assert "R7EyeStateFrame()==rightFrame" in section
 prefix = r'''
 #include "depth_clear_replay_stamp.hpp"
 #include <cassert>

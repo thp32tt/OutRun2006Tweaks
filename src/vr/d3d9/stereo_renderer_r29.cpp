@@ -1353,7 +1353,8 @@ namespace OutRunVRStereo
             device, target, depth, viewport, originalWvp, restoreWvp,R7EyeStateGeneration());
     }
 
-    R29OwnerEyeScope::R29OwnerEyeScope() noexcept : generation_(R7EyeStateGeneration())
+    R29OwnerEyeScope::R29OwnerEyeScope() noexcept : generation_(R7EyeStateGeneration()),
+        present_(PresentEpoch),boundary_(R7CandidateBoundarySerial)
     {
         R7NativeOuterRasterScope scope;
         nativeOwner_=scope.owner;nativeKey_=scope.key;scope.owner=nullptr;
@@ -1361,7 +1362,8 @@ namespace OutRunVRStereo
     R29OwnerEyeScope::~R29OwnerEyeScope(){Complete(false);}
     bool R29OwnerEyeScope::Current() const noexcept
     {
-        return R7EyeStateGeneration()==generation_;
+        return R7EyeStateGeneration()==generation_&&PresentEpoch==present_&&
+            R7CandidateBoundarySerial==boundary_;
     }
     bool R29OwnerEyeScope::NativeCurrent() const noexcept
     {
@@ -1387,7 +1389,7 @@ namespace OutRunVRStereo
         const float* wvp,bool restoreWvp,bool depthless) const noexcept
     {
         if(!Current())return false;
-        if(!depthless)return RestoreRightPassState(device,rt,depth,viewport,wvp,restoreWvp,generation_)&&Current();
+        if(!depthless)return RestoreRightPassState(device,rt,depth,viewport,wvp,restoreWvp,generation_,{present_,boundary_})&&Current();
         // Preserve the proven null-depth fast route, with independent
         // restoration after ordinary HRESULT failure but never after Reset.
         bool ok=true;

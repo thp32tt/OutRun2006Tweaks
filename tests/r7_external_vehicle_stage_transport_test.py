@@ -137,6 +137,7 @@ struct IDirect3DDevice9 {
     bool depthReadFail=false,depthBindNoOp=false,mutateDepthRead=false;
     unsigned depthReads=0,mutateDepthAt=0;
     bool retireOnRt=false,retireOnDepth=false;
+    unsigned frameRetireOnRt=0,frameRetireOnDepth=0;
     unsigned rtWrites=0,depthWrites=0,viewportWrites=0,wvpWrites=0,wvpFailAt=0,wvpRetireAt=0;
     float wvp[16]{};
     unsigned scissorWrites=0,scissorEnableWrites=0;
@@ -229,13 +230,14 @@ struct RtHook {
         ++d->rtWrites;
         d->rt=(restoreMismatch&&s==BackBuffer&&rawCalls)?RightEyeSurface:s;
         if(d->retireOnRt)++ExternalAtomicCandidates.generation;
+        if(d->frameRetireOnRt==1)++PresentEpoch;else if(d->frameRetireOnRt==2)++R7CandidateBoundarySerial;
         if(lateRestoreAux&&s==BackBuffer&&rawCalls){d->aux=&unexpectedAux;lateRestoreAux=false;}
         return S_OK;
     }
 } SetRenderTargetHook;
 struct DepthHook {
     explicit operator bool()const{return true;}
-    template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* s){++d->depthWrites;if(!d->depthBindNoOp)d->depth=s;if(d->retireOnDepth)++ExternalAtomicCandidates.generation;return S_OK;}
+    template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* s){++d->depthWrites;if(!d->depthBindNoOp)d->depth=s;if(d->retireOnDepth)++ExternalAtomicCandidates.generation;if(d->frameRetireOnDepth==1)++PresentEpoch;else if(d->frameRetireOnDepth==2)++R7CandidateBoundarySerial;return S_OK;}
 } SetDepthStencilSurfaceHook;
 std::uint64_t R7EyeStateGeneration() noexcept{return ExternalAtomicCandidates.generation;}
 std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame() noexcept{return {PresentEpoch,R7CandidateBoundarySerial};}
@@ -1518,6 +1520,55 @@ int main(){
         if(fault==4)assert(f.d.wvpWrites==2&&f.d.wvp[8]==0&&f.d.wvp[12]==0);
         if(fault==6)assert(!f.d.rtWrites&&!f.d.depthWrites&&!f.d.viewportWrites&&!f.d.wvpWrites);
         outer.Complete(ok);++cases;
+    }
+    // Same resource generation does not imply the same physical frame.
+    for(unsigned mode:{1u,2u})for(unsigned route:{0u,1u,2u})for(unsigned phase:{0u,1u,2u,3u}){
+        Fixture f;R29OwnerEyeScope outer;
+        float saved[16]{};auto vp=f.d.vp;
+        const auto generation=ExternalAtomicCandidates.generation;
+        if(phase==1){if(mode==1)++PresentEpoch;else ++R7CandidateBoundarySerial;}
+        if(phase==2)f.d.frameRetireOnRt=mode;
+        if(phase==3)f.d.frameRetireOnDepth=mode;
+        bool ok=false;
+        {InternalPassScope guard;
+         ok=route==2?R32RestoreRightPassState(&f.d,&f.stock[0],&f.stockZ[0],vp,saved,true,false,false,outer):
+            outer.Restore(&f.d,&f.stock[0],&f.stockZ[0],vp,saved,true,route==1);}
+        const bool retired=phase!=0&&(route!=1||phase!=3);
+        assert(ok==!retired&&outer.Current()==!retired);
+        assert(ExternalAtomicCandidates.generation==generation);
+        if(phase==1)assert(!f.d.rtWrites&&!f.d.depthWrites&&!f.d.viewportWrites&&!f.d.wvpWrites);
+        if(phase==2)assert(f.d.rtWrites==1&&!f.d.depthWrites&&!f.d.viewportWrites&&!f.d.wvpWrites);
+        if(phase==3&&route!=1)assert(f.d.rtWrites==1&&f.d.depthWrites==1&&!f.d.viewportWrites&&!f.d.wvpWrites);
+        outer.Complete(ok);++cases;
+    }
+    // Retired native scope must not decrement or fail a successor receipt,
+    // including a reused replay object with a different physical frame key.
+    for(unsigned mode:{1u,2u})for(bool reuse:{false,true}){
+        Fixture f;NativeVehicleStockReplay receipt{},next{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+        receipt.opened=receipt.closed=3;receipt.physicalEntries=3;
+        receipt.omitted[0]=receipt.omitted[1]=1;
+        ScopedNativeVehicleStockReplay owner(receipt);
+        R29OwnerEyeScope outer;assert(outer.NativeActive()&&outer.Current());
+        assert(receipt.outerRasterScopes==1);
+        if(mode==1)++PresentEpoch;else ++R7CandidateBoundarySerial;
+        ExternalAtomicReplayEpoch=PresentEpoch;
+        NativeVehicleStockReplay* successor=reuse?&receipt:&next;
+        *successor=receipt;
+        successor->key.present=PresentEpoch;successor->key.boundary=R7CandidateBoundarySerial;
+        successor->outerRasterScopes=2;successor->failed=false;
+        {
+            // Model a successor installed after the old native callback
+            // has retired, not a deliberately forbidden nested replay scope.
+            ActiveNativeVehicleStockReplay=successor;
+            assert(!outer.Current()&&!outer.NativeCurrent());
+            outer.Complete(true,&f.d,&f.stock[0],&f.stockZ[0],f.d.vp);
+            assert(!successor->failed&&successor->outerRasterScopes==2);
+            assert(ExternalAtomicReplayEpoch==PresentEpoch);
+            ActiveNativeVehicleStockReplay=&receipt;
+        }
+        ++cases;
     }
     // Actual split stream/IB readback, including failed getters that
     // still return COM references. Null stream does not compare stale stride.

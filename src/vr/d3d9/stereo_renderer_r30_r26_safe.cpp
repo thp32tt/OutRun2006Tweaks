@@ -3319,10 +3319,12 @@ namespace OutRunVRStereo
                     eyeViewport))
                 return E_NOTIMPL;
 
-            R30CaptureSkyGlowSceneBeforeHud(device);
-            R7NativeOuterRasterScope nativeOuter;
             const auto rightGeneration = ExternalAtomicCandidates.generation;
-            auto rightCurrent = [&]() { return ExternalAtomicCandidates.generation == rightGeneration; };
+            const auto rightFrame = R7EyeStateFrame();
+            auto rightCurrent = [&]() { return ExternalAtomicCandidates.generation == rightGeneration && R7EyeStateFrame()==rightFrame; };
+            R30CaptureSkyGlowSceneBeforeHud(device);
+            if(!rightCurrent())return E_FAIL;
+            R7NativeOuterRasterScope nativeOuter;
             auto setEye = [&](int eye) {
                 InternalPassScope guard;
                 return rightCurrent() && SUCCEEDED(device->SetViewport(&eyeViewport)) && rightCurrent() &&
@@ -3346,6 +3348,7 @@ namespace OutRunVRStereo
             if (!setEye(0))
             {
                 const bool restoredFirstEye = restoreRaster();
+                if(!rightCurrent())return E_FAIL;
                 if (!restoredFirstEye)
                 {
                     NoteRestoreFailure("R30/F11 initial projection");
@@ -3355,10 +3358,14 @@ namespace OutRunVRStereo
             }
 
             R9NoteStereoDrawWithoutMonoBackup();
+            if(!rightCurrent())return E_FAIL;
             const HRESULT leftHr = draw();
+            if(!rightCurrent())return leftHr;
             if (FAILED(leftHr))
             {
-                if (!restoreRaster())
+                const bool restoredLeft=restoreRaster();
+                if(!rightCurrent())return leftHr;
+                if (!restoredLeft)
                     NoteRestoreFailure("R30/F11 left projection");
                 R9Poison(OutRunVR::StereoFailureLeftDrawFailed,
                     "R30/F11 ImGui-left", leftHr);
@@ -3366,11 +3373,7 @@ namespace OutRunVRStereo
                 return leftHr;
             }
 
-            if (!rightCurrent()) {
-                NoteRestoreFailure("R30/F11 retired eye owner");
-                R30ArmSafeFallback();
-                return E_FAIL;
-            }
+            if (!rightCurrent()) return leftHr;
             IDirect3DSurface9* const savedRt = TrackedRenderTarget;
             IDirect3DSurface9* const savedDepth = TrackedDepthStencil;
             HRESULT rightHr = D3D_OK;
@@ -3379,8 +3382,8 @@ namespace OutRunVRStereo
             bool restored = true;
             {
                 InternalPassScope guard;
-                rightHr = SetRenderTargetHook.stdcall<HRESULT>(
-                    device, 0u, RightEyeSurface);
+                rightHr = rightCurrent()?SetRenderTargetHook.stdcall<HRESULT>(
+                    device, 0u, RightEyeSurface):E_FAIL;
                 if (SUCCEEDED(rightHr) && rightCurrent())
                     rightHr = SetDepthStencilSurfaceHook.stdcall<HRESULT>(
                         device, savedDepth ? RightEyeDepth : nullptr);
@@ -3393,7 +3396,7 @@ namespace OutRunVRStereo
                 }
                 if (!rightCurrent()) rightHr = E_FAIL;
                 restored = RestoreRightPassState(device,
-                    savedRt, savedDepth, state.viewport, nullptr, false, rightGeneration);
+                    savedRt, savedDepth, state.viewport, nullptr, false, rightGeneration,rightFrame);
             }
             restored = restoreRaster() && restored;
             bool nativeRasterRestored=restored;
@@ -3407,6 +3410,7 @@ namespace OutRunVRStereo
                     std::memcmp(&projection,&stockProjection,sizeof(projection))==0;
             }
             nativeOuter.Complete(SUCCEEDED(rightHr)&&nativeRasterRestored,device,savedRt,savedDepth,state.viewport);
+            if(!rightCurrent())return leftHr;
             // Review 01499: a failed RIGHT setter/draw or raster restore did
             // not submit a complete stereo pair. Preserve the existing
             // caller HRESULT and Present poison; only fix false success
@@ -4773,8 +4777,12 @@ namespace OutRunVRStereo
             const char* site, R30StereoPassTrace* trace = nullptr,
             const bool* physicalLeftDrawAttempted = nullptr)
         {
+            const auto rightGeneration = ExternalAtomicCandidates.generation;
+            const auto rightFrame = R7EyeStateFrame();
+            auto rightCurrent = [&]() { return ExternalAtomicCandidates.generation == rightGeneration && R7EyeStateFrame()==rightFrame; };
             if (!state.worldEffect)
                 R30CaptureSkyGlowSceneBeforeHud(device);
+            if(!rightCurrent())return E_FAIL;
 
             // Most routes enter with a physical LEFT Draw next. R62 can fail
             // its private projection SetTransform before the raw Draw, so let
@@ -4790,7 +4798,9 @@ namespace OutRunVRStereo
                     R9NoteMainDepthContentWrite();
             }
 
+            if(!rightCurrent())return E_FAIL;
             const HRESULT leftHr = leftDraw();
+            if(!rightCurrent())return leftHr;
             const bool leftWasPhysicallyAttempted =
                 !physicalLeftDrawAttempted || *physicalLeftDrawAttempted;
             if (deferLeftAccounting && leftWasPhysicallyAttempted)
@@ -4800,6 +4810,7 @@ namespace OutRunVRStereo
                     LeftDrawMayWriteStencil(device))
                     R9NoteMainDepthContentWrite();
             }
+            if(!rightCurrent())return leftHr;
             if (trace)
                 trace->leftHr = leftHr;
             if (FAILED(leftHr))
@@ -4817,8 +4828,6 @@ namespace OutRunVRStereo
                 return leftHr;
             }
 
-            const auto rightGeneration = ExternalAtomicCandidates.generation;
-            auto rightCurrent = [&]() { return ExternalAtomicCandidates.generation == rightGeneration; };
             IDirect3DSurface9* savedRt = TrackedRenderTarget;
             IDirect3DSurface9* savedDepth = TrackedDepthStencil;
             // Exact retail 418CF0 particles can issue thousands of tiny
@@ -4848,8 +4857,8 @@ namespace OutRunVRStereo
             bool restoreOk = true;
             {
                 InternalPassScope guard;
-                rightHr = SetRenderTargetHook.stdcall<HRESULT>(
-                    device, 0u, RightEyeSurface);
+                rightHr = rightCurrent()?SetRenderTargetHook.stdcall<HRESULT>(
+                    device, 0u, RightEyeSurface):E_FAIL;
                 if (trace)
                     trace->rightTargetHr = rightHr;
                 if (SUCCEEDED(rightHr) && rightCurrent())
@@ -4906,7 +4915,7 @@ namespace OutRunVRStereo
                 else
                 {
                     restoreOk = RestoreRightPassState(device,
-                        savedRt, savedDepth, state.viewport, nullptr, false, rightGeneration);
+                        savedRt, savedDepth, state.viewport, nullptr, false, rightGeneration,rightFrame);
                 }
             }
             if (trace)
@@ -4920,6 +4929,7 @@ namespace OutRunVRStereo
             // still poisons the frame and retains the LEFT HRESULT.
             const bool pairComplete = SUCCEEDED(rightHr) && restoreOk;
             nativeOuter.Complete(pairComplete,device,savedRt,savedDepth,state.viewport);
+            if(!rightCurrent())return leftHr;
 
             if (pairComplete)
             {
@@ -7490,8 +7500,12 @@ namespace OutRunVRStereo
             // path must NOT snapshot world billboards such as the central sun
             // or non-HUD SceneEffect; world lighting still belongs to the
             // scene until an actual screen producer starts.
+            const auto rightGeneration = ExternalAtomicCandidates.generation;
+            const auto rightFrame = R7EyeStateFrame();
+            auto rightCurrent = [&]() { return ExternalAtomicCandidates.generation == rightGeneration && R7EyeStateFrame()==rightFrame; };
             if (OutRunVR::GameSemantic::IsSkyGlowPreHudBoundary(semanticScope))
                 R30CaptureSkyGlowSceneBeforeHud(device);
+            if(!rightCurrent())return E_FAIL;
 
             // This candidate still has no native GPU Draw until the LEFT WVP
             // upload succeeds. Do not dirty R9's mono history on a clean
@@ -7502,14 +7516,16 @@ namespace OutRunVRStereo
                 leftWvpOk = SetWvpOneRegisterAtATime(
                     device, eyeConstants[0]);
             }
+            if(!rightCurrent())return E_FAIL;
             lensTransaction.leftWvpOk = leftWvpOk;
             if (!leftWvpOk)
             {
                 bool restored = false;
                 {
                     InternalPassScope guard;
-                    restored = SetWvpOneRegisterAtATime(device, original);
+                    restored = RestoreWvpOneRegisterAtATime(device, original);
                 }
+                if(!rightCurrent())return E_FAIL;
                 lensTransaction.restoreAttempted = true;
                 lensTransaction.restoreOk = restored;
                 if (lensTransaction.sample) lensTransaction.post.Capture(device);
@@ -7560,20 +7576,25 @@ namespace OutRunVRStereo
                 R9NoteMainDepthContentWrite();
 
             R7NativeOuterRasterScope nativeOuter;
+            if(!rightCurrent())return E_FAIL;
             if (lensTransaction.sample) lensTransaction.left.Capture(device);
+            if(!rightCurrent())return E_FAIL;
             lensTransaction.leftDrawAttempted = true;
             const HRESULT leftHr = actualDraw();
+            if(!rightCurrent())return leftHr;
             lensTransaction.leftDrawHr = leftHr;
             if (FAILED(leftHr))
             {
                 bool restored = false;
                 {
                     InternalPassScope guard;
-                    restored = SetWvpOneRegisterAtATime(device, original);
+                    restored = RestoreWvpOneRegisterAtATime(device, original);
                 }
+                if(!rightCurrent())return leftHr;
                 lensTransaction.restoreAttempted = true;
                 lensTransaction.restoreOk = restored;
                 if (lensTransaction.sample) lensTransaction.post.Capture(device);
+                if(!rightCurrent())return leftHr;
                 lensTransaction.Emit("LEFT_DRAW", leftHr);
                 if (visualRoute.enabled && !visualRoute.lens)
                 {
@@ -7654,8 +7675,6 @@ namespace OutRunVRStereo
                 return leftHr;
             }
 
-            const auto rightGeneration = ExternalAtomicCandidates.generation;
-            auto rightCurrent = [&]() { return ExternalAtomicCandidates.generation == rightGeneration; };
             IDirect3DSurface9* savedRt = TrackedRenderTarget;
             IDirect3DSurface9* savedDepth = TrackedDepthStencil;
             std::uintptr_t lensLeftRtPtr = 0;
@@ -7739,7 +7758,7 @@ namespace OutRunVRStereo
                 if (!rightCurrent()) rightHr = E_FAIL;
                 lensTransaction.rightResultHr = rightHr;
                 restoreOk = RestoreRightPassState(device, savedRt, savedDepth,
-                    savedViewport, original, true, rightGeneration);
+                    savedViewport, original, true, rightGeneration,rightFrame);
                 lensTransaction.restoreAttempted = true;
                 lensTransaction.restoreOk = restoreOk;
                 if (rightCurrent() && lensTransaction.sample) lensTransaction.post.Capture(device);
@@ -7753,6 +7772,7 @@ namespace OutRunVRStereo
                     nativeOuter.ReadbackCurrent(serial)&&std::memcmp(restoredWvp,original,sizeof(restoredWvp))==0;
             }
             nativeOuter.Complete(SUCCEEDED(rightHr)&&nativeWvpRestored,device,savedRt,savedDepth,savedViewport);
+            if(!rightCurrent())return leftHr;
             lensTransaction.Emit(lensTransaction.rightStage, leftHr);
 
             if (visualRoute.enabled && !visualRoute.lens)

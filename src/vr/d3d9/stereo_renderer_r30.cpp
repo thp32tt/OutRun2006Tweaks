@@ -3920,8 +3920,9 @@ namespace OutRunVRStereo
                     stockScissor, eyeScissors))
                 return Attempt::Declined();
 
-            R30CaptureSkyGlowSceneBeforeHud(device);
             R29OwnerEyeScope outer;
+            R30CaptureSkyGlowSceneBeforeHud(device);
+            if(!outer.Current())return Attempt::Handled(E_FAIL);
             const auto rawDraw = [&]() noexcept {
                 return R29OwnerCallRawDrawIndexedPrimitive(
                     device, type, baseVertexIndex, minVertexIndex,
@@ -3950,6 +3951,7 @@ namespace OutRunVRStereo
             if (!setEye(0))
             {
                 const bool restored = restoreOverlay();
+                if(!outer.Current())return Attempt::Handled(E_FAIL);
                 if (!restored)
                 {
                     R29OwnerNoteRestoreFailure(
@@ -3961,10 +3963,13 @@ namespace OutRunVRStereo
             }
 
             R29OwnerNoteStereoDrawWithoutMonoBackup();
+            if(!outer.Current())return Attempt::Handled(E_FAIL);
             const HRESULT leftHr = rawDraw();
+            if(!outer.Current())return Attempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
             if (FAILED(leftHr))
             {
                 const bool restored = restoreOverlay();
+                if(!outer.Current())return Attempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                 if (!restored)
                     R29OwnerNoteRestoreFailure("R84/F11 left draw projection/scissor");
                 R29OwnerMarkRightDrawFailed();
@@ -4027,6 +4032,7 @@ namespace OutRunVRStereo
                     scissor.right==stockScissor.right&&scissor.bottom==stockScissor.bottom;
             }
             outer.Complete(SUCCEEDED(rightHr)&&nativeRestored,device,savedRt,savedDepth,state.viewport);
+            if(!outer.Current())return Attempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
 
             if (SUCCEEDED(rightHr) && restoreOk)
             {
@@ -6351,7 +6357,9 @@ namespace OutRunVRStereo
                     R29OwnerNoteMainDepthContentWrite();
             }
 
+            if(!outer.Current())return E_FAIL;
             const HRESULT leftHr = leftDraw();
+            if(!outer.Current())return leftHr;
             const bool leftWasPhysicallyAttempted =
                 !physicalLeftDrawAttempted || *physicalLeftDrawAttempted;
             if (deferLeftAccounting && leftWasPhysicallyAttempted)
@@ -6361,6 +6369,7 @@ namespace OutRunVRStereo
                     R29OwnerLeftDrawMayWriteStencil(device))
                     R29OwnerNoteMainDepthContentWrite();
             }
+            if(!outer.Current())return leftHr;
             if (FAILED(leftHr))
             {
                 if (!leftWasPhysicallyAttempted)
@@ -6593,6 +6602,7 @@ namespace OutRunVRStereo
                 restoreOk=outer.Restore(device,savedRt,savedDepth,state.viewport,nullptr,false,depthlessPass);
             }
             outer.Complete(SUCCEEDED(rightHr)&&restoreOk,device,savedRt,savedDepth,state.viewport);
+            if(!outer.Current())return leftHr;
 
             // Left success does not prove the right GPU Draw/restore.
             OutRunVR::UniversalTrace::ScopedDraw::RecordR30EyePair(
@@ -6722,18 +6732,24 @@ namespace OutRunVRStereo
                             device, scratch.left.data(),
                             scratch.right.data(), vertexCount, stride))
                     {
+                        R29OwnerEyeScope streamOuter;
                         IDirect3DVertexBuffer9* savedStream = nullptr;
                         UINT savedOffset = 0, savedStride = 0;
                         const HRESULT savedHr = device->GetStreamSource(
                             0, &savedStream, &savedOffset, &savedStride);
+                        if(!streamOuter.Current()){
+                            if(savedStream)savedStream->Release();
+                            return OutRunVR::StereoLowerDraw::Attempt<HRESULT>::Handled(E_FAIL);
+                        }
                         if (FAILED(savedHr))
                         {
                             if (savedStream) savedStream->Release();
+                            if(!streamOuter.Current())return OutRunVR::StereoLowerDraw::Attempt<HRESULT>::Handled(E_FAIL);
+                            streamOuter.Complete(true);
                             // No bind or draw occurred; use the ordinary UP path.
                         }
                         else
                         {
-                            R29OwnerEyeScope streamOuter;
                             bool physicalDrawAttempted = false;
                             auto physicalEye = [&](unsigned eye) {
                                 R30ScopedInternalPass guard;
@@ -6771,6 +6787,7 @@ namespace OutRunVRStereo
                                 device,streamOuter,physicalDrawAttempted?nullptr:savedStream,savedOffset,savedStride);
                             if (savedStream) savedStream->Release();
                             streamOuter.Complete(SUCCEEDED(gpuHr)&&nativeStreamRestored&&streamOuter.ReadbackCurrent(restoreSerial));
+                            if(!streamOuter.Current())return OutRunVR::StereoLowerDraw::Attempt<HRESULT>::Handled(E_FAIL);
                             if (!streamRestored)
                             {
                                 R29OwnerMarkRightDrawFailed();
@@ -7093,7 +7110,7 @@ namespace OutRunVRStereo
             const auto restoreSerial=streamOuter.ContentSerial();
             const bool nativeStreamRestored=streamRestored&&R30VerifyNativeStreamRestore(
                 device,streamOuter,vb,streamOffset,stride);
-            if (!streamRestored)
+            if (!streamRestored&&streamOuter.Current())
             {
                 // LEFT may already have rasterized. Losing the game's VB
                 // binding cannot be counted as a clean stereo transaction.
@@ -7105,6 +7122,7 @@ namespace OutRunVRStereo
             }
             vb->Release();
             streamOuter.Complete(SUCCEEDED(hr)&&nativeStreamRestored&&streamOuter.ReadbackCurrent(restoreSerial));
+            if(!streamOuter.Current())return OutRunVR::StereoLowerDraw::Attempt<HRESULT>::Handled(E_FAIL);
             return OutRunVR::StereoLowerDraw::Attempt<HRESULT>::AfterRoute(
                 hr, leftAttempted, streamRestored, static_cast<HRESULT>(E_NOTIMPL),
                 static_cast<HRESULT>(E_FAIL));
@@ -7301,6 +7319,7 @@ namespace OutRunVRStereo
                     projectionOuter.ReadbackCurrent(serial)&&std::memcmp(&actual,&originalProjection,sizeof(actual))==0;
             }
             projectionOuter.Complete(SUCCEEDED(hr)&&nativeRestored);
+            if(!projectionOuter.Current())return OutRunVR::StereoLowerDraw::Attempt<HRESULT>::Handled(E_FAIL);
             if (!restored)
             {
                 // Fixed-function native HUD, rank and ESC share the game's
@@ -7681,7 +7700,7 @@ namespace OutRunVRStereo
             const auto restoreSerial=streamOuter.ContentSerial();
             const bool nativeStreamRestored=restoreOk&&R30VerifyNativeStreamRestore(
                 device,streamOuter,vb,streamOffset,stride,true,ib);
-            if (!restoreOk)
+            if (!restoreOk&&streamOuter.Current())
             {
                 R29OwnerMarkRightDrawFailed();
                 R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
@@ -7691,6 +7710,7 @@ namespace OutRunVRStereo
             ib->Release();
             vb->Release();
             streamOuter.Complete(SUCCEEDED(hr)&&nativeStreamRestored&&streamOuter.ReadbackCurrent(restoreSerial));
+            if(!streamOuter.Current())return OutRunVR::StereoLowerDraw::Attempt<HRESULT>::Handled(E_FAIL);
             return OutRunVR::StereoLowerDraw::Attempt<HRESULT>::AfterRoute(
                 hr, leftAttempted, restoreOk, static_cast<HRESULT>(E_NOTIMPL),
                 static_cast<HRESULT>(E_FAIL));
@@ -8420,13 +8440,14 @@ namespace OutRunVRStereo
             // depth-disabled scene effect or world lens billboard is not a
             // valid bloom cutoff even when it looks screen-space in D3D9.
             // The shared semantic predicate is already used by R26+HUD.
+            R29OwnerEyeScope outer;
             if (OutRunVR::GameSemantic::IsSkyGlowPreHudBoundary(
                     OutRunVR::GameSemantic::EffectiveScope()))
                 R30CaptureSkyGlowSceneBeforeHud(device);
+            if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
 
             // From this point the draw is owned by R30. The steady-state frame
             // intentionally has no complete independent mono history.
-            R29OwnerEyeScope outer;
             bool leftWvpOk = false;
             {
                 R30ScopedInternalPass guard;
@@ -8440,6 +8461,7 @@ namespace OutRunVRStereo
                     R30ScopedInternalPass guard;
                     restored = outer.RestoreWvp(device, original);
                 }
+                if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
                 if (!restored)
                 {
                     // No HUD primitive was drawn yet, but failed c64 rollback
@@ -8462,7 +8484,9 @@ namespace OutRunVRStereo
                 R29OwnerLeftDrawMayWriteStencil(device))
                 R29OwnerNoteMainDepthContentWrite();
 
+            if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
             const HRESULT leftHr = actualDraw();
+            if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
 
             if (FAILED(leftHr))
             {
@@ -8662,6 +8686,7 @@ namespace OutRunVRStereo
                     outer.ReadbackCurrent(serial)&&std::memcmp(wvp,original,sizeof(wvp))==0;
             }
             outer.Complete(SUCCEEDED(rightHr)&&nativeRestored,device,savedRt,savedDepth,savedViewport);
+            if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
 
             // Never publish a completed stereo draw or its pose metadata
             // before BOTH physical eyes and the game render state are valid.

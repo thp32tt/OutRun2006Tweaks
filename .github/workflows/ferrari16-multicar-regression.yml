@@ -471,10 +471,11 @@ jobs:
           fi
           # Iter71 R9/R23 baseline integration: allow only the exact reviewed blobs.
           test "$(git hash-object src/vr/d3d9/stereo_renderer.cpp)" = b33922b68924bd2433d9dba062ef5dd1a2268586
-          test "$(git hash-object src/vr/d3d9/stereo_renderer_r22.cpp)" = 98fdd61cadf8fac632bde296047a8f2b8bf8f18e
+          test "$(git hash-object src/vr/d3d9/stereo_renderer_r22.cpp)" = 4096153e4722119d68de654e6db0a1a468d9cab1
           test "$(git hash-object src/vr/d3d9/stereo_renderer_r23.cpp)" = cfdeee7950b47432797784003371dd5230967b71
           # A4: exact reviewed R30-safe raw candidate integration, including HUD/UP.
-          test "$(git hash-object src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp)" = 470b73a895bce433d46acc1e988aaf3a8f51f5fb
+          # Iter193: pin the captured physical-frame owner across both eyes.
+          test "$(git hash-object src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp)" = be2251c9792a711ce19e0babd7ee9da0958d2d45
           # Only these exact reviewed R30 transaction helper blobs are allowed.
           # Further byte changes fail closed; the R32 bridge guard remains.
           test "$(git hash-object src/vr/d3d9/r30_particle_dual_eye_ring.hpp)" = 55832210c09cff2c4940d7a06745b15f09284243
@@ -536,7 +537,7 @@ jobs:
               assert expected29.count(before) == 1
               expected29 = expected29.replace(before,after,1)
           # A3 batch: pin the exact reviewed R29 direct-ring transfer integration.
-          assert subprocess.check_output(['git','hash-object',r29path]).strip() == b'36a37783d84611b9e8f18f8fc72501a38c2bee8f', 'Unreviewed R29 change'
+          assert subprocess.check_output(['git','hash-object',r29path]).strip() == b'5c58b2199dedaae59ad351caf902719492be9d1b', 'Unreviewed R29 change'
           paths = {
               'src/vr/d3d9/stereo_renderer_r32.cpp': ('R32Review', False),
               'src/vr/core/r32_review_api.hpp': ('R32Review', True),
@@ -576,15 +577,25 @@ jobs:
               expected = expected_bridge(old, prefix, header)
               actual = Path(path).read_bytes()
               if path.endswith('stereo_renderer_r32.cpp'):
-                  # Iter87: retain exact reviewed baseline plus direct ResetEx lifecycle owner.
-                  assert subprocess.check_output(['git','hash-object',path]).strip() == b'72898f1ad673221da1301f7e70d4a511b93b06fc', 'Unreviewed R32 lifecycle change'
+                  # Iter87 + reviewed R29/R32 scope restore integration (Iter193).
+                  assert subprocess.check_output(['git','hash-object',path]).strip() == b'2a6ac3d86f708d7af615ea88f8ec3e550f4cc135', 'Unreviewed R32 lifecycle change'
               elif path.endswith('r30_support_api.hpp'):
                   # Iter112: exact typed generation stamp and owner submission bridge.
                   assert subprocess.check_output(['git','hash-object',path]).strip() == b'a49baf80f8e6dddaf2c19c50045290d04a7acdc6', 'Unreviewed R30 submission bridge'
               else:
+                  # Reviewed R29/R32 physical eye restore interface: only
+                  # add the scope declaration and exact signature changes.
+                  nl = b'\r\n' if b'\r\n' in expected else b'\n'
+                  before = b'    bool R32ReviewRestoreRightPassState('
+                  extra = nl.join([b'    class R29OwnerEyeScope;', b'    bool R32ReviewRestoreWvp(IDirect3DDevice9* device, const float* constants,', b'        const R29OwnerEyeScope& scope) noexcept;', before])
+                  assert expected.count(before) == 1
+                  expected = expected.replace(before, extra, 1)
+                  before = b'bool skipSavedViewportRestore) noexcept;'
+                  assert expected.count(before) == 1
+                  expected = expected.replace(before, b'bool skipSavedViewportRestore, const R29OwnerEyeScope& scope) noexcept;', 1)
                   assert actual == expected, 'Unreviewed baseline bridge change: ' + path
                   assert actual + b'\n// unauthorized change\n' != expected
-          assert subprocess.check_output(['git','hash-object','src/vr/core/r29_owner_api.hpp']).strip() == b'e01f25df92a17931e6cf66709557ce0cfcd8680d', 'Unreviewed R29 submission API'
+          assert subprocess.check_output(['git','hash-object','src/vr/core/r29_owner_api.hpp']).strip() == b'f48ea8ef096d76fcf258aeb29b83a993a62e6e7d', 'Unreviewed R29 submission API'
           print('EXACT_R32_TYPED_BRIDGE_ONLY_PASS')
           PY
 

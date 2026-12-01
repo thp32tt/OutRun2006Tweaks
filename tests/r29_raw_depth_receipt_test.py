@@ -420,8 +420,8 @@ int main() {
         ++cases;
     }
     // Actual outer raw transaction: retire at each driver boundary, even
-    // after a successful inner replay. Same-generation Present declines
-    // candidate raster but keeps one physical stock call and its HRESULT.
+    // after a successful inner replay. Same-generation physical retirement
+    // must veto obsolete stock raster, not just candidate replay.
     static unsigned interruptMode=0;
     static bool interrupted=false;
     auto interrupt=+[](){
@@ -463,7 +463,8 @@ int main() {
         };
         const auto hr=R7ExecuteRawCandidateVb(&game,physical);
         const bool reached=phase!=0&&!(eye&&phase==3);
-        const bool retired=reached&&interruptMode==1&&phase!=7;
+        const bool retired=reached&&phase!=7;
+        const bool dirty=retired&&interruptMode==1;
         const bool replay=!(reached&&phase<=3);
         // Count physical reads of initial capture, four private graph
         // proofs and the final stock proof, not just the old single capture.
@@ -472,10 +473,10 @@ int main() {
         assert(game.rtGets==expectedReads&&game.depthGets==(phase==1?0u:expectedReads));
         assert(replayCalls==unsigned(replay));
         assert(calls==unsigned(!retired)&&hr==(retired?E_FAIL:-17));
-        assert(restoreFailures==unsigned(retired));
-        assert(RightDepthSynchronized==!retired&&RightStencilSynchronized==!retired);
+        assert(restoreFailures==unsigned(dirty));
+        assert(RightDepthSynchronized==!dirty&&RightStencilSynchronized==!dirty);
         assert(ExternalAtomicReplayEpoch==0);
-        if(retired)assert(LastMainDepthClearStamp.flags==0);
+        if(dirty)assert(LastMainDepthClearStamp.flags==0);
         assert(game.rt->refs==0&&game.depth->refs==0);
         game.onRtGet=game.onDepthGet=onDepthMask=onReplayEnd=nullptr;
         game.rt->onRelease=game.depth->onRelease=nullptr;

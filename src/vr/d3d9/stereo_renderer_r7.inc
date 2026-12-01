@@ -8328,15 +8328,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
             auto current=[&](){return ExternalAtomicCandidates.generation==generation;};
             auto rasterCurrent=[&](){return current()&&R7CandidateBoundarySerial==boundary&&
                 PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch;};
-            auto successor=[&](){return current()&&(PresentEpoch!=epoch||
-                (R7CandidateBoundarySerial!=boundary&&(up||ExternalAtomicReplayEpoch==PresentEpoch)));};
+            auto successor=[&](){return PresentEpoch!=epoch||R7CandidateBoundarySerial!=boundary;};
             // An already-proven scene-derived RTT may be extended by the
             // actual raw caller, including UP input restoration, not an inferred main-eye projection.
             HRESULT auxResult=E_FAIL;bool auxDirty=false;
             if(!OutRunVR::DinoSidecar::ActiveExternalStereoMesh&&
                 (!clearFlags||clearFlags==D3DCLEAR_TARGET)&&
                 R7TrySceneAuxiliaryRaster(device,drawCall,clearFlags!=0,auxResult,auxDirty,clearFlags,false,up,indexedUp)){
-                if(auxDirty){
+                if(auxDirty&&!successor()){
                     LastMainDepthClearStamp.Invalidate();
                     RightDepthSynchronized=false;RightStencilSynchronized=false;
                     NoteRestoreFailure("R7 raw auxiliary scene raster restore");
@@ -8409,10 +8408,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // the borrowed pointers after releasing these temporary refs.
             auto* expectedRT=rt;auto* expectedDepth=depth;
             ReleaseCom(depth);ReleaseCom(rt);
-            // A fresh Present or an explicitly reseeded same-generation
-            // boundary is not the old raw call's stock fallback owner.
-            // UP also clears the live input slots, so even a revoked
-            // same-generation boundary cannot authorize the old UP draw.
+            // Every physical Present/chain retirement ends this raw command's
+            // authority, even if the pair generation and bindings survive.
+            // Never raster or clear the successor's stock attachments.
             if(successor())return E_FAIL;
             if(result!=R7CandidateSeedResult::Seeded||!rasterCurrent())
                 ExternalAtomicReplayEpoch=0;
@@ -8423,8 +8421,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 NoteRestoreFailure("external inactive raw replay");
                 return E_FAIL; // live attachment ownership not proven
             }
-            // A same-generation Present invalidates replay, not the stock
-            // operation. A retirement before this point vetoes all live IO.
+            // A same-frame candidate failure can still permit verified stock IO.
+            // A retired physical frame never does.
             // Never take a new baseline after the final COM Release:
             // changed viewport/scissor are dirty just like changed RT/Z.
             const bool needsViewport=stockEyeCaptured||pendingOmission.owner||stockIdentity.Captured();
@@ -8441,11 +8439,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             const HRESULT hr=drawCall();
             stockIdentity.Finish();
+            if(successor())return hr;
             if(pendingOmission.owner){
                 const bool verified=SUCCEEDED(hr)&&stockGeometryKnown&&rasterCurrent()&&
                     R7VerifyNativeOuterRestore(device,expectedRT,expectedDepth,stockViewport,generation,&stockScissor)&&rasterCurrent();
+                if(successor())return hr;
                 R7CompleteNativeStockOmission(pendingOmission,static_cast<unsigned>(eye),verified?hr:E_FAIL);
             }
+            if(successor())return hr;
             R7CompleteNativeMainClear(device,clearReceipt,static_cast<unsigned>(eye),result,hr);
             if((FAILED(hr)||!rasterCurrent())&&current()&&PresentEpoch==epoch&&
                 R7CandidateBoundarySerial==boundary)ExternalAtomicReplayEpoch=0;

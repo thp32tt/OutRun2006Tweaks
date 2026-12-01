@@ -102,10 +102,11 @@ namespace OutRunVRStereo
         IDirect3DSurface9* depth, const D3DVIEWPORT9& viewport,
         const float* originalWvp, bool restoreWvp) noexcept;
     // Internal split-TU transaction, not part of the DLL/shared IPC ABI.
-    // The generation is captured BEFORE LEFT, never borrowed again at restore.
+    // Capture resource generation and physical Present identity BEFORE LEFT.
+    // Neither is borrowed again at restore.
     class R29OwnerEyeScope final
     {
-        std::uint64_t generation_=0;
+        std::uint64_t generation_=0, present_=0, boundary_=0;
         OutRunVR::DinoSidecar::NativeVehicleStockReplay* nativeOwner_=nullptr;
         OutRunVR::DinoSidecar::IsolatedVehicleKey nativeKey_{};
     public:

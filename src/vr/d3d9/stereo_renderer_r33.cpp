@@ -774,6 +774,7 @@ namespace OutRunVRStereo
                     R32ReviewInternalStereoPassScope guard;
                     rolledBack = R32ReviewRestoreWvp(device, draw.originalConstants,eyeScope);
                 }
+                if(!eyeScope.Current())return {true,E_FAIL};
                 if (!rolledBack)
                 {
                     // A failed original-WVP rollback invalidates this Present,
@@ -792,6 +793,7 @@ namespace OutRunVRStereo
             R32ReviewNoteStereoDrawWithoutMonoBackup();
             if (mayWriteDepth || mayWriteStencil)
                 R32ReviewNoteMainDepthContentWrite();
+            if(!eyeScope.Current())return {true,E_FAIL};
 
             R32ReviewOwnedResult result{ true, actualDraw() };
             // Do not inspect borrowed pose/surfaces or write old state after Reset.
@@ -810,6 +812,7 @@ namespace OutRunVRStereo
                     R32ReviewInternalStereoPassScope guard;
                     restored = R32ReviewRestoreWvp(device, draw.originalConstants,eyeScope);
                 }
+                if(!eyeScope.Current())return {true,E_FAIL};
                 if (!restored)
                     R32ReviewNoteRestoreFailure("R33 fast left draw c64");
                 R32ReviewArmStereoRecoverySafety();
@@ -831,7 +834,7 @@ namespace OutRunVRStereo
             {
                 R32ReviewInternalStereoPassScope guard;
                 IDirect3DSurface9* rightEye = R32ReviewRightEyeSurface();
-                const bool viewportAlreadyFull =
+                const bool viewportAlreadyFull = eyeScope.Current()&&
                     R33TargetResetViewportMatches(rightEye, savedViewport);
                 rightHr = eyeScope.Current()?R32ReviewSetRenderTarget(device, 0u, rightEye):E_FAIL;
                 if(!eyeScope.Current())rightHr=E_FAIL;
@@ -982,6 +985,7 @@ namespace OutRunVRStereo
                     R32ReviewInternalStereoPassScope guard;
                     rolledBack = R32ReviewRestoreWvp(device, original,eyeScope);
                 }
+                if(!eyeScope.Current())return {true,E_FAIL};
                 if (!rolledBack)
                 {
                     // A failed original-WVP rollback invalidates this Present,
@@ -1407,6 +1411,7 @@ namespace OutRunVRStereo
                     R32ReviewInternalStereoPassScope guard;
                     restored = R32ReviewRestoreWvp(device, original,eyeScope);
                 }
+                if(!eyeScope.Current())return {true,E_FAIL};
                 if (!restored)
                 {
                     R32ReviewMarkFrameRightDrawFailed();
@@ -1426,6 +1431,7 @@ namespace OutRunVRStereo
             R32ReviewNoteStereoDrawWithoutMonoBackup();
             if (mayWriteDepth || mayWriteStencil)
                 R32ReviewNoteMainDepthContentWrite();
+            if(!eyeScope.Current())return {true,E_FAIL};
 
             R32ReviewOwnedResult result{ true, actualDraw() };
             // Do not inspect borrowed pose/surfaces or write old state after Reset.
@@ -1443,6 +1449,7 @@ namespace OutRunVRStereo
                     R32ReviewInternalStereoPassScope guard;
                     restored = R32ReviewRestoreWvp(device, original,eyeScope);
                 }
+                if(!eyeScope.Current())return {true,E_FAIL};
                 R32ReviewReportStereoFailure(OutRunVR::StereoFailureLeftDrawFailed,
                     site, result.hr);
                 if (!restored)
@@ -1507,6 +1514,7 @@ namespace OutRunVRStereo
                     R32ReviewInternalStereoPassScope guard;
                     restored = R32ReviewRestoreWvp(device, original,eyeScope);
                 }
+                if(!eyeScope.Current())return {true,E_FAIL};
                 R32ReviewMarkFrameRightDrawFailed();
                 R33InvalidateRightForLeftWrite(
                     mayWriteDepth, mayWriteStencil);
@@ -1556,7 +1564,7 @@ namespace OutRunVRStereo
             {
                 R32ReviewInternalStereoPassScope guard;
                 IDirect3DSurface9* rightEye = R32ReviewRightEyeSurface();
-                const bool viewportAlreadyFull =
+                const bool viewportAlreadyFull = eyeScope.Current()&&
                     R33TargetResetViewportMatches(rightEye, savedViewport);
                 rightHr = eyeScope.Current()?R32ReviewSetRenderTarget(device, 0u, rightEye):E_FAIL;
                 if(!eyeScope.Current())rightHr=E_FAIL;
