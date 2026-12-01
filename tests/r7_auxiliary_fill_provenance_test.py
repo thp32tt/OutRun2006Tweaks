@@ -165,6 +165,11 @@ HRESULT IDirect3DSurface9::GetContainer(const GUID& g,void** out){
 }
 template<class T>void ReleaseCom(T*& p){if(p){assert(p->refs);--p->refs;p=nullptr;}}
 void (*onSurfaceRelease)(IDirect3DSurface9*)=nullptr;
+void (*onTextureFinalRelease)(IDirect3DBaseTexture9*)=nullptr;
+void ReleaseCom(IDirect3DBaseTexture9*& p){
+ if(p){auto* saved=p;assert(p->refs);--p->refs;p=nullptr;
+  if(!saved->refs&&onTextureFinalRelease)onTextureFinalRelease(saved);}
+}
 void (*onVbFinalRelease)()=nullptr;void (*onIbFinalRelease)()=nullptr;
 void ReleaseCom(IDirect3DVertexBuffer9*& p){
  if(p){auto* saved=p;assert(p->refs);--p->refs;p=nullptr;if(!saved->refs&&onVbFinalRelease)onVbFinalRelease();}
@@ -2189,7 +2194,7 @@ int main(){
  }
  // Native independent MRT producer: one physical draw, individual
  // detached shared inputs, no fabricated left/right raster count.
- for(unsigned fault=0;fault<6;++fault){
+ for(unsigned fault=0;fault<8;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
@@ -2206,14 +2211,24 @@ int main(){
    assert(R7AuxiliaryFill.independentSlots==4);
    if(fault==1)game.samples[0]=&thirdTexture;
    if(fault==2)++third.textureId;
+   if(fault>=6)game.samples[5]=&material;
+   static unsigned releaseFault;releaseFault=fault;
    auto draw=[&](){++draws;++aux.pixels;++third.pixels;
     if(fault==3)game.rt[2]=nullptr;
     if(fault==4)currentCommand={};
+    if(fault>=6)onTextureFinalRelease=+[](IDirect3DBaseTexture9* p){
+     if(p!=&material)return;
+     onTextureFinalRelease=nullptr;
+     if(releaseFault==6)game.samples[5]=nullptr;
+    };
     return fault==5?E_FAIL:S_OK;};
    assert(R7ExecuteAuxiliaryRaster(&game,draw,false)==(fault==5?E_FAIL:S_OK));
+   onTextureFinalRelease=nullptr;
    replay.LeavePhysical();replay.Close(true);
   }
-  assert(draws==1&&replay.sharedAuxiliary==unsigned(!fault)&&replay.failed==bool(fault));
+  const bool accepted=!fault||fault==7;
+  assert(draws==1&&replay.sharedAuxiliary==unsigned(accepted)&&replay.failed==!accepted);
+  if(fault>=6)assert(!material.refs&&game.samples[5]==(fault==6?nullptr:&material));
   assert(!replay.auxiliary[0]&&!replay.auxiliary[1]);
   if(!fault){
    assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
@@ -3717,6 +3732,34 @@ int main(){
   assert(R7ExecuteSceneSamplerDraw(&game,1,draw,dirty,false,nullptr,nullptr,0,&second)==S_OK&&!dirty);
   assert(first.Same(second)==(!fault));
   reset();assert(!texture.refs&&!secondTexture.refs);++cases;
+ }
+ // Saved stock sampler cleanup can mutate a binding with no serial change.
+ // Exercise both the private raster helper and its retained stock owner.
+ for(unsigned fault=0;fault<6;++fault){
+  reset();game.samples[0]=&material;game.samples[20]=&material;
+  R7NativeStockSamplerIdentity identity;
+  unsigned draws=0;bool dirty=false;
+  auto draw=[&](){++draws;return S_OK;};
+  static unsigned mutation;mutation=fault;
+  onTextureFinalRelease=+[](IDirect3DBaseTexture9* p){
+   if(p!=&material)return;
+   onTextureFinalRelease=nullptr;
+   if(mutation==1||mutation==3)game.samples[20]=nullptr;
+   if(mutation==4){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+   if(mutation==5)game.failSlot=20;
+  };
+  const bool retained=fault>=2&&fault<=4;
+  const auto hr=R7ExecuteSceneSamplerDraw(&game,0,draw,dirty,false,nullptr,nullptr,0,nullptr,retained?&identity:nullptr);
+  assert(draws==1);
+  assert(hr==((fault==1||fault==5)?E_FAIL:S_OK));
+  assert(dirty==(fault==1||fault==5));
+  if(retained){
+   assert(identity.Captured()&&identity.Verify());
+   identity.Finish();
+   assert(!identity.Captured());
+   assert((ExternalAtomicReplayEpoch==PresentEpoch)==(fault!=3));
+  }
+  onTextureFinalRelease=nullptr;reset();assert(!material.refs);++cases;
  }
  // A full ColorFill is independently sampleable without an offscreen draw.
  reset();IDirect3DTexture9* filled=nullptr;

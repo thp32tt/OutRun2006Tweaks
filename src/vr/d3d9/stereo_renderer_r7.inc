@@ -3314,6 +3314,25 @@ namespace OutRunVRStereo
         bool R7SharedSamplerTextureCurrent(IDirect3DDevice9* device,IDirect3DTexture9* texture,
             IDirect3DSurface9** retained=nullptr,
             OutRunVR::DinoSidecar::NativeSharedAuxiliaryInput* identity=nullptr) noexcept;
+        // Read back saved pointer identities after releasing temporary COM
+        // references. The pointers are comparison-only, never dereferenced.
+        template<class Current>
+        bool R7StockSamplerBindingsMatch(IDirect3DDevice9* device,DWORD mask,
+            IDirect3DBaseTexture9* const* expected,Current current) noexcept
+        {
+            if(!current())return false;
+            for(DWORD i=0;i<21;++i){
+                if(!(mask&(1u<<i)))continue;
+                if(!current())return false;
+                IDirect3DBaseTexture9* actual=nullptr;
+                const DWORD slot=i<16?i:D3DDMAPSAMPLER+(i-16);
+                const HRESULT hr=device->GetTexture(slot,&actual);
+                const bool match=SUCCEEDED(hr)&&actual==expected[i];
+                ReleaseCom(actual);
+                if(!match||!current())return false;
+            }
+            return current();
+        }
         // Keep original GetTexture references until the physical stock draw.
         // No second acquisition pass or allocation is needed.
         struct R7NativeStockSamplerIdentity {
@@ -3356,13 +3375,25 @@ namespace OutRunVRStereo
                 if(!ok&&SameFrame())ExternalAtomicReplayEpoch=0;
                 return ok;
             }
+            template<class Current>
+            bool ReleaseAndMatch(Current current) noexcept {
+                const DWORD savedMask=mask;
+                IDirect3DBaseTexture9* expected[21]{};
+                bool released=false;
+                for(unsigned i=0;i<21;++i){
+                    expected[i]=textures[i];released|=textures[i]!=nullptr;
+                }
+                Release();
+                return current()&&(!released||
+                    R7StockSamplerBindingsMatch(device,savedMask,expected,current));
+            }
             void Finish() noexcept {
                 if(!mask)return;
-                Verify();
-                Release();
-                // Release can synchronously dispatch another physical
-                // writer. A pointer match alone cannot certify its pixels.
-                if(SameFrame()&&!Current())ExternalAtomicReplayEpoch=0;
+                const bool verified=Verify();
+                const bool finalMatch=ReleaseAndMatch([&](){return Current();});
+                // A release callback can change a stock sampler without
+                // publishing a new raster serial. Retire only our own frame.
+                if(SameFrame()&&(!verified||!finalMatch))ExternalAtomicReplayEpoch=0;
             }
         };
         bool R7AuxiliaryRasterInputsIndependent(IDirect3DDevice9* device,
@@ -3563,7 +3594,10 @@ namespace OutRunVRStereo
                 ExternalAtomicCandidates.ClearSharedSamples();R7InvalidateSealedContent();
             }
             if(sameOwner()&&!nativeStamp.Allowed())ExternalAtomicReplayEpoch=0;
-            retain=retain&&proof.Current();
+            retain=retain&&proof.Current()&&R7StockSamplerBindingsMatch(device,
+                sharedInputIdentity.mask,sharedInputIdentity.textures,[&](){
+                    return sameOwner()&&proof.Current();
+                });
             // The draw still executes once on the stock target when the
             // optional proof is unavailable. Never duplicate an auxiliary pass.
             if(!retain&&sameOwner()&&R7AuxiliaryFill.Current())R7InvalidateSealedContent();
@@ -3606,11 +3640,14 @@ namespace OutRunVRStereo
                 if(nativeTicket)retireNative();
                 return hr;
             }
-            const bool verified=retain&&callSerial==proof.serial&&SUCCEEDED(hr)&&
+            bool verified=retain&&callSerial==proof.serial&&SUCCEEDED(hr)&&
                 R7AuxiliaryBoundCurrent(device,proof)&&
                 R7AuxiliaryRasterInputsIndependent(device,proof,&sharedInputIdentity,true)&&
                 R7AuxiliaryBoundCurrent(device,proof);
-            sharedInputIdentity.Release();
+            const bool finalInputs=sharedInputIdentity.ReleaseAndMatch([&](){
+                return sameOwner()&&proof.Current();
+            });
+            verified=verified&&finalInputs;
             if(!sameOwner())return hr;
             bool nativeRecorded=false;
             if(sameOwner()&&callSerial!=R7AuxiliaryContentSerial){
@@ -4909,6 +4946,8 @@ namespace OutRunVRStereo
                     FAILED(device->SetTexture(b.slot,b.stock))))dirty=true;
                 if(!owner()||!verify(false,false))dirty=true;
             }
+            IDirect3DBaseTexture9* expectedStock[21]{};
+            for(unsigned i=0;i<21;++i)expectedStock[i]=bindings[i].stock;
             if(stockIdentity&&!dirty&&rasterOk&&current()){
                 stockIdentity->device=device;stockIdentity->generation=generation;
                 stockIdentity->epoch=epoch;stockIdentity->boundary=boundary;
@@ -4918,11 +4957,17 @@ namespace OutRunVRStereo
                     bindings[i].stock=nullptr;
                 }
             }
+            bool released=false;
             for(auto& b:bindings){
+                released|=(b.shared&&b.source)||b.replacement||b.stock;
                 if(b.shared)ReleaseCom(b.source);
                 ReleaseCom(b.replacement);ReleaseCom(b.stock);
             }
-            if(!owner())dirty=true;
+            // A late Release can escape the exact sampler restore even
+            // with no new raster serial. Never run stock with that dirty
+            // input. A null-only cleanup needs no extra physical reads.
+            if(!owner()||(completeCapture&&released&&!dirty&&
+                !R7StockSamplerBindingsMatch(device,mask,expectedStock,owner)))dirty=true;
             if(dirty||!rasterOk||!current())return E_FAIL;
             if(nativeInputs)*nativeInputs=inputs;
             return hr;
