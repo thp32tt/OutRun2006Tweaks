@@ -2905,7 +2905,10 @@ namespace OutRunVRStereo
             unsigned eye,IDirect3DSurface9* liveColor,IDirect3DSurface9* liveDepth,
             DrawCall& drawCall,bool omitRaster=false,bool depthlessColorOnly=false) noexcept
         {
+            const auto writer=OutRunVR::InternalWvp::Serial();
+            auto writerCurrent=[&](){return writer==OutRunVR::InternalWvp::Serial();};
             R7InvalidateSealedContent();
+            if(!writerCurrent()){ExternalAtomicReplayEpoch=0;return R7CandidateSeedResult::Unavailable;}
             if(ExternalAtomicReplayEpoch!=PresentEpoch)
                 return R7CandidateSeedResult::Unavailable;
             const bool depthless=depthlessColorOnly&&!liveDepth&&!TrackedDepthStencil&&!omitRaster&&
@@ -2924,7 +2927,7 @@ namespace OutRunVRStereo
                 liveColor,liveDepth,
                 [&](IDirect3DSurface9* s){return SetRenderTargetHook.stdcall<HRESULT>(device,0u,s);},
                 [&](IDirect3DSurface9* s){return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,s);},
-                [&](){return drawCall();},eye,1,false,omitRaster,true,[](IDirect3DDevice9* d,UINT slot) noexcept {
+                [&](){return writerCurrent()?drawCall():E_FAIL;},eye,1,false,omitRaster,true,[](IDirect3DDevice9* d,UINT slot) noexcept {
                     return SetRenderTargetHook.stdcall<HRESULT>(d,slot,static_cast<IDirect3DSurface9*>(nullptr));
                 },nullptr,nullptr,depthless);
             const auto sameFrame=[&](){return PresentEpoch==epoch&&
@@ -2933,7 +2936,7 @@ namespace OutRunVRStereo
                 if(sameFrame())ExternalAtomicReplayEpoch=0;
                 return result;
             }
-            if(PresentEpoch!=epoch||ExternalAtomicReplayEpoch!=epoch||R7CandidateBoundarySerial!=boundary||
+            if(!writerCurrent()||PresentEpoch!=epoch||ExternalAtomicReplayEpoch!=epoch||R7CandidateBoundarySerial!=boundary||
                 ExternalAtomicCandidates.generation!=generation||
                 liveColor!=(eye==0?TrackedRenderTarget:RightEyeSurface)||
                 liveDepth!=(eye==0?TrackedDepthStencil:R7EffectiveRightEyeDepth())||
@@ -10754,6 +10757,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
         const auto generation=ExternalAtomicCandidates.generation;
         const auto stageSerial=R7AuxiliaryContentSerial;
+        // Only fence one physical phase. Native queue draws between opaque
+        // and glass legitimately upload their own original WVP.
+        const auto writer=OutRunVR::InternalWvp::Serial();
+        auto writerCurrent=[&](){return writer==OutRunVR::InternalWvp::Serial();};
         const auto stageStereo=FrameStereoMetadata;
         // Pose sequence alone does not prove the same projection. Pin both
         // eye transforms from admission through the last private raster and restore.
@@ -10804,7 +10811,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             ~StageScope(){R7VehicleStageInFlight=false;} } stageScope;
         auto ownerCurrent=[&](){return ExternalAtomicCandidates.generation==generation&&
             ExternalAtomicCandidates.device==device&&!R7CandidateResetInFlight;};
-        auto frameCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&
+        auto frameCurrent=[&](){return ownerCurrent()&&writerCurrent()&&PresentEpoch==epoch&&
             R7CandidateBoundarySerial==boundary&&ExternalAtomicReplayEpoch==epoch&&
             R7AuxiliaryContentSerial==stageSerial&&targetCount==ExternalAtomicCandidates.simultaneousTargets&&
             phaseCurrent()&&FrameStereoPoseSequence==input.pose&&projectionCurrent()&&
@@ -11161,9 +11168,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
         } admission(admitting);
         const IsolatedVehicleKey key{ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
             PresentEpoch,input.nativeFrame,input.pose,input.player};
+        const auto writer=OutRunVR::InternalWvp::Serial();
         const auto prepared=R7CaptureNativeStageInput(input);
         const auto stereo=FrameStereoMetadata;
-        const auto sameOwner=[&](){return key.Same({ExternalAtomicCandidates.generation,
+        const auto sameOwner=[&](){return writer==OutRunVR::InternalWvp::Serial()&&key.Same({ExternalAtomicCandidates.generation,
             R7CandidateBoundarySerial,PresentEpoch,input.nativeFrame,input.pose,input.player})&&
             R7NativeStageInputMatches(prepared,input)&&stereo.poseSequence==input.pose&&
             R7TransportStereoCurrent(stereo);};
@@ -11281,6 +11289,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             replay.key.present==PresentEpoch&&replay.key.boundary==R7CandidateBoundarySerial&&
             ExternalAtomicCandidates.device==device;};
         const auto serial=R7AuxiliaryContentSerial;
+        const auto writer=OutRunVR::InternalWvp::Serial();
+        auto writerCurrent=[&](){return writer==OutRunVR::InternalWvp::Serial();};
         auto* const rt=TrackedRenderTarget;auto* const depth=TrackedDepthStencil;
         const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
         D3DVIEWPORT9 viewport{};RECT scissor{};
@@ -11301,7 +11311,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             FAILED(device->GetScissorRect(&scissor))||!frameOwner())
             return reject(false);
         if(!verify())return reject(frameOwner());
-        if(serial!=R7AuxiliaryContentSerial||!R7StagedVehicle.Same(replay.key)||
+        if(!writerCurrent()||serial!=R7AuxiliaryContentSerial||!R7StagedVehicle.Same(replay.key)||
             !R7NativeStageInputMatches(replay.stageRaster,input))
             return reject(false);
         R7NativePublicationInput=input;
@@ -11310,7 +11320,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const bool admitted=R7StagedVehicleCurrent(device,true);
         if(!frameOwner())return reject(false);
         if(!verify())return reject(frameOwner());
-        if(!admitted||!replay.StereoAdmitted()||serial!=R7AuxiliaryContentSerial||!R7StagedVehicle.Same(replay.key)||
+        if(!admitted||!writerCurrent()||!replay.StereoAdmitted()||serial!=R7AuxiliaryContentSerial||!R7StagedVehicle.Same(replay.key)||
             !R7NativeCompletedVehicle.Same(replay.key)||
             !R7NativeStageInputMatches(replay.stageRaster,input)||
             !R7NativeStageInputMatches(replay.stageRaster,R7NativePublicationInput)){

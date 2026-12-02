@@ -85,6 +85,13 @@ a=r32.index("        bool R32RestoreWvp(")
 r32_restore=r32[a:r32.index("        template <typename LowerDraw>",a)]
 a=r32.index("std::uint32_t R32RejectedTransportGeneration=0;")
 r32_resolve=r32[a:r32.index("thread_local unsigned R32ClassicResetDepth",a)]
+r31=(root/"src/vr/d3d9/stereo_renderer_r31.cpp").read_text()
+a=r31.index("std::uint32_t R31BlockedVerifiedGeneration")
+r31_fields=r31[a:r31.index("struct R31FramePerf",a)]
+a=r31.index("bool R31ProjectionMatches(")
+r31_build=r31[a:r31.index("void R31DiscardUnreliableDrawCaches(",a)]
+a=r31.index("template<class Current>\n        bool R31PrepareEyeTailCache(")
+r31_build+=r31[a:r31.index("struct R31OwnedResult",a)]
 r33=(root/"src/vr/d3d9/stereo_renderer_r33.cpp").read_text()
 a=r33.index("        template <typename ActualDraw>\n        R32ReviewOwnedResult R33TryFastWorld(")
 upper_r33=r33[a:r33.index("        template <typename ActualDraw>",a+10)]
@@ -153,7 +160,7 @@ namespace OutRunVRRenderer {
 }
 bool R29OwnerCurrentShaderEpoch(std::uintptr_t&,std::uint64_t&);
 std::uint64_t R29OwnerTopLevelDrawSerial();
-struct D3DMATRIX {float m[4][4]{};};
+struct D3DMATRIX {float m[4][4];};
 // D3D9's named matrix members alias this portable mock array.
 #define _11 m[0][0]
 #define _12 m[0][1]
@@ -312,7 +319,7 @@ struct Stamp {unsigned invalidated=0;DWORD flags=0;void Invalidate(){++invalidat
     void OnPotentialWrite(DWORD){} void OnBindingChange(bool changed){if(changed)Invalidate();}} LastMainDepthClearStamp;
 bool RightDepthSynchronized=true,RightStencilSynchronized=true;
 unsigned restoreErrors=0,rawCalls=0,rawFail=0,rawReset=0,rawPresent=0,copyCalls=0,copyFail=0,copyFailSecond=0,fenceCalls=0,fenceRevoke=0;
-unsigned auxAt=0,viewportAt=0,scissorAt=0,rawMutationAt=0,auxRestoreCalls=0,rawFovDriftAt=0;
+unsigned auxAt=0,viewportAt=0,scissorAt=0,rawMutationAt=0,auxRestoreCalls=0,rawFovDriftAt=0,rawWriterAt=0;
 unsigned rawSuccessor=0,rawSuccessorFault=0,rawSuccessorEpoch=0,stateRestoreAttempts=0;
 bool rawSuccessorAdmitted=true;
 bool restoreMismatch=false,auxRestoreFail=false,lateRestoreAux=false;
@@ -392,6 +399,7 @@ struct DrawHook {
         if(rawCalls==auxAt)d->aux=&unexpectedAux;
         if(rawCalls==rawMutationAt)R7InvalidateSealedContent();
         if(rawCalls==rawFovDriftAt)FrameStereoMetadata.eyeFov[1].angleLeft+=0.125f;
+        if(rawCalls==rawWriterAt){OutRunVR::InternalWvp::NoteOriginalWrite();d->wvp[0]=77;}
         if(rawCalls==viewportAt)++d->vp.X;
         if(rawCalls==scissorAt)--d->scissor.right;
         if(rawCalls==rawAssetRetire)++(retireDashboard?dashGeneration:bodyGeneration);
@@ -734,6 +742,9 @@ namespace OutRunVR::DinoSidecar {
 }
 struct R32ReviewOwnedResult{bool owned=false;HRESULT hr=S_OK;};
 struct R32ReviewFastWorldConstants{float originalConstants[16]{},eyeConstants[2][16]{};unsigned poseSequence=0;};
+using R31SupportFastWorldConstants=R32ReviewFastWorldConstants;
+bool useActualR31=false;
+bool R31BuildFastWorldConstants(IDirect3DDevice9*,const OutRunVRRenderer::LatchedStereoFrame&,R31SupportFastWorldConstants&) noexcept;
 bool R32ReviewStableStereoBase(IDirect3DDevice9*){return true;}
 bool R33TelemetryEnabled(){return false;}
 bool R32ReviewIsGameDevice(IDirect3DDevice9*){return true;}
@@ -747,6 +758,7 @@ bool R32ReviewEnsureStereoResources(IDirect3DDevice9*){return true;}
 bool R33PrepareRightDepthStereo(IDirect3DDevice9*,bool& f){f=false;return true;}
 unsigned R32ReviewFrameStereoPoseSequence(){return FrameStereoPoseSequence;}
 bool R32ReviewBuildFastWorldConstants(IDirect3DDevice9* d,const OutRunVRRenderer::LatchedStereoFrame& p,R32ReviewFastWorldConstants& c){
+    if(useActualR31)return R31BuildFastWorldConstants(d,p,c);
     c.poseSequence=p.poseSequence;std::memcpy(c.originalConstants,d->wvp,sizeof(d->wvp));
     c.eyeConstants[0][0]=1;c.eyeConstants[1][0]=2;
     if(upperFault==5)UpperRetire();
@@ -949,7 +961,7 @@ struct Fixture {
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=copyFailSecond=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
         onFencePoll=nullptr;copyStereoDriftAt=0;
-        rawMutationAt=auxRestoreCalls=rawFovDriftAt=0;auxRestoreFail=lateRestoreAux=false;
+        rawMutationAt=auxRestoreCalls=rawFovDriftAt=rawWriterAt=0;auxRestoreFail=lateRestoreAux=false;
         rawSuccessor=rawSuccessorFault=rawSuccessorEpoch=stateRestoreAttempts=0;
         rawSuccessorAdmitted=true;
         R7SubmittedRasterEpoch=R7SubmittedRasterSerial=R7AuxiliaryContentSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
@@ -1560,16 +1572,39 @@ int main(){unsigned cases=0;
         ++cases;
     }
 
+    // Original writer changes during the actual whole vehicle stage must
+    // cancel both private eyes without reviving the previous c64 snapshot.
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;
+        if(fault<3)rawWriterAt=1+fault*4;
+        if(fault==3)f.input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept{
+            OutRunVR::InternalWvp::NoteOriginalWrite();return true;
+        };
+        if(fault==4)f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept{
+            OutRunVR::InternalWvp::NoteOriginalWrite();return true;
+        };
+        const auto result=fault<3?f.Stage():f.NativeStage();
+        assert(result==IsolatedStageResult::Unavailable&&!R7NativeCompletedVehicle.present);
+        if(fault<3){assert(rawCalls==1+fault*4&&f.d.wvp[0]==77&&!ExternalAtomicReplayEpoch);}
+        else assert(!rawCalls);
+        f.Restored();++cases;
+    }
+
     // Whole ordered replacement + real upper shadow and passenger calls
     // through the existing raw candidate owner and atomic Present reserve.
     static unsigned tailFault=0;
     for(unsigned fault=0;fault<5;++fault){
         Fixture f;upperFault=0;tailFault=fault;upperStable=upperPair=upperStock=upperPrivate=0;
         f.d.fvf=0x142;
+        useActualR31=true;R31EyeCache={};R31WorldCache={};R31FastWorldCandidates=0;R31BlockedVerifiedGeneration=0;
         const auto stage=f.OrderedNativeStage(33,+[](Fixture& f,NativeVehicleStockReplay& receipt){
             assert(receipt.AuxiliaryTail()&&receipt.opaqueStaged&&receipt.glassStaged);
             for(unsigned semantic:{1u,4u}){
                 OutRunVR::GameSemantic::auxSemantic=semantic;
+                if(semantic==4){
+                    for(unsigned i=0;i<4;++i)f.d.wvp[i*5]=1;
+                    std::memcpy(OutRunVRRenderer::LastVerifiedWvp,f.d.wvp,sizeof(f.d.wvp));
+                }
                 auto draw=[&](){
                     return R30SafeCandidateRaw(&f.d,[&](){
                         const bool right=f.d.rt==&f.stock[1]||f.d.rt==&f.priv[1];
@@ -1604,6 +1639,8 @@ int main(){unsigned cases=0;
             }
             OutRunVR::GameSemantic::auxSemantic=0;
         });
+        useActualR31=false;
+        assert(R31EyeCache.valid&&R31WorldCache.valid);
         assert(f.stock[0].pixels==40);
         if(!fault||fault==3){
             assert(stage==IsolatedStageResult::Complete&&!FrameRightDrawFailed);
@@ -4038,7 +4075,33 @@ int main(){unsigned cases=0;
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+clear_support+upper_clear+upper_support+upper_guard+upper_callback+upper_r33+rank_capture+upper_r30+upper_f11+upper_shader_r30+upper_shader_r33+stock_wait+stock_completion+cases)
+    r31_fixture=r'''
+constexpr std::uint64_t LiveWvpValidationInterval=16;
+namespace OutRunVR::D3D9 {bool LiveVertexShaderMatches(IDirect3DDevice9*,std::uintptr_t){return true;}}
+bool R30SupportCurrentShaderEpoch(std::uintptr_t& s,std::uint64_t& epoch){return R29OwnerCurrentShaderEpoch(s,epoch);}
+bool R30SupportValidateVerifiedWvp(IDirect3DDevice9* d,const float*,float* live){return SUCCEEDED(d->GetVertexShaderConstantF(64,live,4));}
+bool R30SupportGetVerifiedProjection(float* out,std::uint32_t& g,std::uint32_t& p){
+ std::uintptr_t s=0;std::uint64_t serial=0;
+ if(!OutRunVRRenderer::GetLastVerifiedWvpStamp(g,p,s,serial))return false;
+ D3DMATRIX projection{};for(unsigned i=0;i<4;++i)projection.m[i][i]=1;
+ std::memcpy(out,&projection,sizeof(projection));return true;
+}
+float R30SupportWorldScale(){return 1;}
+bool R30SupportMatrixFinite(const D3DMATRIX& m){return MatrixFinite(m);}
+bool R30SupportGetInverseProjection(const D3DMATRIX& m,D3DMATRIX& inv){inv=m;return true;} // fixture uses identity projection
+D3DMATRIX R30SupportMatrixFromQuaternionTranslation(const float*,const float* v,float scale){
+ D3DMATRIX m{};for(unsigned i=0;i<4;++i)m.m[i][i]=1;
+ for(unsigned i=0;i<3;++i)m.m[3][i]=v[i]*scale;
+ return m;
+}
+D3DMATRIX R30SupportInverseRigid(const D3DMATRIX& m){
+ auto inv=m;for(unsigned i=0;i<3;++i)inv.m[3][i]=-m.m[3][i];return inv;
+}
+D3DMATRIX R30SupportProjectionFromFov(const D3DMATRIX& m,const OutRunVR::SharedFov& f){return ProjectionFromFov(m,f);}
+D3DMATRIX R30SupportMultiplyMatrix(const D3DMATRIX& a,const D3DMATRIX& b){return MultiplyMatrix(a,b);}
+D3DMATRIX R30SupportTransposeMatrix(const D3DMATRIX& m){D3DMATRIX t{};for(unsigned i=0;i<4;++i)for(unsigned j=0;j<4;++j)t.m[i][j]=m.m[j][i];return t;}
+'''
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+clear_support+upper_clear+upper_support+r31_fixture+r31_fields+r31_build+upper_guard+upper_callback+upper_r33+rank_capture+upper_r30+upper_f11+upper_shader_r30+upper_shader_r33+stock_wait+stock_completion+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
@@ -4867,7 +4930,8 @@ with tempfile.TemporaryDirectory() as temp:
     # Unique tokens; bitmask FVF and color flags retain their OR semantics.
     enums="enum : unsigned { "+",".join(f"{name}={i+1}" for i,name in enumerate(names))+" };"
     cpp=Path(temp)/"whole_draw.cpp";exe=Path(temp)/"whole_draw"
-    cpp.write_text(r'''#include "external_car_texture_alias.hpp"
+    cpp.write_text(r'''#include "../d3d9/internal_wvp_write.hpp"
+#include "external_car_texture_alias.hpp"
 #include "external_car_pbr_constants.hpp"
 #include "external_car_draw_order.hpp"
 #include "external_car_pbr_eye_math.hpp"
@@ -4898,7 +4962,7 @@ struct Physical {
  std::array<DWORD,128> raster{};
  std::array<D3DMATRIX,128> matrix{};
  std::array<std::array<DWORD,128>,3> sample{},route{};
- std::array<float,60> vc{};std::array<float,8> pc{};
+ std::array<float,272> vc{};std::array<float,8> pc{};
  bool Same(const Physical& b) const {
   return vb==b.vb&&ib==b.ib&&vs==b.vs&&ps==b.ps&&decl==b.decl&&offset==b.offset&&stride==b.stride&&
    fvf==b.fvf&&freq==b.freq&&tex==b.tex&&raster==b.raster&&sample==b.sample&&route==b.route&&
@@ -4913,7 +4977,7 @@ struct IDirect3DStateBlock9 {
 struct IDirect3DDevice9 {
  Physical p{};Resource fvfDecl{0,99};
  unsigned reads=0,writes=0,rasterWrites=0,samplerWrites=0,textureWrites=0,blocks=0,applies=0;
- unsigned failWrite=0,noOpState=0,retireWrite=0,failApply=0;
+ unsigned failWrite=0,noOpState=0,retireWrite=0,failApply=0,writerApply=0;
  bool live=true,allowRaster=true,allowRestore=true,failCreate=false;
  int read(){assert(live);++reads;return S_OK;}
  int write(){assert(live);++writes;
@@ -4958,7 +5022,9 @@ HRESULT IDirect3DStateBlock9::Capture(){assert(device->live);saved=device->p;ret
 HRESULT IDirect3DStateBlock9::Apply(){
  assert(device->live);++device->applies;
  if(device->applies==device->failApply){device->p=saved;device->p.raster[D3DRS_ZWRITEENABLE]=999;return E_FAIL;}
- device->p=saved;return S_OK;
+ device->p=saved;
+ if(device->applies==device->writerApply){OutRunVR::InternalWvp::NoteOriginalWrite();device->p.vc[256]=77;}
+ return S_OK;
 }
 namespace OutRunVR::GameSemantic {struct ScopedExternalVehicleSemantic {~ScopedExternalVehicleSemantic(){}};}
 namespace OutRunVR::DinoSidecar {
@@ -5047,6 +5113,7 @@ struct Context {
      if(c.fault==4)p.vc[16]=999;
      if(c.fault==5)p.route[0][D3DTSS_RESULTARG]=999;
      if(c.fault==6)return E_FAIL;
+     if(c.fault==7){OutRunVR::InternalWvp::NoteOriginalWrite();p.vc[256]=77;}
     }
     if(!check(mat))return E_FAIL;
     const unsigned id=p.vb->id;const bool glass=id==10||id==12;
@@ -5157,6 +5224,22 @@ int main(){
    const auto result=c.draw(body,IsolatedMeshPass::OpaqueOnly);
    assert(!result.isolatedEyeComplete&&result.receipt.stateRestored&&!result.receipt.stateMayBeDirty);
    assert(!body.LegacyCooldown()&&body.PrivateCooldown()==120&&!c.raw);++cases;}
+ }
+ // Actual whole mesh state-block restore must never Apply a stale c64 snapshot.
+ for(bool pbr:{false,true})for(unsigned fault=0;fault<4;++fault){
+  IDirect3DDevice9 d;Resource stock{0,200};d.p.decl=&stock;
+  TestOwner body(&d,pbr,false),dash(&d,pbr,true);Context c(&d,&body,&dash,pbr);
+  if(fault<3){c.fault=7;c.faultAt=fault+1;}else d.writerApply=1;
+  IsolatedMeshInterleave inter{&c,[](void* x,bool& dirty) noexcept{
+   auto& c=*static_cast<Context*>(x);auto r=c.draw(*c.dash,IsolatedMeshPass::All);dirty=r.receipt.stateMayBeDirty;return r.isolatedEyeComplete;
+  }};
+  const auto result=c.draw(body,IsolatedMeshPass::All,&inter);
+  assert(!result.isolatedEyeComplete&&result.receipt.stateMayBeDirty&&d.p.vc[256]==77);
+  assert(d.applies==unsigned(fault==3)&&c.raw==(fault<3?fault:3));
+  assert(!stock.refs&&!d.fvfDecl.refs);
+  for(auto& res:body.resource)assert(!res.refs);
+  for(auto& res:dash.resource)assert(!res.refs);
+  ++cases;
  }
  std::cout<<"EXTERNAL_ACTUAL_WHOLE_MESH_DRAW_PASS "<<cases<<"\n";
 }

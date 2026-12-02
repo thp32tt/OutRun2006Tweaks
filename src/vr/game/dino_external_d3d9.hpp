@@ -39,6 +39,7 @@
 #include "external_car_native_stock_replay.hpp"
 #include "external_car_stereo_retry.hpp"
 #include "render_semantics.hpp"
+#include "../d3d9/internal_wvp_write.hpp"
 
 namespace OutRunVR::DinoSidecar {
 // Independent of an optional R29 linked renderer TU: release builds can
@@ -882,6 +883,8 @@ public:
                      IsolatedMeshPass phase=IsolatedMeshPass::All,
                      const IsolatedMeshInterleave* between=nullptr) noexcept {
         GpuDrawResult result{};
+        const auto originalWriter=OutRunVR::InternalWvp::Serial();
+        auto writerCurrent=[&](){return !isolated||originalWriter==OutRunVR::InternalWvp::Serial();};
         if(gpuBusy_||gpuRetirementDepth_)return result;
         if(between&&(!isolated||!between->draw||phase!=IsolatedMeshPass::All||
             role_!=SidecarRole::Vehicle))return result;
@@ -898,7 +901,7 @@ public:
         if(!isolated) {
             if(!stereoRetry_.AllowNativeAttempt())return result;
             if(!EnsureResources(device))return result;
-        } else if(owner_!=device||preparation_!=Preparation::Ready||!isolated->Current())return result;
+        } else if(owner_!=device||preparation_!=Preparation::Ready||!isolated->Current()||!writerCurrent())return result;
         GpuOperation operation(gpuBusy_);
         const auto generation=gpuGeneration_;
         auto owned=[&](){return gpuGeneration_==generation&&owner_==device&&!gpuRetirementDepth_;};
@@ -907,7 +910,7 @@ public:
         // returning true cannot resurrect that permission in this eye.
         bool rasterLost=false,restoreLost=false;
         auto current=[&](){
-            const bool ok=!rasterLost&&owned()&&(!isolated||isolated->Current())&&owned();
+            const bool ok=!rasterLost&&owned()&&writerCurrent()&&(!isolated||isolated->Current())&&owned()&&writerCurrent();
             if(isolated&&!ok)rasterLost=true;
             return ok;
         };
@@ -1357,7 +1360,7 @@ public:
         // here: no recursive native validation between sampler readbacks.
         Geometry expectedGeometry{};
         auto verifyMaterial=[&]() noexcept {
-            if(!owned())return false;
+            if(!owned()||!writerCurrent())return false;
             return PipelineWitness::VerifyIdentity(meshPipeline.value,owned,device)&&
                 VerifyExternalGeometry(expectedGeometry,owned,readStream,readIndex,readFreq)&&
                 textureBinding.Verify(pbrReady_?7u:1u,owned,
@@ -1370,7 +1373,7 @@ public:
                 })&&meshRaster.Verify(owned,readRaster)&&
                 meshSampling.Verify(owned,readSampling)&&
                 (witnessPbr||meshRouting.Verify(owned,readRouting))&&
-                (witnessPbr?meshConstants.Verify(owned,device):meshTransforms.Verify(owned,readTransform));
+                (witnessPbr?meshConstants.Verify(owned,device):meshTransforms.Verify(owned,readTransform))&&writerCurrent();
         };
         bool lastGlass=configuredGlass,passBound=isolated!=nullptr&&SUCCEEDED(hr),
             interleaveDirty=false,interleaveFailed=false;
@@ -1533,9 +1536,13 @@ public:
         const auto applySaved=[&]() {
             // A logical frame/pose change aborts raster but does not retire
             // a still-owned state block. Restore it unless Reset retired it.
-            if(!restorable())return E_FAIL;
+            // D3DSBT_ALL contains the game's c64 registers even though
+            // this sidecar never writes them. Never Apply an obsolete
+            // snapshot over a newer native writer. Still run the explicit
+            // independent geometry/material/pipeline recovery below.
+            if(!restorable()||!writerCurrent())return E_FAIL;
             const HRESULT restore=saved->Apply();
-            return restore;
+            return writerCurrent()?restore:E_FAIL;
         };
         // Release the temporary external declaration/shader references
         // before Apply, so any release side effect is covered by stock restore.
@@ -1548,7 +1555,7 @@ public:
             // sampler does not certify the other StateBlock state, so any
             // observed mismatch still poisons the old candidate/frame.
             const bool jointRestore=restoreWholeStockState();
-            const bool stateOk=SUCCEEDED(restore)&&restorable()&&!interleaveDirty&&jointRestore;
+            const bool stateOk=SUCCEEDED(restore)&&restorable()&&!interleaveDirty&&jointRestore&&writerCurrent();
             result.receipt.stateRestored=stateOk;
             result.receipt.stateMayBeDirty=!stateOk;
             result.isolatedEyeComplete=stateOk&&current()&&SUCCEEDED(hr)&&
