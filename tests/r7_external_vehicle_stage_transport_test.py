@@ -445,7 +445,7 @@ struct Event {
     }
 };
 using IDirect3DQuery9=Event;
-struct DirectTransportSlot {IDirect3DSurface9 *leftSurface=nullptr,*rightSurface=nullptr;Event* fence=nullptr;bool published=false,producerPending=false;OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};std::uint64_t atomicPresentEpoch=0;std::uint32_t atomicTransportGeneration=0,frameId=0,pendingFrameId=0;bool atomicFenceComplete=false,atomicCopyQuarantined=false;std::uint64_t atomicBoundary=0,atomicRasterSerial=0;void* leftHandle=nullptr;void* rightHandle=nullptr;OutRunVRRenderer::LatchedStereoFrame atomicStereo{};};
+struct DirectTransportSlot {IDirect3DSurface9 *leftSurface=nullptr,*rightSurface=nullptr;Event* fence=nullptr;bool published=false,producerPending=false;OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};std::uint64_t atomicPresentEpoch=0;std::uint32_t atomicTransportGeneration=0,frameId=0,pendingFrameId=0;bool atomicFenceComplete=false,atomicCopyQuarantined=false;std::uint64_t atomicBoundary=0,atomicRasterSerial=0,atomicNativeWriter=0;void* leftHandle=nullptr;void* rightHandle=nullptr;OutRunVRRenderer::LatchedStereoFrame atomicStereo{};};
 std::array<DirectTransportSlot,OutRunVR::RenderFrameRingSize> DirectTransportSlots{};
 std::uint32_t ActiveDirectTransportSlot=0;
 

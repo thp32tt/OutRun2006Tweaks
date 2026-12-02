@@ -422,7 +422,7 @@ IDirect3DDevice9* R7ExpectedPhysicalPresentDevice=nullptr;
 bool HostDirectTransportReady(){return true;}
 bool GameplayActive(){return true;}
 bool AnyAuxRenderTargetActive(){return false;}
-unsigned orderedRestoreErrors=0,orderedRaw=0,orderedFailAt=0,orderedTags[10]{};
+unsigned orderedRestoreErrors=0,orderedRaw=0,orderedFailAt=0,orderedSilentWvpAt=0,orderedTags[10]{};
 bool orderedPbr=false;
 void NoteRestoreFailure(const char*){++orderedRestoreErrors;}
 constexpr int D3DPT_TRIANGLELIST=4;
@@ -443,6 +443,7 @@ struct OrderedDrawHook{
    assert((d->samples[1]!=nullptr)==(phase!=2)&&(d->samples[2]!=nullptr)==(phase!=2));
   }else assert(!d->mesh.vs&&!d->mesh.ps);
   assert(orderedRaw<10);orderedTags[orderedRaw++]=phase;
+  if(orderedRaw==orderedSilentWvpAt)d->mesh.vc[256]=99.f;
   if(orderedRaw==orderedFailAt)return E_FAIL;
   ++d->rt[0]->pixels;
   if(phase!=2)++d->depth->pixels;
@@ -533,10 +534,19 @@ void Sleep(unsigned){++ticks;}
 struct Event{
  unsigned refs=0,index=0;
  void AddRef(){++refs;}
- void Release(){assert(refs);--refs;}
- HRESULT Issue(DWORD){++transportIssues;if(index==0&&transportFault==1)ExternalAtomicReplayEpoch=0;return S_OK;}
+ void Release(){assert(refs);--refs;
+  if(!refs&&((index==0&&transportFault==13&&transportPolls)||
+    (index==1&&transportFault==20&&transportIssues==2&&!transportPolls)||
+    (index==0&&transportFault==21&&transportIssues==1&&!transportPolls)))game.NativeWvp();
+ }
+ HRESULT Issue(DWORD){++transportIssues;
+  if(index==0&&transportFault==1)ExternalAtomicReplayEpoch=0;
+  if(index==0&&transportFault==10)game.NativeWvp();
+  if(index==1&&transportFault==11)game.depth=&rd;
+  return S_OK;}
  HRESULT GetData(void*,unsigned,unsigned){
   ++transportPolls;assert(refs);
+  if(index==0&&transportFault==12)game.NativeWvp();
   if(index==0&&transportFault==2)return S_FALSE;
   if(index==0&&transportFault==3)ExternalAtomicReplayEpoch=0;
   if(index==0&&transportFault==4)FrameStereoMetadata.eyeOffset[1][0]+=0.125f;
@@ -549,7 +559,7 @@ struct DirectTransportSlot{
  OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};
  std::uint64_t atomicPresentEpoch=0;std::uint32_t atomicTransportGeneration=0,frameId=0,pendingFrameId=0;
  bool atomicFenceComplete=false,atomicCopyQuarantined=false;
- std::uint64_t atomicBoundary=0,atomicRasterSerial=0;void* leftHandle=nullptr;void* rightHandle=nullptr;
+ std::uint64_t atomicBoundary=0,atomicRasterSerial=0,atomicNativeWriter=0;void* leftHandle=nullptr;void* rightHandle=nullptr;
  OutRunVRRenderer::LatchedStereoFrame atomicStereo{};
 };
 std::array<DirectTransportSlot,OutRunVR::RenderFrameRingSize> DirectTransportSlots{};
@@ -570,6 +580,7 @@ void WriteGameMirrorClientRect(OutRunVR::SharedRenderFrameState&){
  ++descriptorCalls;
  if(transportFault==5&&descriptorCalls==1)ExternalAtomicReplayEpoch=0;
  if(transportFault==6&&descriptorCalls==1)R7InvalidateSealedContent();
+ if(transportFault==14&&descriptorCalls==1)game.NativeWvp();
 }
 namespace OutRunVRRenderer {unsigned GetActiveCadenceRequestId() noexcept{return 0;}}
 namespace OutRunVR::Pacing {bool Enabled(){return false;}void StampPublished(SharedRenderFrameState&,std::int64_t,bool){}}
@@ -4781,12 +4792,13 @@ int main(){
  }
  // Real GpuOwner + R7 private whole-vehicle stage, including c64
  // StateBlock, material proof and final RT restoration faults (fixed-function and PBR).
- for(bool usePbr:{false,true})for(unsigned fault=0;fault<10;++fault){
+ for(bool usePbr:{false,true})for(unsigned fault=0;fault<12;++fault){
   reset();using namespace OutRunVR::DinoSidecar;
   orderedPbr=usePbr;GlobalGpu().Init(usePbr);GlobalDashboardGpu().Init(usePbr);
   R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;useActualMainSeed=true;
   R7StagedVehicle={};R7NativeCompletedVehicle={};R7NativePublicationInput={};R7NativePublicationRaster={};
   R7StagedVehicleStereo=OutRunVRRenderer::LatchedStereoFrame{};R7StagedVehicleTargets=0;orderedRaw=orderedRestoreErrors=orderedFailAt=0;
+  orderedSilentWvpAt=fault==10?1u:fault==11?5u:0u;
   NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;
   game.depth=TrackedDepthStencil=&ld;game.rt[0]=TrackedRenderTarget=&left;
   game.mesh.vc[256]=13.f;game.mesh.decl=&game.fvfDecl;
@@ -4832,15 +4844,17 @@ int main(){
   assert(GlobalGpu().RefsBalanced()&&GlobalDashboardGpu().RefsBalanced()&&!game.fvfDecl.refs);
   if(fault==1||fault==9)assert(!orderedRaw&&!game.meshApplies);
   if(fault==8)assert(orderedRaw==1&&!game.meshApplies);
-  game.onAttachmentBind=nullptr;R7StagedVehicle={};R7NativeCompletedVehicle={};reset();++cases;
+  if(fault==10)assert(orderedRaw==2&&!game.meshApplies);
+  if(fault==11)assert(orderedRaw==5&&game.meshApplies==1);
+  game.onAttachmentBind=nullptr;orderedSilentWvpAt=0;R7StagedVehicle={};R7NativeCompletedVehicle={};reset();++cases;
  }
- for(bool usePbr:{false,true})for(unsigned fault=0;fault<25;++fault){
+ for(bool usePbr:{false,true})for(unsigned fault=0;fault<40;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   // A new fixture frame must not inherit the previous sealed copy serial.
   R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;
-  const unsigned transportMode=fault>=15&&fault<=20?fault-14:0;
+  const unsigned transportMode=fault>=25?fault-18:fault>=15&&fault<=20?fault-14:0;
   const unsigned drawFault=fault>=15?0:fault;
-  const unsigned finishFault=fault>=22?fault-21:0;
+  const unsigned finishFault=fault>=22&&fault<=24?fault-21:0;
   orderedPbr=usePbr;GlobalGpu().Init(usePbr);GlobalDashboardGpu().Init(usePbr);
   game.mesh.freq={3,4};game.mesh.sample[0][D3DSAMP_MINFILTER]=99;
   game.mesh.raster[D3DRS_ZWRITEENABLE]=88;game.mesh.vc[0]=17.f;game.mesh.pc[0]=19.f;
@@ -4859,6 +4873,11 @@ int main(){
   input.bodyGeneration=input.dashboardGeneration=1;input.includeDashboard=true;
   input.nativeFrame=1;input.pose=7;input.player=1;
   input.nativeCurrent=input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept{return true;};
+  if(transportMode==15||transportMode==16)input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+   if(transportFault==15)game.mesh.vc[256]=99.f;
+   if(transportFault==16)game.NativeWvp();
+   return true;
+  };
   if(finishFault==1)input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
    if(R7NativeFinishInFlight)game.NativeWvp();
    return true;
@@ -5065,14 +5084,46 @@ int main(){
   transportFault=transportMode;transportIssues=transportPolls=descriptorCalls=0;ticks=0;
   const auto copyStart=copies;
   auto& slot=DirectTransportSlots[0];
+  if(transportMode==7||transportMode==8||transportMode==9||transportMode==18||transportMode==19){
+   copyCallbackAt=copyStart+(transportMode==9||transportMode==18||transportMode==19?3:1);
+   if(transportMode==7||transportMode==19)onCopy=+[](){game.NativeWvp();};
+   if(transportMode==8)onCopy=+[](){game.mesh.vc[256]=99.f;};
+   if(transportMode==9||transportMode==18)onCopy=+[](){game.rt[2]=&third;};
+  }
+  if(transportMode==17||transportMode==18)DirectTransportSlots[1].atomicCopyQuarantined=true;
   auto transferResult=R7TransferStagedVehicle(&game,slot,&left,&right,D3DTEXF_NONE);
   if(drawFault||finishFault){
    assert(!transferResult.handled&&copies==copyStart&&!slot.producerPending&&!ExternalAtomicReplayEpoch);
+  }else if(transportMode==8||transportMode==15){
+   // A silent stock constant mutation invalidates the shared raster.
+   assert(transferResult.handled&&FAILED(transferResult.hr)&&FrameStereoIncomplete&&!ExternalAtomicReplayEpoch);
+   assert(copies==copyStart+unsigned(transportMode==8)&&!slot.published&&!testRing.slots[2].frameId);
+  }else if(transportMode==16){
+   // A newer recorded writer before either copy is a clean stock route.
+   assert(!transferResult.handled&&copies==copyStart&&!ExternalAtomicReplayEpoch&&!FrameStereoIncomplete);
+   assert(game.mesh.vc[256]==77.f&&!testRing.slots[2].frameId);
+  }else if(transportMode==7){
+   // First private copy retired: overwrite BOTH destination eyes with stock.
+   assert(transferResult.handled&&transferResult.hr==S_OK&&copies==copyStart+3);
+   assert(!slot.nativeVehicle.Same(slot.nativeVehicle)&&!ExternalAtomicReplayEpoch);
+   assert(output[0].pixels==11&&output[1].pixels==11&&transportIssues==1);
+   slot.frameId=slot.pendingFrameId=71;slot.producerPending=true;
+   const auto primary=R7CaptureAtomicPresent(71);
+   assert(R7PublishAtomicPairOrStock(&game,primary,{},7,42)&&slot.published);
   }else{
    assert(transferResult.handled&&transferResult.hr==S_OK&&copies==copyStart+2);
    slot.frameId=slot.pendingFrameId=71;slot.producerPending=true;
    auto primary=R7CaptureAtomicPresent(71);
+   if(transportMode==17)game.NativeWvp();
    auto reserve=R7PrepareAtomicPresentFallback(&game,primary);
+   if(transportMode==9||transportMode==11||transportMode==18){
+    assert(!reserve&&FrameStereoIncomplete&&!ExternalAtomicReplayEpoch);
+    assert(!R7PublishAtomicPairOrStock(&game,primary,reserve,7,42)&&!slot.published&&!testRing.slots[2].frameId);
+   }else if(transportMode==17){
+    assert(primary&&!reserve&&!primary.nativeVehicle.Same(primary.nativeVehicle)&&transportIssues==2&&copies==copyStart+4);
+    assert(output[0].pixels==11&&output[1].pixels==11);
+    assert(R7PublishAtomicPairOrStock(&game,primary,reserve,7,42)&&slot.published);
+   }else{
    assert(primary&&reserve&&transportIssues==2&&copies==copyStart+4);
    // No descriptor is advertised before the producer fences complete.
    assert(!slot.published&&!DirectTransportSlots[1].published&&!testRing.slots[2].frameId);
@@ -5089,9 +5140,10 @@ int main(){
         (desc.flags&OutRunVR::RenderFrameDirectGpuTransport)&&
         desc.reserved[OutRunVR::RenderFrameDirectSlotIndex]==(transportMode?1u:0u));
    }else assert(!desc.frameId);
-   assert(!event.refs&&!reserveEvent.refs&&!output[0].refs&&!output[1].refs&&!reserveOutput[0].refs&&!reserveOutput[1].refs);
+   }
   }
-  transportFault=0;DirectTransportSlots={};
+  assert(!event.refs&&!reserveEvent.refs&&!output[0].refs&&!output[1].refs&&!reserveOutput[0].refs&&!reserveOutput[1].refs);
+  transportFault=0;onCopy=nullptr;DirectTransportSlots={};
   R7StagedVehicle={};R7NativeCompletedVehicle={};currentCommand={};reset();++cases;
  }
  std::cout<<"R7_AUXILIARY_FILL_PROVENANCE_PASS "<<cases<<"\n";

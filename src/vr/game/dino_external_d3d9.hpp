@@ -1406,8 +1406,8 @@ public:
           if(pass==1u&&between){
             // The nested dashboard uses its own StateBlock and restores
             // the body state. Any nested failure vetoes both private eyes.
-            if(!current()||!between->draw(between->context,interleaveDirty)||
-                interleaveDirty||!current()){interleaveFailed=true;hr=E_FAIL;break;}
+            if(!current()||!verifyStockWvp()||!between->draw(between->context,interleaveDirty)||
+                interleaveDirty||!current()||!verifyStockWvp()){interleaveFailed=true;hr=E_FAIL;break;}
             // The dashboard has independently bound its shaders, transforms,
             // samplers and raster state. Re-establish the body pipeline before
             // glass; discard every pre-Apply cache, including animated world.
@@ -1564,7 +1564,9 @@ public:
             // this sidecar never writes them. Never Apply an obsolete
             // snapshot over a newer native writer. Still run the explicit
             // independent geometry/material/pipeline recovery below.
-            if(!restorable()||!writerCurrent())return E_FAIL;
+            if(!restorable()||!writerCurrent()||!verifyStockWvp())return E_FAIL;
+            // A silent c64 change during material/raster/Release must not
+            // be erased by Apply and then misreported as a clean restore.
             const HRESULT restore=saved->Apply();
             return writerCurrent()&&SUCCEEDED(restore)&&verifyStockWvp()?restore:E_FAIL;
         };
@@ -1579,13 +1581,15 @@ public:
             // sampler does not certify the other StateBlock state, so any
             // observed mismatch still poisons the old candidate/frame.
             const bool jointRestore=restoreWholeStockState();
-            // Read after all retained COM references have been released.
-            // Never repair c64 here: a newer native writer may own it.
+            // The native admission callback is also reentrant. Invoke it
+            // before the final physical witness, not after declaring clean.
+            const bool recovered=SUCCEEDED(restore)&&restorable()&&!interleaveDirty&&jointRestore;
+            const bool rasterCurrent=recovered&&current();
             const bool wvpExact=verifyStockWvp();
-            const bool stateOk=SUCCEEDED(restore)&&restorable()&&!interleaveDirty&&jointRestore&&wvpExact;
+            const bool stateOk=recovered&&wvpExact;
             result.receipt.stateRestored=stateOk;
             result.receipt.stateMayBeDirty=!stateOk;
-            result.isolatedEyeComplete=stateOk&&current()&&SUCCEEDED(hr)&&
+            result.isolatedEyeComplete=stateOk&&rasterCurrent&&SUCCEEDED(hr)&&
                 result.receipt.expectedMeshes!=0&&
                 result.receipt.attemptedMeshes==result.receipt.expectedMeshes&&
                 result.receipt.submittedMeshes==result.receipt.expectedMeshes;
@@ -1593,7 +1597,7 @@ public:
             // Only a real, clean failure of this still-current private
             // draw is retryable. Present/Reset/selection retirement must
             // not penalize a newer owner, and dirty state is handled by R7.
-            if(stateOk&&!interleaveFailed&&!result.isolatedEyeComplete&&current())
+            if(stateOk&&!interleaveFailed&&!result.isolatedEyeComplete&&rasterCurrent)
                 isolatedRetry_.OnCleanStageFailure();
             return result; // a discarded private eye is not corrupt OVC data
         }
