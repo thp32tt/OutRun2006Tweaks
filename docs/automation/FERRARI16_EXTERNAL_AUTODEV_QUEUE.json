@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 225,
-      "latest_material_sha": "c1b4dc54a9f9ca2301e0915bb2d3358247521679",
-      "latest_static_ci": "ACTUAL_R30_R33_EXACT_SHADOW_LENS_RANK_FAST_WORLD_SOURCE_OWNERSHIP_PASS_74; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "Connect actual internal-stereo-pass c64 mutation detection to the physical renderer hook (distinguish intentional private writes from unexpected nested original writers; fail closed without widening v0.03 routing); then extend the scoped guard to remaining lower R29/R31/raw auxiliary paths and actual ordered shadow/passenger tail transport tests. Keep C993/F11 candidate veto, activation guard, A3/A4 inactive, exact-SHA Windows and HMD gates."
+      "debug_cycles": 226,
+      "latest_material_sha": "c4f730d0c382190e30bced1a91b877941043a1c0",
+      "latest_static_ci": "ACTUAL_PHYSICAL_INTERNAL_WVP_WRITE_PASS_33; EXACT_SHA_CI_UNVERIFIED",
+      "next_focus": "Extend original-writer ownership into the actual R31 verified-world cache builder and R7 scene auxiliary RTT producer (keep graph restoration independent), then exercise actual ordered shadow/passenger tail through Present/reserve transport with real caller bodies. Maintain C993/F11 private veto, A3/A4 inactive and exact-SHA Windows/HMD gates."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-02T21:13:00+09:00",
+  "last_updated_kst": "2026-12-02T21:39:16+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,31 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 226,
+      "base_head": "e5c66e9ab089df3bdb9daa1a6df22184bf21c6b1",
+      "source_material_sha": "c4f730d0c382190e30bced1a91b877941043a1c0",
+      "source_commits": [
+        "c4f730d0c382190e30bced1a91b877941043a1c0"
+      ],
+      "source_blob_sha1": {
+        "src/vr/game/outrun_renderer.cpp": "bada2c35fc362e5387d0baeaff88d69b4dedeaee",
+        "src/vr/d3d9/stereo_renderer_r32.cpp": "722de36059056f49b1ce770e713870204bbb256b",
+        "src/vr/d3d9/stereo_renderer_r29.cpp": "8706bbd938226fe16eac3c7b3c7f2373afe5d522",
+        "src/vr/d3d9/stereo_renderer_r7.inc": "004b402fa4a4cff9ca2c8070a1690c93d8eaa77f",
+        "tests/r7_external_vehicle_stage_transport_test.py": "66a6ed7438733325f8ee738d5c0b047aae81babb",
+        "src/vr/core/r29_owner_api.hpp": "a4567a9c7760cc116110066d96124fd8b0b7ca13",
+        "src/vr/d3d9/internal_wvp_write.hpp": "9a58bb15d65d215adfb912eea083a5b7c17c07e0",
+        "tests/internal_wvp_write_test.py": "0362b47983641e95ec988cce25e0e067cb92267e"
+      },
+      "focus": "A2 physical c64 original-writer detection and lower/upper eye upload/rollback ownership; A3/A4 inactive raw candidate receipt veto",
+      "implementation": "Physical SetVertexShaderConstantF hook consumes one exact TLS private-write ticket before native trampoline; unexpected overlapping internal original writes retire raw/verified/partial sources and bump serial even on failure. R7 per-register and R32 batch uploads and R29 scope check writer lifetime; R7 whole draw/right restore separates physical graph restore from stale WVP rollback. Inactive replay/raw candidate path checks writer before/after replay and stock draw/readback, rejecting dirty pair receipt. v0.03 routing/activation guard and IPC ABI unchanged.",
+      "test": "ACTUAL_PHYSICAL_INTERNAL_WVP_WRITE_PASS 33: targeted C++17 g++ -Wall -Wextra -Werror -pedantic compile of extracted actual physical hook prefix, R7 per-register upload/rollback and right attachment restore and R32 batch with mock D3D9; nested same/different write, failed original, late reentry, independent failed register, non-game/non-overlap, null/mismatched device/pointer/range and RT/depth/viewport callbacks. N100 only for targeted compile after local DNS limitation. Normal game pose tail mocked; complete R29/raw candidate integration and historical suite not rerun.",
+      "ci": "Automatic push CI unchanged; source exact combined statuses []; exact-SHA full CI UNVERIFIED. No score credit.",
+      "remaining": "A2 ACTIVE, A3/A4 inactive. R31 cache builder and remaining scene auxiliary RTT physical producer writer fencing; ordered shadow/passenger tail-to-Present and new full R29/raw integration tests. Full Windows TUs/CI, real GPU, packaging, HMD UNTESTED.",
+      "next_source_action": "Extend original-writer ownership into the actual R31 verified-world cache builder and R7 scene auxiliary RTT producer (keep graph restoration independent), then exercise actual ordered shadow/passenger tail through Present/reserve transport with real caller bodies. Maintain C993/F11 private veto, A3/A4 inactive and exact-SHA Windows/HMD gates."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 225,
       "base_head": "177571c78cde01fa3010ae0e1a818ef27ca26b98",
       "source_material_sha": "c1b4dc54a9f9ca2301e0915bb2d3358247521679",
@@ -919,30 +944,6 @@
       "ci": "Automatic push CI unchanged; exact source SHA combined statuses []; full exact-SHA CI UNVERIFIED. No score credit.",
       "remaining": "Actual game c64 hook skips tracking during InternalStereoPass; mock advances writer generation directly, so unexpected nested original writes inside private operations remain a production integration gap. Exact C993/F11 private replay stays vetoed when unproven. Remaining lower callers, real ordered shadow/passenger tail-to-Present combined test, Windows TUs/CI, GPU performance, package and HMD UNTESTED. A2 ACTIVE; A3/A4 inactive.",
       "next_source_action": "Connect actual internal-stereo-pass c64 mutation detection to the physical renderer hook (distinguish intentional private writes from unexpected nested original writers; fail closed without widening v0.03 routing); then extend the scoped guard to remaining lower R29/R31/raw auxiliary paths and actual ordered shadow/passenger tail transport tests. Keep C993/F11 candidate veto, activation guard, A3/A4 inactive, exact-SHA Windows and HMD gates."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 224,
-      "base_head": "4e8015e3073ecd689e25729346b6b826bf979103",
-      "source_material_sha": "df28c03850e87f2f23af0a30fe2a60b920d8ece3",
-      "source_commits": [
-        "df28c03850e87f2f23af0a30fe2a60b920d8ece3"
-      ],
-      "source_blob_sha1": {
-        "src/vr/core/r29_owner_api.hpp": "57fdc2cbfa44d9a6a467de8eccbe8be7c27ddd08",
-        "src/vr/d3d9/stereo_renderer_r29.cpp": "0365145f2633029066fea2b9fce4d17256ad0499",
-        "src/vr/d3d9/stereo_renderer_r30.cpp": "631ba24184c8a5ba0d46061427978ea6439b128a",
-        "src/vr/d3d9/stereo_renderer_r33.cpp": "d03a2d6eba93d972a6de14232f609c07f9f119d4",
-        "src/vr/game/render_semantics.hpp": "220bd46e2e9b36fd6b3751e7c6dcd6f5ae0cb252",
-        "src/vr/d3d9/stereo_renderer_r32.cpp": "bf5f8003c5dae0e2e2b111f3797e8d59ceada955",
-        "tests/r7_external_vehicle_stage_transport_test.py": "5e7d6067a2a88d2ed1bc86e6926709a9ee8b2719"
-      },
-      "focus": "A2 full R30/R33 shader HUD and F11 actual caller, original WVP lifetime; A3/A4 ordered vehicle stage through atomic stock/private transport",
-      "implementation": "R30 F11 exact external overlay preparation fences physical getters; verify both per-eye projection/scissor/RT/depth graph and final stock restore independent of candidate veto; final graph clip proof shared through R29 Complete, avoiding duplicate final graph scan. R30/R33 shader HUD capture command before constants and bind the original game WVP serial/draw/pose/shader epoch. R29 guarded per-register setup/rollback and R32 batched restore stop stale c64 writes after new game writer; final graph readback rechecks generation. R33 exact source stamps captured before LEFT upload, shared pre-LEFT/final RIGHT checks. Preserve ordinary non-native physical proof getter count and existing activation/ABI guards. Actual full upper callers wired through ordered opaque/dashboard/glass stage, native tail receipt, stock/private transfer, EVENT completion and descriptor selection in mock harness.",
-      "test": "Focused C++17 -Wall -Wextra -Werror -pedantic compile of actual extracted R30 F11 preparation and full draw, R30 shader HUD, R33 shader HUD, R29/R32 owners, real ordered stage/finish and atomic and ordinary stock transport/completion/publication functions: 46 new PASS (10 F11, 28 shader HUD, 8 integrated stage/transport). Includes no-op projection, source/pose retirement, private RIGHT failure, stock WVP mismatch, same command/new raw writer during setup/draw/rollback/final graph readback, initial safe decline, candidate veto and late asset revocation with stock reserve. Tests use mock D3D9/game inputs; earlier harness assertions corrected for FOV capture order and legacy non-atomic stock completion. N100 focused compile only because local GitHub DNS failed; no full historical rerun.",
-      "ci": "Automatic push CI unchanged; exact source SHA combined statuses []; full exact-SHA CI UNVERIFIED. No score credit.",
-      "remaining": "Exact C993/shadow/rank/fast-world raw generation guard extension and raw-stamp CPU optimization remain; generic F11 is still stock-only if private receipt cannot prove replay. Actual Windows TUs, physical Present/GPU, 120fps, package, HMD UNTESTED. A2 not complete; activation guard closed; A3/A4 inactive.",
-      "next_source_action": "Extend bound original-game WVP ownership to exact car shadow/C993/projected rank and eligible fast world routes at actual upload/restore boundaries; consolidate raw stamp-only CPU tracking to reduce per-register copies, then run focused complete actual caller cases including late graph mutation. Keep F11 generic external overlay candidate veto until an exact physical replay proof exists. Continue A3/A4 inactive dependencies, exact-SHA Windows integration and hardware profiling; no guard release or HMD claim."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
