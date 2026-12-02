@@ -2222,7 +2222,10 @@ namespace OutRunVRStereo
             // a fresh capability snapshot after a reentrant driver getter.
             const UINT slots=pair.simultaneousTargets;
             if(!slots||slots>4)return R7CandidateSeedResult::Unavailable;
-            auto layoutCurrent=[&](){return slots==pair.simultaneousTargets;};
+            // Once a conflicting layout has been observed, a cleanup
+            // callback restoring the old count cannot re-certify this graph.
+            bool layoutIntact=true;
+            auto layoutCurrent=[&](){return layoutIntact=layoutIntact&&slots==pair.simultaneousTargets;};
             const auto generation=pair.generation;
             const auto boundary=R7CandidateBoundarySerial,epoch=PresentEpoch;
             const auto serial=R7AuxiliaryContentSerial;
@@ -2326,6 +2329,7 @@ namespace OutRunVRStereo
                 if(requireFullViewport||eyeCount!=1)return declineCapture();
                 ReleaseCom(depth);ReleaseCom(rt);
                 if(!current())return R7CandidateSeedResult::DirtyRestore;
+                if(frameCurrent()&&!layoutCurrent())return R7CandidateSeedResult::DirtyRestore;
                 if(!rasterCurrent())return R7CandidateSeedResult::Unavailable;
                 if(!verify(expectedRt,expectedDepth,frameCurrent,true))
                     return current()&&!frameCurrent()?R7CandidateSeedResult::Unavailable:

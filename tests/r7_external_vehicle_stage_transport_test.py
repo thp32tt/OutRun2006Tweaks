@@ -1147,6 +1147,28 @@ int main(){
         if(fault==4)assert(f.d.rt==&f.priv[0]&&f.d.rtWrites==1&&f.d.depthWrites==2);
         assert(!f.stock[0].refs&&!f.stockZ[0].refs);++cases;
     }
+    // A reentrant Release must not erase observed MRT-layout drift or
+    // allow a read-only stock omission to claim a clean physical graph.
+    for(unsigned fault=0;fault<4;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        if(fault==1)f.stock[0].onZeroRelease=+[](){ExternalAtomicCandidates.simultaneousTargets=1;};
+        if(fault==2)f.stock[0].onZeroRelease=+[](){++R7CandidateBoundarySerial;};
+        if(fault==3){
+            f.d.onRtRead=+[](IDirect3DDevice9* d,UINT slot){
+                if(!slot){d->onRtRead=nullptr;ExternalAtomicCandidates.simultaneousTargets=1;}
+            };
+            f.stock[0].onZeroRelease=+[](){ExternalAtomicCandidates.simultaneousTargets=2;};
+        }
+        unsigned rasters=0;
+        const auto result=R7SeedInactivePair(ExternalAtomicCandidates,&f.d,&f.stock[0],&f.stockZ[0],
+            [&](IDirect3DSurface9* s){return SetRenderTargetHook.stdcall<HRESULT>(&f.d,0u,s);},
+            [&](IDirect3DSurface9* s){return SetDepthStencilSurfaceHook.stdcall<HRESULT>(&f.d,s);},
+            [&](){++rasters;return S_OK;},0,1,false,true,true);
+        assert(result==(fault==0?R7CandidateSeedResult::Seeded:
+            fault==2?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::DirtyRestore));
+        assert(!rasters&&!f.d.rtWrites&&!f.d.depthWrites&&!f.stock[0].refs&&!f.stockZ[0].refs);
+        f.Restored();++cases;
+    }
     // A validator may invalidate or replace the pose while preserving the
     // integer pose latch and native frame key. Do not begin the mesh pass.
     for(unsigned fault=0;fault<3;++fault){
