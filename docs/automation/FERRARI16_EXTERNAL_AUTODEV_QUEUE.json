@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 214,
-      "latest_material_sha": "dd15a3446feb6ba6da1ad372086c9ea67a694c9e",
-      "latest_static_ci": "FOCUSED_PHYSICAL_RASTER_STATE_PASS_13; ACTUAL_ORDERED_R7_MRT_INTZ_PASS_5; ACTUAL_NATIVE_PUBLICATION_VETO_PASS_10; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "Run actual GpuOwner DrawNativeScene with a physical D3D9 state mock in the ordered R7 producer fixture (current mesh owner is mocked); verify material/raster cross-witness changes, including getter-induced mutation and recovery. Optimize only proven redundant reads; then inactive candidate transport/final exact-SHA Windows build."
+      "debug_cycles": 215,
+      "latest_material_sha": "ea134701771c544d586366fc7e46506189031cc1",
+      "latest_static_ci": "FOCUSED_PHYSICAL_SAMPLING_STATE_PASS_17; ACTUAL_R7_MATERIAL_OUTPUT_ORDER_PASS_8; EXACT_SHA_CI_UNVERIFIED",
+      "next_focus": "Integrate actual GpuOwner DrawNativeScene with physical D3D9 state mock in ordered R7 MRT/INTZ producer fixture (currently mesh owner mocked); exercise cross-bank capture/recovery and late getter mutations; profile actual getter cost; then inactive candidate transport and exact-SHA Windows integration."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-02T15:10+09:00",
+  "last_updated_kst": "2026-12-02T16:01+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -896,6 +896,28 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 215,
+      "base_head": "6c794e20f25ba8099c4dce23a6ae0866e1d440d9",
+      "source_material_sha": "ea134701771c544d586366fc7e46506189031cc1",
+      "source_commits": [
+        "cb15cf5591bd51758cda51a2790b453d29cbc7e8",
+        "ea134701771c544d586366fc7e46506189031cc1"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "5618e21ac01c8404ba5cbe30ecb26407a8311142",
+        "src/vr/game/dino_external_d3d9.hpp": "da110fe3f4625008c104f369a1d52d92721f85f7",
+        "src/vr/game/external_car_pbr_constants.hpp": "e1f2d4e9327c2eb0b66c05e83273ea34442b2911",
+        "tests/r7_external_vehicle_stage_transport_test.py": "0d7be794084faf95a6b85a8d3a3bd8c36e0a7ba0"
+      },
+      "focus": "A2 physical sampling/routing/raster ownership and actual R7 material/output ordering",
+      "implementation": "Actual GpuOwner DrawNativeScene captures, verifies and restores 27 raster states, 8 fixed-function or 24 PBR sampler states, and 8 texture-stage states; integrates stock recovery with retained joint state restoration and refuses repaired candidate receipt. Fixed-function uses stage 0 only; PBR stages 0–2. Actual R7 private DIP checks material after first RT/depth scan and before final viewport/scissor/attachment proof without extra output scan; both ordered opaque/dashboard/glass and unsplit path use same caller. Existing admission/ABI/legacy draw behavior preserved; no activation.",
+      "test": "Focused extracted production sampling descriptor/getter/setter C++17 17 PASS; actual R7 stage caller with mock GpuOwner, first graph getter mutation on body/dashboard/glass, ordered and unsplit 8 PASS. First fixture runs failed due to missing harness dependency and incorrect assertion requiring no stock draw on ordered path; corrected harness, final pass. N100 only used for focused compile; local GitHub DNS unavailable. Full GpuOwner integrated fixture and Windows build not run.",
+      "ci": "Existing push CI unchanged; exact-SHA CI unverified. HMD UNTESTED; no new score credit.",
+      "remaining": "Full actual GpuOwner fixture not integrated; arbitrary later getter mutation not proved; extra material state read cost unprofiled; A1-A5 IN_PROGRESS/A6 PENDING; no activation or publication.",
+      "next_source_action": "Integrate actual GpuOwner DrawNativeScene with physical D3D9 state mock in ordered R7 MRT/INTZ producer fixture (currently mesh owner mocked); exercise cross-bank capture/recovery and late getter mutations; profile actual getter cost; then inactive candidate transport and exact-SHA Windows integration."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 214,
       "base_head": "bf639216c21491bd4a1e0e33c58f220047ced1bd",
       "source_material_sha": "dd15a3446feb6ba6da1ad372086c9ea67a694c9e",
@@ -915,28 +937,6 @@
       "ci": "Existing push CI unchanged; exact SHA CI unverified. HMD UNTESTED. No score credit.",
       "remaining": "Actual GpuOwner integrated fixture still uses mock mesh owner; arbitrary getter-induced state mutation not exhaustively proved; added physical state getters unprofiled. A1-A5 IN_PROGRESS/A6 PENDING. No activation or publication.",
       "next_source_action": "Run actual GpuOwner DrawNativeScene with a physical D3D9 state mock in the ordered R7 producer fixture (current mesh owner is mocked); verify material/raster cross-witness changes, including getter-induced mutation and recovery. Optimize only proven redundant reads; then inactive candidate transport/final exact-SHA Windows build."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 213,
-      "base_head": "8db2369e81b227e205a511b2df928cd92a749181",
-      "source_material_sha": "4af1e766224baf29485494726cac2c5d94bf5ef2",
-      "source_commits": [
-        "4af1e766224baf29485494726cac2c5d94bf5ef2"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "4a91e8af9faa93b512dbba33739bb6d04dd745c9",
-        "src/vr/game/dino_external_d3d9.hpp": "b9be5d834d3aecd90e454a3245bf166d1d8dcda4",
-        "src/vr/game/external_car_texture_alias.hpp": "634b9fc3bb442c7cf4d2f7cbd30c0d85de6922eb",
-        "tests/r7_auxiliary_fill_provenance_test.py": "9bdcc0da8168f51dd66cc100e9cfc67e9fd46bcd",
-        "tests/r7_external_vehicle_stage_transport_test.py": "1e0e4dbea1b38de9cc81ec1ae78b95f98d351f66"
-      },
-      "focus": "A2 actual offscreen/main sampler output boundary and retained GpuOwner joint recovery; inactive A4 physical native replay caller",
-      "implementation": "Actual R7 sparse MRT/INTZ and main-eye sampler callers run output validation before the final sampler scan and retain the final destination guard. Rejected output and late attachment checks recover unrelated captured stock slots even without substitution; no uninstalled replacement assumed. Actual GpuOwner body/dashboard/glass keeps geometry, material and pipeline COM references across joint readback and performs one bounded corrective sweep if earlier bindings were changed by later owners, then releases and verifies again. Repairs never certify a candidate; owner retirement stops stale writes. Existing A3/A4 admission remains unchanged.",
-      "test": "N100 only for focused extracted production C++17 compilation (local GitHub DNS unavailable). R7_AUXILIARY_FILL_PROVENANCE_PASS 18; EXTERNAL_TEXTURE_RESTORE_WITNESS_PASS 11, GEOMETRY 12, PIPELINE 13, JOINT 9, RETAINED_CROSS_OWNER 7, BINDING_RECOVERY 26, PBR_CONSTANT_STATE 11. Total 107 focused cases. Full ordered stage fixture and Windows compile not executed.",
-      "ci": "Existing push CI unchanged; exact-SHA full CI unverified. HMD UNTESTED. No score credit.",
-      "remaining": "A1-A5 IN_PROGRESS/A6 PENDING. Full actual ordered producer + GpuOwner fixture remains disconnected; bounded checks cannot prove arbitrary reentrant mutation. Additional output/constant reads unprofiled. No activation or publication.",
-      "next_source_action": "Connect actual sparse MRT/INTZ producer and substitution into the complete ordered GpuOwner body/dashboard/glass fixture (not manually injected graphs); verify remaining cross-witness mutations and native A3/A4 final publication without changing admission. Profile redundant constant/output readbacks only after proving ownership."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
