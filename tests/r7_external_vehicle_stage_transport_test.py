@@ -36,6 +36,8 @@ a=r7.index("template<class Draw,class Current>\n        HRESULT R7SceneAuxiliary
 actual_up=r7[a:r7.index("        // Compare only Clear components",a)]
 a=r7.index("bool RestoreRightPassState(",a)
 right_restore=r7[a:r7.index("bool TryBootstrapRightDepthFromRecentClear(",a)]
+a=r7.index("HRESULT __stdcall ClearDest(")
+upper_clear=r7[a:r7.index("HRESULT __stdcall SetRenderTargetDest(",a)].replace("__stdcall ","")
 a=r7.index("bool RestoreWvpOneRegisterAtATime(")
 wvp_restore=r7[a:r7.index("// The PBR VS",a)]
 owner_header=(root/"src/vr/core/r29_owner_api.hpp").read_text()
@@ -136,6 +138,8 @@ struct IDirect3DDevice9 {
     HRESULT SetIndices(IDirect3DIndexBuffer9* p){
         ++indexSets;if(indexRestoreFail)return E_FAIL;indices=p;return S_OK;}
     D3DVIEWPORT9 vp{};RECT scissor{};unsigned rejectViewportWidth=0;
+    bool resetClipOnRt=false,clipReadFail=false,clipSetNoOp=false,clipSetFail=false;
+    unsigned clipReads=0;
     bool depthReadFail=false,depthBindNoOp=false,mutateDepthRead=false;
     unsigned depthReads=0,mutateDepthAt=0;
     bool retireOnRt=false,retireOnDepth=false;
@@ -165,7 +169,7 @@ struct IDirect3DDevice9 {
     HRESULT GetDepthStencilSurface(IDirect3DSurface9** p);
     HRESULT GetViewport(D3DVIEWPORT9* out){*out=vp;if(onViewportRead)onViewportRead(this);RasterCaptureStep();return S_OK;}
     HRESULT GetScissorRect(RECT* out){
-        *out=scissor;RasterCaptureStep();
+        ++clipReads;*out=scissor;RasterCaptureStep();
         if(corruptDepthAfterScissor&&scissorReadDelay==1){
             corruptDepthAfterScissor=false;
             onRtRead=+[](IDirect3DDevice9* d,UINT slot){
@@ -177,7 +181,7 @@ struct IDirect3DDevice9 {
             if(scissorReadDepth)depth=scissorReadDepth;
             if(scissorReadAux)aux=scissorReadAux;
         }
-        return S_OK;
+        return clipReadFail?E_FAIL:S_OK;
     }
     HRESULT SetViewport(const D3DVIEWPORT9* v);
     HRESULT SetDepthStencilSurface(IDirect3DSurface9* s){depth=s;return S_OK;}
@@ -237,6 +241,7 @@ struct RtHook {
         if(slot){assert(slot==1&&!s);++auxRestoreCalls;if(auxRestoreFail)return E_FAIL;d->aux=nullptr;return S_OK;}
         ++d->rtWrites;
         d->rt=(restoreMismatch&&s==BackBuffer&&rawCalls)?RightEyeSurface:s;
+        if(d->resetClipOnRt)d->scissor={};
         if(d->retireOnRt)++ExternalAtomicCandidates.generation;
         if(d->frameRetireOnRt==1)++PresentEpoch;else if(d->frameRetireOnRt==2)++R7CandidateBoundarySerial;
         if(lateRestoreAux&&s==BackBuffer&&rawCalls){d->aux=&unexpectedAux;lateRestoreAux=false;}
@@ -252,7 +257,7 @@ std::uint64_t R7EyeStateGeneration() noexcept{return ExternalAtomicCandidates.ge
 std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame() noexcept{return {PresentEpoch,R7CandidateBoundarySerial};}
 void IDirect3DDevice9::RasterCaptureStep(){if(++rasterCaptureReads==rasterCaptureRetireAt){if(rasterCaptureRetireMode==1)++PresentEpoch;else if(rasterCaptureRetireMode==2)++R7CandidateBoundarySerial;else ++ExternalAtomicCandidates.generation;}}
 HRESULT IDirect3DDevice9::SetViewport(const D3DVIEWPORT9* v){++viewportWrites;if(rejectViewportWidth==v->Width)return E_FAIL;vp=*v;if(retireOnViewport)++ExternalAtomicCandidates.generation;if(frameRetireOnViewport==1)++PresentEpoch;else if(frameRetireOnViewport==2)++R7CandidateBoundarySerial;return S_OK;}
-HRESULT IDirect3DDevice9::SetScissorRect(const RECT* r){++scissorWrites;scissor=*r;if(retireOnScissor)++ExternalAtomicCandidates.generation;if(frameRetireOnScissor==1)++PresentEpoch;else if(frameRetireOnScissor==2)++R7CandidateBoundarySerial;return S_OK;}
+HRESULT IDirect3DDevice9::SetScissorRect(const RECT* r){++scissorWrites;if(!clipSetNoOp)scissor=*r;if(retireOnScissor)++ExternalAtomicCandidates.generation;if(frameRetireOnScissor==1)++PresentEpoch;else if(frameRetireOnScissor==2)++R7CandidateBoundarySerial;return clipSetFail?E_FAIL:S_OK;}
 constexpr UINT OutRunWvpRegister=64,OutRunWvpRegisterCount=4;
 HRESULT IDirect3DDevice9::SetVertexShaderConstantF(UINT reg,const float* data,UINT count){
     assert(count==1&&reg>=64&&reg<68);
@@ -543,6 +548,35 @@ bool R22SnapshotShadowedGameState(IDirect3DDevice9* d,R22ScissorSnapshot& out){r
 struct R22ViewportHook{explicit operator bool()const{return true;}template<class T>T stdcall(IDirect3DDevice9* d,const D3DVIEWPORT9* vp){return d->SetViewport(vp);}} R22SetViewportHook;
 void R20CancelInitialSeed(IDirect3DDevice9*){}
 '''
+clear_support=r'''
+using D3DCOLOR=DWORD;
+struct D3DRECT{LONG x1,y1,x2,y2;};
+constexpr HRESULT D3D_OK=S_OK;
+bool StereoWanted(){return true;}
+bool EnsureStereoResources(IDirect3DDevice9*,bool* retired){*retired=false;return true;}
+bool SurfaceHasStencil(IDirect3DSurface9*){return false;}
+bool ClearCoversStereoBackbuffer(IDirect3DDevice9*,DWORD,const D3DRECT*){return true;}
+void RecordFullMainDepthClear(IDirect3DDevice9*,DWORD,const D3DRECT*,DWORD,float,DWORD){}
+template<class Draw,class Deferred>bool R7TryDeferredRetainedColorClear(IDirect3DDevice9*,DWORD,const D3DRECT*,DWORD,Draw&,HRESULT&,bool&,Deferred,D3DCOLOR,float,DWORD){return false;}
+template<class Draw,class Deferred>HRESULT R7ExecuteAuxiliaryClear(IDirect3DDevice9*,DWORD,const D3DRECT*,DWORD,Draw& draw,Deferred,D3DCOLOR,float,DWORD){return draw();}
+template<class Draw>bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Draw&,bool,HRESULT&,bool&,DWORD,bool,bool,bool,bool,D3DCOLOR,float,DWORD){return false;}
+R7CandidateSeedResult R7BeginExternalAtomicResourceTransaction(IDirect3DDevice9*,const D3DVIEWPORT9&,DWORD,D3DCOLOR,float,DWORD){assert(false);return R7CandidateSeedResult::Unavailable;}
+struct UpperClearHook{
+ unsigned privateCalls=0,stockCalls=0;bool failPrivateRight=false,mutateStockRight=false,retireRight=false;
+ RECT expected{};bool exactClip=true;
+ template<class H>H stdcall(IDirect3DDevice9* d,DWORD,const D3DRECT*,DWORD flags,D3DCOLOR color,float,DWORD){
+  assert(flags==D3DCLEAR_TARGET&&!d->depth);
+  bool candidate=d->rt==ExternalAtomicCandidates.eyes[0].color||d->rt==ExternalAtomicCandidates.eyes[1].color;
+  bool right=d->rt==RightEyeSurface||d->rt==ExternalAtomicCandidates.eyes[1].color;
+  assert(d->rt&&(!exactClip||std::memcmp(&d->scissor,&expected,sizeof(expected))==0));
+  if(candidate){++privateCalls;if(right&&failPrivateRight)return E_FAIL;}else{++stockCalls;}
+  d->rt->pixels=color;
+  if(!candidate&&right&&mutateStockRight)--d->scissor.right;
+  if(candidate&&right&&retireRight){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;return E_FAIL;}
+  return S_OK;
+ }
+} ClearHook;
+''' 
 r32_restore_support=r'''
 constexpr UINT R30SupportWvpFirstRegister=64,R30SupportWvpRegisterCount=4;
 HRESULT R30SupportCallOriginalSetRenderTarget(IDirect3DDevice9* d,DWORD i,IDirect3DSurface9* s){return R29OwnerCallOriginalSetRenderTarget(d,i,s);}
@@ -2082,6 +2116,98 @@ int main(){
         assert(!receipt.outerRasterScopes&&receipt.Ready()==ok);
         r32BatchFail=false;++cases;
     }
+    // Native upper eye owner executes the same physical clip service as
+    // R30/R33 and the R32 restore bridge. Simulate RT-reset clip loss,
+    // candidate-only decline, driver no-op, physical retirement and null Z.
+    for(bool depthless:{false,true})for(unsigned fault=0;fault<10;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+        receipt.opened=receipt.closed=3;receipt.physicalEntries=3;
+        receipt.omitted[0]=receipt.omitted[1]=1;
+        if(depthless){f.d.depth=nullptr;TrackedDepthStencil=nullptr;}
+        f.d.scissor.left=20;f.d.scissor.right=780;
+        const auto clip=f.d.scissor;const auto vp=f.d.vp;
+        const auto frame=R7EyeStateFrame();
+        f.d.resetClipOnRt=fault!=1;
+        {
+            ScopedNativeVehicleStockReplay native(receipt);
+            R29OwnerEyeScope outer;
+            assert(outer.NativeActive()&&!receipt.Ready());
+            if(fault==2)f.d.clipReadFail=true;
+            if(fault==3){f.d.scissorReadDelay=1;f.d.scissorReadRt=&f.stock[1];}
+            const bool captured=outer.CaptureClip(&f.d,vp);
+            assert(captured==(fault!=3));
+            if(fault==3){outer.Complete(false);assert(!f.d.rtWrites&&!f.d.scissorWrites);++cases;continue;}
+            f.d.clipReadFail=false;
+            if(fault==2)assert(!ExternalAtomicReplayEpoch);
+            if(fault==4)ExternalAtomicReplayEpoch=0;
+            const unsigned before=f.d.scissorWrites;
+            bool right=false,restored=false;
+            {
+                InternalPassScope guard;
+                assert(R29OwnerCallOriginalSetRenderTarget(&f.d,0,&f.stock[1])==S_OK);
+                if(!depthless)assert(R29OwnerCallOriginalSetDepthStencilSurface(&f.d,&f.stockZ[1])==S_OK);
+                if(fault==5)f.d.clipSetNoOp=true;
+                if(fault==6)f.d.clipSetFail=true;
+                if(fault==7)f.d.frameRetireOnScissor=1;
+                if(fault==8){f.d.aux=&unexpectedAux;ExternalAtomicCandidates.simultaneousTargets=2;}
+                right=outer.ApplyClip(&f.d,&f.stock[1],depthless?nullptr:&f.stockZ[1],vp);
+                assert(right==(fault<5||fault==9));
+                if(right&&fault!=2)assert(!std::memcmp(&f.d.scissor,&clip,sizeof(clip)));
+                if(fault==7){
+                    const auto writes=f.d.scissorWrites;
+                    assert(!outer.Restore(&f.d,&f.stock[0],depthless?nullptr:&f.stockZ[0],vp,nullptr,false,depthless));
+                    assert(f.d.scissorWrites==writes&&f.d.rt==&f.stock[1]&&R7EyeStateFrame()!=frame);
+                }else{
+                    f.d.clipSetNoOp=f.d.clipSetFail=false;f.d.aux=nullptr;
+                    restored=R32RestoreRightPassState(&f.d,&f.stock[0],depthless?nullptr:&f.stockZ[0],vp,nullptr,false,depthless,false,outer);
+                    assert(restored&&f.d.rt==&f.stock[0]);
+                    if(fault!=2)assert(!std::memcmp(&f.d.scissor,&clip,sizeof(clip)));
+                }
+            }
+            if(fault==9)--f.d.scissor.right;
+            outer.Complete(right&&restored,&f.d,&f.stock[0],depthless?nullptr:&f.stockZ[0],vp);
+            assert(!receipt.outerRasterScopes);
+            assert(receipt.Ready()==(fault<2));
+            if(fault==0)assert(f.d.scissorWrites-before==2);
+            if(fault==1||fault==2)assert(f.d.scissorWrites==before);
+        }
+        ++cases;
+    }
+    // Ordinary v0.03 path never captures or installs the optional clip.
+    {Fixture f;R29OwnerEyeScope outer;const auto reads=f.d.clipReads,writes=f.d.scissorWrites;
+     assert(outer.CaptureClip(&f.d,f.d.vp)&&outer.ApplyClip(&f.d,&f.stock[0],&f.stockZ[0],f.d.vp));
+     assert(f.d.clipReads==reads&&f.d.scissorWrites==writes);outer.Complete(true);++cases;}
+    // Actual top-level ClearDest with retained scene Z and physical
+    // depthless color Clear: reset clip on both RT switches, preserve both
+    // candidate/stock eyes, and reject no-op restore or reentrant retirement.
+    for(unsigned fault=0;fault<6;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.model=2;receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+        receipt.opened=receipt.closed=3;receipt.physicalEntries=3;receipt.omitted[0]=receipt.omitted[1]=1;
+        f.d.depth=nullptr;TrackedDepthStencil=nullptr;f.d.resetClipOnRt=true;
+        f.d.scissor.left=10;f.d.scissor.right=790;
+        ClearHook={};ClearHook.expected=f.d.scissor;
+        const auto z0=f.privZ[0].draws,z1=f.privZ[1].draws;
+        ClearHook.failPrivateRight=fault==1;ClearHook.mutateStockRight=fault==2;ClearHook.retireRight=fault==3;
+        if(fault==4)f.d.clipSetNoOp=true;
+        if(fault==5)f.d.clipSetFail=true;
+        // No-op/failing setters also affect seed restoration, so no
+        // assumption about how many private calls escape in those cases.
+        ScopedNativeVehicleStockReplay owner(receipt);
+        const auto hr=ClearDest(&f.d,0,nullptr,D3DCLEAR_TARGET,37,1.f,0);
+        if(fault==0){assert(hr==S_OK&&receipt.Ready()&&ClearHook.privateCalls==2&&ClearHook.stockCalls==2);
+            assert(f.priv[0].pixels==37&&f.priv[1].pixels==37&&f.stock[0].pixels==37&&f.stock[1].pixels==37);}
+        else{assert(!receipt.Ready()||!ExternalAtomicReplayEpoch||fault==3);}
+        if(fault<=2){assert(f.d.rt==&f.stock[0]&&!f.d.depth&&
+            !std::memcmp(&f.d.scissor,&ClearHook.expected,sizeof(RECT)));
+            if(fault==1)assert(hr==S_OK&&ClearHook.stockCalls==2&&!ExternalAtomicReplayEpoch);
+            if(fault==2)assert(!ExternalAtomicReplayEpoch);}
+        assert(f.privZ[0].draws==z0&&f.privZ[1].draws==z1);
+        ++cases;
+    }
     // Actual split-TU R29 bridge and R7 restore. A stale generation never
     // writes saved RT/Z/viewport; native publication waits for final readback.
     for(unsigned fault=0;fault<8;++fault){
@@ -3166,7 +3292,7 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+clear_support+upper_clear+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 

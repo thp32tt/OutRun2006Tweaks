@@ -1371,12 +1371,24 @@ namespace OutRunVRStereo
         return nativeOwner_&&ActiveNativeVehicleStockReplay==nativeOwner_&&
             nativeOwner_->key.Same(nativeKey_)&&!nativeOwner_->failed&&Current()&&
             nativeKey_.present==PresentEpoch&&nativeKey_.boundary==R7CandidateBoundarySerial&&
-            ExternalAtomicReplayEpoch==PresentEpoch;
+            ExternalAtomicReplayEpoch==PresentEpoch&&nativeOwner_->StereoCurrent()&&
+            Current()&&ActiveNativeVehicleStockReplay==nativeOwner_&&nativeOwner_->key.Same(nativeKey_);
     }
     std::uint64_t R29OwnerEyeScope::ContentSerial() const noexcept {return R7AuxiliaryContentSerial;}
     bool R29OwnerEyeScope::ReadbackCurrent(std::uint64_t serial) const noexcept
     {
         return NativeCurrent()&&serial==R7AuxiliaryContentSerial;
+    }
+    bool R29OwnerEyeScope::CaptureClip(IDirect3DDevice9* device,const D3DVIEWPORT9& viewport) noexcept
+    {
+        return R7CaptureNativeEyeClip(device,NativeActive(),viewport,nativeClip_,nativeClipKnown_,
+            generation_,{present_,boundary_});
+    }
+    bool R29OwnerEyeScope::ApplyClip(IDirect3DDevice9* device,IDirect3DSurface9* rt,
+        IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) const noexcept
+    {
+        return !nativeClipKnown_||R7ApplyNativeEyeClip(device,true,nativeClip_,rt,depth,viewport,
+            generation_,{present_,boundary_});
     }
     bool R29OwnerEyeScope::RestoreWvp(IDirect3DDevice9* device,const float* wvp) const noexcept
     {
@@ -1389,7 +1401,12 @@ namespace OutRunVRStereo
         const float* wvp,bool restoreWvp,bool depthless) const noexcept
     {
         if(!Current())return false;
-        if(!depthless)return RestoreRightPassState(device,rt,depth,viewport,wvp,restoreWvp,generation_,{present_,boundary_})&&Current();
+        if(!depthless){
+            const bool restored=RestoreRightPassState(device,rt,depth,viewport,wvp,restoreWvp,
+                generation_,{present_,boundary_});
+            const bool clip=Current()&&ApplyClip(device,rt,depth,viewport);
+            return restored&&clip&&Current();
+        }
         // Preserve the proven null-depth fast route, with independent
         // restoration after ordinary HRESULT failure but never after Reset.
         bool ok=true;
@@ -1398,6 +1415,7 @@ namespace OutRunVRStereo
         if(FAILED(device->SetViewport(&viewport)))ok=false;
         if(!Current())return false;
         if(restoreWvp&&!RestoreWvp(device,wvp))ok=false;
+        if(!Current()||!ApplyClip(device,rt,depth,viewport))ok=false;
         return ok&&Current();
     }
     void R29OwnerEyeScope::Complete(bool restored) noexcept
@@ -1411,6 +1429,7 @@ namespace OutRunVRStereo
     {
         R7NativeOuterRasterScope scope(false);
         scope.owner=nativeOwner_;scope.key=nativeKey_;nativeOwner_=nullptr;
+        scope.stockClip=nativeClip_;scope.clipKnown=nativeClipKnown_;
         scope.Complete(restored&&Current(),device,rt,depth,viewport);
     }
 

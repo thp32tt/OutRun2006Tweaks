@@ -4788,6 +4788,7 @@ namespace OutRunVRStereo
             // its private projection SetTransform before the raw Draw, so let
             // that caller defer accounting until an actual GPU submission.
             R7NativeOuterRasterScope nativeOuter;
+            if(!nativeOuter.CaptureClip(device,state.viewport)||!rightCurrent())return E_FAIL;
             const bool deferLeftAccounting =
                 physicalLeftDrawAttempted != nullptr;
             if (!deferLeftAccounting)
@@ -4879,6 +4880,10 @@ namespace OutRunVRStereo
                     if (trace)
                         trace->rightViewportHr = rightHr;
                 }
+                if(SUCCEEDED(rightHr)&&rightCurrent()&&
+                    !nativeOuter.ApplyClip(device,RightEyeSurface,
+                        savedDepth?RightEyeDepth:nullptr,state.viewport))
+                    rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr) && rightCurrent())
                 {
                     rightFailure =
@@ -4917,6 +4922,8 @@ namespace OutRunVRStereo
                     restoreOk = RestoreRightPassState(device,
                         savedRt, savedDepth, state.viewport, nullptr, false, rightGeneration,rightFrame);
                 }
+                if(!rightCurrent()||!nativeOuter.ApplyClip(device,savedRt,savedDepth,state.viewport))
+                    restoreOk=false;
             }
             if (trace)
             {
@@ -7576,7 +7583,7 @@ namespace OutRunVRStereo
                 R9NoteMainDepthContentWrite();
 
             R7NativeOuterRasterScope nativeOuter;
-            if(!rightCurrent())return E_FAIL;
+            if(!nativeOuter.CaptureClip(device,savedViewport)||!rightCurrent())return E_FAIL;
             if (lensTransaction.sample) lensTransaction.left.Capture(device);
             if(!rightCurrent())return E_FAIL;
             lensTransaction.leftDrawAttempted = true;
@@ -7744,6 +7751,10 @@ namespace OutRunVRStereo
                         rightHr = E_FAIL;
                     }
                 }
+                if(SUCCEEDED(rightHr)&&rightCurrent()&&
+                    !nativeOuter.ApplyClip(device,RightEyeSurface,
+                        savedDepth?RightEyeDepth:nullptr,savedViewport))
+                    rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr) && rightCurrent())
                 {
                     rightFailure = OutRunVR::StereoFailureRightDrawFailed;
@@ -7759,6 +7770,8 @@ namespace OutRunVRStereo
                 lensTransaction.rightResultHr = rightHr;
                 restoreOk = RestoreRightPassState(device, savedRt, savedDepth,
                     savedViewport, original, true, rightGeneration,rightFrame);
+                if(!rightCurrent()||!nativeOuter.ApplyClip(device,savedRt,savedDepth,savedViewport))
+                    restoreOk=false;
                 lensTransaction.restoreAttempted = true;
                 lensTransaction.restoreOk = restoreOk;
                 if (rightCurrent() && lensTransaction.sample) lensTransaction.post.Capture(device);

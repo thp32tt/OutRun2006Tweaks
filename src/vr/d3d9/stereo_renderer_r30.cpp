@@ -6347,6 +6347,7 @@ namespace OutRunVRStereo
             // before any GPU Draw; that exact case must remain eligible for
             // native DrawPrimitiveUP fallback without poisoning this Present.
             R29OwnerEyeScope outer;
+            if(!outer.CaptureClip(device,state.viewport)||!outer.Current())return E_FAIL;
             const bool deferLeftAccounting =
                 physicalLeftDrawAttempted != nullptr;
             if (!deferLeftAccounting)
@@ -6531,6 +6532,10 @@ namespace OutRunVRStereo
                         device, savedDepth ? frame.rightEyeDepth : nullptr);
                 if (SUCCEEDED(rightHr)&&outer.Current())
                     rightHr = device->SetViewport(&state.viewport);
+                if(SUCCEEDED(rightHr)&&outer.Current()&&
+                    !outer.ApplyClip(device,frame.rightEyeSurface,
+                        savedDepth?frame.rightEyeDepth:nullptr,state.viewport))
+                    rightHr=E_FAIL;
                 // Native setters after LEFT can reenter a new +TIME queue
                 // node or original c64 writer. RIGHT's already transformed
                 // vertices must belong to the same physical source.
@@ -8431,10 +8436,8 @@ namespace OutRunVRStereo
                 FAILED(device->GetViewport(&savedViewport)))
                 return R30ScreenDrawAttempt::Declined();
 
-            // Runtime evidence on 7081b389 ruled out per-eye scissor
-            // remapping. Keep the original game's scissor state untouched:
-            // reading it on every HUD draw causes unnecessary D3D9 driver
-            // queries. No SetScissorRect is performed by this path.
+            // Preserve the original game's clip without per-eye remapping.
+            // Only an admitted external native leaf adds physical clip IO.
 
             // Capture only before an actual tagged HUD/2D overlay. A
             // depth-disabled scene effect or world lens billboard is not a
@@ -8444,7 +8447,7 @@ namespace OutRunVRStereo
             if (OutRunVR::GameSemantic::IsSkyGlowPreHudBoundary(
                     OutRunVR::GameSemantic::EffectiveScope()))
                 R30CaptureSkyGlowSceneBeforeHud(device);
-            if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
+            if(!outer.CaptureClip(device,savedViewport)||!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
 
             // From this point the draw is owned by R30. The steady-state frame
             // intentionally has no complete independent mono history.
@@ -8640,6 +8643,10 @@ namespace OutRunVRStereo
                         OutRunVR::StereoFailureRightWvpUploadFailed;
                     rightHr = E_FAIL;
                 }
+                if(SUCCEEDED(rightHr)&&outer.Current()&&
+                    !outer.ApplyClip(device,frame.rightEyeSurface,
+                        savedDepth?frame.rightEyeDepth:nullptr,savedViewport))
+                    rightHr=E_FAIL;
                 // A RIGHT RT/viewport/c64 setter can synchronously invoke
                 // another original callback after the post-LEFT fence.
                 // Revalidate the same C993 call and original c64 writer

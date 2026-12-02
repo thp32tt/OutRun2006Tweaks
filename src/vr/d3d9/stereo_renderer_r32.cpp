@@ -417,6 +417,7 @@ namespace OutRunVRStereo
                 FAILED(device->SetViewport(&savedViewport))) ok = false;
             if(!scope.Current())return false;
             if (restoreWvp && !R32RestoreWvp(device, originalConstants,scope)) ok = false;
+            if(!scope.Current()||!scope.ApplyClip(device,savedRt,savedDepth,savedViewport))ok=false;
             return ok&&scope.Current();
         }
 

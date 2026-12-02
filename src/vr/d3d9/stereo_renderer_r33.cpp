@@ -760,6 +760,7 @@ namespace OutRunVRStereo
             if (!R33GetWriteFlags(device, mayWriteDepth, mayWriteStencil))
                 return {};
             R29OwnerEyeScope eyeScope;
+            if(!eyeScope.CaptureClip(device,savedViewport)||!eyeScope.Current())return {true,E_FAIL};
             IDirect3DSurface9* savedRt = R32ReviewTrackedRenderTarget();
             IDirect3DSurface9* savedDepth = R32ReviewTrackedDepthStencil();
             bool leftWvpOk = false;
@@ -855,6 +856,10 @@ namespace OutRunVRStereo
                         OutRunVR::StereoFailureRightWvpUploadFailed;
                     rightHr = E_FAIL;
                 }
+                if(SUCCEEDED(rightHr)&&eyeScope.Current()&&
+                    !eyeScope.ApplyClip(device,rightEye,
+                        savedDepth?R32ReviewRightEyeDepth():nullptr,savedViewport))
+                    rightHr=E_FAIL;
                 if(!eyeScope.Current())rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr))
                 {
@@ -971,6 +976,7 @@ namespace OutRunVRStereo
                 return {};
 
             R29OwnerEyeScope eyeScope;
+            if(!eyeScope.CaptureClip(device,savedViewport)||!eyeScope.Current())return {true,E_FAIL};
             IDirect3DSurface9* savedRt = R32ReviewTrackedRenderTarget();
             IDirect3DSurface9* savedDepth = R32ReviewTrackedDepthStencil();
             bool leftWvpOk = false;
@@ -1586,6 +1592,10 @@ namespace OutRunVRStereo
                     rightHr = E_FAIL;
                 }
                 if(!eyeScope.Current())rightHr=E_FAIL;
+                if(SUCCEEDED(rightHr)&&eyeScope.Current()&&
+                    !eyeScope.ApplyClip(device,rightEye,
+                        savedDepth?R32ReviewRightEyeDepth():nullptr,savedViewport))
+                    rightHr=E_FAIL;
                 // RIGHT RT/depth/viewport/c64 setters can synchronously
                 // reenter game code after LEFT's source was validated.
                 // Reject a changed physical C993 or original game WVP

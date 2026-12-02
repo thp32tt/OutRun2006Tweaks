@@ -109,6 +109,8 @@ namespace OutRunVRStereo
         std::uint64_t generation_=0, present_=0, boundary_=0;
         OutRunVR::DinoSidecar::NativeVehicleStockReplay* nativeOwner_=nullptr;
         OutRunVR::DinoSidecar::IsolatedVehicleKey nativeKey_{};
+        RECT nativeClip_{};
+        bool nativeClipKnown_=false;
     public:
         R29OwnerEyeScope() noexcept;
         ~R29OwnerEyeScope();
@@ -119,6 +121,10 @@ namespace OutRunVRStereo
         bool NativeCurrent() const noexcept;
         std::uint64_t ContentSerial() const noexcept;
         bool ReadbackCurrent(std::uint64_t serial) const noexcept;
+        // Only the native candidate needs this additional physical proof.
+        bool CaptureClip(IDirect3DDevice9* device,const D3DVIEWPORT9& viewport) noexcept;
+        bool ApplyClip(IDirect3DDevice9* device,IDirect3DSurface9* rt,
+            IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) const noexcept;
         bool RestoreWvp(IDirect3DDevice9* device,const float* wvp) const noexcept;
         bool Restore(IDirect3DDevice9* device,IDirect3DSurface9* rt,
             IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,

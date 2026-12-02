@@ -8354,8 +8354,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
         // live binding after the outer RIGHT owner, not just the private seed.
         bool R7VerifyNativeOuterRestore(IDirect3DDevice9* device,
             IDirect3DSurface9* rt,IDirect3DSurface9* depth,const D3DVIEWPORT9& expected,
-            std::uint64_t generation,const RECT* expectedScissor=nullptr) noexcept
+            std::uint64_t generation,const RECT* expectedScissor=nullptr,
+            RECT* observedScissor=nullptr,bool* scissorRead=nullptr) noexcept
         {
+            if(scissorRead)*scissorRead=false;
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto serial=R7AuxiliaryContentSerial;
             const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
@@ -8368,11 +8370,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 viewport.X!=expected.X||viewport.Y!=expected.Y||
                 viewport.Width!=expected.Width||viewport.Height!=expected.Height||
                 viewport.MinZ!=expected.MinZ||viewport.MaxZ!=expected.MaxZ)return false;
-            if(expectedScissor){
-                RECT clip{};
-                if(FAILED(device->GetScissorRect(&clip))||!current()||
-                    clip.left!=expectedScissor->left||clip.top!=expectedScissor->top||
-                    clip.right!=expectedScissor->right||clip.bottom!=expectedScissor->bottom)return false;
+            RECT clip{};
+            if(expectedScissor||observedScissor){
+                const bool read=SUCCEEDED(device->GetScissorRect(&clip));
+                if(scissorRead)*scissorRead=read;
+                if(!read||!current()||
+                    (expectedScissor&&(clip.left!=expectedScissor->left||clip.top!=expectedScissor->top||
+                    clip.right!=expectedScissor->right||clip.bottom!=expectedScissor->bottom)))return false;
             }
             // Geometry getters can dispatch a binding callback. Finish
             // with the physical attachment identities, not the viewport.
@@ -8391,7 +8395,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const auto hr=device->GetDepthStencilSurface(&actual);
             ok=actual==depth&&(depth?SUCCEEDED(hr):hr==D3DERR_NOTFOUND);
             ReleaseCom(actual);
-            return ok&&current()&&slots==ExternalAtomicCandidates.simultaneousTargets;
+            ok=ok&&current()&&slots==ExternalAtomicCandidates.simultaneousTargets;
+            if(ok&&observedScissor)*observedScissor=clip;
+            return ok;
         }
         // A native auxiliary stock raster must use the same viewport,
         // clip and depth presence as the private eye, including depthless HUD.
@@ -8440,6 +8446,48 @@ if(WaitForEventQuery(slot.fence,1,0u))
             return ticket?R7VerifyNativeDrawStock(*ticket,device,rt,depth,viewport,generation,scissor):
                 R7VerifyNativeOuterRestore(device,rt,depth,viewport,generation,scissor);
         }
+        // The ordinary HUD path incurs no additional getter or setter.
+        // A captured stock clip survives candidate rejection, never a
+        // retired resource generation or physical frame.
+        bool R7CaptureNativeEyeClip(IDirect3DDevice9* device,bool active,
+            const D3DVIEWPORT9& vp,RECT& clip,bool& known,std::uint64_t generation,
+            std::pair<std::uint64_t,std::uint64_t> frame) noexcept
+        {
+            known=false;
+            if(!active)return true;
+            auto current=[&](){return ExternalAtomicCandidates.generation==generation&&
+                R7EyeStateFrame()==frame;};
+            if(!device||!current())return false;
+            auto* const rt=TrackedRenderTarget;auto* const depth=TrackedDepthStencil;
+            bool read=false;
+            known=R7VerifyNativeOuterRestore(device,rt,depth,vp,generation,nullptr,&clip,&read)&&current();
+            if(known)return true;
+            if(!current())return false;
+            ExternalAtomicReplayEpoch=0;
+            // A missing clip getter alone may decline the optional candidate.
+            // Never accept a known dirty stock attachment or viewport.
+            return !read&&R7VerifyNativeOuterRestore(device,rt,depth,vp,generation)&&current();
+        }
+        bool R7ApplyNativeEyeClip(IDirect3DDevice9* device,bool known,const RECT& clip,
+            IDirect3DSurface9* rt,IDirect3DSurface9* depth,const D3DVIEWPORT9& vp,
+            std::uint64_t generation,std::pair<std::uint64_t,std::uint64_t> frame) noexcept
+        {
+            auto current=[&](){return ExternalAtomicCandidates.generation==generation&&
+                R7EyeStateFrame()==frame;};
+            if(!current())return false;
+            if(!known)return true;
+            if(!device)return false;
+            RECT actual{};
+            const bool graph=R7VerifyNativeOuterRestore(device,rt,depth,vp,generation,nullptr,&actual)&&current();
+            const bool already=graph&&actual.left==clip.left&&actual.top==clip.top&&
+                actual.right==clip.right&&actual.bottom==clip.bottom;
+            // R22 or the driver may already have preserved the clip.
+            // Skip its redundant setter and second graph scan.
+            const bool ok=already||(graph&&SUCCEEDED(device->SetScissorRect(&clip))&&current()&&
+                R7VerifyNativeOuterRestore(device,rt,depth,vp,generation,&clip)&&current());
+            if(!ok&&current())ExternalAtomicReplayEpoch=0;
+            return ok;
+        }
         // The raw draw finishes before its upper owner restores the live
         // LEFT attachments or temporary HUD state. Keep the native leaf
         // unpublishable until that actual outer transaction completes.
@@ -8447,6 +8495,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             using Replay=OutRunVR::DinoSidecar::NativeVehicleStockReplay;
             Replay* owner=nullptr;
             OutRunVR::DinoSidecar::IsolatedVehicleKey key{};
+            RECT stockClip{};
+            bool clipKnown=false;
             explicit R7NativeOuterRasterScope(bool capture=true) noexcept {
                 if(!capture)return;
                 auto* r=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
@@ -8471,6 +8521,15 @@ if(WaitForEventQuery(slot.fence,1,0u))
             bool ReadbackCurrent(std::uint64_t serial) const noexcept {
                 return Current()&&R7AuxiliaryContentSerial==serial;
             }
+            bool CaptureClip(IDirect3DDevice9* device,const D3DVIEWPORT9& vp) noexcept {
+                return R7CaptureNativeEyeClip(device,Active(),vp,stockClip,clipKnown,
+                    key.resource,{key.present,key.boundary});
+            }
+            bool ApplyClip(IDirect3DDevice9* device,IDirect3DSurface9* rt,
+                IDirect3DSurface9* depth,const D3DVIEWPORT9& vp) const noexcept {
+                return !clipKnown||R7ApplyNativeEyeClip(device,true,stockClip,rt,depth,vp,
+                    key.resource,{key.present,key.boundary});
+            }
             void Complete(bool restored) noexcept {
                 if(!owner)return;
                 const bool ok=restored&&Current();
@@ -8486,7 +8545,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) noexcept {
                 if(!owner)return;
                 Complete(restored&&Current()&&
-                    R7VerifyNativeOuterRestore(device,rt,depth,viewport,key.resource)&&Current());
+                    R7VerifyNativeOuterRestore(device,rt,depth,viewport,key.resource,
+                        clipKnown?&stockClip:nullptr)&&Current());
             }
             ~R7NativeOuterRasterScope(){Complete(false);}
             R7NativeOuterRasterScope(const R7NativeOuterRasterScope&)=delete;
@@ -9443,9 +9503,24 @@ if(WaitForEventQuery(slot.fence,1,0u))
             RECT nativeScissor{};
             const bool nativeClipRequired=mirrorCandidate&&
                 OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
-            const bool nativeClipKnown=nativeClipRequired&&SUCCEEDED(device->GetScissorRect(&nativeScissor));
-            if(!leftCurrent())return retiredLeft();
-            if(nativeClipRequired&&!nativeClipKnown)ExternalAtomicReplayEpoch=0;
+            bool nativeClipKnown=false;
+            if(!R7CaptureNativeEyeClip(device,nativeClipRequired,savedViewport,nativeScissor,
+                nativeClipKnown,leftGeneration,drawFrame)||!leftCurrent()){
+                if(leftCurrent()){
+                    ExternalAtomicReplayEpoch=0;
+                    RightDepthSynchronized=false;RightStencilSynchronized=false;
+                    LastMainDepthClearStamp.Invalidate();
+                    NoteRestoreFailure("native LEFT raster capture");
+                    if(draw.worldStereo){
+                        InternalPassScope guard;
+                        if(draw.externalPbrWorld)RestoreExternalPbrConstants(device,draw);
+                        else if(draw.fixedFunctionWorld)RestoreFixedFunctionTransforms(device,draw);
+                        else RestoreWvpOneRegisterAtATime(device,draw.originalConstants);
+                    }
+                    return E_FAIL;
+                }
+                return retiredLeft();
+            }
             const RECT* nativeClip=nativeClipKnown?&nativeScissor:nullptr;
             RevokeDepthClearReplayBeforeLeftDraw(device,mirrorCandidate);
             if(!leftCurrent())return retiredLeft();
@@ -9535,8 +9610,6 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 }
 				if(SUCCEEDED(rightHr)&&rightCurrent())
 					rightHr=device->SetViewport(&savedViewport);
-                if(SUCCEEDED(rightHr)&&rightCurrent()&&nativeClip)
-                    rightHr=device->SetScissorRect(nativeClip);
                 if(!rightCurrent())rightHr=E_FAIL;
 				if(SUCCEEDED(rightHr)&&draw.worldStereo)
 				{
@@ -9551,6 +9624,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
 						rightHr=E_FAIL;
 					}
 				}
+                if(SUCCEEDED(rightHr)&&nativeClip&&
+                    !R7ApplyNativeEyeClip(device,true,*nativeClip,RightEyeSurface,R7EffectiveRightEyeDepth(),
+                        savedViewport,rightGeneration,drawFrame))
+                    rightHr=E_FAIL;
                 if(!rightCurrent())rightHr=E_FAIL;
                 R7NativeOmissionTicket rightOmission{};
                 R7NativeStockSamplerIdentity rightStockIdentity;
@@ -9606,10 +9683,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     restoreOk=false;
                 // Restore the old clip independently of other restore
                 // failures, but never write it into a retired frame.
-                if(nativeClip&&rightCurrent()&&FAILED(device->SetScissorRect(nativeClip)))restoreOk=false;
+                if(nativeClip){
+                    const bool clipRestored=rightCurrent()&&R7ApplyNativeEyeClip(device,true,*nativeClip,
+                        savedRt,savedDepth,savedViewport,rightGeneration,drawFrame);
+                    restoreOk=restoreOk&&clipRestored;
+                }else if(restoreOk&&rightOmission.owner)
+                    restoreOk=R7VerifyNativeOuterRestore(device,savedRt,savedDepth,savedViewport,rightGeneration);
                 if(!rightCurrent())restoreOk=false;
-                if(restoreOk&&(rightOmission.owner||nativeClip))
-                    restoreOk=R7VerifyNativeOuterRestore(device,savedRt,savedDepth,savedViewport,rightGeneration,nativeClip);
                 if(!rightCurrent()){retiredLeft();return leftHr;}
                 R7CompleteNativeStockOmission(rightOmission,1,
                     restoreOk&&rightDrawAttempted&&rightStockVerified?rightHr:E_FAIL);
@@ -9856,6 +9936,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 }
             }
             if(!clearCurrent()){retiredClear();return E_FAIL;}
+            const bool nativeClearClip=leftClearReceipt.ticket.owner!=nullptr;
+            if(nativeClearClip&&(!R7VerifyNativeOuterRestore(device,TrackedRenderTarget,
+                TrackedDepthStencil,leftClearReceipt.viewport,clearGeneration,&leftClearReceipt.scissor)||
+                !clearCurrent())){
+                retiredClear();return E_FAIL;
+            }
             const HRESULT leftHr=clearCall();
             if(!clearCurrent()){retiredClear();return leftHr;}
             R7CompleteNativeMainClear(device,leftClearReceipt,0,leftClearResult,leftHr);
@@ -9873,6 +9959,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }
             D3DVIEWPORT9 savedViewport{};
             const HRESULT viewportHr=device->GetViewport(&savedViewport);
+            if(!clearCurrent()){retiredClear();return leftHr;}
+            if(nativeClearClip&&SUCCEEDED(viewportHr)&&
+                !R7VerifyNativeOuterRestore(device,TrackedRenderTarget,TrackedDepthStencil,
+                    leftClearReceipt.viewport,clearGeneration,&leftClearReceipt.scissor)){
+                retiredClear();return E_FAIL;
+            }
             if(!clearCurrent()){retiredClear();return leftHr;}
             if(FAILED(viewportHr)){
                 ExternalAtomicReplayEpoch=0;
@@ -9896,6 +9988,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     else rightHr=SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,nullptr);
                 }
                 if(SUCCEEDED(rightHr)&&rightCurrent())rightHr=device->SetViewport(&savedViewport);
+                if(SUCCEEDED(rightHr)&&nativeClearClip&&
+                    !R7ApplyNativeEyeClip(device,true,leftClearReceipt.scissor,RightEyeSurface,
+                        savedDepth?RightEyeDepth:nullptr,savedViewport,rightGeneration,clearFrame))
+                    rightHr=E_FAIL;
                 if(!rightCurrent())rightHr=E_FAIL;
                 if(SUCCEEDED(rightHr)&&ExternalAtomicReplayEpoch==PresentEpoch){
                     rightClearReceipt=R7CaptureNativeMainClear(device,flags,count==0&&!rects,color);
@@ -9905,12 +10001,22 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     candidateDirty=rightClearResult==R7CandidateSeedResult::DirtyRestore;
                 }
                 if(!rightCurrent())rightHr=E_FAIL;
+                if(SUCCEEDED(rightHr)&&!candidateDirty&&nativeClearClip&&
+                    !R7VerifyNativeOuterRestore(device,RightEyeSurface,R7EffectiveRightEyeDepth(),
+                        savedViewport,rightGeneration,&leftClearReceipt.scissor)){
+                    candidateDirty=true;rightHr=E_FAIL;
+                }
+                if(!rightCurrent())rightHr=E_FAIL;
                 if(SUCCEEDED(rightHr)&&!candidateDirty)rightHr=clearCall();
                 if(!rightCurrent()){retiredClear();return E_FAIL;}
                 rightClearStockVerified=R7NativeMainClearStockState(device,rightClearReceipt,1,
                     rightClearResult,rightHr);
                 restoreOk=RestoreRightPassState(device,savedRt,savedDepth,savedViewport,nullptr,false,rightGeneration,clearFrame);
-                if(restoreOk&&rightClearReceipt.ticket.owner)
+                if(nativeClearClip){
+                    const bool clipRestored=rightCurrent()&&R7ApplyNativeEyeClip(device,true,
+                        leftClearReceipt.scissor,savedRt,savedDepth,savedViewport,rightGeneration,clearFrame);
+                    restoreOk=restoreOk&&clipRestored;
+                }else if(restoreOk&&rightClearReceipt.ticket.owner)
                     restoreOk=R7VerifyNativeOuterRestore(device,savedRt,savedDepth,savedViewport,rightGeneration);
             }
             if(!rightCurrent()){retiredClear();return E_FAIL;}
