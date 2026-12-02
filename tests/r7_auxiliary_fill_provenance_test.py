@@ -4763,6 +4763,20 @@ int main(){
   if(fault==1||fault==2||fault==5||fault==6||fault==7||fault==10)assert(game.mesh.vc[256]==99.f);
   onSurfaceRelease=nullptr;onFill=onCopy=nullptr;reset();++cases;
  }
+ // Initial physical getter Release can retire Present before either hook
+ // admits a new scene/copy proof. Never submit the old call to its successor.
+ for(unsigned fill=0;fill<2;++fill){
+  reset();create();privateCreate=true;
+  onSurfaceRelease=+[](IDirect3DSurface9* p){
+   if(p!=&left)return;
+   onSurfaceRelease=nullptr;++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;
+  };
+  const HRESULT hr=fill?ColorFillDest(&game,&aux,nullptr,42):
+   StretchRectDest(&game,&left,nullptr,&aux,nullptr,0);
+  assert(hr==E_FAIL&&!copies&&!fills&&ExternalAtomicReplayEpoch==PresentEpoch&&!FrameStereoIncomplete);
+  assert(!ExternalAtomicCandidates.sceneCopies[0].stock);
+  onSurfaceRelease=nullptr;reset();++cases;
+ }
  // Explicit copy leases survive only the exact stock/candidate operation.
  // Non-native shared copies, scene-derived snapshots and copies back to
  // the live eye all reject a writer or surface change without replaying stock.

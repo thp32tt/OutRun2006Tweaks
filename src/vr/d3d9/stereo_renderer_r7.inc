@@ -7062,6 +7062,7 @@ namespace OutRunVRStereo
                 copyEpoch==PresentEpoch&&copyBoundary==R7CandidateBoundarySerial;};
             R7ExplicitWriteWitness witness{device};
             witness.Check();
+            if(!copyOwner())return E_FAIL;
             HRESULT sceneResult=E_FAIL;
             if(R7TrySceneAuxiliaryStretch(device,source,sourceRect,destination,destinationRect,filter,sceneResult,witness))
                 return sceneResult;
@@ -7157,6 +7158,7 @@ namespace OutRunVRStereo
             const auto fillWriter=OutRunVR::InternalWvp::Serial();
             R7ExplicitWriteWitness witness{device};witness.Check();
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            if(!sameOwner())return E_FAIL;
             auto proof=rect?R7AuxiliaryFillProof{}:R7CaptureAuxiliaryFill(device,destination);
             if(!sameOwner())return E_FAIL;
             if(OutRunVR::InternalWvp::Serial()!=fillWriter)ExternalAtomicReplayEpoch=0;
