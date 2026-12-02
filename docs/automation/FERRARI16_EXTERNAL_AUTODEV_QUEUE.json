@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 235,
-      "latest_material_sha": "2e62e2a36568526f36ec7092221d6875881eadc0",
-      "latest_static_ci": "R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_130_FOCUSED; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "A2: complete local ownership for initial RIGHT color and both resolve textures/surfaces in EnsureStereoResources, verify actual MRT/RT0/Z/viewport before initial clear and restore; protect tracked-reference handoff and remaining deferred scene release. A3/A4: finish exact receipt across R32 facade/source snapshot and any producer-generation transitions; consolidate redundant readbacks after measuring, preserve inactive guards and final exact-SHA Windows/HMD gates."
+      "debug_cycles": 237,
+      "latest_material_sha": "44fe89c42e4ad1250702c79fc3702cc65f71b4c1",
+      "latest_static_ci": "R7_INITIAL_STEREO_RESOURCE_TRANSACTION_PASS_37; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_130_FOCUSED; EXACT_SHA_CI_UNVERIFIED",
+      "next_focus": "A2/A3: localize EnsureDirectInteropProbe COM allocation/ACK token and recheck exact owner across adapter/extent callbacks; finish real R32 facade source/producer snapshot and deferred scene releases. Verify DISCARD stock depth and actual MRT initialization compatibility before activation; profile getter cost; final exact-SHA Windows/GPU/HMD/package gates."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T02:07:34+09:00",
+  "last_updated_kst": "2026-12-03T03:07:41+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,28 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 237,
+      "base_head": "cb6f8bfdb50a0592d10fb3976f99093a1648a44a",
+      "source_material_sha": "44fe89c42e4ad1250702c79fc3702cc65f71b4c1",
+      "source_commits": [
+        "44fe89c42e4ad1250702c79fc3702cc65f71b4c1"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "aa48378b855675bc9aee0f99001ef193d204fbf1",
+        "src/vr/d3d9/stereo_renderer.cpp": "d986223cfbebc89c95c4947b7d1d13ca44e88997",
+        "tests/r7_initial_stereo_resource_transaction_test.py": "ca39763d7323fb2dfb23af68d72f0ebb6f4933ec",
+        "tests/r7_external_vehicle_stage_transport_test.py": "b55cb1dca0357f955db401543f192e0d6343c6db",
+        ".github/workflows/ferrari16-multicar-regression.yml": "ffc56fdf21aae502ecb65f10a00cad8442405ec8"
+      },
+      "focus": "A2 initial whole stereo resource transaction, A3 direct shared-ring transaction and actual R7/R9 tracked reference owners",
+      "implementation": "Recovered uncommitted iter236 candidate from N100 (not previously published); R7 initial RIGHT color/Z and both resolve targets now local until physical RT0/MRT/Z/viewport/scissor clear and restore; full core and shared-ring retirement detach references before releases; all shared eye slot textures/surfaces/fences local until one complete non-aliasing ring commit. Iter237 adds guarded tracked reference handoff with per-bind serial to actual R7 RT/Z and R9 physical Z, main depth capture and deferred identity owners; R9 mono/depth retirement detaches pairs first. No guard/ABI/v0.03/private asset changes.",
+      "test": "Focused C++17 actual extraction with mock D3D9: R7_INITIAL_STEREO_RESOURCE_TRANSACTION_PASS 37 (34 recovered + 3 actual AddRef/Release reentrant cases), R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 130. Corrected first compile failure from R9 two-argument callers by integrating actual R9 production call sites; updated existing CI source-order assertions. N100 used for focused compile because local GitHub DNS unavailable. No full production Windows TU or GPU validation.",
+      "ci": "Existing push CI retained; initial transaction regression runs via existing transport test. Exact source push workflow query returned no runs yet, UNVERIFIED. Score +0.",
+      "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Active MRT at init fails closed; DISCARD stock depth and real driver behavior not yet proven. Interop probe allocation still writes globals, R32 facade snapshot and deferred scene release remain. Windows/GPU/HMD/120fps/package unverified.",
+      "next_source_action": "A2/A3: localize EnsureDirectInteropProbe COM allocation/ACK token and recheck exact owner across adapter/extent callbacks; finish real R32 facade source/producer snapshot and deferred scene releases. Verify DISCARD stock depth and actual MRT initialization compatibility before activation; profile getter cost; final exact-SHA Windows/GPU/HMD/package gates."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 235,
       "base_head": "bdb28d5cb980942387b524e1ad863ffd70ae93b9",
       "source_material_sha": "2e62e2a36568526f36ec7092221d6875881eadc0",
@@ -917,25 +939,6 @@
       "ci": "Existing push CI unchanged; exact-SHA Windows/CI UNVERIFIED. Score +0.",
       "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Initial RIGHT color/resolve allocation still outputs globally; tracked reference and remaining scene resource release not fully transactional. Getter overhead unprofiled. Windows full CI, GPU/HMD/120fps/package unverified.",
       "next_source_action": "A2: complete local ownership for initial RIGHT color and both resolve textures/surfaces in EnsureStereoResources, verify actual MRT/RT0/Z/viewport before initial clear and restore; protect tracked-reference handoff and remaining deferred scene release. A3/A4: finish exact receipt across R32 facade/source snapshot and any producer-generation transitions; consolidate redundant readbacks after measuring, preserve inactive guards and final exact-SHA Windows/HMD gates."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 234,
-      "base_head": "fd049cb17523bb8737cfc291970b125e72b598e9",
-      "source_material_sha": "6acab4969e370e559dbf446251b9ab7f198c4fbd",
-      "source_commits": [
-        "6acab4969e370e559dbf446251b9ab7f198c4fbd"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "90f7a0b65d4875948d47511d69d0495c53dd6e4b",
-        "tests/r7_external_vehicle_stage_transport_test.py": "3c1f515688bbbe1e7d08fc0938cce79fdb95beda"
-      },
-      "focus": "A2 main Z reference/descriptor and A3/A4 exact reserve ACK, EVENT ownership and descriptor publication",
-      "implementation": "R7 base SetDepthStencilSurfaceDest detaches old RIGHT Z before Release, checks same owner/attachment across GetDesc and CreateRightDepthForTracked result, verifies the physical graph after resource callbacks. R7PrepareAtomicStockReserve reads a fresh ACK per published slot, validates exact producer and native key before retirement and after EVENT callbacks; new reservation retains exact producer fields. Same-slot stock rewrite, post-Present completion/authorization and PublishRenderFrame bind to producer receipt; final descriptor must match captured dimensions/format and ring owner. Guards, stock fallback, DISCARD handling and shared ABI unchanged.",
-      "test": "Focused C++17 actual production extraction: R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 101 (13 new positive/negative cases: 3 main Z getter/owner, 4 reserve ACK/release, 6 candidate/stock descriptor size/format); first mock fixture reset omission corrected before PASS. N100 used for focused compile/source staging only; no full suite or real GPU.",
-      "ci": "Existing automatic push CI unchanged; exact-SHA Windows/CI UNVERIFIED. Score +0.",
-      "remaining": "A2/A3/A4 IN_PROGRESS, inactive. CreateRightDepthForTracked internal allocation remains global; deferred producer release and redundant getter cost unmeasured. Actual Windows production translation unit, GPU/HMD/120fps and package untested.",
-      "next_source_action": "A2: move right-depth allocation itself to local COM ownership (CreateRightDepthForTracked) and guard deferred producer release; profile/consolidate witness readbacks. A3/A4: finish exact receipt across transport submission and ring retirement, maintain pre-Present stock contingency and no live activation; final exact-SHA Windows/HMD gates."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1032,6 +1035,25 @@
         "ci": "Existing automatic push CI unchanged; combined statuses []; exact-SHA Windows build/CI UNVERIFIED; score +0.",
         "remaining": "A2 ACTIVE; A3/A4 inactive. Actual GPU/HMD/120fps/package untested. Additional physical getter overhead unprofiled. Atomic reserve/descriptor exact receipt integration remains; full suite and actual Windows production translation unit not compiled in local mock tests.",
         "next_source_action": "A2/A3: extend same-owner physical state through remaining main depth/reference handoff and deferred producer release, then profile and consolidate redundant GPU readbacks; A4: extend exact producer receipt through atomic reserve ACK and final candidate/stock descriptor callbacks, preserving DISCARD semantics and exact-SHA Windows/HMD gates. Continue inactive production integration."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 234,
+        "base_head": "fd049cb17523bb8737cfc291970b125e72b598e9",
+        "source_material_sha": "6acab4969e370e559dbf446251b9ab7f198c4fbd",
+        "source_commits": [
+          "6acab4969e370e559dbf446251b9ab7f198c4fbd"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "90f7a0b65d4875948d47511d69d0495c53dd6e4b",
+          "tests/r7_external_vehicle_stage_transport_test.py": "3c1f515688bbbe1e7d08fc0938cce79fdb95beda"
+        },
+        "focus": "A2 main Z reference/descriptor and A3/A4 exact reserve ACK, EVENT ownership and descriptor publication",
+        "implementation": "R7 base SetDepthStencilSurfaceDest detaches old RIGHT Z before Release, checks same owner/attachment across GetDesc and CreateRightDepthForTracked result, verifies the physical graph after resource callbacks. R7PrepareAtomicStockReserve reads a fresh ACK per published slot, validates exact producer and native key before retirement and after EVENT callbacks; new reservation retains exact producer fields. Same-slot stock rewrite, post-Present completion/authorization and PublishRenderFrame bind to producer receipt; final descriptor must match captured dimensions/format and ring owner. Guards, stock fallback, DISCARD handling and shared ABI unchanged.",
+        "test": "Focused C++17 actual production extraction: R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 101 (13 new positive/negative cases: 3 main Z getter/owner, 4 reserve ACK/release, 6 candidate/stock descriptor size/format); first mock fixture reset omission corrected before PASS. N100 used for focused compile/source staging only; no full suite or real GPU.",
+        "ci": "Existing automatic push CI unchanged; exact-SHA Windows/CI UNVERIFIED. Score +0.",
+        "remaining": "A2/A3/A4 IN_PROGRESS, inactive. CreateRightDepthForTracked internal allocation remains global; deferred producer release and redundant getter cost unmeasured. Actual Windows production translation unit, GPU/HMD/120fps and package untested.",
+        "next_source_action": "A2: move right-depth allocation itself to local COM ownership (CreateRightDepthForTracked) and guard deferred producer release; profile/consolidate witness readbacks. A3/A4: finish exact receipt across transport submission and ring retirement, maintain pre-Present stock contingency and no live activation; final exact-SHA Windows/HMD gates."
       }
     ]
   },
