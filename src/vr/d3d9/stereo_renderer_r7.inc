@@ -2218,6 +2218,11 @@ namespace OutRunVRStereo
                 !pair.eyes[0].color||!pair.eyes[0].depth||
                 !pair.eyes[1].color||!pair.eyes[1].depth)
                 return R7CandidateSeedResult::Unavailable;
+            // The physical MRT capacity is part of the captured graph, not
+            // a fresh capability snapshot after a reentrant driver getter.
+            const UINT slots=pair.simultaneousTargets;
+            if(!slots||slots>4)return R7CandidateSeedResult::Unavailable;
+            auto layoutCurrent=[&](){return slots==pair.simultaneousTargets;};
             const auto generation=pair.generation;
             const auto boundary=R7CandidateBoundarySerial,epoch=PresentEpoch;
             const auto serial=R7AuxiliaryContentSerial;
@@ -2226,7 +2231,7 @@ namespace OutRunVRStereo
             // A depthless color-only receipt has no Z attachment to identify
             // a reentrant scene transition. Keep its content boundary exact
             // through capture, private raster and final restore.
-            auto rasterCurrent=[&](){return frameCurrent()&&
+            auto rasterCurrent=[&](){return frameCurrent()&&layoutCurrent()&&
                 (!depthlessColorOnly||R7AuxiliaryContentSerial==serial);};
             IDirect3DSurface9* rt=nullptr;
             IDirect3DSurface9* depth=nullptr;
@@ -2251,7 +2256,8 @@ namespace OutRunVRStereo
             // reset must veto the caller's subsequent physical draw.
             auto declineCapture=[&](){
                 ReleaseCom(depth);ReleaseCom(rt);
-                return current()?R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::DirtyRestore;
+                return current()&&(!frameCurrent()||layoutCurrent())?
+                    R7CandidateSeedResult::Unavailable:R7CandidateSeedResult::DirtyRestore;
             };
             if(!captured)return declineCapture();
             // A split vehicle pass may rasterize with its earlier geometry,
@@ -2267,8 +2273,8 @@ namespace OutRunVRStereo
             // The shadow MRT flags are not a physical binding proof. Leaving
             // any auxiliary target attached would let the replay write into
             // the live scene, even though RT0 and depth are private.
-            bool isolated=pair.simultaneousTargets>=1&&pair.simultaneousTargets<=4;
-            for(UINT slot=1;isolated&&slot<pair.simultaneousTargets;++slot){
+            bool isolated=layoutCurrent();
+            for(UINT slot=1;isolated&&slot<slots;++slot){
                 IDirect3DSurface9* aux=nullptr;
                 const HRESULT hr=d->GetRenderTarget(slot,&aux);
                 isolated=!aux&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
@@ -2280,17 +2286,17 @@ namespace OutRunVRStereo
             // captured live RT/Z. Verify geometry first and the complete
             // attachment graph last, so no geometry getter follows the
             // final physical destination proof.
-            const UINT slots=pair.simultaneousTargets;
             const D3DVIEWPORT9 fullViewport{0,0,pair.colorDesc.Width,pair.colorDesc.Height,0.0f,1.0f};
             const RECT fullScissor{0,0,static_cast<decltype(scissor.right)>(pair.colorDesc.Width),
                 static_cast<decltype(scissor.bottom)>(pair.colorDesc.Height)};
             auto verify=[&](IDirect3DSurface9* expectedColor,IDirect3DSurface9* expectedZ,auto check,
                 bool live=false,bool resetViewport=false,bool resetScissor=false){
-                if(!verifyPhysical)return true;
+                auto graphCurrent=[&](){return check()&&layoutCurrent();};
+                if(!verifyPhysical)return graphCurrent();
                 D3DVIEWPORT9 vp{};RECT clip{};
-                if(!check()||!slots||slots>4||slots!=pair.simultaneousTargets||
-                    FAILED(d->GetViewport(&vp))||!check()||
-                    FAILED(d->GetScissorRect(&clip))||!check()||
+                if(!graphCurrent()||!slots||slots>4||slots!=pair.simultaneousTargets||
+                    FAILED(d->GetViewport(&vp))||!graphCurrent()||
+                    FAILED(d->GetScissorRect(&clip))||!graphCurrent()||
                     (std::memcmp(&vp,live?&viewport:&rasterViewport,sizeof(vp))&&
                         (!resetViewport||(std::memcmp(&vp,&fullViewport,sizeof(vp))&&
                             std::memcmp(&vp,&viewport,sizeof(vp)))))||
@@ -2298,20 +2304,20 @@ namespace OutRunVRStereo
                         (!resetScissor||(std::memcmp(&clip,&fullScissor,sizeof(clip))&&
                             std::memcmp(&clip,&scissor,sizeof(clip))))))return false;
                 IDirect3DSurface9* color=nullptr;IDirect3DSurface9* z=nullptr;
-                bool ok=SUCCEEDED(d->GetRenderTarget(0,&color))&&check()&&color==expectedColor;
+                bool ok=SUCCEEDED(d->GetRenderTarget(0,&color))&&graphCurrent()&&color==expectedColor;
                 ReleaseCom(color);
-                if(!ok||!check())return false;
+                if(!ok||!graphCurrent())return false;
                 for(UINT slot=1;slot<slots;++slot){
                     const HRESULT hr=d->GetRenderTarget(slot,&color);
                     ok=!color&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
                     ReleaseCom(color);
-                    if(!ok||!check())return false;
+                    if(!ok||!graphCurrent())return false;
                 }
                 // A secondary RT getter/Release can alter Z. Finish the
                 // physical proof with the expected depth, including null Z.
-                ok=readDepth(&z,expectedZ)&&check();
+                ok=readDepth(&z,expectedZ)&&graphCurrent();
                 ReleaseCom(z);
-                return ok&&slots==pair.simultaneousTargets&&check();
+                return ok&&slots==pair.simultaneousTargets&&graphCurrent();
             };
             // Stock-only PMT omission is read-only. Release the capture
             // references before the final live verification; their Release
@@ -2388,7 +2394,7 @@ namespace OutRunVRStereo
             // belongs to the successor, not to this saved state.
             const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
             const bool retired=verifyPhysical&&!frameCurrent();
-            auto recoveryCurrent=[&](){return current()&&(!verifyPhysical||
+            auto recoveryCurrent=[&](){return current()&&layoutCurrent()&&(!verifyPhysical||
                 (PresentEpoch==recoveryEpoch&&R7CandidateBoundarySerial==recoveryBoundary))&&
                 (!retired||ExternalAtomicReplayEpoch!=PresentEpoch);};
             if(retired&&current()){
@@ -2455,6 +2461,7 @@ namespace OutRunVRStereo
             // receipt; a generation change cannot prove a usable live target.
             if(!current())return R7CandidateSeedResult::DirtyRestore;
             if(verifyPhysical&&!frameCurrent())return R7CandidateSeedResult::Unavailable;
+            if(!layoutCurrent())return R7CandidateSeedResult::DirtyRestore;
             if(!restored)return R7CandidateSeedResult::DirtyRestore;
             // Releasing the saved live references occurs AFTER restoration.
             // Re-prove the same live graph before allowing the caller's
@@ -10498,7 +10505,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
         auto frameCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&
             R7CandidateBoundarySerial==boundary&&ExternalAtomicReplayEpoch==epoch&&
             R7AuxiliaryContentSerial==stageSerial&&targetCount==ExternalAtomicCandidates.simultaneousTargets&&
-            phaseCurrent()&&FrameStereoPoseSequence==input.pose&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
+            phaseCurrent()&&FrameStereoPoseSequence==input.pose&&FrameStereoMetadata.valid&&
+            FrameStereoMetadata.poseSequence==input.pose&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
             !AnyAuxRenderTargetActive()&&!OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
             ActiveOcclusionQueries.load(std::memory_order_acquire)==0&&
             !OutRunVR::State::StateBlockTracker::Recording();};

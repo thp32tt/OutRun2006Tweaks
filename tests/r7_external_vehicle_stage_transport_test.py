@@ -1117,6 +1117,50 @@ int main(){
             assert(!f.d.rtWrites&&!f.d.depthWrites&&!f.Transfer().handled);}
         ++cases;
     }
+    // Direct seed, not only the A2 wrapper: pin capability before the
+    // first physical read and refuse a narrowed graph even during Release.
+    for(unsigned fault=0;fault<6;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        if(fault==1)f.d.onRtRead=+[](IDirect3DDevice9* d,UINT slot){
+            if(slot==0){d->onRtRead=nullptr;ExternalAtomicCandidates.simultaneousTargets=1;}
+        };
+        if(fault==2)f.d.onViewportRead=+[](IDirect3DDevice9* d){
+            d->onViewportRead=nullptr;ExternalAtomicCandidates.simultaneousTargets=1;
+        };
+        if(fault==3)f.d.onRtRead=+[](IDirect3DDevice9* d,UINT slot){
+            if(slot==1){d->onRtRead=nullptr;ExternalAtomicCandidates.simultaneousTargets=1;}
+        };
+        unsigned rasters=0;
+        InternalPassScope guard;
+        const auto result=R7SeedInactivePair(ExternalAtomicCandidates,&f.d,&f.stock[0],&f.stockZ[0],
+            [&](IDirect3DSurface9* s){return SetRenderTargetHook.stdcall<HRESULT>(&f.d,0u,s);},
+            [&](IDirect3DSurface9* s){return SetDepthStencilSurfaceHook.stdcall<HRESULT>(&f.d,s);},
+            [&](){++rasters;
+                if(fault==4)ExternalAtomicCandidates.simultaneousTargets=1;
+                if(fault==5)f.stock[0].onZeroRelease=+[](){ExternalAtomicCandidates.simultaneousTargets=1;};
+                return S_OK;
+            },0,1,false,false,true);
+        assert(result==(fault?R7CandidateSeedResult::DirtyRestore:R7CandidateSeedResult::Seeded));
+        assert(rasters==unsigned(!fault||fault>=4));
+        if(fault>=1&&fault<=3)assert(!f.d.rtWrites&&!f.d.depthWrites);
+        if(!fault||fault==5)f.Restored();
+        if(fault==4)assert(f.d.rt==&f.priv[0]&&f.d.rtWrites==1&&f.d.depthWrites==2);
+        assert(!f.stock[0].refs&&!f.stockZ[0].refs);++cases;
+    }
+    // A validator may invalidate or replace the pose while preserving the
+    // integer pose latch and native frame key. Do not begin the mesh pass.
+    for(unsigned fault=0;fault<3;++fault){
+        Fixture f;
+        if(fault==1)f.input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept{
+            FrameStereoMetadata.valid=false;return true;};
+        if(fault==2)f.input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept{
+            ++FrameStereoMetadata.poseSequence;return true;};
+        const auto result=f.Stage();
+        assert(result==(fault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+        if(fault)assert(!rawCalls&&!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
+        else assert(rawCalls==10);
+        f.Restored();f.LiveUnchanged();++cases;
+    }
     // Actual stage StateBlock and seed restoration are independent
     // obligations. After a successor changes physical RT/Z/MRT/geometry,
     // neither may overwrite it. Even the same graph may be owned by an
