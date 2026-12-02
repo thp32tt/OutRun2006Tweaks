@@ -576,7 +576,9 @@ int main(){
    return fault==14?E_FAIL:S_OK;
   };
   const auto hr=R7ExecuteAuxiliaryRaster(&game,draw,raw,fault!=15);
-  assert(hr==((fault==14||fault==16)?E_FAIL:S_OK)&&draws==unsigned(fault!=16));
+  // A sampler getter which redirects RT0 before the independent stock
+  // raster must veto that physical draw, just like owner retirement.
+  assert(hr==((fault==14||fault==16||fault==17)?E_FAIL:S_OK)&&draws==unsigned(fault!=16&&fault!=17));
   game.onSample=nullptr;game.rt[2]=nullptr;
   if(!fault){assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.awaitingUnbind);
    assert(R7ExecuteAuxiliaryRaster(&game,draw,raw)==S_OK&&draws==2&&R7AuxiliaryFill.Current());}

@@ -204,4 +204,71 @@ public:
         return exact?Result::Exact:Result::Repaired;
     }
 };
+// Independently own the stock shader and vertex declaration bindings.
+template<class VS,class PS,class Decl>
+struct ExternalPipelineIdentity {
+    VS* vertex=nullptr;PS* pixel=nullptr;Decl* declaration=nullptr;DWORD fvf=0;
+    bool Same(const ExternalPipelineIdentity& b) const noexcept {
+        return vertex==b.vertex&&pixel==b.pixel&&declaration==b.declaration&&fvf==b.fvf;
+    }
+};
+template<class VS,class PS,class Decl>
+class ExternalPipelineRead {
+public:
+    ExternalPipelineIdentity<VS,PS,Decl> value{};
+    ExternalPipelineRead()=default;
+    ExternalPipelineRead(const ExternalPipelineRead&)=delete;
+    ExternalPipelineRead& operator=(const ExternalPipelineRead&)=delete;
+    ~ExternalPipelineRead(){Release();}
+    void Release() noexcept {
+        auto* v=value.vertex;auto* p=value.pixel;auto* d=value.declaration;value={};
+        if(v)v->Release();
+        if(p)p->Release();
+        if(d)d->Release();
+    }
+    template<class Current,class Device>
+    bool Capture(Current current,Device* d) noexcept {
+        return current()&&d->GetVertexShader(&value.vertex)>=0&&current()&&
+            d->GetPixelShader(&value.pixel)>=0&&current()&&
+            d->GetVertexDeclaration(&value.declaration)>=0&&current()&&
+            d->GetFVF(&value.fvf)>=0&&current();
+    }
+};
+template<class VS,class PS,class Decl>
+class ExternalPipelineRestoreWitness {
+    ExternalPipelineRead<VS,PS,Decl> saved_;
+    bool captured_=false;
+public:
+    template<class Current,class Device>
+    bool Capture(Current current,Device* d) noexcept {
+        if(captured_)return false;
+        captured_=saved_.Capture(current,d);
+        if(!captured_)saved_.Release();
+        return captured_&&current();
+    }
+    template<class Current,class Device>
+    static bool VerifyIdentity(const ExternalPipelineIdentity<VS,PS,Decl>& expected,
+        Current current,Device* d) noexcept {
+        ExternalPipelineRead<VS,PS,Decl> actual;
+        const bool match=actual.Capture(current,d)&&actual.value.Same(expected);
+        actual.Release();return match&&current();
+    }
+    template<class Current,class Device>
+    bool Verify(Current current,Device* d) const noexcept {
+        return captured_&&VerifyIdentity(saved_.value,current,d);
+    }
+    template<class Current,class Device>
+    ExternalTextureRestoreResult Finish(Current current,Device* d) noexcept {
+        using Result=ExternalTextureRestoreResult;
+        if(!captured_)return Result::Dirty;
+        const auto expected=saved_.value;
+        const bool exact=Verify(current,d);
+        const bool restored=exact||(current()&&d->SetVertexShader(expected.vertex)>=0&&current()&&
+            d->SetPixelShader(expected.pixel)>=0&&current()&&
+            (expected.fvf?d->SetFVF(expected.fvf):d->SetVertexDeclaration(expected.declaration))>=0&&current());
+        captured_=false;saved_.Release();
+        if(!restored||!VerifyIdentity(expected,current,d))return Result::Dirty;
+        return exact?Result::Exact:Result::Repaired;
+    }
+};
 } // namespace OutRunVR::DinoSidecar

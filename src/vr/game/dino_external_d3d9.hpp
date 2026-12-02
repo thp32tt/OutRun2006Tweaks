@@ -921,6 +921,11 @@ public:
             return result;
         }
         ExternalTextureRestoreWitness<IDirect3DBaseTexture9> stockTextures;
+        using PipelineWitness=ExternalPipelineRestoreWitness<IDirect3DVertexShader9,
+            IDirect3DPixelShader9,IDirect3DVertexDeclaration9>;
+        PipelineWitness stockPipeline;
+        ExternalPipelineRead<IDirect3DVertexShader9,IDirect3DPixelShader9,
+            IDirect3DVertexDeclaration9> meshPipeline;
         using Geometry=ExternalGeometryIdentity<IDirect3DVertexBuffer9,IDirect3DIndexBuffer9>;
         ExternalGeometryRestoreWitness<IDirect3DVertexBuffer9,IDirect3DIndexBuffer9> stockGeometry;
         auto readStream=[&](IDirect3DVertexBuffer9** vb,unsigned* offset,unsigned* stride) noexcept {
@@ -965,6 +970,11 @@ public:
                 result.receipt.stateMayBeDirty=restorable();
                 return result;
             }
+            if(!stockPipeline.Capture(current,device)){
+                restoreStockGeometry();restoreStockTextures();
+                result.receipt.stateMayBeDirty=restorable();
+                return result;
+            }
         }
         IDirect3DStateBlock9* saved=nullptr;
         if(!CaptureExternalDrawState(saved,stereoRetry_,
@@ -977,7 +987,9 @@ public:
             if(isolated){
                 const auto geometryRestore=restoreStockGeometry();
                 const auto textureRestore=restoreStockTextures();
-                const bool exact=geometryRestore==ExternalTextureRestoreResult::Exact&&
+                const auto pipelineRestore=stockPipeline.Finish(restorable,device);
+                const bool exact=pipelineRestore==ExternalTextureRestoreResult::Exact&&
+                    geometryRestore==ExternalTextureRestoreResult::Exact&&
                     textureRestore==ExternalTextureRestoreResult::Exact;
                 result.receipt.stateRestored=exact;
                 result.receipt.stateMayBeDirty=!exact;
@@ -988,12 +1000,14 @@ public:
         // A changed binding during StateBlock capture is not a new
         // original state: decline the mesh pass and run common restoration.
         HRESULT hr=(!isolated||(current()&&stockTextures.Verify(owned,readStockTexture)&&
-            stockGeometry.Verify(owned,readStream,readIndex,readFreq)))?S_OK:E_FAIL;
+            stockGeometry.Verify(owned,readStream,readIndex,readFreq)&&
+            stockPipeline.Verify(owned,device)))?S_OK:E_FAIL;
         bool eyeProofOnlyFailure=false;
         const DWORD fvf=D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1;
         // Re-establish the entire eye pipeline after a nested owner, not just
         // the texture cache. A successful nested Apply is not a new cache key.
         auto configureMeshPipeline=[&]() noexcept {
+        meshPipeline.Release();
         if(!current() || FAILED(device->SetVertexShader(nullptr)) ||
            !current() || FAILED(device->SetPixelShader(nullptr)) ||
            // A private raw DIP represents exactly one mesh, never native
@@ -1094,6 +1108,12 @@ public:
                 hr=E_FAIL;
             }
         }
+            if(isolated&&SUCCEEDED(hr)){
+                if(!meshPipeline.Capture(current,device)||
+                    meshPipeline.value.vertex!=(pbrReady_?pbrShaders_.VertexShader():nullptr)||
+                    meshPipeline.value.pixel!=(pbrReady_?pbrShaders_.PixelShader():nullptr)||
+                    !meshPipeline.value.declaration||meshPipeline.value.fvf!=fvf)hr=E_FAIL;
+            }
             return SUCCEEDED(hr)&&current();
         };
         if(SUCCEEDED(hr)&&!configureMeshPipeline())hr=E_FAIL;
@@ -1141,7 +1161,8 @@ public:
         Geometry expectedGeometry{};
         auto verifyMaterial=[&]() noexcept {
             if(!owned())return false;
-            return VerifyExternalGeometry(expectedGeometry,owned,readStream,readIndex,readFreq)&&
+            return PipelineWitness::VerifyIdentity(meshPipeline.value,owned,device)&&
+                VerifyExternalGeometry(expectedGeometry,owned,readStream,readIndex,readFreq)&&
                 textureBinding.Verify(pbrReady_?7u:1u,owned,
                 [&](unsigned slot,IDirect3DTexture9* expected) noexcept {
                     IDirect3DBaseTexture9* actual=nullptr;
@@ -1281,6 +1302,9 @@ public:
             const HRESULT restore=saved->Apply();
             return restore;
         };
+        // Release the temporary external declaration/shader references
+        // before Apply, so any release side effect is covered by stock restore.
+        meshPipeline.Release();
         const HRESULT restore=applySaved();
         saved->Release();
         if(isolated) {
@@ -1290,7 +1314,9 @@ public:
             // observed mismatch still poisons the old candidate/frame.
             const auto geometryRestore=restoreStockGeometry();
             const auto textureRestore=restoreStockTextures();
+            const auto pipelineRestore=stockPipeline.Finish(restorable,device);
             const bool stateOk=SUCCEEDED(restore)&&restorable()&&!interleaveDirty&&
+                pipelineRestore==ExternalTextureRestoreResult::Exact&&
                 geometryRestore==ExternalTextureRestoreResult::Exact&&
                 textureRestore==ExternalTextureRestoreResult::Exact;
             result.receipt.stateRestored=stateOk;

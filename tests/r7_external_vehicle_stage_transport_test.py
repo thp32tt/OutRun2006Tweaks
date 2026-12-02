@@ -3212,3 +3212,49 @@ with tempfile.TemporaryDirectory() as temp:
     cpp.write_text(geometry_test)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
+
+# Actual shader/declaration/FVF owner, including partial capture and no-op
+# restoration. Extract the production template, not a policy replica.
+a=alias.index("// Independently own the stock shader")
+pipeline=alias[a:alias.index("} // namespace",a)]
+pipeline_test=r'''
+#include <cassert>
+#include <iostream>
+#include <cstdint>
+using DWORD=std::uint32_t;
+enum class ExternalTextureRestoreResult { Exact, Repaired, Dirty };
+''' + pipeline + r'''
+struct Resource {unsigned refs=0;void Release(){assert(refs);--refs;}};
+struct Device {
+ Resource *v=nullptr,*p=nullptr,*decl=nullptr,*fvfDecl=nullptr;DWORD fvf=0;unsigned fault=0,writes=0;bool live=true;
+ int get(Resource* a,Resource** b){*b=a;if(a)++a->refs;return 0;}
+ int GetVertexShader(Resource** b){return get(v,b);}
+ int GetPixelShader(Resource** b){get(p,b);return fault==1?-1:0;}
+ int GetVertexDeclaration(Resource** b){return get(decl,b);}
+ int GetFVF(DWORD* b){*b=fvf;if(fault==2)live=false;return 0;}
+ int SetVertexShader(Resource* a){++writes;if(fault==8)return -1;if(fault!=9)v=a;return 0;}
+ int SetPixelShader(Resource* a){++writes;p=a;return 0;}
+ int SetFVF(DWORD a){++writes;fvf=a;decl=fvfDecl;return 0;}
+ int SetVertexDeclaration(Resource* a){++writes;decl=a;fvf=0;return 0;}
+};
+int main(){using W=ExternalPipelineRestoreWitness<Resource,Resource,Resource>;using R=ExternalTextureRestoreResult;
+ for(unsigned fault=0;fault<12;++fault){Resource v,p,d,foreign;Device dev{&v,&p,&d,&d,fault==10?0u:274u};dev.fault=fault;W w;auto current=[&](){return dev.live;};
+  const bool cap=w.Capture(current,&dev);if(fault==1||fault==2){assert(!cap&&!v.refs&&!p.refs&&!d.refs);continue;}
+  assert(cap&&w.Verify(current,&dev));
+  if(fault==3||fault==8||fault==9)dev.v=&foreign;
+  if(fault==4)dev.p=nullptr;
+  if(fault==5||fault==10)dev.decl=&foreign;
+  if(fault==6)dev.fvf=0;
+  if(fault==7)dev.live=false;
+  if(fault==11)dev.fvfDecl=&foreign,dev.decl=&foreign;
+  assert(w.Verify(current,&dev)==(fault==0));
+  assert(w.Finish(current,&dev)==(fault==0?R::Exact:(fault>=3&&fault<=6)||fault==10?R::Repaired:R::Dirty));
+  assert(!v.refs&&!p.refs&&!d.refs&&!foreign.refs);if(fault==0||fault==7)assert(!dev.writes);
+ }std::cout<<"EXTERNAL_PIPELINE_WITNESS_PASS 12\n";
+}
+'''
+with tempfile.TemporaryDirectory() as temp:
+    cpp=Path(temp)/"pipeline.cpp";exe=Path(temp)/"pipeline"
+    cpp.write_text(pipeline_test)
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
