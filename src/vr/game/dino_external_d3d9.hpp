@@ -21,6 +21,7 @@
 #include "dino_external_sidecar.hpp"
 #include "external_car_dds_upload.hpp"
 #include "external_car_texture_alias.hpp"
+#include "external_car_pbr_constants.hpp"
 #include "external_car_mesh_upload.hpp"
 #include "external_car_normal_repair.hpp"
 #include "external_car_mesh_batch.hpp"
@@ -901,8 +902,20 @@ public:
         GpuOperation operation(gpuBusy_);
         const auto generation=gpuGeneration_;
         auto owned=[&](){return gpuGeneration_==generation&&owner_==device&&!gpuRetirementDepth_;};
-        auto current=[&](){return owned()&&(!isolated||isolated->Current())&&owned();};
-        auto restorable=[&](){return owned()&&(!isolated||isolated->Restorable())&&owned();};
+        // Raster admission and restoration are separate permissions. Once
+        // either isolated permission is observed lost, a later callback
+        // returning true cannot resurrect that permission in this eye.
+        bool rasterLost=false,restoreLost=false;
+        auto current=[&](){
+            const bool ok=!rasterLost&&owned()&&(!isolated||isolated->Current())&&owned();
+            if(isolated&&!ok)rasterLost=true;
+            return ok;
+        };
+        auto restorable=[&](){
+            const bool ok=!restoreLost&&owned()&&(!isolated||isolated->Restorable())&&owned();
+            if(isolated&&!ok)restoreLost=true;
+            return ok;
+        };
         for(const auto& mesh:meshes_) {
             if((phase==IsolatedMeshPass::OpaqueOnly&&mesh.glass)||
                 (phase==IsolatedMeshPass::GlassOnly&&!mesh.glass))continue;
@@ -924,6 +937,12 @@ public:
         using PipelineWitness=ExternalPipelineRestoreWitness<IDirect3DVertexShader9,
             IDirect3DPixelShader9,IDirect3DVertexDeclaration9,DWORD>;
         PipelineWitness stockPipeline;
+        const bool witnessPbr=isolated&&pbrReady_;
+        ExternalPbrConstantState stockConstants,meshConstants;
+        auto expectWorldConstants=[&](const D3DMATRIX& w) noexcept {
+            std::memcpy(meshConstants.vertex.data(),&w.m[0][0],16*sizeof(float));
+            return ExternalCarPbrNormalMatrix(&w.m[0][0],meshConstants.vertex.data()+48);
+        };
         ExternalPipelineRead<IDirect3DVertexShader9,IDirect3DPixelShader9,
             IDirect3DVertexDeclaration9,DWORD> meshPipeline;
         using Geometry=ExternalGeometryIdentity<IDirect3DVertexBuffer9,IDirect3DIndexBuffer9>;
@@ -963,12 +982,17 @@ public:
             const auto textures=stockTextures.Identity();
             const auto pipeline=stockPipeline.Identity();
             return FinishExternalStockState(restorable,restoreStockGeometry,
-                restoreStockTextures,[&](){return stockPipeline.Finish(restorable,device);},
+                restoreStockTextures,[&](){
+                    const auto pipelineResult=stockPipeline.Finish(restorable,device);
+                    const bool constantsExact=!witnessPbr||stockConstants.Finish(restorable,device);
+                    return constantsExact?pipelineResult:ExternalTextureRestoreResult::Dirty;
+                },
                 [&](){
                     return VerifyExternalGeometry(geometry,restorable,readStream,readIndex,readFreq)&&
                         ExternalTextureRestoreWitness<IDirect3DBaseTexture9>::VerifyIdentity(
                             textures,restorable,readStockTexture)&&
-                        PipelineWitness::VerifyIdentity(pipeline,restorable,device);
+                        PipelineWitness::VerifyIdentity(pipeline,restorable,device)&&
+                        (!witnessPbr||stockConstants.Verify(restorable,device));
                 });
         };
         // Capture before even the StateBlock creation: the stock texture
@@ -989,6 +1013,12 @@ public:
             if(!stockPipeline.Capture(current,device)){
                 restoreStockGeometry();restoreStockTextures();
                 result.receipt.stateMayBeDirty=restorable();
+                return result;
+            }
+            if(witnessPbr&&!stockConstants.Capture(current,device)){
+                restoreStockGeometry();restoreStockTextures();
+                stockPipeline.Finish(restorable,device);
+                result.receipt.stateMayBeDirty=restorable()||restoreLost;
                 return result;
             }
         }
@@ -1012,7 +1042,8 @@ public:
         // original state: decline the mesh pass and run common restoration.
         HRESULT hr=(!isolated||(current()&&stockTextures.Verify(owned,readStockTexture)&&
             stockGeometry.Verify(owned,readStream,readIndex,readFreq)&&
-            stockPipeline.Verify(owned,device)))?S_OK:E_FAIL;
+            stockPipeline.Verify(owned,device)&&
+            (!witnessPbr||stockConstants.Verify(owned,device))))?S_OK:E_FAIL;
         bool eyeProofOnlyFailure=false;
         const DWORD fvf=D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1;
         // Re-establish the entire eye pipeline after a nested owner, not just
@@ -1119,6 +1150,11 @@ public:
                 hr=E_FAIL;
             }
         }
+            if(witnessPbr&&SUCCEEDED(hr)){
+                std::memcpy(meshConstants.vertex.data()+16,&view.m[0][0],16*sizeof(float));
+                std::memcpy(meshConstants.vertex.data()+32,&projection.m[0][0],16*sizeof(float));
+                if(!expectWorldConstants(world))hr=E_FAIL;
+            }
             if(isolated&&SUCCEEDED(hr)){
                 if(!meshPipeline.Capture(current,device)||
                     meshPipeline.value.vertex!=(pbrReady_?pbrShaders_.VertexShader():nullptr)||
@@ -1181,7 +1217,7 @@ public:
                     const bool match=SUCCEEDED(get)&&actual==expected;
                     if(actual)actual->Release();
                     return match&&owned();
-                });
+                })&&(!witnessPbr||meshConstants.Verify(owned,device));
         };
         bool lastGlass=false,passBound=false,interleaveDirty=false,interleaveFailed=false;
         if(SUCCEEDED(hr))for(unsigned pass=phase==IsolatedMeshPass::GlassOnly?1u:0u;
@@ -1219,6 +1255,7 @@ public:
                     hr=E_FAIL;break;
                 }
                 if(!current()){hr=E_FAIL;break;}
+                if(witnessPbr&&!expectWorldConstants(meshWorld)){hr=E_FAIL;break;}
                 lastWorld=meshWorld;
             }
             if(!isolated||!passBound||lastGlass!=m.glass) {
@@ -1254,6 +1291,10 @@ public:
                    !current() || FAILED(device->SetPixelShaderConstantF(0,factors,1)) ||
                    !current() || FAILED(device->SetPixelShaderConstantF(1,eyeOrm,1))) {
                     hr=E_FAIL;break;
+                }
+                if(witnessPbr){
+                    std::memcpy(meshConstants.pixel.data(),factors,sizeof(factors));
+                    std::memcpy(meshConstants.pixel.data()+4,eyeOrm,sizeof(eyeOrm));
                 }
             }
             if(!current()){hr=E_FAIL;break;}

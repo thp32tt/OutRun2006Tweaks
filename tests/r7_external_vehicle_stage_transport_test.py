@@ -3317,3 +3317,25 @@ with tempfile.TemporaryDirectory() as temp:
     cpp.write_text(binding_test)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
+
+# Compile the actual constant-bank witness used by the isolated PBR draw.
+with tempfile.TemporaryDirectory() as temp:
+    cpp=Path(temp)/"pbr_constants.cpp";exe=Path(temp)/"pbr_constants"
+    cpp.write_text(r'''#include "external_car_pbr_constants.hpp"
+#include <cassert>
+#include <iostream>
+using namespace OutRunVR::DinoSidecar;
+struct Device {
+ ExternalPbrConstantState state; bool live=true;unsigned fault=0,reads=0,writes=0;
+ int GetVertexShaderConstantF(unsigned start,float* dst,unsigned count){assert(start==0&&count==15);++reads;std::memcpy(dst,state.vertex.data(),60*sizeof(float));return fault==1?-1:0;}
+ int GetPixelShaderConstantF(unsigned start,float* dst,unsigned count){assert(start==0&&count==2);++reads;std::memcpy(dst,state.pixel.data(),8*sizeof(float));if(fault==2)live=false;return fault==3?-1:0;}
+ int SetVertexShaderConstantF(unsigned start,const float* src,unsigned count){assert(start==0&&count==15&&live);++writes;if(fault==6)return -1;if(fault!=7)std::memcpy(state.vertex.data(),src,60*sizeof(float));if(fault==8)live=false;return 0;}
+ int SetPixelShaderConstantF(unsigned start,const float* src,unsigned count){assert(start==0&&count==2&&live);++writes;if(fault!=9)std::memcpy(state.pixel.data(),src,8*sizeof(float));return fault==9?-1:0;}
+};
+int main(){for(unsigned fault=0;fault<11;++fault){Device d;d.state.vertex[16]=1;d.state.vertex[32]=2;d.state.vertex[48]=3;d.state.pixel[7]=4;ExternalPbrConstantState stock;auto current=[&](){return d.live;};d.fault=fault;const bool captured=stock.Capture(current,&d);if(fault>=1&&fault<=3){assert(!captured&&!d.writes);continue;}assert(captured&&stock.Verify(current,&d));if(fault==4)d.state.vertex[32]=5;if(fault==5)d.state.pixel[7]=6;if(fault>=6&&fault<=9){d.state.vertex[48]=7;d.state.pixel[7]=8;}if(fault==10)d.live=false;assert(stock.Verify(current,&d)==(fault==0));assert(stock.Finish(current,&d)==(fault==0));assert(d.writes==(fault==0||fault==10?0u:fault==8?1u:2u));if(fault==4||fault==5)assert(stock.Same(d.state));if(fault==6||fault==7)assert(d.state.pixel==stock.pixel&&d.state.vertex!=stock.vertex);if(fault==8)assert(!d.live&&d.state.pixel!=stock.pixel);if(fault==9)assert(d.state.vertex==stock.vertex&&d.state.pixel!=stock.pixel);}
+ std::cout<<"EXTERNAL_PBR_CONSTANT_STATE_PASS 11\n";
+}
+''')
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",
+        "-I",str(root/"src/vr/game"),str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
