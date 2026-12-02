@@ -213,7 +213,7 @@ struct Stamp {unsigned invalidated=0;DWORD flags=0;void Invalidate(){++invalidat
     void OnPotentialWrite(DWORD){} void OnBindingChange(bool changed){if(changed)Invalidate();}} LastMainDepthClearStamp;
 bool RightDepthSynchronized=true,RightStencilSynchronized=true;
 unsigned restoreErrors=0,rawCalls=0,rawFail=0,rawReset=0,rawPresent=0,copyCalls=0,copyFail=0,copyFailSecond=0,fenceCalls=0,fenceRevoke=0;
-unsigned auxAt=0,viewportAt=0,scissorAt=0,rawMutationAt=0,auxRestoreCalls=0;
+unsigned auxAt=0,viewportAt=0,scissorAt=0,rawMutationAt=0,auxRestoreCalls=0,rawFovDriftAt=0;
 unsigned rawSuccessor=0,rawSuccessorFault=0,rawSuccessorEpoch=0,stateRestoreAttempts=0;
 bool rawSuccessorAdmitted=true;
 bool restoreMismatch=false,auxRestoreFail=false,lateRestoreAux=false;
@@ -291,6 +291,7 @@ struct DrawHook {
         ++d->rt->draws;++d->depth->draws;
         if(rawCalls==auxAt)d->aux=&unexpectedAux;
         if(rawCalls==rawMutationAt)R7InvalidateSealedContent();
+        if(rawCalls==rawFovDriftAt)FrameStereoMetadata.eyeFov[1].angleLeft+=0.125f;
         if(rawCalls==viewportAt)++d->vp.X;
         if(rawCalls==scissorAt)--d->scissor.right;
         if(rawCalls==rawAssetRetire)++(retireDashboard?dashGeneration:bodyGeneration);
@@ -598,7 +599,7 @@ struct Fixture {
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=copyFailSecond=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
         onFencePoll=nullptr;
-        rawMutationAt=auxRestoreCalls=0;auxRestoreFail=lateRestoreAux=false;
+        rawMutationAt=auxRestoreCalls=rawFovDriftAt=0;auxRestoreFail=lateRestoreAux=false;
         rawSuccessor=rawSuccessorFault=rawSuccessorEpoch=stateRestoreAttempts=0;
         rawSuccessorAdmitted=true;
         R7SubmittedRasterEpoch=R7SubmittedRasterSerial=R7AuxiliaryContentSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
@@ -1182,6 +1183,56 @@ int main(){
         if(fault)assert(!rawCalls&&!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
         else assert(rawCalls==10);
         f.Restored();f.LiveUnchanged();++cases;
+    }
+    // Outer restore must pin the original capacity before the first
+    // physical getter, including a hidden MRT on a narrowed layout.
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;ExternalAtomicCandidates.simultaneousTargets=2;
+        if(fault==1||fault==2)f.d.onViewportRead=+[](IDirect3DDevice9* d){
+            d->onViewportRead=nullptr;ExternalAtomicCandidates.simultaneousTargets=1;
+        };
+        if(fault==2)f.d.aux=&unexpectedAux;
+        if(fault==3)f.stock[0].onZeroRelease=+[](){ExternalAtomicCandidates.simultaneousTargets=1;};
+        if(fault==4)f.stockZ[0].onZeroRelease=+[](){ExternalAtomicCandidates.simultaneousTargets=1;};
+        assert(R7VerifyNativeOuterRestore(&f.d,&f.stock[0],&f.stockZ[0],f.d.vp,1)==(!fault));
+        assert(!f.stock[0].refs&&!f.stockZ[0].refs&&!unexpectedAux.refs);
+        assert(!f.d.rtWrites&&!f.d.depthWrites);++cases;
+    }
+    // Same pose sequence with different asymmetric FOV is not the same
+    // projection. Decline before stock omission or stop at the first
+    // private draw that invalidates the original stage.
+    for(unsigned fault=0;fault<3;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        if(fault==1)f.input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            FrameStereoMetadata.eyeFov[0].angleLeft-=0.125f;return true;
+        };
+        if(fault==2)f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            FrameStereoMetadata.eyeFov[1].angleLeft+=0.125f;return true;
+        };
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt)==(!fault));
+        assert(!rawCalls&&!f.d.rtWrites);++cases;
+    }
+    for(unsigned draw=0;draw<=10;++draw){
+        Fixture f;rawFovDriftAt=draw;
+        const auto result=f.Stage();
+        assert(result==(draw?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+        assert(rawCalls==(draw?draw:10u));f.Restored();f.LiveUnchanged();
+        if(draw)assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
+        ++cases;
+    }
+    for(unsigned fault=0;fault<3;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+        if(fault==1)f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            FrameStereoMetadata.eyeFov[0].angleLeft-=0.125f;return true;
+        };
+        if(fault==2)f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            ExternalAtomicCandidates.simultaneousTargets=2;return true;
+        };
+        // Preserve the exact immutable callback identity in this focused
+        // publication test; callback side effects must still veto the pair.
+        R7NativePublicationInput=f.input;
+        R7NativePublicationRaster=NativeVehicleStageRaster::Capture(f.input);
+        assert(R7StagedVehicleCurrent(&f.d)==(!fault));++cases;
     }
     // Actual stage StateBlock and seed restoration are independent
     // obligations. After a successor changes physical RT/Z/MRT/geometry,

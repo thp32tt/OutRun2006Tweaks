@@ -7300,6 +7300,9 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 ~ValidationScope(){flag=false;}
             } validation(validating);
             const auto serial=R7AuxiliaryContentSerial;
+            const auto stereo=FrameStereoMetadata;
+            const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
+            if(!slots||slots>4)return false;
             auto* const left=ExternalAtomicCandidates.eyes[0].color;
             auto* const right=ExternalAtomicCandidates.eyes[1].color;
             auto* const leftZ=ExternalAtomicCandidates.eyes[0].depth;
@@ -7316,6 +7319,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     input.pose==key.pose&&R7VehicleResourcesCurrent(device,input,key.present)&&
                     FrameStereoMetadata.valid&&
                     FrameStereoMetadata.poseSequence==key.pose&&
+                    std::memcmp(&FrameStereoMetadata.eyeFov[0],&stereo.eyeFov[0],2*sizeof(stereo.eyeFov[0]))==0&&
+                    ExternalAtomicCandidates.simultaneousTargets==slots&&
                     ExternalAtomicReplayEpoch==PresentEpoch&&!ExternalAtomicCandidates.sceneTransferInFlight&&!R7VehicleStageInFlight&&
                     ExternalAtomicCandidates.device==device&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                     ExternalAtomicCandidates.provenLiveColor[0]==BackBuffer&&
@@ -8277,8 +8282,11 @@ if(WaitForEventQuery(slot.fence,1,0u))
         {
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto serial=R7AuxiliaryContentSerial;
+            const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
+            if(!device||!slots||slots>4)return false;
             auto current=[&](){return ExternalAtomicCandidates.generation==generation&&
-                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&R7AuxiliaryContentSerial==serial;};
+                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&R7AuxiliaryContentSerial==serial&&
+                slots==ExternalAtomicCandidates.simultaneousTargets;};
             D3DVIEWPORT9 viewport{};
             if(!rt||!current()||FAILED(device->GetViewport(&viewport))||!current()||
                 viewport.X!=expected.X||viewport.Y!=expected.Y||
@@ -8296,8 +8304,6 @@ if(WaitForEventQuery(slot.fence,1,0u))
             bool ok=SUCCEEDED(device->GetRenderTarget(0,&actual))&&actual==rt;
             ReleaseCom(actual);
             if(!ok||!current())return false;
-            const auto slots=ExternalAtomicCandidates.simultaneousTargets;
-            if(!slots||slots>4)return false;
             // Main native owners admit no secondary MRT. A no-op or
             // reentrant restore must not expose another attached surface.
             for(UINT slot=1;slot<slots;++slot){
@@ -10460,6 +10466,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
         const auto generation=ExternalAtomicCandidates.generation;
         const auto stageSerial=R7AuxiliaryContentSerial;
+        const auto stageStereo=FrameStereoMetadata;
+        // Pose sequence alone does not prove the same projection. Pin both
+        // FOVs from admission through the last private raster and restore.
+        auto projectionCurrent=[&](){return FrameStereoMetadata.valid&&
+            FrameStereoMetadata.poseSequence==stageStereo.poseSequence&&
+            std::memcmp(&FrameStereoMetadata.eyeFov[0],&stageStereo.eyeFov[0],
+                2*sizeof(stageStereo.eyeFov[0]))==0;};
         const UINT targetCount=ExternalAtomicCandidates.simultaneousTargets;
         const IsolatedVehicleKey stageKey{generation,boundary,epoch,input.nativeFrame,input.pose,input.player};
         const auto preparedInput=R7CaptureNativeStageInput(input);
@@ -10509,8 +10522,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
         auto frameCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&
             R7CandidateBoundarySerial==boundary&&ExternalAtomicReplayEpoch==epoch&&
             R7AuxiliaryContentSerial==stageSerial&&targetCount==ExternalAtomicCandidates.simultaneousTargets&&
-            phaseCurrent()&&FrameStereoPoseSequence==input.pose&&FrameStereoMetadata.valid&&
-            FrameStereoMetadata.poseSequence==input.pose&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
+            phaseCurrent()&&FrameStereoPoseSequence==input.pose&&projectionCurrent()&&
+            stageStereo.poseSequence==input.pose&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
             !AnyAuxRenderTargetActive()&&!OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
             ActiveOcclusionQueries.load(std::memory_order_acquire)==0&&
             !OutRunVR::State::StateBlockTracker::Recording();};
@@ -10799,6 +10812,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         if(!ExternalAtomicReplayEpoch||ExternalAtomicReplayEpoch!=PresentEpoch||
             !ExternalAtomicCandidates.device)return "PRIVATE_SCENE_NOT_SEEDED_OR_REVOKED";
         if(!FrameStereoMetadata.valid||!FrameStereoPoseSequence||
+            FrameStereoMetadata.poseSequence!=FrameStereoPoseSequence||
             FrameStereoIncomplete||FrameRightDrawFailed)return "STEREO_FRAME_NOT_COMPLETE";
         if(!TargetIsBackBuffer()||AnyAuxRenderTargetActive())return "NOT_MAIN_ATTACHMENT";
         if(OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)||
@@ -10837,9 +10851,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const IsolatedVehicleKey key{ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
             PresentEpoch,input.nativeFrame,input.pose,input.player};
         const auto prepared=R7CaptureNativeStageInput(input);
+        const auto stereo=FrameStereoMetadata;
         const auto sameOwner=[&](){return key.Same({ExternalAtomicCandidates.generation,
             R7CandidateBoundarySerial,PresentEpoch,input.nativeFrame,input.pose,input.player})&&
-            R7NativeStageInputMatches(prepared,input);};
+            R7NativeStageInputMatches(prepared,input)&&FrameStereoMetadata.valid&&
+            FrameStereoMetadata.poseSequence==stereo.poseSequence&&stereo.poseSequence==input.pose&&
+            FrameStereoPoseSequence==input.pose&&
+            std::memcmp(&FrameStereoMetadata.eyeFov[0],&stereo.eyeFov[0],2*sizeof(stereo.eyeFov[0]))==0;};
         if(!NativeVehicleReplacementBackendReady()||!IsGameDevice(device)||
             !TrackedDepthStencil||!R7RetainedMainDepthPair()||
             ExternalAtomicCandidates.provenLiveDepth[0]!=TrackedDepthStencil||
