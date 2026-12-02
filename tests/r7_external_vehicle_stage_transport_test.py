@@ -424,6 +424,8 @@ gpu_stub=r'''
         unsigned count=3;bool dashboard=false;
         inline static unsigned lateAttachmentFault=0,lateAttachmentDraw=0;
         inline static unsigned materialChecks=0,materialFaultAt=0,materialRetireAt=0,materialRestoreFaultAt=0;
+        inline static unsigned materialGraphFaultAt=0;
+        inline static bool materialGraphChanged=false;
         bool HasGlassMeshes(){return dashboard?overlayGlass:true;}
         bool SelectionMatches(FerrariModelSlot,unsigned char){return true;}
         bool ReadyForCandidateSeed(IDirect3DDevice9*,FerrariModelSlot,unsigned char) const {return true;}
@@ -457,11 +459,16 @@ gpu_stub=r'''
                     if(lateAttachmentFault==4)d->corruptDepthAfterScissor=true;
                     d->scissorReadDelay=1;lateAttachmentFault=0;
                 }
+                if(materialGraphFaultAt==materialChecks+1){
+                    d->onRtRead=+[](IDirect3DDevice9* dev,UINT slot){
+                        if(slot==0){dev->onRtRead=nullptr;materialGraphChanged=true;}
+                    };
+                }
                 if(!raster->Current()||FAILED(raster->draw(raster->context,3,1,nullptr,
                     [](void*) noexcept {
                         ++materialChecks;
                         if(materialChecks==materialRetireAt)++dashGeneration;
-                        return materialChecks!=materialFaultAt;
+                        return materialChecks!=materialFaultAt&&!materialGraphChanged;
                     }))) {
                     const bool restorable=raster->Restorable();
                     stateRestoreAttempts+=unsigned(restorable);
@@ -618,6 +625,7 @@ struct Fixture {
         R7SubmittedRasterEpoch=R7SubmittedRasterSerial=R7AuxiliaryContentSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
         nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};R7NativePublicationRaster={};
         GlobalGpu().materialChecks=GlobalGpu().materialFaultAt=GlobalGpu().materialRetireAt=GlobalGpu().materialRestoreFaultAt=0;
+        GlobalGpu().materialGraphFaultAt=0;GlobalGpu().materialGraphChanged=false;
         NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;R7NativeCompletedVehicle={};
         bodyGeneration=dashGeneration=1;rawAssetRetire=copyAssetRetire=0;retireDashboard=false;
         input.nativeFrame=12;input.pose=7;input.player=55;input.includeDashboard=true;
@@ -1291,6 +1299,20 @@ int main(){
         assert(GlobalGpu().materialChecks==(fault?fault:10));
         if(fault)assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
         f.Restored();f.LiveUnchanged();++cases;
+    }
+    // A first-output getter may corrupt material without changing any RT
+    // pointer. The actual raster thunk must see that mutation before DIP.
+    for(bool ordered:{false,true})for(unsigned fault:{0u,1u,4u,10u}){
+        Fixture f;GlobalGpu().materialGraphFaultAt=fault;
+        const auto result=ordered?f.OrderedNativeStage(34):f.Stage();
+        assert(result==(fault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+        assert(rawCalls==(fault?fault-1:10));
+        assert(GlobalGpu().materialChecks==(fault?fault:10));
+        if(fault){
+            assert(GlobalGpu().materialGraphChanged&&!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
+            if(ordered)assert(f.stock[0].draws==3&&f.stock[1].draws==3);
+        }
+        f.Restored();if(!ordered)f.LiveUnchanged();++cases;
     }
     // The material proof can succeed while the other GPU owner is retired
     // synchronously. Do not issue a DIP with an obsolete whole-vehicle key.

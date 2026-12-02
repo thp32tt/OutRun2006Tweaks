@@ -10639,9 +10639,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
         // without rasterizing. Recheck physical attachments after both geometry
         // getters before authorizing a private DIP or handing stock state back.
         auto verifyRaster=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth,
-            const D3DVIEWPORT9& expectedVp,const RECT& expectedClip,auto&& check){
+            const D3DVIEWPORT9& expectedVp,const RECT& expectedClip,auto&& check,
+            void* materialContext,IsolatedEyeRaster::MaterialCheck material){
             D3DVIEWPORT9 vp{};RECT scissor{};
+            // The first physical output scan may reenter a driver owner and
+            // alter a material. Check material after that scan, but retain the
+            // final viewport/scissor and attachment proof after material.
             return verifyAttachments(color,depth,check)&&
+                (!material||material(materialContext))&&check()&&
                 SUCCEEDED(device->GetViewport(&vp))&&check()&&
                 SUCCEEDED(device->GetScissorRect(&scissor))&&check()&&
                 std::memcmp(&vp,&expectedVp,sizeof(vp))==0&&
@@ -10663,8 +10668,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 // without invoking another native callback.
                 auto rasterCurrent=[&](){return frameCurrent()&&
                     R7VehicleResourcesCurrent(device,input,epoch)&&frameCurrent();};
-                return current()&&(!material||material(materialContext))&&
-                    verifyRaster(color,depth,rasterViewport,rasterScissor,rasterCurrent);
+                return current()&&verifyRaster(color,depth,rasterViewport,rasterScissor,
+                    rasterCurrent,materialContext,material);
             };
             // A saved StateBlock covers the entire GPU pipeline. On a
             // retired boundary it may only be applied while the old private
@@ -10675,7 +10680,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 const auto recoveryEpoch=PresentEpoch,recoveryBoundary=R7CandidateBoundarySerial;
                 auto recovery=[&](){return ownerCurrent()&&PresentEpoch==recoveryEpoch&&
                     R7CandidateBoundarySerial==recoveryBoundary&&ExternalAtomicReplayEpoch!=PresentEpoch;};
-                return verifyRaster(color,depth,rasterViewport,rasterScissor,recovery);
+                return verifyRaster(color,depth,rasterViewport,rasterScissor,recovery,nullptr,nullptr);
             };
             using Verify=decltype(verifyPrivate);
             using Restore=decltype(restorePrivate);
@@ -10700,8 +10705,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     IsolatedEyeRaster::MaterialCheck material) noexcept -> HRESULT {
                     auto& c=*static_cast<RasterContext*>(opaque);
                     if(!vertices||!triangles||!material)return E_FAIL;
-                    // One bounded material proof per DIP, after native
-                    // callbacks and before the final RT/depth/geometry proof.
+                    // One bounded material proof per DIP, between the
+                    // initial output scan and final RT/depth/geometry proof.
                     if(!(*c.verify)(c.color,c.depth,materialContext,material))return E_FAIL;
                     const HRESULT hr=DrawIndexedPrimitiveHook.stdcall<HRESULT>(
                         c.device,D3DPT_TRIANGLELIST,0,0,vertices,0,triangles);
