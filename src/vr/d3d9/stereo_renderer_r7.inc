@@ -2002,6 +2002,7 @@ namespace OutRunVRStereo
         OutRunVR::DinoSidecar::ExternalVehicleStageInput R7NativePublicationInput{};
         OutRunVR::DinoSidecar::NativeVehicleStageRaster R7NativePublicationRaster{};
         bool R7VehicleStageInFlight=false;
+        bool R7NativeFinishInFlight=false;
         std::uint64_t R7StagedTransportFaultGeneration=0;
 
         // Resolve the implicit chain's actual Present entrypoint each seed.
@@ -7287,9 +7288,10 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     device,FerrariModelSlot::GenericId,input.carId,input.dashboardGeneration,epoch):
                     input.dashboardGeneration==0);
         }
-        bool R7StagedVehicleCurrent(IDirect3DDevice9* device) noexcept
+        bool R7StagedVehicleCurrent(IDirect3DDevice9* device,bool finishValidation=false) noexcept
         {
             using namespace OutRunVR::DinoSidecar;
+            if(R7NativeFinishInFlight&&!finishValidation)return false;
             const auto key=R7StagedVehicle;
             // The committed opaque/glass input, not a new snapshot at
             // every transport check, is the authority for publication.
@@ -7317,7 +7319,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             // staged pair. Validate the live native identity at each copy
             // and again after EVENT Issue, not merely the stored key.
             const auto current=[&](){
-                return !ActiveNativeVehicleStockReplay&&R7NativeCompletedVehicle.Same(key)&&R7StagedVehicle.Same(key)&&
+                return (!R7NativeFinishInFlight||finishValidation)&&
+                    !ActiveNativeVehicleStockReplay&&R7NativeCompletedVehicle.Same(key)&&R7StagedVehicle.Same(key)&&
                     immutableInput.Matches(R7NativePublicationInput)&&
                     R7NativePublicationRaster.Matches(input)&&
                     key.Same({ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
@@ -7348,6 +7351,9 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             IDirect3DSurface9* stockRight,D3DTEXTUREFILTERTYPE filter) noexcept
         {
             using namespace OutRunVR::DinoSidecar;
+            // Final native validation owns a provisional receipt. A
+            // reentrant transport may use stock, never this candidate.
+            if(R7NativeFinishInFlight)return {};
             // Direct callers must not clear a still-owned slot's receipt.
             if(slot.published||slot.producerPending||slot.atomicCopyQuarantined)
                 return {true,E_FAIL,true};
@@ -10506,7 +10512,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     (!ordered->opened&&!ordered->closed&&!ordered->opaqueStaged&&!ordered->glassStaged):
                     (ordered->Ready()&&ordered->opaqueStaged&&!ordered->glassStaged&&ordered->stageRaster.valid));
         };
-        if(!phaseCurrent()||R7VehicleStageInFlight||ExternalAtomicCandidates.sceneTransferInFlight||R7ExpectedPhysicalPresentDevice||InternalStereoPass||!IsGameDevice(device)||!GameplayActive()||
+        if(!phaseCurrent()||R7VehicleStageInFlight||R7NativeFinishInFlight||ExternalAtomicCandidates.sceneTransferInFlight||R7ExpectedPhysicalPresentDevice||InternalStereoPass||!IsGameDevice(device)||!GameplayActive()||
             !input.nativeCurrent||!input.nativeFrame||!input.pose||!input.player||
             FrameStereoIncomplete||FrameRightDrawFailed||
             FrameStereoPoseSequence!=input.pose||!FrameStereoMetadata.valid||
@@ -10833,7 +10839,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         if(!NativeVehiclePmtConsumerReady.load(std::memory_order_acquire))return "NATIVE_PMT_CONSUMER_MISSING";
         if(!StereoBaseCallbacksArmed.load(std::memory_order_acquire))return "STEREO_HOOKS_NOT_READY";
         if(!Settings::VRDirectGpuOnly||!HostDirectTransportReady())return "DIRECTGPU_NOT_READY";
-        if(!GameplayActive()||InternalStereoPass||R7VehicleStageInFlight||ExternalAtomicCandidates.sceneTransferInFlight||R7ExpectedPhysicalPresentDevice||
+        if(!GameplayActive()||InternalStereoPass||R7VehicleStageInFlight||R7NativeFinishInFlight||ExternalAtomicCandidates.sceneTransferInFlight||R7ExpectedPhysicalPresentDevice||
             ActiveNativeVehicleStockReplay)return "NOT_MAIN_GAMEPLAY_OWNER";
         if(R7CandidateResetInFlight||!R7CandidatePresentBoundaryCovered||
             !R7CandidateResetBoundaryCovered)return "BOUNDARY_NOT_READY";
@@ -10952,6 +10958,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const OutRunVR::DinoSidecar::NativeVehicleStockReplay& replay) noexcept
     {
         using namespace OutRunVR::DinoSidecar;
+        if(R7NativeFinishInFlight)return IsolatedStageResult::Unavailable;
         const IsolatedVehicleKey now{ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
             PresentEpoch,input.nativeFrame,input.pose,input.player};
         auto discard=[&](){
@@ -10986,6 +10993,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
         if(!replay.StereoAdmitted()||!R7NativeStageInputMatches(replay.stageRaster,input)){
             discard();return IsolatedStageResult::Unavailable;
         }
+        // Keep provisional receipts invisible to transport and new native
+        // admission until every final physical readback has completed.
+        struct NativeFinishScope {
+            NativeFinishScope(){R7NativeFinishInFlight=true;}
+            ~NativeFinishScope(){R7NativeFinishInFlight=false;}
+        } finishScope;
         // Finish invokes the native publication validator after the last
         // ordered glass/stock raster. Preserve its actual live graph as
         // carefully as the admission and per-eye stage boundaries.
@@ -11019,7 +11032,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         R7NativePublicationInput=input;
         R7NativePublicationRaster=replay.stageRaster;
         R7NativeCompletedVehicle=R7StagedVehicle;
-        const bool admitted=R7StagedVehicleCurrent(device);
+        const bool admitted=R7StagedVehicleCurrent(device,true);
         if(!frameOwner())return reject(false);
         if(!verify())return reject(frameOwner());
         if(!admitted||!replay.StereoAdmitted()||serial!=R7AuxiliaryContentSerial||!R7StagedVehicle.Same(replay.key)||

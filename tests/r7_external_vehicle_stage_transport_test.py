@@ -194,7 +194,7 @@ struct R7AtomicCandidatePair {
 } ExternalAtomicCandidates;
 std::uint64_t PresentEpoch=9,ExternalAtomicReplayEpoch=9,R7CandidateBoundarySerial=0,FrameStereoPoseSequence=7,DirectTransportGeneration=4;
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
-bool FrameStereoIncomplete=false,FrameRightDrawFailed=false,R7CandidateResetInFlight=false,InternalStereoPass=false,R7VehicleStageInFlight=false,DirectTransportResourcesReady=true;
+bool FrameStereoIncomplete=false,FrameRightDrawFailed=false,R7CandidateResetInFlight=false,InternalStereoPass=false,R7VehicleStageInFlight=false,R7NativeFinishInFlight=false,DirectTransportResourcesReady=true;
 OutRunVRRenderer::LatchedStereoFrame FrameStereoMetadata;
 using NativeEyeMatrices=float[2][16];
 NativeEyeMatrices nativeEyes{};
@@ -603,7 +603,7 @@ struct Fixture {
         R9DepthCalls=R9NullDepthBinds=R9MainDepthRestores=R9TransientDepthBinds=0;
         RightEyeSurface=&stock[1];RightEyeDepth=&stockZ[1];
         PresentEpoch=ExternalAtomicReplayEpoch=9;R7CandidateBoundarySerial=0;FrameStereoPoseSequence=7;R7StagedVehicle={};R7StagedVehicleStereo={};R7StagedVehicleTargets=0;
-        FrameStereoIncomplete=FrameRightDrawFailed=R7CandidateResetInFlight=InternalStereoPass=R7VehicleStageInFlight=false;
+        FrameStereoIncomplete=FrameRightDrawFailed=R7CandidateResetInFlight=InternalStereoPass=R7VehicleStageInFlight=R7NativeFinishInFlight=false;
         FrameStereoMetadata.valid=true;FrameStereoMetadata.poseSequence=7;FrameStereoMetadata.eyeFov[0].angleLeft=-1;FrameStereoMetadata.eyeFov[1].angleLeft=1;DirectTransportResourcesReady=true;
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=copyFailSecond=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
@@ -1595,6 +1595,33 @@ int main(){
         assert((ExternalAtomicReplayEpoch==PresentEpoch)==(!fault||fault==6));
         if(!fault)assert(f.Transfer().handled&&copyCalls==2);
         else assert(!f.Transfer().handled&&!copyCalls);
+        ++cases;
+    }
+    // The callback returns before Finish's final physical readback.
+    // A getter in that readback must not transfer a provisional pair.
+    for(unsigned fault=0;fault<2;++fault){
+        Fixture f;
+        static Fixture* active;active=&f;
+        static bool mutated;mutated=fault!=0;
+        static unsigned nested;nested=0;
+        f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            if(R7NativeCompletedVehicle.present&&R7NativeFinishInFlight){
+                auto* d=ExternalAtomicCandidates.device;
+                d->onViewportRead=+[](IDirect3DDevice9* dev){
+                    dev->onViewportRead=nullptr;
+                    ++nested;
+                    assert(R7NativeFinishInFlight);
+                    assert(!R7StagedVehicleCurrent(dev));
+                    assert(!active->Transfer().handled&&!copyCalls&&!fenceCalls);
+                    if(mutated)++R7AuxiliaryContentSerial;
+                };
+            }
+            return true;
+        };
+        const auto result=f.OrderedNativeStage(33);
+        assert(nested==1&&!R7NativeFinishInFlight&&!copyCalls);
+        assert(result==(fault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+        assert(f.Transfer().handled==!fault&&copyCalls==(fault?0u:2u));
         ++cases;
     }
     // Native admission itself is a physical callback boundary. A
