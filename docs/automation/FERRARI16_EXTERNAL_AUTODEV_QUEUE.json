@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 227,
-      "latest_material_sha": "784f2b18fc38561428ace096f9467615a901d390",
-      "latest_static_ci": "ACTUAL_R31_WORLD_WVP_OWNERSHIP_PASS_100; R7_AUXILIARY_FILL_PROVENANCE_PASS_8; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_5; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "Connect R31 real verified-world builder to the ordered passenger upper caller integration test (currently mock matrix builder in that harness), extend physical original-writer guard across remaining R7 independent mono auxiliary/raw candidate and actual vehicle GPU stage raster callbacks, including post-restore source/receipt veto and clean stock fallback. Continue A3/A4 inactive exact-SHA Windows integration; do not widen C993/F11 or activation gates."
+      "debug_cycles": 228,
+      "latest_material_sha": "4ee19aa94613e39a76e6c70d6419b6b797cee826",
+      "latest_static_ci": "EXTERNAL_ACTUAL_WHOLE_MESH_DRAW_PASS_8; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_10; EXACT_SHA_CI_UNVERIFIED",
+      "next_focus": "Extend stage-local original-writer retirement protection to the actual production GpuOwner + R7 StageExternalVehiclePair end-to-end harness in r7_auxiliary_fill_provenance_test.py; test original WVP mutations during material/StateBlock getters, Apply and final Release/RT restoration, including clean independent recovery versus dirty restore. Consider a bounded explicit c64 post-Apply witness without overwriting a newer native writer; preserve legitimate native uploads between opaque/glass and exact-SHA Windows/HMD gates. Continue A3/A4 inactive RTT/transport implementation."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-02T22:10:41+09:00",
+  "last_updated_kst": "2026-12-02T22:37:09+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,26 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 228,
+      "base_head": "b09b3f8924b0dff90175ea8bff86229664f0e0ce",
+      "source_material_sha": "4ee19aa94613e39a76e6c70d6419b6b797cee826",
+      "source_commits": [
+        "4ee19aa94613e39a76e6c70d6419b6b797cee826"
+      ],
+      "source_blob_sha1": {
+        "src/vr/game/dino_external_d3d9.hpp": "3dfa0a2a8bbbdb629792c5089ff7651def3c1f8f",
+        "src/vr/d3d9/stereo_renderer_r7.inc": "7339638b53683e1f6ac5df0314b09643d11e7bd7",
+        "tests/r7_external_vehicle_stage_transport_test.py": "7dbd40eed12dfe35029ffa9ac16b76428aff5936"
+      },
+      "focus": "A2 actual whole vehicle GPU phase, R7 stage/admission/finish and lower private-eye replay writer ownership; A3/A4 inactive real R31 builder integrated with ordered shadow/passenger reserve transport",
+      "implementation": "Isolated GpuOwner captures original WVP writer before any caller callback; rechecks at material proof, physical raster and StateBlock Apply/restore. D3DSBT_ALL contains native c64, so skip obsolete Apply and retain explicit independent geometry/material/pipeline recovery; writer mutation during Apply marks dirty, never attempts a stale c64 rewrite. R7 stage pins per-phase writer (legitimate native uploads between opaque/glass remain legal), guards admission and final publication and lower private-eye replay including pre-raster and post-restore checks. Actual R31 source cache builder now runs in ordered R33 passenger route through native stage, raw replay, atomic transfer and stock reserve, with mocked projection/math support and D3D9. No activation/ABI change.",
+      "test": "EXTERNAL_ACTUAL_WHOLE_MESH_DRAW_PASS 8 (actual extracted GpuOwner fixed-function and PBR, writer change at material proof/opaque/dashboard and Apply; no stale Apply), R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 10 (actual stage raw writer retirement across both eyes and admission validators, 5 ordered shadow/passenger transport cases using actual R31 builder instead of prior mock). Initial fixture assertion expected a DIP despite material proof rejecting it; corrected expected raw count. Duplicate mock verified getter removed to use actual extracted getter. Focused C++17 g++ strict compile/run, N100 limited to targeted harness and temporary sources; no full historical rerun.",
+      "ci": "Automatic push CI unchanged; exact source combined statuses []; full Windows CI UNVERIFIED; score +0.",
+      "remaining": "A2 ACTIVE; A3/A4 inactive. Mesh and stage tests exercise separately; full actual GpuOwner+R7 stage mutation chain, physical c64 verification if opaque StateBlock Apply itself overwrites a new writer, full Windows TU compile, GPU frame pacing, package and HMD UNTESTED. R31 caller test uses mock identity projection and support math.",
+      "next_source_action": "Extend stage-local original-writer retirement protection to the actual production GpuOwner + R7 StageExternalVehiclePair end-to-end harness in r7_auxiliary_fill_provenance_test.py; test original WVP mutations during material/StateBlock getters, Apply and final Release/RT restoration, including clean independent recovery versus dirty restore. Consider a bounded explicit c64 post-Apply witness without overwriting a newer native writer; preserve legitimate native uploads between opaque/glass and exact-SHA Windows/HMD gates. Continue A3/A4 inactive RTT/transport implementation."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 227,
       "base_head": "22c78ad4534aba78c3406ed51d4dfdd7b0a233e8",
       "source_material_sha": "784f2b18fc38561428ace096f9467615a901d390",
@@ -917,31 +937,6 @@
       "ci": "Automatic push CI unchanged; exact source combined statuses []; exact-SHA full Windows CI UNVERIFIED. No score credit.",
       "remaining": "A2 ACTIVE, A3/A4 inactive. R31 actual builder and ordered passenger route verified separately; ordered test uses mock matrix builder. Remaining actual mesh GPU stage and independent auxiliary/raw integration, full Windows compile/CI, GPU profiling, package and HMD UNTESTED.",
       "next_source_action": "Connect R31 real verified-world builder to the ordered passenger upper caller integration test (currently mock matrix builder in that harness), extend physical original-writer guard across remaining R7 independent mono auxiliary/raw candidate and actual vehicle GPU stage raster callbacks, including post-restore source/receipt veto and clean stock fallback. Continue A3/A4 inactive exact-SHA Windows integration; do not widen C993/F11 or activation gates."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 226,
-      "base_head": "e5c66e9ab089df3bdb9daa1a6df22184bf21c6b1",
-      "source_material_sha": "c4f730d0c382190e30bced1a91b877941043a1c0",
-      "source_commits": [
-        "c4f730d0c382190e30bced1a91b877941043a1c0"
-      ],
-      "source_blob_sha1": {
-        "src/vr/game/outrun_renderer.cpp": "bada2c35fc362e5387d0baeaff88d69b4dedeaee",
-        "src/vr/d3d9/stereo_renderer_r32.cpp": "722de36059056f49b1ce770e713870204bbb256b",
-        "src/vr/d3d9/stereo_renderer_r29.cpp": "8706bbd938226fe16eac3c7b3c7f2373afe5d522",
-        "src/vr/d3d9/stereo_renderer_r7.inc": "004b402fa4a4cff9ca2c8070a1690c93d8eaa77f",
-        "tests/r7_external_vehicle_stage_transport_test.py": "66a6ed7438733325f8ee738d5c0b047aae81babb",
-        "src/vr/core/r29_owner_api.hpp": "a4567a9c7760cc116110066d96124fd8b0b7ca13",
-        "src/vr/d3d9/internal_wvp_write.hpp": "9a58bb15d65d215adfb912eea083a5b7c17c07e0",
-        "tests/internal_wvp_write_test.py": "0362b47983641e95ec988cce25e0e067cb92267e"
-      },
-      "focus": "A2 physical c64 original-writer detection and lower/upper eye upload/rollback ownership; A3/A4 inactive raw candidate receipt veto",
-      "implementation": "Physical SetVertexShaderConstantF hook consumes one exact TLS private-write ticket before native trampoline; unexpected overlapping internal original writes retire raw/verified/partial sources and bump serial even on failure. R7 per-register and R32 batch uploads and R29 scope check writer lifetime; R7 whole draw/right restore separates physical graph restore from stale WVP rollback. Inactive replay/raw candidate path checks writer before/after replay and stock draw/readback, rejecting dirty pair receipt. v0.03 routing/activation guard and IPC ABI unchanged.",
-      "test": "ACTUAL_PHYSICAL_INTERNAL_WVP_WRITE_PASS 33: targeted C++17 g++ -Wall -Wextra -Werror -pedantic compile of extracted actual physical hook prefix, R7 per-register upload/rollback and right attachment restore and R32 batch with mock D3D9; nested same/different write, failed original, late reentry, independent failed register, non-game/non-overlap, null/mismatched device/pointer/range and RT/depth/viewport callbacks. N100 only for targeted compile after local DNS limitation. Normal game pose tail mocked; complete R29/raw candidate integration and historical suite not rerun.",
-      "ci": "Automatic push CI unchanged; source exact combined statuses []; exact-SHA full CI UNVERIFIED. No score credit.",
-      "remaining": "A2 ACTIVE, A3/A4 inactive. R31 cache builder and remaining scene auxiliary RTT physical producer writer fencing; ordered shadow/passenger tail-to-Present and new full R29/raw integration tests. Full Windows TUs/CI, real GPU, packaging, HMD UNTESTED.",
-      "next_source_action": "Extend original-writer ownership into the actual R31 verified-world cache builder and R7 scene auxiliary RTT producer (keep graph restoration independent), then exercise actual ordered shadow/passenger tail through Present/reserve transport with real caller bodies. Maintain C993/F11 private veto, A3/A4 inactive and exact-SHA Windows/HMD gates."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
