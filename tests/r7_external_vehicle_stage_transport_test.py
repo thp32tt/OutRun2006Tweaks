@@ -7,6 +7,7 @@ import tempfile
 
 root=Path(__file__).resolve().parent.parent
 subprocess.run(["python3",str(root/"tests/internal_wvp_write_test.py")],check=True)
+subprocess.run(["python3",str(root/"tests/r31_world_wvp_ownership_test.py")],check=True)
 r7=(root/"src/vr/d3d9/stereo_renderer_r7.inc").read_text()
 gpu=(root/"src/vr/game/dino_external_d3d9.hpp").read_text()
 precommit=(root/"src/vr/game/external_car_atomic_precommit.hpp").read_text()
@@ -1557,6 +1558,67 @@ int main(){unsigned cases=0;
             if(fault==10&&!route)assert(f.d.wvpWrites==1);
         }
         ++cases;
+    }
+
+    // Whole ordered replacement + real upper shadow and passenger calls
+    // through the existing raw candidate owner and atomic Present reserve.
+    static unsigned tailFault=0;
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;upperFault=0;tailFault=fault;upperStable=upperPair=upperStock=upperPrivate=0;
+        f.d.fvf=0x142;
+        const auto stage=f.OrderedNativeStage(33,+[](Fixture& f,NativeVehicleStockReplay& receipt){
+            assert(receipt.AuxiliaryTail()&&receipt.opaqueStaged&&receipt.glassStaged);
+            for(unsigned semantic:{1u,4u}){
+                OutRunVR::GameSemantic::auxSemantic=semantic;
+                auto draw=[&](){
+                    return R30SafeCandidateRaw(&f.d,[&](){
+                        const bool right=f.d.rt==&f.stock[1]||f.d.rt==&f.priv[1];
+                        unsigned eye=right?1u:0u;
+                        const bool isolated=f.d.rt==&f.priv[eye];
+                        if(isolated){
+                            ++upperPrivate;
+                            if(tailFault==1&&semantic==4&&right)return E_FAIL;
+                            f.d.rt->pixels=20*semantic+eye;
+                        }else{
+                            assert(f.d.rt==&f.stock[eye]);++upperStock;
+                            f.d.rt->pixels=10*semantic+eye;
+                            if(tailFault==2&&semantic==4&&right) {
+                                OutRunVR::InternalWvp::NoteOriginalWrite();
+                                f.d.wvp[0]=77;
+                            }
+                            if(tailFault==4&&semantic==4&&right)
+                                f.d.onWvpRead=+[](IDirect3DDevice9* dev){
+                                    dev->onWvpRead=nullptr;OutRunVR::InternalWvp::NoteOriginalWrite();dev->wvp[0]=77;
+                                };
+                        }
+                        return S_OK;
+                    },{NativeAuxiliaryRasterKind::PrimitiveUP,{4,2,32}},true);
+                };
+                R32ReviewOwnedResult a=semantic==1?
+                    R33TryHud(&f.d,R32ReviewScreenSpaceKind::ExactCarBaseShadowWorld,draw,"stage-shadow"):
+                    R33TryFastWorld(&f.d,draw,"stage-passenger");
+                assert(a.owned);
+                if(semantic==1||tailFault==0||tailFault==3)assert(SUCCEEDED(a.hr));
+                assert(!receipt.outerRasterScopes);
+                if(FAILED(a.hr))break;
+            }
+            OutRunVR::GameSemantic::auxSemantic=0;
+        });
+        assert(f.stock[0].pixels==40);
+        if(!fault||fault==3){
+            assert(stage==IsolatedStageResult::Complete&&!FrameRightDrawFailed);
+            auto primary=f.Queue();auto reserve=R7PrepareAtomicStockReserve(&f.d,primary);
+            assert(primary&&reserve&&f.output[0].pixels==80&&f.output[1].pixels==81);
+            assert(f.reserveOutput[0].pixels==40&&f.reserveOutput[1].pixels==41);
+            if(fault==3)++bodyGeneration;
+            assert(R7PublishAtomicPairOrStock(&f.d,primary,reserve,7,0));
+            assert(f.slot.published==(fault==0)&&DirectTransportSlots[1].published==(fault==3));
+        }else{
+            assert(stage!=IsolatedStageResult::Complete&&!R7CaptureAtomicPresent(71));
+            assert(!f.slot.published);
+            if(fault==2||fault==4)assert(f.d.wvp[0]==77&&FrameRightDrawFailed);
+        }
+        f.Restored();++cases;
     }
 
     // Integrate the actual ordered vehicle stage, actual shader HUD caller,

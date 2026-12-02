@@ -4704,6 +4704,52 @@ int main(){
  assert(R7ExecuteSceneSamplerDraw(&game,0,fillDraw,fillDirty)==S_OK&&!fillDirty);++cases;
  reset();
  assert(!left.refs&&!right.refs&&!aux.refs&&!unknown.refs&&!cl.refs&&!cr.refs&&!game.refs&&!texture.refs&&!secondTexture.refs);
+ // Real scene RTT + INTZ/MRT producer, physical sampler substitution and
+ // cleanup, with original writer retirement at each dependent boundary.
+ for(unsigned fault=0;fault<8;++fault){
+  namespace W=OutRunVR::InternalWvp;
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  third.textureParent=fourth.textureParent=true;
+  third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;fourthTexture.level=&fourth;thirdTexture.usage=fourthTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=&auxZ;
+  game.samples[0]=&texture;game.samples[20]=&texture;game.samples[5]=&material;
+  HRESULT hr=E_FAIL;bool dirty=false;
+  auto clear=[](){game.rt[0]->pixels=31;game.rt[2]->pixels=41;game.depth->pixels=51;return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,0,1.f,0)&&!dirty&&hr==S_OK);
+  if(fault==1)game.onSample=+[](){game.onSample=nullptr;W::NoteOriginalWrite();};
+  if(fault==2)game.onSet=+[](){if(!InternalStereoPass)return;game.onSet=nullptr;W::NoteOriginalWrite();};
+  if(fault==4)game.onViewport=+[](){if(game.rt[0]!=&third||!InternalStereoPass)return;game.onViewport=nullptr;W::NoteOriginalWrite();};
+  unsigned privateDraws=0,stockDraws=0;
+  auto draw=[&](){
+   if(InternalStereoPass){
+    ++privateDraws;
+    assert(game.rt[0]!=&third&&game.rt[2]!=&fourth&&game.depth!=&auxZ);
+    if(fault==3)W::NoteOriginalWrite();
+   }else{
+    ++stockDraws;
+    assert(game.rt[0]==&third&&game.rt[2]==&fourth&&game.depth==&auxZ);
+    if(fault==5)W::NoteOriginalWrite();
+    if(fault==6)game.onSample=+[](){game.onSample=nullptr;W::NoteOriginalWrite();};
+    if(fault==7)game.onScissorRead=+[](){game.onScissorRead=nullptr;W::NoteOriginalWrite();};
+   }
+   ++game.rt[0]->pixels;return S_OK;
+  };
+  assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty));
+  assert(privateDraws==unsigned(fault!=1&&fault!=2));
+  assert(stockDraws==unsigned(fault==0||fault>=5));
+  assert(hr==((fault>=1&&fault<=4)?E_FAIL:S_OK)&&dirty==bool(fault));
+  assert((ExternalAtomicReplayEpoch==PresentEpoch)==(fault==0));
+  assert(game.rt[0]==&third&&game.rt[2]==&fourth&&game.depth==&auxZ);
+  assert(game.samples[0]==&texture&&game.samples[20]==&texture&&game.samples[5]==&material);
+  game.onSample=nullptr;game.onSet=nullptr;game.onViewport=nullptr;game.onScissorRead=nullptr;
+  TrackedDepthStencil=&ld;reset();
+  assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!texture.refs&&!material.refs&&!depthTexture.refs);
+  ++cases;
+ }
  // End-to-end production mesh member -> actual offscreen producer -> actual
  // sampler consumer -> glass -> final native candidate. One physical device.
  // The physical stock boundary must distinguish candidate-only geometry
@@ -4976,6 +5022,7 @@ int main(){
 with tempfile.TemporaryDirectory() as tmp:
  p=Path(tmp)
  mesh_headers=r'''#include "../ipc/protocol.hpp"
+#include "../d3d9/internal_wvp_write.hpp"
 #include "external_car_texture_alias.hpp"
 #include "external_car_pbr_constants.hpp"
 #include "external_car_draw_order.hpp"

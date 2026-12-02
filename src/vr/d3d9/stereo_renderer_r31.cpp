@@ -31,6 +31,8 @@
 #include "../state/state_block_recovery.hpp"
 #include "../state/state_block_events.hpp"
 #include "draw_state_helpers.hpp"
+#include "../core/r29_owner_api.hpp"
+#include "internal_wvp_write.hpp"
 #include "vr_shared.hpp"
 #include <spdlog/spdlog.h>
 
@@ -45,6 +47,10 @@ namespace OutRunVRStereo
             OutRunVR::RuntimeEligibility::InstallState::Pending };
 
         std::uint32_t R31BlockedVerifiedGeneration = 0;
+        std::uint64_t R31CacheRevision = 0;
+        void R31AdvanceCacheRevision() noexcept {
+            if(++R31CacheRevision==0)++R31CacheRevision;
+        }
         std::uint64_t R31FastWorldCandidates = 0;
         std::uint64_t R31FastWorldDraws = 0;
         std::uint64_t R31FastWorldLiveValidations = 0;
@@ -192,6 +198,7 @@ namespace OutRunVRStereo
 
         inline void R31ResetFastPathState() noexcept
         {
+            R31AdvanceCacheRevision();
             R31BlockedVerifiedGeneration = 0;
             R31FastWorldCandidates = 0;
             R31EyeCache = {};
@@ -299,11 +306,13 @@ namespace OutRunVRStereo
             R30SupportInvalidateLiveStateSample();
         }
 
+        template<class Current>
         bool R31PrepareEyeTailCache(
             const OutRunVRRenderer::LatchedStereoFrame& stereo,
-            const D3DMATRIX& projection) noexcept
+            const D3DMATRIX& projection,Current current) noexcept
         {
             const float worldScale = R30SupportWorldScale();
+            if(!current())return false;
             if (R31EyeCache.valid &&
                 R31EyeCache.poseSequence == stereo.poseSequence &&
                 R31EyeCache.worldScale == worldScale &&
@@ -327,7 +336,7 @@ namespace OutRunVRStereo
                 return false;
             R31EyeTailCache next{};
             D3DMATRIX inverseProjection{};
-            if (!R30SupportGetInverseProjection(projection, inverseProjection))
+            if (!R30SupportGetInverseProjection(projection, inverseProjection)||!current())
                 return false;
             next.poseSequence = stereo.poseSequence;
             next.worldScale = worldScale;
@@ -353,6 +362,7 @@ namespace OutRunVRStereo
                 if (!R30SupportMatrixFinite(next.composedEyeTail[eye]))
                     return false;
             }
+            if(!current())return false;
             next.valid = true;
             R31EyeCache = next;
             // Eye geometry/FOV/world-scale/projection changed: invalidate
@@ -365,6 +375,11 @@ namespace OutRunVRStereo
             const OutRunVRRenderer::LatchedStereoFrame& stereo,
             R31SupportFastWorldConstants& draw) noexcept
         {
+            const auto writer=OutRunVR::InternalWvp::Serial();
+            const auto revision=R31CacheRevision;
+            const auto present=R30SupportPresentEpoch();
+            auto current=[&](){return writer==OutRunVR::InternalWvp::Serial()&&
+                revision==R31CacheRevision&&present==R30SupportPresentEpoch();};
             float verified[16]{};
             std::uint32_t generation = 0;
             std::uint32_t poseSequence = 0;
@@ -374,9 +389,20 @@ namespace OutRunVRStereo
                     poseSequence, verifiedShader, verifiedShaderSerial))
                 return false;
             if (!generation || generation == R31BlockedVerifiedGeneration ||
-                poseSequence != stereo.poseSequence)
+                poseSequence != stereo.poseSequence||!current())
                 return false;
 
+            // Metadata-only final proof: a shader/pose transition can retire
+            // a verified source even without another physical c64 write.
+            auto sourceCurrent=[&](){
+                if(!current())return false;
+                std::uint32_t g=0,p=0;std::uintptr_t shader=0;std::uint64_t serial=0;
+                if(!OutRunVRRenderer::GetLastVerifiedWvpStamp(g,p,shader,serial)||
+                    g!=generation||p!=poseSequence||shader!=verifiedShader||serial!=verifiedShaderSerial||
+                    generation==R31BlockedVerifiedGeneration)return false;
+                return R30SupportCurrentShaderEpoch(shader,serial)&&shader==verifiedShader&&
+                    serial==verifiedShaderSerial&&current();
+            };
             std::uintptr_t currentShader = 0;
             std::uint64_t currentShaderSerial = 0;
             if (!R30SupportCurrentShaderEpoch(currentShader, currentShaderSerial) ||
@@ -387,6 +413,7 @@ namespace OutRunVRStereo
             if (!OutRunVR::State::StateBlockTracker::Reliable() &&
                 !OutRunVR::D3D9::LiveVertexShaderMatches(device, verifiedShader))
                 return false;
+            if(!sourceCurrent())return false;
 
             // Correctness: keep the validation cadence even when telemetry is off.
             ++R31FastWorldCandidates;
@@ -399,10 +426,13 @@ namespace OutRunVRStereo
                 if (!R30SupportValidateVerifiedWvp(
                         device, verified, live))
                 {
-                    R31BlockedVerifiedGeneration = generation;
+                    // Do not block or overwrite cache state belonging to a
+                    // successor reached inside the physical validation getter.
+                    if(sourceCurrent())R31BlockedVerifiedGeneration = generation;
                     if (R30SupportTelemetryEnabled()) ++R31FastWorldValidationRejects;
                     return false;
                 }
+                if(!sourceCurrent())return false;
                 liveValidated = true;
             }
 
@@ -417,22 +447,25 @@ namespace OutRunVRStereo
                 projectionPoseSequence != poseSequence)
                 return false;
             std::memcpy(&projection, verifiedProjection, sizeof(projection));
-            if (!R31PrepareEyeTailCache(stereo, projection))
+            if (!sourceCurrent()||!R31PrepareEyeTailCache(stereo, projection,sourceCurrent))
                 return false;
 
             // A successful live WVP sample may differ within the verified epsilon.
             // Original eye restoration and stereo transforms must use one exact source.
+            if(!sourceCurrent())return false;
+            R31SupportFastWorldConstants nextDraw{};
             const float* originalWvp = liveValidated ? live : verified;
-            std::memcpy(draw.originalConstants, originalWvp, sizeof(verified));
+            std::memcpy(nextDraw.originalConstants, originalWvp, sizeof(verified));
             // Compare actual restored constants (including live-validation
             // epsilon) instead of trusting the WVP generation alone.
             if (R31WorldCache.valid &&
                 std::memcmp(R31WorldCache.originalWvp, originalWvp,
-                    sizeof(draw.originalConstants)) == 0)
+                    sizeof(nextDraw.originalConstants)) == 0)
             {
-                std::memcpy(draw.eyeConstants, R31WorldCache.eyeConstants,
-                    sizeof(draw.eyeConstants));
-                draw.poseSequence = stereo.poseSequence;
+                std::memcpy(nextDraw.eyeConstants, R31WorldCache.eyeConstants,
+                    sizeof(nextDraw.eyeConstants));
+                nextDraw.poseSequence = stereo.poseSequence;
+                draw=nextDraw;
                 return true;
             }
             // Only use older entries while the primary cache is valid:
@@ -446,11 +479,12 @@ namespace OutRunVRStereo
                 const auto& hot = R31WorldCache.recent[R31WorldCache.hotRecent];
                 if (hot.valid &&
                     std::memcmp(hot.originalWvp, originalWvp,
-                        sizeof(draw.originalConstants)) == 0)
+                        sizeof(nextDraw.originalConstants)) == 0)
                 {
-                    std::memcpy(draw.eyeConstants, hot.eyeConstants,
-                        sizeof(draw.eyeConstants));
-                    draw.poseSequence = stereo.poseSequence;
+                    std::memcpy(nextDraw.eyeConstants, hot.eyeConstants,
+                        sizeof(nextDraw.eyeConstants));
+                    nextDraw.poseSequence = stereo.poseSequence;
+                    draw=nextDraw;
                     return true;
                 }
                 for (const auto& previous : R31WorldCache.recent)
@@ -460,13 +494,14 @@ namespace OutRunVRStereo
                         continue;
                     if (previous.valid &&
                         std::memcmp(previous.originalWvp, originalWvp,
-                            sizeof(draw.originalConstants)) == 0)
+                            sizeof(nextDraw.originalConstants)) == 0)
                     {
                         R31WorldCache.hotRecent = static_cast<unsigned>(
                             &previous - R31WorldCache.recent);
-                        std::memcpy(draw.eyeConstants, previous.eyeConstants,
-                            sizeof(draw.eyeConstants));
-                        draw.poseSequence = stereo.poseSequence;
+                        std::memcpy(nextDraw.eyeConstants, previous.eyeConstants,
+                            sizeof(nextDraw.eyeConstants));
+                        nextDraw.poseSequence = stereo.poseSequence;
+                        draw=nextDraw;
                         return true;
                     }
                 }
@@ -485,9 +520,10 @@ namespace OutRunVRStereo
                 if (!R30SupportMatrixFinite(eyeWvp))
                     return false;
                 const D3DMATRIX eyeWvpT = R30SupportTransposeMatrix(eyeWvp);
-                std::memcpy(draw.eyeConstants[eye], &eyeWvpT,
+                std::memcpy(nextDraw.eyeConstants[eye], &eyeWvpT,
                     sizeof(eyeWvpT));
             }
+            if(!sourceCurrent())return false;
             // Neither eye may be published before both are finite.
             // On first miss after any external invalidation, discard the
             // entire previous-key set; otherwise retain the prior primary.
@@ -511,10 +547,11 @@ namespace OutRunVRStereo
             }
             std::memcpy(R31WorldCache.originalWvp, originalWvp,
                 sizeof(R31WorldCache.originalWvp));
-            std::memcpy(R31WorldCache.eyeConstants, draw.eyeConstants,
+            std::memcpy(R31WorldCache.eyeConstants, nextDraw.eyeConstants,
                 sizeof(R31WorldCache.eyeConstants));
             R31WorldCache.valid = true;
-            draw.poseSequence = stereo.poseSequence;
+            nextDraw.poseSequence = stereo.poseSequence;
+            draw=nextDraw;
             return true;
         }
 
@@ -526,12 +563,12 @@ namespace OutRunVRStereo
 
         void R31BlockCurrentVerifiedGeneration() noexcept
         {
-            float ignored[16]{};
+            R31AdvanceCacheRevision();
             std::uint32_t generation = 0, pose = 0;
             std::uintptr_t shader = 0;
             std::uint64_t serial = 0;
-            if (OutRunVRRenderer::GetLastVerifiedWvp(
-                    ignored, generation, pose, shader, serial))
+            if (OutRunVRRenderer::GetLastVerifiedWvpStamp(
+                    generation, pose, shader, serial))
                 R31BlockedVerifiedGeneration = generation;
             R31EyeCache.valid = false;
             R31WorldCache.valid = false;

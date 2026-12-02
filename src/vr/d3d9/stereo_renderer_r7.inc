@@ -3743,6 +3743,8 @@ namespace OutRunVRStereo
         {
             const auto generation=ExternalAtomicCandidates.generation;
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            const auto writer=OutRunVR::InternalWvp::Serial();
+            auto writerCurrent=[&](){return OutRunVR::InternalWvp::Serial()==writer;};
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
                 epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
             const R7NativeAuxiliaryStamp nativeStamp{};
@@ -3830,11 +3832,17 @@ namespace OutRunVRStereo
             const auto nativeTicket=sharedNative?nativeStamp.ReservePhysical():0;
             if(sharedNative&&!nativeTicket)retireNative();
             if(!sameOwner())return E_FAIL;
+            if(!writerCurrent()){
+                retireNative();R7InvalidateSealedContent();return E_FAIL;
+            }
             const HRESULT hr=draw();
             if(!sameOwner())return hr;
             const bool postDisjoint=nativeStamp.Allowed()&&R7CandidateDisjointOffscreenRaster(device)&&
                 nativeStamp.Allowed();
             if(!sameOwner())return hr;
+            if(!writerCurrent()){
+                retireNative();R7InvalidateSealedContent();return hr;
+            }
             if(!postDisjoint)ExternalAtomicReplayEpoch=0;
             if(FAILED(hr))retireNative();
             if(callSerial!=R7AuxiliaryContentSerial){
@@ -3857,9 +3865,9 @@ namespace OutRunVRStereo
             if(sameOwner()&&callSerial!=R7AuxiliaryContentSerial){
                 ExternalAtomicCandidates.ClearSharedSamples();R7InvalidateSealedContent();
             }
-            else if(verified&&proof.Current()){
+            else if(verified&&writerCurrent()&&proof.Current()){
                 proof.samplerIndependent=R7AuxiliarySamplerRasterIndependent(device,proof);
-                if(proof.Current()&&R7AuxiliaryBoundCurrent(device,proof)&&nativeStamp.Allowed()){
+                if(proof.Current()&&R7AuxiliaryBoundCurrent(device,proof)&&nativeStamp.Allowed()&&writerCurrent()){
                     R7AuxiliaryFill=proof;
                     if(sharedNative)
                         nativeRecorded=proof.samplerIndependent&&nativeStamp.RecordShared(nativeTicket);
@@ -3872,6 +3880,9 @@ namespace OutRunVRStereo
             // A reserved FIFO entry is single use. A failed post-draw
             // sampler/output proof must reject the native candidate now,
             // rather than leave an open ticket until the next body queue.
+            if(sameOwner()&&!writerCurrent()){
+                retireNative();R7InvalidateSealedContent();
+            }
             if(nativeTicket&&!nativeRecorded)retireNative();
             return hr;
         }
@@ -4992,12 +5003,14 @@ namespace OutRunVRStereo
             auto& pair=ExternalAtomicCandidates;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto serial=R7AuxiliaryContentSerial;
+            const auto writer=OutRunVR::InternalWvp::Serial();
             const R7NativeAuxiliaryStamp nativeStamp{};
             const DWORD mask=pair.sceneSamplerMask;
             const UINT count=pair.simultaneousTargets;
             auto owner=[&](){return pair.device==device&&pair.generation==generation;};
             auto sameFrame=[&](){return owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
-            auto current=[&](){return sameFrame()&&nativeStamp.Allowed()&&eye<2&&ExternalAtomicReplayEpoch==epoch&&
+            auto current=[&](){return sameFrame()&&OutRunVR::InternalWvp::Serial()==writer&&
+                nativeStamp.Allowed()&&eye<2&&ExternalAtomicReplayEpoch==epoch&&
                 R7AuxiliaryContentSerial==serial&&mask==pair.sceneSamplerMask&&
                 count==pair.simultaneousTargets&&
                 !FrameStereoIncomplete&&!FrameRightDrawFailed&&pair.sceneTransferInFlight==auxiliary&&
@@ -5380,6 +5393,8 @@ namespace OutRunVRStereo
             if(!expectedDepth&&clear&&(clearFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)))return false;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto before=R7AuxiliaryContentSerial;
+            const auto writer=OutRunVR::InternalWvp::Serial();
+            auto writerCurrent=[&](){return OutRunVR::InternalWvp::Serial()==writer;};
             const R7NativeAuxiliaryStamp nativeStamp{};
             auto owner=[&](){return pair.generation==generation&&pair.device==device;};
             // Candidate admission can be revoked independently of the stock
@@ -5392,7 +5407,7 @@ namespace OutRunVRStereo
                 if(nativeStamp.NeedsPhysicalTicket()&&active&&active==nativeStamp.replay&&
                     active->key.Same(nativeStamp.key))active->failed=true;
             };
-            auto frameCurrent=[&](std::uint64_t serial){return owner()&&nativeStamp.Allowed()&&epoch&&PresentEpoch==epoch&&
+            auto frameCurrent=[&](std::uint64_t serial){return owner()&&writerCurrent()&&nativeStamp.Allowed()&&epoch&&PresentEpoch==epoch&&
                 ExternalAtomicReplayEpoch==epoch&&R7CandidateBoundarySerial==boundary&&
                 R7AuxiliaryContentSerial==serial&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                 !OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
@@ -5437,6 +5452,9 @@ namespace OutRunVRStereo
                 if(!stockFrame()){
                     result=E_FAIL;return true;
                 }
+                if(!writerCurrent()){
+                    retire();dirty=true;result=E_FAIL;return true;
+                }
                 if(fallbackSlots){
                     D3DVIEWPORT9 v{};RECT c{};
                     const bool safe=stockFrame()&&pair.simultaneousTargets==fallbackSlots&&
@@ -5452,6 +5470,9 @@ namespace OutRunVRStereo
                         dirty=!owner()||stockFrame();
                         retire();result=E_FAIL;return true;
                     }
+                }
+                if(!writerCurrent()){
+                    retire();dirty=true;result=E_FAIL;return true;
                 }
                 return false;
             };
@@ -6263,9 +6284,9 @@ namespace OutRunVRStereo
                     dirty=!owner()||stockFrame();
                     result=E_FAIL;return true;
                 }
-                if(!stockFrame()){
-                    stockIdentity.Release();cleanup();
-                    dirty=!owner();result=E_FAIL;return true;
+                if(!stockFrame()||!writerCurrent()){
+                    retire();stockIdentity.Release();cleanup();
+                    dirty=!owner()||stockFrame();result=E_FAIL;return true;
                 }
                 result=draw();
                 stockIdentity.Finish();
@@ -6383,6 +6404,9 @@ namespace OutRunVRStereo
                     nativeInputs.depthSeedFlags=seed?seedFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL):0;
                 }
             }
+            // A write during the stock raster or final COM/graph readback
+            // invalidates the producer receipt, not its physical HRESULT.
+            if(stockFrame()&&!writerCurrent())dirty=true;
             if(!current()||!nativeStamp.CompletePhysical(nativeTicket)||
                 !nativeStamp.RecordEye(selected%2,OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Offscreen,auxiliaryRole,nativeInputs)){
                 retire();
