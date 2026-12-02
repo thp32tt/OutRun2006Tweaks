@@ -1758,10 +1758,11 @@ namespace OutRunVRStereo
         // pointer in a process-lifetime map. Zero is explicit non-discard;
         // automatic depth proof is scoped to the Create/Reset generation.
         constexpr GUID R7DepthRetentionGuid{0x04e376c5,0x69df,0x43ad,{0xa0,0xd2,0x73,0x18,0x7e,0x11,0x75,0x9b}};
+        constexpr std::uint64_t R7DiscardDepthTag=~std::uint64_t{0};
         std::uint64_t R7AutomaticDepthGeneration=1;
         void R7ForgetAutomaticDepthProof() noexcept
         {
-            if(++R7AutomaticDepthGeneration==0)++R7AutomaticDepthGeneration;
+            if(++R7AutomaticDepthGeneration==R7DiscardDepthTag||!R7AutomaticDepthGeneration)R7AutomaticDepthGeneration=1;
         }
         void R7MarkDepthRetention(IDirect3DSurface9* surface,std::uint64_t proof) noexcept
         {
@@ -1780,6 +1781,10 @@ namespace OutRunVRStereo
             return R7ReadDepthRetention(surface,proof)&&
                 (proof==0||proof==R7AutomaticDepthGeneration);
         }
+        bool R7DepthDiscardProven(IDirect3DSurface9* surface) noexcept {
+            std::uint64_t proof=0;
+            return R7ReadDepthRetention(surface,proof)&&proof==R7DiscardDepthTag;
+        }
         // A fresh classic Create/Reset can establish automatic identity.
         // ResetEx preserves state/resources, so only an existing resource tag
         // from the preceding generation can prove retained automatic depth.
@@ -1791,16 +1796,17 @@ namespace OutRunVRStereo
             IDirect3DSwapChain9* chain=nullptr;
             D3DPRESENT_PARAMETERS pp{};
             const bool safe=SUCCEEDED(device->GetSwapChain(0,&chain))&&chain&&
-                SUCCEEDED(chain->GetPresentParameters(&pp))&&pp.EnableAutoDepthStencil&&
-                !(pp.Flags&D3DPRESENTFLAG_DISCARD_DEPTHSTENCIL);
+                SUCCEEDED(chain->GetPresentParameters(&pp))&&pp.EnableAutoDepthStencil;
             ReleaseCom(chain);
             if(!safe||R7AutomaticDepthGeneration!=generation)return;
             IDirect3DSurface9* depth=nullptr;
             if(SUCCEEDED(device->GetDepthStencilSurface(&depth))&&depth){
                 std::uint64_t tag=0;
-                const bool retained=!previous||(R7ReadDepthRetention(depth,tag)&&tag==previous);
+                const bool discard=(pp.Flags&D3DPRESENTFLAG_DISCARD_DEPTHSTENCIL)!=0;
+                const bool retained=!previous||(R7ReadDepthRetention(depth,tag)&&
+                    (tag==previous||(discard&&tag==R7DiscardDepthTag)));
                 if(retained&&R7AutomaticDepthGeneration==generation)
-                    R7MarkDepthRetention(depth,generation);
+                    R7MarkDepthRetention(depth,discard?R7DiscardDepthTag:generation);
             }
             ReleaseCom(depth);
         }
@@ -1828,9 +1834,9 @@ namespace OutRunVRStereo
             R7DepthCreationScope scope;
             const HRESULT hr=CreateDepthRetentionHook.stdcall<HRESULT>(device,
                 width,height,format,samples,quality,discard,out,shared);
-            if(scope.outer&&SUCCEEDED(hr)&&!discard&&!shared&&out&&*out&&
+            if(scope.outer&&SUCCEEDED(hr)&&!shared&&out&&*out&&
                 StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&IsGameDevice(device))
-                R7MarkDepthRetention(*out,0);
+                R7MarkDepthRetention(*out,discard?R7DiscardDepthTag:0);
             return hr;
         }
         HRESULT __stdcall CreateDepthRetentionExDest(IDirect3DDevice9Ex* device,
@@ -1840,9 +1846,9 @@ namespace OutRunVRStereo
             R7DepthCreationScope scope;
             const HRESULT hr=CreateDepthRetentionExHook.stdcall<HRESULT>(device,
                 width,height,format,samples,quality,discard,out,shared,usage);
-            if(scope.outer&&SUCCEEDED(hr)&&!discard&&!shared&&out&&*out&&
+            if(scope.outer&&SUCCEEDED(hr)&&!shared&&out&&*out&&
                 StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&IsGameDevice(device))
-                R7MarkDepthRetention(*out,0);
+                R7MarkDepthRetention(*out,discard?R7DiscardDepthTag:0);
             return hr;
         }
 
@@ -3334,22 +3340,24 @@ namespace OutRunVRStereo
             if(pair.generation==generation&&pair.device==device&&(!known||!current()))
                 pair.ClearSharedSamples();
         }
+        bool R7AuxiliarySurfaceEligible(IDirect3DSurface9* surface) noexcept
+        {
+            const auto& pair=ExternalAtomicCandidates;
+            if(!surface||surface==BackBuffer||surface==RightEyeSurface||
+                surface==TrackedDepthStencil||surface==RightEyeDepth)return false;
+            for(unsigned eye=0;eye<2;++eye)
+                if(surface==pair.provenLiveColor[eye]||surface==pair.provenLiveDepth[eye]||
+                    surface==pair.eyes[eye].color||surface==pair.eyes[eye].depth)return false;
+            return true;
+        }
         bool R7AuxiliarySurfacesUnbound(IDirect3DDevice9* device,
             IDirect3DSurface9* const* surfaces,unsigned surfaceCount) noexcept
         {
             const auto& pair=ExternalAtomicCandidates;
             if(!surfaces||!surfaceCount||surfaceCount>21||!pair.simultaneousTargets||
                 pair.simultaneousTargets>4)return false;
-            auto eligible=[&](IDirect3DSurface9* s){
-                if(!s||s==BackBuffer||s==RightEyeSurface||
-                    s==TrackedDepthStencil||s==RightEyeDepth)return false;
-                for(unsigned eye=0;eye<2;++eye)
-                    if(s==pair.provenLiveColor[eye]||s==pair.provenLiveDepth[eye]||
-                        s==pair.eyes[eye].color||s==pair.eyes[eye].depth)return false;
-                return true;
-            };
             for(unsigned i=0;i<surfaceCount;++i)
-                if(!eligible(surfaces[i]))return false;
+                if(!R7AuxiliarySurfaceEligible(surfaces[i]))return false;
             const UINT count=pair.simultaneousTargets;
             const auto epoch=PresentEpoch,generation=pair.generation,boundary=R7CandidateBoundarySerial,serial=R7AuxiliaryContentSerial;
             auto current=[&](){return epoch==PresentEpoch&&ExternalAtomicReplayEpoch==epoch&&
@@ -3388,22 +3396,23 @@ namespace OutRunVRStereo
                 !R7AuxiliaryUnbound(device,surface)||!proof.Current())return {};
             proof.surface=surface;return proof;
         }
-        bool R7SharedAuxiliarySource(IDirect3DDevice9* device,IDirect3DSurface9* surface) noexcept
+        bool R7SharedAuxiliarySource(IDirect3DDevice9* device,IDirect3DSurface9* surface,bool deferAttachments=false) noexcept
         {
             const auto proof=R7AuxiliaryFill;
             if(!proof.Current()||proof.awaitingUnbind||proof.deferredGraphSlots||InternalStereoPass||!IsGameDevice(device)||
                 ExternalAtomicCandidates.device!=device)return false;
             std::uint64_t id=0;
             return proof.surface==surface&&R7ReadAuxiliaryCreation(surface,id)&&id==proof.id&&proof.Current()&&
-                R7AuxiliaryUnbound(device,surface)&&proof.Current();
+                R7AuxiliarySurfaceEligible(surface)&&(deferAttachments||R7AuxiliaryUnbound(device,surface))&&proof.Current();
         }
 
         bool R7RevalidateAuxiliaryWrite(IDirect3DDevice9* device,IDirect3DSurface9* surface,
-            const R7AuxiliaryFillProof& proof) noexcept
+            const R7AuxiliaryFillProof& proof,bool deferAttachments=false) noexcept
         {
             std::uint64_t id=0;
             return proof.Current()&&proof.surface==surface&&R7ReadAuxiliaryCreation(surface,id)&&id==proof.id&&
-                proof.Current()&&R7AuxiliaryUnbound(device,surface)&&proof.Current();
+                proof.Current()&&R7AuxiliarySurfaceEligible(surface)&&
+                (deferAttachments||R7AuxiliaryUnbound(device,surface))&&proof.Current();
         }
 
         // Verify every slot against the initialized graph. A transition
@@ -5037,7 +5046,7 @@ namespace OutRunVRStereo
                 (!texture||parent==texture)&&current();
             ReleaseCom(parent);
             if(!textureOk||!current())return false;
-            if((!deferAttachments&&!R7AuxiliaryUnbound(device,surface))||!current()||!registered())return false;
+            if(!R7AuxiliarySurfaceEligible(surface)||(!deferAttachments&&!R7AuxiliaryUnbound(device,surface))||!current()||!registered())return false;
             // One physical proof is enough for the explicit copy owner.
             // Return the exact stamp while still inside the validated
             // driver-call boundary; no second full MRT/parent walk.
@@ -6689,8 +6698,8 @@ namespace OutRunVRStereo
                 }
                 failed=true;return false;
             }
-            bool Check() noexcept {
-                if(!enabled)return true;
+            bool Check(IDirect3DSurface9* excluded=nullptr) noexcept {
+                if(!enabled)return !excluded;
                 if(failed||!Owned())return false;
                 if(writer!=OutRunVR::InternalWvp::Serial())return Fail(false);
                 const auto serial=R7AuxiliaryContentSerial;
@@ -6724,6 +6733,10 @@ namespace OutRunVRStereo
                     if(!InternalStereoPass&&(observed[0]!=TrackedRenderTarget||observedDepth!=TrackedDepthStencil))return Fail(true);
                     for(UINT i=0;i<slots;++i)colors[i]=observed[i];
                     depth=observedDepth;wvp=actual;viewport=vp;clip=scissor;captured=true;
+                }
+                if(excluded){
+                    if(!R7AuxiliarySurfaceEligible(excluded)||observedDepth==excluded)return Fail(false);
+                    for(UINT i=0;i<slots;++i)if(observed[i]==excluded)return Fail(false);
                 }
                 return true;
             }
@@ -7083,7 +7096,8 @@ namespace OutRunVRStereo
             IDirect3DSurface9* source,IDirect3DSurface9* destination,
             bool fill,Write&& write,R7ExplicitWriteWitness& witness,const std::uint64_t* sharedSerial=nullptr,
             bool nativeCopy=false,
-            const OutRunVR::DinoSidecar::NativeSharedAuxiliaryInput* sharedIdentity=nullptr) noexcept
+            const OutRunVR::DinoSidecar::NativeSharedAuxiliaryInput* sharedIdentity=nullptr,
+            const R7AuxiliaryFillProof* sharedProof=nullptr) noexcept
         {
             if(!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||
                 !IsGameDevice(device))
@@ -7197,7 +7211,13 @@ namespace OutRunVRStereo
                     (fill||layout(source,privateSource,copyInputs.copySource))))&&exactLeases();
                 if(captured)copyInputs.captured=true;
             }
-            captured=captured&&witness.Check()&&exactLeases();
+            auto exactSharedTag=[&](){
+                if(!sharedInput)return true;
+                if(!sharedProof||!current())return false;
+                auto retained=*sharedProof;++retained.serial;
+                return R7RevalidateAuxiliaryWrite(device,source,retained,true)&&current();
+            };
+            captured=captured&&exactSharedTag()&&witness.Check(sharedInput?source:nullptr)&&exactLeases();
             const auto token=nativePhysical&&captured?nativeStamp.ReservePhysical():0;
             if(dstEye>=0&&(!captured||(nativePhysical&&!token)))retire();
             if(!owner()){release();return E_FAIL;}
@@ -7230,7 +7250,8 @@ namespace OutRunVRStereo
             auto* const submittedSource=privateSource;
             auto* const submittedDestination=privateDestination;
             release();
-            const bool releasedSafe=witness.Check();
+            const bool releasedTag=exactSharedTag();
+            const bool releasedSafe=witness.Check(sharedInput?source:nullptr)&&releasedTag;
             copied=copied&&releasedSafe&&current()&&liveMatches(dstEye,destination)&&
                 submittedDestination==pair.eyes[dstEye].color&&
                 (fill||(sharedInput?(sharedCurrent()&&submittedSource==source):
@@ -7277,10 +7298,13 @@ namespace OutRunVRStereo
                     actual->right==saved.right&&actual->bottom==saved.bottom);
             };
             auto rectsCurrent=[&](){return sameRect(sourceRect,savedSource)&&sameRect(destinationRect,savedDestination);};
-            bool shared=R7SharedAuxiliarySource(device,source);
+            const bool liveDestination=destination==BackBuffer||destination==RightEyeSurface;
+            // The live-copy witness also proves the source is not bound
+            // to ANY physical color or depth slot. No second MRT walk.
+            bool shared=R7SharedAuxiliarySource(device,source,liveDestination);
             auto proof=R7AuxiliaryFill;
             if(!shared)
-                shared=R7SharedSurfaceCurrent(device,source,nullptr,&proof);
+                shared=R7SharedSurfaceCurrent(device,source,nullptr,&proof,liveDestination);
             // A full copy/resolve from a proven independent source can
             // initialize a second standalone target, without reading either
             // stock eye. Only creation-tagged level zero or standalone
@@ -7299,12 +7323,16 @@ namespace OutRunVRStereo
                 if(!shared)return true;
                 auto retained=proof;
                 ++retained.serial;
-                return copyOwner()&&copyStamp.Allowed()&&
+                const bool identityOk=copyOwner()&&copyStamp.Allowed()&&
                     (!copyStamp.NeedsPhysicalTicket()||sharedIdentity.Same(R7SharedInputIdentity(source,proof.id)))&&
                     R7SceneAuxiliarySource(source)<0&&!R7SceneAuxiliaryPrivateSurface(source)&&
-                    R7RevalidateAuxiliaryWrite(device,source,retained);
+                    R7RevalidateAuxiliaryWrite(device,source,retained,liveDestination);
+                // Still detect a dirty graph if a concurrent source write
+                // already invalidated the source receipt.
+                const bool graphOk=!liveDestination||witness.Check(source);
+                return identityOk&&graphOk&&retained.Current();
             };
-            bool physical=false;
+            bool physical=false,stockSourceVerified=false;
             const HRESULT hr=R7ExecuteAtomicSurfaceWrite(device,source,destination,false,
                 [&](IDirect3DSurface9* s,IDirect3DSurface9* d){
                     if(!physical){
@@ -7312,17 +7340,25 @@ namespace OutRunVRStereo
                         physical=true;
                         if(!rectsCurrent()&&copyOwner())ExternalAtomicReplayEpoch=0;
                         const auto result=StretchRectHook.stdcall<HRESULT>(device,s,sourceRect,d,destinationRect,filter);
-                        if((!rectsCurrent()||!witness.Check())&&copyOwner())ExternalAtomicReplayEpoch=0;
+                        const bool rectOk=rectsCurrent();
+                        // Between the stock return and the private call the
+                        // common owner performs only serial/lease/FIFO checks.
+                        // Combine post-stock proof and pre-private admission.
+                        stockSourceVerified=rectOk&&(shared&&liveDestination?
+                            sharedCurrent():witness.Check());
+                        if(!stockSourceVerified&&copyOwner())ExternalAtomicReplayEpoch=0;
                         return result;
                     }
-                    if(!rectsCurrent()||!sharedCurrent()||!witness.Check())return E_FAIL;
+                    if(!rectsCurrent()||(shared&&liveDestination?!stockSourceVerified:
+                        (!sharedCurrent()||!witness.Check())))return E_FAIL;
                     const auto result=StretchRectHook.stdcall<HRESULT>(device,s,sourceRect?&savedSource:nullptr,
                         d,destinationRect?&savedDestination:nullptr,filter);
-                    return witness.Check()&&rectsCurrent()&&sharedCurrent()?result:E_FAIL;
-                },witness,shared?&R7AuxiliaryContentSerial:nullptr,true,shared?&sharedIdentity:nullptr);
+                    return rectsCurrent()&&sharedCurrent()&&((shared&&liveDestination)||witness.Check())?result:E_FAIL;
+                },witness,shared?&R7AuxiliaryContentSerial:nullptr,true,shared?&sharedIdentity:nullptr,
+                    shared?&proof:nullptr);
             // A successful copy to a live eye does not mutate the unbound
             // shared source. Allow the other eye to consume the same proof.
-            if(shared&&copyOwner()&&witness.Check()&&copyOwner()&&OutRunVR::InternalWvp::Serial()==copyWriter&&copyStamp.Allowed()&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
+            if(shared&&copyOwner()&&(liveDestination||witness.Check())&&copyOwner()&&OutRunVR::InternalWvp::Serial()==copyWriter&&copyStamp.Allowed()&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
                 if(destination==BackBuffer||destination==RightEyeSurface){
                     ++proof.serial;if(proof.Current()){R7AuxiliaryFill=proof;R7PublishSharedSamplerProof(proof);}
                 }else if(propagated.id&&propagated.serial==proof.serial&&
@@ -8810,7 +8846,8 @@ const auto deadline=GetTickCount64()+1;
         template<class Current>
         bool R7VerifyInitialEyeGraph(IDirect3DDevice9* device,UINT slots,
             IDirect3DSurface9* color,IDirect3DSurface9* depth,
-            const D3DVIEWPORT9& viewport,const RECT& scissor,Current&& current)
+            const D3DVIEWPORT9& viewport,const RECT& scissor,Current&& current,
+            IDirect3DSurface9* const* secondary=nullptr)
         {
             D3DVIEWPORT9 actualVp{};RECT actualClip{};
             if(!device||!color||!slots||slots>4||!current()||
@@ -8822,7 +8859,8 @@ const auto deadline=GetTickCount64()+1;
             // geometry getter follows the final destination proof.
             for(UINT n=1;n<slots;++n){
                 IDirect3DSurface9* actual=nullptr;const auto hr=device->GetRenderTarget(n,&actual);
-                const bool ok=!actual&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
+                const auto* wanted=secondary?secondary[n]:nullptr;
+                const bool ok=actual==wanted&&(actual?SUCCEEDED(hr):(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND));
                 ReleaseCom(actual);if(!ok||!current())return false;
             }
             IDirect3DSurface9* actual=nullptr;
@@ -8838,7 +8876,8 @@ const auto deadline=GetTickCount64()+1;
             IDirect3DSurface9* rightColor,IDirect3DSurface9* rightDepth,
             IDirect3DSurface9* savedRt,IDirect3DSurface9* savedDepth,
             const D3DVIEWPORT9& initViewport,const D3DVIEWPORT9& savedViewport,
-            std::uint64_t generation,bool& dirty,UINT slots,const RECT& savedScissor)
+            std::uint64_t generation,bool& dirty,UINT slots,const RECT& savedScissor,
+            IDirect3DSurface9* const* secondary=nullptr)
         {
             const auto frame=R7EyeStateFrame();
             const auto retirement=R7CoreRetirementSerial;
@@ -8847,7 +8886,7 @@ const auto deadline=GetTickCount64()+1;
             dirty=false;
             if(!current()){dirty=true;return false;}
             if(!rightColor||rightColor==savedRt||(rightDepth&&rightDepth==savedDepth)||
-                !R7VerifyInitialEyeGraph(device,slots,savedRt,savedDepth,savedViewport,savedScissor,current))
+                !R7VerifyInitialEyeGraph(device,slots,savedRt,savedDepth,savedViewport,savedScissor,current,secondary))
                 {dirty=!current();return false;}
             const RECT fullClip{0,0,static_cast<LONG>(initViewport.Width),static_cast<LONG>(initViewport.Height)};
             InternalPassScope guard;
@@ -8855,6 +8894,9 @@ const auto deadline=GetTickCount64()+1;
                 SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,surface):device->SetDepthStencilSurface(surface);};
             // Detach stock Z before switching the color/MSAA graph.
             bool ok=SUCCEEDED(bindDepth(nullptr))&&current();
+            for(UINT n=1;ok&&n<slots;++n)
+                if(secondary&&secondary[n])
+                    ok=SUCCEEDED(SetRenderTargetHook.stdcall<HRESULT>(device,n,static_cast<IDirect3DSurface9*>(nullptr)))&&current();
             if(ok)ok=SUCCEEDED(SetRenderTargetHook.stdcall<HRESULT>(device,0u,rightColor))&&current();
             if(ok)ok=SUCCEEDED(bindDepth(rightDepth))&&current();
             if(ok)ok=SUCCEEDED(device->SetViewport(&initViewport))&&current();
@@ -8870,7 +8912,7 @@ const auto deadline=GetTickCount64()+1;
                 static_cast<const D3DRECT*>(nullptr),flags,D3DCOLOR_XRGB(0,0,0),1.0f,0u))&&
                 current()&&R7VerifyInitialEyeGraph(device,slots,rightColor,rightDepth,initViewport,fullClip,current);
             // Restore independently of raster success. The original graph
-            // had no MRTs; a same-owner unexpected MRT must be detached.
+            // must recover every saved MRT, including holes.
             bool recovered=current();
             if(recovered){
                 if(FAILED(bindDepth(nullptr)))recovered=false;
@@ -8881,12 +8923,15 @@ const auto deadline=GetTickCount64()+1;
                     if(FAILED(hr)&&hr!=D3DERR_NOTFOUND)recovered=false;
                     if(bound&&FAILED(SetRenderTargetHook.stdcall<HRESULT>(device,n,static_cast<IDirect3DSurface9*>(nullptr))))recovered=false;
                 }
-                if(current()&&!RestoreRightPassState(device,savedRt,savedDepth,savedViewport,
-                    nullptr,false,generation,frame,OutRunVR::InternalWvp::Serial()))recovered=false;
+                if(current()&&FAILED(SetRenderTargetHook.stdcall<HRESULT>(device,0u,savedRt)))recovered=false;
+                for(UINT n=1;n<slots&&current();++n)
+                    if(secondary&&secondary[n]&&FAILED(SetRenderTargetHook.stdcall<HRESULT>(device,n,secondary[n])))recovered=false;
+                if(current()&&FAILED(bindDepth(savedDepth)))recovered=false;
+                if(current()&&FAILED(device->SetViewport(&savedViewport)))recovered=false;
                 if(current()&&FAILED(device->SetScissorRect(&savedScissor)))recovered=false;
             }
             dirty=!recovered||!current()||
-                !R7VerifyInitialEyeGraph(device,slots,savedRt,savedDepth,savedViewport,savedScissor,current);
+                !R7VerifyInitialEyeGraph(device,slots,savedRt,savedDepth,savedViewport,savedScissor,current,secondary);
             return ok&&!dirty;
         }
 
@@ -8896,12 +8941,13 @@ const auto deadline=GetTickCount64()+1;
             IDirect3DSurface9* back=nullptr,*stockRt=nullptr,*stockZ=nullptr;
             IDirect3DSurface9* right=nullptr,*rightZ=nullptr,*leftResolve=nullptr,*rightResolve=nullptr;
             IDirect3DTexture9* leftTexture=nullptr,*rightTexture=nullptr;
+            IDirect3DSurface9* secondary[4]{};
             bool stencilPresent=false;
             void ReleaseAllocated() noexcept {
                 ReleaseCom(right);ReleaseCom(rightZ);ReleaseCom(leftResolve);ReleaseCom(leftTexture);
                 ReleaseCom(rightResolve);ReleaseCom(rightTexture);
             }
-            ~R7PendingStereoResources(){ReleaseAllocated();ReleaseCom(stockZ);ReleaseCom(stockRt);ReleaseCom(back);}
+            ~R7PendingStereoResources(){ReleaseAllocated();for(auto& rt:secondary)ReleaseCom(rt);ReleaseCom(stockZ);ReleaseCom(stockRt);ReleaseCom(back);}
         };
 
         template<class Current>
@@ -8926,6 +8972,7 @@ const auto deadline=GetTickCount64()+1;
             IDirect3DSurface9* outputs[]{p.right,p.rightZ,p.leftResolve,p.rightResolve};
             for(unsigned i=0;i<4;++i)if(outputs[i]){
                 if(outputs[i]==p.back||outputs[i]==p.stockRt||outputs[i]==p.stockZ)return false;
+                for(auto* rt:p.secondary)if(outputs[i]==rt)return false;
                 for(unsigned j=0;j<i;++j)if(outputs[i]==outputs[j])return false;
             }
             return p.leftTexture!=p.rightTexture&&current();
@@ -8968,8 +9015,29 @@ const auto deadline=GetTickCount64()+1;
                 R7CoreRetirementSerial==beforeRetirement&&!R7CoreReleaseDepth;};
             if(!CaptureStereoInitState(device,p.back,p.stockRt,p.stockZ,desc,savedViewport,retired)||
                 !before()||FAILED(device->GetScissorRect(&savedScissor))||!before()||
-                FAILED(device->GetDeviceCaps(&caps))||!before()||
-                !R7VerifyInitialEyeGraph(device,caps.NumSimultaneousRTs,p.stockRt,p.stockZ,savedViewport,savedScissor,before)){
+                FAILED(device->GetDeviceCaps(&caps))||!before()||!caps.NumSimultaneousRTs||caps.NumSimultaneousRTs>4){
+                if(captureRetired)*captureRetired=retired||!before();
+                return false;
+            }
+            bool hasMrt=false,valid=true;
+            for(UINT n=1;n<caps.NumSimultaneousRTs&&valid;++n){
+                const auto hr=device->GetRenderTarget(n,&p.secondary[n]);
+                auto* rt=p.secondary[n];
+                valid=before()&&(rt?SUCCEEDED(hr):(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND));
+                if(rt){
+                    hasMrt=true;
+                    if(rt==p.stockRt||rt==p.stockZ||rt==p.back)valid=false;
+                    for(UINT k=1;k<n;++k)if(rt==p.secondary[k])valid=false;
+                }
+            }
+            // A discard Z cannot survive an otherwise perfect restore.
+            // The new sparse path requires explicit retention; preserve the
+            // existing single-RT legacy path (not candidate authorization).
+            if(p.stockZ&&valid&&hasMrt)
+                valid=!R7DepthDiscardProven(p.stockZ)&&before()&&
+                    R7DepthRetentionProven(p.stockZ)&&before();
+            if(!valid||!before()||!R7VerifyInitialEyeGraph(device,caps.NumSimultaneousRTs,
+                p.stockRt,p.stockZ,savedViewport,savedScissor,before,p.secondary)){
                 if(captureRetired)*captureRetired=retired||!before();
                 return false;
             }
@@ -8986,7 +9054,7 @@ const auto deadline=GetTickCount64()+1;
                 p.ReleaseAllocated();
                 const bool same=current();
                 const bool clean=same&&R7VerifyInitialEyeGraph(device,caps.NumSimultaneousRTs,
-                    p.stockRt,p.stockZ,savedViewport,savedScissor,current);
+                    p.stockRt,p.stockZ,savedViewport,savedScissor,current,p.secondary);
                 if(captureRetired)*captureRetired=dirty||!clean;
                 if(current()&&(dirty||!clean)){
                     ExternalAtomicReplayEpoch=0;RightDepthSynchronized=RightStencilSynchronized=false;
@@ -8996,14 +9064,25 @@ const auto deadline=GetTickCount64()+1;
             };
             if(!current())return fail(false);
             if(!R7AllocateInitialStereoResources(device,p,desc,current))return fail(false);
-            if(!R7VerifyInitialEyeGraph(device,caps.NumSimultaneousRTs,p.stockRt,p.stockZ,savedViewport,savedScissor,current))
+            if(!R7VerifyInitialEyeGraph(device,caps.NumSimultaneousRTs,p.stockRt,p.stockZ,savedViewport,savedScissor,current,p.secondary))
                 return fail(true);
             D3DVIEWPORT9 initViewport=savedViewport;
             initViewport.X=initViewport.Y=0;initViewport.Width=desc.Width;initViewport.Height=desc.Height;
             bool dirty=false;
             if(!R7InitializeRightAttachments(device,p.right,p.rightZ,p.stockRt,p.stockZ,
-                initViewport,savedViewport,generation,dirty,caps.NumSimultaneousRTs,savedScissor)||!current())
+                initViewport,savedViewport,generation,dirty,caps.NumSimultaneousRTs,savedScissor,p.secondary)||!current())
                 return fail(dirty);
+            // Retire temporary MRT leases before the no-driver-call commit.
+            // The bound device owns these exact identities; do not
+            // dereference comparison-only pointers after local Release.
+            IDirect3DSurface9* restoredSecondary[4]{};
+            for(UINT n=1;n<caps.NumSimultaneousRTs;++n){
+                restoredSecondary[n]=p.secondary[n];
+                ReleaseCom(p.secondary[n]);
+            }
+            if(!current()||!R7VerifyInitialEyeGraph(device,caps.NumSimultaneousRTs,
+                p.stockRt,p.stockZ,savedViewport,savedScissor,current,restoredSecondary))
+                return fail(true);
             // Transfer all references as a single no-driver-call commit.
             BackBuffer=p.back;p.back=nullptr;BackBufferDesc=desc;
             TrackedRenderTarget=p.stockRt;p.stockRt=nullptr;TrackedDepthStencil=p.stockZ;p.stockZ=nullptr;
@@ -9011,6 +9090,7 @@ const auto deadline=GetTickCount64()+1;
             LeftResolveTexture=p.leftTexture;p.leftTexture=nullptr;LeftResolveSurface=p.leftResolve;p.leftResolve=nullptr;
             RightResolveTexture=p.rightTexture;p.rightTexture=nullptr;RightResolveSurface=p.rightResolve;p.rightResolve=nullptr;
             AuxRenderTargetActive={};
+            for(UINT n=1;n<caps.NumSimultaneousRTs;++n)AuxRenderTargetActive[n-1]=restoredSecondary[n]!=nullptr;
             RightDepthSynchronized=!TrackedDepthStencil;RightStencilSynchronized=!p.stencilPresent;
             R7CoreDevice=device;StereoResourcesReady=true;
             spdlog::info("VR stereo: full-size eye surfaces ready {}x{} format={} msaa={} quality={}",

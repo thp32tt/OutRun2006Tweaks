@@ -2100,8 +2100,9 @@ int main(){
   else assert(StretchRectDest(&game,&unknown,nullptr,&right,nullptr,0)==S_OK);
   assert(!ExternalAtomicReplayEpoch);++cases;
  }
- // Persistent explicit copy obtains a single physical attachment proof
- // rather than re-walking all MRT bindings for a second source receipt.
+ // Five physical graph checkpoints: initial, pre-stock, post-stock /
+ // pre-private, post-private, post-Release. Each combines detachment
+ // with the stock graph witness; no separate MRT source scan.
  reset();IDirect3DTexture9* first=nullptr;
  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
  texture.usage=1;unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
@@ -2110,10 +2111,27 @@ int main(){
  assert(ColorFillDest(&game,&unknown,nullptr,25)==S_OK);
  game.rtGets=0;
  assert(StretchRectDest(&game,&aux,nullptr,&left,nullptr,0)==S_OK&&cl.pixels==15&&copies==2);
- assert(game.rtGets==3*ExternalAtomicCandidates.simultaneousTargets);
+ assert(game.rtGets==5*ExternalAtomicCandidates.simultaneousTargets);
  assert(StretchRectDest(&game,&unknown,nullptr,&right,nullptr,0)==S_OK&&cr.pixels==25&&copies==4);
- assert(game.rtGets==6*ExternalAtomicCandidates.simultaneousTargets);
+ assert(game.rtGets==10*ExternalAtomicCandidates.simultaneousTargets);
  ++cases;
+ // A source can become attached during stock submission. Never replay
+ // that source, even when it was independently initialized earlier.
+ for(unsigned fault=0;fault<3;++fault){
+  reset();IDirect3DTexture9* tex=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&tex,nullptr)==S_OK);
+  texture.usage=1;
+  assert(ColorFillDest(&game,&aux,nullptr,42)==S_OK);
+  copyCallbackAt=copies+1;
+  if(fault==1)onCopy=+[](){game.rt[2]=&aux;};
+  if(fault==2)onCopy=+[](){game.depth=&aux;};
+  const unsigned before=copies;
+  assert(StretchRectDest(&game,&aux,nullptr,&left,nullptr,0)==S_OK);
+  assert(copies==before+(fault?1u:2u));
+  assert(bool(ExternalAtomicReplayEpoch)==!fault);
+  if(fault)assert(FrameStereoIncomplete);
+  onCopy=nullptr;reset();++cases;
+ }
  // Independent sparse MRT producer: full Clear, raw/base raster,
  // verified depth transition and sequential detach into both eyes.
  for(bool raw:{false,true})for(unsigned fault=0;fault<18;++fault){

@@ -45,8 +45,11 @@ struct Ref {
 };
 struct IDirect3DSurface9:Ref{
     D3DSURFACE_DESC desc{800,600,1,0,0};
+    bool retained=false,discard=false;
     HRESULT GetDesc(D3DSURFACE_DESC* d){*d=desc;return S_OK;}
 };
+bool R7DepthRetentionProven(IDirect3DSurface9* s){return s&&s->retained&&!s->discard;}
+bool R7DepthDiscardProven(IDirect3DSurface9* s){return s&&s->discard;}
 struct IDirect3DTexture9:Ref{
     IDirect3DSurface9 surface{};
     HRESULT GetSurfaceLevel(UINT,IDirect3DSurface9** out){*out=&surface;surface.AddRef();return S_OK;}
@@ -184,6 +187,30 @@ int main(){
         }else assert(!RightEyeSurface&&!RightEyeDepth&&!LeftResolveTexture&&!RightResolveTexture);
         clean(d);++cases;
     }
+    // Sparse real initialization: exact retained MRTs are detached only
+    // for private clear and restored before any resource publication.
+    for(unsigned fault=0;fault<6;++fault){
+        IDirect3DDevice9 d;d.rt[2]=&d.foreign;d.z.retained=true;
+        if(fault==1)d.z.discard=true;
+        if(fault==2)d.clearFail=true;
+        if(fault==3)d.lateMrt=true;
+        if(fault==4)d.depth=nullptr;
+        if(fault==5)d.rt[1]=&d.foreign;
+        bool retired=false;const auto vp=d.vp;const auto clip=d.clip;
+        const bool ok=EnsureStereoResources(&d,&retired);
+        assert(ok==(fault==0||fault==4)&&!d.stockWrites);
+        assert(d.rt[0]==&d.back&&d.rt[2]==&d.foreign&&d.rt[1]==(fault==5?&d.foreign:nullptr));
+        assert(d.depth==(fault==4?nullptr:&d.z));
+        assert(!std::memcmp(&vp,&d.vp,sizeof(vp))&&!std::memcmp(&clip,&d.clip,sizeof(clip)));
+        if(fault==1||fault==5)assert(!d.allocs&&!d.sets&&!d.clearCalls);
+        if(ok)assert(AuxRenderTargetActive[1]&&!AuxRenderTargetActive[0]);
+        clean(d);assert(!d.foreign.refs);++cases;
+    }
+    // Final temporary lease release can retire an initialization owner.
+    {IDirect3DDevice9 d;d.rt[2]=&d.foreign;d.z.retained=true;
+     d.foreign.onRelease=[&](){++PresentEpoch;};
+     bool retired=false;assert(!EnsureStereoResources(&d,&retired)&&retired);
+     assert(!StereoResourcesReady&&!d.stockWrites);clean(d);assert(!d.foreign.refs);++cases;}
     // Reentrant initialization must not observe partially allocated globals.
     {IDirect3DDevice9 d;d.allocationCallback=[&](){assert(!RightEyeSurface&&!EnsureStereoResources(&d));};
      assert(EnsureStereoResources(&d));clean(d);++cases;}
