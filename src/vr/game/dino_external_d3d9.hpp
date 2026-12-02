@@ -916,12 +916,34 @@ public:
             if(isolated&&!ok)restoreLost=true;
             return ok;
         };
-        for(const auto& mesh:meshes_) {
+        // Freeze the eligible mesh indices before any state-block/driver
+        // work. The isolated owner is immutable for this GPU generation.
+        // Opaque order stays source order; only visible glass is depth sorted.
+        // Do not invoke native-current callbacks for skipped meshes in either
+        // pass. Keep legacy live-DIP iteration and admission unchanged.
+        std::array<unsigned,MaxGroups> opaqueOrder{};
+        std::array<GlassDepthItem,MaxGroups> glassOrder{};
+        unsigned opaqueCount=0u,glassCount=0u;
+        if(isolated&&meshes_.size()>MaxGroups)return result;
+        for(unsigned i=0;i<meshes_.size();++i) {
+            const auto& mesh=meshes_[i];
             if((phase==IsolatedMeshPass::OpaqueOnly&&mesh.glass)||
                 (phase==IsolatedMeshPass::GlassOnly&&!mesh.glass))continue;
             const auto* binding=DashboardFor(mesh);
-            if(DashboardOverlayMeshVisible(binding,dashboard,embeddedNeedleMask,embeddedGearMask))
-                ++result.receipt.expectedMeshes;
+            if(!DashboardOverlayMeshVisible(binding,dashboard,embeddedNeedleMask,embeddedGearMask))
+                continue;
+            ++result.receipt.expectedMeshes;
+            if(isolated){
+                if(mesh.glass){
+                    const D3DMATRIX meshWorld=AnimatedWorld(world,binding,dashboard);
+                    glassOrder[glassCount++]={i,ExternalGlassViewDepth(
+                        mesh.glassCenter,&meshWorld.m[0][0],&view.m[0][0],projection._34)};
+                }else opaqueOrder[opaqueCount++]=i;
+            }
+        }
+        if(isolated){
+            SortGlassBackToFront(glassOrder.data(),glassCount);
+            if(!current())return result;
         }
         // Nothing drawable: do not mutate render state or quarantine GPU.
         if(result.receipt.expectedMeshes==0) {
@@ -1136,7 +1158,7 @@ public:
                 return SUCCEEDED(device->CreateStateBlock(D3DSBT_ALL,out));
             },
             [&]() noexcept {return current()&&SUCCEEDED(saved->Capture());},
-            [&]() noexcept {saved->Release();})){
+            [&]() noexcept {saved->Release();},!isolated)){
             if(isolated){
                 const bool exact=restoreWholeStockState();
                 result.receipt.stateRestored=exact;
@@ -1304,9 +1326,7 @@ public:
         // order; sort only transparent meshes far-to-near in the latched
         // center camera. This stack buffer is bounded by the parser's 512
         // mesh limit, with no per-eye allocations or texture replacement.
-        std::array<GlassDepthItem,MaxGroups> glassOrder{};
-        unsigned glassCount=0u;
-        if(phase!=IsolatedMeshPass::OpaqueOnly&&SUCCEEDED(hr)&&current())for(unsigned i=0;i<meshes_.size();++i) {
+        if(!isolated&&phase!=IsolatedMeshPass::OpaqueOnly&&SUCCEEDED(hr)&&current())for(unsigned i=0;i<meshes_.size();++i) {
             const auto& m=meshes_[i];
             if(m.glass && glassCount<glassOrder.size()) {
                 const auto* binding=DashboardFor(m);
@@ -1319,7 +1339,7 @@ public:
                     projection._34)};
             }
         }
-        SortGlassBackToFront(glassOrder.data(),glassCount);
+        if(!isolated)SortGlassBackToFront(glassOrder.data(),glassCount);
         // Cache only within one isolated eye/phase StateBlock. Raw DIPs do
         // not mutate D3D9 transforms, textures or blend state. Never carry
         // these keys across an Apply, Reset, eye, or legacy hooked draw.
@@ -1364,6 +1384,10 @@ public:
             // The dashboard has independently bound its shaders, transforms,
             // samplers and raster state. Re-establish the body pipeline before
             // glass; discard every pre-Apply cache, including animated world.
+            // If there is no glass in this immutable plan, no body
+            // raster follows the dashboard. The outer StateBlock still
+            // restores and verifies the original stock pipeline.
+            if(isolated&&!glassCount)break;
             configuredGlass=true;
             if(!configureMeshPipeline()){hr=E_FAIL;break;}
             lastWorld=world;
@@ -1372,15 +1396,20 @@ public:
             // material still binds independently, but no duplicate pass writes.
             if(isolated){passBound=true;lastGlass=configuredGlass;}
           }
-          for(unsigned order=0;order<(pass?glassCount:meshes_.size());++order) {
+          for(unsigned order=0;order<(pass?glassCount:(isolated?opaqueCount:meshes_.size()));++order) {
             if(!current()){hr=E_FAIL;break;}
             // Reset/ResetEx can retire meshes_ synchronously inside any
             // driver setter. Keep only a POD snapshot of the selected
             // mesh (borrowed COM pointers, never dereferenced after loss
             // of generation). Do not hold a vector element reference
             // across driver calls, even if they return S_OK.
-            const auto m=meshes_[pass?glassOrder[order].index:order];
-            if(!MeshInDrawPass(m.glass,pass))continue;
+            const unsigned index=pass?glassOrder[order].index:(isolated?opaqueOrder[order]:order);
+            if(index>=meshes_.size()){hr=E_FAIL;break;}
+            const auto m=meshes_[index];
+            if(!MeshInDrawPass(m.glass,pass)){
+                if(isolated){hr=E_FAIL;break;}
+                continue;
+            }
             // The prepared GPU owner is immutable, but never let a bad
             // material index or incomplete VB/IB enter the raw raster path.
             if(isolated&&(!m.vb||!m.ib||!m.vertexCount||!m.indexCount||
@@ -1388,8 +1417,10 @@ public:
                 hr=E_FAIL;break;
             }
             const DashboardBinding* binding=DashboardFor(m);
-            if(!DashboardOverlayMeshVisible(binding,dashboard,embeddedNeedleMask,embeddedGearMask))
+            if(!DashboardOverlayMeshVisible(binding,dashboard,embeddedNeedleMask,embeddedGearMask)){
+                if(isolated){hr=E_FAIL;break;}
                 continue;
+            }
             const D3DMATRIX meshWorld=AnimatedWorld(world,binding,dashboard);
             // Opaque first, then tagged translucent glass. Transparent glass
             // must not write the depth buffer or hide the track from cockpit.

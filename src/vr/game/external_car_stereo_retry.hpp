@@ -51,10 +51,10 @@ struct ExternalIsolatedRetryPolicy final {
 template<class State,class Create,class Capture,class Release>
 inline bool CaptureExternalDrawState(State*& state,
     ExternalStereoRetryPolicy& retry,Create create,Capture capture,
-    Release release) noexcept {
+    Release release,bool chargeLegacyRetry=true) noexcept {
     if(create(&state) && state && capture())return true;
     if(state) {release();state=nullptr;}
-    retry.OnSoftStereoFailure();
+    if(chargeLegacyRetry)retry.OnSoftStereoFailure();
     return false;
 }
 } // namespace OutRunVR::DinoSidecar

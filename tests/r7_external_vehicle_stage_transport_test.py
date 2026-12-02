@@ -3198,7 +3198,7 @@ int main(){unsigned cases=0;for(int fault=0;fault<6;++fault){
  auto configureMeshPipeline=[&](){++in.setup;if(in.fault==4)return false;in.world=world;
   if(in.fault==5)in.live=false;
   return current();};
- unsigned glass=0;
+ unsigned glass=0,glassCount=1;
  for(unsigned pass=1;pass<2&&SUCCEEDED(hr);++pass){
 '''
 interleave_end=r'''
@@ -4039,7 +4039,7 @@ struct IDirect3DDevice9 {
  Physical p{};Resource fvfDecl{0,99};
  unsigned reads=0,writes=0,rasterWrites=0,samplerWrites=0,textureWrites=0,blocks=0,applies=0;
  unsigned failWrite=0,noOpState=0,retireWrite=0,failApply=0;
- bool live=true,allowRaster=true,allowRestore=true;
+ bool live=true,allowRaster=true,allowRestore=true,failCreate=false;
  int read(){assert(live);++reads;return S_OK;}
  int write(){assert(live);++writes;
   if(writes==retireWrite){live=allowRaster=allowRestore=false;return E_FAIL;}
@@ -4076,7 +4076,7 @@ struct IDirect3DDevice9 {
  int GetPixelShaderConstantF(unsigned i,float* out,unsigned count){std::memcpy(out,p.pc.data()+4*i,16*count);return read();}
  int SetVertexShaderConstantF(unsigned i,const float* src,unsigned count){int hr=write();if(SUCCEEDED(hr))std::memcpy(p.vc.data()+4*i,src,16*count);return hr;}
  int SetPixelShaderConstantF(unsigned i,const float* src,unsigned count){int hr=write();if(SUCCEEDED(hr))std::memcpy(p.pc.data()+4*i,src,16*count);return hr;}
- int CreateStateBlock(unsigned,IDirect3DStateBlock9** out){assert(live);++blocks;*out=new IDirect3DStateBlock9{this,{}};return S_OK;}
+ int CreateStateBlock(unsigned,IDirect3DStateBlock9** out){assert(live);++blocks;*out=new IDirect3DStateBlock9{this,{}};return failCreate?E_FAIL:S_OK;}
  int DrawIndexedPrimitive(unsigned,unsigned,unsigned,unsigned,unsigned,unsigned){assert(false);return E_FAIL;}
 };
 HRESULT IDirect3DStateBlock9::Capture(){assert(device->live);saved=device->p;return S_OK;}
@@ -4133,6 +4133,12 @@ public:
   }
  }
  void Retire(){++gpuGeneration_;owner_=nullptr;}
+ void RemoveGlass(){meshes_.erase(meshes_.begin()+2,meshes_.end());}
+ void AddSkippedGlass(){for(unsigned i=0;i<64;++i)meshes_.push_back(meshes_[2]);}
+ void OverflowPlan(){while(meshes_.size()<=MaxGroups)meshes_.push_back(meshes_[0]);}
+ unsigned LegacyCooldown()const{return stereoRetry_.remaining;}
+ unsigned PrivateCooldown()const{return isolatedRetry_.remaining;}
+ void AdmitPrivate(){assert(isolatedRetry_.AllowSeed(9));}
  void CorruptMaterial(unsigned fault){
   if(fault==0)meshes_[1].material=MaxMaterials;
   if(fault==1)cpu_.pbrMaterials.clear();
@@ -4148,12 +4154,12 @@ struct Context {
  IDirect3DDevice9* d;TestOwner* body;TestOwner* dash;
  D3DMATRIX world,view,projection;DashboardTelemetry telemetry{50.f,3000.f,2,true};
  IsolatedEyeRaster raster{};
- unsigned calls=0,raw=0,faultAt=0,fault=0;bool pbr=false;
+ unsigned calls=0,raw=0,faultAt=0,fault=0,admissionChecks=0;bool pbr=false;
  std::vector<unsigned> order;
  Context(IDirect3DDevice9* dev,TestOwner* b,TestOwner* ds,bool usePbr):d(dev),body(b),dash(ds),pbr(usePbr){
   for(unsigned i=0;i<4;++i)world.m[i][i]=view.m[i][i]=projection.m[i][i]=1.f;
   projection.m[2][3]=1.f;
-  raster={this,[](void* x) noexcept {auto& c=*static_cast<Context*>(x);return c.d->allowRaster;},
+  raster={this,[](void* x) noexcept {auto& c=*static_cast<Context*>(x);++c.admissionChecks;return c.d->allowRaster;},
    [](void* x) noexcept {auto& c=*static_cast<Context*>(x);return c.d->allowRestore;},
    [](void* x,UINT v,UINT n,void* mat,IsolatedEyeRaster::MaterialCheck check) noexcept -> HRESULT {
     auto& c=*static_cast<Context*>(x);auto& p=c.d->p;
@@ -4249,6 +4255,33 @@ int main(){
   assert(c.raw==((fault==1||fault==2)?0u:1u));
   assert(!stock.refs&&!d.fvfDecl.refs);for(auto& res:body.resource)assert(!res.refs);
   ++cases;
+ }
+ // The opaque-only pass must not query admission for excluded glass.
+ for(bool pbr:{false,true}){
+  unsigned checks=0;
+  for(bool many:{false,true}){
+   IDirect3DDevice9 d;TestOwner body(&d,pbr,false),dash(&d,pbr,true);Context c(&d,&body,&dash,pbr);
+   if(many)body.AddSkippedGlass();
+   assert(c.draw(body,IsolatedMeshPass::OpaqueOnly).isolatedEyeComplete&&c.raw==2);
+   if(many)assert(c.admissionChecks==checks);else checks=c.admissionChecks;
+   ++cases;
+  }
+  {IDirect3DDevice9 d;TestOwner body(&d,pbr,false),dash(&d,pbr,true);Context c(&d,&body,&dash,pbr);
+   body.RemoveGlass();
+   IsolatedMeshInterleave inter{&c,[](void* x,bool& dirty) noexcept{
+    auto& c=*static_cast<Context*>(x);auto r=c.draw(*c.dash,IsolatedMeshPass::All);dirty=r.receipt.stateMayBeDirty;return r.isolatedEyeComplete;
+   }};
+   assert(c.draw(body,IsolatedMeshPass::All,&inter).isolatedEyeComplete);
+   assert(c.order==std::vector<unsigned>({6,8,106})&&d.blocks==2&&d.rasterWrites==54&&d.samplerWrites==(pbr?48u:16u));
+   ++cases;
+  }
+  {IDirect3DDevice9 d;TestOwner body(&d,pbr,false),dash(&d,pbr,true);Context c(&d,&body,&dash,pbr);
+   body.OverflowPlan();assert(!c.draw(body,IsolatedMeshPass::All).isolatedEyeComplete&&!d.blocks&&!c.raw);++cases;}
+  {IDirect3DDevice9 d;TestOwner body(&d,pbr,false),dash(&d,pbr,true);Context c(&d,&body,&dash,pbr);
+   body.AdmitPrivate();d.failCreate=true;
+   const auto result=c.draw(body,IsolatedMeshPass::OpaqueOnly);
+   assert(!result.isolatedEyeComplete&&result.receipt.stateRestored&&!result.receipt.stateMayBeDirty);
+   assert(!body.LegacyCooldown()&&body.PrivateCooldown()==120&&!c.raw);++cases;}
  }
  std::cout<<"EXTERNAL_ACTUAL_WHOLE_MESH_DRAW_PASS "<<cases<<"\n";
 }

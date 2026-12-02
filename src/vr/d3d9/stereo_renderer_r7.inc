@@ -10655,6 +10655,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
             return declinePrepared();
         if(liveEscaped())return abort(IsolatedStageResult::DirtyRestore);
         if(!frameCurrent())return abort(IsolatedStageResult::Unavailable);
+        // The selected body generation owns these immutable coverage masks.
+        // Snapshot once for both eyes; do not rescan CPU bindings inside
+        // private raster callbacks. A generation change still vetoes current().
+        const unsigned embeddedNeedles=input.includeDashboard?body.HasEmbeddedSpeedAndRpm():0u;
+        const unsigned embeddedGear=input.includeDashboard?body.EmbeddedGearMask():0u;
+        if(!current())return declinePrepared();
         D3DVIEWPORT9 rasterViewport=originalViewport;
         RECT rasterScissor=originalScissor;
         static_assert(sizeof(eyeView)==sizeof(NativeVehicleStageRaster::view));
@@ -10765,8 +10771,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     // the same isolated eye attachments remain bound.
                     auto drawDashboard=[&](bool& dirty) noexcept {
                         const auto overlay=dash.DrawNativeScene(device,input.world,eyeView[eye],
-                            eyeProjection[eye],input.dashboard,body.HasEmbeddedSpeedAndRpm(),
-                            input.nativeFrame,input.pose,body.EmbeddedGearMask(),&raster);
+                            eyeProjection[eye],input.dashboard,embeddedNeedles,
+                            input.nativeFrame,input.pose,embeddedGear,&raster);
                         dirty=overlay.receipt.stateMayBeDirty;
                         return overlay.isolatedEyeComplete&&current();
                     };
