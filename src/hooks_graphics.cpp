@@ -1354,19 +1354,19 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
     static void __cdecl NativeModelQueueBegin()
     {
         using namespace OutRunVR::DinoSidecar;
-        if(auto* replay=ActiveNativeVehicleStockReplay)replay->OpenAtBoundary(NativeModelQueueEmpty());
-        Module::fn_ptr<void(__cdecl*)()>(0x52B0)();
-        if(auto* replay=ActiveNativeVehicleStockReplay){
+        ExecuteNativeQueueBegin(NativeModelQueueEmpty,[](){
+            Module::fn_ptr<void(__cdecl*)()>(0x52B0)();
+        },[](){
             const auto* mode=Module::exe_ptr<const std::uint32_t>(0x4999b0);
-            if(!QuestCockpitGlassLive::Memory(mode,sizeof(*mode))||*mode!=0u)
-                replay->failed=true;
-        }
+            return QuestCockpitGlassLive::Memory(mode,sizeof(*mode))&&*mode==0u;
+        });
     }
     static void __cdecl NativeModelQueueEnd()
     {
         using namespace OutRunVR::DinoSidecar;
-        Module::fn_ptr<void(__cdecl*)()>(0x52C0)();
-        if(auto* replay=ActiveNativeVehicleStockReplay)replay->CloseAtBoundary(NativeModelQueueEmpty());
+        ExecuteNativeQueueEnd(NativeModelQueueEmpty,[](){
+            Module::fn_ptr<void(__cdecl*)()>(0x52C0)();
+        });
     }
     static void __cdecl OnNativeRaceModel(EVWORK_CAR* player,int model,int variant)
     {

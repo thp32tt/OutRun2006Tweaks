@@ -281,7 +281,12 @@ jobs:
           assert 'input.publishCurrent(input)' in r7
           assert 'NativeEpochCounter.load(std::memory_order_acquire)!=input.nativeFrame' in source
           assert 'R7StagedVehicle=stageKey;' in stage and 'ordered->opaqueStaged=true' in stage and 'ordered->glassStaged=true' in stage
-          assert 'replay->OpenAtBoundary(NativeModelQueueEmpty())' in source and 'replay->CloseAtBoundary(NativeModelQueueEmpty())' in source
+          queue_hooks=source[source.index('static void __cdecl NativeModelQueueBegin()'):source.index('static void __cdecl OnNativeRaceModel(')]
+          queue_receipt=Path('src/vr/game/external_car_native_stock_replay.hpp').read_text()
+          assert 'ExecuteNativeQueueBegin(NativeModelQueueEmpty,' in queue_hooks and 'ExecuteNativeQueueEnd(NativeModelQueueEmpty,' in queue_hooks
+          assert queue_hooks.count('0x52B0)();')==1 and queue_hooks.count('0x52C0)();')==1
+          assert 'owner->OpenAtBoundary(isEmpty)' in queue_receipt and 'owner->CloseAtBoundary(isEmpty)' in queue_receipt
+          assert 'owner->NotifyFailedBoundary(true)' in queue_receipt
           assert 'TransferIsolatedPair(ownerCurrent,candidateCurrent,' in r7
           assert 'R7TransferStagedVehicle(' in r13
           assert 'R7TransferStagedVehicle(' in Path('src/vr/d3d9/stereo_renderer_r29.cpp').read_text()

@@ -192,5 +192,41 @@ int main(){
     {NativeVehicleStockReplay a{},b{};ScopedNativeVehicleStockReplay first(a);
      {ScopedNativeVehicleStockReplay nested(b);assert(a.failed&&b.failed);}
      assert(ActiveNativeVehicleStockReplay==&a);}++cases;
+    // Actual queue wrapper: the original functions always execute once.
+    // A different receipt appearing during the physical queue is never
+    // adopted; failed mode/entry/close immediately notifies the old owner.
+    for(unsigned closing=0;closing<2;++closing)for(unsigned fault=0;fault<6;++fault){
+        NativeVehicleStockReplay a{},b{};unsigned stock=0,notifications=0,checks=0;
+        a.orderedStage=true;a.stageContext=&notifications;
+        a.stageBoundary=[](void* ctx,NativeVehicleStockReplay& r,bool) noexcept {
+            if(r.failed)++*static_cast<unsigned*>(ctx);
+            return !r.failed;
+        };
+        ScopedNativeVehicleStockReplay scope(a);
+        if(closing)a.Open(true);
+        if(fault==4)ActiveNativeVehicleStockReplay=nullptr;
+        if(fault==5)a.failed=true;
+        auto empty=[&](){++checks;return fault!=2;};
+        auto physical=[&](){++stock;if(fault==3)ActiveNativeVehicleStockReplay=&b;};
+        if(closing)ExecuteNativeQueueEnd(empty,physical);
+        else ExecuteNativeQueueBegin(empty,physical,[&](){++checks;return fault!=1;});
+        assert(stock==1&&!b.failed&&!b.opened&&!b.closed);
+        assert(a.failed==(fault==2||fault==3||fault==5||(!closing&&fault==1)));
+        assert(bool(notifications)==(fault==2||fault==5||(!closing&&fault==1)));
+        if(fault==4)assert(!checks&&!a.failed);
+        ActiveNativeVehicleStockReplay=&a;++cases;
+    }
+    for(unsigned fault=0;fault<3;++fault){
+        NativeVehicleStockReplay a{};unsigned notified=0;
+        a.orderedStage=true;a.stageContext=&notified;
+        a.stageBoundary=[](void* p,NativeVehicleStockReplay& r,bool) noexcept{
+            if(r.failed)++*static_cast<unsigned*>(p);
+            return !r.failed;
+        };
+        ScopedNativeVehicleStockReplay owner(a);a.Open(true);
+        {ScopedNativeVehiclePhysical physical(fault!=1);
+         if(fault!=2){++a.omitted[0];++a.omitted[1];}}
+        assert(a.failed==bool(fault)&&bool(notified)==bool(fault));++cases;
+    }
     std::cout<<"EXT16_A4_NATIVE_STOCK_REPLAY_PASS "<<cases<<"\n";
 }

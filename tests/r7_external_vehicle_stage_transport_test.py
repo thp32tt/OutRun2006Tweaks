@@ -3354,6 +3354,75 @@ int main(){unsigned cases=0;
      NativeVehicleStockReplay receipt{};
      assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
      assert(f.Stage()==IsolatedStageResult::Complete&&rawCalls==6);++cases;}
+    // The actual production stock queue bridge retains the receipt across
+    // the physical queue callback. A mode failure immediately retires R7.
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{},other{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=true;receipt.stageContext=&f;
+        receipt.stageBoundary=[](void* context,NativeVehicleStockReplay& r,bool before) noexcept{
+            auto& x=*static_cast<Fixture*>(context);
+            return StageNativeVehicleQueueBoundary(&x.d,x.input,r,before);
+        };
+        ScopedNativeVehicleStockReplay owner(receipt);unsigned opens=0,closes=0;
+        ExecuteNativeQueueBegin([](){return true;},[&](){++opens;
+            if(fault==2){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+            if(fault==3)ActiveNativeVehicleStockReplay=&other;
+        },[&](){return fault!=1&&fault!=2;});
+        assert(opens==1&&rawCalls==8);
+        if(fault==3)ActiveNativeVehicleStockReplay=&receipt;
+        if(fault==4){
+            {ScopedNativeVehiclePhysical physical(false);}
+            assert(receipt.failed&&!ExternalAtomicReplayEpoch);
+        }
+        if(!fault){
+            {ScopedNativeVehiclePhysical physical(true);
+             for(unsigned eye=0;eye<2;++eye){
+                 auto token=R7CaptureNativeStockOmission();assert(token.owner==&receipt);
+                 R7CompleteNativeStockOmission(token,eye,S_OK);
+             }}
+        }
+        ExecuteNativeQueueEnd([](){return true;},[&](){++closes;});
+        assert(closes==1&&receipt.failed==bool(fault)&&!other.opened&&!other.closed);
+        assert(ExternalAtomicReplayEpoch==(fault==2||!fault?PresentEpoch:0u));
+        f.Restored();++cases;
+    }
+    // Admission/completion and the actual independent producer ticket
+    // cannot be carried across a callback that installs a successor frame.
+    for(unsigned route=0;route<5;++route)for(unsigned fault=0;fault<4;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{},other{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        ScopedNativeVehicleStockReplay owner(receipt);
+        receipt.Open(true);receipt.EnterPhysical(true);
+        OutRunVR::GameSemantic::auxSemantic=route?2:0;
+        ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,0,1}});
+        R7NativeOmissionTicket ticket{};
+        if(route==1)ticket=R7CaptureNativeStockOmission();
+        const R7NativeAuxiliaryStamp stamp{};
+        if(route==1)assert(ticket.owner==&receipt);
+        const auto token=route==3?stamp.ReservePhysical():0;
+        if(route==3)assert(token);
+        static unsigned mutation;mutation=fault;
+        static NativeVehicleStockReplay* successor;successor=&other;
+        static bool once;once=false;
+        receipt.stereoCurrent=[](const NativeVehicleStereoWitness&) noexcept{
+            if(once)return true;
+            once=true;
+            if(mutation==1){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+            if(mutation==2){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=PresentEpoch;}
+            if(mutation==3)ActiveNativeVehicleStockReplay=successor;
+            return true;
+        };
+        if(route==0)assert(bool(R7CaptureNativeStockOmission().owner)==!fault);
+        if(route==1){R7CompleteNativeStockOmission(ticket,0,S_OK);assert(receipt.auxiliary[0]==unsigned(!fault));}
+        if(route==2)assert(stamp.Current()==!fault);
+        if(route==3)assert(stamp.RecordShared(token)==!fault);
+        if(route==4){R7NativeOuterRasterScope outer;assert(outer.Active()==!fault);outer.Complete(true);}
+        assert(!other.omitted[0]&&!other.auxiliary[0]&&!other.outerRasterScopes);
+        if(fault==1||fault==2)assert(ExternalAtomicReplayEpoch==PresentEpoch);
+        ActiveNativeVehicleStockReplay=&receipt;
+        OutRunVR::GameSemantic::auxSemantic=0;++cases;
+    }
     // Shadow, HUD, marker and passenger commands are not body omissions.
     for(unsigned semantic=1;semantic<=4;++semantic){
         Fixture f;NativeVehicleStockReplay replay{};

@@ -4455,6 +4455,28 @@ int main(){
   assert(!live->refs&&!candidate->refs);
   reset();++cases;
  }
+ // Native screen admission itself can cross a Present or same-frame
+ // generation boundary before a stock or private explicit write starts.
+ for(unsigned copy=0;copy<2;++copy)for(unsigned fault=0;fault<2;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=true;replay.opaqueStaged=replay.glassStaged=true;
+  replay.opened=replay.closed=3;replay.physicalEntries=1;replay.omitted[0]=replay.omitted[1]=1;
+  replay.stereoWitness.pose=7;
+  static unsigned mutation;mutation=fault;
+  replay.stereoCurrent=[](const NativeVehicleStereoWitness&) noexcept{
+   if(mutation)++R7CandidateBoundarySerial;else ++PresentEpoch;
+   ExternalAtomicReplayEpoch=PresentEpoch;return true;
+  };
+  {
+   ScopedNativeVehicleStockReplay scope(replay);
+   RECT part{0,0,100,100};
+   const auto hr=copy?StretchRectDest(&game,&aux,nullptr,&left,&part,0):ColorFillDest(&game,&left,&part,73);
+   assert(hr==E_FAIL&&!fills&&!copies&&ExternalAtomicReplayEpoch==PresentEpoch);
+   assert(!replay.auxiliary[0]&&!replay.openRasterTicket);
+  }
+  reset();++cases;
+ }
  // Full standalone fill proof also crosses physical GetContainer/RT
  // readback before the common copy/write owner captures its own boundary.
  for(unsigned fault=0;fault<3;++fault){

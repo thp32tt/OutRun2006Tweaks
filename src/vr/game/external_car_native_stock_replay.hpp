@@ -408,13 +408,16 @@ struct NativeVehicleStockReplay {
     }
     // Called by the actual native queue begin/end hooks. The original
     // queue operation still runs even when a candidate stage is rejected.
+    void NotifyFailedBoundary(bool before) noexcept {
+        if(orderedStage&&failed&&stageBoundary)stageBoundary(stageContext,*this,before);
+    }
     void OpenAtBoundary(bool empty) noexcept {
         if(orderedStage&&empty&&!failed&&
             (!stageBoundary||!stageBoundary(stageContext,*this,true)))failed=true;
         Open(empty);
         // A failed queue entry is a retirement notification only. The
         // production callback must never stage a failed receipt.
-        if(orderedStage&&failed&&stageBoundary)stageBoundary(stageContext,*this,true);
+        NotifyFailedBoundary(true);
     }
     void CloseAtBoundary(bool empty) noexcept {
         Close(empty);
@@ -463,6 +466,34 @@ struct NativeVehicleStockReplay {
 };
 inline thread_local NativeVehicleStockReplay* ActiveNativeVehicleStockReplay=nullptr;
 inline std::atomic<bool> NativeVehicleModelEdgesReady{false},NativeVehiclePmtConsumerReady{false};
+// The physical stock begin/end may synchronously invoke another owner.
+// Never adopt that owner's receipt on return. The original queue runs
+// exactly once, even when its optional private replacement has failed.
+template<class Empty,class Stock,class Begun>
+void ExecuteNativeQueueBegin(Empty&& empty,Stock&& stock,Begun&& begun) noexcept {
+    auto* const owner=ActiveNativeVehicleStockReplay;
+    if(owner){
+        const bool isEmpty=empty();
+        if(ActiveNativeVehicleStockReplay==owner)owner->OpenAtBoundary(isEmpty);
+        else owner->failed=true;
+    }
+    stock();
+    if(!owner)return;
+    if(ActiveNativeVehicleStockReplay!=owner){owner->failed=true;return;}
+    const bool mode=begun();
+    if(ActiveNativeVehicleStockReplay!=owner){owner->failed=true;return;}
+    if(!mode){owner->failed=true;owner->NotifyFailedBoundary(true);}
+}
+template<class Empty,class Stock>
+void ExecuteNativeQueueEnd(Empty&& empty,Stock&& stock) noexcept {
+    auto* const owner=ActiveNativeVehicleStockReplay;
+    stock();
+    if(!owner)return;
+    if(ActiveNativeVehicleStockReplay!=owner){owner->failed=true;return;}
+    const bool isEmpty=empty();
+    if(ActiveNativeVehicleStockReplay!=owner){owner->failed=true;return;}
+    owner->CloseAtBoundary(isEmpty);
+}
 struct ScopedNativeVehicleStockReplay {
     NativeVehicleStockReplay* previous;
     explicit ScopedNativeVehicleStockReplay(NativeVehicleStockReplay& r) noexcept:
@@ -482,9 +513,17 @@ struct ScopedNativeVehiclePhysical {
         // Native shadows and other legitimate draws between model groups
         // must be replayed in both scenes, not interpreted as failed body
         // ownership. Only a physical entry INSIDE a model group can omit.
-        if(replay)replay->EnterPhysical(owned);
+        if(replay){
+            replay->EnterPhysical(owned);
+            if(ActiveNativeVehicleStockReplay==replay)replay->NotifyFailedBoundary(true);
+        }
     }
-    ~ScopedNativeVehiclePhysical(){if(replay)replay->LeavePhysical();}
+    ~ScopedNativeVehiclePhysical(){
+        if(replay){
+            replay->LeavePhysical();
+            if(ActiveNativeVehicleStockReplay==replay)replay->NotifyFailedBoundary(false);
+        }
+    }
     ScopedNativeVehiclePhysical(const ScopedNativeVehiclePhysical&)=delete;
     ScopedNativeVehiclePhysical& operator=(const ScopedNativeVehiclePhysical&)=delete;
 };
