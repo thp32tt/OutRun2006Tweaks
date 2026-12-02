@@ -683,10 +683,10 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 213,
-      "latest_material_sha": "4af1e766224baf29485494726cac2c5d94bf5ef2",
-      "latest_static_ci": "FOCUSED_SAMPLER_OUTPUT_RECOVERY_PASS_18; FOCUSED_RETAINED_VEHICLE_STATE_PASS_89; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "Connect actual sparse MRT/INTZ producer and substitution into the complete ordered GpuOwner body/dashboard/glass fixture (not manually injected graphs); verify remaining cross-witness mutations and native A3/A4 final publication without changing admission. Profile redundant constant/output readbacks only after proving ownership."
+      "debug_cycles": 214,
+      "latest_material_sha": "dd15a3446feb6ba6da1ad372086c9ea67a694c9e",
+      "latest_static_ci": "FOCUSED_PHYSICAL_RASTER_STATE_PASS_13; ACTUAL_ORDERED_R7_MRT_INTZ_PASS_5; ACTUAL_NATIVE_PUBLICATION_VETO_PASS_10; EXACT_SHA_CI_UNVERIFIED",
+      "next_focus": "Run actual GpuOwner DrawNativeScene with a physical D3D9 state mock in the ordered R7 producer fixture (current mesh owner is mocked); verify material/raster cross-witness changes, including getter-induced mutation and recovery. Optimize only proven redundant reads; then inactive candidate transport/final exact-SHA Windows build."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
@@ -896,6 +896,28 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 214,
+      "base_head": "bf639216c21491bd4a1e0e33c58f220047ced1bd",
+      "source_material_sha": "dd15a3446feb6ba6da1ad372086c9ea67a694c9e",
+      "source_commits": [
+        "dd15a3446feb6ba6da1ad372086c9ea67a694c9e"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "ab0f5159107d0c6b2873479d6b3077f52cd6af8e",
+        "src/vr/game/dino_external_d3d9.hpp": "32540fd9d02172b497e12b5e42c5e3b03d92c745",
+        "src/vr/game/external_car_pbr_constants.hpp": "c7515469bde722122150455bf47aeb045ee4091f",
+        "tests/r7_auxiliary_fill_provenance_test.py": "d94ab040b129f94d0d3a8228757722abfe23d72e",
+        "tests/r7_external_vehicle_stage_transport_test.py": "f6aaabee31a83fb09beef23f20de7c70e2982882"
+      },
+      "focus": "A2 actual isolated mesh physical depth/blend/transform witness, real ordered R7 MRT/INTZ integration fixture, inactive A3/A4 publication veto",
+      "implementation": "Actual GpuOwner captures 12 physical raster state values and three transform matrices before StateBlock capture; verifies critical depth/blend values and fixed-function transforms or existing PBR registers at isolated DIP, retains stock state for joint bounded repair, rejects repaired candidate receipt. Actual R7 final candidate validator rejects reset-in-flight, active/unknown query and StateBlock recording before/after native publish callback. Combined fixture runs actual native admission, opaque/dashboard stage, body omission, sparse MRT+INTZ producer, sampler substitution, glass boundary and final native receipt; D3D9 and GpuOwner mesh submission mocked.",
+      "test": "Focused C++17 actual state bank 13, actual ordered R7 producer/stage 5, actual A3/A4 publication veto 10 = 28 PASS. Fixed initial test harness duplicate definition and mock aggregate assignment before pass. N100 used for extracted-source compile only. Full GpuOwner/Windows build and whole CI not executed.",
+      "ci": "Existing push CI unchanged; exact SHA CI unverified. HMD UNTESTED. No score credit.",
+      "remaining": "Actual GpuOwner integrated fixture still uses mock mesh owner; arbitrary getter-induced state mutation not exhaustively proved; added physical state getters unprofiled. A1-A5 IN_PROGRESS/A6 PENDING. No activation or publication.",
+      "next_source_action": "Run actual GpuOwner DrawNativeScene with a physical D3D9 state mock in the ordered R7 producer fixture (current mesh owner is mocked); verify material/raster cross-witness changes, including getter-induced mutation and recovery. Optimize only proven redundant reads; then inactive candidate transport/final exact-SHA Windows build."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 213,
       "base_head": "8db2369e81b227e205a511b2df928cd92a749181",
       "source_material_sha": "4af1e766224baf29485494726cac2c5d94bf5ef2",
@@ -915,29 +937,6 @@
       "ci": "Existing push CI unchanged; exact-SHA full CI unverified. HMD UNTESTED. No score credit.",
       "remaining": "A1-A5 IN_PROGRESS/A6 PENDING. Full actual ordered producer + GpuOwner fixture remains disconnected; bounded checks cannot prove arbitrary reentrant mutation. Additional output/constant reads unprofiled. No activation or publication.",
       "next_source_action": "Connect actual sparse MRT/INTZ producer and substitution into the complete ordered GpuOwner body/dashboard/glass fixture (not manually injected graphs); verify remaining cross-witness mutations and native A3/A4 final publication without changing admission. Profile redundant constant/output readbacks only after proving ownership."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 212,
-      "base_head": "35f742e60fe158db926d09e3210924e08b615684",
-      "source_material_sha": "8a3e936cb2ff3af933c945c4a193ba694cae2ec8",
-      "source_commits": [
-        "520951e23488d39f53e633260f30772468ee951d",
-        "352e367b5a1fc6abfaa2e7241ab8ca1c439a6dcc",
-        "8a3e936cb2ff3af933c945c4a193ba694cae2ec8"
-      ],
-      "source_blob_sha1": {
-        "src/vr/game/dino_external_d3d9.hpp": "f1371b926a35a5a1e6c774b4fa3a17be729127b3",
-        "src/vr/game/external_car_pbr_constants.hpp": "bcb8d9f571736ccd95c40e120da8b6b416f9e037",
-        "src/vr/d3d9/stereo_renderer_r7.inc": "0fe9d0dff19bc59b95daf05689d4d25bb6f65802",
-        "tests/r7_external_vehicle_stage_transport_test.py": "3ee0e5d87c55ee1b3e2a6b1c8b4a17635cb9c9dc"
-      },
-      "focus": "A2 actual PBR register witness; A3/A4 provisional native finish exclusion",
-      "implementation": "Capture and verify actual VS c0..14/PS c0..1 around isolated body/dashboard/glass raster; expected world/normal, eye view/projection and material registers follow existing cached writes. Original stock register capture/restore and final joint readback preserve fail-closed receipt; failed corrective write never certifies, both banks attempted while owner remains valid. Per-eye current/restorable observed loss is sticky and separate. A4 final native validation now owns provisional finish scope; A3 candidate transfer/current and new native stage admission reject it until final physical readback succeeds; busy-slot veto remains first. Reentrant getter regression includes clean completion and serial mutation dirty rejection.",
-      "test": "Local g++ C++17 -Wall -Wextra -Werror -pedantic actual new constant header plus mock PASS 11. Committed header FNV32 2220939556 and test FNV32 3543438921 identical to local inputs. Two actual native finish reentry regression cases added, not executed locally; full fixture and Windows x86/x64 compile/CI unverified. Prior source 211 PR-only run query empty.",
-      "ci": "Existing push CI unchanged; exact SHA CI unverified, no score credit.",
-      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Actual ordered sparse MRT/INTZ fixture not yet wired, no complete arbitrary cross-witness mutation tracking; extra physical shader constant getters per PBR DIP unprofiled, Quest3 and private 16-car assets unverified.",
-      "next_source_action": "Connect actual sparse MRT/INTZ producer and sampler-substitution calls into ordered native body/dashboard/glass fixture; check failure paths and optimize verified register reads without weakening fallback."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
