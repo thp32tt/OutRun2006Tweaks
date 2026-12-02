@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 221,
-      "latest_material_sha": "8f3e2ef92179ee277a267fcf871d44b5de6a7216",
-      "latest_static_ci": "ACTUAL_R33_FASTWORLD_R30_XYZRHW_R29_RASTER_GUARD_PASS_28; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "Execute complete R30/R33 shader-HUD upper callers in the same candidate/stock graph, including exact source retirement and physical WVP proof; connect full upper paths to actual atomic transport/Present, then exact-SHA Windows CI and hardware profiling. Keep activation guard closed; no HMD pass."
+      "debug_cycles": 223,
+      "latest_material_sha": "7f17ad3b18f431be66591beaf2e27ae1824d5766",
+      "latest_static_ci": "ACTUAL_R33_FASTWORLD_R30_XYZRHW_R29_RASTER_GUARD_STOCK_PROOF_PASS_38; EXACT_SHA_CI_UNVERIFIED",
+      "next_focus": "Finish actual R30 shader HUD and R33 HUD whole-function mock execution (including exact producer retirement, initial rollback and physical stock graph faults); connect F11/ImGui projection/scissor restore to independent stock proof, then combined upper caller to atomic Present/transport. Continue inactive A3/A4 dependencies; no guard release or HMD claim."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-02T19:23:39+09:00",
+  "last_updated_kst": "2026-12-02T20:11:28+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,29 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 223,
+      "base_head": "d647af0bee1ce6e82982ac84d4522d4ee3390b22",
+      "source_material_sha": "7f17ad3b18f431be66591beaf2e27ae1824d5766",
+      "source_commits": [
+        "7f17ad3b18f431be66591beaf2e27ae1824d5766"
+      ],
+      "source_blob_sha1": {
+        "src/vr/core/r29_owner_api.hpp": "3105d078383685a544ab3c4a0cabf98175884123",
+        "src/vr/d3d9/stereo_renderer_r29.cpp": "f0cbd5201967420ce5144db178051f0d94693c87",
+        "src/vr/d3d9/stereo_renderer_r30.cpp": "d49a96906f14ccfec2ac0cdc7d17af86c1d9e46e",
+        "src/vr/d3d9/stereo_renderer_r32.cpp": "53e08a0ef2b965b7dab6bf4edd17cf6ce045a81f",
+        "src/vr/d3d9/stereo_renderer_r33.cpp": "d91ac079c46fff836cf37e6d5b284e227034bdf0",
+        "tests/r7_external_vehicle_stage_transport_test.py": "a86c609f11c58992125d7f51c0c81a8c3de89c2d"
+      },
+      "focus": "A2 actual upper caller stock restore and A3/A4 private candidate veto versus stock fallback",
+      "implementation": "Shared R29 physical c64-c67 and stock RT/depth/viewport/scissor proof independent of candidate admission. R32 batch and single-register rollback reuse proof without duplicate WVP read. R30 XYZRHW/shader HUD and R33 fast world/HUD consume real stock completion verdict, including early left rollback and post-left graph checks; reject stale right replay and pair publication. R33 projected marker copied before reentrant GetFVF with lifetime fence. Ordinary inactive route avoids extra proof getters. Guard unchanged.",
+      "test": "Final focused C++17 -Wall -Wextra -Werror -pedantic actual extracted R33 fast world, R30 XYZRHW, R29 raster guard and owner/restore functions: 38 PASS. Includes new changed post-left viewport, failed WVP read, graph mutation during WVP getter, direct good/dirty/revoked/retired/ordinary stock proof. N100 focused compile only after local GitHub DNS failure; no full historical suite.",
+      "ci": "Automatic push CI unchanged; exact source SHA combined statuses empty, exact-SHA CI UNVERIFIED. No score credit.",
+      "remaining": "R30/R33 complete shader HUD and F11 whole-function execution, full combined upper caller to physical Present, Windows TU/CI, GPU/120fps profiling, package and HMD UNTESTED. Activation guard remains closed; A2 not complete; A3/A4 inactive.",
+      "next_source_action": "Finish actual R30 shader HUD and R33 HUD whole-function mock execution (including exact producer retirement, initial rollback and physical stock graph faults); connect F11/ImGui projection/scissor restore to independent stock proof, then combined upper caller to atomic Present/transport. Continue inactive A3/A4 dependencies; no guard release or HMD claim."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 221,
       "base_head": "235d81dc669e54a086732ca57f02add83a61dd43",
       "source_material_sha": "8f3e2ef92179ee277a267fcf871d44b5de6a7216",
@@ -918,32 +941,6 @@
       "ci": "Automatic push CI unchanged; exact-SHA CI unverified. Full Windows TUs, physical Present, GPU and HMD UNTESTED. No score credit.",
       "remaining": "Complete R30/R33 shader-HUD functions were modified but not whole-function executed in this focused test; physical Windows D3D9Ex, Present, GPU cost/120fps, exact-SHA CI and packaging unverified. A1-A5 IN_PROGRESS; A6 PENDING. Runtime guard closed.",
       "next_source_action": "Execute complete R30/R33 shader-HUD upper callers in the same candidate/stock graph, including exact source retirement and physical WVP proof; connect full upper paths to actual atomic transport/Present, then exact-SHA Windows CI and hardware profiling. Keep activation guard closed; no HMD pass."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 220,
-      "base_head": "99e9da3c3dba1627655857a54410ec67729fe0f1",
-      "source_material_sha": "6804d109413968ce9c0767b47034533d25a0ad7a",
-      "source_commits": [
-        "6804d109413968ce9c0767b47034533d25a0ad7a"
-      ],
-      "source_blob_sha1": {
-        "src/vr/core/r29_owner_api.hpp": "d0b9801715bdd7aa6bac1af686fbdcf4e5975445",
-        "src/vr/d3d9/stereo_renderer_r29.cpp": "a73a3fdc3669f08d93ac203105f976ef5dc1db47",
-        "src/vr/d3d9/stereo_renderer_r30.cpp": "e9e27cb4b9f633c530e1b62589ee1a5b2e8e74bc",
-        "src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp": "0d653459472914ca7d5aa0c23737f180753448f9",
-        "src/vr/d3d9/stereo_renderer_r32.cpp": "8ab12feacb171941f6ca75fd189d34da7d66bbf0",
-        "src/vr/d3d9/stereo_renderer_r33.cpp": "cc16ccc83f6112aa7ac058aee7097dad7db05c07",
-        "src/vr/d3d9/stereo_renderer_r7.inc": "b3a2abf5f4d597640e291a0b77436d3b63746973",
-        "tests/r7_auxiliary_fill_provenance_test.py": "c0106f3edda32813d32b5dffb246fa159b0662de",
-        "tests/r7_external_vehicle_stage_transport_test.py": "b587c9b781837e2035c88a8b8ca6f1beaa3df945"
-      },
-      "focus": "A2 upper native stereo ownership and stock clip restoration; A3/A4 actual combined graph to atomic publication and fallback",
-      "implementation": "R7 physical stock clip capture verifies target/depth/viewport graph; restores clip across RIGHT RT bind and final LEFT restore, with candidate-only decline distinguished from dirty stock or retired frame. Skip redundant scissor setter and second graph read when physical clip already matches; no extra clip IO in ordinary path. R29OwnerEyeScope and R7NativeOuterRasterScope carry clip evidence into actual R30 XYZRHW/shader HUD, R26-safe, R32 restore, R33 fast world/shader HUD and top-level native Clear paths. Restore remains independent on same-frame HRESULT failure, with stale-frame checks and existing guards. Combined actual mesh/PBR, sparse MRT/INTZ, passenger, glass/HUD, scoped clip restore, transfer, stock reserve, EVENT completion and shared descriptor writer now execute in one mock device graph.",
-      "test": "Focused C++17 actual extracted R29/R32 owner/restore and full ClearDest/transport 70 PASS; combined real stage+raw graph+publication 48 PASS. Fixed/PBR, depthless and depth-bound, no-op clip setter, dirty RT/MRT, getter failure, candidate retirement, restore failure, EVENT Issue admission revocation, pending EVENT, GetData revocation, descriptor revocation, shared pose/serial invalidation, paired private versus stock reserve output. Total 118 focused scenarios. Harness extraction/type conflicts and cross-case sealed serial reset corrected; final focused tests passed before source commit. N100 focused compilation only; no full historical rerun.",
-      "ci": "Automatic push CI unchanged; exact-SHA CI unverified. Full Windows TUs, physical Present, GPU and HMD UNTESTED. No score credit.",
-      "remaining": "Full R30/R33 caller functions not executed as entire functions; actual common owner/restore and full ClearDest exercised. Physical Windows D3D9Ex device, frame Present, 120fps performance, exact-SHA CI and packaging unverified. A1-A5 IN_PROGRESS, A6 PENDING. Runtime guard remains closed.",
-      "next_source_action": "Complete direct upper R30/R33 whole-function execution with private candidate and stock fallback under reentrant reset; reduce remaining repeated physical graph queries only with measured ownership-safe proof, then run exact-SHA Windows build/CI and hardware profiling. Maintain activation guard; no HMD pass."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
