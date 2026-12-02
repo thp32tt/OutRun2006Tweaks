@@ -55,7 +55,8 @@ bool RestoreWvpOneRegisterAtATime(void*,const float*){return true;}
 bool FormatHasStencil(D3DFORMAT f){return f==2;}
 struct Candidate{std::uint64_t generation=1;void Reset(){++generation;if(!generation)++generation;}} ExternalAtomicCandidates;
 std::uint64_t PresentEpoch=5,R7CandidateBoundarySerial=0,R7CoreRetirementSerial=0,R7TransportRetirementSerial=0;
-unsigned R7CoreReleaseDepth=0;bool R7CoreInitInFlight=false,R7DirectAllocationInFlight=false;
+unsigned R7CoreReleaseDepth=0,R7DirectRetirementDepth=0;bool R7CoreInitInFlight=false,R7DirectAllocationInFlight=false;
+std::uint64_t R7ProbeRetirementSerial=0; struct ProbeHost{unsigned hostPid=0;} R7ProbeHost;int* R7ProbeShared=nullptr;
 std::uint64_t R7EyeStateGeneration(){return ExternalAtomicCandidates.generation;}
 std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame(){return {PresentEpoch,R7CandidateBoundarySerial};}
 IDirect3DSurface9 *BackBuffer=nullptr,*TrackedRenderTarget=nullptr,*TrackedDepthStencil=nullptr,
@@ -85,6 +86,7 @@ void RetireDirectInteropProbePublication(){}
 void RetireDirectTransportFramePublications(){}
 bool EnsureRenderFrameState(){return true;}
 bool EnsureDirectInteropProbe(void*){return true;}
+bool R7VerifiedInteropCurrent(){return true;}
 UINT targetW=1024,targetH=768;
 bool DirectTransportTargetSize(void*,UINT& w,UINT& h){w=targetW;h=targetH;return true;}
 D3DFORMAT ChooseDirectTransportFormat(D3DFORMAT f){return f;}
@@ -221,6 +223,10 @@ int main(){
         assert(slot==(fault?&successor:&incoming)&&!old.refs);
         ReleaseCom(slot);assert(!incoming.refs&&!successor.refs);++cases;
     }
+    // An extent update during ring allocation must not publish old dimensions.
+    {IDirect3DDevice9 d;assert(EnsureStereoResources(&d));d.allocationCallback=[](){targetW=1280;};
+     assert(!EnsureDirectTransportResources(&d)&&!DirectTransportResourcesReady);
+     targetW=1024;clean(d);++cases;}
     std::cout<<"R7_INITIAL_STEREO_RESOURCE_TRANSACTION_PASS "<<cases<<"\n";
 }
 '''

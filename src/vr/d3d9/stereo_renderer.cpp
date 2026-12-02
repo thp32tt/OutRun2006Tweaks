@@ -974,6 +974,11 @@ namespace OutRunVRStereo
                     holdVerifiedStereo=directOnly||R9MonoElisionArmed;
                 }
             }
+            if(composedStereo&&SUCCEEDED(hr)&&!FrameStereoIncomplete&&directTransport&&!atomicPair&&
+                !PublishRenderFrame(OutRunVR::StereoSbsActive,pendingFrameId,pendingPoseSequence,presentStart.QuadPart,
+                    OutRunVR::StereoFailureNone,&FrameStereoMetadata,false,true)){
+                directTransport=false;composedStereo=false;holdVerifiedStereo=directOnly||R9MonoElisionArmed;
+            }
 			if (composedStereo && SUCCEEDED(hr) && !FrameStereoIncomplete)
 			{
 				if (directTransport && HostDirectTransportReady() && !R9MonoElisionArmed)
@@ -985,8 +990,8 @@ namespace OutRunVRStereo
 				if (R9MonoElisionArmed)
 					R9MonoElisionFailureStreak = 0;
 				PublishStereoState(OutRunVR::StereoSbsActive, true, pendingPoseSequence, pendingFrameId);
-				if(!atomicPair)PublishRenderFrame(OutRunVR::StereoSbsActive, pendingFrameId, pendingPoseSequence,
-					presentStart.QuadPart, OutRunVR::StereoFailureNone, &FrameStereoMetadata, false, directTransport);
+				if(!atomicPair&&!directTransport)PublishRenderFrame(OutRunVR::StereoSbsActive, pendingFrameId, pendingPoseSequence,
+					presentStart.QuadPart, OutRunVR::StereoFailureNone, &FrameStereoMetadata, false, false);
 				if (!FirstStereoActiveLogged)
 				{
 					FirstStereoActiveLogged = true;

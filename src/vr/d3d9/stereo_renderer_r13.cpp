@@ -257,7 +257,7 @@ namespace OutRunVRStereo
             const auto generation=DirectTransportGeneration;
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             auto current=[&](){return DirectTransportResourcesReady&&DirectTransportGeneration==generation&&
-                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&!R7CandidateResetInFlight;};
+                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&!R7CandidateResetInFlight&&R7VerifiedInteropCurrent();};
             const std::uint32_t preferred =
                 (frameId - 1u) % OutRunVR::RenderFrameRingSize;
             std::uint32_t selected = OutRunVR::RenderFrameRingSize;

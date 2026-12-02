@@ -8,6 +8,7 @@ import tempfile
 root=Path(__file__).resolve().parent.parent
 subprocess.run(["python3",str(root/"tests/internal_wvp_write_test.py")],check=True)
 subprocess.run(["python3",str(root/"tests/r7_initial_stereo_resource_transaction_test.py")],check=True)
+subprocess.run(["python3",str(root/"tests/r7_interop_probe_transaction_test.py")],check=True)
 subprocess.run(["python3",str(root/"tests/r31_world_wvp_ownership_test.py")],check=True)
 r7=(root/"src/vr/d3d9/stereo_renderer_r7.inc").read_text()
 gpu=(root/"src/vr/game/dino_external_d3d9.hpp").read_text()
@@ -318,6 +319,8 @@ struct R7AtomicCandidatePair {
 std::uint64_t PresentEpoch=9,ExternalAtomicReplayEpoch=9,R7CandidateBoundarySerial=0,FrameStereoPoseSequence=7,DirectTransportGeneration=4;
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 bool FrameStereoIncomplete=false,FrameRightDrawFailed=false,R7CandidateResetInFlight=false,InternalStereoPass=false,R7VehicleStageInFlight=false,R7NativeFinishInFlight=false,DirectTransportResourcesReady=true;
+bool probeCurrent=true;unsigned copyProbeLossAt=0;
+bool R7VerifiedInteropCurrent(){return probeCurrent;}
 OutRunVRRenderer::LatchedStereoFrame FrameStereoMetadata;
 using NativeEyeMatrices=float[2][16];
 NativeEyeMatrices nativeEyes{};
@@ -432,6 +435,7 @@ struct StretchHook {
         if(copyCalls==copyMutationAt)R7InvalidateSealedContent();
         if(copyCalls==copyStereoDriftAt)FrameStereoMetadata.effectiveEyePosition[1][0]+=0.125f;
         if(copyCalls==copyResetAt){++DirectTransportGeneration;DirectTransportResourcesReady=false;}
+        if(copyCalls==copyProbeLossAt)probeCurrent=false;
         if(copyCalls==copyRecreateAt)++DirectTransportGeneration;
         if(copyCalls==copyAssetRetire)++(retireDashboard?dashGeneration:bodyGeneration);
         return S_OK;
@@ -983,6 +987,7 @@ struct Fixture {
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=copyFailSecond=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
         onFenceRelease=nullptr;
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
+        probeCurrent=true;copyProbeLossAt=0;
         onFencePoll=nullptr;copyStereoDriftAt=0;
         rawMutationAt=auxRestoreCalls=rawFovDriftAt=rawWriterAt=0;auxRestoreFail=lateRestoreAux=false;
         rawSuccessor=rawSuccessorFault=rawSuccessorEpoch=stateRestoreAttempts=0;
@@ -3835,6 +3840,22 @@ int main(){unsigned cases=0;
      assert(!R7ExpectedPhysicalPresentDevice);}assert(R7ExpectedPhysicalPresentDevice==&f.d);}
      assert(!R7ExpectedPhysicalPresentDevice);++cases;}
     // Reclaim only exact producer and host GPU-completion ownership.
+    // Actual classic, R13 and R32 physical copy paths reject host/probe
+    // retirement before the first copy, or between LEFT and RIGHT.
+    for(unsigned owner=0;owner<3;++owner)for(unsigned fault=0;fault<3;++fault){
+        Fixture f;
+        if(fault==1)probeCurrent=false;
+        if(fault==2)copyProbeLossAt=1;
+        const bool ok=owner==0?ResolveDirectTransport(&f.d,69):
+            owner==1?ResolveDirectTransportR13(&f.d,69):R32ResolveDirectTransport(&f.d,69,[]{return false;});
+        assert(ok==(fault==0)&&copyCalls==(fault==0?2u:fault==1?0u:1u));
+        if(fault)assert(!f.slot.producerPending&&!f.slot.published);
+        ++cases;
+    }
+    // An EVENT-complete atomic pair is not publishable for a retired host.
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+     auto ticket=f.Queue();assert(f.Complete(ticket));probeCurrent=false;
+     assert(!f.Publish(ticket)&&!f.slot.published);++cases;}
     // Old global consumed IDs never authorize published reuse.
     for(unsigned fault=0;fault<16;++fault){
         Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto primary=f.Queue();

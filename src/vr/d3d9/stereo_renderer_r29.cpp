@@ -1193,7 +1193,7 @@ namespace OutRunVRStereo
         R29OwnerTransportIdentity& out) noexcept
     {
         out = {};
-        if (!DirectInteropVerified)
+        if (!R7VerifiedInteropCurrent())
             return false;
         // PID and adapter LUID are one host generation. A reconnect can
         // update them between three independent reads even after D3D9Ex
@@ -1859,8 +1859,7 @@ namespace OutRunVRStereo
     }
     void R29OwnerReleaseDirectTransportInterop() noexcept
     {
-        ReleaseDirectTransportSlots();
-        ReleaseDirectInteropProbe();
+        R7RetireDirectInteropResources();
     }
     void R29OwnerInvalidateEffectStateCache() noexcept
     {
@@ -1971,7 +1970,7 @@ namespace OutRunVRStereo
     {
         generation=DirectTransportGeneration;
         boundary=R7CandidateBoundarySerial;
-        return DirectTransportResourcesReady&&generation&&!R7CandidateResetInFlight;
+        return DirectTransportResourcesReady&&generation&&!R7CandidateResetInFlight&&R7VerifiedInteropCurrent();
     }
     HRESULT R29OwnerPollDirectTransportSlotProducer(
         std::uint32_t slot) noexcept
@@ -2054,7 +2053,8 @@ namespace OutRunVRStereo
     {
         auto current=[&](){return generation&&DirectTransportResourcesReady&&
             DirectTransportGeneration==generation&&PresentEpoch==epoch&&
-            R7CandidateBoundarySerial==boundary&&!R7CandidateResetInFlight;};
+            R7CandidateBoundarySerial==boundary&&!R7CandidateResetInFlight&&
+            R7VerifiedInteropCurrent()&&BackBuffer==left&&RightEyeSurface==right;};
         if(!frameId||index>=OutRunVR::RenderFrameRingSize||!current()||
             !device||!left||!right||left!=BackBuffer||right!=RightEyeSurface)
             return {E_FAIL,true};

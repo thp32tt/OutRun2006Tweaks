@@ -9636,10 +9636,16 @@ namespace OutRunVRStereo
     {
         // Publish one coherent owner view instead of assembling two separate
         // frame snapshots while resolving a DirectGPU transport slot.
-        const auto frame = R29OwnerCaptureFrameSnapshot();
-        out.left = frame.backBuffer;
-        out.right = frame.rightEyeSurface;
-        return out.left != nullptr && out.right != nullptr;
+        out={};
+        std::uint32_t generation=0,afterGeneration=0;
+        std::uint64_t boundary=0,afterBoundary=0;
+        if(!R29OwnerGetDirectTransportStamp(generation,boundary))return false;
+        const auto frame=R29OwnerCaptureFrameSnapshot();
+        if(!R29OwnerGetDirectTransportStamp(afterGeneration,afterBoundary)||
+            generation!=afterGeneration||boundary!=afterBoundary||
+            frame.presentEpoch!=R30SupportPresentEpoch()||!frame.backBuffer||!frame.rightEyeSurface||
+            frame.backBuffer==frame.rightEyeSurface)return false;
+        out.left=frame.backBuffer;out.right=frame.rightEyeSurface;return true;
     }
 
     R30SupportDirectTransportCopyResult
