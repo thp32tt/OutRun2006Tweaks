@@ -10816,6 +10816,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const auto result=StageExternalVehiclePair(device,input,&replay,
             before?IsolatedMeshPass::OpaqueOnly:IsolatedMeshPass::GlassOnly);
         if(result==IsolatedStageResult::Complete)return true;
+        if(result==IsolatedStageResult::DirtyRestore)replay.dirtyStageRestore=true;
         replay.failed=true;
         if(replay.key.resource==ExternalAtomicCandidates.generation&&
             replay.key.present==PresentEpoch&&replay.key.boundary==R7CandidateBoundarySerial){
@@ -10964,6 +10965,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 R7NativePublicationRaster={};
             }
         };
+        // Ordered opaque/glass already reported and poisoned a dirty
+        // physical restore at its actual stage boundary. Keep the result
+        // through the stock callback without touching a successor frame.
+        if(replay.dirtyStageRestore){
+            discard();return IsolatedStageResult::DirtyRestore;
+        }
         if(!replay.Ready()||!replay.key.Same(now)||!replay.StereoAdmitted()||!NativeVehicleReplacementBackendReady()||
             !R7NativeStageInputMatches(replay.stageRaster,input)){
             discard();return IsolatedStageResult::Unavailable;

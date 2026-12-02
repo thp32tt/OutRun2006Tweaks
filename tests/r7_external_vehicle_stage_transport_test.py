@@ -1316,6 +1316,15 @@ int main(){
         assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
         f.Restored();f.LiveUnchanged();++cases;
     }
+    // Actual ordered queue API must preserve dirty (not clean decline)
+    // diagnostics at each opaque/dashboard/glass owner boundary.
+    for(unsigned fault:{2u,4u,6u,8u,9u,10u}){
+        Fixture f;GlobalGpu().materialRestoreFaultAt=fault;
+        assert(f.OrderedNativeStage(34)==IsolatedStageResult::DirtyRestore);
+        assert(rawCalls==fault&&restoreErrors==1);
+        assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
+        f.Restored();++cases;
+    }
     // Outer restore must pin the original capacity before the first
     // physical getter, including a hidden MRT on a narrowed layout.
     for(unsigned fault=0;fault<5;++fault){

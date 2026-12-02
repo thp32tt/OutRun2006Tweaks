@@ -335,6 +335,10 @@ struct NativeVehicleStockReplay {
     // callback context until the original function returns. No COM owner
     // or pointer to a transient queue entry survives the leaf.
     bool orderedStage=false,opaqueStaged=false,glassStaged=false;
+    // The native queue callback returns bool, but a physical restore
+    // failure is not a clean admission decline. Retain that distinction
+    // for Finish and the existing native diagnostics.
+    bool dirtyStageRestore=false;
     NativeVehicleStageRaster stageRaster{};
     void* stageContext=nullptr;
     bool (*stageBoundary)(void*,NativeVehicleStockReplay&,bool) noexcept=nullptr;
