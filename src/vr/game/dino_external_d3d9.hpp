@@ -1154,11 +1154,30 @@ public:
             stockTransforms.Verify(owned,readTransform)&&stockRaster.Verify(owned,readRaster)&&
             stockSampling.Verify(owned,readSampling)&&stockRouting.Verify(owned,readRouting)))?S_OK:E_FAIL;
         bool eyeProofOnlyFailure=false;
+        // The isolated path uses a single descriptor for setup and proof.
+        // Keep legacy setters unchanged until its independent guard is retired.
+        bool configuredGlass=phase==IsolatedMeshPass::GlassOnly;
         const DWORD fvf=D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1;
         // Re-establish the entire eye pipeline after a nested owner, not just
         // the texture cache. A successful nested Apply is not a new cache key.
         auto configureMeshPipeline=[&]() noexcept {
         meshPipeline.Release();
+        if(isolated){
+            expectRaster(configuredGlass);
+            meshTransforms.values={world,view,projection};
+            if(!current()||FAILED(device->SetVertexShader(nullptr))||
+                !current()||FAILED(device->SetPixelShader(nullptr))||
+                !current()||FAILED(device->SetStreamSourceFreq(0,1u))||
+                !current()||FAILED(device->SetStreamSourceFreq(1,1u))||
+                !current()||FAILED(device->SetFVF(fvf))||
+                !meshTransforms.Apply(current,writeTransform)||
+                !meshRaster.Apply(current,writeRaster)||
+                !meshRouting.Apply(current,writeRouting)||
+                !meshSampling.Apply(current,writeSampling)||
+                (witnessPbr&&(!current()||
+                    FAILED(pbrShaders_.BindGuarded(device,world,view,projection,current)))))
+                hr=E_FAIL;
+        }else{
         if(!current() || FAILED(device->SetVertexShader(nullptr)) ||
            !current() || FAILED(device->SetPixelShader(nullptr)) ||
            // A private raw DIP represents exactly one mesh, never native
@@ -1259,6 +1278,7 @@ public:
                 hr=E_FAIL;
             }
         }
+        } // unchanged legacy configuration
             if(witnessPbr&&SUCCEEDED(hr)){
                 std::memcpy(meshConstants.vertex.data()+16,&view.m[0][0],16*sizeof(float));
                 std::memcpy(meshConstants.vertex.data()+32,&projection.m[0][0],16*sizeof(float));
@@ -1332,7 +1352,8 @@ public:
                 (witnessPbr||meshRouting.Verify(owned,readRouting))&&
                 (witnessPbr?meshConstants.Verify(owned,device):meshTransforms.Verify(owned,readTransform));
         };
-        bool lastGlass=false,passBound=false,interleaveDirty=false,interleaveFailed=false;
+        bool lastGlass=configuredGlass,passBound=isolated!=nullptr&&SUCCEEDED(hr),
+            interleaveDirty=false,interleaveFailed=false;
         if(SUCCEEDED(hr))for(unsigned pass=phase==IsolatedMeshPass::GlassOnly?1u:0u;
             pass<(phase==IsolatedMeshPass::OpaqueOnly?1u:2u)&&SUCCEEDED(hr);++pass) {
           if(pass==1u&&between){
@@ -1343,9 +1364,13 @@ public:
             // The dashboard has independently bound its shaders, transforms,
             // samplers and raster state. Re-establish the body pipeline before
             // glass; discard every pre-Apply cache, including animated world.
+            configuredGlass=true;
             if(!configureMeshPipeline()){hr=E_FAIL;break;}
             lastWorld=world;
             lastMaterial=MaxMaterials;passBound=false;textureBinding.Invalidate();
+            // Setup already installed the exact glass state. The next
+            // material still binds independently, but no duplicate pass writes.
+            if(isolated){passBound=true;lastGlass=configuredGlass;}
           }
           for(unsigned order=0;order<(pass?glassCount:meshes_.size());++order) {
             if(!current()){hr=E_FAIL;break;}
@@ -1356,6 +1381,12 @@ public:
             // across driver calls, even if they return S_OK.
             const auto m=meshes_[pass?glassOrder[order].index:order];
             if(!MeshInDrawPass(m.glass,pass))continue;
+            // The prepared GPU owner is immutable, but never let a bad
+            // material index or incomplete VB/IB enter the raw raster path.
+            if(isolated&&(!m.vb||!m.ib||!m.vertexCount||!m.indexCount||
+                m.indexCount%3u||m.material>=MaxMaterials)){
+                hr=E_FAIL;break;
+            }
             const DashboardBinding* binding=DashboardFor(m);
             if(!DashboardOverlayMeshVisible(binding,dashboard,embeddedNeedleMask,embeddedGearMask))
                 continue;
@@ -1375,9 +1406,10 @@ public:
             if(!isolated||!passBound||lastGlass!=m.glass) {
                 if(!current() || FAILED(device->SetRenderState(D3DRS_ZWRITEENABLE,m.glass?FALSE:TRUE)) ||
                    !current() || FAILED(device->SetRenderState(D3DRS_ALPHABLENDENABLE,m.glass?TRUE:FALSE)) ||
-                   !current() || FAILED(device->SetRenderState(D3DRS_SRCBLEND,D3DBLEND_SRCALPHA)) ||
-                   !current() || FAILED(device->SetRenderState(D3DRS_DESTBLEND,D3DBLEND_INVSRCALPHA)) ||
-                   !current() || FAILED(device->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE,FALSE))) {
+                   (!isolated&&(
+                    !current() || FAILED(device->SetRenderState(D3DRS_SRCBLEND,D3DBLEND_SRCALPHA)) ||
+                    !current() || FAILED(device->SetRenderState(D3DRS_DESTBLEND,D3DBLEND_INVSRCALPHA)) ||
+                    !current() || FAILED(device->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE,FALSE))))) {
                     hr=E_FAIL;break;
                 }
                 if(!current()){hr=E_FAIL;break;}
@@ -1387,15 +1419,20 @@ public:
             if(!current() || FAILED(device->SetStreamSource(0,m.vb,0,sizeof(Vertex))) ||
                !current() || FAILED(device->SetIndices(m.ib)) || !current()) {hr=E_FAIL;break;}
             const bool bindMaterial=!isolated||lastMaterial!=m.material;
-            auto* albedo=ResolveExternalTexture(textures_,textureAliases_.albedo,m.material);
-            if(bindMaterial&&(!albedo||!bindTexture(0,albedo))){
-                hr=E_FAIL;break;
+            // An adjacent mesh with the same material keeps the proven
+            // texture-cache identity; do not resolve aliases again. The
+            // physical verification at every DIP remains mandatory.
+            if(bindMaterial){
+                auto* albedo=ResolveExternalTexture(textures_,textureAliases_.albedo,m.material);
+                if(!albedo||!bindTexture(0,albedo)){hr=E_FAIL;break;}
             }
             if(bindMaterial&&pbrReady_) {
+                if(m.material>=cpu_.pbrMaterials.size()){hr=E_FAIL;break;}
                 const auto& p=cpu_.pbrMaterials[m.material];
                 auto* normal=ResolveExternalTexture(normals_,textureAliases_.normal,m.material);
                 auto* orm=ResolveExternalTexture(orms_,textureAliases_.orm,m.material);
-                if((!p.normal.dds.empty()&&!normal)||(!p.orm.dds.empty()&&!orm)){
+                if((!p.normal.dds.empty()&&!normal)||(!p.orm.dds.empty()&&!orm)||
+                    (orm&&textureAliases_.orm[m.material]>=ormLuminance_.size())){
                     hr=E_FAIL;break;
                 }
                 const float factors[4]{p.roughness,p.metallic,p.normalScale,

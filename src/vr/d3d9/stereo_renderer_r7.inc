@@ -7502,6 +7502,22 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             auto resolveCurrent=[&](){return DirectTransportResourcesReady&&
                 DirectTransportGeneration==resolveGeneration&&PresentEpoch==resolveEpoch&&
                 R7CandidateBoundarySerial==resolveBoundary&&!R7CandidateResetInFlight;};
+            const auto completed=R7NativeCompletedVehicle;
+            const bool hasCompletedSample=completed.Same(R7StagedVehicle)&&
+                completed.present==resolveEpoch&&completed.boundary==resolveBoundary&&
+                completed.resource==ExternalAtomicCandidates.generation;
+            const auto completedStereo=R7StagedVehicleStereo;
+            // Candidate-only asset revocation may fall back to the stock
+            // pixels. A changed eye sample invalidates BOTH scenes. Never
+            // route that failure through the ordinary untagged stock copy.
+            auto sampleCurrent=[&](){
+                if(!resolveCurrent())return false;
+                if(!hasCompletedSample||R7TransportStereoCurrent(completedStereo))return true;
+                ExternalAtomicReplayEpoch=0;
+                PoisonFrame(OutRunVR::StereoFailurePoseSequenceMismatch);
+                return false;
+            };
+            if(!sampleCurrent())return false;
 			const std::uint32_t consumed=SharedState?SharedState->hostDirectConsumedFrameId:0;
 			const std::uint32_t preferred=(frameId-1u)%OutRunVR::RenderFrameRingSize;
 			std::uint32_t selected=OutRunVR::RenderFrameRingSize;
@@ -7564,8 +7580,9 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
 			auto&slot=DirectTransportSlots[selected];
             auto* const selectedLeft=slot.leftSurface;auto* const selectedRight=slot.rightSurface;
             auto* const selectedFence=slot.fence;
-            auto selectedCurrent=[&](){return resolveCurrent()&&slot.leftSurface==selectedLeft&&
+            auto selectedCurrent=[&](){return sampleCurrent()&&slot.leftSurface==selectedLeft&&
                 slot.rightSurface==selectedRight&&slot.fence==selectedFence;};
+            if(!selectedCurrent())return false;
 			{
 				InternalPassScope guard;
                 // Exact-size transfers do not need a scaling filter. Keep

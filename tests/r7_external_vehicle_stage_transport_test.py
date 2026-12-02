@@ -1366,6 +1366,30 @@ int main(){
         assert(!f.stock[0].refs&&!f.stockZ[0].refs&&!unexpectedAux.refs);
         assert(!f.d.rtWrites&&!f.d.depthWrites);++cases;
     }
+    // Real ResolveDirectTransport must distinguish asset-only rejection
+    // from shared eye-sample corruption, including callbacks during the
+    // stock fallback copy. Pose-only loss must not poison the device generation.
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+        if(fault==1)FrameStereoMetadata.effectiveEyePosition[1][0]+=0.125f;
+        if(fault==2){
+            f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+                FrameStereoMetadata.eyeOffset[1][0]+=0.125f;return false;};
+            R7NativePublicationInput=f.input;R7NativePublicationRaster=NativeVehicleStageRaster::Capture(f.input);
+        }
+        if(fault==3||fault==4)++bodyGeneration;
+        if(fault==4)copyStereoDriftAt=1;
+        const bool ok=ResolveDirectTransport(&f.d,71);
+        assert(ok==(fault==0||fault==3));
+        if(fault==0)assert(f.slot.producerPending&&R7CaptureAtomicPresent(71));
+        if(fault==3)assert(f.slot.producerPending&&!R7CaptureAtomicPresent(71));
+        if(fault==1||fault==2||fault==4){
+            assert(FrameStereoIncomplete&&!f.slot.published&&!f.slot.producerPending);
+            assert(!R7StagedTransportFaultGeneration&&!ExternalAtomicReplayEpoch);
+            assert(copyCalls==(fault==4?1u:0u));
+        }
+        ++cases;
+    }
     // The full latched eye sample must survive the native queue and both
     // copies, fence completion and final descriptor, even at the same pose ID.
     for(unsigned fault=0;fault<4;++fault){
@@ -3152,7 +3176,7 @@ for required in ("SetTransform(D3DTS_WORLD,&world)", "SetTransform(D3DTS_VIEW,&v
                  "SetSamplerState(1,D3DSAMP_MAXMIPLEVEL", "SetSamplerState(2,D3DSAMP_MAXMIPLEVEL",
                  "ConfigureExternalRasterCoverage", "ConfigureExternalTextureRouting"):
     assert required in pipeline
-assert "if(!configureMeshPipeline())hr=E_FAIL;" in pipeline
+assert "if(SUCCEEDED(hr)&&!configureMeshPipeline())hr=E_FAIL;" in pipeline
 a=gpu.index("          if(pass==1u&&between){")
 interleave=gpu[a:gpu.index("          for(unsigned order=",a)]
 interleave_stub=r'''
@@ -3164,7 +3188,7 @@ struct TextureCache {bool valid=true;void Invalidate(){valid=false;}};
 struct Input {int fault,calls=0,setup=0;bool live=true;int world=99;};
 int main(){unsigned cases=0;for(int fault=0;fault<6;++fault){
  Input in{fault};int world=7,lastWorld=42;unsigned MaxMaterials=512,lastMaterial=3;
- bool passBound=true,interleaveDirty=false,interleaveFailed=false;TextureCache textureBinding;HRESULT hr=S_OK;
+ bool passBound=true,interleaveDirty=false,interleaveFailed=false,configuredGlass=false,lastGlass=false,isolated=true;TextureCache textureBinding;HRESULT hr=S_OK;
  auto current=[&](){return in.live;};
  Between b{&in,[](void* ctx,bool& dirty){auto& i=*static_cast<Input*>(ctx);++i.calls;i.world=99;
   if(i.fault==2)dirty=true;
@@ -3183,7 +3207,7 @@ interleave_end=r'''
  assert(in.calls==1);assert(in.setup==int(fault==0||fault>=4));
  assert(glass==unsigned(fault==0));assert(interleaveFailed==(fault>=1&&fault<=3));
  assert(interleaveDirty==(fault==2));
- if(!fault){assert(lastWorld==world&&in.world==world&&lastMaterial==MaxMaterials&&!passBound&&!textureBinding.valid&&hr==S_OK);}
+ if(!fault){assert(lastWorld==world&&in.world==world&&lastMaterial==MaxMaterials&&passBound&&configuredGlass&&lastGlass&&!textureBinding.valid&&hr==S_OK);}
  else assert(hr==E_FAIL);
  ++cases;
  }std::cout<<"INTERLEAVE_REBIND_PASS "<<cases<<"\n";}
@@ -3946,5 +3970,289 @@ int main(){
 ''')
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",
         "-Wno-unused-variable","-Wno-unused-but-set-variable",
+        "-I",str(root/"src/vr/game"),str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+
+
+# Execute the entire real DrawNativeScene member (not a reimplementation of
+# its draw loop) and actual PBR shader bind methods with a D3D9 state mock.
+# Resources are preinstalled; real upload, native caller and hardware are
+# deliberately outside this fixture. Two eye phases use the same production
+# body/dashboard call pattern, including nested and ordered composition.
+with tempfile.TemporaryDirectory() as temp:
+    import re
+    mesh=(root/"src/vr/game/dino_external_d3d9.hpp").read_text()
+    shader=(root/"src/vr/game/dino_external_pbr_shader.hpp").read_text()
+    draw=mesh[mesh.index("    GpuDrawResult DrawNativeScene("):mesh.index("\n};\ninline GpuOwner& GlobalGpu()")]
+    mesh_type=mesh[mesh.index("    struct GpuMesh {"):mesh.index("    Model cpu_{};")]
+    dashboard=mesh[mesh.index("    const DashboardBinding* DashboardFor("):mesh.index("\npublic:\n    explicit GpuOwner")]
+    types=mesh[mesh.index("enum class FerrariModelSlot"):mesh.index("class GpuOwner final")]
+    pbr=shader[shader.index("    template<class Current>\n    HRESULT SetWorldGuarded("):shader.rindex("\n};")]
+    names=sorted(set(re.findall(r"\bD3D(?:RS_|TS_|ZB_|CMP_|BLENDOP_|BLEND_|COLORWRITEENABLE_|VBF_|FILL_|CULL_|SAMP_|TADDRESS_|TEXF_|TSS_|TA_|TOP_|TTFF_|FVF_|SBT_|PT_)\w+",draw+pbr)))
+    # Unique tokens; bitmask FVF and color flags retain their OR semantics.
+    enums="enum : unsigned { "+",".join(f"{name}={i+1}" for i,name in enumerate(names))+" };"
+    cpp=Path(temp)/"whole_draw.cpp";exe=Path(temp)/"whole_draw"
+    cpp.write_text(r'''#include "external_car_texture_alias.hpp"
+#include "external_car_pbr_constants.hpp"
+#include "external_car_draw_order.hpp"
+#include "external_car_pbr_eye_math.hpp"
+#include "external_car_pbr_normal_math.hpp"
+#include "external_car_stereo_retry.hpp"
+#include "dino_external_original_car_gate.hpp"
+#include <cassert>
+#include <iostream>
+using HRESULT=int;using DWORD=unsigned;using UINT=unsigned;
+using D3DRENDERSTATETYPE=unsigned;using D3DTRANSFORMSTATETYPE=unsigned;
+using D3DSAMPLERSTATETYPE=unsigned;using D3DTEXTURESTAGESTATETYPE=unsigned;
+constexpr HRESULT S_OK=0,E_FAIL=-1;
+constexpr DWORD FALSE=0,TRUE=1;
+''' + enums + r'''
+bool SUCCEEDED(int hr){return hr>=0;}bool FAILED(int hr){return hr<0;}
+struct D3DMATRIX {float m[4][4]{};};
+#define _34 m[2][3]
+struct Resource {unsigned refs=0,id=0;void Release(){assert(refs);--refs;}};
+using IDirect3DBaseTexture9=Resource;using IDirect3DTexture9=Resource;
+using IDirect3DVertexBuffer9=Resource;using IDirect3DIndexBuffer9=Resource;
+using IDirect3DVertexShader9=Resource;using IDirect3DPixelShader9=Resource;
+using IDirect3DVertexDeclaration9=Resource;
+struct Physical {
+ Resource *vb=nullptr,*ib=nullptr,*vs=nullptr,*ps=nullptr,*decl=nullptr;
+ unsigned offset=0,stride=0,fvf=0;
+ std::array<unsigned,2> freq{1,1};
+ std::array<Resource*,3> tex{};
+ std::array<DWORD,128> raster{};
+ std::array<D3DMATRIX,128> matrix{};
+ std::array<std::array<DWORD,128>,3> sample{},route{};
+ std::array<float,60> vc{};std::array<float,8> pc{};
+ bool Same(const Physical& b) const {
+  return vb==b.vb&&ib==b.ib&&vs==b.vs&&ps==b.ps&&decl==b.decl&&offset==b.offset&&stride==b.stride&&
+   fvf==b.fvf&&freq==b.freq&&tex==b.tex&&raster==b.raster&&sample==b.sample&&route==b.route&&
+   vc==b.vc&&pc==b.pc&&!std::memcmp(matrix.data(),b.matrix.data(),sizeof(matrix));
+ }
+};
+struct IDirect3DDevice9;
+struct IDirect3DStateBlock9 {
+ IDirect3DDevice9* device;Physical saved{};
+ HRESULT Capture();HRESULT Apply();void Release(){delete this;}
+};
+struct IDirect3DDevice9 {
+ Physical p{};Resource fvfDecl{0,99};
+ unsigned reads=0,writes=0,rasterWrites=0,samplerWrites=0,textureWrites=0,blocks=0,applies=0;
+ unsigned failWrite=0,noOpState=0,retireWrite=0,failApply=0;
+ bool live=true,allowRaster=true,allowRestore=true;
+ int read(){assert(live);++reads;return S_OK;}
+ int write(){assert(live);++writes;
+  if(writes==retireWrite){live=allowRaster=allowRestore=false;return E_FAIL;}
+  return writes==failWrite?E_FAIL:S_OK;
+ }
+ template<class T> int get(T x,T* out){*out=x;return read();}
+ int getRef(Resource* x,Resource** out){*out=x;if(x)++x->refs;return read();}
+ template<class T> int set(T& dst,const T& x){const int hr=write();if(SUCCEEDED(hr))dst=x;return hr;}
+ int GetTexture(unsigned i,Resource** out){return getRef(p.tex[i],out);}
+ int SetTexture(unsigned i,Resource* x){++textureWrites;return set(p.tex[i],x);}
+ int GetStreamSource(unsigned,Resource** out,unsigned* o,unsigned* s){*o=p.offset;*s=p.stride;return getRef(p.vb,out);}
+ int SetStreamSource(unsigned,Resource* x,unsigned o,unsigned s){int hr=set(p.vb,x);if(SUCCEEDED(hr)){p.offset=o;p.stride=s;}return hr;}
+ int GetIndices(Resource** out){return getRef(p.ib,out);}
+ int SetIndices(Resource* x){return set(p.ib,x);}
+ int GetStreamSourceFreq(unsigned i,unsigned* out){return get(p.freq[i],out);}
+ int SetStreamSourceFreq(unsigned i,unsigned x){return set(p.freq[i],x);}
+ int GetVertexShader(Resource** out){return getRef(p.vs,out);}
+ int GetPixelShader(Resource** out){return getRef(p.ps,out);}
+ int GetVertexDeclaration(Resource** out){return getRef(p.decl,out);}
+ int GetFVF(DWORD* out){return get(p.fvf,out);}
+ int SetVertexShader(Resource* x){return set(p.vs,x);}
+ int SetPixelShader(Resource* x){return set(p.ps,x);}
+ int SetVertexDeclaration(Resource* x){int hr=set(p.decl,x);if(SUCCEEDED(hr))p.fvf=0;return hr;}
+ int SetFVF(DWORD x){int hr=set(p.fvf,x);if(SUCCEEDED(hr))p.decl=&fvfDecl;return hr;}
+ int GetRenderState(unsigned i,DWORD* out){return get(p.raster[i],out);}
+ int SetRenderState(unsigned i,DWORD x){++rasterWrites;if(noOpState==i)return write();return set(p.raster[i],x);}
+ int GetTransform(unsigned i,D3DMATRIX* out){return get(p.matrix[i],out);}
+ int SetTransform(unsigned i,const D3DMATRIX* x){return set(p.matrix[i],*x);}
+ int GetSamplerState(unsigned i,unsigned k,DWORD* out){return get(p.sample[i][k],out);}
+ int SetSamplerState(unsigned i,unsigned k,DWORD x){++samplerWrites;return set(p.sample[i][k],x);}
+ int GetTextureStageState(unsigned i,unsigned k,DWORD* out){return get(p.route[i][k],out);}
+ int SetTextureStageState(unsigned i,unsigned k,DWORD x){return set(p.route[i][k],x);}
+ int GetVertexShaderConstantF(unsigned i,float* out,unsigned count){std::memcpy(out,p.vc.data()+4*i,16*count);return read();}
+ int GetPixelShaderConstantF(unsigned i,float* out,unsigned count){std::memcpy(out,p.pc.data()+4*i,16*count);return read();}
+ int SetVertexShaderConstantF(unsigned i,const float* src,unsigned count){int hr=write();if(SUCCEEDED(hr))std::memcpy(p.vc.data()+4*i,src,16*count);return hr;}
+ int SetPixelShaderConstantF(unsigned i,const float* src,unsigned count){int hr=write();if(SUCCEEDED(hr))std::memcpy(p.pc.data()+4*i,src,16*count);return hr;}
+ int CreateStateBlock(unsigned,IDirect3DStateBlock9** out){assert(live);++blocks;*out=new IDirect3DStateBlock9{this,{}};return S_OK;}
+ int DrawIndexedPrimitive(unsigned,unsigned,unsigned,unsigned,unsigned,unsigned){assert(false);return E_FAIL;}
+};
+HRESULT IDirect3DStateBlock9::Capture(){assert(device->live);saved=device->p;return S_OK;}
+HRESULT IDirect3DStateBlock9::Apply(){
+ assert(device->live);++device->applies;
+ if(device->applies==device->failApply){device->p=saved;device->p.raster[D3DRS_ZWRITEENABLE]=999;return E_FAIL;}
+ device->p=saved;return S_OK;
+}
+namespace OutRunVR::GameSemantic {struct ScopedExternalVehicleSemantic {~ScopedExternalVehicleSemantic(){}};}
+namespace OutRunVR::DinoSidecar {
+struct ScopedExternalPbrStereo {ScopedExternalPbrStereo(Resource*,Resource*){}};
+bool RuntimeExternalCarAtomicStageReady(){return false;}
+struct PbrShaders {
+ Resource *vs_=nullptr,*ps_=nullptr;
+ Resource* VertexShader() const{return vs_;}
+ Resource* PixelShader() const{return ps_;}
+''' + pbr + r'''
+};
+''' + types + r'''
+class TestOwner {
+''' + mesh_type + r'''
+ Model cpu_{};ExternalTextureAliasPlan textureAliases_{};
+ std::vector<GpuMesh> meshes_;
+ std::vector<Resource*> textures_,normals_,orms_;
+ std::vector<bool> ormLuminance_;
+ PbrShaders pbrShaders_{};
+ bool pbrReady_=false,gpuBusy_=false;unsigned gpuRetirementDepth_=0;
+ IDirect3DDevice9* owner_=nullptr;std::uint64_t gpuGeneration_=1;
+ struct GpuOperation {bool& busy;explicit GpuOperation(bool& flag):busy(flag){busy=true;}~GpuOperation(){busy=false;}};
+ enum class Preparation {Ready};Preparation preparation_=Preparation::Ready;
+ SidecarRole role_=SidecarRole::Vehicle;
+ ExternalStereoRetryPolicy stereoRetry_;ExternalIsolatedRetryPolicy isolatedRetry_;
+ bool EnsureResources(IDirect3DDevice9*){assert(false);return false;}
+ void QuarantineFailedSubmission(IDirect3DDevice9*){assert(false);}
+''' + dashboard + r'''
+public:
+ std::array<Resource,16> resource{};
+ TestOwner(IDirect3DDevice9* d,bool pbr,bool dashboardOwner):pbrReady_(pbr),owner_(d),
+  role_(dashboardOwner?SidecarRole::DashboardOverlay:SidecarRole::Vehicle){
+  for(unsigned i=0;i<resource.size();++i)resource[i].id=(dashboardOwner?100:0)+i;
+  textures_={&resource[0],&resource[1]};normals_={&resource[2],nullptr};orms_={&resource[3],nullptr};
+  textureAliases_.albedo={0,1};textureAliases_.normal={0,1};textureAliases_.orm={0,1};
+  ormLuminance_={false,false};cpu_.pbrMaterials.resize(2);
+  cpu_.pbrMaterials[0].normal.dds={1};cpu_.pbrMaterials[0].orm.dds={1};
+  pbrShaders_.vs_=&resource[4];pbrShaders_.ps_=&resource[5];
+  if(dashboardOwner){
+   DashboardBinding b{};b.inputMax=100.f;b.angleMaxRad=1.f;cpu_.dashboardBindings.push_back(b);
+   meshes_.push_back({&resource[6],&resource[7],3,3,0,0,false,{0,0,0}});
+  }else {
+   meshes_.push_back({&resource[6],&resource[7],3,3,0,-1,false,{0,0,0}});
+   meshes_.push_back({&resource[8],&resource[9],3,3,0,-1,false,{0,0,0}});
+   meshes_.push_back({&resource[10],&resource[11],3,3,1,-1,true,{0,0,1}});
+   meshes_.push_back({&resource[12],&resource[13],3,3,1,-1,true,{0,0,4}});
+  }
+ }
+ void Retire(){++gpuGeneration_;owner_=nullptr;}
+ void CorruptMaterial(unsigned fault){
+  if(fault==0)meshes_[1].material=MaxMaterials;
+  if(fault==1)cpu_.pbrMaterials.clear();
+  if(fault==2)ormLuminance_.clear();
+  if(fault==3)meshes_[1].indexCount=4;
+  if(fault==4)meshes_[1].vb=nullptr;
+ }
+''' + draw + r'''
+};
+}
+using namespace OutRunVR::DinoSidecar;
+struct Context {
+ IDirect3DDevice9* d;TestOwner* body;TestOwner* dash;
+ D3DMATRIX world,view,projection;DashboardTelemetry telemetry{50.f,3000.f,2,true};
+ IsolatedEyeRaster raster{};
+ unsigned calls=0,raw=0,faultAt=0,fault=0;bool pbr=false;
+ std::vector<unsigned> order;
+ Context(IDirect3DDevice9* dev,TestOwner* b,TestOwner* ds,bool usePbr):d(dev),body(b),dash(ds),pbr(usePbr){
+  for(unsigned i=0;i<4;++i)world.m[i][i]=view.m[i][i]=projection.m[i][i]=1.f;
+  projection.m[2][3]=1.f;
+  raster={this,[](void* x) noexcept {auto& c=*static_cast<Context*>(x);return c.d->allowRaster;},
+   [](void* x) noexcept {auto& c=*static_cast<Context*>(x);return c.d->allowRestore;},
+   [](void* x,UINT v,UINT n,void* mat,IsolatedEyeRaster::MaterialCheck check) noexcept -> HRESULT {
+    auto& c=*static_cast<Context*>(x);auto& p=c.d->p;
+    assert(v==3&&n==1&&check);
+    ++c.calls;
+    if(c.calls==c.faultAt){
+     if(c.fault==1)p.sample[0][D3DSAMP_MINFILTER]=999;
+     if(c.fault==2)p.raster[D3DRS_ZWRITEENABLE]=999;
+     if(c.fault==3)p.tex[0]=nullptr;
+     if(c.fault==4)p.vc[16]=999;
+     if(c.fault==5)p.route[0][D3DTSS_RESULTARG]=999;
+     if(c.fault==6)return E_FAIL;
+    }
+    if(!check(mat))return E_FAIL;
+    const unsigned id=p.vb->id;const bool glass=id==10||id==12;
+    assert(p.raster[D3DRS_ZWRITEENABLE]==(glass?FALSE:TRUE));
+    assert(p.raster[D3DRS_ALPHABLENDENABLE]==(glass?TRUE:FALSE));
+    assert(p.raster[D3DRS_SRCBLEND]==D3DBLEND_SRCALPHA&&p.raster[D3DRS_DESTBLEND]==D3DBLEND_INVSRCALPHA);
+    assert(p.freq[0]==1&&p.freq[1]==1&&p.tex[0]);
+    if(c.pbr){assert(p.vs&&p.ps);assert((p.tex[1]!=nullptr)==!glass);}
+    else assert(!p.vs&&!p.ps);
+    if(id==106)assert(p.matrix[D3DTS_WORLD].m[0][1]!=0.f);
+    c.order.push_back(id);++c.raw;return S_OK;
+   }};
+ }
+ GpuDrawResult draw(TestOwner& o,IsolatedMeshPass phase,const IsolatedMeshInterleave* inter=nullptr){
+  return o.DrawNativeScene(d,world,view,projection,telemetry,0,12,7,0,&raster,phase,inter);
+ }
+};
+int main(){
+ unsigned cases=0;
+ for(bool pbr:{false,true})for(bool ordered:{false,true})for(unsigned eye=0;eye<2;++eye){
+  IDirect3DDevice9 d;Resource stock{0,200};d.p.vb=d.p.ib=d.p.vs=d.p.ps=d.p.decl=&stock;
+  d.p.tex={&stock,nullptr,&stock};d.p.freq={3,4};
+  const auto before=d.p;TestOwner body(&d,pbr,false),dash(&d,pbr,true);Context c(&d,&body,&dash,pbr);
+  c.view.m[3][0]=eye?0.06f:0.f;
+  IsolatedMeshInterleave inter{&c,[](void* x,bool& dirty) noexcept{
+   auto& c=*static_cast<Context*>(x);auto r=c.draw(*c.dash,IsolatedMeshPass::All);dirty=r.receipt.stateMayBeDirty;return r.isolatedEyeComplete;
+  }};
+  if(ordered){
+   assert(c.draw(body,IsolatedMeshPass::OpaqueOnly).isolatedEyeComplete);
+   assert(d.p.Same(before));
+   assert(c.draw(dash,IsolatedMeshPass::All).isolatedEyeComplete);
+   assert(d.p.Same(before));
+   assert(c.draw(body,IsolatedMeshPass::GlassOnly).isolatedEyeComplete);
+  }else assert(c.draw(body,IsolatedMeshPass::All,&inter).isolatedEyeComplete);
+  assert(c.order==std::vector<unsigned>({6,8,106,12,10})&&d.p.Same(before));
+  assert(d.blocks==(ordered?3u:2u)&&d.applies==d.blocks);
+  assert(d.samplerWrites==(pbr?72u:24u)); // three setups, one per mesh phase
+  assert(d.rasterWrites==81u); // exact 27 state writes per setup
+  assert(d.textureWrites==(pbr?9u:3u)); // three distinct material phases, not five DIPs
+  assert(!stock.refs&&!d.fvfDecl.refs);
+  for(auto& res:body.resource)assert(!res.refs);
+  for(auto& res:dash.resource)assert(!res.refs);
+  ++cases;
+ }
+ for(bool pbr:{false,true})for(unsigned fault=1;fault<=6;++fault){
+  if((fault==4&&!pbr)||(fault==5&&pbr))continue;
+  for(unsigned at:{1u,3u,5u}){
+   IDirect3DDevice9 d;Resource stock{0,200};d.p.decl=&stock;const auto before=d.p;
+   TestOwner body(&d,pbr,false),dash(&d,pbr,true);Context c(&d,&body,&dash,pbr);
+   c.fault=fault;c.faultAt=at;
+   IsolatedMeshInterleave inter{&c,[](void* x,bool& dirty) noexcept{
+    auto& c=*static_cast<Context*>(x);auto r=c.draw(*c.dash,IsolatedMeshPass::All);dirty=r.receipt.stateMayBeDirty;return r.isolatedEyeComplete;
+   }};
+   const auto result=c.draw(body,IsolatedMeshPass::All,&inter);
+   assert(!result.isolatedEyeComplete&&!result.receipt.stateMayBeDirty&&c.raw==at-1&&d.p.Same(before));
+   assert(!stock.refs&&!d.fvfDecl.refs);for(auto& res:body.resource)assert(!res.refs);for(auto& res:dash.resource)assert(!res.refs);
+   ++cases;
+  }
+ }
+ for(bool pbr:{false,true})for(unsigned fault=0;fault<4;++fault){
+  IDirect3DDevice9 d;Resource stock{0,200};d.p.decl=&stock;const auto before=d.p;
+  TestOwner body(&d,pbr,false),dash(&d,pbr,true);Context c(&d,&body,&dash,pbr);
+  if(fault==0)d.failWrite=12;
+  if(fault==1)d.noOpState=D3DRS_ZENABLE;
+  if(fault==2)d.retireWrite=12;
+  if(fault==3)d.failApply=1;
+  const auto result=c.draw(body,IsolatedMeshPass::OpaqueOnly);
+  assert(!result.isolatedEyeComplete);
+  if(fault==2)assert(!d.live&&d.writes==12&&!d.applies&&result.receipt.stateMayBeDirty);
+  else {assert(d.p.Same(before));assert(result.receipt.stateMayBeDirty==(fault==3));}
+  assert(c.raw==(fault==3?2u:0u));assert(!stock.refs&&!d.fvfDecl.refs);
+  for(auto& res:body.resource)assert(!res.refs);
+  ++cases;
+ }
+ for(unsigned fault=0;fault<5;++fault){
+  IDirect3DDevice9 d;Resource stock{0,200};d.p.decl=&stock;const auto before=d.p;
+  TestOwner body(&d,true,false),dash(&d,true,true);Context c(&d,&body,&dash,true);
+  body.CorruptMaterial(fault);
+  auto result=c.draw(body,IsolatedMeshPass::OpaqueOnly);
+  assert(!result.isolatedEyeComplete&&!result.receipt.stateMayBeDirty&&d.p.Same(before));
+  assert(c.raw==((fault==1||fault==2)?0u:1u));
+  assert(!stock.refs&&!d.fvfDecl.refs);for(auto& res:body.resource)assert(!res.refs);
+  ++cases;
+ }
+ std::cout<<"EXTERNAL_ACTUAL_WHOLE_MESH_DRAW_PASS "<<cases<<"\n";
+}
+''')
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",
         "-I",str(root/"src/vr/game"),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

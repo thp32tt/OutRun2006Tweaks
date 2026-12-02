@@ -73,6 +73,15 @@ struct ExternalPhysicalStateBank {
         }
         return current();
     }
+    // Install precisely the same descriptor that Verify consumes. Check
+    // ownership before and after every driver write; never trust S_OK alone.
+    template<class Current,class Write>
+    bool Apply(Current current,Write write) const noexcept {
+        if(activeCount>Count||!current())return false;
+        for(std::size_t i=0;i<activeCount;++i)
+            if(!write(keys[i],values[i])||!current())return false;
+        return true;
+    }
     static bool Same(const Value& a,const Value& b) noexcept {
         return std::memcmp(&a,&b,sizeof(Value))==0;
     }
