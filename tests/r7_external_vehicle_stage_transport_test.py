@@ -421,6 +421,7 @@ gpu_stub=r'''
     struct MockGpu {
         unsigned count=3;bool dashboard=false;
         inline static unsigned lateAttachmentFault=0,lateAttachmentDraw=0;
+        inline static unsigned materialChecks=0,materialFaultAt=0;
         bool HasGlassMeshes(){return dashboard?overlayGlass:true;}
         bool SelectionMatches(FerrariModelSlot,unsigned char){return true;}
         bool ReadyForCandidateSeed(IDirect3DDevice9*,FerrariModelSlot,unsigned char) const {return true;}
@@ -454,7 +455,11 @@ gpu_stub=r'''
                     if(lateAttachmentFault==4)d->corruptDepthAfterScissor=true;
                     d->scissorReadDelay=1;lateAttachmentFault=0;
                 }
-                if(!raster->Current()||FAILED(raster->draw(raster->context,3,1))) {
+                if(!raster->Current()||FAILED(raster->draw(raster->context,3,1,nullptr,
+                    [](void*) noexcept {
+                        ++materialChecks;
+                        return materialChecks!=materialFaultAt;
+                    }))) {
                     const bool restorable=raster->Restorable();
                     stateRestoreAttempts+=unsigned(restorable);
                     r.receipt.stateMayBeDirty=!restorable;return r;
@@ -606,6 +611,7 @@ struct Fixture {
         rawSuccessorAdmitted=true;
         R7SubmittedRasterEpoch=R7SubmittedRasterSerial=R7AuxiliaryContentSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
         nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};R7NativePublicationRaster={};
+        GlobalGpu().materialChecks=GlobalGpu().materialFaultAt=0;
         NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;R7NativeCompletedVehicle={};
         bodyGeneration=dashGeneration=1;rawAssetRetire=copyAssetRetire=0;retireDashboard=false;
         input.nativeFrame=12;input.pose=7;input.player=55;input.includeDashboard=true;
@@ -1266,6 +1272,18 @@ int main(){
         assert(result==(fault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
         if(fault)assert(!rawCalls&&!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
         else assert(rawCalls==10);
+        f.Restored();f.LiveUnchanged();++cases;
+    }
+    // A stale/no-op material bind must veto the physical DIP, not only the
+    // completed pair. Exercise the body, nested dashboard and glass on
+    // both eyes using the actual R7 stage callback.
+    for(unsigned fault=0;fault<=10;++fault){
+        Fixture f;GlobalGpu().materialFaultAt=fault;
+        const auto result=f.Stage();
+        assert(result==(fault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+        assert(rawCalls==(fault?fault-1:10));
+        assert(GlobalGpu().materialChecks==(fault?fault:10));
+        if(fault)assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
         f.Restored();f.LiveUnchanged();++cases;
     }
     // Outer restore must pin the original capacity before the first
@@ -3001,5 +3019,58 @@ interleave_end=r'''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"interleave.cpp";exe=Path(temp)/"interleave"
     cpp.write_text(interleave_stub+interleave+interleave_end)
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+
+# Compile the production material cache itself. A successful/no-op setter
+# and a repeated material cache hit cannot certify the physical texture.
+alias=(root/"src/vr/game/external_car_texture_alias.hpp").read_text()
+a=alias.index("template<class Resource>\nstruct ExternalTextureBindCache")
+cache=alias[a:alias.index("} // namespace",a)]
+material_test=r'''
+#include <array>
+#include <cassert>
+#include <iostream>
+struct Texture {};
+''' + cache + r'''
+int main(){
+    unsigned cases=0;
+    for(unsigned mask:{1u,7u})for(unsigned fault=0;fault<9;++fault){
+        ExternalTextureBindCache<Texture> c;Texture a,b,foreign;
+        Texture* physical[3]{&foreign,&foreign,&foreign};
+        bool live=true;unsigned writes=0,reads=0;
+        auto current=[&](){return live;};
+        auto setter=[&](unsigned slot,Texture* expected){
+            ++writes;if(!(fault==1&&slot==0))physical[slot]=expected;return true;
+        };
+        assert(c.Bind(0,&a,true,current,setter));
+        assert(c.Bind(0,&a,true,current,setter)); // redundant write elided
+        if(mask==7){
+            assert(c.Bind(1,&b,true,current,setter));
+            if(fault!=2)assert(c.Bind(2,nullptr,true,current,setter));
+        }
+        if(fault==3)physical[0]=&foreign;
+        if(fault==4&&mask==7)physical[2]=&foreign;
+        if(fault==5)c.Invalidate();
+        if(fault==6)live=false;
+        auto read=[&](unsigned slot,Texture* expected){
+            ++reads;if(fault==7)return false;
+            const bool match=physical[slot]==expected;
+            if(fault==8)live=false;
+            return match;
+        };
+        const bool valid=c.Verify(mask,current,read);
+        assert(valid==(fault==0||(mask==1&&(fault==2||fault==4))));
+        assert(writes==(mask==1?1u:fault==2?2u:3u));
+        assert(reads<=(mask==1?1u:3u));++cases;
+    }
+    ExternalTextureBindCache<Texture> c;
+    assert(!c.Verify(3,[]{return true;},[](unsigned,Texture*){return true;}));
+    std::cout<<"EXTERNAL_MATERIAL_BINDING_PASS "<<cases+1<<"\n";
+}
+'''
+with tempfile.TemporaryDirectory() as temp:
+    cpp=Path(temp)/"material.cpp";exe=Path(temp)/"material"
+    cpp.write_text(material_test)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

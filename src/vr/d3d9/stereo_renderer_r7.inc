@@ -10634,11 +10634,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
             using Check=decltype(current);
             // Non-capturing raster thunk shares the physical attachment
             // proof with the final live-state readback.
-            auto verifyPrivate=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth){
+            auto verifyPrivate=[&](IDirect3DSurface9* color,IDirect3DSurface9* depth,
+                void* materialContext,IsolatedEyeRaster::MaterialCheck material){
                 // The native/asset callbacks were checked immediately before
                 // this physical readback. Do not invoke them between the final
                 // attachment proof and the actual draw.
-                return current()&&verifyRaster(color,depth,rasterViewport,rasterScissor,frameCurrent);
+                return current()&&(!material||material(materialContext))&&
+                    verifyRaster(color,depth,rasterViewport,rasterScissor,frameCurrent);
             };
             // A saved StateBlock covers the entire GPU pipeline. On a
             // retired boundary it may only be applied while the old private
@@ -10670,13 +10672,16 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     auto& c=*static_cast<RasterContext*>(opaque);
                     return (*c.restore)(c.color,c.depth);
                 },
-                [](void* opaque,UINT vertices,UINT triangles) noexcept -> HRESULT {
+                [](void* opaque,UINT vertices,UINT triangles,void* materialContext,
+                    IsolatedEyeRaster::MaterialCheck material) noexcept -> HRESULT {
                     auto& c=*static_cast<RasterContext*>(opaque);
-                    if(!(*c.check)()||!vertices||!triangles)return E_FAIL;
-                    if(!(*c.verify)(c.color,c.depth))return E_FAIL;
+                    if(!vertices||!triangles||!material)return E_FAIL;
+                    // One bounded material proof per DIP, after native
+                    // callbacks and before the final RT/depth/geometry proof.
+                    if(!(*c.verify)(c.color,c.depth,materialContext,material))return E_FAIL;
                     const HRESULT hr=DrawIndexedPrimitiveHook.stdcall<HRESULT>(
                         c.device,D3DPT_TRIANGLELIST,0,0,vertices,0,triangles);
-                    return SUCCEEDED(hr)&&!(*c.verify)(c.color,c.depth)?E_FAIL:hr;
+                    return SUCCEEDED(hr)&&!(*c.verify)(c.color,c.depth,nullptr,nullptr)?E_FAIL:hr;
                 }};
             bool stateDirty=false;
             InternalPassScope guard;

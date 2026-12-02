@@ -98,7 +98,8 @@ struct IsolatedEyeRaster {
     void* context=nullptr;
     bool (*current)(void*) noexcept=nullptr;
     bool (*restoreCurrent)(void*) noexcept=nullptr;
-    HRESULT (*draw)(void*,UINT,UINT) noexcept=nullptr;
+    using MaterialCheck=bool(*)(void*) noexcept;
+    HRESULT (*draw)(void*,UINT,UINT,void*,MaterialCheck) noexcept=nullptr;
     bool Current() const noexcept {return current&&restoreCurrent&&draw&&current(context);}
     bool Restorable() const noexcept {return restoreCurrent&&restoreCurrent(context);}
 };
@@ -1077,6 +1078,20 @@ public:
                     return SUCCEEDED(device->SetTexture(stage,value));
                 });
         };
+        // The renderer invokes this after its native-current callbacks, not
+        // at material setup time. Only the local GPU generation is queried
+        // here: no recursive native validation between sampler readbacks.
+        auto verifyMaterial=[&]() noexcept {
+            if(!owned())return false;
+            return textureBinding.Verify(pbrReady_?7u:1u,owned,
+                [&](unsigned slot,IDirect3DTexture9* expected) noexcept {
+                    IDirect3DBaseTexture9* actual=nullptr;
+                    const HRESULT get=device->GetTexture(slot,&actual);
+                    const bool match=SUCCEEDED(get)&&actual==expected;
+                    if(actual)actual->Release();
+                    return match&&owned();
+                });
+        };
         bool lastGlass=false,passBound=false,interleaveDirty=false,interleaveFailed=false;
         if(SUCCEEDED(hr))for(unsigned pass=phase==IsolatedMeshPass::GlassOnly?1u:0u;
             pass<(phase==IsolatedMeshPass::OpaqueOnly?1u:2u)&&SUCCEEDED(hr);++pass) {
@@ -1158,7 +1173,10 @@ public:
                 if(!current()){hr=E_FAIL;break;}
                 ++result.receipt.attemptedMeshes;
                 result.receipt.possiblySubmitted=true;
-                hr=isolated->draw(isolated->context,m.vertexCount,m.indexCount/3);
+                hr=isolated->draw(isolated->context,m.vertexCount,m.indexCount/3,&verifyMaterial,
+                    [](void* context) noexcept {
+                        return (*static_cast<decltype(verifyMaterial)*>(context))();
+                    });
                 if(SUCCEEDED(hr)&&current())++result.receipt.submittedMeshes;
                 else {hr=E_FAIL;break;}
                 continue;

@@ -51,6 +51,18 @@ struct ExternalTextureBindCache {
     std::array<Resource*,3> bound{};
     std::array<bool,3> known{};
     void Invalidate() noexcept {known.fill(false);bound.fill(nullptr);}
+    // Setter success and a cache hit prove intent, not the actual D3D slot.
+    // Read only the active external material slots at the raw raster edge.
+    // A null normal/ORM binding is part of the exact material identity.
+    template<class Current,class Read>
+    bool Verify(unsigned mask,Current current,Read read) const noexcept {
+        if(mask!=1u&&mask!=7u)return false;
+        for(unsigned slot=0;slot<known.size();++slot){
+            if(!(mask&(1u<<slot)))continue;
+            if(!known[slot]||!current()||!read(slot,bound[slot])||!current())return false;
+        }
+        return current();
+    }
     template<class Current,class Setter>
     bool Bind(unsigned slot,Resource* resource,bool isolated,Current current,Setter set) noexcept {
         if(slot>=known.size()||!current())return false;
