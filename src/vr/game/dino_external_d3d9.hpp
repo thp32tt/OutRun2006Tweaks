@@ -922,10 +922,10 @@ public:
         }
         ExternalTextureRestoreWitness<IDirect3DBaseTexture9> stockTextures;
         using PipelineWitness=ExternalPipelineRestoreWitness<IDirect3DVertexShader9,
-            IDirect3DPixelShader9,IDirect3DVertexDeclaration9>;
+            IDirect3DPixelShader9,IDirect3DVertexDeclaration9,DWORD>;
         PipelineWitness stockPipeline;
         ExternalPipelineRead<IDirect3DVertexShader9,IDirect3DPixelShader9,
-            IDirect3DVertexDeclaration9> meshPipeline;
+            IDirect3DVertexDeclaration9,DWORD> meshPipeline;
         using Geometry=ExternalGeometryIdentity<IDirect3DVertexBuffer9,IDirect3DIndexBuffer9>;
         ExternalGeometryRestoreWitness<IDirect3DVertexBuffer9,IDirect3DIndexBuffer9> stockGeometry;
         auto readStream=[&](IDirect3DVertexBuffer9** vb,unsigned* offset,unsigned* stride) noexcept {
@@ -953,6 +953,21 @@ public:
             return stockTextures.Finish(restorable,readStockTexture,
                 [&](unsigned slot,IDirect3DBaseTexture9* texture) noexcept {
                     return SUCCEEDED(device->SetTexture(slot,texture));
+                });
+        };
+        auto restoreWholeStockState=[&]() noexcept {
+            // Copy comparison identities while each witness still owns its
+            // references. Finish releases them; never dereference these copies.
+            const auto geometry=stockGeometry.Identity();
+            const auto textures=stockTextures.Identity();
+            const auto pipeline=stockPipeline.Identity();
+            return FinishExternalStockState(restorable,restoreStockGeometry,
+                restoreStockTextures,[&](){return stockPipeline.Finish(restorable,device);},
+                [&](){
+                    return VerifyExternalGeometry(geometry,restorable,readStream,readIndex,readFreq)&&
+                        ExternalTextureRestoreWitness<IDirect3DBaseTexture9>::VerifyIdentity(
+                            textures,restorable,readStockTexture)&&
+                        PipelineWitness::VerifyIdentity(pipeline,restorable,device);
                 });
         };
         // Capture before even the StateBlock creation: the stock texture
@@ -985,12 +1000,7 @@ public:
             [&]() noexcept {return current()&&SUCCEEDED(saved->Capture());},
             [&]() noexcept {saved->Release();})){
             if(isolated){
-                const auto geometryRestore=restoreStockGeometry();
-                const auto textureRestore=restoreStockTextures();
-                const auto pipelineRestore=stockPipeline.Finish(restorable,device);
-                const bool exact=pipelineRestore==ExternalTextureRestoreResult::Exact&&
-                    geometryRestore==ExternalTextureRestoreResult::Exact&&
-                    textureRestore==ExternalTextureRestoreResult::Exact;
+                const bool exact=restoreWholeStockState();
                 result.receipt.stateRestored=exact;
                 result.receipt.stateMayBeDirty=!exact;
                 if(exact&&current())isolatedRetry_.OnCleanStageFailure();
@@ -1312,13 +1322,8 @@ public:
             // Repair only while the original owner is restorable. A repaired
             // sampler does not certify the other StateBlock state, so any
             // observed mismatch still poisons the old candidate/frame.
-            const auto geometryRestore=restoreStockGeometry();
-            const auto textureRestore=restoreStockTextures();
-            const auto pipelineRestore=stockPipeline.Finish(restorable,device);
-            const bool stateOk=SUCCEEDED(restore)&&restorable()&&!interleaveDirty&&
-                pipelineRestore==ExternalTextureRestoreResult::Exact&&
-                geometryRestore==ExternalTextureRestoreResult::Exact&&
-                textureRestore==ExternalTextureRestoreResult::Exact;
+            const bool jointRestore=restoreWholeStockState();
+            const bool stateOk=SUCCEEDED(restore)&&restorable()&&!interleaveDirty&&jointRestore;
             result.receipt.stateRestored=stateOk;
             result.receipt.stateMayBeDirty=!stateOk;
             result.isolatedEyeComplete=stateOk&&current()&&SUCCEEDED(hr)&&

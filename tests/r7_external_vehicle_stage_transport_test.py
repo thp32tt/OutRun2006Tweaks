@@ -3216,7 +3216,7 @@ with tempfile.TemporaryDirectory() as temp:
 # Actual shader/declaration/FVF owner, including partial capture and no-op
 # restoration. Extract the production template, not a policy replica.
 a=alias.index("// Independently own the stock shader")
-pipeline=alias[a:alias.index("} // namespace",a)]
+pipeline=alias[a:alias.index("// Restore every acquired owner",a)]
 pipeline_test=r'''
 #include <cassert>
 #include <iostream>
@@ -3256,5 +3256,34 @@ int main(){using W=ExternalPipelineRestoreWitness<Resource,Resource,Resource>;us
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"pipeline.cpp";exe=Path(temp)/"pipeline"
     cpp.write_text(pipeline_test)
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+
+# The real final restore coordinator must not certify separately restored
+# owners if a later owner changed an earlier binding.
+a=alias.index("// Restore every acquired owner")
+joint=alias[a:alias.index("} // namespace",a)]
+joint_test=r'''
+#include <cassert>
+#include <cstdint>
+#include <iostream>
+enum class ExternalTextureRestoreResult { Exact, Repaired, Dirty };
+''' + joint + r'''
+int main(){using R=ExternalTextureRestoreResult;unsigned cases=0;
+ for(unsigned fault=0;fault<9;++fault){
+  bool live=true;unsigned g=1,t=2,p=3,calls=0,reads=0;
+  auto current=[&](){return live;};
+  auto geometry=[&](){assert(calls++==0);return fault==1?R::Dirty:R::Exact;};
+  auto textures=[&](){assert(calls++==1);if(fault==2)g=9;return fault==3?R::Repaired:R::Exact;};
+  auto pipeline=[&](){assert(calls++==2);if(fault==4)t=9;if(fault==5)g=9;if(fault==6)live=false;if(fault==7)p=9;return fault==8?R::Dirty:R::Exact;};
+  auto verify=[&](){++reads;return g==1&&t==2&&p==3;};
+  assert(FinishExternalStockState(current,geometry,textures,pipeline,verify)==(fault==0));
+  assert(calls==3&&reads==unsigned(fault!=6));++cases;
+ }std::cout<<"EXTERNAL_JOINT_RESTORE_PASS "<<cases<<"\n";
+}
+'''
+with tempfile.TemporaryDirectory() as temp:
+    cpp=Path(temp)/"joint.cpp";exe=Path(temp)/"joint"
+    cpp.write_text(joint_test)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

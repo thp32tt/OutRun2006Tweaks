@@ -106,12 +106,16 @@ public:
         }
         captured_=true;return true;
     }
+    auto Identity() const noexcept {return saved_;}
+    template<class Current,class Get>
+    static bool VerifyIdentity(const std::array<Resource*,3>& expected,Current current,Get get) noexcept {
+        for(unsigned slot=0;slot<expected.size();++slot)
+            if(!Match(slot,expected[slot],current,get))return false;
+        return current();
+    }
     template<class Current,class Get>
     bool Verify(Current current,Get get) const noexcept {
-        if(!captured_)return false;
-        for(unsigned slot=0;slot<saved_.size();++slot)
-            if(!Match(slot,saved_[slot],current,get))return false;
-        return current();
+        return captured_&&VerifyIdentity(saved_,current,get);
     }
     template<class Current,class Get,class Set>
     ExternalTextureRestoreResult Finish(Current current,Get get,Set set) noexcept {
@@ -187,6 +191,7 @@ public:
         if(!captured_)saved_.Release();
         return captured_&&current();
     }
+    auto Identity() const noexcept {return saved_.value;}
     template<class Current,class Stream,class Index,class Freq>
     bool Verify(Current current,Stream stream,Index index,Freq freq) const noexcept {
         return captured_&&VerifyExternalGeometry(saved_.value,current,stream,index,freq);
@@ -205,17 +210,17 @@ public:
     }
 };
 // Independently own the stock shader and vertex declaration bindings.
-template<class VS,class PS,class Decl>
+template<class VS,class PS,class Decl,class Fvf=std::uint32_t>
 struct ExternalPipelineIdentity {
-    VS* vertex=nullptr;PS* pixel=nullptr;Decl* declaration=nullptr;DWORD fvf=0;
+    VS* vertex=nullptr;PS* pixel=nullptr;Decl* declaration=nullptr;Fvf fvf=0;
     bool Same(const ExternalPipelineIdentity& b) const noexcept {
         return vertex==b.vertex&&pixel==b.pixel&&declaration==b.declaration&&fvf==b.fvf;
     }
 };
-template<class VS,class PS,class Decl>
+template<class VS,class PS,class Decl,class Fvf=std::uint32_t>
 class ExternalPipelineRead {
 public:
-    ExternalPipelineIdentity<VS,PS,Decl> value{};
+    ExternalPipelineIdentity<VS,PS,Decl,Fvf> value{};
     ExternalPipelineRead()=default;
     ExternalPipelineRead(const ExternalPipelineRead&)=delete;
     ExternalPipelineRead& operator=(const ExternalPipelineRead&)=delete;
@@ -234,9 +239,9 @@ public:
             d->GetFVF(&value.fvf)>=0&&current();
     }
 };
-template<class VS,class PS,class Decl>
+template<class VS,class PS,class Decl,class Fvf=std::uint32_t>
 class ExternalPipelineRestoreWitness {
-    ExternalPipelineRead<VS,PS,Decl> saved_;
+    ExternalPipelineRead<VS,PS,Decl,Fvf> saved_;
     bool captured_=false;
 public:
     template<class Current,class Device>
@@ -247,12 +252,13 @@ public:
         return captured_&&current();
     }
     template<class Current,class Device>
-    static bool VerifyIdentity(const ExternalPipelineIdentity<VS,PS,Decl>& expected,
+    static bool VerifyIdentity(const ExternalPipelineIdentity<VS,PS,Decl,Fvf>& expected,
         Current current,Device* d) noexcept {
-        ExternalPipelineRead<VS,PS,Decl> actual;
+        ExternalPipelineRead<VS,PS,Decl,Fvf> actual;
         const bool match=actual.Capture(current,d)&&actual.value.Same(expected);
         actual.Release();return match&&current();
     }
+    auto Identity() const noexcept {return saved_.value;}
     template<class Current,class Device>
     bool Verify(Current current,Device* d) const noexcept {
         return captured_&&VerifyIdentity(saved_.value,current,d);
@@ -271,4 +277,17 @@ public:
         return exact?Result::Exact:Result::Repaired;
     }
 };
+// Restore every acquired owner even when an earlier repair fails. Only
+// a joint readback after all saved references are released can certify
+// the combined stock state; later owners can invalidate earlier ones.
+template<class Current,class Geometry,class Textures,class Pipeline,class Verify>
+bool FinishExternalStockState(Current current,Geometry geometry,Textures textures,
+    Pipeline pipeline,Verify verify) noexcept {
+    using Result=ExternalTextureRestoreResult;
+    const auto g=geometry();
+    const auto t=textures();
+    const auto p=pipeline();
+    const bool joint=current()&&verify()&&current();
+    return joint&&g==Result::Exact&&t==Result::Exact&&p==Result::Exact;
+}
 } // namespace OutRunVR::DinoSidecar
