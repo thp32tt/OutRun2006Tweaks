@@ -10639,8 +10639,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 // The native/asset callbacks were checked immediately before
                 // this physical readback. Do not invoke them between the final
                 // attachment proof and the actual draw.
+                // Material GetTexture/Release may retire either resource
+                // owner without changing the D3D attachment generation.
+                // Recheck both GPU owners at every physical graph boundary,
+                // without invoking another native callback.
+                auto rasterCurrent=[&](){return frameCurrent()&&
+                    R7VehicleResourcesCurrent(device,input,epoch)&&frameCurrent();};
                 return current()&&(!material||material(materialContext))&&
-                    verifyRaster(color,depth,rasterViewport,rasterScissor,frameCurrent);
+                    verifyRaster(color,depth,rasterViewport,rasterScissor,rasterCurrent);
             };
             // A saved StateBlock covers the entire GPU pipeline. On a
             // retired boundary it may only be applied while the old private

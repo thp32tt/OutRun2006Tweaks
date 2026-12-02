@@ -421,7 +421,7 @@ gpu_stub=r'''
     struct MockGpu {
         unsigned count=3;bool dashboard=false;
         inline static unsigned lateAttachmentFault=0,lateAttachmentDraw=0;
-        inline static unsigned materialChecks=0,materialFaultAt=0;
+        inline static unsigned materialChecks=0,materialFaultAt=0,materialRetireAt=0;
         bool HasGlassMeshes(){return dashboard?overlayGlass:true;}
         bool SelectionMatches(FerrariModelSlot,unsigned char){return true;}
         bool ReadyForCandidateSeed(IDirect3DDevice9*,FerrariModelSlot,unsigned char) const {return true;}
@@ -458,6 +458,7 @@ gpu_stub=r'''
                 if(!raster->Current()||FAILED(raster->draw(raster->context,3,1,nullptr,
                     [](void*) noexcept {
                         ++materialChecks;
+                        if(materialChecks==materialRetireAt)++dashGeneration;
                         return materialChecks!=materialFaultAt;
                     }))) {
                     const bool restorable=raster->Restorable();
@@ -611,7 +612,7 @@ struct Fixture {
         rawSuccessorAdmitted=true;
         R7SubmittedRasterEpoch=R7SubmittedRasterSerial=R7AuxiliaryContentSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
         nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};R7NativePublicationRaster={};
-        GlobalGpu().materialChecks=GlobalGpu().materialFaultAt=0;
+        GlobalGpu().materialChecks=GlobalGpu().materialFaultAt=GlobalGpu().materialRetireAt=0;
         NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;R7NativeCompletedVehicle={};
         bodyGeneration=dashGeneration=1;rawAssetRetire=copyAssetRetire=0;retireDashboard=false;
         input.nativeFrame=12;input.pose=7;input.player=55;input.includeDashboard=true;
@@ -1285,6 +1286,25 @@ int main(){
         assert(GlobalGpu().materialChecks==(fault?fault:10));
         if(fault)assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
         f.Restored();f.LiveUnchanged();++cases;
+    }
+    // The material proof can succeed while the other GPU owner is retired
+    // synchronously. Do not issue a DIP with an obsolete whole-vehicle key.
+    for(unsigned fault=1;fault<=10;++fault){
+        Fixture f;GlobalGpu().materialRetireAt=fault;
+        assert(f.Stage()==IsolatedStageResult::Unavailable);
+        assert(rawCalls==fault-1&&GlobalGpu().materialChecks==fault);
+        assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
+        f.Restored();f.LiveUnchanged();++cases;
+    }
+    // Native queue ordered opaque/dashboard/glass path: stock body draws
+    // must survive a material proof failure at any private mesh.
+    for(unsigned fault=1;fault<=10;++fault){
+        Fixture f;GlobalGpu().materialFaultAt=fault;
+        assert(f.OrderedNativeStage(34)==IsolatedStageResult::Unavailable);
+        assert(rawCalls==fault-1&&GlobalGpu().materialChecks==fault);
+        assert(f.stock[0].draws==3&&f.stock[1].draws==3);
+        assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
+        f.Restored();++cases;
     }
     // Outer restore must pin the original capacity before the first
     // physical getter, including a hidden MRT on a narrowed layout.
