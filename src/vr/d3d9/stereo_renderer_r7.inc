@@ -250,6 +250,14 @@ namespace OutRunVRStereo
 
 		D3DSURFACE_DESC BackBufferDesc{};
 		bool StereoResourcesReady = false;
+        // Core retirement and initialization are synchronous render-thread
+        // transactions. Driver callbacks may reenter either owner.
+        thread_local unsigned R7CoreReleaseDepth=0;
+        thread_local bool R7CoreInitInFlight=false;
+        std::uint64_t R7CoreRetirementSerial=0;
+        std::uint64_t R7TransportRetirementSerial=0;
+        thread_local bool R7DirectAllocationInFlight=false;
+        std::uint64_t R7TrackedRtBindSerial=0,R7TrackedDepthBindSerial=0;
 		thread_local bool InternalStereoPass = false;
 		std::array<bool, 3> AuxRenderTargetActive{};
 
@@ -376,18 +384,27 @@ namespace OutRunVRStereo
 		{
 			if (value)
 			{
-				value->Release();
-				value = nullptr;
+                auto* retired=value;
+                value=nullptr;
+                retired->Release();
 			}
 		}
 
-		void ReplaceSurfaceRef(IDirect3DSurface9*& slot, IDirect3DSurface9* value)
-		{
-			if (value)
-				value->AddRef();
-			ReleaseCom(slot);
-			slot = value;
-		}
+        // Transfer the incoming ref before releasing the previous one.
+        // A reentrant bind/reset must own its successor, never be overwritten
+        // by the outer call after AddRef or Release returns.
+        template<class Current>
+        bool ReplaceSurfaceRef(IDirect3DSurface9*& slot,IDirect3DSurface9* value,Current&& current)
+        {
+            auto* const old=slot;
+            if(!current())return false;
+            if(old==value)return true;
+            if(value)value->AddRef();
+            if(!current()||slot!=old){ReleaseCom(value);return false;}
+            slot=value;
+            if(old)old->Release();
+            return current()&&slot==value;
+        }
 
 		struct InternalPassScope
 		{
@@ -1669,8 +1686,12 @@ namespace OutRunVRStereo
 
 		void ReleaseDirectInteropProbe() noexcept
 		{
-			RetireDirectInteropProbePublication();
-			ReleaseCom(DirectInteropProbeFence);ReleaseCom(DirectInteropProbeSurface);ReleaseCom(DirectInteropProbeTexture);DirectInteropProbeHandle=nullptr;DirectInteropProbeToken=0;DirectInteropVerified=false;
+            RetireDirectInteropProbePublication();
+            auto* fence=DirectInteropProbeFence;auto* surface=DirectInteropProbeSurface;
+            auto* texture=DirectInteropProbeTexture;
+            DirectInteropProbeFence=nullptr;DirectInteropProbeSurface=nullptr;DirectInteropProbeTexture=nullptr;
+            DirectInteropProbeHandle=nullptr;DirectInteropProbeToken=0;DirectInteropVerified=false;
+            ReleaseCom(fence);ReleaseCom(surface);ReleaseCom(texture);
 		}
 
 		void ReleaseDirectTransportSlotObjects() noexcept
@@ -7322,27 +7343,36 @@ namespace OutRunVRStereo
             return hr;
         }
 
-		void ReleaseStereoResources()
-		{
+        void ReleaseStereoResources()
+        {
+            struct ReleaseScope{ReleaseScope(){++R7CoreReleaseDepth;}~ReleaseScope(){--R7CoreReleaseDepth;}} guard;
+            ++R7CoreRetirementSerial;++R7TransportRetirementSerial;
+            // Detach ALL core references before any driver Release. A nested
+            // depth/RT bind may establish a new shadow while old refs retire.
+            auto* right=RightEyeSurface;auto* rightZ=RightEyeDepth;
+            auto* ls=LeftResolveSurface;auto* lt=LeftResolveTexture;
+            auto* rs=RightResolveSurface;auto* rt=RightResolveTexture;
+            auto* back=BackBuffer;auto* trackedRt=TrackedRenderTarget;auto* trackedZ=TrackedDepthStencil;
+            RightEyeSurface=RightEyeDepth=LeftResolveSurface=RightResolveSurface=nullptr;
+            LeftResolveTexture=RightResolveTexture=nullptr;
+            BackBuffer=TrackedRenderTarget=TrackedDepthStencil=nullptr;
+            R7SubmittedRasterEpoch=0;++R7SubmittedRasterSerial;
+            ExternalAtomicReplayEpoch=0;ExternalAtomicAllocationAttemptEpoch=0;
+            TrackedStencilFormatKnown=false;LastMainDepthClearStamp.Invalidate();
+            DirectTransportFacts={};StereoResourcesReady=false;
+            RetireDirectTransportFramePublications();
+            DirectTransportResourcesReady=false;DirectTransportWidth=0;DirectTransportHeight=0;
+            DirectEyeExtentGeneration.Reset();DirectTransportFormat=D3DFMT_UNKNOWN;
+            ProjectionInverseValid=false;RightDepthSynchronized=true;RightStencilSynchronized=true;
+            BackBufferDesc={};
+            // No new core/transport allocation is admitted until this
+            // retirement stack exits. Detach candidate and transport owners.
             ExternalAtomicCandidates.Reset();
-            R7SubmittedRasterEpoch=0;
-            ++R7SubmittedRasterSerial;
-            ExternalAtomicReplayEpoch=0;
-            ExternalAtomicAllocationAttemptEpoch=0;
-			// A Reset can recycle a COM address for a different depth format.
-			TrackedStencilFormatKnown = false;
-			LastMainDepthClearStamp.Invalidate();
-            // Reset/ResetEx may reuse a COM address for another device.
-            DirectTransportFacts = {};
-			StereoResourcesReady=false;
-			RetireDirectTransportFramePublications();
-			DirectTransportResourcesReady=false;
-            DirectTransportWidth=0;DirectTransportHeight=0;
-            DirectEyeExtentGeneration.Reset();
-			ReleaseDirectTransportSlotObjects();
-			ReleaseDirectInteropProbe();
-			DirectTransportFormat=D3DFMT_UNKNOWN;ProjectionInverseValid=false;ReleaseCom(RightEyeSurface);ReleaseCom(RightEyeDepth);ReleaseCom(LeftResolveSurface);ReleaseCom(LeftResolveTexture);ReleaseCom(RightResolveSurface);ReleaseCom(RightResolveTexture);ReleaseCom(BackBuffer);ReleaseCom(TrackedRenderTarget);ReleaseCom(TrackedDepthStencil);RightDepthSynchronized=true;RightStencilSynchronized=true;BackBufferDesc={};
-		}
+            ReleaseDirectTransportSlotObjects();
+            ReleaseDirectInteropProbe();
+            ReleaseCom(right);ReleaseCom(rightZ);ReleaseCom(ls);ReleaseCom(lt);
+            ReleaseCom(rs);ReleaseCom(rt);ReleaseCom(back);ReleaseCom(trackedRt);ReleaseCom(trackedZ);
+        }
 		bool CreateRightDepthForTracked(IDirect3DDevice9* device,bool* retired=nullptr)
         {
             if(retired)*retired=false;
@@ -7459,7 +7489,13 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
 		{
 			if(!HostDirectTransportSupported()||!EnsureSharedState()||(SharedState->flags&OutRunVR::HostAdapterLuidValid)==0)return false;LUID gameLuid{};if(!QueryGameAdapterLuid(device,gameLuid))return false;InterlockedExchange(reinterpret_cast<volatile LONG*>(&SharedState->clientAdapterLuidLow),static_cast<LONG>(gameLuid.LowPart));InterlockedExchange(reinterpret_cast<volatile LONG*>(&SharedState->clientAdapterLuidHigh),static_cast<LONG>(gameLuid.HighPart));const bool adapterMatches=SharedState->hostAdapterLuidLow==gameLuid.LowPart&&SharedState->hostAdapterLuidHigh==static_cast<std::uint32_t>(gameLuid.HighPart);if(!adapterMatches){if(!FirstAdapterMismatchLogged){FirstAdapterMismatchLogged=true;spdlog::warn("VR direct transport: OpenXR D3D11 adapter LUID does not match the game D3D9Ex adapter; forcing SBS fallback");}return false;}if(DirectInteropProbeToken&&SharedState->hostInteropProbeAckToken==DirectInteropProbeToken){DirectInteropVerified=true;if(!FirstInteropVerifiedLogged){FirstInteropVerifiedLogged=true;spdlog::info("VR direct transport: D3D9Ex -> D3D11 shared-resource probe verified on the OpenXR adapter");}return true;}if(!DirectInteropProbeTexture){HANDLE handle=nullptr;if(FAILED(device->CreateTexture(1,1,1,D3DUSAGE_RENDERTARGET,D3DFMT_A8R8G8B8,D3DPOOL_DEFAULT,&DirectInteropProbeTexture,&handle))||!DirectInteropProbeTexture||!handle||FAILED(DirectInteropProbeTexture->GetSurfaceLevel(0,&DirectInteropProbeSurface))||FAILED(device->ColorFill(DirectInteropProbeSurface,nullptr,D3DCOLOR_ARGB(0xFF,0x7B,0x7B,0x7B)))||FAILED(device->CreateQuery(D3DQUERYTYPE_EVENT,&DirectInteropProbeFence))||!DirectInteropProbeFence||FAILED(DirectInteropProbeFence->Issue(D3DISSUE_END))||!WaitForEventQuery(DirectInteropProbeFence,50)){++DirectInteropProbeFailures;ReleaseDirectInteropProbe();return false;}DirectInteropProbeHandle=handle;DirectInteropProbeToken=static_cast<std::uint32_t>(GetTickCount())^GetCurrentProcessId()^0x4F525652u;if(!DirectInteropProbeToken)DirectInteropProbeToken=1;InterlockedExchange(reinterpret_cast<volatile LONG*>(&SharedState->hostInteropProbeAckToken),0);InterlockedExchange(reinterpret_cast<volatile LONG*>(&SharedState->clientInteropProbeHandle),static_cast<LONG>(reinterpret_cast<std::uintptr_t>(DirectInteropProbeHandle)));InterlockedExchange(reinterpret_cast<volatile LONG*>(&SharedState->clientInteropProbeToken),static_cast<LONG>(DirectInteropProbeToken));}return false;
 		}
-		void ReleaseDirectTransportSlots(){RetireDirectTransportFramePublications();DirectTransportResourcesReady=false;DirectTransportWidth=0;DirectTransportHeight=0;DirectEyeExtentGeneration.Reset();ReleaseDirectTransportSlotObjects();}
+        void ReleaseDirectTransportSlots(){
+            ++R7TransportRetirementSerial;
+            RetireDirectTransportFramePublications();
+            DirectTransportResourcesReady=false;DirectTransportWidth=0;DirectTransportHeight=0;
+            DirectEyeExtentGeneration.Reset();DirectTransportFormat=D3DFMT_UNKNOWN;
+            ReleaseDirectTransportSlotObjects();
+        }
 		bool DirectTransportTargetSize(IDirect3DDevice9* device,UINT& width,UINT& height)
         {
             width = 0; height = 0;
@@ -7518,10 +7554,82 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             if(FAILED(hr)&&current())hr=device->StretchRect(source,nullptr,target,nullptr,D3DTEXF_NONE);
             return current()?hr:E_FAIL;
         }
-		bool EnsureDirectTransportResources(IDirect3DDevice9* device)
-		{
-			if(!device||!BackBufferDesc.Width||!BackBufferDesc.Height||!EnsureRenderFrameState()||!EnsureDirectInteropProbe(device))return false;UINT targetWidth=0,targetHeight=0;if(!DirectTransportTargetSize(device,targetWidth,targetHeight))return false;if(DirectTransportResourcesReady&&DirectEyeExtentGeneration.Matches({targetWidth,targetHeight})&&DirectTransportWidth==targetWidth&&DirectTransportHeight==targetHeight)return true;if(DirectTransportResourcesReady)ReleaseDirectTransportSlots();DirectTransportFormat=ChooseDirectTransportFormat(BackBufferDesc.Format);if(!CanConvertForDirectTransport(device,BackBufferDesc.Format,DirectTransportFormat))return false;for(auto&slot:DirectTransportSlots){HANDLE leftHandle=nullptr,rightHandle=nullptr;const HRESULT leftHr=device->CreateTexture(targetWidth,targetHeight,1,D3DUSAGE_RENDERTARGET,DirectTransportFormat,D3DPOOL_DEFAULT,&slot.leftTexture,&leftHandle);const HRESULT rightHr=SUCCEEDED(leftHr)?device->CreateTexture(targetWidth,targetHeight,1,D3DUSAGE_RENDERTARGET,DirectTransportFormat,D3DPOOL_DEFAULT,&slot.rightTexture,&rightHandle):E_FAIL;if(FAILED(leftHr)||FAILED(rightHr)||!leftHandle||!rightHandle||FAILED(slot.leftTexture->GetSurfaceLevel(0,&slot.leftSurface))||FAILED(slot.rightTexture->GetSurfaceLevel(0,&slot.rightSurface))||FAILED(device->CreateQuery(D3DQUERYTYPE_EVENT,&slot.fence))||!slot.fence){ReleaseDirectTransportSlots();return false;}slot.leftHandle=leftHandle;slot.rightHandle=rightHandle;}DirectTransportWidth=targetWidth;DirectTransportHeight=targetHeight;DirectEyeExtentGeneration.Commit({targetWidth,targetHeight});if(!DirectTransportGeneration)DirectTransportGeneration=RenderFrameRunGeneration;if(++DirectTransportGeneration==0)++DirectTransportGeneration;DirectTransportResourcesReady=true;spdlog::info("VR stereo: verified 4-slot D3D9Ex shared eye ring ready {}x{} from desktop {}x{} (VDXR/OpenXR recommended) format={} generation={}",DirectTransportWidth,DirectTransportHeight,BackBufferDesc.Width,BackBufferDesc.Height,static_cast<int>(DirectTransportFormat),DirectTransportGeneration);return true;
-		}
+        bool EnsureDirectTransportResources(IDirect3DDevice9* device)
+        {
+            if(R7CoreReleaseDepth||R7DirectAllocationInFlight||!device||
+                !BackBufferDesc.Width||!BackBufferDesc.Height)return false;
+            struct AllocationScope{AllocationScope(){R7DirectAllocationInFlight=true;}~AllocationScope(){R7DirectAllocationInFlight=false;}} guard;
+            const auto core=R7CoreRetirementSerial;auto retirement=R7TransportRetirementSerial;
+            const auto generation=DirectTransportGeneration;const auto frame=R7EyeStateFrame();
+            auto* const back=BackBuffer;auto* const right=RightEyeSurface;
+            const auto sourceFormat=BackBufferDesc.Format;
+            const auto width=BackBufferDesc.Width,height=BackBufferDesc.Height;
+            auto current=[&](){return !R7CoreReleaseDepth&&R7CoreRetirementSerial==core&&
+                R7TransportRetirementSerial==retirement&&DirectTransportGeneration==generation&&
+                R7EyeStateFrame()==frame&&BackBuffer==back&&RightEyeSurface==right&&
+                BackBufferDesc.Width==width&&BackBufferDesc.Height==height&&BackBufferDesc.Format==sourceFormat;};
+            if(!EnsureRenderFrameState()||!current()||!EnsureDirectInteropProbe(device)||!current())return false;
+            UINT targetWidth=0,targetHeight=0;
+            if(!DirectTransportTargetSize(device,targetWidth,targetHeight)||!current())return false;
+            if(DirectTransportResourcesReady&&DirectEyeExtentGeneration.Matches({targetWidth,targetHeight})&&
+                DirectTransportWidth==targetWidth&&DirectTransportHeight==targetHeight)return true;
+            if(DirectTransportResourcesReady){
+                ++retirement;
+                ReleaseDirectTransportSlots();
+                if(!current())return false;
+            }
+            const auto run=RenderFrameRunGeneration;const auto probe=DirectInteropProbeToken;
+            auto* const shared=SharedState;
+            auto owner=[&](){return current()&&!DirectTransportResourcesReady&&
+                RenderFrameRunGeneration==run&&DirectInteropProbeToken==probe&&SharedState==shared;};
+            const auto format=ChooseDirectTransportFormat(sourceFormat);
+            if(!owner()||!CanConvertForDirectTransport(device,sourceFormat,format)||!owner())return false;
+            // A failed HRESULT can still return a COM reference; only the
+            // local owner releases it. No half-filled global ring is visible.
+            struct PendingRing {
+                decltype(DirectTransportSlots) slots{};
+                ~PendingRing(){for(auto& slot:slots){
+                    ReleaseCom(slot.fence);ReleaseCom(slot.leftSurface);ReleaseCom(slot.leftTexture);
+                    ReleaseCom(slot.rightSurface);ReleaseCom(slot.rightTexture);
+                }}
+            } pending;
+            for(auto& slot:pending.slots){
+                if(!owner()||FAILED(device->CreateTexture(targetWidth,targetHeight,1,D3DUSAGE_RENDERTARGET,
+                    format,D3DPOOL_DEFAULT,&slot.leftTexture,&slot.leftHandle))||
+                    !slot.leftTexture||!slot.leftHandle||!owner()||
+                    FAILED(device->CreateTexture(targetWidth,targetHeight,1,D3DUSAGE_RENDERTARGET,
+                    format,D3DPOOL_DEFAULT,&slot.rightTexture,&slot.rightHandle))||
+                    !slot.rightTexture||!slot.rightHandle||!owner()||
+                    FAILED(slot.leftTexture->GetSurfaceLevel(0,&slot.leftSurface))||!slot.leftSurface||!owner()||
+                    FAILED(slot.rightTexture->GetSurfaceLevel(0,&slot.rightSurface))||!slot.rightSurface||!owner()||
+                    FAILED(device->CreateQuery(D3DQUERYTYPE_EVENT,&slot.fence))||!slot.fence||!owner())return false;
+                if(slot.leftHandle==slot.rightHandle||slot.leftTexture==slot.rightTexture||
+                    slot.leftSurface==slot.rightSurface||slot.leftSurface==back||slot.rightSurface==back||
+                    slot.leftSurface==right||slot.rightSurface==right)return false;
+                for(const auto& prior:pending.slots){
+                    if(&prior==&slot)break;
+                    if(slot.fence==prior.fence||slot.leftHandle==prior.leftHandle||slot.leftHandle==prior.rightHandle||
+                        slot.rightHandle==prior.leftHandle||slot.rightHandle==prior.rightHandle||
+                        slot.leftSurface==prior.leftSurface||slot.leftSurface==prior.rightSurface||
+                        slot.rightSurface==prior.leftSurface||slot.rightSurface==prior.rightSurface||
+                        slot.leftTexture==prior.leftTexture||slot.leftTexture==prior.rightTexture||
+                        slot.rightTexture==prior.leftTexture||slot.rightTexture==prior.rightTexture)return false;
+                }
+            }
+            if(!owner())return false;
+            // A slot from a retired transaction must never be overwritten.
+            for(const auto& slot:DirectTransportSlots)
+                if(slot.leftTexture||slot.rightTexture||slot.leftSurface||slot.rightSurface||slot.fence)return false;
+            DirectTransportSlots=pending.slots;pending.slots={};
+            DirectTransportWidth=targetWidth;DirectTransportHeight=targetHeight;DirectTransportFormat=format;
+            DirectEyeExtentGeneration.Commit({targetWidth,targetHeight});
+            if(!DirectTransportGeneration)DirectTransportGeneration=RenderFrameRunGeneration;
+            if(++DirectTransportGeneration==0)++DirectTransportGeneration;
+            DirectTransportResourcesReady=true;
+            spdlog::info("VR stereo: verified 4-slot D3D9Ex shared eye ring ready {}x{} from desktop {}x{} (VDXR/OpenXR recommended) format={} generation={}",
+                DirectTransportWidth,DirectTransportHeight,width,height,static_cast<int>(format),DirectTransportGeneration);
+            return true;
+        }
         // A3: select the entire private pair only at the existing unpublished
         // DirectGPU slot boundary. No StretchRect to either live eye.
         void R7ReportNativePair(const OutRunVR::DinoSidecar::IsolatedVehicleKey& key,
@@ -8486,162 +8594,218 @@ const auto deadline=GetTickCount64()+1;
             const float* originalConstants,bool restoreWvp,std::uint64_t generation,
             std::pair<std::uint64_t,std::uint64_t> frame,std::uint64_t writer);
 
-        // Initialization is a real attachment transaction, not just an allocation.
-        // A failed restore must never allow the caller to raster into the wrong eye.
+        // Initialization owns a physical single-RT transaction. MRT
+        // capacity is queried once at allocation, not on each vehicle draw.
+        template<class Current>
+        bool R7VerifyInitialEyeGraph(IDirect3DDevice9* device,UINT slots,
+            IDirect3DSurface9* color,IDirect3DSurface9* depth,
+            const D3DVIEWPORT9& viewport,const RECT& scissor,Current&& current)
+        {
+            D3DVIEWPORT9 actualVp{};RECT actualClip{};
+            if(!device||!color||!slots||slots>4||!current()||
+                FAILED(device->GetViewport(&actualVp))||!current()||
+                FAILED(device->GetScissorRect(&actualClip))||!current()||
+                std::memcmp(&actualVp,&viewport,sizeof(viewport))||
+                std::memcmp(&actualClip,&scissor,sizeof(scissor)))return false;
+            // Check secondary attachments before the primary RT/Z. No
+            // geometry getter follows the final destination proof.
+            for(UINT n=1;n<slots;++n){
+                IDirect3DSurface9* actual=nullptr;const auto hr=device->GetRenderTarget(n,&actual);
+                const bool ok=!actual&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND);
+                ReleaseCom(actual);if(!ok||!current())return false;
+            }
+            IDirect3DSurface9* actual=nullptr;
+            const auto colorHr=device->GetRenderTarget(0,&actual);
+            bool ok=SUCCEEDED(colorHr)&&actual==color;
+            ReleaseCom(actual);if(!ok||!current())return false;
+            const auto depthHr=device->GetDepthStencilSurface(&actual);
+            ok=actual==depth&&(depth?SUCCEEDED(depthHr):depthHr==D3DERR_NOTFOUND);
+            ReleaseCom(actual);return ok&&current();
+        }
+
         bool R7InitializeRightAttachments(IDirect3DDevice9* device,
             IDirect3DSurface9* rightColor,IDirect3DSurface9* rightDepth,
             IDirect3DSurface9* savedRt,IDirect3DSurface9* savedDepth,
             const D3DVIEWPORT9& initViewport,const D3DVIEWPORT9& savedViewport,
-            std::uint64_t generation,bool& dirty)
+            std::uint64_t generation,bool& dirty,UINT slots,const RECT& savedScissor)
         {
             const auto frame=R7EyeStateFrame();
-            auto current=[&](){return R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame;};
+            const auto retirement=R7CoreRetirementSerial;
+            auto current=[&](){return R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame&&
+                R7CoreRetirementSerial==retirement&&!R7CoreReleaseDepth;};
             dirty=false;
             if(!current()){dirty=true;return false;}
+            if(!rightColor||rightColor==savedRt||(rightDepth&&rightDepth==savedDepth)||
+                !R7VerifyInitialEyeGraph(device,slots,savedRt,savedDepth,savedViewport,savedScissor,current))
+                {dirty=!current();return false;}
+            const RECT fullClip{0,0,static_cast<LONG>(initViewport.Width),static_cast<LONG>(initViewport.Height)};
             InternalPassScope guard;
-            bool ok=SUCCEEDED(SetRenderTargetHook.stdcall<HRESULT>(device,0u,rightColor));
-            if(ok&&current()){
-                const HRESULT hr=SetDepthStencilSurfaceHook?
-                    SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,rightDepth):device->SetDepthStencilSurface(rightDepth);
-                ok=SUCCEEDED(hr);
-            }
-            if(ok&&current())ok=SUCCEEDED(device->SetViewport(&initViewport));
+            auto bindDepth=[&](IDirect3DSurface9* surface){return SetDepthStencilSurfaceHook?
+                SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,surface):device->SetDepthStencilSurface(surface);};
+            // Detach stock Z before switching the color/MSAA graph.
+            bool ok=SUCCEEDED(bindDepth(nullptr))&&current();
+            if(ok)ok=SUCCEEDED(SetRenderTargetHook.stdcall<HRESULT>(device,0u,rightColor))&&current();
+            if(ok)ok=SUCCEEDED(bindDepth(rightDepth))&&current();
+            if(ok)ok=SUCCEEDED(device->SetViewport(&initViewport))&&current();
+            if(ok)ok=SUCCEEDED(device->SetScissorRect(&fullClip))&&current();
             DWORD flags=D3DCLEAR_TARGET;
-            if(ok&&current()&&rightDepth){
+            if(ok&&rightDepth){
                 D3DSURFACE_DESC desc{};
-                ok=SUCCEEDED(rightDepth->GetDesc(&desc));
-                if(ok&&current()){
-                    flags|=D3DCLEAR_ZBUFFER;
-                    if(FormatHasStencil(desc.Format))flags|=D3DCLEAR_STENCIL;
-                }
+                ok=SUCCEEDED(rightDepth->GetDesc(&desc))&&current();
+                if(ok){flags|=D3DCLEAR_ZBUFFER;if(FormatHasStencil(desc.Format))flags|=D3DCLEAR_STENCIL;}
             }
-            if(ok&&current())ok=SUCCEEDED(ClearHook.stdcall<HRESULT>(device,0u,
-                static_cast<const D3DRECT*>(nullptr),flags,D3DCOLOR_XRGB(0,0,0),1.0f,0u));
-            // Independent recovery after HRESULT failure; no stale setters after Reset.
-            const bool restored=RestoreRightPassState(device,savedRt,savedDepth,
-                savedViewport,nullptr,false,generation,frame,OutRunVR::InternalWvp::Serial());
-            dirty=!restored||!current();
+            if(ok)ok=R7VerifyInitialEyeGraph(device,slots,rightColor,rightDepth,initViewport,fullClip,current);
+            if(ok)ok=SUCCEEDED(ClearHook.stdcall<HRESULT>(device,0u,
+                static_cast<const D3DRECT*>(nullptr),flags,D3DCOLOR_XRGB(0,0,0),1.0f,0u))&&
+                current()&&R7VerifyInitialEyeGraph(device,slots,rightColor,rightDepth,initViewport,fullClip,current);
+            // Restore independently of raster success. The original graph
+            // had no MRTs; a same-owner unexpected MRT must be detached.
+            bool recovered=current();
+            if(recovered){
+                if(FAILED(bindDepth(nullptr)))recovered=false;
+                for(UINT n=1;n<slots&&current();++n){
+                    IDirect3DSurface9* actual=nullptr;const auto hr=device->GetRenderTarget(n,&actual);
+                    const bool bound=actual!=nullptr;ReleaseCom(actual);
+                    if(!current())break;
+                    if(FAILED(hr)&&hr!=D3DERR_NOTFOUND)recovered=false;
+                    if(bound&&FAILED(SetRenderTargetHook.stdcall<HRESULT>(device,n,static_cast<IDirect3DSurface9*>(nullptr))))recovered=false;
+                }
+                if(current()&&!RestoreRightPassState(device,savedRt,savedDepth,savedViewport,
+                    nullptr,false,generation,frame,OutRunVR::InternalWvp::Serial()))recovered=false;
+                if(current()&&FAILED(device->SetScissorRect(&savedScissor)))recovered=false;
+            }
+            dirty=!recovered||!current()||
+                !R7VerifyInitialEyeGraph(device,slots,savedRt,savedDepth,savedViewport,savedScissor,current);
             return ok&&!dirty;
         }
 
-		// Capture real LEFT attachments before retiring or allocating anything.
-		// A failed getter is not evidence of the default RT or no depth surface.
-        void NoteRestoreFailure(const char* what);
-		bool CaptureStereoInitState(IDirect3DDevice9* device,
-			IDirect3DSurface9*& back, IDirect3DSurface9*& rt,
-			IDirect3DSurface9*& depth, D3DSURFACE_DESC& desc,
-			D3DVIEWPORT9& viewport, bool& retired)
-		{
-			retired=false;
-            const auto generation=R7EyeStateGeneration();
-            auto current=[&](){return R7EyeStateGeneration()==generation;};
-            const auto fail = [&]() {
-				ReleaseCom(depth);
-				ReleaseCom(rt);
-				ReleaseCom(back);
-                retired=!current();
-				return false;
-			};
-			if (FAILED(device->GetBackBuffer(0,0,D3DBACKBUFFER_TYPE_MONO,&back)) ||
-                !current() || !back || FAILED(back->GetDesc(&desc)) || !current())
-				return fail();
-			if (FAILED(device->GetRenderTarget(0,&rt)) || !current() || !rt)
-				return fail();
-			const HRESULT depthHr = device->GetDepthStencilSurface(&depth);
-            if(!current())return fail();
-			if (depthHr == D3DERR_NOTFOUND)
-			{
-				if (depth)
-					return fail();
-			}
-			else if (FAILED(depthHr) || !depth)
-				return fail();
-			if (FAILED(device->GetViewport(&viewport)) || !current())
-				return fail();
-			return true;
-		}
+        // Every reference belongs to this uncommitted resource set until
+        // successful allocation, physical clear and independent restore.
+        struct R7PendingStereoResources {
+            IDirect3DSurface9* back=nullptr,*stockRt=nullptr,*stockZ=nullptr;
+            IDirect3DSurface9* right=nullptr,*rightZ=nullptr,*leftResolve=nullptr,*rightResolve=nullptr;
+            IDirect3DTexture9* leftTexture=nullptr,*rightTexture=nullptr;
+            bool stencilPresent=false;
+            void ReleaseAllocated() noexcept {
+                ReleaseCom(right);ReleaseCom(rightZ);ReleaseCom(leftResolve);ReleaseCom(leftTexture);
+                ReleaseCom(rightResolve);ReleaseCom(rightTexture);
+            }
+            ~R7PendingStereoResources(){ReleaseAllocated();ReleaseCom(stockZ);ReleaseCom(stockRt);ReleaseCom(back);}
+        };
 
-		bool EnsureStereoResources(IDirect3DDevice9* device, bool* captureRetired=nullptr)
-		{
-            if(captureRetired)*captureRetired=false;
-			if (!device) return false;
-			if (StereoResourcesReady && BackBuffer && RightEyeSurface &&
-				LeftResolveSurface && RightResolveSurface) return true;
-			IDirect3DSurface9* newBackBuffer=nullptr;
-			IDirect3DSurface9* currentRt=nullptr;
-			IDirect3DSurface9* currentDepth=nullptr;
-			D3DSURFACE_DESC desc{};
-			D3DVIEWPORT9 savedViewport{};
-			bool retired=false;
-            if (!CaptureStereoInitState(device,newBackBuffer,currentRt,
-                currentDepth,desc,savedViewport,retired)) {
-                if(retired){
-                    if(captureRetired)*captureRetired=true;
-                    ExternalAtomicReplayEpoch=0;
-                    RightDepthSynchronized=false;RightStencilSynchronized=false;
-                    LastMainDepthClearStamp.Invalidate();
-                    NoteRestoreFailure("R7 stereo initialization capture retired");
-                }
-                return false;
+        template<class Current>
+        bool R7AllocateInitialStereoResources(IDirect3DDevice9* device,R7PendingStereoResources& p,
+            const D3DSURFACE_DESC& desc,Current&& current)
+        {
+            if(!current()||!desc.Width||!desc.Height)return false;
+            D3DSURFACE_DESC z{};
+            if(p.stockZ&&(FAILED(p.stockZ->GetDesc(&z))||!current()))return false;
+            p.stencilPresent=p.stockZ&&FormatHasStencil(z.Format);
+            if(FAILED(device->CreateRenderTarget(desc.Width,desc.Height,desc.Format,
+                desc.MultiSampleType,desc.MultiSampleQuality,FALSE,&p.right,nullptr))||!p.right||!current())return false;
+            if(p.stockZ&&(FAILED(device->CreateDepthStencilSurface(desc.Width,desc.Height,z.Format,
+                z.MultiSampleType,z.MultiSampleQuality,FALSE,&p.rightZ,nullptr))||!p.rightZ||!current()))return false;
+            auto resolve=[&](IDirect3DTexture9*& texture,IDirect3DSurface9*& surface){
+                return current()&&SUCCEEDED(device->CreateTexture(desc.Width,desc.Height,1,D3DUSAGE_RENDERTARGET,
+                    desc.Format,D3DPOOL_DEFAULT,&texture,nullptr))&&texture&&current()&&
+                    SUCCEEDED(texture->GetSurfaceLevel(0,&surface))&&surface&&current();
+            };
+            if(!resolve(p.leftTexture,p.leftResolve)||!resolve(p.rightTexture,p.rightResolve))return false;
+            // Reject cross-eye or live attachment aliases before the first clear.
+            IDirect3DSurface9* outputs[]{p.right,p.rightZ,p.leftResolve,p.rightResolve};
+            for(unsigned i=0;i<4;++i)if(outputs[i]){
+                if(outputs[i]==p.back||outputs[i]==p.stockRt||outputs[i]==p.stockZ)return false;
+                for(unsigned j=0;j<i;++j)if(outputs[i]==outputs[j])return false;
             }
-			ReleaseStereoResources();
-			BackBuffer=newBackBuffer;
-			BackBufferDesc=desc;
-			TrackedRenderTarget=currentRt;
-			TrackedDepthStencil=currentDepth;
-			InitializeAuxRenderTargetState(device);
-            if (FAILED(device->CreateRenderTarget(desc.Width,desc.Height,desc.Format,
-                desc.MultiSampleType,desc.MultiSampleQuality,FALSE,&RightEyeSurface,nullptr))) {
-                ReleaseStereoResources();return false;
-            }
-            bool depthRetired=false;
-            if(!CreateRightDepthForTracked(device,&depthRetired)){
-                // A nested reset or binding may already own another resource set.
-                if(depthRetired){if(captureRetired)*captureRetired=true;}
-                else ReleaseStereoResources();
-                return false;
-            }
-			if (FAILED(device->CreateTexture(desc.Width,desc.Height,1,D3DUSAGE_RENDERTARGET,
-				desc.Format,D3DPOOL_DEFAULT,&LeftResolveTexture,nullptr)) ||
-				FAILED(LeftResolveTexture->GetSurfaceLevel(0,&LeftResolveSurface)) ||
-				FAILED(device->CreateTexture(desc.Width,desc.Height,1,D3DUSAGE_RENDERTARGET,
-				desc.Format,D3DPOOL_DEFAULT,&RightResolveTexture,nullptr)) ||
-				FAILED(RightResolveTexture->GetSurfaceLevel(0,&RightResolveSurface))) {
-				ReleaseStereoResources();return false;
-			}
-			// 01515: a newly allocated RIGHT color/depth surface must have
-			// every pixel initialized even if the game has a cropped viewport.
-			// Change only the one-time allocation clear, then restore the
-			// caller's exact viewport below (no extra steady-state GPU work).
-			D3DVIEWPORT9 initViewport=savedViewport;
-			initViewport.X=0;initViewport.Y=0;
-			initViewport.Width=desc.Width;initViewport.Height=desc.Height;
+            return p.leftTexture!=p.rightTexture&&current();
+        }
+
+        void NoteRestoreFailure(const char* what);
+        bool CaptureStereoInitState(IDirect3DDevice9* device,
+            IDirect3DSurface9*& back,IDirect3DSurface9*& rt,IDirect3DSurface9*& depth,
+            D3DSURFACE_DESC& desc,D3DVIEWPORT9& viewport,bool& retired)
+        {
+            retired=false;
             const auto generation=R7EyeStateGeneration();
             const auto frame=R7EyeStateFrame();
-            bool dirty=false;
-            if(!R7InitializeRightAttachments(device,RightEyeSurface,RightEyeDepth,
-                TrackedRenderTarget,TrackedDepthStencil,initViewport,savedViewport,generation,dirty)){
-                // A retired owner may already have a different resource set.
-                if(R7EyeStateFrame()!=frame){
-                    if(captureRetired)*captureRetired=true;
-                    return false;
-                }
-                if(R7EyeStateGeneration()==generation)ReleaseStereoResources();
-                if(R7EyeStateFrame()!=frame){
-                    if(captureRetired)*captureRetired=true;
-                    return false;
-                }
-                if(dirty){
-                    if(captureRetired)*captureRetired=true;
-                    ExternalAtomicReplayEpoch=0;
-                    RightDepthSynchronized=false;RightStencilSynchronized=false;
-                    LastMainDepthClearStamp.Invalidate();
-                    NoteRestoreFailure("R7 initial RIGHT attachment transaction");
-                }
+            const auto retirement=R7CoreRetirementSerial;
+            auto current=[&](){return R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame&&
+                R7CoreRetirementSerial==retirement&&!R7CoreReleaseDepth;};
+            auto fail=[&](){ReleaseCom(depth);ReleaseCom(rt);ReleaseCom(back);retired=!current();return false;};
+            if(FAILED(device->GetBackBuffer(0,0,D3DBACKBUFFER_TYPE_MONO,&back))||!current()||
+                !back||FAILED(back->GetDesc(&desc))||!current())return fail();
+            if(FAILED(device->GetRenderTarget(0,&rt))||!current()||!rt)return fail();
+            const auto depthHr=device->GetDepthStencilSurface(&depth);
+            if(!current()||(depth?FAILED(depthHr):depthHr!=D3DERR_NOTFOUND))return fail();
+            if(FAILED(device->GetViewport(&viewport))||!current())return fail();
+            return true;
+        }
+
+        bool EnsureStereoResources(IDirect3DDevice9* device,bool* captureRetired=nullptr)
+        {
+            if(captureRetired)*captureRetired=false;
+            if(!device||R7CoreReleaseDepth||R7CoreInitInFlight)return false;
+            if(StereoResourcesReady&&BackBuffer&&RightEyeSurface&&LeftResolveSurface&&RightResolveSurface)return true;
+            struct InitScope{InitScope(){R7CoreInitInFlight=true;}~InitScope(){R7CoreInitInFlight=false;}} guard;
+            R7PendingStereoResources p;
+            D3DSURFACE_DESC desc{};D3DVIEWPORT9 savedViewport{};RECT savedScissor{};
+            D3DCAPS9 caps{};
+            bool retired=false;
+            const auto beforeGeneration=R7EyeStateGeneration();
+            const auto frame=R7EyeStateFrame();const auto beforeRetirement=R7CoreRetirementSerial;
+            auto before=[&](){return R7EyeStateGeneration()==beforeGeneration&&R7EyeStateFrame()==frame&&
+                R7CoreRetirementSerial==beforeRetirement&&!R7CoreReleaseDepth;};
+            if(!CaptureStereoInitState(device,p.back,p.stockRt,p.stockZ,desc,savedViewport,retired)||
+                !before()||FAILED(device->GetScissorRect(&savedScissor))||!before()||
+                FAILED(device->GetDeviceCaps(&caps))||!before()||
+                !R7VerifyInitialEyeGraph(device,caps.NumSimultaneousRTs,p.stockRt,p.stockZ,savedViewport,savedScissor,before)){
+                if(captureRetired)*captureRetired=retired||!before();
                 return false;
             }
-            StereoResourcesReady=true;spdlog::info("VR stereo: full-size eye surfaces ready {}x{} format={} msaa={} quality={}",desc.Width,desc.Height,static_cast<int>(desc.Format),static_cast<int>(desc.MultiSampleType),desc.MultiSampleQuality);return true;
-		}
+            // Retirement may synchronously enter Reset or a new physical
+            // frame. Never take a new baseline for these old capture refs.
+            ReleaseStereoResources();
+            auto expectedGeneration=beforeGeneration+1;if(!expectedGeneration)++expectedGeneration;
+            const auto generation=expectedGeneration;const auto retirement=beforeRetirement+1;
+            auto current=[&](){return R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame&&
+                R7CoreRetirementSerial==retirement&&!R7CoreReleaseDepth&&!StereoResourcesReady&&
+                !BackBuffer&&!TrackedRenderTarget&&!TrackedDepthStencil&&!RightEyeSurface&&!RightEyeDepth&&
+                !LeftResolveSurface&&!RightResolveSurface&&!LeftResolveTexture&&!RightResolveTexture;};
+            auto fail=[&](bool dirty){
+                p.ReleaseAllocated();
+                const bool same=current();
+                const bool clean=same&&R7VerifyInitialEyeGraph(device,caps.NumSimultaneousRTs,
+                    p.stockRt,p.stockZ,savedViewport,savedScissor,current);
+                if(captureRetired)*captureRetired=dirty||!clean;
+                if(current()&&(dirty||!clean)){
+                    ExternalAtomicReplayEpoch=0;RightDepthSynchronized=RightStencilSynchronized=false;
+                    LastMainDepthClearStamp.Invalidate();NoteRestoreFailure("R7 stereo initialization transaction");
+                }
+                return false;
+            };
+            if(!current())return fail(false);
+            if(!R7AllocateInitialStereoResources(device,p,desc,current))return fail(false);
+            if(!R7VerifyInitialEyeGraph(device,caps.NumSimultaneousRTs,p.stockRt,p.stockZ,savedViewport,savedScissor,current))
+                return fail(true);
+            D3DVIEWPORT9 initViewport=savedViewport;
+            initViewport.X=initViewport.Y=0;initViewport.Width=desc.Width;initViewport.Height=desc.Height;
+            bool dirty=false;
+            if(!R7InitializeRightAttachments(device,p.right,p.rightZ,p.stockRt,p.stockZ,
+                initViewport,savedViewport,generation,dirty,caps.NumSimultaneousRTs,savedScissor)||!current())
+                return fail(dirty);
+            // Transfer all references as a single no-driver-call commit.
+            BackBuffer=p.back;p.back=nullptr;BackBufferDesc=desc;
+            TrackedRenderTarget=p.stockRt;p.stockRt=nullptr;TrackedDepthStencil=p.stockZ;p.stockZ=nullptr;
+            RightEyeSurface=p.right;p.right=nullptr;RightEyeDepth=p.rightZ;p.rightZ=nullptr;
+            LeftResolveTexture=p.leftTexture;p.leftTexture=nullptr;LeftResolveSurface=p.leftResolve;p.leftResolve=nullptr;
+            RightResolveTexture=p.rightTexture;p.rightTexture=nullptr;RightResolveSurface=p.rightResolve;p.rightResolve=nullptr;
+            AuxRenderTargetActive={};
+            RightDepthSynchronized=!TrackedDepthStencil;RightStencilSynchronized=!p.stencilPresent;
+            StereoResourcesReady=true;
+            spdlog::info("VR stereo: full-size eye surfaces ready {}x{} format={} msaa={} quality={}",
+                desc.Width,desc.Height,static_cast<int>(desc.Format),static_cast<int>(desc.MultiSampleType),desc.MultiSampleQuality);
+            return true;
+        }
 
 		void NoteRestoreFailure(const char* what){FrameRightDrawFailed=true;PoisonFrame(OutRunVR::StereoFailureRestoreFailed);++RestoreFailures;if(!FirstRestoreFailureLogged){FirstRestoreFailureLogged=true;spdlog::warn("VR stereo: renderer state restore failed at {}; frame forced to mono fallback",what);}}
         // Candidate UP draws must not expose D3D9's input-unbind side effects.
@@ -10600,18 +10764,21 @@ const auto deadline=GetTickCount64()+1;
 
         HRESULT __stdcall SetRenderTargetDest(IDirect3DDevice9* device,DWORD index,IDirect3DSurface9* surface)
         {
+            const bool gameBind=!InternalStereoPass&&IsGameDevice(device);
+            const auto bindSerial=gameBind?++R7TrackedRtBindSerial:R7TrackedRtBindSerial;
             const auto generation=ExternalAtomicCandidates.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
-                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial&&bindSerial==R7TrackedRtBindSerial;};
             R7IndependentStockRaster witness;
-            const bool gameBind=!InternalStereoPass&&IsGameDevice(device);
             if(gameBind)witness.Capture(device,sameOwner);
             if(!sameOwner())return E_FAIL;
             const HRESULT hr=R7ExecuteAuxiliaryTargetBind(device,index,[&](){
                 return SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);
             },surface,true,&witness);
             if(sameOwner()&&gameBind&&SUCCEEDED(hr)){
-                if(!index)ReplaceSurfaceRef(TrackedRenderTarget,surface);
+                if(!index){
+                    if(!ReplaceSurfaceRef(TrackedRenderTarget,surface,sameOwner))return hr;
+                }
                 else if(index<=3){
                     if(surface&&TargetIsBackBuffer())ExternalAtomicReplayEpoch=0;
                     AuxRenderTargetActive[index-1]=surface!=nullptr;
@@ -10625,8 +10792,10 @@ const auto deadline=GetTickCount64()+1;
             const auto generation=ExternalAtomicCandidates.generation;
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const bool candidateActive=ExternalAtomicReplayEpoch&&ExternalAtomicReplayEpoch==epoch;
+            const bool gameBind=!InternalStereoPass&&IsGameDevice(device);
+            const auto bindSerial=gameBind?++R7TrackedDepthBindSerial:R7TrackedDepthBindSerial;
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
-                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial&&bindSerial==R7TrackedDepthBindSerial;};
             // Depth bind advances the content serial, carrying only an
             // exact physically verified non-writing attachment transition.
             const bool auxiliaryBind=candidateActive&&!InternalStereoPass&&IsGameDevice(device)&&
@@ -10642,17 +10811,17 @@ const auto deadline=GetTickCount64()+1;
             },&witness);
             if(!auxiliaryBind&&SUCCEEDED(hr))witness.depth=surface;
             if(!auxiliaryBind)witness.Verify(device,sameOwner,true);
-            if(candidateActive&&!sameOwner())return hr;
+            if(!sameOwner())return hr;
 			if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr))
 			{
 				const bool changed=TrackedDepthStencil!=surface;
                 const bool resumed=changed&&TargetIsBackBuffer()&&
                     R7ResumeProvenMainDepth(device,surface,generation,epoch,boundary);
-                if(candidateActive&&!sameOwner())return hr;
+                if(!sameOwner())return hr;
                 if(changed&&TargetIsBackBuffer()&&!resumed)ExternalAtomicReplayEpoch=0;
 				LastMainDepthClearStamp.OnBindingChange(changed);
 				if(changed) TrackedStencilFormatKnown=false;
-				ReplaceSurfaceRef(TrackedDepthStencil,surface);
+                if(!ReplaceSurfaceRef(TrackedDepthStencil,surface,sameOwner))return hr;
                 witness.Verify(device,sameOwner,true);
                 // The tracked-reference handoff is also a COM boundary.
                 // Recheck even an identical main Z bind: a driver callback
@@ -10662,7 +10831,7 @@ const auto deadline=GetTickCount64()+1;
                     if(!sameOwner())return hr;
                     if(!verified)ExternalAtomicReplayEpoch=0;
                 }
-                if(candidateActive&&!sameOwner())return hr;
+                if(!sameOwner())return hr;
                 // A verified null main Z binding is a non-writing HUD
                 // transition. Retain the exact allocated right Z and its
                 // synchronization state; physical right passes use the

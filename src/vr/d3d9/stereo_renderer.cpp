@@ -182,20 +182,22 @@ namespace OutRunVRStereo
 
 		void R9ReleaseMonoResources()
 		{
-			ReleaseCom(R9MonoDepth);
-			ReleaseCom(R9MonoSurface);
+            auto* depth=R9MonoDepth;auto* color=R9MonoSurface;
+            R9MonoDepth=R9MonoSurface=nullptr;
 			R9MonoResourceGeneration = 0;
 			R9MonoSeeded = false;
 			R9MonoBackupGap = false;
+            ReleaseCom(depth);ReleaseCom(color);
 		}
 
 		void R9ReleaseDepthIdentity()
 		{
-			ReleaseCom(R9DeferredDepthIdentity);
-			ReleaseCom(R9MainDepthIdentity);
+            auto* deferred=R9DeferredDepthIdentity;auto* main=R9MainDepthIdentity;
+            R9DeferredDepthIdentity=R9MainDepthIdentity=nullptr;
 			R9MainDepthDesc = {};
 			R9MainDepthKnown = false;
 			R9DeferredDepth = false;
+            ReleaseCom(deferred);ReleaseCom(main);
 		}
 
 		// Direct ResetEx bypasses ResetDestR9 and R13ResetCommonPre.
@@ -216,21 +218,27 @@ namespace OutRunVRStereo
 		{
 			if (!surface)
 				return false;
+            const auto generation=R7EyeStateGeneration();const auto frame=R7EyeStateFrame();
+            const auto bind=R7TrackedDepthBindSerial;
+            auto current=[&](){return generation==R7EyeStateGeneration()&&frame==R7EyeStateFrame()&&
+                bind==R7TrackedDepthBindSerial;};
 			D3DSURFACE_DESC desc{};
-			if (!R9GetDesc(surface, desc))
+			if (!R9GetDesc(surface, desc)||!current())
 				return false;
 			if (BackBufferDesc.Width && BackBufferDesc.Height &&
 				(desc.Width < BackBufferDesc.Width || desc.Height < BackBufferDesc.Height))
 				return false;
 
-			ReplaceSurfaceRef(R9MainDepthIdentity, surface);
+            if(!ReplaceSurfaceRef(R9MainDepthIdentity,surface,current))return false;
 			R9MainDepthDesc = desc;
 			R9MainDepthKnown = true;
 			R9DeferredDepth = false;
 			ReleaseCom(R9DeferredDepthIdentity);
+            if(!current())return false;
 			if (++R9MainDepthGeneration == 0)
 				++R9MainDepthGeneration;
 			R9ReleaseMonoResources();
+            if(!current())return false;
 			++R9MainDepthReacquires;
 			spdlog::info(
 				"VR R9: captured MAIN depth identity reason={} ptr=0x{:08x} size={}x{} fmt={} msaa={} q={} generation={}",
@@ -478,14 +486,15 @@ namespace OutRunVRStereo
             const auto generation=ExternalAtomicCandidates.generation;
             const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const bool candidateActive=epoch&&ExternalAtomicReplayEpoch==epoch;
+            const auto bindSerial=++R7TrackedDepthBindSerial;
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
-                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial&&bindSerial==R7TrackedDepthBindSerial;};
             const bool auxiliary=candidateActive&&(!TargetIsBackBuffer()||
                 R7SceneBindingProof{device,generation,epoch,boundary,R7AuxiliaryContentSerial}.HasDepth());
             const HRESULT hr=R7ExecuteAuxiliaryDepthBind(device,surface,auxiliary,[&](){
                 return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,surface);
             });
-			if (FAILED(hr)||(candidateActive&&!sameOwner()))
+			if (FAILED(hr)||!sameOwner())
 				return hr;
 
 			const bool changed = TrackedDepthStencil != surface;
@@ -497,7 +506,7 @@ namespace OutRunVRStereo
                 LastMainDepthClearStamp.OnBindingChange(true);
                 TrackedStencilFormatKnown=false;
             }
-			ReplaceSurfaceRef(TrackedDepthStencil, surface);
+            if(!ReplaceSurfaceRef(TrackedDepthStencil,surface,sameOwner))return hr;
             // R9 owns this callback instead of R7. Prove the final physical
             // main graph after the tracked COM handoff, including no-op binds.
             if(candidateActive&&sameOwner()&&ExternalAtomicReplayEpoch==epoch&&TargetIsBackBuffer()){
@@ -505,7 +514,7 @@ namespace OutRunVRStereo
                 if(!sameOwner())return hr;
                 if(!verified)ExternalAtomicReplayEpoch=0;
             }
-            if(candidateActive&&!sameOwner())return hr;
+            if(!sameOwner())return hr;
 			if (!changed)
 				return hr;
 
@@ -522,7 +531,9 @@ namespace OutRunVRStereo
 
 			if ((!R9MainDepthKnown || R9ExpectMainDepthAfterReset) && TargetIsBackBuffer())
 			{
-				if (R9CaptureMainDepth(surface, R9ExpectMainDepthAfterReset ? "post-reset" : "first-main-bind"))
+				const bool captured=R9CaptureMainDepth(surface, R9ExpectMainDepthAfterReset ? "post-reset" : "first-main-bind");
+                if(!sameOwner())return hr;
+                if(captured)
 				{
 					R9ExpectMainDepthAfterReset = false;
 					return hr;
@@ -535,6 +546,7 @@ namespace OutRunVRStereo
 				{
 					R9DeferredDepth = false;
 					ReleaseCom(R9DeferredDepthIdentity);
+                    if(!sameOwner())return hr;
 					++R9MainDepthRestores;
 					const ULONGLONG now = GetTickCount64();
 					if (Settings::VRTelemetry &&
@@ -554,7 +566,7 @@ namespace OutRunVRStereo
 			// auxiliary/transient until the exact main depth returns.  Size alone
 			// is deliberately NOT used as proof of main-depth identity.
 			R9DeferredDepth = true;
-			ReplaceSurfaceRef(R9DeferredDepthIdentity, surface);
+            if(!ReplaceSurfaceRef(R9DeferredDepthIdentity,surface,sameOwner))return hr;
 			++R9TransientDepthBinds;
 			if (R9TransientDepthBinds == 1)
 			{

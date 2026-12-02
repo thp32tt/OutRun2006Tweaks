@@ -7,6 +7,7 @@ import tempfile
 
 root=Path(__file__).resolve().parent.parent
 subprocess.run(["python3",str(root/"tests/internal_wvp_write_test.py")],check=True)
+subprocess.run(["python3",str(root/"tests/r7_initial_stereo_resource_transaction_test.py")],check=True)
 subprocess.run(["python3",str(root/"tests/r31_world_wvp_ownership_test.py")],check=True)
 r7=(root/"src/vr/d3d9/stereo_renderer_r7.inc").read_text()
 gpu=(root/"src/vr/game/dino_external_d3d9.hpp").read_text()
@@ -483,7 +484,8 @@ bool R9CaptureMainDepth(IDirect3DSurface9*,const char*){return false;}
 bool R9GetDesc(IDirect3DSurface9* s,D3DSURFACE_DESC& d){return s&&SUCCEEDED(s->GetDesc(&d));}
 namespace Settings {bool VRTelemetry=false;}
 void (*onTrackedReplace)()=nullptr;
-void ReplaceSurfaceRef(IDirect3DSurface9*& old,IDirect3DSurface9* now){old=now;if(onTrackedReplace){auto cb=onTrackedReplace;onTrackedReplace=nullptr;cb();}}
+std::uint64_t R7TrackedRtBindSerial=0,R7TrackedDepthBindSerial=0;
+template<class Current> bool ReplaceSurfaceRef(IDirect3DSurface9*& old,IDirect3DSurface9* now,Current&& current){if(!current())return false;old=now;if(onTrackedReplace){auto cb=onTrackedReplace;onTrackedReplace=nullptr;cb();}return current()&&old==now;}
 struct R7SceneBindingProof {
     IDirect3DDevice9* device;std::uint64_t generation,epoch,boundary,serial;
     bool HasDepth()const noexcept{return false;}
