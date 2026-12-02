@@ -4600,6 +4600,28 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 209,
+      "base_head": "96033d836dc8e3eba4d36317c664e135e19e3e47",
+      "source_material_sha": "35f5259944c7da27ff760b897e76258a2a317f5f",
+      "source_commits": [
+        "ac9258d8efd131c21632af11c8f62d8591b3f370",
+        "35f5259944c7da27ff760b897e76258a2a317f5f"
+      ],
+      "source_blob_sha1": {
+        "src/vr/game/external_car_texture_alias.hpp": "9d7239046c38dc799dac94f97e50e9a8831640e6",
+        "src/vr/game/dino_external_d3d9.hpp": "b608c8c87869da400f6dd8a68969788703c7aed3",
+        "tests/r7_external_vehicle_stage_transport_test.py": "7d8899c05e0fe10a8bc95268f5ad8cc0b48b92e2",
+        "tests/r7_auxiliary_fill_provenance_test.py": "2114f96507f4e94392d8f485420121503d69555d"
+      },
+      "focus": "A2 shader and FVF/declaration identity at physical raw DIP, original pipeline restoration, A1 actual stock RT0 safety regression expectation",
+      "implementation": "GpuOwner captures COM-owned stock vertex/pixel shader and declaration/FVF before StateBlock, checks them after capture, verifies the configured isolated mesh pipeline and actual raw DIP callback, re-captures after nested dashboard, releases mesh refs before Apply, verifies and conditionally repairs original shader/declaration state only while restorable. Repaired/unknown state is dirty; unchanged legacy path. Existing independent stock RTT guard rejects a sampler callback redirecting RT0 before physical draw; align fault 17 expectation with guard, no skipped test. Bound previous extracted material/texture/geometry probes to their actual source blocks to avoid including unrelated DWORD-based pipeline template.",
+      "test": "Local g++ C++17 -Wall -Wextra -Werror -pedantic actual pipeline helper and matching test passed 12 cases, 2994 bytes FNV32 722270326 (helper checked before source commit). Includes failed getter, owner retirement, shader/declaration/FVF mismatch, failed/no-op restore, explicit declaration and cached FVF identity. Full integrated fixture not executed locally; GitHub clone unavailable in local container (DNS). Prior 208 source SHA Build 46803467111 and exact package 46803467126 success, multicar 46803467192 failed at auxiliary mono draw assertion after R7_DISJOINT_OFFSCREEN_PASS; PBR-HLSL job success. Fault 17 expected E_FAIL/no draw based on source, updated integrated suite still needs execution.",
+      "ci": "Existing push triggers unchanged; new exact SHA CI pending/unverified; no score credit.",
+      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Actual sparse MRT/INTZ ordered native body/dashboard/glass producer-consumer fixture not completed. Stock pipeline cross-witness mutation, shader constants and raster state proof, extra per-DIP getter overhead need work; real Quest3 and private 16-car assets unverified.",
+      "next_source_action": "Connect real MRT/INTZ sampler substitutions into ordered native vehicle fixture; implement joint stock texture/geometry/shader restore proof and tracked mutation ownership before eliding getters."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 208,
       "base_head": "a5062c58d3801c7a6049fbec1723b59f95955fc0",
       "source_material_sha": "f697da09d683a9d952b0913a23c6190a9b4295cc",
@@ -4617,31 +4639,6 @@
       "ci": "Existing push triggers retained; new exact-SHA CI pending/unverified. No score credit.",
       "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Shader/declaration/constants and additional sampler/stream cross-mutation still need production ownership/readback coverage; actual sparse MRT/INTZ producer-to-ordered stage fixture incomplete. Per-DIP extra four geometry getters and COM releases unprofiled; no FPS claim. Physical 16-car assets and Quest3 HMD unverified.",
       "next_source_action": "Connect real sparse MRT/INTZ sampler substitution to ordered native stage fixture; extend shader/declaration restore ownership and avoid redundant readbacks only with tracked setter/StateBlock mutation provenance."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 207,
-      "base_head": "79fd6dc83217138538f3b9573f48984d9da053d3",
-      "source_material_sha": "47d666de08477a9a0b409d191f272d66ba34b792",
-      "source_commits": [
-        "f853271e9660ab3d6e873e6960c08343480d3b71",
-        "47d666de08477a9a0b409d191f272d66ba34b792"
-      ],
-      "source_blob_sha1": {
-        "src/vr/game/external_car_texture_alias.hpp": "db79837467f9ba3ee373b61c974518de42cadfee",
-        "src/vr/game/dino_external_d3d9.hpp": "81821f02eb0d24c5578069c351d2493c1685da48",
-        "src/vr/game/external_car_native_stock_replay.hpp": "d57762a6dd25947792b465dd7e373d5a30f02733",
-        "src/vr/d3d9/stereo_renderer_r7.inc": "74a27002205aab5b6b64fcce426a50212730cb59",
-        "tests/r7_disjoint_offscreen_raster_test.py": "8fd56089d487e765e62f7383d2f14450dbdad940",
-        "tests/r7_auxiliary_fill_provenance_test.py": "872aa091df14d7c0461cce3a84e547f478ac623a",
-        "tests/r7_external_vehicle_stage_transport_test.py": "883891706c4b1b46da4ab973f1d7ba88a5324c33"
-      },
-      "focus": "A2 actual GpuOwner stock texture restoration and A4 ordered queue dirty restore result",
-      "implementation": "Capture original three stock texture bindings before StateBlock capture, retain COM refs through body/dashboard/glass state restoration, verify before mesh pipeline setup, check and attempt corrective SetTexture only while original owner remains restorable, verify after releasing saved refs. A repaired binding cannot certify other pipeline state; dirty outcome prevents pair publication. Propagate ordered boundary DirtyRestore through FinishNativeVehicleReplacement to existing diagnostics; original native callback retained. Fix confirmed header concatenation compile failure in disjoint and auxiliary fixture by explicit separators; no tests removed.",
-      "test": "Local C++17 -Wall -Wextra -Werror -pedantic compiled and executed exact production witness (2936 bytes, FNV32 1357890990 confirmed from committed blob), 11 positive/negative cases PASS: exact/null, capture failure, ownership retirement, corrective write/no-op/failure, COM release mutation. Added 4 unsplit and 6 ordered R7 material restore fault cases to integrated fixture; not executed locally. Previous 206 exact checkpoint 79fd6dc8 Build 46796515785, isolated package 46796515813, HUD 46796515872 success; all-car 46796515812 failed at r7_disjoint_offscreen_raster_test.py generated probe.cpp line 527 because header final comment swallowed following namespace. PBR-HLSL job success. No previous full pass claimed.",
-      "ci": "Existing push CI unchanged; new exact SHA Windows/full fixture/package pending. No score credit.",
-      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Whole ordered actual sparse MRT/INTZ producer to real GpuOwner and atomic transfer fixture not completed; material snapshot adds per-eye/phase GetTexture checks, performance unmeasured; real Quest3/16-car asset acceptance unverified.",
-      "next_source_action": "Connect actual sparse MRT/INTZ sampler replay to ordered native stage integration fixture and audit shader/stream StateBlock restoration; profile/reduce verified sampler readbacks only with actual mutation ownership. Continue inactive pair admission and original fallback."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
