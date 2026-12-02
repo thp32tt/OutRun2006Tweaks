@@ -470,6 +470,8 @@ gpu_stub=r'''
     MockGpu& GlobalDashboardGpu(){static MockGpu g{2,true};return g;}
 }
 OutRunVR::DinoSidecar::IsolatedVehicleKey R7StagedVehicle{},R7NativeCompletedVehicle{};
+OutRunVRRenderer::LatchedStereoFrame R7StagedVehicleStereo{};
+UINT R7StagedVehicleTargets=0;
 OutRunVR::DinoSidecar::ExternalVehicleStageInput R7NativePublicationInput{};
 OutRunVR::DinoSidecar::NativeVehicleStageRaster R7NativePublicationRaster{};
 '''
@@ -593,7 +595,7 @@ struct Fixture {
         R9MainDepthKnown=true;R9DeferredDepth=R9ExpectMainDepthAfterReset=false;
         R9DepthCalls=R9NullDepthBinds=R9MainDepthRestores=R9TransientDepthBinds=0;
         RightEyeSurface=&stock[1];RightEyeDepth=&stockZ[1];
-        PresentEpoch=ExternalAtomicReplayEpoch=9;R7CandidateBoundarySerial=0;FrameStereoPoseSequence=7;R7StagedVehicle={};
+        PresentEpoch=ExternalAtomicReplayEpoch=9;R7CandidateBoundarySerial=0;FrameStereoPoseSequence=7;R7StagedVehicle={};R7StagedVehicleStereo={};R7StagedVehicleTargets=0;
         FrameStereoIncomplete=FrameRightDrawFailed=R7CandidateResetInFlight=InternalStereoPass=R7VehicleStageInFlight=false;
         FrameStereoMetadata.valid=true;FrameStereoMetadata.poseSequence=7;FrameStereoMetadata.eyeFov[0].angleLeft=-1;FrameStereoMetadata.eyeFov[1].angleLeft=1;DirectTransportResourcesReady=true;
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=copyFailSecond=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
@@ -1233,6 +1235,27 @@ int main(){
         R7NativePublicationInput=f.input;
         R7NativePublicationRaster=NativeVehicleStageRaster::Capture(f.input);
         assert(R7StagedVehicleCurrent(&f.d)==(!fault));++cases;
+    }
+    // The exact completed stage projection/layout is the authority at
+    // every later publication check, not the latest metadata snapshot.
+    for(unsigned fault=0;fault<4;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+        if(fault==1)FrameStereoMetadata.eyeFov[1].angleLeft+=0.125f;
+        if(fault==2)ExternalAtomicCandidates.simultaneousTargets=2;
+        if(fault==3)R7StagedVehicleStereo.valid=false;
+        assert(R7StagedVehicleCurrent(&f.d)==(!fault));
+        if(fault)assert(!f.Transfer().handled&&!copyCalls);
+        else assert(f.Transfer().handled&&copyCalls==2);
+        ++cases;
+    }
+    for(unsigned fault=0;fault<3;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto ticket=f.Queue();
+        if(fault==1)FrameStereoMetadata.eyeFov[0].angleLeft-=0.125f;
+        if(fault==2)ExternalAtomicCandidates.simultaneousTargets=2;
+        assert(f.Complete(ticket)==(!fault)&&!f.slot.published);
+        if(!fault)assert(f.Publish(ticket));
+        else assert(!f.Publish(ticket)&&!f.slot.published);
+        ++cases;
     }
     // Actual stage StateBlock and seed restoration are independent
     // obligations. After a successor changes physical RT/Z/MRT/geometry,

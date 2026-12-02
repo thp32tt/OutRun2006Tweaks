@@ -1994,6 +1994,10 @@ namespace OutRunVRStereo
         thread_local IDirect3DSwapChain9* R7ExpectedPhysicalPresentChain=nullptr;
         thread_local bool R7ExpectedPresentExSeen=false,R7ExpectedChainPresentSeen=false;
         OutRunVR::DinoSidecar::IsolatedVehicleKey R7StagedVehicle{};
+        // Projection/layout evidence belongs to the staged key, not to the
+        // metadata most recently observed by a transport validator.
+        OutRunVRRenderer::LatchedStereoFrame R7StagedVehicleStereo{};
+        UINT R7StagedVehicleTargets=0;
         OutRunVR::DinoSidecar::IsolatedVehicleKey R7NativeCompletedVehicle{};
         OutRunVR::DinoSidecar::ExternalVehicleStageInput R7NativePublicationInput{};
         OutRunVR::DinoSidecar::NativeVehicleStageRaster R7NativePublicationRaster{};
@@ -7300,9 +7304,9 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 ~ValidationScope(){flag=false;}
             } validation(validating);
             const auto serial=R7AuxiliaryContentSerial;
-            const auto stereo=FrameStereoMetadata;
-            const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
-            if(!slots||slots>4)return false;
+            const auto stereo=R7StagedVehicleStereo;
+            const UINT slots=R7StagedVehicleTargets;
+            if(!stereo.valid||stereo.poseSequence!=key.pose||!slots||slots>4)return false;
             auto* const left=ExternalAtomicCandidates.eyes[0].color;
             auto* const right=ExternalAtomicCandidates.eyes[1].color;
             auto* const leftZ=ExternalAtomicCandidates.eyes[0].depth;
@@ -7321,6 +7325,9 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     FrameStereoMetadata.poseSequence==key.pose&&
                     std::memcmp(&FrameStereoMetadata.eyeFov[0],&stereo.eyeFov[0],2*sizeof(stereo.eyeFov[0]))==0&&
                     ExternalAtomicCandidates.simultaneousTargets==slots&&
+                    R7StagedVehicleTargets==slots&&R7StagedVehicleStereo.valid&&
+                    R7StagedVehicleStereo.poseSequence==stereo.poseSequence&&
+                    std::memcmp(&R7StagedVehicleStereo.eyeFov[0],&stereo.eyeFov[0],2*sizeof(stereo.eyeFov[0]))==0&&
                     ExternalAtomicReplayEpoch==PresentEpoch&&!ExternalAtomicCandidates.sceneTransferInFlight&&!R7VehicleStageInFlight&&
                     ExternalAtomicCandidates.device==device&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                     ExternalAtomicCandidates.provenLiveColor[0]==BackBuffer&&
@@ -10742,6 +10749,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             saved.scissor[2]=rasterScissor.right;saved.scissor[3]=rasterScissor.bottom;
             saved.valid=true;ordered->opaqueStaged=true;
         }else {
+            R7StagedVehicleStereo=stageStereo;
+            R7StagedVehicleTargets=targetCount;
             R7StagedVehicle=stageKey;
             if(split)ordered->glassStaged=true;
         }
