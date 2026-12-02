@@ -2776,12 +2776,14 @@ namespace OutRunVRStereo
                 // require their physical API shape, even without a HUD token.
                 // Main draws must still have an exact native non-body owner.
                 if(gap||tail){
-                    // A post-glass full-viewport color Clear is explicit raster.
-                    // Its caller proves either no Z or the retained eye Z;
-                    // the FIFO must agree on depth presence and geometry.
+                    // An exact post-glass full-viewport Clear is explicit raster.
+                    // Depth/stencil writes require retained eye Z. The FIFO
+                    // compares participating values, depth presence and geometry.
                     const bool explicitTailClear=tail&&shape.kind==
                         OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::Clear&&
-                        shape.args[0]==D3DCLEAR_TARGET&&inputs.captured&&inputs.rasterCaptured;
+                        shape.args[0]&&!(shape.args[0]&~(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL))&&
+                        inputs.captured&&inputs.rasterCaptured&&
+                        (!inputs.mainDepthAbsent||shape.args[0]==D3DCLEAR_TARGET);
                     if(!shape.Known()||(domain==OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Main&&
                         !explicitTailClear&&!R7NativeNonBodyCommand(command,passenger)))return false;
                 }else if(depth!=1||!R7NativeNonBodyCommand(command,passenger))return false;
@@ -9569,9 +9571,9 @@ const auto deadline=GetTickCount64()+1;
         };
         // Raw R29/R30 owners already selected the eye and shader state.
         // InternalStereoPass alone cannot identify the eye or mono backup.
-        // Known main color-only Clear owns no samplers and leaves
-        // retained scene Z intact, whether it is bound or detached.
-        // Record its exact viewport and color through the
+        // A known full-viewport main Clear owns no samplers. Only a
+        // proven retained depth pair can receive Z/stencil writes.
+        // Record its exact viewport and participating values through the
         // actual private AND stock operations, not just the candidate raster.
         struct R7NativeMainClearReceipt {
             R7NativeOmissionTicket ticket{};
@@ -9579,7 +9581,7 @@ const auto deadline=GetTickCount64()+1;
             RECT scissor{};
         };
         R7NativeMainClearReceipt R7CaptureNativeMainClear(IDirect3DDevice9* device,
-            DWORD flags,bool wholeViewport,DWORD color) noexcept
+            DWORD flags,bool wholeViewport,DWORD color,float z,DWORD stencil) noexcept
         {
             using namespace OutRunVR::DinoSidecar;
             auto* replay=ActiveNativeVehicleStockReplay;
@@ -9598,7 +9600,9 @@ const auto deadline=GetTickCount64()+1;
                 return R7RetainedMainDepthPair()&&(depthAbsent?!TrackedDepthStencil:
                     TrackedDepthStencil==ExternalAtomicCandidates.provenLiveDepth[0]);
             };
-            if(!replay->AuxiliaryTail()||flags!=D3DCLEAR_TARGET||!wholeViewport||
+            if(!replay->AuxiliaryTail()||!flags||!wholeViewport||
+                (flags&~(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL))||
+                (depthAbsent&&flags!=D3DCLEAR_TARGET)||
                 !retainedDepth()||ExternalAtomicReplayEpoch!=PresentEpoch)return decline();
             const R7NativeAuxiliaryStamp before{};
             const auto serial=R7AuxiliaryContentSerial;
@@ -9609,9 +9613,10 @@ const auto deadline=GetTickCount64()+1;
                 FAILED(device->GetScissorRect(&scissor))||!before.Current()||
                 serial!=R7AuxiliaryContentSerial||ExternalAtomicReplayEpoch!=PresentEpoch)
                 return decline();
-            const ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Clear,
-                {static_cast<std::uint32_t>(flags),static_cast<std::uint32_t>(color),0,0,
-                 viewport.X,viewport.Y,viewport.Width,viewport.Height}});
+            auto clearShape=R7SceneClearShape(flags,color,z,stencil);
+            clearShape.args[4]=viewport.X;clearShape.args[5]=viewport.Y;
+            clearShape.args[6]=viewport.Width;clearShape.args[7]=viewport.Height;
+            const ScopedNativeAuxiliaryRasterShape shape(clearShape);
             const R7NativeAuxiliaryStamp native{};
             const auto token=native.ReservePhysical();
             if(!token||!retainedDepth()||serial!=R7AuxiliaryContentSerial||
@@ -9665,7 +9670,7 @@ const auto deadline=GetTickCount64()+1;
         template<class DrawCall>
         HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9* device,DrawCall&& drawCall,
             bool up=false,bool indexedUp=false,DWORD clearFlags=0,
-            bool knownClearViewport=false,DWORD clearColor=0) noexcept
+            bool knownClearViewport=false,DWORD clearColor=0,float clearZ=1.0f,DWORD clearStencil=0) noexcept
         {
             if(!IsGameDevice(device)||ExternalAtomicReplayEpoch!=PresentEpoch){
                 if(IsGameDevice(device))R7InvalidateSealedContent();
@@ -9753,7 +9758,7 @@ const auto deadline=GetTickCount64()+1;
                 if(!successor()&&clearFlags&&eye!=1)
                     LastMainDepthClearStamp.OnPotentialWrite(clearFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL));
                 if(eye>=0&&stockGeometryKnown&&rasterCurrent()&&clearFlags)
-                    clearReceipt=R7CaptureNativeMainClear(device,clearFlags,knownClearViewport,clearColor);
+                    clearReceipt=R7CaptureNativeMainClear(device,clearFlags,knownClearViewport,clearColor,clearZ,clearStencil);
                 if(eye>=0&&stockGeometryKnown&&rasterCurrent())
                     result=R7ReplayInactiveDraw(device,
                         static_cast<unsigned>(eye),rt,depth,drawCall,up,indexedUp,clearFlags==0,&pendingOmission,&stockIdentity,
@@ -10911,7 +10916,7 @@ const auto deadline=GetTickCount64()+1;
             }
             if(InternalStereoPass){
                 auto call=[&](){return ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);};
-                return R7ExecuteRawCandidateVb(device,call,false,false,flags,count==0&&!rects,color);
+                return R7ExecuteRawCandidateVb(device,call,false,false,flags,count==0&&!rects,color,z,stencil);
             }
             const auto admissionGeneration=ExternalAtomicCandidates.generation;
             const auto admissionEpoch=PresentEpoch,admissionBoundary=R7CandidateBoundarySerial;
@@ -10979,7 +10984,7 @@ const auto deadline=GetTickCount64()+1;
             R7NativeMainClearReceipt leftClearReceipt{};
             auto leftClearResult=R7CandidateSeedResult::Unavailable;
             if(ExternalAtomicReplayEpoch==PresentEpoch){
-                leftClearReceipt=R7CaptureNativeMainClear(device,flags,count==0&&!rects,color);
+                leftClearReceipt=R7CaptureNativeMainClear(device,flags,count==0&&!rects,color,z,stencil);
                 if(!clearCurrent()){retiredClear();return E_FAIL;}
                 leftClearResult=R7ReplayInactiveEye(device,0,TrackedRenderTarget,TrackedDepthStencil,clearCall,
                     false,!TrackedDepthStencil&&flags==D3DCLEAR_TARGET);
@@ -11051,7 +11056,7 @@ const auto deadline=GetTickCount64()+1;
                     rightHr=E_FAIL;
                 if(!rightCurrent())rightHr=E_FAIL;
                 if(SUCCEEDED(rightHr)&&ExternalAtomicReplayEpoch==PresentEpoch){
-                    rightClearReceipt=R7CaptureNativeMainClear(device,flags,count==0&&!rects,color);
+                    rightClearReceipt=R7CaptureNativeMainClear(device,flags,count==0&&!rects,color,z,stencil);
                     if(rightCurrent())rightClearResult=R7ReplayInactiveEye(device,1,RightEyeSurface,R7EffectiveRightEyeDepth(),clearCall,
                         false,!savedDepth&&flags==D3DCLEAR_TARGET);
                     if(rightCurrent()&&rightClearResult!=R7CandidateSeedResult::Seeded)ExternalAtomicReplayEpoch=0;

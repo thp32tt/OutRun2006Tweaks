@@ -39,7 +39,7 @@ native_api=r7[a:r7.index("void R7SetDirectResetRasterOwner(",a)]
 a=r7.index("bool R7NativeStockOnlyDraw()")
 native_omit=r7[a:r7.index("bool RestoreRightPassState(",a)]
 a=r7.index("template<class Draw,class Current>\n        HRESULT R7SceneAuxiliaryInputDraw(")
-actual_up=r7[a:r7.index("        // Compare only Clear components",a)]
+actual_up=r7[a:r7.index("        // Extend an exact scene RTT",a)]
 a=r7.index("bool RestoreRightPassState(",a)
 right_restore=r7[a:r7.index("bool TryBootstrapRightDepthFromRecentClear(",a)]
 a=r7.index("HRESULT __stdcall ClearDest(")
@@ -149,7 +149,7 @@ stub=r'''
 #include "src/vr/d3d9/internal_wvp_write.hpp"
 #include "src/vr/game/external_car_native_stock_replay.hpp"
 #include "src/vr/game/external_car_eye_transform_proof.hpp"
-using HRESULT=int;using UINT=unsigned;using DWORD=unsigned;
+using HRESULT=int;using UINT=unsigned;using DWORD=unsigned;using D3DCOLOR=DWORD;
 constexpr HRESULT S_OK=0,S_FALSE=1,E_FAIL=-1,D3DERR_NOTFOUND=-2,D3DERR_INVALIDCALL=-3,E_NOTIMPL=-4,E_INVALIDARG=-5;
 constexpr int D3DPT_TRIANGLELIST=4,D3DISSUE_END=1;
 constexpr DWORD D3DCLEAR_TARGET=1,D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4;
@@ -687,7 +687,6 @@ struct R22ViewportHook{explicit operator bool()const{return true;}template<class
 void R20CancelInitialSeed(IDirect3DDevice9*){}
 '''
 clear_support=r'''
-using D3DCOLOR=DWORD;
 struct D3DRECT{LONG x1,y1,x2,y2;};
 constexpr HRESULT D3D_OK=S_OK;
 bool StereoWanted(){return true;}
@@ -703,12 +702,14 @@ struct UpperClearHook{
  unsigned privateCalls=0,stockCalls=0;bool failPrivateRight=false,mutateStockRight=false,retireRight=false;
  RECT expected{};bool exactClip=true;
  template<class H>H stdcall(IDirect3DDevice9* d,DWORD,const D3DRECT*,DWORD flags,D3DCOLOR color,float,DWORD){
-  assert(flags==D3DCLEAR_TARGET&&!d->depth);
+  assert(flags&&!(flags&~(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)));
+  assert(d->depth||flags==D3DCLEAR_TARGET);
   bool candidate=d->rt==ExternalAtomicCandidates.eyes[0].color||d->rt==ExternalAtomicCandidates.eyes[1].color;
   bool right=d->rt==RightEyeSurface||d->rt==ExternalAtomicCandidates.eyes[1].color;
   assert(d->rt&&(!exactClip||std::memcmp(&d->scissor,&expected,sizeof(expected))==0));
   if(candidate){++privateCalls;if(right&&failPrivateRight)return E_FAIL;}else{++stockCalls;}
-  d->rt->pixels=color;
+  if(flags&D3DCLEAR_TARGET)d->rt->pixels=color;
+  if(flags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL))++d->depth->draws;
   if(!candidate&&right&&mutateStockRight)--d->scissor.right;
   if(candidate&&right&&retireRight){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;return E_FAIL;}
   return S_OK;
@@ -3039,14 +3040,15 @@ int main(){unsigned cases=0;
      assert(outer.CaptureClip(&f.d,f.d.vp)&&outer.ApplyClip(&f.d,&f.stock[0],&f.stockZ[0],f.d.vp));
      assert(f.d.clipReads==reads&&f.d.scissorWrites==writes);outer.Complete(true);++cases;}
     // Actual top-level ClearDest with retained scene Z and physical
-    // depthless color Clear: reset clip on both RT switches, preserve both
+    // color/depth Clear: reset clip on both RT switches, preserve both
     // candidate/stock eyes, and reject no-op restore or reentrant retirement.
-    for(unsigned fault=0;fault<6;++fault){
+    for(unsigned mode=0;mode<3;++mode)for(unsigned fault=0;fault<6;++fault){
         Fixture f;NativeVehicleStockReplay receipt{};
         assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
         receipt.model=2;receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
         receipt.opened=receipt.closed=3;receipt.physicalEntries=3;receipt.omitted[0]=receipt.omitted[1]=1;
-        f.d.depth=nullptr;TrackedDepthStencil=nullptr;f.d.resetClipOnRt=true;
+        if(!mode)f.d.depth=TrackedDepthStencil=nullptr;
+        f.d.resetClipOnRt=true;
         f.d.scissor.left=10;f.d.scissor.right=790;
         ClearHook={};ClearHook.expected=f.d.scissor;
         const auto z0=f.privZ[0].draws,z1=f.privZ[1].draws;
@@ -3056,15 +3058,17 @@ int main(){unsigned cases=0;
         // No-op/failing setters also affect seed restoration, so no
         // assumption about how many private calls escape in those cases.
         ScopedNativeVehicleStockReplay owner(receipt);
-        const auto hr=ClearDest(&f.d,0,nullptr,D3DCLEAR_TARGET,37,1.f,0);
+        const DWORD flags=D3DCLEAR_TARGET|(mode==2?D3DCLEAR_ZBUFFER:0);
+        const auto hr=ClearDest(&f.d,0,nullptr,flags,37,0.25f,0);
         if(fault==0){assert(hr==S_OK&&receipt.Ready()&&ClearHook.privateCalls==2&&ClearHook.stockCalls==2);
             assert(f.priv[0].pixels==37&&f.priv[1].pixels==37&&f.stock[0].pixels==37&&f.stock[1].pixels==37);}
         else{assert(!receipt.Ready()||!ExternalAtomicReplayEpoch||fault==3);}
-        if(fault<=2){assert(f.d.rt==&f.stock[0]&&!f.d.depth&&
+        if(fault<=2){assert(f.d.rt==&f.stock[0]&&f.d.depth==(mode?&f.stockZ[0]:nullptr)&&
             !std::memcmp(&f.d.scissor,&ClearHook.expected,sizeof(RECT)));
             if(fault==1)assert(hr==S_OK&&ClearHook.stockCalls==2&&!ExternalAtomicReplayEpoch);
             if(fault==2)assert(!ExternalAtomicReplayEpoch);}
-        assert(f.privZ[0].draws==z0&&f.privZ[1].draws==z1);
+        if(mode!=2)assert(f.privZ[0].draws==z0&&f.privZ[1].draws==z1);
+        else if(!fault)assert(f.privZ[0].draws==z0+1&&f.privZ[1].draws==z1+1);
         ++cases;
     }
     // Actual split-TU R29 bridge and R7 restore. A stale generation never
@@ -3759,8 +3763,42 @@ int main(){unsigned cases=0;
                 !receipt.openRasterTicket&&!receipt.pendingAuxCount&&ExternalAtomicReplayEpoch==PresentEpoch);
             else assert(!ExternalAtomicReplayEpoch&&!receipt.Ready());
         }
-        assert(stockCalls==2&&privateCalls==(!fault||fault==2||fault==3||fault==5||fault==6||fault>=8?2u:fault==7?1u:0u));
+        assert(stockCalls==2&&privateCalls==(!fault||fault==2||fault==3||fault==5||fault==6||fault>=8||(bound&&fault==7)?2u:fault==7?1u:0u));
         assert(f.privZ[0].draws==z0&&f.privZ[1].draws==z1);
+        ++cases;
+    }
+    // The actual raw owner compares all participating Clear values.
+    // No depth reconstruction or discard provenance is inferred.
+    for(unsigned mode=0;mode<3;++mode)for(unsigned fault=0;fault<6;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+        receipt.opened=receipt.closed=3;receipt.physicalEntries=3;
+        receipt.omitted[0]=receipt.omitted[1]=1;
+        ScopedNativeVehicleStockReplay owner(receipt);
+        unsigned stock=0,priv=0;
+        const DWORD flags=mode==0?D3DCLEAR_ZBUFFER:mode==1?
+            (D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER):(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL);
+        for(unsigned eye=0;eye<2;++eye){
+            f.d.rt=&f.stock[eye];f.d.depth=&f.stockZ[eye];
+            const auto physicalFlags=eye&&fault==3?D3DCLEAR_TARGET:flags;
+            const float z=eye&&fault==1?0.75f:0.25f;
+            const DWORD stencil=eye&&fault==2?17u:3u;
+            const DWORD color=eye&&fault==4?33u:19u;
+            auto draw=[&](){
+                const bool isolated=f.d.rt==&f.priv[eye];
+                assert(f.d.depth==(isolated?&f.privZ[eye]:&f.stockZ[eye]));
+                if(isolated)++priv;else ++stock;
+                if(physicalFlags&D3DCLEAR_TARGET)f.d.rt->pixels=color;
+                if(physicalFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL))++f.d.depth->draws;
+                return S_OK;
+            };
+            assert(R7ExecuteRawCandidateVb(&f.d,draw,false,false,physicalFlags,
+                !(eye&&fault==5),color,z,stencil)==S_OK);
+        }
+        const bool match=!fault||(fault==2&&mode!=2)||(fault==4&&mode!=1);
+        assert(receipt.Ready()==match&&(ExternalAtomicReplayEpoch==PresentEpoch)==match);
+        assert(stock==2&&priv==(fault==5?1u:2u));
         ++cases;
     }
     // Actual raw native tail: stock draw S_OK alone cannot consume a
