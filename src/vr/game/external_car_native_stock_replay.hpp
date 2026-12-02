@@ -270,11 +270,17 @@ struct NativeVehicleStockReplay {
     IsolatedVehicleKey key{};
     NativeVehicleStereoWitness stereoWitness{};
     bool (*stereoCurrent)(const NativeVehicleStereoWitness&) noexcept=nullptr;
+    mutable bool stereoRevoked=false;
     // Standalone receipt accounting does not own renderer metadata.
     // R7 admission and its stage boundaries require a bound witness.
     bool StereoCurrent() const noexcept {
-        return !stereoWitness.pose?stereoCurrent==nullptr:
+        // Do not allow a transient mismatch to regain authority later in
+        // the same native leaf, even if a callback restores the old FOV.
+        if(stereoRevoked)return false;
+        const bool ok=!stereoWitness.pose?stereoCurrent==nullptr:
             stereoCurrent&&stereoCurrent(stereoWitness);
+        if(!ok)stereoRevoked=true;
+        return ok;
     }
     bool StereoAdmitted() const noexcept {
         return stereoWitness.pose==key.pose&&key.pose&&stereoCurrent&&StereoCurrent();
@@ -343,12 +349,12 @@ struct NativeVehicleStockReplay {
     void Open(bool empty) noexcept {
         // A between-queue auxiliary burst must close before the next body
         // queue begins. Never match it against a later native entry.
-        if(group||physicalDepth||opened!=closed||opened>=3||!empty||
+        if(!StereoCurrent()||group||physicalDepth||opened!=closed||opened>=3||!empty||
             openRasterTicket||pendingAuxCount||pendingAuxEye!=2||outerRasterScopes)failed=true;
         group=true;++opened;
     }
     void Close(bool empty) noexcept {
-        if(!group||physicalDepth||opened!=closed+1||!empty||
+        if(!StereoCurrent()||!group||physicalDepth||opened!=closed+1||!empty||
             openRasterTicket||pendingAuxCount||pendingAuxEye!=2||outerRasterScopes)failed=true;
         group=false;++closed;
     }
@@ -365,7 +371,7 @@ struct NativeVehicleStockReplay {
             (!stageBoundary||!stageBoundary(stageContext,*this,false)))failed=true;
     }
     void EnterPhysical(bool owned) noexcept {
-        if(!group||physicalDepth||!owned)failed=true;
+        if(!StereoCurrent()||!group||physicalDepth||!owned)failed=true;
         ++physicalDepth;++physicalEntries;
         if(physicalDepth==1){
             if(openRasterTicket||pendingAuxCount||pendingAuxEye!=2||outerRasterScopes)failed=true;
@@ -386,7 +392,7 @@ struct NativeVehicleStockReplay {
             if((!l&&!al&&sharedAuxiliary==entrySharedAuxiliary)||l!=r||al!=ar||openRasterTicket||pendingAuxCount||pendingAuxEye!=2||outerRasterScopes)failed=true;
         }
     }
-    bool StockOnly() const noexcept {return group&&physicalDepth==1&&!failed;}
+    bool StockOnly() const noexcept {return group&&physicalDepth==1&&!failed&&StereoCurrent();}
     bool AuxiliaryGap() const noexcept {
         return orderedStage&&opaqueStaged&&!glassStaged&&!group&&!physicalDepth&&
             opened==closed&&opened>0&&opened<3;
@@ -396,9 +402,9 @@ struct NativeVehicleStockReplay {
     bool AuxiliaryTail() const noexcept {
         return orderedStage&&opaqueStaged&&glassStaged&&!group&&!physicalDepth&&opened==3&&closed==3;
     }
-    bool AuxiliaryOwner() const noexcept {return !failed&&(StockOnly()||AuxiliaryGap()||AuxiliaryTail());}
+    bool AuxiliaryOwner() const noexcept {return !failed&&StereoCurrent()&&(StockOnly()||AuxiliaryGap()||AuxiliaryTail());}
     bool Ready() const noexcept {
-        return !failed&&!group&&!physicalDepth&&opened==3&&closed==3&&
+        return !failed&&StereoCurrent()&&!group&&!physicalDepth&&opened==3&&closed==3&&
             physicalEntries&&omitted[0]&&omitted[0]==omitted[1]&&
             auxiliary[0]==auxiliary[1]&&!openRasterTicket&&!pendingAuxCount&&pendingAuxEye==2&&!outerRasterScopes&&key.Same(key);
     }

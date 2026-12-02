@@ -2641,7 +2641,9 @@ namespace OutRunVRStereo
         bool R7NativeOrderedMainScreenAllowed(bool clearing=false,bool explicitWrite=false) noexcept
         {
             const auto* replay=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
-            if(!replay||!replay->orderedStage||replay->glassStaged)return true;
+            if(!replay)return true;
+            if(!replay->StereoCurrent())return false;
+            if(!replay->orderedStage||replay->glassStaged)return true;
             // A main color/depth Clear between phases would remove the
             // opaque body before the glass pass. Offscreen Clear is handled
             // by its existing separate physical owner.
@@ -2679,7 +2681,7 @@ namespace OutRunVRStereo
             bool Current() const noexcept {
                 if(replay!=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay)return false;
                 if(!replay)return true;
-                if(replay->failed||replay->group!=nested||replay->AuxiliaryGap()!=gap||
+                if(replay->failed||!replay->StereoCurrent()||replay->group!=nested||replay->AuxiliaryGap()!=gap||
                     replay->AuxiliaryTail()!=tail||replay->opened!=group||
                     replay->physicalEntries!=entry||replay->physicalDepth!=depth)return false;
                 if(!nested&&!gap&&!tail)return !depth;
@@ -8083,7 +8085,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(!replay||!replay->group)return false;
             const bool sameFrame=replay->key.resource==ExternalAtomicCandidates.generation&&
                 replay->key.boundary==R7CandidateBoundarySerial&&replay->key.present==PresentEpoch;
-            if(!sameFrame||replay->failed||!ExternalAtomicReplayEpoch||
+            if(!sameFrame||replay->failed||!replay->StereoCurrent()||!ExternalAtomicReplayEpoch||
                 ExternalAtomicReplayEpoch!=PresentEpoch||replay->key.pose!=FrameStereoPoseSequence){
                 replay->failed=true;
                 if(sameFrame)ExternalAtomicReplayEpoch=0;
@@ -8123,6 +8125,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 active->key.boundary!=R7CandidateBoundarySerial||active->key.present!=PresentEpoch)){
                 active->failed=true;
                 return {};
+            }
+            if(active&&!active->StereoCurrent()){
+                active->failed=true;ExternalAtomicReplayEpoch=0;return {};
             }
             if(R7NativeStockOnlyDraw()){
                 auto* replay=ActiveNativeVehicleStockReplay;
@@ -8362,7 +8367,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     key.boundary==R7CandidateBoundarySerial;
             }
             bool Current() const noexcept {
-                return SameOwner()&&FrameCurrent()&&ExternalAtomicReplayEpoch==PresentEpoch&&!owner->failed;
+                return SameOwner()&&FrameCurrent()&&ExternalAtomicReplayEpoch==PresentEpoch&&
+                    !owner->failed&&owner->StereoCurrent();
             }
             bool ReadbackCurrent(std::uint64_t serial) const noexcept {
                 return Current()&&R7AuxiliaryContentSerial==serial;

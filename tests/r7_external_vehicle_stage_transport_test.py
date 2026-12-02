@@ -1127,6 +1127,65 @@ int main(){
         if(fault)assert(!ExternalAtomicReplayEpoch&&!receipt.StockOnly());
         f.Restored();f.LiveUnchanged();++cases;
     }
+    // Exercise real omission and auxiliary receipt callers with one
+    // admitted witness. The original stock submissions are not suppressed.
+    for(unsigned mode=0;mode<3;++mode)for(unsigned fault=0;fault<5;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.model=2;receipt.orderedStage=true;receipt.stageContext=&f;
+        receipt.stageBoundary=[](void* context,NativeVehicleStockReplay& r,bool before) noexcept{
+            auto& x=*static_cast<Fixture*>(context);
+            return StageNativeVehicleQueueBoundary(&x.d,x.input,r,before);
+        };
+        ScopedNativeVehicleStockReplay scope(receipt);
+        receipt.OpenAtBoundary(true);
+        assert(receipt.opaqueStaged&&rawCalls==8);
+        auto mutate=[&](){
+            if(fault==1||fault==4)FrameStereoMetadata.eyeFov[1].angleLeft+=0.125f;
+            if(fault==2)ExternalAtomicCandidates.simultaneousTargets=2;
+            if(fault==3)FrameStereoMetadata.valid=false;
+        };
+        if(mode==0){
+            ScopedNativeVehiclePhysical p(true);
+            auto ticket=R7CaptureNativeStockOmission();assert(ticket.owner==&receipt);
+            mutate();
+            if(fault==4){assert(!receipt.StereoCurrent());FrameStereoMetadata.eyeFov[1].angleLeft-=0.125f;}
+            ++f.stock[0].draws;
+            R7CompleteNativeStockOmission(ticket,0,S_OK);
+            assert(receipt.omitted[0]==unsigned(!fault));
+            if(fault)assert(receipt.failed&&!ExternalAtomicReplayEpoch);
+        }else if(mode==1){
+            // Close a balanced original body entry then test the actual
+            // independent producer ticket in the intervening native gap.
+            {ScopedNativeVehiclePhysical p(true);
+             for(unsigned eye=0;eye<2;++eye){
+                auto ticket=R7CaptureNativeStockOmission();assert(ticket.owner);
+                ++f.stock[eye].draws;R7CompleteNativeStockOmission(ticket,eye,S_OK);
+             }}
+            receipt.CloseAtBoundary(true);assert(receipt.AuxiliaryGap());
+            OutRunVR::GameSemantic::auxSemantic=1;
+            ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,0,1}});
+            const R7NativeAuxiliaryStamp stamp{};
+            const auto token=stamp.ReservePhysical();assert(token);
+            mutate();
+            if(fault==4){assert(!stamp.Current());FrameStereoMetadata.eyeFov[1].angleLeft-=0.125f;}
+            assert(stamp.RecordShared(token)==(!fault));
+            assert(receipt.sharedAuxiliary==unsigned(!fault));
+            if(fault)assert(!receipt.StereoCurrent()&&!R7NativeOrderedMainScreenAllowed());
+            OutRunVR::GameSemantic::auxSemantic=0;
+        }else{
+            ScopedNativeVehiclePhysical p(true);
+            R7NativeOuterRasterScope outer;
+            assert(outer.Active()&&outer.Current());
+            mutate();
+            if(fault==4){assert(!outer.Current());FrameStereoMetadata.eyeFov[1].angleLeft-=0.125f;}
+            outer.Complete(true);
+            assert(!receipt.outerRasterScopes&&receipt.failed==bool(fault));
+            if(fault)assert(!ExternalAtomicReplayEpoch);
+        }
+        assert(rawCalls==8&&f.stock[0].pixels==1&&f.stock[1].pixels==1);
+        f.Restored();++cases;
+    }
     // A whole-vehicle stage must keep the original MRT layout from
     // admission through both eyes, not silently snapshot a changed layout.
     for(unsigned fault=0;fault<3;++fault){
