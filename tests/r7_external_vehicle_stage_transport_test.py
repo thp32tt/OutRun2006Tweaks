@@ -3065,7 +3065,7 @@ with tempfile.TemporaryDirectory() as temp:
 # and a repeated material cache hit cannot certify the physical texture.
 alias=(root/"src/vr/game/external_car_texture_alias.hpp").read_text()
 a=alias.index("template<class Resource>\nstruct ExternalTextureBindCache")
-cache=alias[a:alias.index("} // namespace",a)]
+cache=alias[a:alias.index("// A D3DSBT_ALL Apply",a)]
 material_test=r'''
 #include <array>
 #include <cassert>
@@ -3117,7 +3117,7 @@ with tempfile.TemporaryDirectory() as temp:
 # Exercise the production stock texture witness, including null maps,
 # failed/no-op corrective setters and COM release reentrancy.
 a=alias.index("enum class ExternalTextureRestoreResult")
-witness=alias[a:alias.index("} // namespace",a)]
+witness=alias[a:alias.index("// A raw DIP consumes",a)]
 restore_test=r'''
 #include <array>
 #include <cassert>
@@ -3167,7 +3167,7 @@ with tempfile.TemporaryDirectory() as temp:
 # Actual geometry witness, including stale raw DIP bindings and original
 # StateBlock restore mismatches. Compile the same production template.
 a=alias.index("template<class VB,class IB>\nstruct ExternalGeometryIdentity")
-geometry=alias[a:alias.index("} // namespace",a)]
+geometry=alias[a:alias.index("// Independently own the stock shader",a)]
 geometry_test=r'''
 #include <cassert>
 #include <iostream>
