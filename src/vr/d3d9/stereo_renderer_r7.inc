@@ -7351,12 +7351,12 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             IDirect3DSurface9* stockRight,D3DTEXTUREFILTERTYPE filter) noexcept
         {
             using namespace OutRunVR::DinoSidecar;
-            // Final native validation owns a provisional receipt. A
-            // reentrant transport may use stock, never this candidate.
-            if(R7NativeFinishInFlight)return {};
             // Direct callers must not clear a still-owned slot's receipt.
             if(slot.published||slot.producerPending||slot.atomicCopyQuarantined)
                 return {true,E_FAIL,true};
+            // Final native validation owns a provisional receipt. A
+            // reentrant transport may use a free stock slot, never this candidate.
+            if(R7NativeFinishInFlight)return {};
             slot.nativeVehicle={};
             slot.atomicPresentEpoch=0;slot.atomicTransportGeneration=0;slot.atomicFenceComplete=false;
             slot.atomicBoundary=slot.atomicRasterSerial=0;

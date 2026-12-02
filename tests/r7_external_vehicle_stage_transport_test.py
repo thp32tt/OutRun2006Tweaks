@@ -1620,7 +1620,10 @@ int main(){
         };
         const auto result=f.OrderedNativeStage(33);
         assert(nested==1&&!R7NativeFinishInFlight&&!copyCalls);
-        assert(result==(fault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+        // The serial changes inside the physical graph proof, so the
+        // actual restore owner reports dirty rather than clean decline.
+        assert(result==(fault?IsolatedStageResult::DirtyRestore:IsolatedStageResult::Complete));
+        assert(restoreErrors==fault);
         assert(f.Transfer().handled==!fault&&copyCalls==(fault?0u:2u));
         ++cases;
     }
