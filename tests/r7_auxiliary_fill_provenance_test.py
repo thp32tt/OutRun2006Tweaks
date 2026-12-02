@@ -297,7 +297,7 @@ ordered_support=r'''
 #include <array>
 struct D3DMATRIX {float m[4][4]{};};
 struct TestFov {float angleLeft=0,angleRight=0,angleUp=0,angleDown=0;};
-namespace OutRunVRRenderer {struct LatchedStereoFrame {bool valid=false;std::uint64_t poseSequence=0;TestFov eyeFov[2]{};};}
+namespace OutRunVRRenderer {struct LatchedStereoFrame {bool valid=false;std::uint32_t poseSequence=0;TestFov eyeFov[2]{};float eyeOffset[2][3]{},eyeOrientation[2][4]{},effectiveEyeOrientation[2][4]{},effectiveEyePosition[2][3]{};};}
 OutRunVRRenderer::LatchedStereoFrame FrameStereoMetadata,R7StagedVehicleStereo;
 UINT R7StagedVehicleTargets=0;
 using NativeEyeMatrices=float[2][16];NativeEyeMatrices nativeEyes{};
