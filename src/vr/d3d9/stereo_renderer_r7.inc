@@ -5016,8 +5016,10 @@ namespace OutRunVRStereo
                 bool alreadyProven=false;
                 for(DWORD prev=0;prev<i;++prev)if(bindings[prev].captured&&bindings[prev].stock==b.stock){
                     b.first=bindings[prev].first;
-                    b.replacement=bindings[prev].replacement;
-                    if(b.replacement)b.replacement->AddRef();
+                    // One canonical proof owns the replacement COM ref
+                    // across ALL aliased slots. Keep every actual stock
+                    // GetTexture ref and every slot setter/readback intact.
+                    b.replacement=bindings[b.first].replacement;
                     alreadyProven=true;break;
                 }
                 if(alreadyProven){ok=current();continue;}
@@ -5239,6 +5241,10 @@ namespace OutRunVRStereo
                 }
             }
             bool released=false;
+            // All slot restoration and verification is finished. Drop
+            // borrowed aliases before releasing their canonical lease.
+            for(unsigned i=0;i<21;++i)
+                if(bindings[i].first!=i)bindings[i].replacement=nullptr;
             for(auto& b:bindings){
                 released|=(b.shared&&b.source)||b.replacement||b.stock;
                 if(b.shared)ReleaseCom(b.source);
@@ -6356,13 +6362,7 @@ namespace OutRunVRStereo
             // viewport/scissor and retained-Z lineage differences.
             if(nativePhysical){
                 if(clear)nativeInputs.captured=true; // Clear samples no textures
-                nativeInputs.rasterCaptured=true;
-                nativeInputs.viewport[0]=viewport.X;nativeInputs.viewport[1]=viewport.Y;
-                nativeInputs.viewport[2]=viewport.Width;nativeInputs.viewport[3]=viewport.Height;
-                std::memcpy(&nativeInputs.depthRange[0],&viewport.MinZ,sizeof(float));
-                std::memcpy(&nativeInputs.depthRange[1],&viewport.MaxZ,sizeof(float));
-                nativeInputs.scissor[0]=clip.left;nativeInputs.scissor[1]=clip.top;
-                nativeInputs.scissor[2]=clip.right;nativeInputs.scissor[3]=clip.bottom;
+                nativeInputs.CaptureRaster(viewport,clip);
                 nativeInputs.outputRoles[0]=NativeSceneCopyRole(selected);
                 nativeInputs.outputColor[0]=NativeAuxiliaryAttachmentLayout::From(desc);
                 for(unsigned slot=1;slot<4;++slot)
@@ -8319,8 +8319,16 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 // Same physical stream/index restoration contract as the
                 // offscreen RTT path, including verification after a
                 // driver reports S_OK without actually restoring a slot.
-                return R7SceneAuxiliaryInputDraw(device,sampledDraw,up,indexedUp,
+                const HRESULT hr=R7SceneAuxiliaryInputDraw(device,sampledDraw,up,indexedUp,
                     inputRestoreFailed,current);
+                // The enclosing seed verifies this exact private geometry
+                // again AFTER the callback and restores the live graph.
+                // Retain the existing physical readback without more getters.
+                if(SUCCEEDED(hr)&&!inputRestoreFailed&&omission.auxiliary){
+                    if(!current()||!omission.inputs.captured)return E_FAIL;
+                    omission.inputs.CaptureRaster(vp,clip);
+                }
+                return hr;
             };
             const bool depthless=!depth&&!stockOnly&&(allowStockOnly||depthlessColorOnly);
             const auto result=R7ReplayInactiveEye(device,eye,color,depth,candidateDraw,stockOnly,depthless);
@@ -8385,18 +8393,52 @@ if(WaitForEventQuery(slot.fence,1,0u))
             ReleaseCom(actual);
             return ok&&current()&&slots==ExternalAtomicCandidates.simultaneousTargets;
         }
+        // A native auxiliary stock raster must use the same viewport,
+        // clip and depth presence as the private eye, including depthless HUD.
+        bool R7NativeDrawRasterMatches(const R7NativeOmissionTicket& ticket,
+            IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,const RECT& scissor) noexcept
+        {
+            const auto& graph=ticket.inputs;
+            return graph.captured&&graph.mainDepthAbsent==(depth==nullptr)&&
+                graph.MatchesRaster(viewport,scissor);
+        }
+        bool R7VerifyNativeDrawStock(const R7NativeOmissionTicket& ticket,
+            IDirect3DDevice9* device,IDirect3DSurface9* rt,IDirect3DSurface9* depth,
+            const D3DVIEWPORT9& viewport,std::uint64_t generation,
+            const RECT* scissor=nullptr) noexcept
+        {
+            RECT recorded{};
+            if(ticket.owner&&ticket.auxiliary){
+                const auto& graph=ticket.inputs;
+                recorded={graph.scissor[0],graph.scissor[1],graph.scissor[2],graph.scissor[3]};
+                if(!R7NativeDrawRasterMatches(ticket,depth,viewport,scissor?*scissor:recorded))return false;
+                scissor=&recorded;
+            }
+            return R7VerifyNativeOuterRestore(device,rt,depth,viewport,generation,scissor);
+        }
         // Candidate-only sampler verification can call the driver. Keep
         // sampler mismatch a soft fallback, but never raster stock into a
         // target or viewport that changed during the readback itself.
         bool R7VerifyStockSamplerBoundary(R7NativeStockSamplerIdentity& identity,
             IDirect3DDevice9* device,IDirect3DSurface9* rt,IDirect3DSurface9* depth,
             const D3DVIEWPORT9& viewport,std::uint64_t generation,
-            const RECT* scissor=nullptr) noexcept
+            const RECT* scissor=nullptr,const R7NativeOmissionTicket* ticket=nullptr) noexcept
         {
             if(identity.Captured())identity.Verify();
+            // A mismatched private receipt is not a dirty stock restore.
+            // When the caller has an independent original clip, retire
+            // only this candidate and still prove the actual stock graph.
+            if(ticket&&ticket->owner&&ticket->auxiliary&&scissor&&
+                !R7NativeDrawRasterMatches(*ticket,depth,viewport,*scissor)){
+                if(ticket->key.resource==ExternalAtomicCandidates.generation&&
+                    ticket->key.present==PresentEpoch&&ticket->key.boundary==R7CandidateBoundarySerial)
+                    ExternalAtomicReplayEpoch=0;
+                return R7VerifyNativeOuterRestore(device,rt,depth,viewport,generation,scissor);
+            }
             // A failed candidate has no sampler receipt, but the caller
             // still crossed the same physical restore/COM release boundary.
-            return R7VerifyNativeOuterRestore(device,rt,depth,viewport,generation,scissor);
+            return ticket?R7VerifyNativeDrawStock(*ticket,device,rt,depth,viewport,generation,scissor):
+                R7VerifyNativeOuterRestore(device,rt,depth,viewport,generation,scissor);
         }
         // The raw draw finishes before its upper owner restores the live
         // LEFT attachments or temporary HUD state. Keep the native leaf
@@ -8499,13 +8541,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // The native FIFO must compare the actual raster rectangle and
             // depth range even though this Clear does not write retained Z.
             auto& graph=ticket.inputs;
-            graph.rasterCaptured=true;
-            graph.viewport[0]=viewport.X;graph.viewport[1]=viewport.Y;
-            graph.viewport[2]=viewport.Width;graph.viewport[3]=viewport.Height;
-            std::memcpy(&graph.depthRange[0],&viewport.MinZ,sizeof(float));
-            std::memcpy(&graph.depthRange[1],&viewport.MaxZ,sizeof(float));
-            graph.scissor[0]=scissor.left;graph.scissor[1]=scissor.top;
-            graph.scissor[2]=scissor.right;graph.scissor[3]=scissor.bottom;
+            graph.CaptureRaster(viewport,scissor);
             return {ticket,viewport,scissor};
         }
         bool R7NativeMainClearStockState(IDirect3DDevice9* device,const R7NativeMainClearReceipt& receipt,
@@ -8661,7 +8697,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const bool needsViewport=stockEyeCaptured||pendingOmission.owner||stockIdentity.Captured();
             const bool stockBoundary=!needsViewport||
                 (stockGeometryKnown&&R7VerifyStockSamplerBoundary(stockIdentity,device,
-                    expectedRT,expectedDepth,stockViewport,generation,&stockScissor));
+                    expectedRT,expectedDepth,stockViewport,generation,&stockScissor,&pendingOmission));
             if(successor())return E_FAIL;
             if(!current()||!stockBoundary){
                 if(current())ExternalAtomicReplayEpoch=0;
@@ -8675,7 +8711,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(successor())return hr;
             if(pendingOmission.owner){
                 const bool verified=SUCCEEDED(hr)&&stockGeometryKnown&&rasterCurrent()&&
-                    R7VerifyNativeOuterRestore(device,expectedRT,expectedDepth,stockViewport,generation,&stockScissor)&&rasterCurrent();
+                    R7VerifyNativeDrawStock(pendingOmission,device,expectedRT,expectedDepth,
+                        stockViewport,generation,&stockScissor)&&rasterCurrent();
                 if(successor())return hr;
                 R7CompleteNativeStockOmission(pendingOmission,static_cast<unsigned>(eye),verified?hr:E_FAIL);
             }
@@ -9401,6 +9438,15 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 !FrameStereoIncomplete && !FrameRightDrawFailed &&
                 !OutRunVR::DinoSidecar::ActiveExternalStereoMesh &&
                 ExternalAtomicReplayEpoch==PresentEpoch;
+            // Only opt-in native replay adds a scissor ownership obligation.
+            // Preserve the exact LEFT clip across RT switches and restore.
+            RECT nativeScissor{};
+            const bool nativeClipRequired=mirrorCandidate&&
+                OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
+            const bool nativeClipKnown=nativeClipRequired&&SUCCEEDED(device->GetScissorRect(&nativeScissor));
+            if(!leftCurrent())return retiredLeft();
+            if(nativeClipRequired&&!nativeClipKnown)ExternalAtomicReplayEpoch=0;
+            const RECT* nativeClip=nativeClipKnown?&nativeScissor:nullptr;
             RevokeDepthClearReplayBeforeLeftDraw(device,mirrorCandidate);
             if(!leftCurrent())return retiredLeft();
             R7NativeOmissionTicket leftOmission{};
@@ -9411,7 +9457,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(!leftCurrent())return retiredLeft();
                 if(replay!=R7CandidateSeedResult::DirtyRestore&&
                     !R7VerifyStockSamplerBoundary(leftStockIdentity,device,TrackedRenderTarget,
-                        TrackedDepthStencil,savedViewport,leftGeneration)){
+                        TrackedDepthStencil,savedViewport,leftGeneration,nativeClip,&leftOmission)){
                     if(leftCurrent())ExternalAtomicReplayEpoch=0;
                     replay=R7CandidateSeedResult::DirtyRestore;
                 }
@@ -9436,7 +9482,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(!leftCurrent()){retiredLeft();return leftHr;}
             const bool leftStockVerified=!leftOmission.owner||
                 (SUCCEEDED(leftHr)&&leftCurrent()&&ExternalAtomicReplayEpoch==PresentEpoch&&
-                    R7VerifyNativeOuterRestore(device,TrackedRenderTarget,TrackedDepthStencil,savedViewport,leftGeneration));
+                    R7VerifyNativeDrawStock(leftOmission,device,TrackedRenderTarget,TrackedDepthStencil,
+                        savedViewport,leftGeneration,nativeClip));
             if(!leftCurrent()){retiredLeft();return leftHr;}
             R7CompleteNativeStockOmission(leftOmission,0,leftStockVerified?leftHr:E_FAIL);
             if(!leftCurrent()){retiredLeft();return leftHr;}
@@ -9488,6 +9535,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 }
 				if(SUCCEEDED(rightHr)&&rightCurrent())
 					rightHr=device->SetViewport(&savedViewport);
+                if(SUCCEEDED(rightHr)&&rightCurrent()&&nativeClip)
+                    rightHr=device->SetScissorRect(nativeClip);
                 if(!rightCurrent())rightHr=E_FAIL;
 				if(SUCCEEDED(rightHr)&&draw.worldStereo)
 				{
@@ -9505,13 +9554,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(!rightCurrent())rightHr=E_FAIL;
                 R7NativeOmissionTicket rightOmission{};
                 R7NativeStockSamplerIdentity rightStockIdentity;
-                if(SUCCEEDED(rightHr)&&mirrorCandidate&&ExternalAtomicReplayEpoch==PresentEpoch){
+                const bool rightMirror=mirrorCandidate&&ExternalAtomicReplayEpoch==PresentEpoch;
+                if(SUCCEEDED(rightHr)&&rightMirror){
                     auto replay=R7ReplayInactiveDraw(device,1,RightEyeSurface,R7EffectiveRightEyeDepth(),
                         drawCall,up,indexedUp,true,&rightOmission,&rightStockIdentity);
                     if(!rightCurrent()){retiredLeft();return leftHr;}
                     if(replay!=R7CandidateSeedResult::DirtyRestore&&
                         !R7VerifyStockSamplerBoundary(rightStockIdentity,device,RightEyeSurface,
-                            R7EffectiveRightEyeDepth(),savedViewport,rightGeneration)){
+                            R7EffectiveRightEyeDepth(),savedViewport,rightGeneration,nativeClip,&rightOmission)){
                         if(rightCurrent())ExternalAtomicReplayEpoch=0;
                         replay=R7CandidateSeedResult::DirtyRestore;
                     }
@@ -9524,6 +9574,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
                         NoteRestoreFailure("external inactive right replay");
                     }
                 }
+                // Even a retired optional candidate may have installed
+                // the saved clip on the RIGHT stock eye. A no-op setter
+                // must not authorize stock raster on the reset rectangle.
+                if(SUCCEEDED(rightHr)&&rightCurrent()&&nativeClip&&!rightMirror&&
+                    !R7VerifyNativeOuterRestore(device,RightEyeSurface,R7EffectiveRightEyeDepth(),
+                        savedViewport,rightGeneration,nativeClip)){
+                    rightFailure=OutRunVR::StereoFailureRestoreFailed;rightHr=E_FAIL;
+                }
 				if(!rightCurrent())rightHr=E_FAIL;
 				if(SUCCEEDED(rightHr))
 				{
@@ -9535,7 +9593,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 if(!rightCurrent()){retiredLeft();return leftHr;}
                 const bool rightStockVerified=!rightOmission.owner||
                     (rightDrawAttempted&&SUCCEEDED(rightHr)&&rightCurrent()&&ExternalAtomicReplayEpoch==PresentEpoch&&
-                        R7VerifyNativeOuterRestore(device,RightEyeSurface,R7EffectiveRightEyeDepth(),savedViewport,rightGeneration));
+                        R7VerifyNativeDrawStock(rightOmission,device,RightEyeSurface,R7EffectiveRightEyeDepth(),
+                            savedViewport,rightGeneration,nativeClip));
 				restoreOk=RestoreRightPassState(device,savedRt,savedDepth,
 					savedViewport,draw.originalConstants,
 					draw.worldStereo&&!draw.fixedFunctionWorld,rightGeneration,drawFrame);
@@ -9545,9 +9604,12 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 } else if(draw.fixedFunctionWorld &&
                           !RestoreFixedFunctionTransforms(device,draw))
                     restoreOk=false;
+                // Restore the old clip independently of other restore
+                // failures, but never write it into a retired frame.
+                if(nativeClip&&rightCurrent()&&FAILED(device->SetScissorRect(nativeClip)))restoreOk=false;
                 if(!rightCurrent())restoreOk=false;
-                if(restoreOk&&rightOmission.owner)
-                    restoreOk=R7VerifyNativeOuterRestore(device,savedRt,savedDepth,savedViewport,rightGeneration);
+                if(restoreOk&&(rightOmission.owner||nativeClip))
+                    restoreOk=R7VerifyNativeOuterRestore(device,savedRt,savedDepth,savedViewport,rightGeneration,nativeClip);
                 if(!rightCurrent()){retiredLeft();return leftHr;}
                 R7CompleteNativeStockOmission(rightOmission,1,
                     restoreOk&&rightDrawAttempted&&rightStockVerified?rightHr:E_FAIL);

@@ -1535,7 +1535,10 @@ int main(){
         const auto result=R7ExecuteRawCandidateVb(&f.d,draw,false,false);
         assert(result==E_FAIL&&privateDraws==1&&!stockDraws&&!restoreErrors);
         assert(ExternalAtomicReplayEpoch==PresentEpoch);
-        if(!fault)assert(f.d.rt==&f.stock[eye]&&f.d.depth==&f.stockZ[eye]);
+        // The successor is already admitted (ExternalAtomicReplayEpoch==PresentEpoch).
+        // Even an identical private graph now belongs to it; never restore
+        // the previous frame's stock RT/Z into that graph.
+        if(!fault)assert(f.d.rt==&f.priv[eye]&&f.d.depth==&f.privZ[eye]);
         if(fault==1)assert(f.d.rt==&f.stock[1-eye]&&f.d.depth==&f.stockZ[1-eye]);
         if(fault==2)assert(f.d.rt==&f.priv[eye]&&f.d.vp.Width==640&&f.d.scissor.right==640);
         ++cases;

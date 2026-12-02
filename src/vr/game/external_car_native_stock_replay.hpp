@@ -153,6 +153,24 @@ struct NativeAuxiliaryInputGraph {
     bool rasterCaptured=false;
     // The deferred full clear is part of the producer, not a draw count.
     NativeAuxiliaryRasterShape initialization{};
+    // Value-only geometry proof. No extra COM lifetime or IPC layout.
+    template<class Viewport,class Scissor>
+    void CaptureRaster(const Viewport& vp,const Scissor& clip) noexcept {
+        rasterCaptured=true;
+        viewport[0]=vp.X;viewport[1]=vp.Y;viewport[2]=vp.Width;viewport[3]=vp.Height;
+        std::memcpy(&depthRange[0],&vp.MinZ,sizeof(float));
+        std::memcpy(&depthRange[1],&vp.MaxZ,sizeof(float));
+        scissor[0]=clip.left;scissor[1]=clip.top;scissor[2]=clip.right;scissor[3]=clip.bottom;
+    }
+    template<class Viewport,class Scissor>
+    bool MatchesRaster(const Viewport& vp,const Scissor& clip) const noexcept {
+        return rasterCaptured&&viewport[0]==vp.X&&viewport[1]==vp.Y&&
+            viewport[2]==vp.Width&&viewport[3]==vp.Height&&
+            !std::memcmp(&depthRange[0],&vp.MinZ,sizeof(float))&&
+            !std::memcmp(&depthRange[1],&vp.MaxZ,sizeof(float))&&
+            scissor[0]==clip.left&&scissor[1]==clip.top&&
+            scissor[2]==clip.right&&scissor[3]==clip.bottom;
+    }
     bool Same(const NativeAuxiliaryInputGraph& rhs) const noexcept {
         if(captured!=rhs.captured||mainDepthAbsent!=rhs.mainDepthAbsent||
             color!=rhs.color||depth!=rhs.depth||shared!=rhs.shared||
