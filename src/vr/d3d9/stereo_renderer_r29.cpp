@@ -1847,7 +1847,7 @@ namespace OutRunVRStereo
     }
     bool R29OwnerDirectTransportResourcesReady() noexcept
     {
-        return DirectTransportResourcesReady;
+        return DirectTransportResourcesReady&&R7VerifiedInteropCurrent();
     }
     bool R29OwnerEnsureDirectTransportResources(IDirect3DDevice9* device) noexcept
     {

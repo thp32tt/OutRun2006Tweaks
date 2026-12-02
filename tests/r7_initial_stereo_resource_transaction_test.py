@@ -11,6 +11,7 @@ def extract(a,b):
 release_com=extract("template <typename T>\n\t\tvoid ReleaseCom", "struct InternalPassScope")
 release_direct=extract("void ReleaseDirectInteropProbe() noexcept", "void RetireDirectTransportFramePublications() noexcept")
 release_core=extract("void ReleaseStereoResources()\n        {", "bool CreateRightDepthForTracked(")
+candidate_pair=extract("struct R7AtomicCandidatePair\n", "R7AtomicCandidatePair ExternalAtomicCandidates{}")
 release_ring=extract("void ReleaseDirectTransportSlots(){", "bool DirectTransportTargetSize(")
 ensure_ring=extract("bool EnsureDirectTransportResources(IDirect3DDevice9* device)\n", "// A3: select the entire private pair")
 restore=extract("bool RestoreRightPassState(IDirect3DDevice9* device,IDirect3DSurface9* savedRt,\n            IDirect3DSurface9* savedDepth,const D3DVIEWPORT9& savedViewport,\n            const float* originalConstants,bool restoreWvp,std::uint64_t generation,\n            std::pair<std::uint64_t,std::uint64_t> frame=", "bool TryBootstrapRightDepthFromRecentClear(")
@@ -34,7 +35,9 @@ constexpr DWORD D3DCLEAR_TARGET=1,D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4;
 struct RECT{LONG left,top,right,bottom;};struct D3DRECT{};
 struct D3DVIEWPORT9{UINT X,Y,Width,Height;float MinZ,MaxZ;};
 struct D3DSURFACE_DESC{UINT Width=0,Height=0,Format=0,MultiSampleType=0,MultiSampleQuality=0;};
-struct D3DCAPS9{UINT NumSimultaneousRTs=4;};
+struct D3DCAPS9{UINT NumSimultaneousRTs=4,DevCaps2=0,VertexShaderVersion=0;};
+constexpr DWORD D3DDEVCAPS2_DMAPNPATCH=1,D3DDEVCAPS2_PRESAMPLEDDMAPNPATCH=2;
+#define D3DVS_VERSION(a,b) ((a)*256+(b))
 struct Ref {
     unsigned refs=0;std::function<void()> onRelease,onAddRef;
     void AddRef(){++refs;if(onAddRef){auto cb=std::move(onAddRef);onAddRef={};cb();}}
@@ -56,7 +59,7 @@ bool FormatHasStencil(D3DFORMAT f){return f==2;}
 struct Candidate{std::uint64_t generation=1;void Reset(){++generation;if(!generation)++generation;}} ExternalAtomicCandidates;
 std::uint64_t PresentEpoch=5,R7CandidateBoundarySerial=0,R7CoreRetirementSerial=0,R7TransportRetirementSerial=0;
 unsigned R7CoreReleaseDepth=0,R7DirectRetirementDepth=0;bool R7CoreInitInFlight=false,R7DirectAllocationInFlight=false;
-std::uint64_t R7ProbeRetirementSerial=0; struct ProbeHost{unsigned hostPid=0;} R7ProbeHost;int* R7ProbeShared=nullptr;
+std::uint64_t R7ProbeRetirementSerial=0; struct ProbeHost{unsigned hostPid=0;} R7ProbeHost;int* R7ProbeShared=nullptr; struct IDirect3DDevice9;IDirect3DDevice9* R7CoreDevice=nullptr,*R7ProbeDevice=nullptr;
 std::uint64_t R7EyeStateGeneration(){return ExternalAtomicCandidates.generation;}
 std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame(){return {PresentEpoch,R7CandidateBoundarySerial};}
 IDirect3DSurface9 *BackBuffer=nullptr,*TrackedRenderTarget=nullptr,*TrackedDepthStencil=nullptr,
@@ -90,7 +93,7 @@ bool R7VerifiedInteropCurrent(){return true;}
 UINT targetW=1024,targetH=768;
 bool DirectTransportTargetSize(void*,UINT& w,UINT& h){w=targetW;h=targetH;return true;}
 D3DFORMAT ChooseDirectTransportFormat(D3DFORMAT f){return f;}
-bool CanConvertForDirectTransport(void*,D3DFORMAT,D3DFORMAT){return true;}
+template<class Current>bool CanConvertForDirectTransport(void*,D3DFORMAT,D3DFORMAT,Current&& current){return current();}
 bool InternalStereoPass=false;
 struct InternalPassScope{bool previous=InternalStereoPass;InternalPassScope(){InternalStereoPass=true;}~InternalPassScope(){InternalStereoPass=previous;}};
 unsigned restoreFailures=0;
@@ -227,11 +230,34 @@ int main(){
     {IDirect3DDevice9 d;assert(EnsureStereoResources(&d));d.allocationCallback=[](){targetW=1280;};
      assert(!EnsureDirectTransportResources(&d)&&!DirectTransportResourcesReady);
      targetW=1024;clean(d);++cases;}
+    // A new device cannot reuse the old device's eye or ring objects.
+    {IDirect3DDevice9 oldDevice,newDevice;assert(EnsureStereoResources(&oldDevice));
+     assert(EnsureDirectTransportResources(&oldDevice));
+     assert(!EnsureDirectTransportResources(&newDevice));
+     assert(EnsureStereoResources(&newDevice)&&R7CoreDevice==&newDevice&&BackBuffer==&newDevice.back);
+     assert(!oldDevice.back.refs&&!oldDevice.right.refs&&!oldDevice.z.refs&&!oldDevice.rightZ.refs);
+     clean(newDevice);assert(!R7CoreDevice);++cases;}
+    // Actual A2 live proof and scene lease retirement across reentrant COM.
+    for(unsigned fault=0;fault<3;++fault){
+        IDirect3DSurface9 old[4]{},next[4]{},successor[4]{};
+        R7AtomicCandidatePair pair;
+        auto capture=[&](IDirect3DSurface9 (&surfaces)[4]){
+            return pair.CaptureLiveProof(&surfaces[0],&surfaces[1],&surfaces[2],&surfaces[3],[](){return true;});
+        };
+        assert(capture(old));
+        if(fault==1)old[1].onRelease=[&](){assert(!capture(successor));};
+        if(fault==2)old[1].onRelease=[&](){pair.Reset();assert(capture(successor));};
+        assert(capture(next)==(fault!=2));
+        assert(pair.provenLiveColor[0]==(fault==2?&successor[0]:&next[0]));
+        pair.Reset();
+        for(unsigned i=0;i<4;++i)assert(!old[i].refs&&!next[i].refs&&!successor[i].refs);
+        ++cases;
+    }
     std::cout<<"R7_INITIAL_STEREO_RESOURCE_TRANSACTION_PASS "<<cases<<"\n";
 }
 '''
 with tempfile.TemporaryDirectory() as td:
     cpp=Path(td)/"test.cpp";exe=Path(td)/"test"
-    cpp.write_text(stub+release_com+release_direct+release_core+release_ring+ensure_ring+restore+init+cases)
+    cpp.write_text(stub+release_com+candidate_pair+release_direct+release_core+release_ring+ensure_ring+restore+init+cases)
     subprocess.run(["g++","-std=c++17","-O0","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

@@ -9,6 +9,7 @@ def extract(a,b):
 release=extract("template <typename T>\n\t\tvoid ReleaseCom","// Transfer the incoming ref")
 retire=extract("void RetireDirectInteropProbePublication() noexcept","void ReleaseDirectTransportSlotObjects() noexcept")
 probe=extract("bool QueryGameAdapterLuid(","void ReleaseDirectTransportSlots(){")
+convert=extract("template<class Current>\n        bool CanConvertForDirectTransport(","bool FrameIdAtOrAfter(")
 stub=r'''
 #include <cassert>
 #include <cstdint>
@@ -16,7 +17,7 @@ stub=r'''
 #include <iostream>
 #include <utility>
 #include "src/vr/ipc/coherent_host_identity.hpp"
-using HRESULT=int;using DWORD=unsigned;using UINT=unsigned;using LONG=int;using HANDLE=void*;
+using HRESULT=int;using DWORD=unsigned;using UINT=unsigned;using LONG=int;using HANDLE=void*;using D3DFORMAT=unsigned;
 constexpr HRESULT S_OK=0,S_FALSE=1,E_FAIL=-1;
 #define FAILED(x) ((x)<0)
 #define SUCCEEDED(x) ((x)>=0)
@@ -24,7 +25,7 @@ constexpr HRESULT S_OK=0,S_FALSE=1,E_FAIL=-1;
 #define D3DCOLOR_ARGB(a,b,c,d) 0u
 constexpr unsigned D3DUSAGE_RENDERTARGET=1,D3DFMT_A8R8G8B8=2,D3DPOOL_DEFAULT=0,D3DQUERYTYPE_EVENT=1,D3DISSUE_END=1,D3DGETDATA_FLUSH=1;
 struct LUID{unsigned LowPart=0;int HighPart=0;};
-struct D3DDEVICE_CREATION_PARAMETERS{UINT AdapterOrdinal=0;};
+struct D3DDEVICE_CREATION_PARAMETERS{UINT AdapterOrdinal=0,DeviceType=0;};
 void MemoryBarrier(){}
 LONG InterlockedExchange(volatile LONG* p,LONG v){LONG old=*p;*p=v;return old;}
 unsigned GetCurrentProcessId(){return 23;}
@@ -41,6 +42,7 @@ bool R7ProbeInFlight=false;
 OutRunVR::SharedPoseState shared{};
 OutRunVR::SharedPoseState* SharedState=&shared,*R7ProbeShared=nullptr;
 OutRunVR::HostIdentity::Snapshot R7ProbeHost{};
+struct IDirect3DDevice9;IDirect3DDevice9 *R7CoreDevice=nullptr,*R7ProbeDevice=nullptr;
 std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame(){return {frame,0};}
 HRESULT Step(){
  ++steps;
@@ -70,6 +72,7 @@ struct IDirect3DDevice9:Ref{
  HRESULT GetCreationParameters(D3DDEVICE_CREATION_PARAMETERS*){return Step();}
  HRESULT GetDirect3D(IDirect3DDevice9** out){*out=this;AddRef();return Step();}
  HRESULT GetAdapterLUID(UINT,LUID* out){*out={12,34};return Step();}
+ HRESULT CheckDeviceFormatConversion(UINT,UINT,D3DFORMAT,D3DFORMAT){return Step();}
  HRESULT CreateTexture(UINT,UINT,UINT,UINT,UINT,UINT,IDirect3DTexture9** out,HANDLE* h){
   *out=&texture;texture.AddRef();*h=reinterpret_cast<HANDLE>(0x1234);return Step();
  }
@@ -93,7 +96,7 @@ void ReleaseDirectTransportSlots(){++R7TransportRetirementSerial;++ringRetires;}
 '''
 cases=r'''
 void reset(IDirect3DDevice9& d){
- ReleaseDirectInteropProbe();assert(!d.refs&&!d.texture.refs&&!d.texture.surface.refs&&!d.query.refs);
+ ReleaseDirectInteropProbe();R7CoreDevice=&d;assert(!d.refs&&!d.texture.refs&&!d.texture.surface.refs&&!d.query.refs);
  steps=failAt=retireAt=hostChangeAt=neverReady=0;clockTick=0;DirectTransportFacts={};
  shared={};shared.magic=OutRunVR::SharedMagic;shared.protocolVersion=OutRunVR::SharedProtocolVersion;
  shared.structSize=sizeof(shared);shared.flags=OutRunVR::HostAlive|OutRunVR::HostAdapterLuidValid|OutRunVR::HostDirectGpuTransport;
@@ -129,11 +132,26 @@ int main(){
  {IDirect3DDevice9 d;reset(d);d.onRelease=[](){++R7CoreRetirementSerial;};
   LUID luid{};assert(!QueryGameAdapterLuid(&d,luid)&&!DirectTransportFacts.adapterLuidKnown);
   reset(d);++cases;}
+ // Same host/LUID cannot authorize another device, including a cached ACK.
+ {IDirect3DDevice9 d,other;reset(d);assert(!EnsureDirectInteropProbe(&d)&&DirectInteropProbeToken);
+  shared.hostInteropProbeAckToken=DirectInteropProbeToken;assert(EnsureDirectInteropProbe(&d));
+  assert(!EnsureDirectInteropProbe(&other)&&R7ProbeDevice==&d);
+  R7CoreDevice=&other;assert(!R7VerifiedInteropCurrent());
+  assert(!EnsureDirectInteropProbe(&other)&&!DirectInteropProbeToken&&!d.texture.refs);
+  assert(!EnsureDirectInteropProbe(&other)&&R7ProbeDevice==&other);
+  reset(other);++cases;}
+ // Format check must release failure outputs and stop after each retired callback.
+ for(unsigned fault=0;fault<7;++fault){
+  IDirect3DDevice9 d;reset(d);const auto owner=R7CoreRetirementSerial;
+  if(fault>=1&&fault<=3)failAt=fault;
+  if(fault>=4)retireAt=fault-3;
+  assert(CanConvertForDirectTransport(&d,1,2,[&](){return owner==R7CoreRetirementSerial;})==(fault==0));
+  assert(!d.refs&&steps==(fault?((fault-1)%3+1):3));reset(d);++cases;}
  std::cout<<"R7_INTEROP_PROBE_TRANSACTION_PASS "<<cases<<"\n";
 }
 '''
 with tempfile.TemporaryDirectory() as td:
  cpp=Path(td)/"probe.cpp";exe=Path(td)/"probe"
- cpp.write_text(stub+release+retire+probe+cases)
+ cpp.write_text(stub+release+retire+probe+convert+cases)
  subprocess.run(["g++","-std=c++17","-O0","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
  subprocess.run([str(exe)],check=True)

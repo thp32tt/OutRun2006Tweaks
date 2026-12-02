@@ -263,6 +263,7 @@ namespace OutRunVRStereo
         std::uint64_t R7ProbeRetirementSerial=0;
         OutRunVR::HostIdentity::Snapshot R7ProbeHost{};
         OutRunVR::SharedPoseState* R7ProbeShared=nullptr;
+        IDirect3DDevice9* R7CoreDevice=nullptr,*R7ProbeDevice=nullptr; // non-owning, retired before COM releases
         std::uint64_t R7TrackedRtBindSerial=0,R7TrackedDepthBindSerial=0;
 		thread_local bool InternalStereoPass = false;
 		std::array<bool, 3> AuxRenderTargetActive{};
@@ -1694,7 +1695,7 @@ namespace OutRunVRStereo
 		{
             ++R7ProbeRetirementSerial;
             RetireDirectInteropProbePublication();
-            R7ProbeHost={};R7ProbeShared=nullptr;
+            R7ProbeHost={};R7ProbeShared=nullptr;R7ProbeDevice=nullptr;
             auto* fence=DirectInteropProbeFence;auto* surface=DirectInteropProbeSurface;
             auto* texture=DirectInteropProbeTexture;
             DirectInteropProbeFence=nullptr;DirectInteropProbeSurface=nullptr;DirectInteropProbeTexture=nullptr;
@@ -1888,7 +1889,7 @@ namespace OutRunVRStereo
             struct SharedSample {std::uint64_t id=0,epoch=0,boundary=0;
                 IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0,revision=0;} sharedSamples[8]{};
             void ClearSharedSamples() noexcept {for(auto& e:sharedSamples)e={};}
-            bool sceneTransferInFlight=false;
+            bool sceneTransferInFlight=false,liveProofInFlight=false;
             IDirect3DDevice9* device=nullptr; // non-owning; Reset retires pair
             D3DSURFACE_DESC colorDesc{},depthDesc{};
             UINT simultaneousTargets=0;
@@ -1905,7 +1906,7 @@ namespace OutRunVRStereo
                 Eye retiredProof[2]{provenLiveLeases[0],provenLiveLeases[1]};
                 SceneCopy retiredCopies[8]{};
                 for(unsigned i=0;i<8;++i){retiredCopies[i]=sceneCopies[i];sceneCopies[i]={};}
-                ClearSharedSamples();sceneTransferInFlight=false;
+                ClearSharedSamples();sceneTransferInFlight=false;liveProofInFlight=false;
                 eyes[0]=eyes[1]={};
                 provenLiveLeases[0]=provenLiveLeases[1]={};
                 device=nullptr;colorDesc={};depthDesc={};simultaneousTargets=0;sceneSamplerMask=0;
@@ -1926,8 +1927,12 @@ namespace OutRunVRStereo
             template<class Current>
             bool CaptureLiveProof(IDirect3DSurface9* lc,IDirect3DSurface9* ld,
                 IDirect3DSurface9* rc,IDirect3DSurface9* rd,Current current) noexcept {
+                if(liveProofInFlight)return false;
                 const auto owner=generation;
-                auto valid=[&](){return generation==owner&&current()&&generation==owner;};
+                struct Scope{R7AtomicCandidatePair& pair;std::uint64_t owner;
+                    ~Scope(){if(pair.generation==owner)pair.liveProofInFlight=false;}} scope{*this,owner};
+                liveProofInFlight=true;
+                auto valid=[&](){return generation==owner&&liveProofInFlight&&current()&&generation==owner&&liveProofInFlight;};
                 Eye acquired[2]{};
                 auto acquire=[&](IDirect3DSurface9*& out,IDirect3DSurface9* source){
                     if(!source||!valid())return false;
@@ -5832,7 +5837,11 @@ namespace OutRunVRStereo
             bool multi=false;
             unsigned auxiliaryRole=1u|(expectedDepth?16u:0u)|(depthOnly?32u:0u);
             IDirect3DBaseTexture9* forbiddenOutputs[3]{};
-            if(!fresh&&frameCurrent(before)){mirror=proof.mirror;mirror->AddRef();}
+            const auto primaryExact=[&](){const auto& live=pair.sceneCopies[selected];
+                return frameCurrent(before)&&live.stock==proof.stock&&live.mirror==proof.mirror&&
+                    live.stockTexture==proof.stockTexture&&live.mirrorTexture==proof.mirrorTexture&&
+                    live.id==proof.id&&live.epoch==proof.epoch&&live.boundary==proof.boundary&&live.serial==proof.serial;};
+            if(!fresh&&primaryExact()){mirror=proof.mirror;mirror->AddRef();}
             auto cleanup=[&](){
                 ReleaseCom(mirrorDepth);ReleaseCom(stockDepth);ReleaseCom(mirror);ReleaseCom(stock);
                 ReleaseCom(newMirrorTexture);ReleaseCom(newStockTexture);
@@ -5842,6 +5851,7 @@ namespace OutRunVRStereo
                     ReleaseCom(o.mirror);ReleaseCom(o.stock);
                 }
             };
+            if(!primaryExact()){cleanup();return decline();}
             if(fresh){
                 proof.id=0;
                 if(!frameCurrent(before)){cleanup();return decline();}
@@ -5909,8 +5919,17 @@ namespace OutRunVRStereo
                 }else{
                     if(delayed){mrtCaptured=false;break;}
                     const auto c=pair.sceneCopies[o.selected];
-                    o.id=c.id;o.mirror=c.mirror;o.stockTexture=c.stockTexture;o.mirrorTexture=c.mirrorTexture;
-                    o.mirror->AddRef();o.stockTexture->AddRef();o.mirrorTexture->AddRef();
+                    o.id=c.id;
+                    auto exact=[&](){const auto& live=pair.sceneCopies[o.selected];
+                        return pre()&&live.stock==c.stock&&live.mirror==c.mirror&&
+                            live.stockTexture==c.stockTexture&&live.mirrorTexture==c.mirrorTexture&&
+                            live.id==c.id&&live.epoch==c.epoch&&live.boundary==c.boundary&&live.serial==c.serial;};
+                    auto acquire=[&](auto*& out,auto* source){
+                        if(!source||!exact())return false;
+                        source->AddRef();out=source;return exact();
+                    };
+                    if(!acquire(o.mirror,c.mirror)||!acquire(o.stockTexture,c.stockTexture)||
+                        !acquire(o.mirrorTexture,c.mirrorTexture)){mrtCaptured=false;break;}
                     if(!pre()||!R7SceneCopyProof(device,o.stock,o.id,o.stockTexture)||!pre()||
                         !R7AuxiliaryUnbound(device,o.mirror)||!pre()){mrtCaptured=false;break;}
                 }
@@ -6148,14 +6167,19 @@ namespace OutRunVRStereo
             }
             if(stockDepth){
                 bool allocated=false;
-                const auto& lease=pair.sceneCopies[depthSource];
-                if(lease.stockDepth==stockDepth&&lease.mirrorDepth&&allocating()){
-                    mirrorDepth=lease.mirrorDepth;mirrorDepth->AddRef();allocated=allocating();
+                const auto lease=pair.sceneCopies[depthSource];
+                auto exactDepth=[&](){const auto& live=pair.sceneCopies[depthSource];
+                    return allocating()&&live.stockDepth==lease.stockDepth&&live.mirrorDepth==lease.mirrorDepth&&
+                        live.stockDepthTexture==lease.stockDepthTexture&&live.mirrorDepthTexture==lease.mirrorDepthTexture&&
+                        live.depthTextureId==lease.depthTextureId&&live.depthSerial==lease.depthSerial&&
+                        live.depthTextureEpoch==lease.depthTextureEpoch;};
+                if(lease.stockDepth==stockDepth&&lease.mirrorDepth&&exactDepth()){
+                    mirrorDepth=lease.mirrorDepth;mirrorDepth->AddRef();allocated=exactDepth();
                     if(stockDepthTexture&&allocated){
                         allocated=lease.stockDepthTexture==stockDepthTexture&&lease.depthTextureId==depthTextureId&&
                             lease.mirrorDepthTexture;
                         if(allocated){mirrorDepthTexture=lease.mirrorDepthTexture;mirrorDepthTexture->AddRef();}
-                        allocated=allocated&&allocating();
+                        allocated=allocated&&exactDepth();
                     }else if(lease.stockDepthTexture||lease.mirrorDepthTexture)allocated=false;
                 }else if(seed&&allocating()){
                     if(stockDepthTexture){
@@ -6876,10 +6900,10 @@ namespace OutRunVRStereo
                 }
             }
             IDirect3DSurface9* stockLease=destination;stockLease->AddRef();
-            if(current(before)){
+            if(current(before)&&destinationLeaseCurrent()){
                 if(existing.mirror){
                     mirror=existing.mirror;mirror->AddRef();
-                    if(current(before)&&existing.mirrorTexture){
+                    if(current(before)&&destinationLeaseCurrent()&&existing.mirrorTexture){
                         mirrorTexture=existing.mirrorTexture;mirrorTexture->AddRef();
                     }
                 }else if(stockTexture){
@@ -7367,7 +7391,7 @@ namespace OutRunVRStereo
             R7SubmittedRasterEpoch=0;++R7SubmittedRasterSerial;
             ExternalAtomicReplayEpoch=0;ExternalAtomicAllocationAttemptEpoch=0;
             TrackedStencilFormatKnown=false;LastMainDepthClearStamp.Invalidate();
-            DirectTransportFacts={};StereoResourcesReady=false;
+            DirectTransportFacts={};StereoResourcesReady=false;R7CoreDevice=nullptr;
             RetireDirectTransportFramePublications();
             DirectTransportResourcesReady=false;DirectTransportWidth=0;DirectTransportHeight=0;
             DirectEyeExtentGeneration.Reset();DirectTransportFormat=D3DFMT_UNKNOWN;
@@ -7431,8 +7455,18 @@ namespace OutRunVRStereo
         }
         bool InitializeAuxRenderTargetState(IDirect3DDevice9* device){for(DWORD index=1;index<=3;++index){IDirect3DSurface9*surface=nullptr;const HRESULT hr=device->GetRenderTarget(index,&surface);AuxRenderTargetActive[index-1]=SUCCEEDED(hr)&&surface!=nullptr;if(surface)surface->Release();}return true;}
 		D3DFORMAT ChooseDirectTransportFormat(D3DFORMAT source){switch(source){case D3DFMT_A2B10G10R10:return D3DFMT_A2B10G10R10;case D3DFMT_A16B16G16R16F:return D3DFMT_A16B16G16R16F;case D3DFMT_A8R8G8B8:return D3DFMT_A8R8G8B8;default:return D3DFMT_A8R8G8B8;}}
-		bool CanConvertForDirectTransport(IDirect3DDevice9* device,D3DFORMAT source,D3DFORMAT target){if(!device)return false;if(source==target)return true;D3DDEVICE_CREATION_PARAMETERS cp{};if(FAILED(device->GetCreationParameters(&cp)))return false;IDirect3D9*d3d=nullptr;if(FAILED(device->GetDirect3D(&d3d))||!d3d)return false;const HRESULT hr=d3d->CheckDeviceFormatConversion(cp.AdapterOrdinal,cp.DeviceType,source,target);d3d->Release();return SUCCEEDED(hr);}
-		bool FrameIdAtOrAfter(std::uint32_t candidate,std::uint32_t reference){return reference==0||static_cast<std::int32_t>(candidate-reference)>=0;}
+		template<class Current>
+        bool CanConvertForDirectTransport(IDirect3DDevice9* device,D3DFORMAT source,D3DFORMAT target,Current&& current)
+        {
+            if(!device||!current())return false;
+            if(source==target)return true;
+            D3DDEVICE_CREATION_PARAMETERS cp{};IDirect3D9* d3d=nullptr;
+            const bool ok=SUCCEEDED(device->GetCreationParameters(&cp))&&current()&&
+                SUCCEEDED(device->GetDirect3D(&d3d))&&d3d&&current()&&
+                SUCCEEDED(d3d->CheckDeviceFormatConversion(cp.AdapterOrdinal,cp.DeviceType,source,target))&&current();
+            ReleaseCom(d3d);return ok&&current();
+        }
+        bool FrameIdAtOrAfter(std::uint32_t candidate,std::uint32_t reference){return reference==0||static_cast<std::int32_t>(candidate-reference)>=0;}
 		// Initial interop verification may need FLUSH to submit the probe query.
 // The production DirectGPU post-Present path has already submitted commands:
 // repeatedly forcing D3DGETDATA_FLUSH on that 1 ms grace path risks extra
@@ -7499,7 +7533,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
         bool R7VerifiedInteropCurrent() noexcept {
             if(R7CoreReleaseDepth||R7DirectRetirementDepth||!DirectInteropVerified||
                 !DirectInteropProbeToken||!DirectInteropProbeHandle||!DirectInteropProbeTexture||
-                !DirectInteropProbeSurface||!DirectInteropProbeFence||!R7ProbeShared)return false;
+                !DirectInteropProbeSurface||!DirectInteropProbeFence||!R7ProbeShared||!R7ProbeDevice||
+                R7ProbeDevice!=R7CoreDevice||R7ProbeDevice!=DirectTransportFacts.device)return false;
             OutRunVR::HostIdentity::Snapshot host{};
             if(!R7ReadProbeHost(R7ProbeShared,host)||!R7SameProbeHost(host,R7ProbeHost))return false;
             return R7ProbeShared->clientInteropProbeToken==DirectInteropProbeToken&&
@@ -7515,7 +7550,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
         }
         bool EnsureDirectInteropProbe(IDirect3DDevice9* device)
         {
-            if(!device||R7CoreReleaseDepth||R7DirectRetirementDepth||R7ProbeInFlight||
+            if(!device||device!=R7CoreDevice||R7CoreReleaseDepth||R7DirectRetirementDepth||R7ProbeInFlight||
                 !HostDirectTransportSupported()||!EnsureSharedState())return false;
             struct Scope{Scope(){R7ProbeInFlight=true;}~Scope(){R7ProbeInFlight=false;}} guard;
             auto* const shared=SharedState;
@@ -7526,7 +7561,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             auto current=[&](){OutRunVR::HostIdentity::Snapshot now{};
                 return !R7CoreReleaseDepth&&!R7DirectRetirementDepth&&core==R7CoreRetirementSerial&&
                     transport==R7TransportRetirementSerial&&probe==R7ProbeRetirementSerial&&frame==R7EyeStateFrame()&&
-                    R7ReadProbeHost(shared,now)&&R7SameProbeHost(host,now);};
+                    R7CoreDevice==device&&R7ReadProbeHost(shared,now)&&R7SameProbeHost(host,now);};
             LUID gameLuid{};
             if(!QueryGameAdapterLuid(device,gameLuid)||!current())return false;
             InterlockedExchange(reinterpret_cast<volatile LONG*>(&shared->clientAdapterLuidLow),static_cast<LONG>(gameLuid.LowPart));
@@ -7539,7 +7574,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 return false;
             }
             if(DirectInteropProbeTexture||DirectInteropProbeToken){
-                const bool exact=R7ProbeShared==shared&&R7SameProbeHost(R7ProbeHost,host)&&
+                const bool exact=R7ProbeDevice==device&&R7ProbeShared==shared&&R7SameProbeHost(R7ProbeHost,host)&&
                     DirectInteropProbeTexture&&DirectInteropProbeSurface&&DirectInteropProbeFence&&DirectInteropProbeHandle&&
                     DirectInteropProbeToken&&shared->clientInteropProbeToken==DirectInteropProbeToken&&
                     shared->clientInteropProbeHandle==static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(DirectInteropProbeHandle));
@@ -7588,7 +7623,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             DirectInteropProbeSurface=pending.surface;pending.surface=nullptr;
             DirectInteropProbeFence=pending.fence;pending.fence=nullptr;
             DirectInteropProbeHandle=pending.handle;DirectInteropProbeToken=nextToken;
-            R7ProbeHost=host;R7ProbeShared=shared;DirectInteropVerified=false;
+            R7ProbeHost=host;R7ProbeShared=shared;R7ProbeDevice=device;DirectInteropVerified=false;
             InterlockedExchange(reinterpret_cast<volatile LONG*>(&shared->hostInteropProbeAckToken),0);
             InterlockedExchange(reinterpret_cast<volatile LONG*>(&shared->clientInteropProbeHandle),
                 static_cast<LONG>(reinterpret_cast<std::uintptr_t>(DirectInteropProbeHandle)));
@@ -7666,7 +7701,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
         }
         bool EnsureDirectTransportResources(IDirect3DDevice9* device)
         {
-            if(R7CoreReleaseDepth||R7DirectRetirementDepth||R7DirectAllocationInFlight||!device||
+            if(R7CoreReleaseDepth||R7DirectRetirementDepth||R7DirectAllocationInFlight||!device||device!=R7CoreDevice||
                 !BackBufferDesc.Width||!BackBufferDesc.Height)return false;
             struct AllocationScope{AllocationScope(){R7DirectAllocationInFlight=true;}~AllocationScope(){R7DirectAllocationInFlight=false;}} guard;
             const auto core=R7CoreRetirementSerial;auto retirement=R7TransportRetirementSerial;
@@ -7676,7 +7711,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             const auto width=BackBufferDesc.Width,height=BackBufferDesc.Height;
             auto current=[&](){return !R7CoreReleaseDepth&&R7CoreRetirementSerial==core&&
                 R7TransportRetirementSerial==retirement&&DirectTransportGeneration==generation&&
-                R7EyeStateFrame()==frame&&BackBuffer==back&&RightEyeSurface==right&&
+                R7EyeStateFrame()==frame&&R7CoreDevice==device&&BackBuffer==back&&RightEyeSurface==right&&
                 BackBufferDesc.Width==width&&BackBufferDesc.Height==height&&BackBufferDesc.Format==sourceFormat;};
             if(!EnsureRenderFrameState()||!current()||!EnsureDirectInteropProbe(device)||!current())return false;
             UINT targetWidth=0,targetHeight=0;
@@ -7693,7 +7728,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             auto owner=[&](){return current()&&!DirectTransportResourcesReady&&
                 RenderFrameRunGeneration==run&&DirectInteropProbeToken==probe&&SharedState==shared&&R7VerifiedInteropCurrent();};
             const auto format=ChooseDirectTransportFormat(sourceFormat);
-            if(!owner()||!CanConvertForDirectTransport(device,sourceFormat,format)||!owner())return false;
+            if(!owner()||!CanConvertForDirectTransport(device,sourceFormat,format,owner)||!owner())return false;
             // A failed HRESULT can still return a COM reference; only the
             // local owner releases it. No half-filled global ring is visible.
             struct PendingRing {
@@ -8857,7 +8892,7 @@ const auto deadline=GetTickCount64()+1;
         {
             if(captureRetired)*captureRetired=false;
             if(!device||R7CoreReleaseDepth||R7CoreInitInFlight)return false;
-            if(StereoResourcesReady&&BackBuffer&&RightEyeSurface&&LeftResolveSurface&&RightResolveSurface)return true;
+            if(StereoResourcesReady&&R7CoreDevice==device&&BackBuffer&&RightEyeSurface&&LeftResolveSurface&&RightResolveSurface)return true;
             struct InitScope{InitScope(){R7CoreInitInFlight=true;}~InitScope(){R7CoreInitInFlight=false;}} guard;
             R7PendingStereoResources p;
             D3DSURFACE_DESC desc{};D3DVIEWPORT9 savedViewport{};RECT savedScissor{};
@@ -8882,7 +8917,7 @@ const auto deadline=GetTickCount64()+1;
             auto current=[&](){return R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame&&
                 R7CoreRetirementSerial==retirement&&!R7CoreReleaseDepth&&!StereoResourcesReady&&
                 !BackBuffer&&!TrackedRenderTarget&&!TrackedDepthStencil&&!RightEyeSurface&&!RightEyeDepth&&
-                !LeftResolveSurface&&!RightResolveSurface&&!LeftResolveTexture&&!RightResolveTexture;};
+                !LeftResolveSurface&&!RightResolveSurface&&!LeftResolveTexture&&!RightResolveTexture&&!R7CoreDevice;};
             auto fail=[&](bool dirty){
                 p.ReleaseAllocated();
                 const bool same=current();
@@ -8913,7 +8948,7 @@ const auto deadline=GetTickCount64()+1;
             RightResolveTexture=p.rightTexture;p.rightTexture=nullptr;RightResolveSurface=p.rightResolve;p.rightResolve=nullptr;
             AuxRenderTargetActive={};
             RightDepthSynchronized=!TrackedDepthStencil;RightStencilSynchronized=!p.stencilPresent;
-            StereoResourcesReady=true;
+            R7CoreDevice=device;StereoResourcesReady=true;
             spdlog::info("VR stereo: full-size eye surfaces ready {}x{} format={} msaa={} quality={}",
                 desc.Width,desc.Height,static_cast<int>(desc.Format),static_cast<int>(desc.MultiSampleType),desc.MultiSampleQuality);
             return true;

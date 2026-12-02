@@ -480,6 +480,7 @@ namespace OutRunVRStereo
 
         bool R32EnsureDirectResources(IDirect3DDevice9* device) noexcept
         {
+            if(!device||!R30SupportIsGameDevice(device)||R30SupportInstalledDevice()!=device)return false;
             // One resource/host-identity probe per Present. On a rebind the
             // previous path queried the identity twice (once for the cache
             // hit, then once for invalidation), even though a failed first

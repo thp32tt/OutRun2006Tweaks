@@ -109,7 +109,8 @@ struct IDirect3DVertexDeclaration9{unsigned refs=0;void Release(){assert(refs);-
 IDirect3DVertexBuffer9 vb;IDirect3DIndexBuffer9 ib;
 struct IDirect3DSurface9{
  std::uint64_t id=0,textureId=0,depthTextureId=0;unsigned refs=0;bool tagFail=false;unsigned pixels=0,edge=0;D3DSURFACE_DESC desc{};bool textureParent=false,containerFail=false;
- void AddRef(){++refs;}void Release();
+ void (*onAdd)()=nullptr;
+ void AddRef(){++refs;if(onAdd){auto cb=onAdd;onAdd=nullptr;cb();}}void Release();
  HRESULT GetContainer(const GUID&,void**);
  void (*onDesc)()=nullptr;
  HRESULT GetDesc(D3DSURFACE_DESC* d){*d=desc;if(onDesc)onDesc();return S_OK;}
@@ -526,6 +527,7 @@ constexpr D3DTEXTUREFILTERTYPE D3DTEXF_NONE=0;
 constexpr DWORD D3DISSUE_END=1;
 unsigned transportFault=0,transportIssues=0,transportPolls=0,descriptorCalls=0;
 std::uint32_t DirectTransportGeneration=4;
+bool R7VerifiedInteropCurrent(){return true;}
 bool DirectTransportResourcesReady=true;
 unsigned DirectTransportWidth=800,DirectTransportHeight=600,DirectTransportFormat=21,DirectTransportFenceTimeouts=0;
 D3DSURFACE_DESC BackBufferDesc{};
@@ -5357,6 +5359,29 @@ int main(){
   assert(!event.refs&&!reserveEvent.refs&&!output[0].refs&&!output[1].refs&&!reserveOutput[0].refs&&!reserveOutput[1].refs);
   transportFault=0;onCopy=nullptr;DirectTransportSlots={};
   R7StagedVehicle={};R7NativeCompletedVehicle={};currentCommand={};reset();++cases;
+ }
+ // Actual retained MRT owner: a reset inside the first private AddRef
+ // may not acquire the following borrowed texture references or replay.
+ for(unsigned fault=0;fault<2;++fault){
+  reset();IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  unknown.textureParent=third.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;third.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;thirdTexture.level=&third;secondTexture.usage=thirdTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&unknown;game.rt[1]=&third;game.samples[0]=&texture;
+  bool dirty=false;HRESULT hr=E_FAIL;unsigned draws=0;
+  auto draw=[&](){++draws;return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,draw,true,hr,dirty,1,true)&&!dirty&&draws==2);
+  auto& c=ExternalAtomicCandidates.sceneCopies[4];
+  assert(c.stock==&third&&c.mirror);
+  if(fault)c.mirror->onAdd=+[](){++ExternalAtomicCandidates.generation;};
+  draws=0;dirty=false;hr=E_FAIL;
+  const bool handled=R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty);
+  assert(handled&&draws==(fault?0u:2u));
+  if(fault)assert(dirty&&hr==E_FAIL);
+  reset();++cases;
  }
  std::cout<<"R7_AUXILIARY_FILL_PROVENANCE_PASS "<<cases<<"\n";
 }
