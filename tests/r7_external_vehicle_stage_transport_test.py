@@ -3566,3 +3566,93 @@ int main(){
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",
         "-I",str(root/"src/vr/game"),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
+
+
+# Compile the actual sampling/routing descriptor and D3D getter/setter
+# lambdas from DrawNativeScene, not a parallel policy implementation.
+with tempfile.TemporaryDirectory() as temp:
+    import re
+    mesh=(root/"src/vr/game/dino_external_d3d9.hpp").read_text()
+    start=mesh.index("        struct SamplerKey")
+    end=mesh.index("        auto expectWorldConstants",start)
+    sampling=mesh[start:end]
+    names=sorted(set(re.findall(r"\bD3D(?:SAMP_|TSS_|TADDRESS_|TEXF_|TA_|TOP_|TTFF_)\w+",sampling)))
+    enums="enum : unsigned { "+",".join(f"{name}={i+1}" for i,name in enumerate(names))+" };"
+    cpp=Path(temp)/"sampling_state.cpp";exe=Path(temp)/"sampling_state"
+    cpp.write_text(r'''#include "external_car_pbr_constants.hpp"
+#include <cassert>
+#include <iostream>
+using namespace OutRunVR::DinoSidecar;
+using DWORD=unsigned;
+using D3DSAMPLERSTATETYPE=unsigned;
+using D3DTEXTURESTAGESTATETYPE=unsigned;
+constexpr DWORD FALSE=0;
+''' + enums + r'''
+bool SUCCEEDED(int hr){return hr>=0;}
+struct Device {
+ std::array<std::array<DWORD,64>,3> samplers{},routing{};
+ unsigned reads=0,writes=0,fault=0;
+ bool live=true;
+ int GetSamplerState(unsigned slot,unsigned key,DWORD* out){
+  assert(live);++reads;*out=samplers[slot][key];
+  if(fault==1&&slot==0&&key==D3DSAMP_MINFILTER)return -1;
+  if(fault==2&&slot==0&&key==D3DSAMP_MINFILTER)live=false;
+  return 0;
+ }
+ int SetSamplerState(unsigned slot,unsigned key,DWORD v){
+  assert(live);++writes;
+  if(fault==3&&key==D3DSAMP_MINFILTER)return -1;
+  samplers[slot][key]=v;
+  if(fault==4&&key==D3DSAMP_MINFILTER)live=false;
+  return 0;
+ }
+ int GetTextureStageState(unsigned stage,unsigned key,DWORD* out){
+  assert(live);++reads;*out=routing[stage][key];return 0;
+ }
+ int SetTextureStageState(unsigned stage,unsigned key,DWORD v){
+  assert(live);++writes;routing[stage][key]=v;return 0;
+ }
+};
+int main(){
+ unsigned cases=0;
+ for(bool witnessPbr:{false,true})for(unsigned fault=0;fault<8;++fault){
+  Device physical;auto* device=&physical;
+  auto current=[&](){return physical.live;};
+''' + sampling + r'''
+  physical.fault=fault;
+  const bool captured=stockSampling.Capture(current,readSampling);
+  if(fault==1||fault==2){assert(!captured&&!physical.writes);++cases;continue;}
+  assert(captured&&physical.reads==(witnessPbr?24u:8u));
+  assert(stockRouting.Capture(current,readRouting));
+  for(unsigned i=0;i<meshSampling.activeCount;++i){
+   auto k=meshSampling.keys[i];physical.samplers[k.slot][k.state]=meshSampling.values[i];
+  }
+  for(unsigned i=0;i<meshRouting.activeCount;++i){
+   auto k=meshRouting.keys[i];physical.routing[k.stage][k.state]=meshRouting.values[i];
+  }
+  assert(meshSampling.Verify(current,readSampling)&&meshRouting.Verify(current,readRouting));
+  if(fault==5){physical.samplers[0][D3DSAMP_MAXMIPLEVEL]=7;assert(!meshSampling.Verify(current,readSampling));}
+  if(fault==6){physical.routing[1][D3DTSS_COLOROP]=99;assert(!meshRouting.Verify(current,readRouting));}
+  if(fault==7){
+   physical.samplers[2][D3DSAMP_SRGBTEXTURE]=1;
+   assert(meshSampling.Verify(current,readSampling)==!witnessPbr);
+  }
+  assert(!stockSampling.Recover(current,readSampling,writeSampling));
+  if(fault==4){assert(!physical.live);++cases;continue;}
+  assert(!stockRouting.Recover(current,readRouting,writeRouting));
+  assert(stockRouting.Verify(current,readRouting));
+  assert(stockSampling.Verify(current,readSampling)==(fault!=3));
+  ++cases;
+ }
+ // Active range must fail before reading or writing an invalid stage.
+ ExternalPhysicalStateBank<unsigned,unsigned,1> invalid;invalid.activeCount=2;
+ auto current=[](){return true;};
+ auto read=[](unsigned,unsigned*){assert(false);return false;};
+ auto write=[](unsigned,unsigned){assert(false);return false;};
+ assert(!invalid.Capture(current,read)&&!invalid.Verify(current,read)&&!invalid.Recover(current,read,write));
+ std::cout<<"EXTERNAL_PHYSICAL_SAMPLING_STATE_PASS "<<cases+1<<"\n";
+}
+''')
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",
+        "-I",str(root/"src/vr/game"),str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)

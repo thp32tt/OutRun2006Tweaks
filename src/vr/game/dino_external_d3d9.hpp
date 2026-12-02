@@ -942,11 +942,16 @@ public:
         // These states determine whether body/dashboard writes actual scene
         // depth and whether glass blends without occluding the track. Verify
         // physical values, not the last successful cached setter.
-        using RasterBank=ExternalPhysicalStateBank<D3DRENDERSTATETYPE,DWORD,12>;
+        using RasterBank=ExternalPhysicalStateBank<D3DRENDERSTATETYPE,DWORD,27>;
         RasterBank stockRaster{{D3DRS_ZENABLE,D3DRS_ZWRITEENABLE,D3DRS_ZFUNC,
             D3DRS_DEPTHBIAS,D3DRS_SLOPESCALEDEPTHBIAS,D3DRS_ALPHABLENDENABLE,
             D3DRS_BLENDOP,D3DRS_SRCBLEND,D3DRS_DESTBLEND,D3DRS_SEPARATEALPHABLENDENABLE,
-            D3DRS_COLORWRITEENABLE,D3DRS_STENCILENABLE},{}};
+            D3DRS_COLORWRITEENABLE,D3DRS_STENCILENABLE,
+            D3DRS_SRGBWRITEENABLE,D3DRS_ALPHATESTENABLE,D3DRS_FOGENABLE,
+            D3DRS_CLIPPING,D3DRS_CLIPPLANEENABLE,D3DRS_VERTEXBLEND,
+            D3DRS_INDEXEDVERTEXBLENDENABLE,D3DRS_SCISSORTESTENABLE,D3DRS_FILLMODE,
+            D3DRS_MULTISAMPLEMASK,D3DRS_CULLMODE,D3DRS_LIGHTING,
+            D3DRS_WRAP0,D3DRS_WRAP1,D3DRS_WRAP2},{}};
         RasterBank meshRaster=stockRaster;
         using TransformBank=ExternalPhysicalStateBank<D3DTRANSFORMSTATETYPE,D3DMATRIX,3>;
         TransformBank stockTransforms{{D3DTS_WORLD,D3DTS_VIEW,D3DTS_PROJECTION},{}};
@@ -971,7 +976,49 @@ public:
                 0u,0u,static_cast<DWORD>(glass?TRUE:FALSE),D3DBLENDOP_ADD,D3DBLEND_SRCALPHA,
                 D3DBLEND_INVSRCALPHA,FALSE,
                 D3DCOLORWRITEENABLE_RED|D3DCOLORWRITEENABLE_GREEN|
-                    D3DCOLORWRITEENABLE_BLUE|D3DCOLORWRITEENABLE_ALPHA,FALSE};
+                    D3DCOLORWRITEENABLE_BLUE|D3DCOLORWRITEENABLE_ALPHA,FALSE,
+                FALSE,FALSE,FALSE,TRUE,0u,D3DVBF_DISABLE,FALSE,FALSE,D3DFILL_SOLID,
+                0xffffffffu,D3DCULL_NONE,FALSE,0u,0u,0u};
+        };
+        // Sampler identity alone cannot prove correct albedo/normal/ORM
+        // sampling. Own the actual filter, address, mip and sRGB settings
+        // touched by this mesh, and the fixed-function texture cascade.
+        struct SamplerKey { unsigned slot; D3DSAMPLERSTATETYPE state; };
+        using SamplingBank=ExternalPhysicalStateBank<SamplerKey,DWORD,24>;
+        SamplingBank stockSampling{},meshSampling{};
+        const unsigned samplingStages=witnessPbr?3u:1u;
+        constexpr D3DSAMPLERSTATETYPE samplingKeys[]{
+            D3DSAMP_ADDRESSU,D3DSAMP_ADDRESSV,D3DSAMP_MINFILTER,D3DSAMP_MAGFILTER,
+            D3DSAMP_MIPFILTER,D3DSAMP_MAXMIPLEVEL,D3DSAMP_MIPMAPLODBIAS,D3DSAMP_SRGBTEXTURE};
+        constexpr DWORD samplingValues[]{D3DTADDRESS_WRAP,D3DTADDRESS_WRAP,
+            D3DTEXF_LINEAR,D3DTEXF_LINEAR,D3DTEXF_LINEAR,0u,0u,FALSE};
+        stockSampling.activeCount=meshSampling.activeCount=8u*samplingStages;
+        for(unsigned stage=0;stage<samplingStages;++stage)
+            for(unsigned i=0;i<8u;++i){
+                const auto k=stage*8u+i;
+                stockSampling.keys[k]=meshSampling.keys[k]={stage,samplingKeys[i]};
+                meshSampling.values[k]=samplingValues[i];
+            }
+        struct RoutingKey { unsigned stage; D3DTEXTURESTAGESTATETYPE state; };
+        using RoutingBank=ExternalPhysicalStateBank<RoutingKey,DWORD,8>;
+        RoutingBank stockRouting{{{{0,D3DTSS_RESULTARG},{0,D3DTSS_COLOROP},
+            {0,D3DTSS_COLORARG1},{0,D3DTSS_ALPHAOP},{0,D3DTSS_ALPHAARG1},
+            {0,D3DTSS_TEXCOORDINDEX},{0,D3DTSS_TEXTURETRANSFORMFLAGS},
+            {1,D3DTSS_COLOROP}}},{}};
+        RoutingBank meshRouting=stockRouting;
+        meshRouting.values={D3DTA_CURRENT,D3DTOP_SELECTARG1,D3DTA_TEXTURE,
+            D3DTOP_SELECTARG1,D3DTA_TEXTURE,0u,D3DTTFF_DISABLE,D3DTOP_DISABLE};
+        auto readSampling=[&](SamplerKey key,DWORD* value) noexcept {
+            return SUCCEEDED(device->GetSamplerState(key.slot,key.state,value));
+        };
+        auto writeSampling=[&](SamplerKey key,DWORD value) noexcept {
+            return SUCCEEDED(device->SetSamplerState(key.slot,key.state,value));
+        };
+        auto readRouting=[&](RoutingKey key,DWORD* value) noexcept {
+            return SUCCEEDED(device->GetTextureStageState(key.stage,key.state,value));
+        };
+        auto writeRouting=[&](RoutingKey key,DWORD value) noexcept {
+            return SUCCEEDED(device->SetTextureStageState(key.stage,key.state,value));
         };
         auto expectWorldConstants=[&](const D3DMATRIX& w) noexcept {
             std::memcpy(meshConstants.vertex.data(),&w.m[0][0],16*sizeof(float));
@@ -1024,7 +1071,9 @@ public:
                     const bool constantsExact=!witnessPbr||stockConstants.Finish(restorable,device);
                     const bool transformsExact=stockTransforms.Recover(restorable,readTransform,writeTransform);
                     const bool rasterExact=stockRaster.Recover(restorable,readRaster,writeRaster);
-                    return constantsExact&&transformsExact&&rasterExact?
+                    const bool samplingExact=stockSampling.Recover(restorable,readSampling,writeSampling);
+                    const bool routingExact=stockRouting.Recover(restorable,readRouting,writeRouting);
+                    return constantsExact&&transformsExact&&rasterExact&&samplingExact&&routingExact?
                         pipelineResult:ExternalTextureRestoreResult::Dirty;
                 },
                 [&](){
@@ -1034,7 +1083,8 @@ public:
                         PipelineWitness::VerifyIdentity(pipeline,restorable,device)&&
                         (!witnessPbr||stockConstants.Verify(restorable,device))&&
                         stockTransforms.Verify(restorable,readTransform)&&
-                        stockRaster.Verify(restorable,readRaster);
+                        stockRaster.Verify(restorable,readRaster)&&
+                        stockSampling.Verify(restorable,readSampling)&&stockRouting.Verify(restorable,readRouting);
                 },
                 [&](){
                     stockGeometry.ReleaseCapture();stockTextures.ReleaseCapture();stockPipeline.ReleaseCapture();
@@ -1071,11 +1121,15 @@ public:
             // entries. Already captured independent owners still recover.
             const bool rasterCaptured=stockRaster.Capture(current,readRaster);
             const bool transformsCaptured=rasterCaptured&&stockTransforms.Capture(current,readTransform);
-            if(!transformsCaptured){
+            const bool samplingCaptured=transformsCaptured&&stockSampling.Capture(current,readSampling);
+            const bool routingCaptured=samplingCaptured&&stockRouting.Capture(current,readRouting);
+            if(!routingCaptured){
                 restoreStockGeometry();restoreStockTextures();
                 stockPipeline.Finish(restorable,device);
                 if(witnessPbr)stockConstants.Finish(restorable,device);
                 if(rasterCaptured)stockRaster.Recover(restorable,readRaster,writeRaster);
+                if(transformsCaptured)stockTransforms.Recover(restorable,readTransform,writeTransform);
+                if(samplingCaptured)stockSampling.Recover(restorable,readSampling,writeSampling);
                 result.receipt.stateMayBeDirty=restorable()||restoreLost;
                 return result;
             }
@@ -1102,7 +1156,8 @@ public:
             stockGeometry.Verify(owned,readStream,readIndex,readFreq)&&
             stockPipeline.Verify(owned,device)&&
             (!witnessPbr||stockConstants.Verify(owned,device))&&
-            stockTransforms.Verify(owned,readTransform)&&stockRaster.Verify(owned,readRaster)))?S_OK:E_FAIL;
+            stockTransforms.Verify(owned,readTransform)&&stockRaster.Verify(owned,readRaster)&&
+            stockSampling.Verify(owned,readSampling)&&stockRouting.Verify(owned,readRouting)))?S_OK:E_FAIL;
         bool eyeProofOnlyFailure=false;
         const DWORD fvf=D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1;
         // Re-establish the entire eye pipeline after a nested owner, not just
@@ -1278,6 +1333,8 @@ public:
                     if(actual)actual->Release();
                     return match&&owned();
                 })&&meshRaster.Verify(owned,readRaster)&&
+                meshSampling.Verify(owned,readSampling)&&
+                (witnessPbr||meshRouting.Verify(owned,readRouting))&&
                 (witnessPbr?meshConstants.Verify(owned,device):meshTransforms.Verify(owned,readTransform));
         };
         bool lastGlass=false,passBound=false,interleaveDirty=false,interleaveFailed=false;

@@ -41,9 +41,12 @@ template<class Key,class Value,std::size_t Count>
 struct ExternalPhysicalStateBank {
     std::array<Key,Count> keys{};
     std::array<Value,Count> values{};
+    // A fixed-capacity bank can cover only the active sampler stages.
+    std::size_t activeCount=Count;
     template<class Current,class Read>
     bool Capture(Current current,Read read) noexcept {
-        for(std::size_t i=0;i<Count;++i)
+        if(activeCount>Count)return false;
+        for(std::size_t i=0;i<activeCount;++i)
             if(!current()||!read(keys[i],&values[i])||!current())return false;
         return current();
     }
@@ -52,7 +55,8 @@ struct ExternalPhysicalStateBank {
     }
     template<class Current,class Read>
     bool Verify(Current current,Read read) const noexcept {
-        for(std::size_t i=0;i<Count;++i){
+        if(activeCount>Count)return false;
+        for(std::size_t i=0;i<activeCount;++i){
             Value actual{};
             if(!current()||!read(keys[i],&actual)||!current()||
                 !Same(actual,values[i]))return false;
@@ -61,8 +65,9 @@ struct ExternalPhysicalStateBank {
     }
     template<class Current,class Read,class Write>
     bool Recover(Current current,Read read,Write write) const noexcept {
+        if(activeCount>Count)return false;
         bool exact=true;
-        for(std::size_t i=0;i<Count;++i){
+        for(std::size_t i=0;i<activeCount;++i){
             if(!current())return false;
             Value actual{};
             const bool matched=read(keys[i],&actual)&&current()&&Same(actual,values[i]);
