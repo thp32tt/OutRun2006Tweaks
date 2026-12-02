@@ -491,9 +491,16 @@ namespace OutRunVRStereo
                 epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial&&bindSerial==R7TrackedDepthBindSerial;};
             const bool auxiliary=candidateActive&&(!TargetIsBackBuffer()||
                 R7SceneBindingProof{device,generation,epoch,boundary,R7AuxiliaryContentSerial}.HasDepth());
+            R7IndependentStockRaster witness;
+            if(candidateActive)witness.Capture(device,sameOwner);
+            if(!sameOwner())return E_FAIL;
+            if(witness.CandidateEvidenceMissing())ExternalAtomicReplayEpoch=0;
+            if(!auxiliary&&!witness.Verify(device,sameOwner))return E_FAIL;
             const HRESULT hr=R7ExecuteAuxiliaryDepthBind(device,surface,auxiliary,[&](){
                 return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,surface);
-            });
+            },&witness);
+            if(!auxiliary&&SUCCEEDED(hr))witness.depth=surface;
+            if(!auxiliary)witness.Verify(device,sameOwner,true);
 			if (FAILED(hr)||!sameOwner())
 				return hr;
 
@@ -507,6 +514,8 @@ namespace OutRunVRStereo
                 TrackedStencilFormatKnown=false;
             }
             if(!ReplaceSurfaceRef(TrackedDepthStencil,surface,sameOwner))return hr;
+            witness.Verify(device,sameOwner,true);
+            if(!sameOwner())return hr;
             // R9 owns this callback instead of R7. Prove the final physical
             // main graph after the tracked COM handoff, including no-op binds.
             if(candidateActive&&sameOwner()&&ExternalAtomicReplayEpoch==epoch&&TargetIsBackBuffer()){

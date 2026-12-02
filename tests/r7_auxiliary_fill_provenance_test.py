@@ -298,7 +298,7 @@ void IDirect3DIndexBuffer9::Release(){auto* p=this;ReleaseCom(p);}
 auto* BackBuffer=&left;auto* RightEyeSurface=&right;auto* TrackedDepthStencil=&ld;auto* RightEyeDepth=&rd;
 IDirect3DSurface9* TrackedRenderTarget=&left;
 void R7ForgetSharedSurface(IDirect3DDevice9*,IDirect3DSurface9*) noexcept;
-bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9* d) noexcept{
+bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9* d,bool ownedTransfer=false) noexcept{ (void)ownedTransfer;
  if(d!=&game||(d->rt[0]!=&aux&&d->rt[0]!=&unknown))return false;
  R7ForgetSharedSurface(d,d->rt[0]);for(unsigned i=1;i<4;++i)if(d->rt[i])R7ForgetSharedSurface(d,d->rt[i]);return true;
 }
@@ -5416,6 +5416,40 @@ int main(){
   if(fault==2){assert(handled&&dirty&&!draws&&hr==E_FAIL&&ExternalAtomicCandidates.sceneTransferInFlight);}
   if(fault==3)assert(handled&&dirty&&!draws&&hr==E_FAIL&&!ExternalAtomicReplayEpoch&&
       !ExternalAtomicCandidates.sceneTransferInFlight);
+  reset();++cases;
+ }
+ // General Clear, both physical bind helpers, and outer witness capture
+ // reserve before the first driver callback. A nested candidate must not
+ // certify pixels or clear the surrounding scope.
+ for(unsigned route=0;route<4;++route)for(unsigned fault=0;fault<2;++fault){
+  reset();create();game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=nullptr;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{return S_OK;})==S_OK);
+  assert(R7AuxiliaryFill.Current());
+  static bool nested; nested=fault!=0;
+  game.onScissorRead=+[](){
+   game.onScissorRead=nullptr;
+   assert(ExternalAtomicCandidates.sceneTransferInFlight);
+   if(nested){
+    bool dirty=false;HRESULT result=E_FAIL;
+    auto draw=[](){assert(false);return S_OK;};
+    assert(!R7TrySceneAuxiliaryRaster(&game,draw,true,result,dirty,1,true));
+    assert(ExternalAtomicCandidates.sceneTransferInFlight);
+   }
+  };
+  unsigned calls=0;
+  auto stock=[&](){++calls;return S_OK;};
+  if(route==0)assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,stock)==S_OK);
+  if(route==1)assert(R7ExecuteAuxiliaryTargetBind(&game,0,stock,&aux,true)==S_OK);
+  if(route==2)assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,stock)==S_OK);
+  if(route==3){
+   R7IndependentStockRaster witness;
+   witness.Capture(&game,[]{return true;});
+   assert(witness.CandidateEvidenceMissing()==bool(fault));
+  }
+  assert(calls==unsigned(route!=3));
+  assert(!ExternalAtomicCandidates.sceneTransferInFlight);
+  assert((ExternalAtomicReplayEpoch==PresentEpoch)==!fault);
+  if(fault)assert(!R7AuxiliaryFill.Current());
   reset();++cases;
  }
  std::cout<<"R7_AUXILIARY_FILL_PROVENANCE_PASS "<<cases<<"\n";
