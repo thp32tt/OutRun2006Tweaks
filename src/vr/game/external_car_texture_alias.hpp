@@ -140,6 +140,19 @@ public:
         return failed||!current()?Result::Dirty:repaired?Result::Repaired:Result::Exact;
     }
 };
+// Recover each independent binding even after a failed setter. A reset or
+// successor owner is different: never write any remaining stale binding.
+template<class Current,class... Setters>
+bool RestoreExternalBindings(Current current,Setters... setters) noexcept {
+    bool ok=true;
+    auto step=[&](auto& setter) noexcept {
+        if(!current()){ok=false;return;}
+        if(!setter())ok=false;
+        if(!current())ok=false;
+    };
+    (step(setters),...);
+    return ok&&current();
+}
 // A raw DIP consumes the physical VB/IB and stream dividers, not setter intent.
 // Capture original identities independently of D3DSBT_ALL, with COM ownership.
 template<class VB,class IB>
@@ -269,9 +282,11 @@ public:
         if(!captured_)return Result::Dirty;
         const auto expected=saved_.value;
         const bool exact=Verify(current,d);
-        const bool restored=exact||(current()&&d->SetVertexShader(expected.vertex)>=0&&current()&&
-            d->SetPixelShader(expected.pixel)>=0&&current()&&
-            (expected.fvf?d->SetFVF(expected.fvf):d->SetVertexDeclaration(expected.declaration))>=0&&current());
+        const bool restored=exact||RestoreExternalBindings(current,
+            [&](){return d->SetVertexShader(expected.vertex)>=0;},
+            [&](){return d->SetPixelShader(expected.pixel)>=0;},
+            [&](){return (expected.fvf?d->SetFVF(expected.fvf):
+                d->SetVertexDeclaration(expected.declaration))>=0;});
         captured_=false;saved_.Release();
         if(!restored||!VerifyIdentity(expected,current,d))return Result::Dirty;
         return exact?Result::Exact:Result::Repaired;

@@ -940,10 +940,11 @@ public:
         auto restoreStockGeometry=[&]() noexcept {
             return stockGeometry.Finish(restorable,readStream,readIndex,readFreq,
                 [&](const Geometry& g) noexcept {
-                    return restorable()&&SUCCEEDED(device->SetStreamSource(0,g.vertex,g.offset,g.stride))&&
-                        restorable()&&SUCCEEDED(device->SetIndices(g.index))&&
-                        restorable()&&SUCCEEDED(device->SetStreamSourceFreq(0,g.freq0))&&
-                        restorable()&&SUCCEEDED(device->SetStreamSourceFreq(1,g.freq1));
+                    return RestoreExternalBindings(restorable,
+                        [&](){return SUCCEEDED(device->SetStreamSource(0,g.vertex,g.offset,g.stride));},
+                        [&](){return SUCCEEDED(device->SetIndices(g.index));},
+                        [&](){return SUCCEEDED(device->SetStreamSourceFreq(0,g.freq0));},
+                        [&](){return SUCCEEDED(device->SetStreamSourceFreq(1,g.freq1));});
                 });
         };
         auto readStockTexture=[&](unsigned slot,IDirect3DBaseTexture9** out) noexcept {

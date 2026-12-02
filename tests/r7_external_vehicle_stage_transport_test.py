@@ -3217,13 +3217,15 @@ with tempfile.TemporaryDirectory() as temp:
 # restoration. Extract the production template, not a policy replica.
 a=alias.index("// Independently own the stock shader")
 pipeline=alias[a:alias.index("// Restore every acquired owner",a)]
+a=alias.index("// Recover each independent binding")
+binding_recovery=alias[a:alias.index("// A raw DIP consumes",a)]
 pipeline_test=r'''
 #include <cassert>
 #include <iostream>
 #include <cstdint>
 using DWORD=std::uint32_t;
 enum class ExternalTextureRestoreResult { Exact, Repaired, Dirty };
-''' + pipeline + r'''
+''' + binding_recovery + pipeline + r'''
 struct Resource {unsigned refs=0;void Release(){assert(refs);--refs;}};
 struct Device {
  Resource *v=nullptr,*p=nullptr,*decl=nullptr,*fvfDecl=nullptr;DWORD fvf=0;unsigned fault=0,writes=0;bool live=true;
@@ -3232,16 +3234,17 @@ struct Device {
  int GetPixelShader(Resource** b){get(p,b);return fault==1?-1:0;}
  int GetVertexDeclaration(Resource** b){return get(decl,b);}
  int GetFVF(DWORD* b){*b=fvf;if(fault==2)live=false;return 0;}
- int SetVertexShader(Resource* a){++writes;if(fault==8)return -1;if(fault!=9)v=a;return 0;}
+ int SetVertexShader(Resource* a){++writes;if(fault==12)live=false;if(fault==8)return -1;if(fault!=9)v=a;return 0;}
  int SetPixelShader(Resource* a){++writes;p=a;return 0;}
  int SetFVF(DWORD a){++writes;fvf=a;decl=fvfDecl;return 0;}
  int SetVertexDeclaration(Resource* a){++writes;decl=a;fvf=0;return 0;}
 };
 int main(){using W=ExternalPipelineRestoreWitness<Resource,Resource,Resource>;using R=ExternalTextureRestoreResult;
- for(unsigned fault=0;fault<12;++fault){Resource v,p,d,foreign;Device dev{&v,&p,&d,&d,fault==10?0u:274u};dev.fault=fault;W w;auto current=[&](){return dev.live;};
+ for(unsigned fault=0;fault<13;++fault){Resource v,p,d,foreign;Device dev{&v,&p,&d,&d,fault==10?0u:274u};dev.fault=fault;W w;auto current=[&](){return dev.live;};
   const bool cap=w.Capture(current,&dev);if(fault==1||fault==2){assert(!cap&&!v.refs&&!p.refs&&!d.refs);continue;}
   assert(cap&&w.Verify(current,&dev));
-  if(fault==3||fault==8||fault==9)dev.v=&foreign;
+  if(fault==3||fault==8||fault==9||fault==12)dev.v=&foreign;
+  if(fault==8||fault==12)dev.p=nullptr,dev.decl=&foreign;
   if(fault==4)dev.p=nullptr;
   if(fault==5||fault==10)dev.decl=&foreign;
   if(fault==6)dev.fvf=0;
@@ -3250,7 +3253,9 @@ int main(){using W=ExternalPipelineRestoreWitness<Resource,Resource,Resource>;us
   assert(w.Verify(current,&dev)==(fault==0));
   assert(w.Finish(current,&dev)==(fault==0?R::Exact:(fault>=3&&fault<=6)||fault==10?R::Repaired:R::Dirty));
   assert(!v.refs&&!p.refs&&!d.refs&&!foreign.refs);if(fault==0||fault==7)assert(!dev.writes);
- }std::cout<<"EXTERNAL_PIPELINE_WITNESS_PASS 12\n";
+  if(fault==8)assert(dev.writes==3&&dev.v==&foreign&&dev.p==&p&&dev.decl==&d);
+  if(fault==12)assert(dev.writes==1&&!dev.live&&!dev.p&&dev.decl==&foreign);
+ }std::cout<<"EXTERNAL_PIPELINE_WITNESS_PASS 13\n";
 }
 '''
 with tempfile.TemporaryDirectory() as temp:
@@ -3285,5 +3290,30 @@ int main(){using R=ExternalTextureRestoreResult;unsigned cases=0;
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"joint.cpp";exe=Path(temp)/"joint"
     cpp.write_text(joint_test)
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+
+# A failed independent geometry/pipeline setter must not skip later repairs.
+# Retirement is the only reason to stop writing the remaining stale state.
+binding_test=r'''
+#include <cassert>
+#include <iostream>
+''' + binding_recovery + r'''
+int main(){
+ unsigned cases=0;
+ for(unsigned fail=0;fail<5;++fail)for(unsigned retire=0;retire<5;++retire){
+  bool live=true;unsigned calls=0,mask=0;
+  auto current=[&](){return live;};
+  auto setter=[&](unsigned n){assert(live);++calls;mask|=1u<<(n-1);if(retire==n)live=false;return fail!=n;};
+  const bool ok=RestoreExternalBindings(current,[&](){return setter(1);},[&](){return setter(2);},[&](){return setter(3);},[&](){return setter(4);});
+  assert(ok==(!fail&&!retire));assert(calls==(retire?retire:4));assert(mask==((1u<<calls)-1u));++cases;
+ }
+ {unsigned calls=0;assert(!RestoreExternalBindings([](){return false;},[&](){++calls;return true;}));assert(!calls);++cases;}
+ std::cout<<"EXTERNAL_BINDING_RECOVERY_PASS "<<cases<<"\n";
+}
+'''
+with tempfile.TemporaryDirectory() as temp:
+    cpp=Path(temp)/"binding.cpp";exe=Path(temp)/"binding"
+    cpp.write_text(binding_test)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
