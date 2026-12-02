@@ -112,7 +112,8 @@ namespace OutRunVRStereo
         RECT nativeClip_{};
         bool nativeClipKnown_=false;
     public:
-        R29OwnerEyeScope() noexcept;
+        // A preflight fence observes the frame without acquiring a candidate leaf.
+        explicit R29OwnerEyeScope(bool captureNative=true) noexcept;
         ~R29OwnerEyeScope();
         R29OwnerEyeScope(const R29OwnerEyeScope&)=delete;
         R29OwnerEyeScope& operator=(const R29OwnerEyeScope&)=delete;

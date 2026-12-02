@@ -1353,10 +1353,10 @@ namespace OutRunVRStereo
             device, target, depth, viewport, originalWvp, restoreWvp,R7EyeStateGeneration());
     }
 
-    R29OwnerEyeScope::R29OwnerEyeScope() noexcept : generation_(R7EyeStateGeneration()),
+    R29OwnerEyeScope::R29OwnerEyeScope(bool captureNative) noexcept : generation_(R7EyeStateGeneration()),
         present_(PresentEpoch),boundary_(R7CandidateBoundarySerial)
     {
-        R7NativeOuterRasterScope scope;
+        R7NativeOuterRasterScope scope(captureNative);
         nativeOwner_=scope.owner;nativeKey_=scope.key;scope.owner=nullptr;
     }
     R29OwnerEyeScope::~R29OwnerEyeScope(){Complete(false);}
@@ -1778,10 +1778,18 @@ namespace OutRunVRStereo
         R29OwnerHResultCallback draw, void* drawContext) noexcept
     {
         if (!draw) return E_INVALIDARG;
-        R22RasterReplayGuard replay(device, site);
-        if (!replay.StateValid()) return draw(drawContext);
-        if (active) active(activeContext);
-        return draw(drawContext);
+        R29OwnerEyeScope frame(false);
+        HRESULT hr=E_FAIL;
+        {
+            R22RasterReplayGuard replay(device, site);
+            // Capture, active callback and destructor can enter the driver.
+            // A retired guard must never dispatch into the successor frame.
+            if (!frame.Current()) return E_FAIL;
+            if (replay.StateValid() && active) active(activeContext);
+            if (!frame.Current()) return E_FAIL;
+            hr=draw(drawContext);
+        }
+        return frame.Current()?hr:E_FAIL;
     }
     OutRunVR::RuntimeEligibility::InstallState
     R29OwnerLowerPrerequisiteStatus() noexcept

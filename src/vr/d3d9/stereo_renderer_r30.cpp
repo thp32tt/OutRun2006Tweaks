@@ -6269,6 +6269,7 @@ namespace OutRunVRStereo
             const char* site, bool protectFixedFnRankHud = false,
             const bool* physicalLeftDrawAttempted = nullptr)
         {
+            R29OwnerEyeScope preflight(false);
             // R26+HUD protected the lens centre from prematurely freezing
             // the pre-HUD SkyGlow source. The independent R84 renderer must
             // obey the same exact producer boundary rather than inferring UI
@@ -6277,6 +6278,7 @@ namespace OutRunVRStereo
                 OutRunVR::GameSemantic::IsSkyGlowPreHudBoundary(
                     OutRunVR::GameSemantic::EffectiveScope()))
                 R30CaptureSkyGlowSceneBeforeHud(device);
+            if(!preflight.Current())return E_FAIL;
 
             // Unlike a generic HUD/particle, the projected car/rival marker
             // has one exact CPU Calc3D2D anchor shared by BOTH physical eyes.
@@ -6285,7 +6287,7 @@ namespace OutRunVRStereo
             const bool exactRank = state.projectedWorldMarker;
             if (exactRank &&
                 !R30CaptureProjectedRankPhysicalSource(device, rankBefore))
-                return E_NOTIMPL; // no physical GPU draw yet
+                return preflight.Current()?E_NOTIMPL:E_FAIL; // no physical GPU draw yet
 
             // A queued +TIME sprite or direct numeric glyph must retain
             // its original physical owner THROUGH the native left GPU Draw.
@@ -6300,14 +6302,14 @@ namespace OutRunVRStereo
                 stageCommand.producer ==
                     OutRunVR::GameSemantic::ProducerToken::StageExtensionTime;
             if (exactStage && !R30CaptureStagePhysicalSource(stageBefore))
-                return E_NOTIMPL; // native left Draw has NOT run yet
+                return preflight.Current()?E_NOTIMPL:E_FAIL; // native left Draw has NOT run yet
 
             // Original GOAL percent and all its direct/queued text children
             // were not covered by the +TIME/rank post-left source transaction.
             OutRunVR::GoalPhysical::Source goalBefore{};
             const bool exactGoal = stageCommand.IsExactFiniteResultHud() && !exactStage;
             if (exactGoal && !R30CaptureGoalPhysicalSource(goalBefore))
-                return E_NOTIMPL; // no native GPU draw submitted yet
+                return preflight.Current()?E_NOTIMPL:E_FAIL; // no native GPU draw submitted yet
 
             // Only the exact fixed-function 6th/6 producer opts in here.
             // Shader HUD, projected car rank, +TIME and GOAL have separate
@@ -6337,7 +6339,7 @@ namespace OutRunVRStereo
             if (protectFixedFnRankHud &&
                 !OutRunVR::HudNativeSource::IsExactFixedFnRankHud(
                     fixedRankBefore))
-                return E_NOTIMPL; // no physical eye submitted yet
+                return preflight.Current()?E_NOTIMPL:E_FAIL; // no physical eye submitted yet
 
             // A failed native source admission has submitted no eye and must
             // not mark a missing mono backup or a modified game depth buffer.
@@ -6346,6 +6348,7 @@ namespace OutRunVRStereo
             // route passes an attempt bit because SetStreamSource can fail
             // before any GPU Draw; that exact case must remain eligible for
             // native DrawPrimitiveUP fallback without poisoning this Present.
+            if(!preflight.Current())return E_FAIL;
             R29OwnerEyeScope outer;
             if(!outer.CaptureClip(device,state.viewport)||!outer.Current())return E_FAIL;
             const bool deferLeftAccounting =
@@ -6353,24 +6356,28 @@ namespace OutRunVRStereo
             if (!deferLeftAccounting)
             {
                 R29OwnerNoteStereoDrawWithoutMonoBackup();
-                if (R29OwnerLeftDrawMayWriteDepth(device) ||
-                    R29OwnerLeftDrawMayWriteStencil(device))
-                    R29OwnerNoteMainDepthContentWrite();
+                const bool writesDepth=R29OwnerLeftDrawMayWriteDepth(device);
+                if(!outer.Current())return E_FAIL;
+                const bool writesStencil=!writesDepth&&R29OwnerLeftDrawMayWriteStencil(device);
+                if(!outer.Current())return E_FAIL;
+                if(writesDepth||writesStencil)R29OwnerNoteMainDepthContentWrite();
             }
 
             if(!outer.Current())return E_FAIL;
             const HRESULT leftHr = leftDraw();
-            if(!outer.Current())return leftHr;
+            if(!outer.Current())return E_FAIL;
             const bool leftWasPhysicallyAttempted =
                 !physicalLeftDrawAttempted || *physicalLeftDrawAttempted;
             if (deferLeftAccounting && leftWasPhysicallyAttempted)
             {
                 R29OwnerNoteStereoDrawWithoutMonoBackup();
-                if (R29OwnerLeftDrawMayWriteDepth(device) ||
-                    R29OwnerLeftDrawMayWriteStencil(device))
-                    R29OwnerNoteMainDepthContentWrite();
+                const bool writesDepth=R29OwnerLeftDrawMayWriteDepth(device);
+                if(!outer.Current())return E_FAIL;
+                const bool writesStencil=!writesDepth&&R29OwnerLeftDrawMayWriteStencil(device);
+                if(!outer.Current())return E_FAIL;
+                if(writesDepth||writesStencil)R29OwnerNoteMainDepthContentWrite();
             }
-            if(!outer.Current())return leftHr;
+            if(!outer.Current())return E_FAIL;
             if (FAILED(leftHr))
             {
                 if (!leftWasPhysicallyAttempted)
@@ -6384,8 +6391,10 @@ namespace OutRunVRStereo
                 }
                 // A physical left draw was attempted and may have rasterized
                 // fragments even when its HRESULT failed: retain fail-closed.
+                if(!outer.Current())return E_FAIL;
                 R29OwnerMarkRightDrawFailed();
                 R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                if(!outer.Current())return E_FAIL;
                 R29OwnerReportStereoFailure(OutRunVR::StereoFailureLeftDrawFailed,
                     site, leftHr);
                 R29OwnerArmMonoSafety();
@@ -6401,8 +6410,10 @@ namespace OutRunVRStereo
                 // LEFT already ran. Never replay it or borrow a different
                 // original SpriteNode for RIGHT. Enclosing FVF142 restores
                 // the game's original projection on this path too.
+                if(!outer.Current())return E_FAIL;
                 R29OwnerMarkRightDrawFailed();
                 R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                if(!outer.Current())return E_FAIL;
                 R29OwnerReportStereoFailure(
                     OutRunVR::StereoFailureRightStateFailed, site, E_FAIL);
                 R29OwnerArmMonoSafety();
@@ -6421,8 +6432,10 @@ namespace OutRunVRStereo
                     // Never repeat native left Draw or borrow an unrelated
                     // +TIME/GOAL source for the right eye. Enclosing R30
                     // owners still restore RT, viewport and fixedfn state.
+                    if(!outer.Current())return E_FAIL;
                     R29OwnerMarkRightDrawFailed();
                     R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                    if(!outer.Current())return E_FAIL;
                     R29OwnerReportStereoFailure(
                         OutRunVR::StereoFailureRightStateFailed, site, E_FAIL);
                     R29OwnerArmMonoSafety();
@@ -6440,8 +6453,10 @@ namespace OutRunVRStereo
                 {
                     // Left was native-submitted once. Never repeat it or
                     // submit a newly selected result to the right eye.
+                    if(!outer.Current())return E_FAIL;
                     R29OwnerMarkRightDrawFailed();
                     R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                    if(!outer.Current())return E_FAIL;
                     R29OwnerReportStereoFailure(
                         OutRunVR::StereoFailureRightStateFailed, site, E_FAIL);
                     R29OwnerArmMonoSafety();
@@ -6462,8 +6477,10 @@ namespace OutRunVRStereo
                     // borrow a foreign marker for the right eye, or publish a
                     // completed stereo frame. Fixed-function projection
                     // restoration remains with the enclosing rank call.
+                    if(!outer.Current())return E_FAIL;
                     R29OwnerMarkRightDrawFailed();
                     R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                    if(!outer.Current())return E_FAIL;
                     R29OwnerReportStereoFailure(
                         OutRunVR::StereoFailureRightStateFailed, site, E_FAIL);
                     R29OwnerArmMonoSafety();
@@ -6482,6 +6499,7 @@ namespace OutRunVRStereo
             const bool postLeftViewportKnown =
                 R29OwnerTryGetTrackedViewport(postLeftViewport) ||
                 SUCCEEDED(device->GetViewport(&postLeftViewport));
+            if(!outer.Current())return E_FAIL;
             const bool postLeftViewportStable =
                 postLeftViewportKnown &&
                 postLeftViewport.X == state.viewport.X &&
@@ -6492,8 +6510,10 @@ namespace OutRunVRStereo
                 postLeftViewport.MaxZ == state.viewport.MaxZ;
             if (!postLeftViewportStable)
             {
+                if(!outer.Current())return E_FAIL;
                 R29OwnerMarkRightDrawFailed();
                 R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                if(!outer.Current())return E_FAIL;
                 R29OwnerReportStereoFailure(
                     postLeftViewportKnown
                         ? OutRunVR::StereoFailureRightStateFailed
@@ -6506,11 +6526,7 @@ namespace OutRunVRStereo
             }
 
             // The physical LEFT may retire the entire lower owner.
-            if(!outer.Current()){
-                R29OwnerNoteRestoreFailure("R30 XYZRHW retired eye owner");
-                R29OwnerArmMonoSafety();
-                return leftHr;
-            }
+            if(!outer.Current())return E_FAIL;
             const auto frame = R29OwnerCaptureFrameSnapshot();
             IDirect3DSurface9* savedRt = R29OwnerBorrowTrackedRenderTarget();
             IDirect3DSurface9* savedDepth = frame.trackedDepthStencil;
@@ -6607,7 +6623,7 @@ namespace OutRunVRStereo
                 restoreOk=outer.Restore(device,savedRt,savedDepth,state.viewport,nullptr,false,depthlessPass);
             }
             outer.Complete(SUCCEEDED(rightHr)&&restoreOk,device,savedRt,savedDepth,state.viewport);
-            if(!outer.Current())return leftHr;
+            if(!outer.Current())return E_FAIL;
 
             // Left success does not prove the right GPU Draw/restore.
             OutRunVR::UniversalTrace::ScopedDraw::RecordR30EyePair(
@@ -6649,8 +6665,10 @@ namespace OutRunVRStereo
 
             if (FAILED(rightHr))
             {
+                if(!outer.Current())return E_FAIL;
                 R29OwnerMarkRightDrawFailed();
                 R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                if(!outer.Current())return E_FAIL;
                 R29OwnerReportStereoFailure(rightFailure, site, rightHr);
                 R29OwnerArmMonoSafety();
             }
@@ -6659,8 +6677,10 @@ namespace OutRunVRStereo
                 // A restore failure poisons the CURRENT right-eye frame, not
                 // only future stereo eligibility. Present/SkyGlow must never
                 // publish a partially restored eye as binocularly complete.
+                if(!outer.Current())return E_FAIL;
                 R29OwnerMarkRightDrawFailed();
                 R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                if(!outer.Current())return E_FAIL;
                 R29OwnerNoteRestoreFailure("R30.2 XYZRHW right-eye draw");
                 R29OwnerArmMonoSafety();
             }
@@ -8339,16 +8359,17 @@ namespace OutRunVRStereo
                 R29OwnerStencilTestActive(device))
                 return R30ScreenDrawAttempt::Declined();
 
+            R29OwnerEyeScope preflight(false);
             OutRunVRRenderer::LatchedStereoFrame stereo{};
             if (!OutRunVRRenderer::GetLatchedStereoFrame(stereo) ||
                 stereo.poseSequence == 0)
-                return R30ScreenDrawAttempt::Declined();
+                return preflight.Current()?R30ScreenDrawAttempt::Declined():R30ScreenDrawAttempt::Handled(E_FAIL);
 
             // If perspective world geometry already established this Present's
             // pose sequence, screen-space correction must use that exact packet.
             if (frame.poseSequence != 0 &&
                 frame.poseSequence != stereo.poseSequence)
-                return R30ScreenDrawAttempt::Declined();
+                return preflight.Current()?R30ScreenDrawAttempt::Declined():R30ScreenDrawAttempt::Handled(E_FAIL);
 
             float original[16]{};
             float eyeConstants[2][16]{};
@@ -8359,7 +8380,7 @@ namespace OutRunVRStereo
                     eyeScale, eyeOffset))
             {
                 R30RecordTelemetryCounter(R30ScreenSpaceBuildFailures);
-                return R30ScreenDrawAttempt::Declined();
+                return preflight.Current()?R30ScreenDrawAttempt::Declined():R30ScreenDrawAttempt::Handled(E_FAIL);
             }
 
             // The six +TIME sprite/numeric original producers may use this
@@ -8373,7 +8394,7 @@ namespace OutRunVRStereo
                     OutRunVR::GameSemantic::ProducerToken::StageExtensionTime;
             OutRunVR::StageExtensionPhysical::Source stageBefore{};
             if (exactStage && !R30CaptureStagePhysicalSource(stageBefore))
-                return R30ScreenDrawAttempt::Declined();
+                return preflight.Current()?R30ScreenDrawAttempt::Declined():R30ScreenDrawAttempt::Handled(E_FAIL);
 
             // The shader C993 path is an exact WORLD centre, not the outer
             // CABE flare discs or an arbitrary alpha HUD sprite. R33 has a
@@ -8429,12 +8450,12 @@ namespace OutRunVRStereo
             if (exactCentre &&
                 !OutRunVR::LensCentre::IsCoherentNativeCentrePair(
                     centreBefore.draw, centreBefore.raw))
-                return R30ScreenDrawAttempt::Declined(); // no native GPU eye submitted
+                return preflight.Current()?R30ScreenDrawAttempt::Declined():R30ScreenDrawAttempt::Handled(E_FAIL); // no native GPU eye submitted
 
             D3DVIEWPORT9 savedViewport{};
             if (!R29OwnerTryGetTrackedViewport(savedViewport) &&
                 FAILED(device->GetViewport(&savedViewport)))
-                return R30ScreenDrawAttempt::Declined();
+                return preflight.Current()?R30ScreenDrawAttempt::Declined():R30ScreenDrawAttempt::Handled(E_FAIL);
 
             // Preserve the original game's clip without per-eye remapping.
             // Only an admitted external native leaf adds physical clip IO.
@@ -8443,6 +8464,7 @@ namespace OutRunVRStereo
             // depth-disabled scene effect or world lens billboard is not a
             // valid bloom cutoff even when it looks screen-space in D3D9.
             // The shared semantic predicate is already used by R26+HUD.
+            if(!preflight.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
             R29OwnerEyeScope outer;
             if (OutRunVR::GameSemantic::IsSkyGlowPreHudBoundary(
                     OutRunVR::GameSemantic::EffectiveScope()))
@@ -8483,9 +8505,11 @@ namespace OutRunVRStereo
             // pre-existing frame's mono-backup and depth serial untouched
             // until the native game draw can actually be submitted.
             R29OwnerNoteStereoDrawWithoutMonoBackup();
-            if (R29OwnerLeftDrawMayWriteDepth(device) ||
-                R29OwnerLeftDrawMayWriteStencil(device))
-                R29OwnerNoteMainDepthContentWrite();
+            const bool writesDepth=R29OwnerLeftDrawMayWriteDepth(device);
+            if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
+            const bool writesStencil=!writesDepth&&R29OwnerLeftDrawMayWriteStencil(device);
+            if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
+            if(writesDepth||writesStencil)R29OwnerNoteMainDepthContentWrite();
 
             if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
             const HRESULT leftHr = actualDraw();
@@ -8496,13 +8520,16 @@ namespace OutRunVRStereo
                 // A failed left-eye HUD draw must veto THIS frame's right-eye
                 // publication; future-only mono safety cannot repair a stale
                 // binocular pair. Invalidate any left-written depth/stencil.
+                if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                 R29OwnerMarkRightDrawFailed();
                 R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                 bool restored = false;
                 {
                     R30ScopedInternalPass guard;
                     restored = outer.RestoreWvp(device, original);
                 }
+                if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                 R29OwnerReportStereoFailure(OutRunVR::StereoFailureLeftDrawFailed,
                     site, leftHr);
                 if (!restored)
@@ -8531,8 +8558,10 @@ namespace OutRunVRStereo
                         restored = outer.RestoreWvp(
                             device, original);
                     }
+                    if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                     R29OwnerMarkRightDrawFailed();
                     R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                    if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                     R29OwnerReportStereoFailure(
                         OutRunVR::StereoFailureRightStateFailed, site, E_FAIL);
                     if (!restored)
@@ -8558,8 +8587,10 @@ namespace OutRunVRStereo
                         restored = outer.RestoreWvp(
                             device, original);
                     }
+                    if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                     R29OwnerMarkRightDrawFailed();
                     R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                    if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                     R29OwnerReportStereoFailure(
                         OutRunVR::StereoFailureRightStateFailed, site, E_FAIL);
                     if (!restored)
@@ -8577,6 +8608,7 @@ namespace OutRunVRStereo
             const bool postLeftViewportKnown =
                 R29OwnerTryGetTrackedViewport(postLeftViewport) ||
                 SUCCEEDED(device->GetViewport(&postLeftViewport));
+            if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
             const bool postLeftViewportStable =
                 postLeftViewportKnown &&
                 postLeftViewport.X == savedViewport.X &&
@@ -8593,8 +8625,10 @@ namespace OutRunVRStereo
                     restored = outer.RestoreWvp(
                         device, original);
                 }
+                if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                 R29OwnerMarkRightDrawFailed();
                 R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                 R29OwnerReportStereoFailure(
                     postLeftViewportKnown
                         ? OutRunVR::StereoFailureRightStateFailed
@@ -8608,11 +8642,7 @@ namespace OutRunVRStereo
             }
 
             // Do not borrow successor attachments after LEFT retired its owner.
-            if(!outer.Current()){
-                R29OwnerNoteRestoreFailure("R30 HUD retired eye owner");
-                R29OwnerArmMonoSafety();
-                return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
-            }
+            if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
             frame = R29OwnerCaptureFrameSnapshot();
             IDirect3DSurface9* savedRt = R29OwnerBorrowTrackedRenderTarget();
             IDirect3DSurface9* savedDepth = frame.trackedDepthStencil;
@@ -8728,8 +8758,10 @@ namespace OutRunVRStereo
 
             if (FAILED(rightHr))
             {
+                if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                 R29OwnerMarkRightDrawFailed();
                 R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                 R29OwnerReportStereoFailure(rightFailure, site, rightHr);
                 R29OwnerArmMonoSafety();
             }
@@ -8738,8 +8770,10 @@ namespace OutRunVRStereo
                 // A restore failure poisons the CURRENT right-eye frame, not
                 // only future stereo eligibility. Present/SkyGlow must never
                 // publish a partially restored eye as binocularly complete.
+                if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                 R29OwnerMarkRightDrawFailed();
                 R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(device);
+                if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
                 R29OwnerNoteRestoreFailure("R30 HUD right-eye draw");
                 R29OwnerArmMonoSafety();
             }

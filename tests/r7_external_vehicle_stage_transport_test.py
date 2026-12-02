@@ -83,6 +83,15 @@ a=r32.index("        bool R32RestoreWvp(")
 r32_restore=r32[a:r32.index("        template <typename LowerDraw>",a)]
 a=r32.index("std::uint32_t R32RejectedTransportGeneration=0;")
 r32_resolve=r32[a:r32.index("thread_local unsigned R32ClassicResetDepth",a)]
+r33=(root/"src/vr/d3d9/stereo_renderer_r33.cpp").read_text()
+a=r33.index("        template <typename ActualDraw>\n        R32ReviewOwnedResult R33TryFastWorld(")
+upper_r33=r33[a:r33.index("        template <typename ActualDraw>",a+10)]
+a=split_r30.index("        template <typename LeftDraw, typename RightDraw>\n        HRESULT R30ExecuteXyzrhwStereo(")
+upper_r30=split_r30[a:split_r30.index("        OutRunVR::StereoLowerDraw::Attempt<HRESULT> R30TryXyzrhwPrimitiveUP(",a)]
+a=r22.index("    class R22RasterReplayGuard")
+upper_guard=r22[a:r22.index("    inline bool PrimeTrackedRasterShadow(",a)]
+a=r29.index("    HRESULT R29OwnerRunRasterReplayGuardCallback(")
+upper_callback=r29[a:r29.index("    OutRunVR::RuntimeEligibility::InstallState",a)]
 a=gpu.index("enum class IsolatedMeshPass")
 types=gpu[a:gpu.index("class GpuOwner",a)]
 stub=r'''
@@ -96,7 +105,7 @@ stub=r'''
 #include "src/vr/game/external_car_native_stock_replay.hpp"
 #include "src/vr/game/external_car_eye_transform_proof.hpp"
 using HRESULT=int;using UINT=unsigned;using DWORD=unsigned;
-constexpr HRESULT S_OK=0,S_FALSE=1,E_FAIL=-1,D3DERR_NOTFOUND=-2,D3DERR_INVALIDCALL=-3;
+constexpr HRESULT S_OK=0,S_FALSE=1,E_FAIL=-1,D3DERR_NOTFOUND=-2,D3DERR_INVALIDCALL=-3,E_NOTIMPL=-4,E_INVALIDARG=-5;
 constexpr int D3DPT_TRIANGLELIST=4,D3DISSUE_END=1;
 constexpr DWORD D3DCLEAR_TARGET=1,D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4;
 bool SUCCEEDED(HRESULT hr){return hr>=0;} bool FAILED(HRESULT hr){return hr<0;}
@@ -121,7 +130,10 @@ struct IDirect3DSwapChain9{unsigned refs=0;void Release(){assert(refs);--refs;}}
 struct IDirect3DVertexBuffer9{unsigned refs=0;void Release(){assert(refs);--refs;}};
 struct IDirect3DIndexBuffer9{unsigned refs=0;void Release(){assert(refs);--refs;}};
 template<class T>void R30ReleaseCom(T*& p){ReleaseCom(p);}
+struct IDirect3DVertexShader9 { void Release(){} };
 struct IDirect3DDevice9 {
+    HRESULT GetFVF(DWORD* p){*p=0;return S_OK;}
+    HRESULT GetVertexShader(IDirect3DVertexShader9** p){*p=nullptr;return S_OK;}
     IDirect3DSwapChain9 chain;unsigned GetNumberOfSwapChains(){return 1;}
     HRESULT GetSwapChain(unsigned,IDirect3DSwapChain9** out){*out=&chain;++chain.refs;return S_OK;}
     IDirect3DSurface9 *rt=nullptr,*depth=nullptr,*aux=nullptr;
@@ -161,8 +173,8 @@ struct IDirect3DDevice9 {
     bool corruptDepthAfterScissor=false;
     HRESULT SetRenderState(DWORD,DWORD){++scissorEnableWrites;return S_OK;}
     HRESULT GetRenderState(DWORD,DWORD* out){*out=1;RasterCaptureStep();return S_OK;}
-    bool wvpReadFail=false,wvpReadMismatch=false;
-    HRESULT GetVertexShaderConstantF(UINT reg,float* data,UINT count){assert(reg==64&&count==4);std::memcpy(data,wvp,sizeof(wvp));if(wvpReadMismatch)data[0]+=1;return wvpReadFail?E_FAIL:S_OK;}
+    unsigned wvpReads=0;void (*onWvpRead)(IDirect3DDevice9*)=nullptr;bool wvpReadFail=false,wvpReadMismatch=false;
+    HRESULT GetVertexShaderConstantF(UINT reg,float* data,UINT count){++wvpReads;if(onWvpRead)onWvpRead(this);assert(reg==64&&count==4);std::memcpy(data,wvp,sizeof(wvp));if(wvpReadMismatch)data[0]+=1;return wvpReadFail?E_FAIL:S_OK;}
     HRESULT SetVertexShaderConstantF(UINT reg,const float* data,UINT count);
     HRESULT StretchRect(IDirect3DSurface9*,const RECT*,IDirect3DSurface9*,const RECT*,D3DTEXTUREFILTERTYPE);
     HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** p){*p=slot?(slot==1?aux:nullptr):rt;if(*p)++(*p)->refs;if(onRtRead)onRtRead(this,slot);return *p?S_OK:D3DERR_NOTFOUND;}
@@ -398,11 +410,11 @@ IDirect3DDevice9* R7ExpectedPhysicalPresentDevice=nullptr;
 IDirect3DSwapChain9* R7ExpectedPhysicalPresentChain=nullptr;
 bool R7ExpectedPresentExSeen=false,R7ExpectedChainPresentSeen=false;
 void R7ReportNativePair(const OutRunVR::DinoSidecar::IsolatedVehicleKey&,const char*,HRESULT){}
-namespace OutRunVR::State::StateBlockTracker {bool recording=false;bool Recording(){return recording;}}
+namespace OutRunVR::State::StateBlockTracker {bool recording=false;bool Recording(){return recording;}bool Reliable(){return true;}}
 namespace OutRunVR::GameSemantic {
     unsigned auxSemantic=0;
     enum class RenderScope : std::uint8_t { None,WorldParticle,WorldBillboard,ScreenHud,ScreenOverlay2D,ProjectedWorldMarker2D,ProjectedScreenEffect2D,SkyGlow };
-    enum class ProducerToken : std::uint8_t { None,CarBaseShadow,OutRunHudText,RankMarkerSprani,LensFlareCentre };
+    enum class ProducerToken : std::uint8_t { None,CarBaseShadow,OutRunHudText,RankMarkerSprani,LensFlareCentre,StageExtensionTime };
     constexpr bool CanReprojectFiniteResultHudPlane(RenderScope,ProducerToken){return false;}
 '''+command+r'''
     PhysicalDrawCommand CapturePhysicalDrawCommand(){
@@ -611,6 +623,109 @@ R30SupportDirectTransportCopyResult R30SupportSubmitDirectTransportFrame(IDirect
 bool R30SupportTelemetryEnabled(){return false;}
 void R30SupportMarkDirectTransportSlotPending(unsigned i,unsigned frame){auto& s=DirectTransportSlots[i];s.producerPending=true;s.frameId=s.pendingFrameId=frame;}
 void R30SupportSetActiveDirectTransportSlot(unsigned i){ActiveDirectTransportSlot=i;}
+'''
+upper_support=r'''
+#include "src/vr/d3d9/stereo_completion_gate.hpp"
+#include "src/vr/d3d9/r30_state_restore_result.hpp"
+unsigned upperFault=0,upperStable=0,upperPair=0,upperStock=0,upperPrivate=0;
+std::array<unsigned,5> upperRetiredWrites{};
+void UpperRetire(){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+void UpperRetireDraw(IDirect3DDevice9* d){upperRetiredWrites={d->rtWrites,d->depthWrites,d->viewportWrites,d->wvpWrites,d->scissorWrites};UpperRetire();}
+namespace OutRunVRRenderer {
+    const LatchedStereoFrame* GetLatchedStereoFrameView() noexcept{return &FrameStereoMetadata;}
+    std::uint64_t GetCurrentLatchedPoseEpoch(){return 1;}
+}
+namespace OutRunVR::DinoSidecar {
+    void RecordExternalStereoMeshPair(bool l,bool r,bool restored,unsigned,bool,bool,bool){if(l&&r&&restored)++upperPair;}
+}
+struct R32ReviewOwnedResult{bool owned=false;HRESULT hr=S_OK;};
+struct R32ReviewFastWorldConstants{float originalConstants[16]{},eyeConstants[2][16]{};unsigned poseSequence=0;};
+bool R32ReviewStableStereoBase(IDirect3DDevice9*){return true;}
+bool R33TelemetryEnabled(){return false;}
+bool R32ReviewIsGameDevice(IDirect3DDevice9*){return true;}
+bool R32ReviewInternalStereoPass(){return InternalStereoPass;}
+bool R32ReviewTargetIsBackBuffer(){return true;}
+void R32ReviewNoteDispatchUnstable(){}
+bool R32ReviewFragileEffectCached(IDirect3DDevice9*,bool& f){f=false;return true;}
+bool R32ReviewEffectIsFragileLive(IDirect3DDevice9*,bool& f){f=false;return true;}
+void R32ReviewNoteDispatchFragile(){}
+bool R32ReviewEnsureStereoResources(IDirect3DDevice9*){return true;}
+bool R33PrepareRightDepthStereo(IDirect3DDevice9*,bool& f){f=false;return true;}
+unsigned R32ReviewFrameStereoPoseSequence(){return FrameStereoPoseSequence;}
+bool R32ReviewBuildFastWorldConstants(IDirect3DDevice9* d,const OutRunVRRenderer::LatchedStereoFrame& p,R32ReviewFastWorldConstants& c){
+    c.poseSequence=p.poseSequence;std::memcpy(c.originalConstants,d->wvp,sizeof(d->wvp));
+    c.eyeConstants[0][0]=1;c.eyeConstants[1][0]=2;
+    if(upperFault==5)UpperRetire();
+    return true;
+}
+bool R32ReviewGetSavedViewport(IDirect3DDevice9* d,D3DVIEWPORT9& vp){return SUCCEEDED(d->GetViewport(&vp));}
+bool R33GetWriteFlags(IDirect3DDevice9*,bool& d,bool& s){d=s=false;if(upperFault==4)UpperRetire();return true;}
+IDirect3DSurface9* R32ReviewTrackedRenderTarget(){return TrackedRenderTarget;}
+IDirect3DSurface9* R32ReviewTrackedDepthStencil(){return TrackedDepthStencil;}
+IDirect3DSurface9* R32ReviewRightEyeSurface(){return RightEyeSurface;}
+IDirect3DSurface9* R32ReviewRightEyeDepth(){return RightEyeDepth;}
+using R32ReviewInternalStereoPassScope=InternalPassScope;
+bool R32ReviewSetWvpBatch(IDirect3DDevice9* d,const float* c){return R32SetWvpBatch(d,c);}
+bool R32ReviewRestoreWvp(IDirect3DDevice9* d,const float* c,const R29OwnerEyeScope& s){return R32RestoreWvp(d,c,s);}
+bool R32ReviewRestoreRightPassState(IDirect3DDevice9* d,IDirect3DSurface9* rt,IDirect3DSurface9* z,const D3DVIEWPORT9& vp,const float* c,bool w,bool dl,bool sv,const R29OwnerEyeScope& s){return R32RestoreRightPassState(d,rt,z,vp,c,w,dl,sv,s);}
+void R32ReviewMarkFrameRightDrawFailed(){FrameRightDrawFailed=true;}
+void R32ReviewReportStereoFailure(OutRunVR::StereoFailureReason,const char*,HRESULT=S_OK){}
+void R32ReviewNoteRestoreFailure(const char*){++restoreErrors;}
+void R32ReviewArmStereoRecoverySafety(){FrameStereoIncomplete=true;}
+void R32ReviewNoteStereoDrawWithoutMonoBackup(){}
+void R32ReviewNoteMainDepthContentWrite(){}
+void R33InvalidateRightForLeftWrite(bool,bool){}
+bool R33SavedTargetResetViewportMatches(IDirect3DSurface9*,const D3DVIEWPORT9&){return false;}
+bool R33TargetResetViewportMatches(IDirect3DSurface9*,const D3DVIEWPORT9&){return false;}
+HRESULT R32ReviewSetRenderTarget(IDirect3DDevice9* d,DWORD i,IDirect3DSurface9* s){return R29OwnerCallOriginalSetRenderTarget(d,i,s);}
+HRESULT R32ReviewSetDepthStencilSurface(IDirect3DDevice9* d,IDirect3DSurface9* s){return R29OwnerCallOriginalSetDepthStencilSurface(d,s);}
+void R32ReviewRecordWorldStereoDuplicate(unsigned,const OutRunVRRenderer::LatchedStereoFrame&){}
+void R32ReviewNoteStableTwoEyeDraw(){++upperStable;}
+void R32ReviewNoteDispatchFastWorld(){}
+
+using R30ScopedInternalPass=InternalPassScope;
+struct R30XyzrhwState{bool worldEffect=true,projectedWorldMarker=false;D3DVIEWPORT9 viewport{};OutRunVRRenderer::LatchedStereoFrame stereo{};};
+namespace OutRunVR::GameSemantic {
+    bool IsSkyGlowPreHudBoundary(RenderScope){return false;}
+    RenderScope EffectiveScope(){return RenderScope::None;}
+}
+namespace OutRunVR::StageExtensionPhysical {struct Source{};bool SameAfterNativeLeft(const Source&,const Source&){return true;}}
+namespace OutRunVR::GoalPhysical {struct Source{};bool SameAfterNativeLeft(const Source&,const Source&){return true;}}
+namespace OutRunVR::RankMarker {struct PhysicalRankSource{};bool SameRankSourceAfterNativeLeft(const PhysicalRankSource&,const PhysicalRankSource&){return true;}}
+namespace OutRunVR::HudNativeSource {
+    struct FixedFnRankHudStamp{OutRunVR::GameSemantic::PhysicalDrawCommand command{};std::uint64_t poseEpoch=0,drawSerial=0;DWORD fvf=0;bool vertexShaderAbsent=false;};
+    bool IsExactFixedFnRankHud(const FixedFnRankHudStamp&){return true;}
+    bool SameFixedFnRankHudAfterLeft(const FixedFnRankHudStamp&,const FixedFnRankHudStamp&){return true;}
+}
+namespace OutRunVR::UniversalTrace {struct ScopedDraw{static void RecordR30EyePair(bool,bool,bool){}};}
+void R30CaptureSkyGlowSceneBeforeHud(IDirect3DDevice9*){}
+bool R30CaptureProjectedRankPhysicalSource(IDirect3DDevice9*,OutRunVR::RankMarker::PhysicalRankSource&){return true;}
+bool R30CaptureStagePhysicalSource(OutRunVR::StageExtensionPhysical::Source&){return true;}
+bool R30CaptureGoalPhysicalSource(OutRunVR::GoalPhysical::Source&){return true;}
+std::uint64_t R29OwnerTopLevelDrawSerial(){return 1;}
+void R29OwnerNoteStereoDrawWithoutMonoBackup(){}
+bool R29OwnerLeftDrawMayWriteDepth(IDirect3DDevice9* d){return LeftDrawMayWriteDepth(d);}
+bool R29OwnerLeftDrawMayWriteStencil(IDirect3DDevice9* d){return LeftDrawMayWriteStencil(d);}
+void R29OwnerNoteMainDepthContentWrite(){}
+void R29OwnerMarkRightDrawFailed(){FrameRightDrawFailed=true;}
+void R29OwnerInvalidateRightDepthStencilIfLeftMayWrite(IDirect3DDevice9*){}
+void R29OwnerReportStereoFailure(OutRunVR::StereoFailureReason,const char*,HRESULT=S_OK){}
+void R29OwnerArmMonoSafety(){FrameStereoIncomplete=true;}
+void R29OwnerNoteRestoreFailure(const char*){++restoreErrors;}
+bool R29OwnerTryGetTrackedViewport(D3DVIEWPORT9&){return false;}
+struct UpperFrameSnapshot{IDirect3DSurface9 *trackedDepthStencil,*rightEyeSurface,*rightEyeDepth;};
+UpperFrameSnapshot R29OwnerCaptureFrameSnapshot(){return {TrackedDepthStencil,RightEyeSurface,RightEyeDepth};}
+IDirect3DSurface9* R29OwnerBorrowTrackedRenderTarget(){return TrackedRenderTarget;}
+void R29OwnerNoteStableTwoEyeDraw(){++upperStable;}
+void R29OwnerRecordXyzrhwWorldStereoDuplicate(unsigned,const OutRunVRRenderer::LatchedStereoFrame&){}
+void R29OwnerRecordHudStereoDuplicate(){}
+unsigned R30XyzrhwWorldEffectDraws=0,R30XyzrhwHudDraws=0;
+bool R30FirstXyzrhwWorldLogged=false,R30FirstXyzrhwHudLogged=false;
+void R30RecordTelemetryCounter(unsigned& c){++c;}
+
+using R29OwnerVoidCallback=void(*)(void*) noexcept;
+using R29OwnerHResultCallback=HRESULT(*)(void*) noexcept;
+void R22FailClosedReplayState(IDirect3DDevice9*,const char*) noexcept {}
 '''
 cases=r'''
 using namespace OutRunVR::DinoSidecar;
@@ -1039,9 +1154,90 @@ struct Fixture {
     void Restored(){assert(d.rt==&stock[0]&&d.depth==&stockZ[0]&&!InternalStereoPass&&!R7VehicleStageInFlight);}
     ~Fixture(){for(unsigned i=0;i<2;++i)assert(!stock[i].refs&&!stockZ[i].refs&&!priv[i].refs&&!privZ[i].refs);}
 };
-int main(){
+int main(){unsigned cases=0;
+    // Actual complete upper R33 fast-world and R30 XYZRHW functions,
+    // including real R29/R32 ownership, raw candidate FIFO and stock fallback.
+    for(unsigned route=0;route<2;++route)for(unsigned fault=0;fault<14;++fault){
+        if(route==1&&(fault==4||fault==5||fault==9||fault>=12))continue;
+        Fixture f;upperFault=fault;upperStable=upperPair=upperStock=upperPrivate=0;
+        NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+        receipt.opened=receipt.closed=3;receipt.physicalEntries=3;
+        receipt.omitted[0]=receipt.omitted[1]=1;
+        ScopedNativeVehicleStockReplay native(receipt);
+        OutRunVR::GameSemantic::auxSemantic=2;
+        f.d.scissor.left=23;f.d.scissor.right=773;f.d.resetClipOnRt=true;
+        const auto clip=f.d.scissor;
+        if(fault==3&&route==0)f.d.onViewportRead=+[](IDirect3DDevice9* d){d->onViewportRead=nullptr;UpperRetireDraw(d);};
+        if(fault==10)ExternalAtomicReplayEpoch=0;
+        const auto initialClipReads=f.d.clipReads,initialWvpReads=f.d.wvpReads;
+        bool stockClipOk=true;
+        auto draw=[&](){
+            return R30SafeCandidateRaw(&f.d,[&](){
+                const bool right=f.d.rt==&f.stock[1]||f.d.rt==&f.priv[1];
+                const unsigned eye=right?1u:0u;
+                if(f.d.rt==&f.priv[eye]){
+                    ++upperPrivate;
+                    if((fault==1||fault==12)&&right)return E_FAIL;
+                    if(fault==7&&right){UpperRetireDraw(&f.d);return E_FAIL;}
+                }else{
+                    assert(f.d.rt==&f.stock[eye]);++upperStock;
+                    stockClipOk=stockClipOk&&!std::memcmp(&f.d.scissor,&clip,sizeof(RECT));
+                    if(fault==6&&!right){UpperRetireDraw(&f.d);return S_OK;}
+                    if(fault==11&&!right){f.d.retireOnRt=true;upperRetiredWrites={f.d.rtWrites+1,f.d.depthWrites,f.d.viewportWrites,f.d.wvpWrites,f.d.scissorWrites};}
+                    if(fault==8&&right){UpperRetireDraw(&f.d);return S_OK;}
+                    if((fault==9||fault==12)&&right)f.d.wvpReadMismatch=true;
+                    if(fault==13&&right)f.d.onWvpRead=+[](IDirect3DDevice9* d){d->onWvpRead=nullptr;ExternalAtomicReplayEpoch=0;};
+                    if(fault==3&&route==1&&!right)f.d.onViewportRead=+[](IDirect3DDevice9* d){d->onViewportRead=nullptr;UpperRetireDraw(d);};
+                    if(fault==2&&right)return E_FAIL;
+                }
+                return S_OK;
+            },{NativeAuxiliaryRasterKind::PrimitiveUP,{4,2,32}},true);
+        };
+        HRESULT hr=E_FAIL;
+        if(route==0){const auto r=R33TryFastWorld(&f.d,draw,"upper-R33");assert(r.owned);hr=r.hr;}
+        else {R30XyzrhwState state{};state.viewport=f.d.vp;state.stereo=FrameStereoMetadata;
+              hr=R30ExecuteXyzrhwStereo(&f.d,state,draw,draw,"upper-R30");}
+        OutRunVR::GameSemantic::auxSemantic=0;
+        assert(!receipt.outerRasterScopes);
+        if(fault==0||fault==1||fault==2||fault==10||fault==13){
+            assert(hr==S_OK&&upperStock==2&&f.d.rt==&f.stock[0]&&f.d.depth==&f.stockZ[0]);
+            if(fault!=10)assert(stockClipOk&&!std::memcmp(&f.d.scissor,&clip,sizeof(RECT)));
+            assert(upperStable==(fault!=2)&&upperPair==(fault!=2));
+            if(fault==0)assert(upperPrivate==2&&receipt.Ready());
+            if(fault==1){assert(upperPrivate==2&&!receipt.Ready()&&!FrameRightDrawFailed);if(!route)assert(f.d.wvpReads==initialWvpReads+1);}
+            if(fault==2)assert(!receipt.Ready()&&FrameRightDrawFailed);
+            if(fault==13)assert(!receipt.Ready()&&!FrameRightDrawFailed&&f.d.wvpReads==initialWvpReads+1);
+            if(fault==10)assert(!upperPrivate&&f.d.clipReads==initialClipReads&&f.d.wvpReads==initialWvpReads);
+        }else{
+            assert(FAILED(hr)&&!upperStable&&!upperPair&&(!receipt.Ready()||receipt.key.present!=PresentEpoch||receipt.key.resource!=ExternalAtomicCandidates.generation));
+            if(fault==3||fault==4||fault==5){assert(upperStock==(route==1?1u:0u));if(!route)assert(!f.d.rtWrites);}
+            if(fault==6)assert(upperStock==1);
+            if(fault==3||fault==6||fault==7||fault==8){const std::array<unsigned,5> now={f.d.rtWrites,f.d.depthWrites,f.d.viewportWrites,f.d.wvpWrites,f.d.scissorWrites};assert(now==upperRetiredWrites);}
+            if(fault==11){const std::array<unsigned,5> now={f.d.rtWrites,f.d.depthWrites,f.d.viewportWrites,f.d.wvpWrites,f.d.scissorWrites};assert(now==upperRetiredWrites);}
+        }
+        if(route==0&&(fault==0||fault==1||fault==2||fault==10))assert(f.d.wvp[0]==0);
+        ++cases;
+    }
+    // Complete actual R29 outer callback. Same-frame capture failure keeps
+    // raw fallback, while capture/draw/restore retirement cannot dispatch
+    // or report success for a successor frame.
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;R22GameScissor={};R22ReplayGeneration=0;R22InternalReplayDepth=0;
+        struct Context{IDirect3DDevice9* d;unsigned fault,active=0,draw=0;};
+        Context c{&f.d,fault};
+        if(fault==1){f.d.rasterCaptureRetireAt=1;f.d.rasterCaptureRetireMode=1;}
+        if(fault==4)f.d.clipReadFail=true;
+        const auto active=+[](void* p) noexcept{auto& c=*static_cast<Context*>(p);++c.active;if(c.fault==2)UpperRetire();};
+        const auto draw=+[](void* p) noexcept->HRESULT{auto& c=*static_cast<Context*>(p);++c.draw;if(c.fault==3)UpperRetire();return S_OK;};
+        const auto hr=R29OwnerRunRasterReplayGuardCallback(&f.d,"upper-guard",active,&c,draw,&c);
+        assert(SUCCEEDED(hr)==(fault==0||fault==4));
+        assert(c.draw==unsigned(fault==0||fault==3||fault==4));
+        if(fault==1||fault==4)assert(!c.active);
+        ++cases;
+    }
 
-    unsigned cases=0;
     // Actual whole-vehicle caller: a physical boundary during private
     // RT0/Z install must restore the still-owned partial graph, without
     // raster or publication. An unrelated successor graph is untouched.
@@ -3292,7 +3488,7 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"stage.cpp";exe=Path(temp)/"stage"
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+clear_support+upper_clear+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+clear_support+upper_clear+upper_support+upper_guard+upper_callback+upper_r33+upper_r30+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
