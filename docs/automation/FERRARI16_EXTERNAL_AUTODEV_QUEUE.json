@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 243,
-      "latest_material_sha": "c90aa34a55708837120726886aac609ea5dca02f",
-      "latest_static_ci": "R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_44_FOCUSED; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "A2/A3/A4: continue actual ordered passenger/shadow/HUD raster producer/consumer and independent per-eye depth/RTT composition; audit production native queue callback forwarding on failed receipts, then safe DISCARD-Z only with complete scene depth proof. Retain original v0.03/atomic/ABI/fallback guards and final exact-SHA gates."
+      "debug_cycles": 244,
+      "latest_material_sha": "56af6c30a19c3cf050f6fa1c2b56c1b583895f7e",
+      "latest_static_ci": "EXT16_A4_NATIVE_STOCK_REPLAY_PASS_3072; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_55_FOCUSED; R7_AUXILIARY_FILL_PROVENANCE_PASS_20_FOCUSED; EXACT_SHA_CI_UNVERIFIED",
+      "next_focus": "A2/A3/A4: implement remaining independent auxiliary producer/consumer depth/RTT features in actual render route; inspect post-glass main screen and sparse-MRT/INTZ retained-depth composition for real unresolved path, implement safe DISCARD-Z only with complete scene depth proof; profile actual GPU cost; retain final exact-SHA Windows/HMD/package gates."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T06:07:11+09:00",
+  "last_updated_kst": "2026-12-03T06:37:11+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,30 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 244,
+      "base_head": "b704b282382a2fba9f931a1b8ecb97e44f2cbece",
+      "source_material_sha": "56af6c30a19c3cf050f6fa1c2b56c1b583895f7e",
+      "source_commits": [
+        "56af6c30a19c3cf050f6fa1c2b56c1b583895f7e"
+      ],
+      "source_blob_sha1": {
+        "src/vr/game/external_car_native_stock_replay.hpp": "dcb608414804958bf2e1235bee28bd46c9c322c3",
+        "src/hooks_graphics.cpp": "fcf3e4cc16eae19593423bdbe45e8ac3946b2c8d",
+        "src/vr/d3d9/stereo_renderer_r7.inc": "c6b5ea72ba776e1bf1ee8fccf22247ec6635342c",
+        "tests/r7_external_vehicle_stage_transport_test.py": "cffa49d8b124454a625693e1e10f262427b26977",
+        "tests/external_car_native_stock_replay_test.cpp": "c55dc6119f686d0704afec26798440ed477b5378",
+        ".github/workflows/ferrari16-multicar-regression.yml": "da68ccd212677634e4c71082fb194628daac87fb",
+        "tests/r7_auxiliary_fill_provenance_test.py": "e8178538288eeff2d5a3c1fc83ea6e2392ffe12c"
+      },
+      "focus": "A2 actual physical native model queue/PMT owners and ordered passenger/shadow/HUD producer ownership; A3/A4 explicit RTT-to-eye transfer and clean stock fallback",
+      "implementation": "Real retail queue begin/end hooks use ExecuteNativeQueueBegin/End, capture one receipt across the exact original call, never adopt a successor, notify R7 on failed begin mode and failed physical PMT entry/leave. Stock queue runs once. R7 native stock omission and non-body auxiliary/main/shared/offscreen tickets revalidate the exact frame, native receipt, group, entry, serial and pose after stereo callbacks, before private raster and after completion; outer scopes cannot acquire successor ownership. Actual StretchRect/ColorFill/Clear admission paths check the old owner before further device writes or clearing the candidate epoch; same-frame declined candidate retains stock route. Existing CI source-link assertion updated for actual wrapper; workflow triggers and guard policies unchanged.",
+      "test": "EXT16_A4_NATIVE_STOCK_REPLAY_PASS 3072; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 55 focused; R7_AUXILIARY_FILL_PROVENANCE_PASS 20 focused (real native two-eye copy/resolve graph, tail fill, successor epoch/boundary admission failures). Extracted actual C++17 mock code and portable receipt test, not full Windows/game GPU. N100 targeted compile/staging because local GitHub DNS failed. No HMD claims.",
+      "ci": "Exact source SHA push workflow query returned []; EXACT_SHA_CI_UNVERIFIED. Existing automatic CI retained; score +0.",
+      "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Actual game ordered auxiliary coverage, DISCARD-Z complete depth reconstruction, full Windows exact-SHA builds, GPU performance at 120fps, HMD and package remain unverified. No activation/ABI/stock guard changes.",
+      "next_source_action": "A2/A3/A4: implement remaining independent auxiliary producer/consumer depth/RTT features in actual render route; inspect post-glass main screen and sparse-MRT/INTZ retained-depth composition for real unresolved path, implement safe DISCARD-Z only with complete scene depth proof; profile actual GPU cost; retain final exact-SHA Windows/HMD/package gates."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 243,
       "base_head": "a36e16bb94cb3358b7820d87c7da42cf6b547ff9",
       "source_material_sha": "c90aa34a55708837120726886aac609ea5dca02f",
@@ -915,26 +939,6 @@
       "ci": "Exact source SHA push workflow query returned []; EXACT_SHA_CI_UNVERIFIED. Existing automatic CI unchanged; score +0.",
       "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Ordered queue safety improved, but full passenger/shadow/HUD auxiliary scene integration, candidate DISCARD depth reconstruction, production GPU and 120fps cost, final exact-SHA Windows/HMD/package unverified.",
       "next_source_action": "A2/A3/A4: continue actual ordered passenger/shadow/HUD raster producer/consumer and independent per-eye depth/RTT composition; audit production native queue callback forwarding on failed receipts, then safe DISCARD-Z only with complete scene depth proof. Retain original v0.03/atomic/ABI/fallback guards and final exact-SHA gates."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 242,
-      "base_head": "9c74f0d099b1a71481384ed1206753594699ba8b",
-      "source_material_sha": "2743bcc4faacb721be2e54c75313f213a8458b22",
-      "source_commits": [
-        "2743bcc4faacb721be2e54c75313f213a8458b22"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "b0c4021d939c58e2176dd9dd0cae17727319d856",
-        "tests/r7_initial_stereo_resource_transaction_test.py": "aa849294795c3344b52afea6492c13fb3ea6b959",
-        "tests/r7_auxiliary_fill_provenance_test.py": "bba2cfbf43fe8c181d3f0dce1dcfc4026403a0f2"
-      },
-      "focus": "A2 shared RTT copy physical graph proof coalescing; sparse MRT initial resource transaction and discard-depth provenance",
-      "implementation": "Live-eye shared StretchRect folds exact source detachment (all RTs and actual Z) into the physical write witness, revalidates creation tags before stock, after stock/before private, after private and after COM release, and keeps exact lease/serial/FIFO checks. Five physical graph checkpoints including initial capture; measured 40 to 20 RT getters per copy on four slots. Initial stereo allocation owns sparse secondary MRT leases, rejects aliases and unproven/discard Z on the new sparse route, detaches secondary RTs before private clear, restores exact RT0/MRT/Z/viewport/scissor, releases temporary secondary leases before no-driver-call publication and verifies the physical graph. Automatic and explicit depth creation record discard provenance distinct from retained generation. Legacy single-RT behavior and inactive guard unchanged; no discard depth content equivalence claimed.",
-      "test": "Focused C++17 actual extracted mock code: R7_INITIAL_STEREO_RESOURCE_TRANSACTION_PASS 49; R7_AUXILIARY_FILL_PROVENANCE_PASS 20 (persistent copy, source attachment mutation, copy/fill graph/WVP/Release faults). Previous measured persistent copy 40 RT getters per eye (80 total); new exact assertion 20 per eye (40 total). Historical 12-per-eye assertion was superseded by five explicit required physical graph checkpoints; safety/fault assertions retained. Depth creation tag hooks not independently compiled by initial mock, Windows exact-SHA CI still required. N100 used for targeted compile/staging.",
-      "ci": "Exact source SHA push workflow query returned [] at query; UNVERIFIED. Existing automatic CI unchanged; score +0.",
-      "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Candidate DISCARD-Z reconstruction is not implemented; sparse path fails closed for discard/unproven Z, legacy single-RT path unchanged. Whole-vehicle production integration, exact-SHA Windows CI, GPU/HMD/120fps/package gates outstanding.",
-      "next_source_action": "A2/A3/A4: connect actual whole-vehicle private stage and ordered auxiliary composition to remaining producer/consumer routes; preserve per-eye depth/RTT graph through real native caller, failure and stock fallback. Implement safe DISCARD-Z candidate route only if full scene depth can be established without invalidating stock pixels; legacy single-RT path unchanged. Profile actual 120fps cost and retain exact-SHA Windows/GPU/HMD/package gates."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1201,6 +1205,26 @@
         "ci": "Exact source SHA push workflow query returned [] at query; UNVERIFIED. Existing automatic CI unchanged; score +0.",
         "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Candidate DISCARD-Z reconstruction is not implemented; sparse path fails closed for discard/unproven Z, legacy single-RT path unchanged. Whole-vehicle production integration, exact-SHA Windows CI, GPU/HMD/120fps/package gates outstanding.",
         "next_source_action": "A2/A3/A4: connect actual whole-vehicle private stage and ordered auxiliary composition to remaining producer/consumer routes; preserve per-eye depth/RTT graph through real native caller, failure and stock fallback. Implement safe DISCARD-Z candidate route only if full scene depth can be established without invalidating stock pixels; legacy single-RT path unchanged. Profile actual 120fps cost and retain exact-SHA Windows/GPU/HMD/package gates."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 243,
+        "base_head": "a36e16bb94cb3358b7820d87c7da42cf6b547ff9",
+        "source_material_sha": "c90aa34a55708837120726886aac609ea5dca02f",
+        "source_commits": [
+          "c90aa34a55708837120726886aac609ea5dca02f"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "4eaa67ee74ce4a59bf11336b0fd71f19eb04e1b6",
+          "tests/r7_external_vehicle_stage_transport_test.py": "66d247c3708c33b87c7d4e960ff6ca19ae923d95",
+          "src/vr/game/external_car_native_stock_replay.hpp": "2fa6392cf81ba60045b9e3b61c11bd847cb36d23"
+        },
+        "focus": "A2 actual native admission, ordered vehicle stage reservation and queue failure retirement; A3 stock fallback protection",
+        "implementation": "BeginNativeVehicleReplacement captures physical c64 before geometry and validator callbacks, distinguishes silent same-writer drift (retire candidate, invalidate depth/stencil, poison frame) from recorded newer writer (decline without restoring obsolete data). Shared admission/early stage reservations prevent nested private raster before native phase proof. Actual intermediate queue boundary pins exact owner and content serial across stereo callback, rejects recursive boundary and retires only the old matching frame. Actual OpenAtBoundary/CloseAtBoundary now notify R7 on failed queue bookkeeping, even when Close detects invalid stereo before its ordinary callback; stock queue remains untouched. No new activation or ABI layout changes.",
+        "test": "R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 44 focused actual extracted C++17 with mock D3D9: native stage and admission, c64 silent/recorded writer faults, recursive staging, queue open/close and callback retirement, successor-frame protection. Initial run reproduced existing close failure (closing=1, invalid FOV); connected failed close to R7 retirement and reran PASS. N100 targeted compile only due local GitHub DNS failure. No real Windows TU/GPU run.",
+        "ci": "Exact source SHA push workflow query returned []; EXACT_SHA_CI_UNVERIFIED. Existing automatic CI unchanged; score +0.",
+        "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Ordered queue safety improved, but full passenger/shadow/HUD auxiliary scene integration, candidate DISCARD depth reconstruction, production GPU and 120fps cost, final exact-SHA Windows/HMD/package unverified.",
+        "next_source_action": "A2/A3/A4: continue actual ordered passenger/shadow/HUD raster producer/consumer and independent per-eye depth/RTT composition; audit production native queue callback forwarding on failed receipts, then safe DISCARD-Z only with complete scene depth proof. Retain original v0.03/atomic/ABI/fallback guards and final exact-SHA gates."
       }
     ]
   },
