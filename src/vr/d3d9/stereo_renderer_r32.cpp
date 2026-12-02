@@ -369,9 +369,9 @@ namespace OutRunVRStereo
         bool R32RestoreWvp(IDirect3DDevice9* device,const float* constants,
             const R29OwnerEyeScope& scope) noexcept
         {
-            if(!scope.Current())return false;
+            if(!scope.OriginalWvpCurrent())return false;
             const bool batch=R32SetWvpBatch(device,constants);
-            if(!scope.Current())return false;
+            if(!scope.OriginalWvpCurrent())return false;
             // The one-register rollback also performs the physical stock proof.
             // Do not duplicate that read when the batched upload failed.
             return batch?scope.VerifyStockWvp(device,constants):scope.RestoreWvp(device,constants);

@@ -1392,7 +1392,7 @@ namespace OutRunVRStereo
     }
     bool R29OwnerEyeScope::VerifyStockWvp(IDirect3DDevice9* device,const float* wvp) const noexcept
     {
-        if(!Current())return false;
+        if(!OriginalWvpCurrent())return false;
         if(!NativeActive())return true;
         if(!device||!wvp)return false;
         const auto serial=ContentSerial();
@@ -1401,20 +1401,28 @@ namespace OutRunVRStereo
         // remains valid only if the physical constants and lifetime agree.
         return SUCCEEDED(device->GetVertexShaderConstantF(
             OutRunWvpRegister,actual,OutRunWvpRegisterCount))&&
-            Current()&&ContentSerial()==serial&&std::memcmp(actual,wvp,sizeof(actual))==0;
+            OriginalWvpCurrent()&&ContentSerial()==serial&&std::memcmp(actual,wvp,sizeof(actual))==0;
     }
     bool R29OwnerEyeScope::VerifyStockGraph(IDirect3DDevice9* device,IDirect3DSurface9* rt,
-        IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) const noexcept
+        IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,const RECT* explicitClip) const noexcept
     {
         return Current()&&(!NativeActive()||
             (R7VerifyNativeOuterRestore(device,rt,depth,viewport,generation_,
-                nativeClipKnown_?&nativeClip_:nullptr)&&Current()));
+                explicitClip?explicitClip:(nativeClipKnown_?&nativeClip_:nullptr))&&Current()));
     }
     bool R29OwnerEyeScope::RestoreWvp(IDirect3DDevice9* device,const float* wvp) const noexcept
     {
         // A failed c64 write must still attempt c65..c67 independently,
         // unless a driver callback retired this exact resource generation.
-        return Current()&&RestoreWvpOneRegisterAtATime(device,wvp)&&VerifyStockWvp(device,wvp);
+        if(!OriginalWvpCurrent())return false;
+        if(!guardedWvp_.Valid())
+            return RestoreWvpOneRegisterAtATime(device,wvp)&&VerifyStockWvp(device,wvp);
+        bool ok=true;
+        for(UINT reg=0;reg<OutRunWvpRegisterCount;++reg){
+            if(!OriginalWvpCurrent())return false;
+            if(FAILED(device->SetVertexShaderConstantF(OutRunWvpRegister+reg,wvp+reg*4,1)))ok=false;
+        }
+        return ok&&VerifyStockWvp(device,wvp);
     }
     bool R29OwnerEyeScope::Restore(IDirect3DDevice9* device,IDirect3DSurface9* rt,
         IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,
@@ -1422,10 +1430,15 @@ namespace OutRunVRStereo
     {
         if(!Current())return false;
         if(!depthless){
-            const bool restored=RestoreRightPassState(device,rt,depth,viewport,wvp,restoreWvp,
+            const bool guarded=restoreWvp&&guardedWvp_.Valid();
+            const bool restored=RestoreRightPassState(device,rt,depth,viewport,wvp,restoreWvp&&!guarded,
                 generation_,{present_,boundary_});
+            // RT/depth/viewport restoration can itself reenter a new game
+            // writer. Check the bound generation at the actual c64 write.
+            const bool restoredWvp=!guarded||RestoreWvp(device,wvp);
             const bool clip=Current()&&ApplyClip(device,rt,depth,viewport);
-            return restored&&clip&&Current()&&(!restoreWvp||VerifyStockWvp(device,wvp));
+            return restored&&restoredWvp&&clip&&Current()&&
+                (!restoreWvp||(guarded?OriginalWvpCurrent():VerifyStockWvp(device,wvp)));
         }
         // Preserve the proven null-depth fast route, with independent
         // restoration after ordinary HRESULT failure but never after Reset.
@@ -1445,15 +1458,53 @@ namespace OutRunVRStereo
         scope.Complete(restored&&Current());
     }
     bool R29OwnerEyeScope::Complete(bool restored,IDirect3DDevice9* device,IDirect3DSurface9* rt,
-        IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,bool pairOk) noexcept
+        IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,bool pairOk,const RECT* explicitClip) noexcept
     {
         // Prove the live stock graph even if the private candidate failed.
         // A dirty stock graph cannot authorize a stock Present descriptor.
-        const bool stockOk=restored&&VerifyStockGraph(device,rt,depth,viewport);
+        const bool stockOk=restored&&OriginalWvpCurrent()&&
+            VerifyStockGraph(device,rt,depth,viewport,explicitClip)&&OriginalWvpCurrent();
         R7NativeOuterRasterScope scope(false);
         scope.owner=nativeOwner_;scope.key=nativeKey_;nativeOwner_=nullptr;
         scope.Complete(stockOk&&pairOk&&Current());
         return stockOk&&Current();
+    }
+
+    R29OwnerEyeScope::GameWvpStamp R29OwnerEyeScope::CaptureGameWvpStamp() const noexcept
+    {
+        if(!Current())return {};
+        float ignored[16]{};
+        GameWvpStamp stamp{};
+        if(!OutRunVRRenderer::GetLastRawGameWvpWrite(ignored,stamp.serial,stamp.draw,
+            stamp.shader,stamp.shaderEpoch)||!Current())return {};
+        stamp.pose=OutRunVRRenderer::GetLastGameWvpPoseEpoch();
+        std::uintptr_t liveShader=0;
+        std::uint64_t liveEpoch=0;
+        if(!R29OwnerCurrentShaderEpoch(liveShader,liveEpoch)||
+            liveShader!=stamp.shader||liveEpoch!=stamp.shaderEpoch||
+            OutRunVRRenderer::GetCurrentLatchedPoseEpoch()!=stamp.pose)return {};
+        return Current()&&stamp.Valid()?stamp:GameWvpStamp{};
+    }
+
+    bool R29OwnerEyeScope::BindOriginalGameWvp(const GameWvpStamp& stamp) noexcept
+    {
+        if(!stamp.Valid()||!Current())return false;
+        guardedWvp_=stamp;
+        return OriginalWvpCurrent();
+    }
+    bool R29OwnerEyeScope::OriginalWvpCurrent() const noexcept
+    {
+        return Current()&&(!guardedWvp_.Valid()||guardedWvp_.Same(CaptureGameWvpStamp()));
+    }
+    bool R29OwnerEyeScope::UploadWvp(IDirect3DDevice9* device,const float* wvp) const noexcept
+    {
+        // Independent per-register writes are interruptible by native
+        // callbacks. Stop before the next stale write to a new game owner.
+        for(UINT reg=0;reg<OutRunWvpRegisterCount;++reg){
+            if(!OriginalWvpCurrent()||FAILED(device->SetVertexShaderConstantF(
+                OutRunWvpRegister+reg,wvp+reg*4,1)))return false;
+        }
+        return OriginalWvpCurrent();
     }
 
     bool R29OwnerStereoWanted() noexcept

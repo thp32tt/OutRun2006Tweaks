@@ -985,6 +985,14 @@ namespace OutRunVRStereo
                 framePoseSequence != stereo->poseSequence)
                 return preflight.Current()?R32ReviewOwnedResult{}:R32ReviewOwnedResult{true,E_FAIL};
 
+            const auto preparedCommand=OutRunVR::GameSemantic::CapturePhysicalDrawCommand();
+            const bool originalHudWvp=preparedCommand.IsSourceProvenHud()||
+                (screenKind==R32ReviewScreenSpaceKind::Hud2D&&preparedCommand.queued&&
+                    preparedCommand.scope==OutRunVR::GameSemantic::RenderScope::ScreenOverlay2D);
+            const auto preparedWvp=originalHudWvp?preflight.CaptureGameWvpStamp():
+                R29OwnerEyeScope::GameWvpStamp{};
+            if(originalHudWvp&&!preparedWvp.Valid())
+                return preflight.Current()?R32ReviewOwnedResult{}:R32ReviewOwnedResult{true,E_FAIL};
             float original[16]{};
             float eyeConstants[2][16]{};
             float eyeScale[2]{};
@@ -1007,36 +1015,13 @@ namespace OutRunVRStereo
             if(!preflight.Current())return {true,E_FAIL};
             R29OwnerEyeScope eyeScope;
             if(!eyeScope.CaptureClip(device,savedViewport)||!eyeScope.Current())return {true,E_FAIL};
+            if(originalHudWvp&&!eyeScope.BindOriginalGameWvp(preparedWvp)){
+                if(!eyeScope.Current())return {true,E_FAIL};
+                R32ReviewMarkFrameRightDrawFailed();R32ReviewArmStereoRecoverySafety();
+                return {true,E_FAIL};
+            }
             IDirect3DSurface9* savedRt = R32ReviewTrackedRenderTarget();
             IDirect3DSurface9* savedDepth = R32ReviewTrackedDepthStencil();
-            bool leftWvpOk = false;
-            {
-                R32ReviewInternalStereoPassScope guard;
-                leftWvpOk = eyeScope.Current()&&R32ReviewSetWvpBatch(device, eyeConstants[0])&&eyeScope.Current();
-            }
-            if (!leftWvpOk)
-            {
-                bool rolledBack = false;
-                {
-                    R32ReviewInternalStereoPassScope guard;
-                    rolledBack = R32ReviewRestoreWvp(device, original,eyeScope);
-                }
-                rolledBack=rolledBack&&eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport);
-                if(!eyeScope.Current())return {true,E_FAIL};
-                if (!rolledBack)
-                {
-                    // A failed original-WVP rollback invalidates this Present,
-                    // not only future mono-safety frames.
-                    R32ReviewMarkFrameRightDrawFailed();
-                    R32ReviewReportStereoFailure(OutRunVR::StereoFailureRestoreFailed,
-                        "R33/HUD-left-WVP-rollback");
-                    R32ReviewNoteRestoreFailure("R33 HUD left-eye c64 rollback");
-                    R32ReviewArmStereoRecoverySafety();
-                    return { true, E_FAIL };
-                }
-                return {};
-            }
-
             // The exact C993 centre is a source-owned world billboard.
             // A native left-eye Draw can reenter another producer or shader.
             // Do not send the old left-eye constants to an unrelated right
@@ -1426,6 +1411,13 @@ namespace OutRunVRStereo
             const auto hudBeforeLeft = exactNativeHud
                 ? captureNativeHudSource()
                 : OutRunVR::HudNativeSource::SourceStamp{};
+            if(!eyeScope.Current())return {true,E_FAIL};
+            if(!preparedCommand.SamePhysicalOwner(OutRunVR::GameSemantic::CapturePhysicalDrawCommand())||
+                !eyeScope.OriginalWvpCurrent()){
+                R32ReviewMarkFrameRightDrawFailed();
+                R32ReviewArmStereoRecoverySafety();
+                return {true,E_FAIL};
+            }
             if ((exactCentreEye &&
                  !OutRunVR::LensCentre::IsCoherentNativeCentrePair(
                      centreBeforeLeft, centreRawBeforeLeft)) ||
@@ -1442,29 +1434,96 @@ namespace OutRunVRStereo
                 (exactGoalEye &&
                  !OutRunVR::GoalPhysical::IsValid(goalBeforeLeft)))
             {
-                // Temporary left c64 already uploaded; preserve original
-                // game Draw only after rolling back the uploaded matrix.
-                bool restored = false;
-                {
-                    R32ReviewInternalStereoPassScope guard;
-                    restored = R32ReviewRestoreWvp(device, original,eyeScope);
-                }
-                if(!eyeScope.Current())return {true,E_FAIL};
-                if (!restored)
-                {
+                // Source rejected before any private c64 upload. Only a
+                // still-owned original graph is eligible for native fallback.
+                if(!eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport)){
+                    if(!eyeScope.Current())return {true,E_FAIL};
                     R32ReviewMarkFrameRightDrawFailed();
-                    R32ReviewNoteRestoreFailure(
-                        exactRankEye ? "R33 projected rank pre-left c64 rollback"
-                        : exactCentreEye ? "R33 C993 pre-left c64 rollback"
-                        : exactShadowEye ? "R33 car shadow pre-left c64 rollback"
-                        : exactStageEye ? "R33 +TIME pre-left c64 rollback"
-                                       : "R33 GOAL pre-left c64 rollback");
+                    R32ReviewNoteRestoreFailure("R33 HUD pre-left stock graph");
                     R32ReviewArmStereoRecoverySafety();
-                    return {true, E_FAIL};
+                    return {true,E_FAIL};
                 }
                 return {};
             }
 
+            const auto wvpStillOwned=[&]() noexcept {
+                return eyeScope.OriginalWvpCurrent();
+            };
+            const auto sourceMatches=[&]() noexcept {
+                if(!eyeScope.Current()||!preparedCommand.SamePhysicalOwner(
+                    OutRunVR::GameSemantic::CapturePhysicalDrawCommand()))return false;
+                if(!wvpStillOwned())return false;
+                if(exactCentreEye){
+                    const auto now=captureCentreSource();
+                    if(!eyeScope.Current())return false;
+                    const auto raw=captureCentreRawSource();
+                    if(!OutRunVR::LensCentre::SameCentreForRightEye(centreBeforeLeft,centreRawBeforeLeft,now,raw))return false;
+                }
+                if(!eyeScope.Current())return false;
+                if(exactShadowEye&&!OutRunVR::CarShadowStereo::SameCarShadowForRightEye(shadowBeforeLeft,captureShadowSource()))return false;
+                if(!eyeScope.Current())return false;
+                if(exactGoalEye&&!OutRunVR::GoalPhysical::SameAfterNativeLeft(goalBeforeLeft,captureGoalSource()))return false;
+                if(!eyeScope.Current())return false;
+                if(exactStageEye&&!OutRunVR::StageExtensionPhysical::SameAfterNativeLeft(stageBeforeLeft,captureStageSource()))return false;
+                if(!eyeScope.Current())return false;
+                if(exactNativeHud&&!OutRunVR::HudNativeSource::SameSourceAfterNativeUpload(hudBeforeLeft,captureNativeHudSource()))return false;
+                if(!eyeScope.Current())return false;
+                if(exactRankEye){
+                    const auto now=captureRankSource();
+                    if(!eyeScope.Current())return false;
+                    const auto raw=captureRankOriginalWvp();
+                    if(!OutRunVR::RankMarker::SameRankSourceAfterNativeLeft(rankBeforeLeft,now)||
+                        !OutRunVR::RankMarker::SameOriginalRankWvp(rankRawBeforeLeft,raw)||
+                        !OutRunVR::RankMarker::CoherentOriginalRankWvp(now,raw))return false;
+                }
+                return eyeScope.Current()&&preparedCommand.SamePhysicalOwner(
+                    OutRunVR::GameSemantic::CapturePhysicalDrawCommand());
+            };
+            bool leftWvpOk = false;
+            {
+                R32ReviewInternalStereoPassScope guard;
+                leftWvpOk = eyeScope.OriginalWvpCurrent()&&
+                    R32ReviewSetWvpBatch(device,eyeConstants[0])&&eyeScope.OriginalWvpCurrent();
+            }
+            if (!leftWvpOk)
+            {
+                if(!sourceMatches()){
+                    if(!eyeScope.Current())return {true,E_FAIL};
+                    R32ReviewMarkFrameRightDrawFailed();
+                    R32ReviewNoteRestoreFailure("R33 HUD source lost on failed LEFT upload");
+                    R32ReviewArmStereoRecoverySafety();
+                    return {true,E_FAIL};
+                }
+                bool rolledBack = false;
+                {
+                    R32ReviewInternalStereoPassScope guard;
+                    rolledBack = wvpStillOwned()&&R32ReviewRestoreWvp(device, original,eyeScope);
+                }
+                rolledBack=rolledBack&&eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport);
+                if(!eyeScope.Current())return {true,E_FAIL};
+                if (!rolledBack)
+                {
+                    // A failed original-WVP rollback invalidates this Present,
+                    // not only future mono-safety frames.
+                    R32ReviewMarkFrameRightDrawFailed();
+                    R32ReviewReportStereoFailure(OutRunVR::StereoFailureRestoreFailed,
+                        "R33/HUD-left-WVP-rollback");
+                    R32ReviewNoteRestoreFailure("R33 HUD left-eye c64 rollback");
+                    R32ReviewArmStereoRecoverySafety();
+                    return { true, E_FAIL };
+                }
+                return {};
+            }
+
+            if(!sourceMatches()){
+                if(!eyeScope.Current())return {true,E_FAIL};
+                // A new original producer may have replaced c64 during the
+                // upload. Do not draw or restore the previous source over it.
+                R32ReviewMarkFrameRightDrawFailed();
+                R32ReviewNoteRestoreFailure("R33 HUD source changed during LEFT setup");
+                R32ReviewArmStereoRecoverySafety();
+                return {true,E_FAIL};
+            }
             if(!eyeScope.Current())return {true,E_FAIL};
             R32ReviewNoteStereoDrawWithoutMonoBackup();
             if (mayWriteDepth || mayWriteStencil)
@@ -1485,7 +1544,7 @@ namespace OutRunVRStereo
                 bool restored = false;
                 {
                     R32ReviewInternalStereoPassScope guard;
-                    restored = R32ReviewRestoreWvp(device, original,eyeScope);
+                    restored = wvpStillOwned()&&R32ReviewRestoreWvp(device, original,eyeScope);
                 }
                 if(!eyeScope.Current())return {true,E_FAIL};
                 R32ReviewReportStereoFailure(OutRunVR::StereoFailureLeftDrawFailed,
@@ -1551,7 +1610,7 @@ namespace OutRunVRStereo
                 bool restored = false;
                 {
                     R32ReviewInternalStereoPassScope guard;
-                    restored = R32ReviewRestoreWvp(device, original,eyeScope);
+                    restored = wvpStillOwned()&&R32ReviewRestoreWvp(device, original,eyeScope);
                 }
                 if(!eyeScope.Current())return {true,E_FAIL};
                 R32ReviewMarkFrameRightDrawFailed();
@@ -1588,13 +1647,14 @@ namespace OutRunVRStereo
                 return result;
             }
 
-            if(!eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport))
+            if(!eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport)||
+                !sourceMatches())
             {
                 if(!eyeScope.Current())return {true,E_FAIL};
                 bool restored=false;
                 {
                     R32ReviewInternalStereoPassScope guard;
-                    restored=R32ReviewRestoreWvp(device, original,eyeScope);
+                    restored=wvpStillOwned()&&R32ReviewRestoreWvp(device, original,eyeScope);
                 }
                 if(!eyeScope.Current())return {true,E_FAIL};
                 R32ReviewMarkFrameRightDrawFailed();
@@ -1638,7 +1698,9 @@ namespace OutRunVRStereo
                     rightHr = device->SetViewport(&savedViewport);
                 if(!eyeScope.Current())rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr) &&
-                    !R32ReviewSetWvpBatch(device, eyeConstants[1]))
+                    (!eyeScope.OriginalWvpCurrent()||
+                     !R32ReviewSetWvpBatch(device,eyeConstants[1])||
+                     !eyeScope.OriginalWvpCurrent()))
                 {
                     rightFailure =
                         OutRunVR::StereoFailureRightWvpUploadFailed;
@@ -1649,81 +1711,22 @@ namespace OutRunVRStereo
                     !eyeScope.ApplyClip(device,rightEye,
                         savedDepth?R32ReviewRightEyeDepth():nullptr,savedViewport))
                     rightHr=E_FAIL;
-                // RIGHT RT/depth/viewport/c64 setters can synchronously
-                // reenter game code after LEFT's source was validated.
-                // Reject a changed physical C993 or original game WVP
-                // before the RIGHT native Draw; preserve LEFT and restore.
-                if (SUCCEEDED(rightHr) && eyeScope.Current() && exactCentreEye &&
-                    !OutRunVR::LensCentre::SameCentreForRightEye(
-                        centreBeforeLeft, centreRawBeforeLeft,
-                        captureCentreSource(), captureCentreRawSource()))
-                {
-                    rightFailure = OutRunVR::StereoFailureRightStateFailed;
-                    rightHr = E_FAIL;
-                }
-                // RIGHT target/depth/viewport/c64 state setters may change
-                // native game c64 or its source after LEFT was validated.
-                // Fail closed before a foreign player shadow reaches RIGHT.
-                if (SUCCEEDED(rightHr) && eyeScope.Current() && exactShadowEye &&
-                    !OutRunVR::CarShadowStereo::SameCarShadowForRightEye(
-                        shadowBeforeLeft, captureShadowSource()))
-                {
-                    rightFailure = OutRunVR::StereoFailureRightStateFailed;
-                    rightHr = E_FAIL;
-                }
-                // Native shader HUD shares +TIME with direct numeric and
-                // queued sprite producers. Reentrant state setters may
-                // replace the original raw c64, pose or SpriteNode epoch.
-                // Do not grant the prepared RIGHT eye to that foreign draw.
-                if (SUCCEEDED(rightHr) && eyeScope.Current() && exactStageEye &&
-                    !OutRunVR::StageExtensionPhysical::SameAfterNativeLeft(
-                        stageBeforeLeft, captureStageSource()))
-                {
-                    rightFailure = OutRunVR::StereoFailureRightStateFailed;
-                    rightHr = E_FAIL;
-                }
-                // All original GOAL progress, elapsed time and result glyph
-                // producers must retain their physical GPU owner through the
-                // LAST right-eye RT, depth, viewport and c64 setters too.
-                // A post-left fence alone is insufficient under reentrancy.
-                if (SUCCEEDED(rightHr) && eyeScope.Current() && exactGoalEye &&
-                    !OutRunVR::GoalPhysical::SameAfterNativeLeft(
-                        goalBeforeLeft, captureGoalSource()))
-                {
-                    rightFailure = OutRunVR::StereoFailureRightStateFailed;
-                    rightHr = E_FAIL;
-                }
-                // RT/depth/viewport/c64 state setters can reenter another
-                // vehicle's original WVP after LEFT has already succeeded.
-                // Preserve LEFT; never submit the foreign marker to RIGHT.
-                if (SUCCEEDED(rightHr) && eyeScope.Current() && exactRankEye)
-                {
-                    const auto rankAtRight = captureRankSource();
-                    if(!eyeScope.Current())rightHr=E_FAIL;
-                    const auto rawAtRight = eyeScope.Current()?captureRankOriginalWvp():OutRunVR::RankMarker::OriginalRankWvpSource{};
-                    if (!OutRunVR::RankMarker::SameRankSourceAfterNativeLeft(
-                            rankBeforeLeft, rankAtRight) ||
-                        !OutRunVR::RankMarker::SameOriginalRankWvp(
-                            rankRawBeforeLeft, rawAtRight) ||
-                        !OutRunVR::RankMarker::CoherentOriginalRankWvp(
-                            rankAtRight, rawAtRight))
-                    {
-                        rightFailure = OutRunVR::StereoFailureRightStateFailed;
-                        rightHr = E_FAIL;
-                    }
-                }
-                if(SUCCEEDED(rightHr)&&eyeScope.Current()&&exactNativeHud&&
-                    !OutRunVR::HudNativeSource::SameSourceAfterNativeUpload(
-                        hudBeforeLeft,captureNativeHudSource()))
+                // Reuse the exact same immutable source for the final
+                // RIGHT boundary; no new producer may inherit old constants.
+                if(SUCCEEDED(rightHr)&&!sourceMatches()){
+                    rightFailure=OutRunVR::StereoFailureRightStateFailed;
                     rightHr=E_FAIL;
+                }
                 if(!eyeScope.Current())rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr))
                 {
                     rightFailure = OutRunVR::StereoFailureRightDrawFailed;
                     rightHr = actualDraw();
                 }
+                const bool restoreOriginal=wvpStillOwned();
                 restoreOk = R32ReviewRestoreRightPassState(
-                    device, savedRt, savedDepth, savedViewport, original, true, depthlessPass, skipSavedViewportRestore,eyeScope);
+                    device, savedRt, savedDepth, savedViewport, original, restoreOriginal,
+                    depthlessPass, skipSavedViewportRestore,eyeScope)&&restoreOriginal;
             }
 
             restoreOk=eyeScope.Complete(restoreOk,device,savedRt,savedDepth,savedViewport,SUCCEEDED(rightHr));

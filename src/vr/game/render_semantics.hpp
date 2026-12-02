@@ -1646,6 +1646,15 @@ namespace OutRunVR::GameSemantic
         // later and accidentally correlate C993 with another sun invocation.
         std::uint64_t lensCentreCallEpoch = 0;
 
+        // Value-only physical command identity, checked across callbacks.
+        // Never grant a new queue node, producer or lens invocation an old WVP.
+        constexpr bool SamePhysicalOwner(const PhysicalDrawCommand& other) const noexcept
+        {
+            return scope==other.scope&&producer==other.producer&&queued==other.queued&&
+                queueNode==other.queueNode&&queueEpoch==other.queueEpoch&&
+                lensCentreCallEpoch==other.lensCentreCallEpoch;
+        }
+
         constexpr bool IsDirectWorldLensCentre() const noexcept
         {
             return !queued && scope == RenderScope::WorldBillboard &&

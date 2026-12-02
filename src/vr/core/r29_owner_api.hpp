@@ -128,14 +128,36 @@ namespace OutRunVRStereo
             IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) const noexcept;
         bool VerifyStockWvp(IDirect3DDevice9* device,const float* wvp) const noexcept;
         bool VerifyStockGraph(IDirect3DDevice9* device,IDirect3DSurface9* rt,
-            IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) const noexcept;
+            IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,
+            const RECT* explicitClip=nullptr) const noexcept;
         bool RestoreWvp(IDirect3DDevice9* device,const float* wvp) const noexcept;
         bool Restore(IDirect3DDevice9* device,IDirect3DSurface9* rt,
             IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,
             const float* wvp,bool restoreWvp,bool depthless=false) const noexcept;
         void Complete(bool restored) noexcept;
         bool Complete(bool restored,IDirect3DDevice9* device,IDirect3DSurface9* rt,
-            IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,bool pairOk=true) noexcept;
+            IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,bool pairOk=true,
+            const RECT* explicitClip=nullptr) noexcept;
+        // CPU-side original game upload generation. Never use live eye c64
+        // or a candidate receipt to authorize reuse of a prepared HUD WVP.
+        struct GameWvpStamp {
+            std::uint64_t serial=0,draw=0,pose=0;
+            std::uintptr_t shader=0;
+            std::uint64_t shaderEpoch=0;
+            bool Valid() const noexcept {return serial&&draw&&pose&&shader&&shaderEpoch;}
+            bool Same(const GameWvpStamp& b) const noexcept {
+                return Valid()&&b.Valid()&&serial==b.serial&&draw==b.draw&&
+                    pose==b.pose&&shader==b.shader&&shaderEpoch==b.shaderEpoch;
+            }
+        };
+        GameWvpStamp CaptureGameWvpStamp() const noexcept;
+        // Bind only routes whose prepared constants consume the raw game
+        // upload. The value survives callbacks, not a new original writer.
+        bool BindOriginalGameWvp(const GameWvpStamp& stamp) noexcept;
+        bool OriginalWvpCurrent() const noexcept;
+        bool UploadWvp(IDirect3DDevice9* device,const float* wvp) const noexcept;
+    private:
+        GameWvpStamp guardedWvp_{};
     };
     bool R29OwnerStereoWanted() noexcept;
     bool R29OwnerTargetIsBackBuffer() noexcept;
