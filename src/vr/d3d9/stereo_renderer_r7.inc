@@ -2801,14 +2801,14 @@ namespace OutRunVRStereo
         bool R7VerifyAuxiliaryOutputGraph(IDirect3DDevice9* device,UINT slots,
             IDirect3DSurface9* const* colors,IDirect3DSurface9* depth,Current&& current) noexcept;
         bool R7CandidateOffscreenRasterAdmission(IDirect3DDevice9* device,IDirect3DSurface9* allowedSceneTarget,
-            bool sceneMrt=false) noexcept
+            bool sceneMrt=false,bool ownedTransfer=false) noexcept
         {
             auto& pair=ExternalAtomicCandidates;
             const R7NativeAuxiliaryStamp nativeStamp{};
             auto nativeAuxAllowed=[&](){return nativeStamp.Allowed();};
             if(!device||InternalStereoPass||TargetIsBackBuffer()||
                 ExternalAtomicReplayEpoch!=PresentEpoch||pair.device!=device||
-                R7CandidateResetInFlight||pair.sceneTransferInFlight||
+                R7CandidateResetInFlight||pair.sceneTransferInFlight!=ownedTransfer||
                 R7VehicleStageInFlight||
                 (R7StagedVehicle.present==PresentEpoch&&!R7CandidateReadbackCovered)||
                 !nativeAuxAllowed()||
@@ -2825,7 +2825,7 @@ namespace OutRunVRStereo
                 pair.generation==generation&&R7CandidateBoundarySerial==boundary&&
                 pair.device==device&&R7AuxiliaryContentSerial==serial&&pair.simultaneousTargets==slots&&
                 TrackedRenderTarget==trackedColor&&TrackedDepthStencil==trackedDepth&&!InternalStereoPass&&!TargetIsBackBuffer()&&
-                !R7CandidateResetInFlight&&!pair.sceneTransferInFlight&&!R7VehicleStageInFlight&&
+                !R7CandidateResetInFlight&&pair.sceneTransferInFlight==ownedTransfer&&!R7VehicleStageInFlight&&
                 (R7StagedVehicle.present!=epoch||R7CandidateReadbackCovered)&&nativeAuxAllowed();};
             auto distinct=[&](IDirect3DSurface9* surface,bool primary=false,bool depthSlot=false){
                 if(!surface)return true;
@@ -4078,13 +4078,30 @@ namespace OutRunVRStereo
                 if(a.independentColors[n]!=b.independentColors[n]||a.independentIds[n]!=b.independentIds[n])return false;
             return true;
         }
+        // Reserve before the first driver read, not merely before allocation.
+        // A retired scope must not clear a successor generation's reservation.
+        struct R7SceneTransferScope {
+            decltype(ExternalAtomicCandidates)& pair;
+            const std::uint64_t generation;
+            const bool acquired;
+            explicit R7SceneTransferScope(decltype(ExternalAtomicCandidates)& p) noexcept
+                :pair(p),generation(p.generation),acquired(!p.sceneTransferInFlight){
+                if(acquired)pair.sceneTransferInFlight=true;
+            }
+            R7SceneTransferScope(const R7SceneTransferScope&)=delete;
+            R7SceneTransferScope& operator=(const R7SceneTransferScope&)=delete;
+            bool Current() const noexcept {
+                return acquired&&pair.generation==generation&&pair.sceneTransferInFlight;
+            }
+            ~R7SceneTransferScope(){if(Current())pair.sceneTransferInFlight=false;}
+        };
         // The deferred graph is independent of the shared mono receipt.
         // Capture all actual slots, including holes. Only creation-proven
         // single-level RTTs and retained, non-discard depth are replayable.
         R7AuxiliaryFillProof R7CaptureDeferredClearGraph(IDirect3DDevice9* device,
             std::uint64_t retainedSerial=0,bool explicitBinding=false,
             IDirect3DSurface9* expectedRT=nullptr,IDirect3DSurface9* expectedZ=nullptr,
-            bool allowStandaloneDepth=false) noexcept
+            bool allowStandaloneDepth=false,bool ownedTransfer=false) noexcept
         {
             auto& pair=ExternalAtomicCandidates;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
@@ -4093,7 +4110,7 @@ namespace OutRunVRStereo
             auto current=[&](){return epoch&&epoch==PresentEpoch&&epoch==ExternalAtomicReplayEpoch&&
                 pair.device==device&&pair.generation==generation&&boundary==R7CandidateBoundarySerial&&
                 serial==R7AuxiliaryContentSerial&&R7AuxiliaryCreationCovered&&R7CandidateReadbackCovered&&
-                !InternalStereoPass&&!pair.sceneTransferInFlight&&
+                !InternalStereoPass&&pair.sceneTransferInFlight==ownedTransfer&&
                 StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&IsGameDevice(device);};
             if(!slots||slots>4||!current())return {};
             bool hasScene=false;
@@ -4201,11 +4218,11 @@ namespace OutRunVRStereo
                 if(a.deferredColors[n]!=b.deferredColors[n]||a.deferredIds[n]!=b.deferredIds[n])return false;
             return true;
         }
-        bool R7DeferredGraphMatches(IDirect3DDevice9* device,const R7AuxiliaryFillProof& proof) noexcept
+        bool R7DeferredGraphMatches(IDirect3DDevice9* device,const R7AuxiliaryFillProof& proof,bool ownedTransfer=false) noexcept
         {
             return proof.Current()&&proof.awaitingUnbind&&proof.deferredClear&&
                 R7SameDeferredGraph(proof,R7CaptureDeferredClearGraph(device,0,false,nullptr,nullptr,
-                    proof.deferredStandalonePrimary))&&proof.Current();
+                    proof.deferredStandalonePrimary,ownedTransfer))&&proof.Current();
         }
         // A verified binding changes no pixels. Carry only the clear
         // components whose complete physical coverage remains proven.
@@ -4348,7 +4365,13 @@ namespace OutRunVRStereo
             if(TrackedDepthStencil)for(const auto& c:pair.sceneCopies)
                 retained|=c.stockDepth==TrackedDepthStencil&&c.depthSerial&&
                     c.depthSerial==before&&c.epoch==epoch&&c.boundary==boundary;
-            if(!retained)return false;
+            if(!retained||InternalStereoPass)return false;
+            R7SceneTransferScope transfer(pair);
+            if(!transfer.Current()){
+                if(sameOwner())ExternalAtomicReplayEpoch=0;
+                return false;
+            }
+            auto producing=[&](std::uint64_t serial){return transfer.Current()&&current(serial);};
             R7IndependentStockRaster stockRaster;
             auto retire=[&](){
                 if(!sameOwner())return;
@@ -4367,28 +4390,28 @@ namespace OutRunVRStereo
                 return false;
             };
             stockRaster.Capture(device,sameOwner);
-            if(!current(before)||stockRaster.CandidateEvidenceMissing())return decline();
-            auto graph=R7CaptureDeferredClearGraph(device);
-            if(!graph.deferredDepthOwner||!graph.Current()||!current(before)||
-                !R7CandidateOffscreenRasterAdmission(device,graph.surface,true)||!current(before)||
-                !R7SameDeferredGraph(graph,R7CaptureDeferredClearGraph(device))||!current(before))
+            if(!producing(before)||stockRaster.CandidateEvidenceMissing())return decline();
+            auto graph=R7CaptureDeferredClearGraph(device,0,false,nullptr,nullptr,false,true);
+            if(!graph.deferredDepthOwner||!graph.Current()||!producing(before)||
+                !R7CandidateOffscreenRasterAdmission(device,graph.surface,true,true)||!producing(before)||
+                !R7SameDeferredGraph(graph,R7CaptureDeferredClearGraph(device,0,false,nullptr,nullptr,false,true))||!producing(before))
                 return decline();
             R7InvalidateSealedContent();
             const auto serial=before+1;
-            if(!current(serial))return decline();
+            if(!producing(serial))return decline();
             if(!stockRaster.Verify(device,sameOwner)){
                 dirty=!owner()||sameOwner();
                 retire();result=E_FAIL;return true;
             }
-            if(!current(serial))return decline();
+            if(!producing(serial))return decline();
             result=clear();
             if(!owner()){dirty=true;return true;}
             if(!sameOwner())return true;
             if(!stockRaster.Verify(device,sameOwner,true)){dirty=FrameStereoIncomplete&&sameOwner();retire();return true;}
-            if(SUCCEEDED(result)&&current(serial)&&
-                R7CandidateOffscreenRasterAdmission(device,graph.surface,true)&&current(serial)&&
-                R7SameDeferredGraph(graph,R7CaptureDeferredClearGraph(device,before))&&current(serial)&&
-                stockRaster.Verify(device,sameOwner,true)&&current(serial)){
+            if(SUCCEEDED(result)&&producing(serial)&&
+                R7CandidateOffscreenRasterAdmission(device,graph.surface,true,true)&&producing(serial)&&
+                R7SameDeferredGraph(graph,R7CaptureDeferredClearGraph(device,before,false,nullptr,nullptr,false,true))&&producing(serial)&&
+                stockRaster.Verify(device,sameOwner,true)&&producing(serial)){
                 auto& lease=pair.sceneCopies[graph.deferredDepthOwner-1];
                 lease.depthSerial=serial;
                 graph.serial=serial;
@@ -5533,11 +5556,15 @@ namespace OutRunVRStereo
             auto* expectedDepth=TrackedDepthStencil;
             if(!target||InternalStereoPass||!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||
                 !IsGameDevice(device)||!R7AuxiliaryCreationCovered||!R7CandidateReadbackCovered||
-                pair.sceneTransferInFlight||
                 OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)||
                 ActiveOcclusionQueries.load(std::memory_order_acquire)!=0)return false;
             if(clear&&(clearFlags&~(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)))return false;
             if(!expectedDepth&&clear&&(clearFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)))return false;
+            R7SceneTransferScope transfer(pair);
+            if(!transfer.Current()){
+                if(pair.device==device&&ExternalAtomicReplayEpoch==PresentEpoch)ExternalAtomicReplayEpoch=0;
+                return false;
+            }
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto before=R7AuxiliaryContentSerial;
             const auto writer=OutRunVR::InternalWvp::Serial();
@@ -5554,7 +5581,7 @@ namespace OutRunVRStereo
                 if(nativeStamp.NeedsPhysicalTicket()&&active&&active==nativeStamp.replay&&
                     active->key.Same(nativeStamp.key))active->failed=true;
             };
-            auto frameCurrent=[&](std::uint64_t serial){return owner()&&writerCurrent()&&nativeStamp.Allowed()&&epoch&&PresentEpoch==epoch&&
+            auto frameCurrent=[&](std::uint64_t serial){return transfer.Current()&&owner()&&writerCurrent()&&nativeStamp.Allowed()&&epoch&&PresentEpoch==epoch&&
                 ExternalAtomicReplayEpoch==epoch&&R7CandidateBoundarySerial==boundary&&
                 R7AuxiliaryContentSerial==serial&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                 !OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
@@ -5592,6 +5619,10 @@ namespace OutRunVRStereo
             D3DVIEWPORT9 fallbackViewport{};RECT fallbackClip{};
             IDirect3DSurface9* fallbackGraph[4]{};
             UINT fallbackSlots=0;
+            // Anchor c64 before the first graph or sampler driver callback.
+            // The later private allocation must not adopt a silent writer.
+            std::array<float,16> stockWvp{};
+            bool fallbackWvpValid=false;
             auto decline=[&](){
                 if(!owner()){
                     dirty=true;result=E_FAIL;return true;
@@ -5618,8 +5649,12 @@ namespace OutRunVRStereo
                         retire();result=E_FAIL;return true;
                     }
                 }
-                if(!writerCurrent()){
-                    retire();dirty=true;result=E_FAIL;return true;
+                std::array<float,16> actualWvp{};
+                if(!writerCurrent()||(fallbackWvpValid&&
+                    (!stockFrame()||FAILED(device->GetVertexShaderConstantF(64,actualWvp.data(),4))||
+                    !stockFrame()||!writerCurrent()||
+                    std::memcmp(actualWvp.data(),stockWvp.data(),sizeof(stockWvp))!=0))){
+                    dirty=!owner()||stockFrame();retire();result=E_FAIL;return true;
                 }
                 return false;
             };
@@ -5630,6 +5665,10 @@ namespace OutRunVRStereo
             // graph BEFORE that scan, not to whichever graph survives it.
             if(selected!=count||fullColor||fullDepthOnly||(!knownTarget&&hasScene&&!clear)){
                 const UINT slots=pair.simultaneousTargets;
+                fallbackWvpValid=stockFrame()&&writerCurrent()&&
+                    SUCCEEDED(device->GetVertexShaderConstantF(64,stockWvp.data(),4))&&
+                    stockFrame()&&writerCurrent();
+                if(!fallbackWvpValid){retire();return decline();}
                 bool captured=slots&&slots<=4&&stockFrame();
                 // A pre-existing untracked Z binding is an unsupported
                 // producer, not evidence that our inspection dirtied it.
@@ -5664,7 +5703,7 @@ namespace OutRunVRStereo
             const bool deferredGraph=selected==count&&!knownTarget&&!clear&&deferred.Current()&&deferred.awaitingUnbind&&
                 deferred.deferredClear&&deferred.surface==target&&
                 (deferred.deferredGraphSlots?deferred.deferredGraphDepth:deferred.depth)==expectedDepth&&
-                (!deferred.deferredGraphSlots||R7DeferredGraphMatches(device,deferred));
+                (!deferred.deferredGraphSlots||R7DeferredGraphMatches(device,deferred,true));
             const bool delayedColor=deferredGraph&&(deferred.deferredFlags&D3DCLEAR_TARGET);
             const bool delayedDepth=deferredGraph&&!delayedColor&&expectedDepth&&
                 deferred.deferredGraphSlots&&(deferred.deferredFlags&D3DCLEAR_ZBUFFER);
@@ -5675,12 +5714,12 @@ namespace OutRunVRStereo
             const DWORD missingDepth=(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)&~clearFlags;
             const DWORD deferredDepthFlags=fullColor&&selected==count&&!knownTarget&&expectedDepth&&
                 deferred.Current()&&deferred.deferredGraphSlots&&!deferred.deferredDepthOwner&&
-                deferred.deferredGraphDepth==expectedDepth&&R7DeferredGraphMatches(device,deferred)?
+                deferred.deferredGraphDepth==expectedDepth&&R7DeferredGraphMatches(device,deferred,true)?
                 deferred.deferredFlags&missingDepth:0u;
             const bool deferredDepthSeed=deferredDepthFlags!=0;
             if(!frameCurrent(before))return decline();
             if(selected==count&&(!delayed&&!fullColor&&!fullDepthOnly))return decline();
-            if(!R7CandidateOffscreenRasterAdmission(device,target,true)||!frameCurrent(before))return decline();
+            if(!R7CandidateOffscreenRasterAdmission(device,target,true,true)||!frameCurrent(before))return decline();
             // A full Clear may change the physical producer's eye. The
             // current scene sampler/retained depth identifies the new eye;
             // without that evidence retain only the existing current eye.
@@ -5868,7 +5907,7 @@ namespace OutRunVRStereo
             }
             D3DVIEWPORT9 viewport{};RECT clip{};D3DSURFACE_DESC desc{},depthDesc{};
             const UINT slots=pair.simultaneousTargets;
-            auto pre=[&](){return frameCurrent(before)&&!pair.sceneTransferInFlight;};
+            auto pre=[&](){return frameCurrent(before);};
             bool mrtCaptured=slots&&slots<=4&&pre();
             unsigned reserved=1u<<selected;
             for(UINT slot=1;mrtCaptured&&slot<slots;++slot){
@@ -5978,13 +6017,13 @@ namespace OutRunVRStereo
                     z.MultiSampleType==desc.MultiSampleType&&z.MultiSampleQuality==desc.MultiSampleQuality&&
                     z.Format==depthDesc.Format;
             };
-            std::array<float,16> stockWvp{};
             auto wvpMatches=[&](auto valid){
                 std::array<float,16> actual{};
                 return valid()&&writerCurrent()&&SUCCEEDED(device->GetVertexShaderConstantF(64,actual.data(),4))&&
                     valid()&&writerCurrent()&&std::memcmp(actual.data(),stockWvp.data(),sizeof(stockWvp))==0;
             };
-            bool captured=(fresh||mirror)&&pre()&&SUCCEEDED(device->GetVertexShaderConstantF(64,stockWvp.data(),4))&&pre()&&
+            bool captured=(fresh||mirror)&&pre()&&(fallbackWvpValid||
+                SUCCEEDED(device->GetVertexShaderConstantF(64,stockWvp.data(),4)))&&pre()&&
                 SUCCEEDED(stock->GetDesc(&desc))&&pre()&&
                 SUCCEEDED(device->GetViewport(&viewport))&&pre()&&
                 SUCCEEDED(device->GetScissorRect(&clip))&&pre()&&viewport.Width&&viewport.Height&&
@@ -6055,12 +6094,7 @@ namespace OutRunVRStereo
                 desc.Pool!=D3DPOOL_DEFAULT||desc.MultiSampleType!=D3DMULTISAMPLE_NONE||desc.MultiSampleQuality))){
                 cleanup();return decline();
             }
-            struct Scope {
-                decltype(ExternalAtomicCandidates)& pair;std::uint64_t generation;
-                ~Scope(){if(pair.generation==generation)pair.sceneTransferInFlight=false;}
-            } scope{pair,generation};
-            pair.sceneTransferInFlight=true;
-            auto allocating=[&](){return frameCurrent(before)&&pair.sceneTransferInFlight;};
+            auto allocating=[&](){return frameCurrent(before);};
             if(fresh){
                 bool made=false;
                 if(allocating()){
@@ -6266,7 +6300,7 @@ namespace OutRunVRStereo
             R7InvalidateSealedContent();
             const auto serial=before+1;
             depthProof.serial=serial;
-            auto current=[&](){return frameCurrent(serial)&&pair.sceneTransferInFlight;};
+            auto current=[&](){return frameCurrent(serial);};
             bool privateOk=false;
             if(current()&&wvpMatches(current)){
                 InternalPassScope guard;
@@ -6668,13 +6702,8 @@ namespace OutRunVRStereo
             auto& pair=ExternalAtomicCandidates;
             if(!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||!IsGameDevice(device)||
                 !ExternalAtomicReplayEpoch||ExternalAtomicReplayEpoch!=PresentEpoch)return false;
-            if(pair.sceneTransferInFlight){ExternalAtomicReplayEpoch=0;return false;}
-            struct TransferScope {
-                decltype(ExternalAtomicCandidates)& pair;
-                std::uint64_t generation;
-                ~TransferScope(){if(pair.generation==generation)pair.sceneTransferInFlight=false;}
-            } transferScope{pair,pair.generation};
-            pair.sceneTransferInFlight=true;
+            R7SceneTransferScope transfer(pair);
+            if(!transfer.Current()){ExternalAtomicReplayEpoch=0;return false;}
             const int tainted=R7SceneAuxiliarySource(source);
             int srcEye=source&&source==BackBuffer?0:source&&source==RightEyeSurface?1:-1;
             const int dstEye=destination&&destination==BackBuffer?0:destination&&destination==RightEyeSurface?1:-1;
@@ -6701,7 +6730,7 @@ namespace OutRunVRStereo
             const R7NativeAuxiliaryStamp nativeStamp{};
             auto owner=[&](){return pair.generation==generation&&pair.device==device&&
                 epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
-            auto current=[&](std::uint64_t serial){return owner()&&OutRunVR::InternalWvp::Serial()==writer&&nativeStamp.Allowed()&&ExternalAtomicReplayEpoch==epoch&&
+            auto current=[&](std::uint64_t serial){return transfer.Current()&&owner()&&OutRunVR::InternalWvp::Serial()==writer&&nativeStamp.Allowed()&&ExternalAtomicReplayEpoch==epoch&&
                 R7AuxiliaryContentSerial==serial&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                 !OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
                 ActiveOcclusionQueries.load(std::memory_order_acquire)==0;};

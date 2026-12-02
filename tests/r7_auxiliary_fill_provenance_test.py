@@ -322,7 +322,7 @@ bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 struct Stamp{void Invalidate(){} void OnPotentialWrite(DWORD){}} LastMainDepthClearStamp;
 struct InternalPassScope{bool old=InternalStereoPass;InternalPassScope(){InternalStereoPass=true;}~InternalPassScope(){InternalStereoPass=old;}};
 std::atomic<bool> OcclusionQueryTrackingUnavailable{false};std::atomic<int> ActiveOcclusionQueries{0};
-bool R7CandidateOffscreenRasterAdmission(IDirect3DDevice9* d,IDirect3DSurface9* t,bool=false){return d==&game&&d->rt[0]==t&&TrackedRenderTarget==t&&d->depth==TrackedDepthStencil;}
+bool R7CandidateOffscreenRasterAdmission(IDirect3DDevice9* d,IDirect3DSurface9* t,bool=false,bool ownedTransfer=false){return ExternalAtomicCandidates.sceneTransferInFlight==ownedTransfer&&d==&game&&d->rt[0]==t&&TrackedRenderTarget==t&&d->depth==TrackedDepthStencil;}
 struct RtHook{explicit operator bool()const{return true;}template<class H>H stdcall(IDirect3DDevice9* d,UINT slot,IDirect3DSurface9* rt){++d->binds;if(d->binds!=d->skipBind)d->rt[slot]=rt;d->vp={};d->clip={};if(d->onAttachmentBind)d->onAttachmentBind(slot,rt);return d->binds==d->failBind?E_FAIL:S_OK;}} SetRenderTargetHook;
 struct DsHook{explicit operator bool()const{return true;}template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* z){++d->depthBinds;d->depth=z;if(d->onAttachmentBind)d->onAttachmentBind(4,z);return d->depthBinds==d->failDepthBind?E_FAIL:S_OK;}} SetDepthStencilSurfaceHook;
 unsigned creates=0,copies=0,fills=0,composes=0,copyFail=0,copyReentry=0;
@@ -5381,6 +5381,41 @@ int main(){
   const bool handled=R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty);
   assert(handled&&draws==(fault?0u:2u));
   if(fault)assert(dirty&&hr==E_FAIL);
+  reset();++cases;
+ }
+ // An early capture callback must not start another isolated producer.
+ for(unsigned fault=0;fault<4;++fault){
+  reset();IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  game.rt[0]=TrackedRenderTarget=&aux;game.samples[0]=&texture;
+  bool dirty=false;HRESULT hr=E_FAIL;unsigned draws=0;
+  auto draw=[&](){++draws;return S_OK;};
+  // Capture starts before the first graph read; a nested candidate may
+  // neither raster nor release the original reservation.
+  static unsigned mode;mode=fault;
+  game.onScissorRead=+[](){
+   game.onScissorRead=nullptr;
+   assert(ExternalAtomicCandidates.sceneTransferInFlight);
+   if(mode==1){
+    bool nestedDirty=false;HRESULT nestedHr=E_FAIL;
+    auto nested=[](){assert(false);return S_OK;};
+    assert(!R7TrySceneAuxiliaryRaster(&game,nested,true,nestedHr,nestedDirty,1,true));
+    assert(ExternalAtomicCandidates.sceneTransferInFlight);
+   }
+   if(mode==2){++ExternalAtomicCandidates.generation;ExternalAtomicCandidates.sceneTransferInFlight=true;}
+  };
+  if(fault==3)game.onSample=+[](){
+   game.onSample=nullptr;
+   game.mesh.vc[64*4]+=1.0f; // a bypassed writer, no serial change
+  };
+  const bool handled=R7TrySceneAuxiliaryRaster(&game,draw,true,hr,dirty,1,true);
+  if(!fault){assert(handled&&!dirty&&draws==2&&hr==S_OK&&!ExternalAtomicCandidates.sceneTransferInFlight);}
+  if(fault==1){assert(!draws&&!ExternalAtomicReplayEpoch&&!ExternalAtomicCandidates.sceneTransferInFlight);}
+  if(fault==2){assert(handled&&dirty&&!draws&&hr==E_FAIL&&ExternalAtomicCandidates.sceneTransferInFlight);}
+  if(fault==3)assert(handled&&dirty&&!draws&&hr==E_FAIL&&!ExternalAtomicReplayEpoch&&
+      !ExternalAtomicCandidates.sceneTransferInFlight);
   reset();++cases;
  }
  std::cout<<"R7_AUXILIARY_FILL_PROVENANCE_PASS "<<cases<<"\n";
