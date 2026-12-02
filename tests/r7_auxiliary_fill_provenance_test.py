@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Actual R7 standalone auxiliary creation/fill/copy owner, with D3D9 mocks."""
 from pathlib import Path
-import subprocess,tempfile
+import subprocess,tempfile,re
 s=Path("src/vr/d3d9/stereo_renderer_r7.inc").read_text()
 a=s.index("constexpr GUID R7AuxiliaryCreationGuid")
 b=s.index("// UpdateSurface can upload",a)
@@ -63,6 +63,18 @@ R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9* d,unsigned eye,IDire
  return SUCCEEDED(hr)?R7CandidateSeedResult::Seeded:R7CandidateSeedResult::Unavailable;
 }
 '''
+# Extract the production mesh member, owner-local fields and shader setters.
+# The same device below owns mesh state and auxiliary targets.
+gpu=Path("src/vr/game/dino_external_d3d9.hpp").read_text()
+shader=Path("src/vr/game/dino_external_pbr_shader.hpp").read_text()
+mesh_draw=gpu[gpu.index("    GpuDrawResult DrawNativeScene("):gpu.index("\n};\ninline GpuOwner& GlobalGpu()")]
+mesh_type=gpu[gpu.index("    struct GpuMesh {"):gpu.index("    Model cpu_{};")]
+mesh_dashboard=gpu[gpu.index("    const DashboardBinding* DashboardFor("):gpu.index("\npublic:\n    explicit GpuOwner")]
+pbr=shader[shader.index("    template<class Current>\n    HRESULT SetWorldGuarded("):shader.rindex("\n};")]
+known={"D3DRS_ZENABLE","D3DRS_STENCILENABLE","D3DRS_COLORWRITEENABLE","D3DPT_TRIANGLELIST",
+       "D3DCOLORWRITEENABLE_RED","D3DCOLORWRITEENABLE_GREEN","D3DCOLORWRITEENABLE_BLUE","D3DCOLORWRITEENABLE_ALPHA"}
+names=sorted(set(re.findall(r"\bD3D(?:RS_|TS_|ZB_|CMP_|BLENDOP_|BLEND_|COLORWRITEENABLE_|VBF_|FILL_|CULL_|SAMP_|TADDRESS_|TEXF_|TSS_|TA_|TOP_|TTFF_|FVF_|SBT_|PT_)\w+",mesh_draw+pbr))-known)
+mesh_enums="enum : unsigned { "+",".join(f"{name}={i+200}" for i,name in enumerate(names))+" };\n"
 stub=r'''
 #define __stdcall
 #include <cassert>
@@ -73,7 +85,7 @@ stub=r'''
 using HRESULT=int;using UINT=unsigned;using DWORD=unsigned;using BOOL=int;using INT=int;
 using HANDLE=void*;using D3DFORMAT=unsigned;using D3DMULTISAMPLE_TYPE=unsigned;using LONG=int;
 using D3DCOMPOSERECTSOP=unsigned;using D3DCOLOR=unsigned;using D3DTEXTUREFILTERTYPE=unsigned;
-constexpr BOOL FALSE=0;
+constexpr BOOL FALSE=0,TRUE=1;
 using D3DPOOL=unsigned;constexpr DWORD D3DUSAGE_RENDERTARGET=1,D3DPOOL_DEFAULT=0,D3DMULTISAMPLE_NONE=0;
 constexpr HRESULT S_OK=0,E_FAIL=-1,D3DERR_NOTFOUND=-2;
 bool FAILED(HRESULT hr){return hr<0;}bool SUCCEEDED(HRESULT hr){return hr>=0;}
@@ -87,8 +99,11 @@ constexpr DWORD D3DRS_ZENABLE=7,D3DRS_STENCILENABLE=52,D3DRS_COLORWRITEENABLE=16
 constexpr DWORD D3DCLEAR_TARGET=1,D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4,D3DUSAGE_DEPTHSTENCIL=2,D3DDMAPSAMPLER=256,D3DRTYPE_TEXTURE=3,D3DRTYPE_CUBETEXTURE=4,D3DRTYPE_VOLUMETEXTURE=5;
 constexpr D3DFORMAT D3DFMT_D16=80,D3DFMT_D32=71,D3DFMT_D24X8=77,D3DFMT_D24S8=75,D3DFMT_D24X4S4=79,D3DFMT_D15S1=73,D3DFMT_D24FS8=83;
 bool FormatHasStencil(D3DFORMAT f){return f==D3DFMT_D24S8||f==D3DFMT_D24X4S4||f==D3DFMT_D15S1||f==D3DFMT_D24FS8;}
-struct IDirect3DVertexBuffer9{unsigned refs=0;};
-struct IDirect3DIndexBuffer9{unsigned refs=0;};
+struct IDirect3DVertexBuffer9{unsigned refs=0,kind=0;void Release();};
+struct IDirect3DIndexBuffer9{unsigned refs=0;void Release();};
+struct IDirect3DVertexShader9{unsigned refs=0;void Release(){assert(refs);--refs;}};
+struct IDirect3DPixelShader9{unsigned refs=0;void Release(){assert(refs);--refs;}};
+struct IDirect3DVertexDeclaration9{unsigned refs=0;void Release(){assert(refs);--refs;}};
 IDirect3DVertexBuffer9 vb;IDirect3DIndexBuffer9 ib;
 struct IDirect3DSurface9{
  std::uint64_t id=0,textureId=0,depthTextureId=0;unsigned refs=0;bool tagFail=false;unsigned pixels=0,edge=0;D3DSURFACE_DESC desc{};bool textureParent=false,containerFail=false;
@@ -101,7 +116,7 @@ struct IDirect3DSurface9{
 };
 IDirect3DSurface9 left,right,ld,rd,cl,cr,czl,czr,aux,unknown,third,fourth,privateCopies[8],auxZ,auxZ2,privateZ[8];
 bool depthTagged=false;bool R7ReadDepthRetention(IDirect3DSurface9* p,std::uint64_t& tag) noexcept{tag=0;return depthTagged&&(p==&auxZ||p==&auxZ2);}
-struct IDirect3DBaseTexture9{unsigned refs=0;DWORD type=D3DRTYPE_TEXTURE;DWORD GetType(){return type;}void AddRef(){++refs;}};
+struct IDirect3DBaseTexture9{unsigned refs=0;DWORD type=D3DRTYPE_TEXTURE;DWORD GetType(){return type;}void AddRef(){++refs;}void Release();};
 struct D3DVOLUME_DESC{DWORD Usage=0;};
 struct IDirect3DDevice9;
 struct IDirect3DTexture9:IDirect3DBaseTexture9{
@@ -123,13 +138,70 @@ struct IDirect3D9{
   return unsupported?E_FAIL:S_OK;
  }
 } api;
+''' + mesh_enums + r'''
+using D3DRENDERSTATETYPE=unsigned;using D3DTRANSFORMSTATETYPE=unsigned;
+using D3DSAMPLERSTATETYPE=unsigned;using D3DTEXTURESTAGESTATETYPE=unsigned;
+constexpr DWORD D3DCOLORWRITEENABLE_RED=1,D3DCOLORWRITEENABLE_GREEN=2,D3DCOLORWRITEENABLE_BLUE=4,D3DCOLORWRITEENABLE_ALPHA=8;
+struct D3DMATRIX {float m[4][4]{};};
+#define _34 m[2][3]
+struct MeshPhysical {
+ IDirect3DVertexShader9* vs=nullptr;IDirect3DPixelShader9* ps=nullptr;IDirect3DVertexDeclaration9* decl=nullptr;
+ DWORD fvf=0;std::array<UINT,2> freq{1,1};std::array<DWORD,512> raster{};
+ std::array<D3DMATRIX,512> matrix{};std::array<std::array<DWORD,512>,3> sample{},route{};
+ std::array<float,60> vc{};std::array<float,8> pc{};
+ bool Same(const MeshPhysical& b)const{
+  return vs==b.vs&&ps==b.ps&&decl==b.decl&&fvf==b.fvf&&freq==b.freq&&raster==b.raster&&
+   sample==b.sample&&route==b.route&&vc==b.vc&&pc==b.pc&&!std::memcmp(matrix.data(),b.matrix.data(),sizeof(matrix));
+ }
+};
+struct MeshSnapshot {
+ MeshPhysical p{};std::array<IDirect3DBaseTexture9*,21> textures{};
+ IDirect3DVertexBuffer9* vb=nullptr;IDirect3DIndexBuffer9* ib=nullptr;
+ UINT offset=0,stride=0;DWORD z=0,stencil=0,colorMask=0;
+ bool Same(const MeshSnapshot& b)const{return p.Same(b.p)&&textures==b.textures&&vb==b.vb&&ib==b.ib&&
+  offset==b.offset&&stride==b.stride&&z==b.z&&stencil==b.stencil&&colorMask==b.colorMask;}
+};
+struct IDirect3DStateBlock9;
 struct IDirect3DDevice9{
+ MeshPhysical mesh{};IDirect3DVertexDeclaration9 fvfDecl{};
+ unsigned meshBlocks=0,meshApplies=0,failMeshApply=0;
+ template<class T>HRESULT getMeshRef(T* value,T** out){*out=value;if(value)++value->refs;return S_OK;}
+ HRESULT GetStreamSourceFreq(UINT slot,UINT* value){*value=mesh.freq[slot];return S_OK;}
+ HRESULT SetStreamSourceFreq(UINT slot,UINT value){mesh.freq[slot]=value;return S_OK;}
+ HRESULT GetVertexShader(IDirect3DVertexShader9** out){return getMeshRef(mesh.vs,out);}
+ HRESULT GetPixelShader(IDirect3DPixelShader9** out){return getMeshRef(mesh.ps,out);}
+ HRESULT GetVertexDeclaration(IDirect3DVertexDeclaration9** out){return getMeshRef(mesh.decl,out);}
+ HRESULT GetFVF(DWORD* out){*out=mesh.fvf;return S_OK;}
+ HRESULT SetVertexShader(IDirect3DVertexShader9* value){mesh.vs=value;return S_OK;}
+ HRESULT SetPixelShader(IDirect3DPixelShader9* value){mesh.ps=value;return S_OK;}
+ HRESULT SetVertexDeclaration(IDirect3DVertexDeclaration9* value){mesh.decl=value;mesh.fvf=0;return S_OK;}
+ HRESULT SetFVF(DWORD value){mesh.fvf=value;mesh.decl=&fvfDecl;return S_OK;}
+ HRESULT GetTransform(UINT key,D3DMATRIX* out){*out=mesh.matrix[key];return S_OK;}
+ HRESULT SetTransform(UINT key,const D3DMATRIX* value){mesh.matrix[key]=*value;return S_OK;}
+ HRESULT GetSamplerState(UINT slot,UINT key,DWORD* out){*out=mesh.sample[slot][key];return S_OK;}
+ HRESULT SetSamplerState(UINT slot,UINT key,DWORD value){mesh.sample[slot][key]=value;return S_OK;}
+ HRESULT GetTextureStageState(UINT slot,UINT key,DWORD* out){*out=mesh.route[slot][key];return S_OK;}
+ HRESULT SetTextureStageState(UINT slot,UINT key,DWORD value){mesh.route[slot][key]=value;return S_OK;}
+ HRESULT GetVertexShaderConstantF(UINT i,float* out,UINT n){assert(i+n<=15);std::memcpy(out,mesh.vc.data()+4*i,16*n);return S_OK;}
+ HRESULT GetPixelShaderConstantF(UINT i,float* out,UINT n){assert(i+n<=2);std::memcpy(out,mesh.pc.data()+4*i,16*n);return S_OK;}
+ HRESULT SetVertexShaderConstantF(UINT i,const float* src,UINT n){assert(i+n<=15);std::memcpy(mesh.vc.data()+4*i,src,16*n);return S_OK;}
+ HRESULT SetPixelShaderConstantF(UINT i,const float* src,UINT n){assert(i+n<=2);std::memcpy(mesh.pc.data()+4*i,src,16*n);return S_OK;}
+ HRESULT CreateStateBlock(UINT,IDirect3DStateBlock9** out);
+ HRESULT DrawIndexedPrimitive(UINT,UINT,UINT,UINT,UINT,UINT){assert(false);return E_FAIL;}
+ MeshSnapshot CaptureMesh()const{
+  MeshSnapshot snap{};snap.p=mesh;std::copy(std::begin(samples),std::end(samples),snap.textures.begin());
+  snap.vb=stream;snap.ib=indices;snap.offset=offset;snap.stride=stride;snap.z=z;snap.stencil=stencil;snap.colorMask=colorMask;return snap;
+ }
+ void ApplyMesh(const MeshSnapshot& snap){
+  mesh=snap.p;std::copy(snap.textures.begin(),snap.textures.end(),std::begin(samples));
+  stream=snap.vb;indices=snap.ib;offset=snap.offset;stride=snap.stride;z=snap.z;stencil=snap.stencil;colorMask=snap.colorMask;
+ }
  HRESULT GetCreationParameters(D3DDEVICE_CREATION_PARAMETERS* cp){*cp={};return S_OK;}
  HRESULT GetDirect3D(IDirect3D9** out){*out=&api;++api.refs;return S_OK;}
  IDirect3DSurface9* rt[4]{&left,nullptr,nullptr,nullptr};
  IDirect3DSurface9* depth=nullptr;DWORD z=0,stencil=0,colorMask=15;bool depthFail=false,colorMaskFail=false,colorMaskSetFail=false;
  HRESULT GetDepthStencilSurface(IDirect3DSurface9** p){*p=depth;if(depth)++depth->refs;return depthFail?E_FAIL:depth?S_OK:D3DERR_NOTFOUND;}
- HRESULT GetRenderState(DWORD state,DWORD* p){*p=state==D3DRS_ZENABLE?z:state==D3DRS_COLORWRITEENABLE?colorMask:stencil;return state==D3DRS_COLORWRITEENABLE&&colorMaskFail?E_FAIL:S_OK;}
+ HRESULT GetRenderState(DWORD state,DWORD* p){*p=state==D3DRS_ZENABLE?z:state==D3DRS_COLORWRITEENABLE?colorMask:state==D3DRS_STENCILENABLE?stencil:mesh.raster[state];return state==D3DRS_COLORWRITEENABLE&&colorMaskFail?E_FAIL:S_OK;}
  unsigned sets=0,failSet=0,skipSet=0;void (*onSet)()=nullptr;
  HRESULT SetTexture(DWORD slot,IDirect3DBaseTexture9* p){const unsigned i=slot<16?slot:slot-D3DDMAPSAMPLER+16;
   ++sets;if(sets!=skipSet)samples[i]=p;if(onSet)onSet();return sets==failSet?E_FAIL:S_OK;}
@@ -143,7 +215,13 @@ struct IDirect3DDevice9{
  }
  IDirect3DVertexBuffer9* stream=&vb;IDirect3DIndexBuffer9* indices=&ib;UINT offset=16,stride=32;
  bool failStreamGet=false,failIndexGet=false,failStreamSet=false,failIndexSet=false,skipStreamSet=false,skipIndexSet=false;
- HRESULT SetRenderState(DWORD state,DWORD value){assert(state==D3DRS_COLORWRITEENABLE);if(colorMaskSetFail)return E_FAIL;colorMask=value;return S_OK;}
+ HRESULT SetRenderState(DWORD state,DWORD value){
+  if(state==D3DRS_COLORWRITEENABLE){if(colorMaskSetFail)return E_FAIL;colorMask=value;}
+  else if(state==D3DRS_ZENABLE)z=value;
+  else if(state==D3DRS_STENCILENABLE)stencil=value;
+  else mesh.raster[state]=value;
+  return S_OK;
+ }
  void (*onStreamGet)()=nullptr;void (*onIndexGet)()=nullptr;
  HRESULT GetStreamSource(UINT,IDirect3DVertexBuffer9** out,UINT* o,UINT* s){*out=stream;if(*out)++(*out)->refs;*o=offset;*s=stride;if(onStreamGet)onStreamGet();return failStreamGet?E_FAIL:S_OK;}
  HRESULT GetIndices(IDirect3DIndexBuffer9** out){*out=indices;if(*out)++(*out)->refs;if(onIndexGet)onIndexGet();return failIndexGet?E_FAIL:S_OK;}
@@ -163,6 +241,17 @@ struct IDirect3DDevice9{
  unsigned rtGets=0;
  HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** out){++rtGets;*out=rt[slot];if(*out){++(*out)->refs;return S_OK;}return D3DERR_NOTFOUND;}
 } game,other;
+struct IDirect3DStateBlock9{
+ IDirect3DDevice9* device;MeshSnapshot saved{};
+ HRESULT Capture(){saved=device->CaptureMesh();return S_OK;}
+ HRESULT Apply(){
+  device->ApplyMesh(saved);
+  if(++device->meshApplies==device->failMeshApply){device->mesh.raster[D3DRS_ZWRITEENABLE]^=1;return E_FAIL;}
+  return S_OK;
+ }
+ void Release(){delete this;}
+};
+HRESULT IDirect3DDevice9::CreateStateBlock(UINT,IDirect3DStateBlock9** out){++meshBlocks;*out=new IDirect3DStateBlock9{this,{}};return S_OK;}
 using IDirect3DDevice9Ex=IDirect3DDevice9;
 HRESULT IDirect3DTexture9::GetDevice(IDirect3DDevice9** out){*out=wrongDevice?&other:&game;++(*out)->refs;return S_OK;}
 HRESULT IDirect3DSurface9::GetContainer(const GUID& g,void** out){
@@ -193,6 +282,9 @@ void ReleaseCom(IDirect3DIndexBuffer9*& p){
 void ReleaseCom(IDirect3DSurface9*& p){
  if(p){auto* saved=p;assert(p->refs);--p->refs;p=nullptr;if(onSurfaceRelease)onSurfaceRelease(saved);}
 }
+void IDirect3DBaseTexture9::Release(){auto* p=this;ReleaseCom(p);}
+void IDirect3DVertexBuffer9::Release(){auto* p=this;ReleaseCom(p);}
+void IDirect3DIndexBuffer9::Release(){auto* p=this;ReleaseCom(p);}
 auto* BackBuffer=&left;auto* RightEyeSurface=&right;auto* TrackedDepthStencil=&ld;auto* RightEyeDepth=&rd;
 IDirect3DSurface9* TrackedRenderTarget=&left;
 void R7ForgetSharedSurface(IDirect3DDevice9*,IDirect3DSurface9*) noexcept;
@@ -284,10 +376,9 @@ struct CopyHook{
  }
 } StretchRectHook;
 '''
-# Share the production whole-vehicle stage and actual sparse MRT/INTZ
-# owners in one translation unit. GpuOwner/D3D9 remain explicit mocks.
-gpu=(Path("src/vr/game/dino_external_d3d9.hpp")).read_text()
-gpu_types=gpu[gpu.index("enum class IsolatedMeshPass"):gpu.index("class GpuOwner")]
+# Share the production whole-vehicle mesh member, stage and sparse MRT/INTZ
+# owners on one physical device. Resource upload and COM are still mocked.
+gpu_types=gpu[gpu.index("enum class FerrariModelSlot"):gpu.index("class GpuOwner")]
 eye_proof=Path("src/vr/game/external_car_eye_transform_proof.hpp").read_text().replace("#pragma once","")
 stage=s[s.index("bool R7PrepareVehicleEyeTransforms("):s.index("void R7SetDirectResetRasterOwner(",s.index("bool R7PrepareVehicleEyeTransforms("))]
 outer=s[s.index("bool R7VerifyNativeOuterRestore("):s.index("        // Candidate-only sampler verification")]
@@ -295,7 +386,6 @@ resource_current=s[s.index("bool R7VehicleResourcesCurrent("):s.index("R7StagedT
 ordered_support=r'''
 #include <cmath>
 #include <array>
-struct D3DMATRIX {float m[4][4]{};};
 struct TestFov {float angleLeft=0,angleRight=0,angleUp=0,angleDown=0;};
 namespace OutRunVRRenderer {struct LatchedStereoFrame {bool valid=false;std::uint32_t poseSequence=0;TestFov eyeFov[2]{};float eyeOffset[2][3]{},eyeOrientation[2][4]{},effectiveEyeOrientation[2][4]{},effectiveEyePosition[2][3]{};};}
 OutRunVRRenderer::LatchedStereoFrame FrameStereoMetadata,R7StagedVehicleStereo;
@@ -314,7 +404,8 @@ IDirect3DDevice9* R7ExpectedPhysicalPresentDevice=nullptr;
 bool HostDirectTransportReady(){return true;}
 bool GameplayActive(){return true;}
 bool AnyAuxRenderTargetActive(){return false;}
-unsigned orderedRestoreErrors=0,orderedRaw=0,orderedPhase=0,orderedFailAt=0,orderedTags[10]{};
+unsigned orderedRestoreErrors=0,orderedRaw=0,orderedFailAt=0,orderedTags[10]{};
+bool orderedPbr=false;
 void NoteRestoreFailure(const char*){++orderedRestoreErrors;}
 constexpr int D3DPT_TRIANGLELIST=4;
 struct OrderedDrawHook{
@@ -322,48 +413,96 @@ struct OrderedDrawHook{
  template<class H>H stdcall(IDirect3DDevice9* d,int,int,UINT,UINT,UINT,UINT){
   assert(InternalStereoPass&&d->rt[0]&&(d->rt[0]==&cl||d->rt[0]==&cr));
   assert(d->depth==(d->rt[0]==&cl?&czl:&czr)&&!d->rt[1]&&!d->rt[2]&&!d->rt[3]);
-  assert(orderedRaw<10);orderedTags[orderedRaw++]=orderedPhase;
+  assert(d->stream&&d->indices&&d->samples[0]);
+  const unsigned phase=d->stream->kind;
+  const bool rightEye=d->rt[0]==&cr;
+  assert(d->mesh.matrix[D3DTS_VIEW].m[3][0]==(rightEye?0.06f:0.f));
+  assert(d->mesh.matrix[D3DTS_PROJECTION].m[2][0]==(rightEye?1.f:-1.f));
+  assert(d->z==D3DZB_TRUE&&d->mesh.raster[D3DRS_ZWRITEENABLE]==static_cast<DWORD>(phase==2?FALSE:TRUE));
+  assert(d->mesh.raster[D3DRS_ALPHABLENDENABLE]==static_cast<DWORD>(phase==2?TRUE:FALSE));
+  if(orderedPbr){
+   assert(d->mesh.vs&&d->mesh.ps&&d->mesh.vc[28]==(rightEye?0.06f:0.f));
+   assert((d->samples[1]!=nullptr)==(phase!=2)&&(d->samples[2]!=nullptr)==(phase!=2));
+  }else assert(!d->mesh.vs&&!d->mesh.ps);
+  assert(orderedRaw<10);orderedTags[orderedRaw++]=phase;
   if(orderedRaw==orderedFailAt)return E_FAIL;
   ++d->rt[0]->pixels;
-  if(orderedPhase!=2)++d->depth->pixels;
+  if(phase!=2)++d->depth->pixels;
   return S_OK;
  }
 } DrawIndexedPrimitiveHook;
+namespace OutRunVR::GameSemantic {struct ScopedExternalVehicleSemantic {~ScopedExternalVehicleSemantic(){}};}
 namespace OutRunVR::DinoSidecar {
- enum class FerrariModelSlot : unsigned char {F50,GenericId};
- struct DashboardTelemetry {float speedKph=0.f,rpm=0.f;std::uint32_t gear=0;bool valid=false;};
- struct MeshDrawReceipt {bool stateMayBeDirty=false;};
-'''+gpu_types+r'''
- struct MockOrderedGpu {
-  bool dashboard=false;
-  bool HasGlassMeshes(){return !dashboard;}
-  bool ReadyForCandidateSeed(IDirect3DDevice9* d,FerrariModelSlot,unsigned char)const{return d==&game;}
-  bool IsolatedCandidateSeedAdmitted(std::uint64_t epoch)const{return epoch==PresentEpoch;}
-  bool CandidateResourceCurrent(IDirect3DDevice9* d,FerrariModelSlot slot,unsigned char car,
-      std::uint64_t generation,std::uint64_t epoch)const{return generation==1&&ReadyForCandidateSeed(d,slot,car)&&IsolatedCandidateSeedAdmitted(epoch);}
-  unsigned HasEmbeddedSpeedAndRpm(){return 0;}unsigned EmbeddedGearMask(){return 0;}
-  GpuDrawResult DrawNativeScene(IDirect3DDevice9* d,const D3DMATRIX&,const D3DMATRIX& view,
-      const D3DMATRIX& projection,const DashboardTelemetry&,unsigned,std::uint64_t,std::uint64_t,unsigned,
-      const IsolatedEyeRaster* raster,IsolatedMeshPass phase=IsolatedMeshPass::All,const IsolatedMeshInterleave* between=nullptr){
-   GpuDrawResult out{};assert(!between);
-   const bool rightEye=d->rt[0]==&cr;
-   assert(view.m[3][0]==(rightEye?0.06f:0.f)&&projection.m[2][0]==(rightEye?1.f:-1.f));
-   orderedPhase=dashboard?1u:phase==IsolatedMeshPass::GlassOnly?2u:0u;
-   const unsigned count=phase==IsolatedMeshPass::GlassOnly?1:2;
-   for(unsigned i=0;i<count;++i){
-    if(!raster->Current()||FAILED(raster->draw(raster->context,3,1,nullptr,[](void*) noexcept{return true;})))return out;
-   }
-   out.isolatedEyeComplete=raster->Restorable()&&raster->Current();return out;
+struct ScopedExternalPbrStereo {ScopedExternalPbrStereo(IDirect3DVertexShader9*,IDirect3DPixelShader9*){}};
+bool RuntimeExternalCarAtomicStageReady(){return false;}
+struct PbrShaders{
+ IDirect3DVertexShader9* vs_=nullptr;IDirect3DPixelShader9* ps_=nullptr;
+ IDirect3DVertexShader9* VertexShader()const{return vs_;}
+ IDirect3DPixelShader9* PixelShader()const{return ps_;}
+''' + pbr + r'''
+};
+''' + gpu_types + r'''
+class OrderedGpu {
+''' + mesh_type + r'''
+ Model cpu_{};ExternalTextureAliasPlan textureAliases_{};
+ std::vector<GpuMesh> meshes_;
+ std::vector<IDirect3DTexture9*> textures_,normals_,orms_;
+ std::vector<bool> ormLuminance_;
+ PbrShaders pbrShaders_{};
+ bool pbrReady_=false,gpuBusy_=false;unsigned gpuRetirementDepth_=0;
+ IDirect3DDevice9* owner_=&game;std::uint64_t gpuGeneration_=1;
+ struct GpuOperation{bool& busy;explicit GpuOperation(bool& flag):busy(flag){busy=true;}~GpuOperation(){busy=false;}};
+ enum class Preparation{Ready};Preparation preparation_=Preparation::Ready;
+ SidecarRole role_;
+ ExternalStereoRetryPolicy stereoRetry_;ExternalIsolatedRetryPolicy isolatedRetry_;
+ bool EnsureResources(IDirect3DDevice9*){assert(false);return false;}
+ void QuarantineFailedSubmission(IDirect3DDevice9*){assert(false);}
+ std::array<IDirect3DVertexBuffer9,3> buffers{};
+ std::array<IDirect3DIndexBuffer9,3> indices{};
+ std::array<IDirect3DTexture9,4> maps{};
+ IDirect3DVertexShader9 vertexShader{};IDirect3DPixelShader9 pixelShader{};
+''' + mesh_dashboard + r'''
+public:
+ explicit OrderedGpu(SidecarRole role):role_(role){}
+ void Init(bool usePbr){
+  assert(RefsBalanced());pbrReady_=usePbr;cpu_={};meshes_.clear();
+  textures_={&maps[0],&maps[1]};normals_={&maps[2],nullptr};orms_={&maps[3],nullptr};
+  textureAliases_.albedo={0,1};textureAliases_.normal={0,1};textureAliases_.orm={0,1};
+  ormLuminance_={false,false};cpu_.pbrMaterials.resize(2);
+  cpu_.pbrMaterials[0].normal.dds={1};cpu_.pbrMaterials[0].orm.dds={1};
+  pbrShaders_.vs_=&vertexShader;pbrShaders_.ps_=&pixelShader;
+  const bool dashboard=role_==SidecarRole::DashboardOverlay;
+  if(dashboard){DashboardBinding binding{};binding.inputMax=100.f;binding.angleMaxRad=1.f;cpu_.dashboardBindings.push_back(binding);}
+  for(unsigned i=0;i<(dashboard?2u:3u);++i){
+   const bool glass=!dashboard&&i==2;buffers[i].kind=dashboard?1u:glass?2u:0u;
+   meshes_.push_back({&buffers[i],&indices[i],3,3,glass?1u:0u,dashboard&&i==0?0:-1,glass,{0,0,1}});
   }
- };
- MockOrderedGpu& GlobalGpu(){static MockOrderedGpu body{};return body;}
- MockOrderedGpu& GlobalDashboardGpu(){static MockOrderedGpu dashboard{true};return dashboard;}
+  isolatedRetry_.Reset();assert(isolatedRetry_.AllowSeed(PresentEpoch));
+ }
+ bool RefsBalanced()const{
+  if(vertexShader.refs||pixelShader.refs)return false;
+  for(const auto& b:buffers)if(b.refs)return false;
+  for(const auto& i:indices)if(i.refs)return false;
+  for(const auto& m:maps)if(m.refs)return false;
+  return true;
+ }
+ bool HasGlassMeshes()const{return role_==SidecarRole::Vehicle;}
+ bool ReadyForCandidateSeed(IDirect3DDevice9* d,FerrariModelSlot,unsigned char)const{return d==owner_&&!gpuBusy_;}
+ bool IsolatedCandidateSeedAdmitted(std::uint64_t epoch)const{return isolatedRetry_.Admitted(epoch);}
+ bool CandidateResourceCurrent(IDirect3DDevice9* d,FerrariModelSlot,unsigned char,
+    std::uint64_t generation,std::uint64_t epoch)const{return generation==gpuGeneration_&&d==owner_&&IsolatedCandidateSeedAdmitted(epoch);}
+ unsigned HasEmbeddedSpeedAndRpm()const{return 0;}unsigned EmbeddedGearMask()const{return 0;}
+''' + mesh_draw + r'''
+};
+OrderedGpu& GlobalGpu(){static OrderedGpu body{SidecarRole::Vehicle};return body;}
+OrderedGpu& GlobalDashboardGpu(){static OrderedGpu dashboard{SidecarRole::DashboardOverlay};return dashboard;}
 }
 OutRunVR::DinoSidecar::ExternalVehicleStageInput R7NativePublicationInput{};
 OutRunVR::DinoSidecar::NativeVehicleStageRaster R7NativePublicationRaster{};
 '''+eye_proof+resource_current+stage
 cases=r'''
 void reset(){
+ game.mesh={};game.meshBlocks=game.meshApplies=game.failMeshApply=0;
  useActualMainSeed=false;
  ExternalAtomicReplayEpoch=PresentEpoch=9;R7CandidateBoundarySerial=0;ExternalAtomicCandidates.generation=1;ExternalAtomicCandidates.sceneSamplerMask=0x1fffff;ExternalAtomicCandidates.simultaneousTargets=4;
  ExternalAtomicCandidates.ClearSharedSamples();ExternalAtomicCandidates.sceneTransferInFlight=false;game.depth=TrackedDepthStencil=nullptr;game.z=game.stencil=0;game.depthFail=false;game.colorMask=15;game.colorMaskFail=game.colorMaskSetFail=false;
@@ -4496,12 +4635,16 @@ int main(){
  assert(R7ExecuteSceneSamplerDraw(&game,0,fillDraw,fillDirty)==S_OK&&!fillDirty);++cases;
  reset();
  assert(!left.refs&&!right.refs&&!aux.refs&&!unknown.refs&&!cl.refs&&!cr.refs&&!game.refs&&!texture.refs&&!secondTexture.refs);
- // End-to-end real stage boundary -> actual offscreen producer -> actual
- // sampler consumer -> glass -> final native candidate. No synthetic graph.
- for(unsigned fault=0;fault<5;++fault){
+ // End-to-end production mesh member -> actual offscreen producer -> actual
+ // sampler consumer -> glass -> final native candidate. One physical device.
+ for(bool usePbr:{false,true})for(unsigned fault=0;fault<7;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  orderedPbr=usePbr;GlobalGpu().Init(usePbr);GlobalDashboardGpu().Init(usePbr);
+  game.mesh.freq={3,4};game.mesh.sample[0][D3DSAMP_MINFILTER]=99;
+  game.mesh.raster[D3DRS_ZWRITEENABLE]=88;game.mesh.vc[0]=17.f;game.mesh.pc[0]=19.f;
+  game.mesh.decl=&game.fvfDecl;game.failMeshApply=fault==6?6u:0u;
   useActualMainSeed=true;R7StagedVehicle={};R7NativeCompletedVehicle={};R7NativePublicationInput={};R7NativePublicationRaster={};
-  R7StagedVehicleStereo=OutRunVRRenderer::LatchedStereoFrame{};R7StagedVehicleTargets=0;orderedRaw=orderedRestoreErrors=0;orderedFailAt=fault==4?9u:0u;
+  R7StagedVehicleStereo=OutRunVRRenderer::LatchedStereoFrame{};R7StagedVehicleTargets=0;orderedRaw=orderedRestoreErrors=0;orderedFailAt=fault==4?9u:fault==5?10u:0u;
   NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;
   game.depth=TrackedDepthStencil=&ld;game.rt[0]=TrackedRenderTarget=&left;
   ld.pixels=rd.pixels=czl.pixels=czr.pixels=0;
@@ -4510,6 +4653,7 @@ int main(){
   for(unsigned e=0;e<2;++e)for(unsigned i=0;i<16;++i)nativeEyes[e][i]=i%5==0?1.f:0.f;
   nativeEyes[1][12]=0.06f;
   for(unsigned i=0;i<4;++i)input.world.m[i][i]=input.centerView.m[i][i]=input.centerProjection.m[i][i]=1.f;
+  input.centerProjection._34=1.f;input.dashboard={50.f,3000.f,2,true};
   input.bodyGeneration=input.dashboardGeneration=1;input.includeDashboard=true;
   input.nativeFrame=1;input.pose=7;input.player=1;
   input.nativeCurrent=input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept{return true;};
@@ -4548,7 +4692,9 @@ int main(){
     }
     restoreMain();replay.CloseAtBoundary(true);
    };
-   body();assert(replay.AuxiliaryGap()&&orderedRaw==8);
+   const auto stockBefore=game.CaptureMesh();
+   body();assert(replay.AuxiliaryGap()&&orderedRaw==8&&game.CaptureMesh().Same(stockBefore));
+   assert(game.meshBlocks==4&&game.meshApplies==4&&GlobalGpu().RefsBalanced()&&GlobalDashboardGpu().RefsBalanced());
    for(unsigned eye=0;eye<2;++eye){
     if(eye&&fault==1)break;
     currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
@@ -4601,8 +4747,10 @@ int main(){
    restoreMain();body();body();
   }
   const auto result=FinishNativeVehicleReplacement(&game,input,replay);
-  assert(result==(fault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
-  assert(R7StagedVehicleCurrent(&game)==!fault&&orderedRestoreErrors==0);
+  assert(result==(fault==6?IsolatedStageResult::DirtyRestore:fault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+  assert(R7StagedVehicleCurrent(&game)==!fault&&orderedRestoreErrors==unsigned(fault==6));
+  assert(GlobalGpu().RefsBalanced()&&GlobalDashboardGpu().RefsBalanced()&&!game.fvfDecl.refs);
+  if(!fault||fault>=4)assert(game.meshBlocks==unsigned(fault==4?5:6)&&game.meshApplies==game.meshBlocks);
   assert(game.rt[0]==&left&&game.depth==&ld&&!game.rt[2]&&!InternalStereoPass);
   if(!fault){
    const unsigned order[]{0,0,1,1,0,0,1,1,2,2};
@@ -4616,6 +4764,15 @@ int main(){
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
- p=Path(tmp);(p/"test.cpp").write_text(native_types+semantic+stub+seal+native_semantics+s[a:b]+admission_support+actual_admission+main_stub+main_replay+ordered_support+cases)
- subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror",str(p/"test.cpp"),"-o",str(p/"test")],check=True)
+ p=Path(tmp)
+ mesh_headers=r'''#include "external_car_texture_alias.hpp"
+#include "external_car_pbr_constants.hpp"
+#include "external_car_draw_order.hpp"
+#include "external_car_pbr_eye_math.hpp"
+#include "external_car_pbr_normal_math.hpp"
+#include "external_car_stereo_retry.hpp"
+#include "dino_external_original_car_gate.hpp"
+'''
+ (p/"test.cpp").write_text(mesh_headers+native_types+semantic+stub+seal+native_semantics+s[a:b]+admission_support+actual_admission+main_stub+main_replay+ordered_support+cases)
+ subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-I",str(Path("src/vr/game").resolve()),str(p/"test.cpp"),"-o",str(p/"test")],check=True)
  subprocess.run([str(p/"test")],check=True)
