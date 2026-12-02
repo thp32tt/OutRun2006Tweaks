@@ -297,6 +297,19 @@ class FeatureBatchPromptTests(unittest.TestCase):
         self.assertNotIn("obsolete single-defect check", p)
         self.assertLess(len(p), 1900)
 
+    def test_active_ext16_missing_policy_keeps_feature_batch(self):
+        q = fixture()
+        work = {"id": "EXT16-011", "stage": "source_fix", "status": "ACTIVE",
+                "continuous_debug": True, "title": "actual implementation"}
+        q["work"].append(work)
+        q["active_work_id"] = work["id"]
+        p = _module.make_external_prompt(work, q, "a"*40, True)
+        self.assertIn("MODE=FEATURE_BATCH", p)
+        self.assertIn("20분 이상", p)
+        self.assertNotIn("결함을 1개 찾아", p)
+        q["development_batch_policy"] = {"enabled": False}
+        self.assertNotIn("MODE=FEATURE_BATCH", _module.make_external_prompt(work, q, "a"*40, True))
+
     def test_feature_batch_is_opt_in_and_scoped(self):
         q = fixture()
         work = q["work"][0]
@@ -306,6 +319,71 @@ class FeatureBatchPromptTests(unittest.TestCase):
         work["continuous_debug"] = True
         self.assertNotIn("MODE=FEATURE_BATCH",
                          _module.make_external_prompt(work, q, "b"*40, True))
+
+
+class FeatureFollowupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_serial_followup_requires_fresh_stable_reply_and_respects_guards(self):
+        now = datetime(2026, 12, 2, 14, 0, tzinfo=timezone(timedelta(hours=9)))
+        queue = fixture()
+        work = {"id": "EXT16-011", "stage": "source_fix", "status": "ACTIVE",
+                "continuous_debug": True, "title": "feature"}
+        queue["work"].append(work)
+        queue["active_work_id"] = work["id"]
+        page = SimpleNamespace(url="https://chatgpt.com/g/project/c/test", is_closed=lambda: False)
+        slot = SimpleNamespace(name="A", url=page.url, runs=1)
+        reg = SimpleNamespace(slots=[slot])
+        state = {"batch_started_at": now.isoformat(), "batch_last_send_at": now.isoformat(),
+                 "batch_task_id": work["id"], "batch_chat_url": page.url, "batch_followups": 0,
+                 "batch_response_before_send": _module.response_fingerprint("old")}
+        q = {"ferrari_external_simple_A": state}
+        host = {
+            "_parse_iso": lambda raw: datetime.fromisoformat(raw) if raw else None,
+            "is_slot_project_url": lambda *args: True,
+            "detect_busy": AsyncMock(return_value=False),
+            "detect_rate_limit": AsyncMock(return_value=False),
+            "detect_limit": AsyncMock(return_value=False),
+            "detect_conversation_limit": AsyncMock(return_value=False),
+            "load_registry": lambda _: reg, "send_guard_reason": lambda *args: "",
+            "last_assistant_text": AsyncMock(return_value="old"),
+            "save_queue_state": Mock(), "save_registry": Mock(), "write_runtime": Mock(),
+            "CAR_MODEL_GITHUB_REPO": REPO, "CAR_MODEL_TARGET_BRANCH": BRANCH,
+            "github_api_json": lambda _: {"encoding": "base64",
+                "content": base64.b64encode(json.dumps(queue).encode()).decode()},
+            "ensure_logged_in": AsyncMock(return_value=True),
+            "ensure_thinking_level": AsyncMock(return_value=True),
+            "send_message": AsyncMock(return_value="sent"),
+            "note_successful_request": Mock(), "mark_rate_limit": Mock(), "TZ": now.tzinfo,
+        }
+        async def run(seconds):
+            return await _module.continue_feature_batch(None, {"A": page}, q, state,
+                now + timedelta(seconds=seconds), host)
+        self.assertFalse(await run(300))  # stale answer
+        host["last_assistant_text"].return_value = "new feature result"
+        host["detect_busy"].return_value = True
+        self.assertFalse(await run(315))  # never interrupt
+        host["detect_busy"].return_value = False
+        self.assertFalse(await run(330))  # first observation
+        self.assertFalse(await run(345))  # unstable
+        self.assertTrue(await run(360))
+        self.assertEqual(host["send_message"].await_count, 1)
+        self.assertEqual(state["batch_followups"], 1)
+        self.assertFalse(await run(361))
+        self.assertFalse(await run(660))  # previous response consumed
+        host["last_assistant_text"].return_value = "second result"
+        self.assertFalse(await run(675))
+        host["detect_rate_limit"].return_value = True
+        self.assertFalse(await run(705))
+        host["mark_rate_limit"].assert_called_once()
+        host["detect_rate_limit"].return_value = False
+        host["is_slot_project_url"] = lambda *args: False
+        self.assertFalse(await run(720))
+        host["is_slot_project_url"] = lambda *args: True
+        self.assertTrue(await run(735))
+        state["batch_followups"] = 3
+        self.assertFalse(await run(1050))
+        state["batch_followups"] = 2
+        self.assertFalse(await run(1200))
+        self.assertEqual(host["send_message"].await_count, 2)
 
 
 if __name__ == "__main__":

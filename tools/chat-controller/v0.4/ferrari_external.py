@@ -69,13 +69,26 @@ def choose_continuous_debug_work(queue: dict, expected_repo: str, expected_branc
     return dict(item, status="ACTIVE")
 
 
+def feature_batch_enabled(work: dict, queue: dict) -> bool:
+    """Do not silently regress to the one-defect prompt if a handoff drops policy."""
+    policy = queue.get("development_batch_policy") or {}
+    if not work.get("continuous_debug") or work.get("requires_user_headset"):
+        return False
+    if policy.get("enabled") is False:
+        return False
+    if policy.get("enabled") is True and policy.get("work_id") == work["id"]:
+        return True
+    return (work["id"] == "EXT16-011" and queue.get("active_work_id") == work["id"]
+            and queue.get("repository") == "thp32tt/OutRun2006Tweaks"
+            and str(queue.get("target_branch", "")).startswith("automation/ferrari16-external-")
+            and not policy.get("work_id"))
+
+
 def make_external_prompt(work: dict, queue: dict, source_sha: str, continuation: bool,
                          debug_iteration: int = 0, debug_focus: str = "") -> str:
     task_id = work["id"]
     continuous = work.get("continuous_debug") is True
-    batch_policy = queue.get("development_batch_policy") or {}
-    if (continuous and batch_policy.get("enabled") is True
-            and batch_policy.get("work_id") == task_id):
+    if feature_batch_enabled(work, queue):
         # Operator's implementation-first contract takes precedence over
         # the old generic "find one defect + test it" diagnostic template.
         return "\n".join([
@@ -84,10 +97,10 @@ def make_external_prompt(work: dict, queue: dict, source_sha: str, continuation:
             f"QUEUE={EXTERNAL_QUEUE_PATH}; POLICY=development_batch_policy + atomic_stereo_plan. FOCUS={debug_focus}",
             "구현 우선: 기존 A1의 모든 예외 검증을 기다리지 말고 A2 실제 차량 전체 양안 stage, 직접 호출부/수명/복구, 다음 가능한 A3/A4 비활성 기능을 개발. A1은 직접 선행 의존성만 수정.",
             "이번 회차는 기능 묶음 개발이다. 작은 수정 하나, 첫 테스트 PASS, 첫 커밋으로 종료하지 마. 메인 구현 후 실제 호출 경로/연관 자원과 실패 경로까지 연결하고 다음 하위 구현을 같은 응답에서 계속해. 막히면 다음 독립적인 구현 의존성으로 전환.",
-            "가용 실행 예산 대부분을 소스 구현에 사용(목표 개발 80%, 변경 영역 검증 15%, 기록 5%). 시간 채우기/줄 수 할당 금지. 이미 확인한 동일 SHA, 전체 차량 자료, 과거 CI 반복 검증 금지.",
+            "목표 실제 개발 20분 이상, 개발 85%(기존 개발 80% 이상), 검증 10%, 기록 5%. 먼저 RTT/MRT·깊이 보조·그림자/동승자/대시/유리/HUD·GPU 자원 중 미완성 생산 기능을 연속 구현. 첫 테스트 후에도 다음 기능 진행. 시간 채우기, sleep, 동일 SHA/CI 반복 금지.",
             "한 기능 묶음 후 변경 영역 컴파일 및 핵심 양성/음성 테스트 1회. 관련 변경은 가능한 한 한 번에 커밋. 기존 자동 CI 유지; 개별 패치마다 전체 CI/패키지 완료를 기다리지 말고 다음 개발을 진행. 통합/배포 전 최종 exact-SHA 필수 검증은 유지.",
             "기존 v0.03, 양안 원자성, 실제 장면 깊이, 원본 fallback/ABI 보호. 실제 생산 백엔드와 통합 증거 없이 guard 해제 금지. HMD는 UNTESTED; 사설 모델/원본 공개 금지. GitHub/ChatGPT 로컬 우선, N100 최소 사용.",
-            "EXT16-011 ACTIVE 유지. 작업 마무리는 실제 기능 묶음 구현과 연결 후 또는 불가피한 실행 한계에서만. 독립적으로 확인된 결함이 없으면 가짜 수정하지 말고 다음 실제 기능을 구현.",
+            "EXT16-011 ACTIVE 유지. 작업 마무리는 실제 기능 묶음 구현과 연결 후 또는 불가피한 실행 한계에서만. 큐 전체 및 development_batch_policy를 보존. 남은 실행 가능 기능이 있으면 종료하지 말고 계속. 실제 한계로 모두 불가하면 BATCH_STOP=BLOCKED와 이유를 기록.",
             f"짧은 인수 기록만: TASK_ID={task_id}, SOURCE_SHA, 실제 구현 기능/경로, 남은 연결, 변경영역 테스트와 CI 상태, NEXT_SOURCE_ACTION. 중복 점수 금지.",
         ])
     preface = ([
@@ -116,6 +129,106 @@ def make_external_prompt(work: dict, queue: dict, source_sha: str, continuation:
         "새 TASK_ID 발급·기존 중단 프로젝트 재개·우회 커밋·CI-skip 금지. 한 가지 완성된 수정 단위가 끝나면 실제 SHA 기록 후 다음 미완료 하위 단계를 계속 수행.",
         f"끝에 TASK_ID={task_id}, RESULT_SHA=<실제 SHA 또는 NONE>, MATERIAL_DELTA=<실제 변경>, NEXT_ACTION=<다음 구현>, RUNTIME_VALIDATION=UNTESTED를 기재.",
     ])
+
+
+def response_fingerprint(text: str) -> str:
+    return sha256(text.encode()).hexdigest() if text else ""
+
+
+async def continue_feature_batch(context, pages: dict, q: dict, state: dict,
+                                 now: datetime, host: dict) -> bool:
+    """Bounded serial follow-ups, never interrupt a generating turn or replay a reply."""
+    g = host.__getitem__
+    start = g("_parse_iso")(state.get("batch_started_at"))
+    last = g("_parse_iso")(state.get("batch_last_send_at"))
+    if not start or not last or state.get("batch_task_id") != "EXT16-011":
+        return False
+    age = (now - start).total_seconds()
+    if not 300 <= age < 1200 or (now - last).total_seconds() < 300:
+        return False
+    if int(state.get("batch_followups") or 0) >= 3:
+        return False
+    # Leave at least five minutes before the next normal half-hour window.
+    if (now.minute % 30) * 60 + now.second >= 1500:
+        return False
+    page = pages.get(SLOT)
+    if page is None or page.is_closed() or page.url != state.get("batch_chat_url"):
+        return False
+    if not g("is_slot_project_url")(page.url, SLOT) or await g("detect_busy")(page):
+        return False
+    reg = g("load_registry")(now)
+    slot = next((s for s in reg.slots if s.name == SLOT), None)
+    if slot is None or slot.url != page.url or g("send_guard_reason")(reg, slot, now):
+        return False
+    if await g("detect_rate_limit")(page) or await g("detect_limit")(page):
+        g("mark_rate_limit")(reg, datetime.now(g("TZ")), "external-feature-followup")
+        return False
+    if await g("detect_conversation_limit")(page):
+        return False
+    reply = await g("last_assistant_text")(page)
+    digest = response_fingerprint(reply)
+    if not digest or digest == state.get("batch_response_before_send"):
+        return False
+    # The reply must be new, unchanged for 30 seconds, and no longer generating.
+    if digest != state.get("batch_observed_response"):
+        state["batch_observed_response"] = digest
+        state["batch_response_observed_at"] = now.isoformat()
+        g("save_queue_state")(q)
+        return False
+    observed = g("_parse_iso")(state.get("batch_response_observed_at"))
+    if not observed or (now - observed).total_seconds() < 30:
+        return False
+    if re.search(r"(?m)^\\s*BATCH_STOP=BLOCKED\\b", reply):
+        return False
+    # Re-read actual queue only once a continuation is eligible.
+    repo = g("CAR_MODEL_GITHUB_REPO")
+    branch = g("CAR_MODEL_TARGET_BRANCH")
+    encoded = urllib.parse.quote(branch, safe="")
+    try:
+        remote = g("github_api_json")(f"/repos/{repo}/contents/{EXTERNAL_QUEUE_PATH}?ref={encoded}")
+        if remote.get("encoding") != "base64":
+            return False
+        queue = json.loads(base64.b64decode(remote["content"]))
+        work = choose_external_work(queue, repo, branch)
+        if not work or work["id"] != state["batch_task_id"] or not feature_batch_enabled(work, queue):
+            return False
+    except Exception:
+        return False
+    if not await g("ensure_logged_in")(page) or not await g("ensure_thinking_level")(page):
+        return False
+    if (page.url != state.get("batch_chat_url") or await g("detect_busy")(page)
+            or response_fingerprint(await g("last_assistant_text")(page)) != digest):
+        return False
+    n = int(state.get("batch_followups") or 0) + 1
+    prompt = (
+        f"[기능개발 연속작업] TASK_ID=EXT16-011, MODE=FEATURE_BATCH, FOLLOWUP={n}/3. "
+        f"GitHub SSOT={repo}@{branch}; 최신 HEAD와 직전 실제 소스 변경만 확인. "
+        "이전 응답이 일찍 끝났으므로 같은 개발 회차를 이어간다. "
+        "검증/보고/대기 대신 아직 없는 생산 기능과 실제 호출부를 즉시 구현하고 커밋. "
+        "A2 전체 차량 양안 RTT/MRT·깊이·합성·자원 최적화 중 미완성 기능, 다음 A3/A4 연동까지 계속. "
+        "A1은 직접 의존성만. 첫 커밋이나 테스트로 종료하지 마. "
+        "동일 SHA 검증 금지, 변경 영역 테스트 한 번, 기존 자동 CI 및 최종 통합 게이트 유지. "
+        "원본 fallback/ABI/양안 원자성/깊이/v0.03 보호, HMD UNTESTED. "
+        "큐 전체와 development_batch_policy 보존. 모든 독립 경로가 실제 한계로 막히면 BATCH_STOP=BLOCKED 기록."
+    )
+    if await g("send_message")(page, prompt, slot_name=SLOT) != "sent":
+        return False
+    g("note_successful_request")(reg, now, SLOT)
+    slot.runs += 1
+    slot.last_sent_at = now.isoformat()
+    slot.last_result = "external_feature_followup_sent"
+    slot.last_assistant_hash = None
+    slot.last_assistant_change_at = now.isoformat()
+    slot.watchdog_resumes_since_schedule = 0
+    g("save_registry")(reg)
+    state.update(batch_last_send_at=now.isoformat(), batch_followups=n,
+                 batch_response_before_send=digest, batch_observed_response="",
+                 batch_response_observed_at=None)
+    g("save_queue_state")(q)
+    g("write_runtime")(status="external_model_feature_followup",
+                       last_action=f"EXT16-011 serial feature continuation {n}/3",
+                       external_model_batch_followups=n)
+    return True
 
 
 async def external_model_cycle(context, pages: dict, q: dict, now: datetime, host: dict) -> bool:
@@ -147,7 +260,7 @@ async def external_model_cycle(context, pages: dict, q: dict, now: datetime, hos
         state["pending_window"] = window
     pending = state.get("pending_window")
     if not pending or pending == state.get("last_sent_window"):
-        return False
+        return await continue_feature_batch(context, pages, q, state, now, host)
     try:
         pending_dt = datetime.fromisoformat(pending)
     except (TypeError, ValueError):
@@ -247,6 +360,8 @@ async def external_model_cycle(context, pages: dict, q: dict, now: datetime, hos
     else:
         debug_focus = ""
     prompt = make_external_prompt(work, queue, head, bool(last), debug_iteration, debug_focus)
+    batch = feature_batch_enabled(work, queue)
+    before = response_fingerprint(await g("last_assistant_text")(page)) if batch else ""
     outcome = await g("send_message")(page, prompt, slot_name=SLOT)
     if outcome != "sent":
         g("write_runtime")(status="external_model_send_retry", last_action=f"send outcome={outcome}")
@@ -273,6 +388,12 @@ async def external_model_cycle(context, pages: dict, q: dict, now: datetime, hos
         state["chat_started_at"] = at.isoformat()
     state["new_chat_required"] = False
     state["last_task_id"] = work["id"]
+    state.update(batch_started_at=at.isoformat() if batch else None,
+                 batch_last_send_at=at.isoformat() if batch else None,
+                 batch_task_id=work["id"] if batch else None,
+                 batch_chat_url=slot.url if batch else None,
+                 batch_followups=0, batch_response_before_send=before,
+                 batch_observed_response="", batch_response_observed_at=None)
     if work.get("continuous_debug"):
         state["debug_cycle_count"] = debug_iteration
         state["debug_focus"] = debug_focus
