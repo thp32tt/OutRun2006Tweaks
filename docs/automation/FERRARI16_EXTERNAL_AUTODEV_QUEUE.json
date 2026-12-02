@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 246,
-      "latest_material_sha": "927ba47723aec99f6dca38131c79e364c0d12651",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_41_FOCUSED; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_74_FOCUSED; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "A2/A3/A4: connect remaining actual raw independent shared producer/consumer (fresh RTT before known per-eye receipt) using explicit physical owner and creation/depth/full-clear/sampler proof, or advance independent native auxiliary lifetime/restore path if proof unavailable. Keep DISCARD-Z fail-closed until complete depth reconstruction evidence; keep stock fallback and final exact-SHA gates."
+      "debug_cycles": 247,
+      "latest_material_sha": "ec35c18fc91e4f244d4882685cc170defe0a60e6",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_81_FOCUSED; R7_AUXILIARY_FILL_PROVENANCE_PASS_140_AFFECTED_SUBSET; EXACT_SHA_CI_UNVERIFIED",
+      "next_focus": "A2/A3/A4: implement actual raw independent shared full-clear producer with no scene input, only if exact native shared physical receipt, tagged sparse graph/depth, independent sampler and safe detachment/readback can be established. Otherwise advance real native auxiliary bind/lifetime restoration dependency. Preserve private-transfer/mesh/stage exclusions, DISCARD-Z fail-closed, v0.03 and final exact-SHA gates."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T07:36:29+09:00",
+  "last_updated_kst": "2026-12-03T08:07:37+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 247,
+      "base_head": "e62e2bd4e46867f9c3f26517ebc8bc5cc9a13da1",
+      "source_material_sha": "ec35c18fc91e4f244d4882685cc170defe0a60e6",
+      "source_commits": [
+        "ec35c18fc91e4f244d4882685cc170defe0a60e6"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "be5720c745d50521fde44d69e9065117a3320e96",
+        "tests/r7_auxiliary_fill_provenance_test.py": "b2c848174a1142fd538f8802fb4db6655f9fd85b"
+      },
+      "focus": "A2/A3/A4 native raw fresh per-eye RTT and exact deferred sparse MRT/INTZ initialization",
+      "implementation": "R7TrySceneAuxiliaryRaster now admits a fresh raw stock producer only for exact full Clear or current exact deferred graph; same-eye sampler or retained depth evidence, native physical ticket, tagged attachments and actual MRT/Z/viewport/scissor proofs still required. R7CaptureDeferredClearGraph/R7DeferredGraphMatches carry explicit rawStock ownership only in reserved transfer with native leaf, no explicit bind or reset/stage/mesh. Actual R7ExecuteRawCandidateVb callers now seed first full color/Z/stencil Clear, promote earlier split Clear into raw Draw, or combine prior Z/stencil with raw full color Clear. Existing private-only deferred initialization, stock-once submission, resource lifetime, rollback, native FIFO and downstream shadow/HUD consumers retained. No global InternalStereoPass bypass or runtime activation. Fixture disjoint stub corrected to reject internal pass as production does.",
+      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 81 focused actual raw/normal gap/tail sparse MRT INTZ initial/repeated Clear, deferred draw and split depth/color seed, negative coverage/identity/depth/alias/restore cases; existing affected auxiliary regression 140 PASS (separate selected subset, not full suite). N100 focused C++17 extracted source compile only; Windows/GPU/HMD untested.",
+      "ci": "[{\"name\":\"Ferrari16 EXT16-005 Exact SHA Isolated Test Package\",\"id\":46991672329,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Build\",\"id\":46991672388,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"OutRun EXE HUD Inspector CI\",\"id\":46991672418,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Ferrari16 All-Car Sidecar Regression\",\"id\":46991672383,\"status\":\"in_progress\",\"conclusion\":null}]; exact SHA overall CI not confirmed.",
+      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Raw independent shared producer with no proven scene source or retained depth still unsupported; actual internal stock binding ownership and independent initialization need separate evidence. DISCARD-Z reconstruction, real game/GPU cost and final exact-SHA Windows/HMD/package verification outstanding.",
+      "next_source_action": "A2/A3/A4: implement actual raw independent shared full-clear producer with no scene input, only if exact native shared physical receipt, tagged sparse graph/depth, independent sampler and safe detachment/readback can be established. Otherwise advance real native auxiliary bind/lifetime restoration dependency. Preserve private-transfer/mesh/stage exclusions, DISCARD-Z fail-closed, v0.03 and final exact-SHA gates."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 246,
       "base_head": "a5d522986cf25331b79db9c155ae42cefeca41b9",
       "source_material_sha": "927ba47723aec99f6dca38131c79e364c0d12651",
@@ -915,26 +934,6 @@
       "ci": "Exact source SHA push workflow query returned []; EXACT_SHA_CI_UNVERIFIED. Existing automatic CI retained. Score +0.",
       "remaining": "A2/A3/A4 IN_PROGRESS inactive. Fresh internal offscreen producer without prior proven receipt remains unsupported by design. DISCARD-Z reconstruction, real game/GPU cost and final exact-SHA Windows/HMD/package verification outstanding.",
       "next_source_action": "A2/A3/A4: connect remaining actual raw independent shared producer/consumer (fresh RTT before known per-eye receipt) using explicit physical owner and creation/depth/full-clear/sampler proof, or advance independent native auxiliary lifetime/restore path if proof unavailable. Keep DISCARD-Z fail-closed until complete depth reconstruction evidence; keep stock fallback and final exact-SHA gates."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 245,
-      "base_head": "aa864100d03020c479af3d2d666817fc6f98913f",
-      "source_material_sha": "b171828212b91ee648d3866de3d49acb3d714b4d",
-      "source_commits": [
-        "8a1337f27a4ca14e7d9a7ead0dfc64cbacb977f1",
-        "b171828212b91ee648d3866de3d49acb3d714b4d"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "bd217513238f61029e5d0009c9fea5ffac9b7e3d",
-        "tests/r7_external_vehicle_stage_transport_test.py": "f1d03b5ddc1a1c2e56c206b30eb8b24c776c5cc1"
-      },
-      "focus": "A2/A3/A4 actual post-glass main raster with retained per-eye depth and exact color/Z/stencil Clear",
-      "implementation": "R7CaptureNativeMainClear now admits full-viewport post-glass color Clear with either detached depth or the exact retained main eye pair. Next integrated slice forwards actual Z/stencil values from ClearDest, internal raw Clear owner and both top-level eye calls; captures bit-exact participating Clear values, geometry and depth presence in native FIFO. Depth/stencil writes require bound retained pair; post-stock RT/Z/MRT/clip readback checks exact eye, and both eyes must match before native receipt. Existing stock fallback and no activation/ABI/asset changes. No DISCARD-Z reconstruction.",
-      "test": "R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 74 focused actual extracted C++17 mock D3D9 on final source: top-level ClearDest bound/detached color and combined Z, raw main Clear Z/stencil variants, mismatch and failure, raw auxiliary tail; prior intermediate 38 PASS. Mock typedef ordering corrected before final pass. N100 targeted compilation because local GitHub DNS unavailable. No real Windows TU/GPU test.",
-      "ci": "Exact source SHA push workflow Ferrari16 All-Car Sidecar Regression 46981876254 queued at query; remaining required workflows unverified. Automatic CI unchanged, score +0.",
-      "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Real GPU production route, independent auxiliary composition, DISCARD-Z and full sparse-MRT/INTZ coverage, 120fps, HMD and final exact-SHA package/Windows gates outstanding.",
-      "next_source_action": "A2/A3/A4: connect remaining production sparse-MRT/INTZ retained-depth producer/consumer and native passenger/shadow/HUD composition. Inspect internal raw auxiliary route (currently deliberately rejects InternalStereoPass) and implement only with exact actual owner/restore proof, not guard bypass. DISCARD-Z only with full scene depth evidence; final exact-SHA Windows/GPU/HMD/package gates retained."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1265,6 +1264,26 @@
         "ci": "Exact source SHA push workflow Ferrari16 All-Car Sidecar Regression 46981876254 queued at query; remaining required workflows unverified. Automatic CI unchanged, score +0.",
         "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Real GPU production route, independent auxiliary composition, DISCARD-Z and full sparse-MRT/INTZ coverage, 120fps, HMD and final exact-SHA package/Windows gates outstanding.",
         "next_source_action": "A2/A3/A4: connect remaining production sparse-MRT/INTZ retained-depth producer/consumer and native passenger/shadow/HUD composition. Inspect internal raw auxiliary route (currently deliberately rejects InternalStereoPass) and implement only with exact actual owner/restore proof, not guard bypass. DISCARD-Z only with full scene depth evidence; final exact-SHA Windows/GPU/HMD/package gates retained."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 246,
+        "base_head": "a5d522986cf25331b79db9c155ae42cefeca41b9",
+        "source_material_sha": "927ba47723aec99f6dca38131c79e364c0d12651",
+        "source_commits": [
+          "927ba47723aec99f6dca38131c79e364c0d12651"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "76df0d7ccd3e82b75a6c9b756ebb28f492c97fd1",
+          "tests/r7_auxiliary_fill_provenance_test.py": "2227f3dfe58818380db504ac287527c3c8a73163",
+          "tests/r7_external_vehicle_stage_transport_test.py": "f879be092d7bc745d62c2f6054ba1aef6d926b86"
+        },
+        "focus": "A2/A3/A4 actual internal raw native offscreen producer and exact MRT/INTZ Clear",
+        "implementation": "R7ExecuteRawCandidateVb forwards actual full-coverage and color/Z/stencil arguments to R7TrySceneAuxiliaryRaster. Explicit rawStock owner extends only an already-proven offscreen target in a live native leaf with exact tracked/physical RT/Z/MRT, frame/content/WVP and native ticket; reserve transfer, reject private/unknown targets, reset/vehicle stage/mesh and recursive transfer, preserve InternalStereoPass throughout. Actual sparse MRT + INTZ shadow draw, repeated full color/Z/stencil Clear and downstream RTT Clear use the isolated producer and existing stock restore/FIFO/consumer path. Raw failure retires candidate and keeps existing fallback; no global InternalStereoPass bypass or runtime activation.",
+        "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 41 focused C++17 extracted actual raw/normal gap/tail sparse-MRT INTZ producer and downstream consumer, including physical admission and five negatives. R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 74 focused main Clear/raw transport compatibility. N100 focused compile only; full Windows/GPU/HMD untested.",
+        "ci": "Exact source SHA push workflow query returned []; EXACT_SHA_CI_UNVERIFIED. Existing automatic CI retained. Score +0.",
+        "remaining": "A2/A3/A4 IN_PROGRESS inactive. Fresh internal offscreen producer without prior proven receipt remains unsupported by design. DISCARD-Z reconstruction, real game/GPU cost and final exact-SHA Windows/HMD/package verification outstanding.",
+        "next_source_action": "A2/A3/A4: connect remaining actual raw independent shared producer/consumer (fresh RTT before known per-eye receipt) using explicit physical owner and creation/depth/full-clear/sampler proof, or advance independent native auxiliary lifetime/restore path if proof unavailable. Keep DISCARD-Z fail-closed until complete depth reconstruction evidence; keep stock fallback and final exact-SHA gates."
       }
     ]
   },
