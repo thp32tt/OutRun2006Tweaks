@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 218,
-      "latest_material_sha": "567ddb2f768c16bb5d831069d08a4b3aabe2f7eb",
-      "latest_static_ci": "ACTUAL_WHOLE_MESH_DRAW_PASS_61; INTERLEAVE_REBIND_PASS_6; ORDERED_MRT_INTZ_PASS_5; COMBINED_ACTUAL_MESH_MRT_INTZ_PASS_14; FULL_AUX_TIMEOUT; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "Extend combined production mesh/R7 ordered fixture through native passenger gap and HUD tail, preserve actual scene depth and fallback; profile real Windows GPU state-query/COM costs, then exact-SHA integration. Investigate full auxiliary fixture timeout without rerunning unchanged historical tests."
+      "debug_cycles": 219,
+      "latest_material_sha": "78ee8fe410192ce36129180131f1355cab94864d",
+      "latest_static_ci": "ACTUAL_MESH_MRT_INTZ_PASSENGER_HUD_RAW_PASS_36; ACTUAL_RAW_STAGE_TRANSPORT_PASS_68; EXACT_SHA_CI_UNVERIFIED",
+      "next_focus": "Connect combined actual mesh/MRT/INTZ/passenger/HUD fixture to full transport publication and the actual upper stereo owner, including scissor restoration after RIGHT and reentrant retirement. Implement next lossless state-query/COM optimization using measured counters, then exact-SHA Windows CI and hardware profiling; no guard activation."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-02T17:49+09:00",
+  "last_updated_kst": "2026-12-02T18:19+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -824,7 +824,8 @@
         "gate": "All required mesh receipts both eyes, fail-left/right/mid-mesh/reset/epoch mismatch abort; no live draws.",
         "admission_note": "A1/A2/A3 batch 725c360840d4da88010bf47b3a029e52d6775d7e integrates the real R7 private attachment owner with the full body and optional dashboard raw per-eye draw and guarded PBR; R7/R13/R29 DirectGPU owners transfer the complete candidate pair or both stock eyes into an unpublished slot. Exact all-car CI 45910850265 success; local exact-header C++17 498 cases pass. Follow-up 4b3eadb74bed2ed01d969961f791e9c3a6d3006e adds one stage per Present, independent still-owned StateBlock restore and final EVENT receipt fence. Its all-car 45911066844 failed solely on -Werror=misleading-indentation in new R7 mock; previous A1 tests and portable pair tests passed. This batch fixes the test formatting without suppressing warnings and derives explicit eye transforms inside R7 from the latched native Quest pair and same-pose FOV, rejecting missing or mono pairs. A4 body-only callback and complete scene replay certification remain; no runtime activation or completion claim. 20261127 audit: separate body opaque -> opaque animated dashboard -> sorted body glass per eye, reject glass-bearing dashboard until merged sort is supported. Empty glass phase is a valid no-op; empty opaque body is not. End-to-end GPU lifetime audit: previously DDS creation directly wrote through a vector slot address that Reset can clear. Texture and shader creation now uses local pending pointers, owner generation checked before publication, mip/buffer locks balanced even when retired, detached release prevents nested double-release; selection/build/stage operation excludes reentrant owners. Portable actual helper fault cases; Windows build and runtime not yet verified.",
         "implementation_state": "BACKEND_INTEGRATED_INACTIVE",
-        "iteration218_evidence": "Production immutable draw plan, embedded coverage snapshot, isolated retry ownership and shared physical mock executing complete real mesh/PBR and ordered R7 MRT/INTZ; focused combined 14 PASS; full auxiliary/Windows/HMD unverified."
+        "iteration218_evidence": "Production immutable draw plan, embedded coverage snapshot, isolated retry ownership and shared physical mock executing complete real mesh/PBR and ordered R7 MRT/INTZ; focused combined 14 PASS; full auxiliary/Windows/HMD unverified.",
+        "iteration219_evidence": "Main auxiliary geometry/depth receipt and actual raw/base caller stock restore, canonical aliased sampler replacement COM lease. Full production mesh/PBR+MRT/INTZ+passenger/HUD raw physical mock 36 PASS; raw/transport fixture 68 PASS; upper complete function, Windows and HMD not yet verified."
       },
       {
         "id": "A3",
@@ -897,6 +898,27 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 219,
+      "base_head": "fa5bb01cd6cc46f47a0d5d17f90c05dd8b63cbe2",
+      "source_material_sha": "78ee8fe410192ce36129180131f1355cab94864d",
+      "source_commits": [
+        "78ee8fe410192ce36129180131f1355cab94864d"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "4f662e1db5f991b360f78c56507156e1036ed8d0",
+        "src/vr/game/external_car_native_stock_replay.hpp": "32dff98df61ec74d8b5ec9ce68aa1445a29ece70",
+        "tests/r7_auxiliary_fill_provenance_test.py": "9e91184390a38ce388676553e394bc3aca97a74b",
+        "tests/r7_external_vehicle_stage_transport_test.py": "8510d6eaf4320c18c233cf26750c50fd38c543b0"
+      },
+      "focus": "A2 native passenger/HUD main-eye geometry and physical stock restore; A3/A4 ordered auxiliary receipt and alias COM ownership",
+      "implementation": "Production native main-eye replay captures the actual viewport, depth range and scissor in the same value-only graph as MRT/INTZ and clear; compare both eyes in FIFO. Real raw and R7 base caller verify stock draw geometry and depth presence; optional native base path saves, installs and restores LEFT clip across RIGHT RT switches and verifies no-op setter/fallback boundaries. Distinguish private receipt mismatch (retire optional candidate, verify original stock) from dirty physical stock restoration. Canonical scene texture proof owns one replacement COM ref across aliased sampler slots; every actual stock getter, setter, readback and release retained. Combined fixture executes real mesh/PBR, MRT/INTZ, actual raw passenger with scene Z and post-glass depthless HUD, native queue and restoration.",
+      "test": "Focused combined physical mock 36 PASS: fixed/PBR, passenger scissor/Z-range mismatch, HUD viewport/depth mismatch, missing eye, private DIP failure, post-stock scissor drift, candidate-only mismatch and physical restore failures, canonical replacement reference counts. Actual raw/ordered UP/mixed graph/clear/tail/transport fixture 68 PASS. Original baseline independently reproduced stale assertion requiring old RT/Z restore after successor had already been admitted; corrected only that expectation to preserve successor graph. Initial fixture compile conflict from duplicate mock ActiveExternalStereoMesh removed. Total 104 focused cases; no full historical rerun. N100 focused compilation only; local network unavailable.",
+      "ci": "Automatic push CI unchanged; exact-SHA CI unverified, Windows GPU and HMD UNTESTED; no score credit.",
+      "remaining": "Actual upper base stereo caller changes not executed as a complete upper-owner function; combined raw+mesh fixture and separate transport fixture pass, but not one end-to-end real hardware graph. Full auxiliary suite not rerun after prior timeout. A1-A5 IN_PROGRESS, A6 PENDING; runtime activation and package unchanged.",
+      "next_source_action": "Connect combined actual mesh/MRT/INTZ/passenger/HUD fixture to full transport publication and the actual upper stereo owner, including scissor restoration after RIGHT and reentrant retirement. Implement next lossless state-query/COM optimization using measured counters, then exact-SHA Windows CI and hardware profiling; no guard activation."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 218,
       "base_head": "f1ba1dc1b00fb5982b7d8319a4ea91728c5dab86",
       "source_material_sha": "567ddb2f768c16bb5d831069d08a4b3aabe2f7eb",
@@ -917,27 +939,6 @@
       "ci": "Automatic push CI unchanged; exact SHA unverified; full Windows build and HMD UNTESTED; no score credit.",
       "remaining": "Combined mock covers shadow/MRT/INTZ but not full passenger/HUD tail, hardware resource creation or real frame cost. Full auxiliary test unresolved due timeout; no release, no runtime activation. A1-A5 IN_PROGRESS, A6 PENDING.",
       "next_source_action": "Extend combined production mesh/R7 ordered fixture through native passenger gap and HUD tail, preserve actual scene depth and fallback; profile real Windows GPU state-query/COM costs, then exact-SHA integration. Investigate full auxiliary fixture timeout without rerunning unchanged historical tests."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 217,
-      "base_head": "32f336b6592399f51011c59e5d4873f83342a3b4",
-      "source_material_sha": "ea54570377f3828aeb0b59d5dc53d62cf8659ec7",
-      "source_commits": [
-        "ea54570377f3828aeb0b59d5dc53d62cf8659ec7"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "3dec0325c90d3617b454df3048a6a78350bbdc73",
-        "src/vr/game/dino_external_d3d9.hpp": "e8404cf351db6c0f4d8198ce355435e2cdc09f0a",
-        "src/vr/game/external_car_pbr_constants.hpp": "be7b4340ff43b975a78ac0f217eeb13019482130",
-        "tests/r7_external_vehicle_stage_transport_test.py": "95e98863456152862801580171e8cc37d46ce989"
-      },
-      "focus": "A2 single physical state setup/proof descriptor, material binding reuse, full actual DrawNativeScene execution; inactive A3 stale shared-pose stock fallback veto",
-      "implementation": "Actual isolated DrawNativeScene installs the same 27 raster, 3 transform, 8 routing and 8/24 sampler descriptor values it verifies at DIP. Guarded Apply checks ownership after each setter; configure initial opaque or glass pass, no redundant initial pass writes, only two dynamic state writes at opaque-to-glass transition; reconfigure after nested dashboard. Reuse same-material texture aliases without repeated resolution while retaining physical per-DIP proof. Reject incomplete mesh geometry/material sentinel, invalid PBR material/ORM metadata before raster. Actual ResolveDirectTransport pins completed vehicle eye sample for candidate and stock path, vetoes stale metadata before copy or after callback and poisons only current frame, not transport generation. Legacy setup unchanged, no IPC change or activation.",
-      "test": "Actual complete DrawNativeScene function and production PBR BindGuarded/SetWorldGuarded extracted and compiled with physical D3D9 state mock: 51 cases PASS, including two eyes, fixed/PBR, nested and ordered body/dashboard/glass, sorted glass, state setter/no-op/restore/retirement faults, material corruption, setter counts. Actual interleave snippet 6 PASS; actual R7 ResolveDirectTransport 5 PASS including asset-only stock fallback and metadata drift before/during copy. Total 62 focused PASS. Initial interleave source assertion was stale and corrected. N100 only used for focused compile. GPU resource creation and hardware not tested.",
-      "ci": "Existing automatic push CI unchanged; exact-SHA CI unverified; HMD UNTESTED; no score credit.",
-      "remaining": "Actual whole mesh function executed standalone with mock GPU; actual R7 MRT/INTZ producer fixture still has separate mock GpuOwner, not yet a single combined fixture. No measured hardware frame cost; full Windows build not run. A1-A5 IN_PROGRESS/A6 PENDING; no activation or release.",
-      "next_source_action": "Connect the complete production DrawNativeScene/PBR member fixture to actual StageExternalVehiclePair and ordered sparse MRT/INTZ producer fixture via shared physical device mock; prove complete whole-vehicle pipeline with independent targets and native auxiliary draws; profile getter/COM cost on real Windows GPU, then exact-SHA integration."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
