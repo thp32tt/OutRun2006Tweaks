@@ -322,7 +322,11 @@ bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 struct Stamp{void Invalidate(){} void OnPotentialWrite(DWORD){}} LastMainDepthClearStamp;
 struct InternalPassScope{bool old=InternalStereoPass;InternalPassScope(){InternalStereoPass=true;}~InternalPassScope(){InternalStereoPass=old;}};
 std::atomic<bool> OcclusionQueryTrackingUnavailable{false};std::atomic<int> ActiveOcclusionQueries{0};
-bool R7CandidateOffscreenRasterAdmission(IDirect3DDevice9* d,IDirect3DSurface9* t,bool=false,bool ownedTransfer=false){return ExternalAtomicCandidates.sceneTransferInFlight==ownedTransfer&&d==&game&&d->rt[0]==t&&TrackedRenderTarget==t&&d->depth==TrackedDepthStencil;}
+bool ActualOffscreenAdmission(IDirect3DDevice9*,IDirect3DSurface9*,bool,bool,bool) noexcept;
+bool R7CandidateOffscreenRasterAdmission(IDirect3DDevice9* d,IDirect3DSurface9* t,bool mrt=false,bool ownedTransfer=false,bool rawStock=false){
+ if(rawStock)return ActualOffscreenAdmission(d,t,mrt,ownedTransfer,true);
+ return ExternalAtomicCandidates.sceneTransferInFlight==ownedTransfer&&d==&game&&d->rt[0]==t&&TrackedRenderTarget==t&&d->depth==TrackedDepthStencil;
+}
 struct RtHook{explicit operator bool()const{return true;}template<class H>H stdcall(IDirect3DDevice9* d,UINT slot,IDirect3DSurface9* rt){++d->binds;if(d->binds!=d->skipBind)d->rt[slot]=rt;d->vp={};d->clip={};if(d->onAttachmentBind)d->onAttachmentBind(slot,rt);return d->binds==d->failBind?E_FAIL:S_OK;}} SetRenderTargetHook;
 struct DsHook{explicit operator bool()const{return true;}template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* z){++d->depthBinds;d->depth=z;if(d->onAttachmentBind)d->onAttachmentBind(4,z);return d->depthBinds==d->failDepthBind?E_FAIL:S_OK;}} SetDepthStencilSurfaceHook;
 unsigned creates=0,copies=0,fills=0,composes=0,copyFail=0,copyReentry=0;
@@ -3624,7 +3628,7 @@ int main(){
  // Actual gap/tail pipeline: a live scene copy, two MRTs plus INTZ,
  // native shadow, mixed-input downstream producer and main consumer.
  // After glass, an explicit output copy also belongs to the same FIFO.
- for(unsigned tail=0;tail<2;++tail)for(unsigned fault=0;fault<9;++fault){
+ for(bool raw:{false,true})for(unsigned tail=0;tail<2;++tail)for(unsigned fault=0;fault<9;++fault){
   reset();useActualMainSeed=true;using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
@@ -3652,11 +3656,25 @@ int main(){
     game.samples[0]=eye?&secondTexture:&texture;
     auto clear=[](){game.rt[0]->pixels=31;game.rt[2]->pixels=41;game.depth->pixels=51;return S_OK;};
     assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,
-        0,eye&&fault==2?0.5f:1.0f,0)&&!dirty&&hr==S_OK);
+        0,!raw&&eye&&fault==2?0.5f:1.0f,0)&&!dirty&&hr==S_OK);
     if(!ExternalAtomicReplayEpoch)break;
     auto& primary=ExternalAtomicCandidates.sceneCopies[2+eye];
     auto& secondary=ExternalAtomicCandidates.sceneCopies[4+eye];
     assert(primary.depthTextureEpoch==PresentEpoch&&secondary.colorValid);
+    if(raw){
+     unsigned rawClears=0;
+     auto rawClear=[&](){
+      ++rawClears;
+      assert((game.rt[0]==primary.mirror&&game.rt[2]==secondary.mirror&&game.depth==primary.mirrorDepth)||
+             (game.rt[0]==&third&&game.rt[2]==&fourth&&game.depth==&auxZ));
+      return clear();
+     };
+     {InternalPassScope upper;
+      assert(R7ExecuteRawCandidateVb(&game,rawClear,false,false,7,true,0,
+          eye&&fault==2?0.5f:1.0f,0)==S_OK);}
+     assert(rawClears==2&&!InternalStereoPass&&!ExternalAtomicCandidates.sceneTransferInFlight);
+     if(!ExternalAtomicReplayEpoch)break;
+    }
     ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,{4,0,0,12,0,1}});
     // Same logical roles but different physical raster geometry must not
     // match a completed first-eye receipt. A partial viewport is legal for
@@ -3667,7 +3685,7 @@ int main(){
     static IDirect3DSurface9* retireOnRelease=nullptr;
     retireOnRelease=primary.mirror;
     auto shadow=[&](){
-     if(InternalStereoPass){++mirrored;assert(game.rt[0]==primary.mirror&&game.rt[2]==secondary.mirror&&game.depth==primary.mirrorDepth);}
+     if(game.rt[0]==primary.mirror){++mirrored;assert(InternalStereoPass&&game.rt[2]==secondary.mirror&&game.depth==primary.mirrorDepth);}
      else{
       ++stock;
       if(eye&&fault==8)onSurfaceRelease=+[](IDirect3DSurface9* surface){
@@ -3677,7 +3695,9 @@ int main(){
       };
      }
      ++game.rt[0]->pixels;++game.rt[2]->pixels;++game.depth->pixels;return S_OK;};
-    assert(R7TrySceneAuxiliaryRaster(&game,shadow,false,hr,dirty));
+    if(raw){InternalPassScope upper;hr=R7ExecuteRawCandidateVb(&game,shadow);dirty=hr==E_FAIL;}
+    else assert(R7TrySceneAuxiliaryRaster(&game,shadow,false,hr,dirty));
+    assert(!InternalStereoPass&&!ExternalAtomicCandidates.sceneTransferInFlight);
     if(eye&&fault==8){
      assert(dirty&&hr==E_FAIL&&!onSurfaceRelease&&replay.failed&&!ExternalAtomicReplayEpoch);
      assert(stock==2&&mirrored==2&&!R7CaptureNativeStockOmission().owner);
@@ -3696,7 +3716,10 @@ int main(){
     // detached inputs, including the duplicate vertex sampler.
     if(eye&&fault==4)game.depth=&auxZ;
     auto nextClear=[](){game.rt[0]->pixels=61;return S_OK;};
-    const bool handled=R7TrySceneAuxiliaryRaster(&game,nextClear,true,hr,dirty,1,true,false,false,true,61);
+    bool handled=false;
+    if(raw&&!(eye&&fault==4)){
+     InternalPassScope upper;hr=R7ExecuteRawCandidateVb(&game,nextClear,false,false,1,true,61);handled=true;
+    }else handled=R7TrySceneAuxiliaryRaster(&game,nextClear,true,hr,dirty,1,true,false,false,true,61);
     if(eye&&fault==4){assert(!handled&&!dirty);ExternalAtomicReplayEpoch=0;break;}
     assert(handled&&!dirty&&hr==S_OK&&ExternalAtomicReplayEpoch);
     assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
@@ -3731,8 +3754,42 @@ int main(){
    if(!tail){body();body();}
   }
   assert(replay.Ready()==(!fault));
-  if(!fault)assert(stock==2&&mirrored==2&&consumers==2&&replay.auxiliary[0]==(tail?6u:5u)&&replay.auxiliary[1]==replay.auxiliary[0]);
+  if(!fault)assert(stock==2&&mirrored==2&&consumers==2&&replay.auxiliary[0]==(tail?6u:5u)+unsigned(raw)&&replay.auxiliary[1]==replay.auxiliary[0]);
   currentCommand={};game.depth=nullptr;TrackedDepthStencil=&ld;reset();++cases;
+ }
+ // Internal offscreen admission is not a global bypass. A raw
+ // callback needs a live native leaf, known stock target and its actual
+ // tracked graph, and may not enter an already reserved private transfer.
+ for(unsigned fault=0;fault<5;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  game.rt[0]=TrackedRenderTarget=&aux;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=replay.opaqueStaged=replay.glassStaged=true;
+  replay.opened=replay.closed=3;replay.omitted[0]=replay.omitted[1]=1;replay.physicalEntries=3;
+  currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+  unsigned draws=0;bool dirty=false;HRESULT hr=E_FAIL;
+  auto draw=[&](){++draws;return S_OK;};
+  {
+   ScopedNativeVehicleStockReplay owner(replay);
+   ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,0,1}});
+   if(fault==0)ActiveNativeVehicleStockReplay=nullptr;
+   if(fault==1)game.rt[0]=TrackedRenderTarget=&unknown;
+   if(fault==2)ExternalAtomicCandidates.sceneTransferInFlight=true;
+   if(fault==3)game.rt[0]=ExternalAtomicCandidates.sceneCopies[0].mirror;
+   if(fault==4)R7VehicleStageInFlight=true;
+   {InternalPassScope upper;
+    assert(!R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty,0,false,false,false,
+        false,0,1.0f,0,true));}
+   assert(!draws&&!dirty&&!InternalStereoPass);
+   assert(ExternalAtomicCandidates.sceneTransferInFlight==(fault==2));
+   ActiveNativeVehicleStockReplay=&replay;
+   R7VehicleStageInFlight=false;
+  }
+  currentCommand={};reset();++cases;
  }
  // Shared HUD source joins the physical graph, even without substitution.
  for(unsigned fault=0;fault<3;++fault){
@@ -5507,6 +5564,6 @@ with tempfile.TemporaryDirectory() as tmp:
 #include "external_car_stereo_retry.hpp"
 #include "dino_external_original_car_gate.hpp"
 '''
- (p/"test.cpp").write_text(mesh_headers+native_types+semantic+stub+seal+native_semantics+s[a:b]+admission_support+actual_admission+main_stub+main_replay+ordered_support+raw_replay+transport_support+cases)
+ (p/"test.cpp").write_text(mesh_headers+native_types+semantic+stub+seal+native_semantics+admission_support+s[a:b]+actual_admission+main_stub+main_replay+ordered_support+raw_replay+transport_support+cases)
  subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-I",str(Path("src/vr/game").resolve()),str(p/"test.cpp"),"-o",str(p/"test")],check=True)
  subprocess.run([str(p/"test")],check=True)

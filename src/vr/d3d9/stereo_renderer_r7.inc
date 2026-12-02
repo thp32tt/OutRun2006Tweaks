@@ -2827,12 +2827,13 @@ namespace OutRunVRStereo
         bool R7VerifyAuxiliaryOutputGraph(IDirect3DDevice9* device,UINT slots,
             IDirect3DSurface9* const* colors,IDirect3DSurface9* depth,Current&& current) noexcept;
         bool R7CandidateOffscreenRasterAdmission(IDirect3DDevice9* device,IDirect3DSurface9* allowedSceneTarget,
-            bool sceneMrt=false,bool ownedTransfer=false) noexcept
+            bool sceneMrt=false,bool ownedTransfer=false,bool rawStock=false) noexcept
         {
             auto& pair=ExternalAtomicCandidates;
             const R7NativeAuxiliaryStamp nativeStamp{};
             auto nativeAuxAllowed=[&](){return nativeStamp.Allowed();};
-            if(!device||InternalStereoPass||TargetIsBackBuffer()||
+            if(!device||InternalStereoPass!=rawStock||TargetIsBackBuffer()||
+                (rawStock&&(!allowedSceneTarget||!ownedTransfer||!nativeStamp.NeedsPhysicalTicket()))||
                 ExternalAtomicReplayEpoch!=PresentEpoch||pair.device!=device||
                 R7CandidateResetInFlight||pair.sceneTransferInFlight!=ownedTransfer||
                 R7VehicleStageInFlight||
@@ -2850,7 +2851,7 @@ namespace OutRunVRStereo
             auto current=[&](){return PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch&&
                 pair.generation==generation&&R7CandidateBoundarySerial==boundary&&
                 pair.device==device&&R7AuxiliaryContentSerial==serial&&pair.simultaneousTargets==slots&&
-                TrackedRenderTarget==trackedColor&&TrackedDepthStencil==trackedDepth&&!InternalStereoPass&&!TargetIsBackBuffer()&&
+                TrackedRenderTarget==trackedColor&&TrackedDepthStencil==trackedDepth&&InternalStereoPass==rawStock&&!TargetIsBackBuffer()&&
                 !R7CandidateResetInFlight&&pair.sceneTransferInFlight==ownedTransfer&&!R7VehicleStageInFlight&&
                 (R7StagedVehicle.present!=epoch||R7CandidateReadbackCovered)&&nativeAuxAllowed();};
             auto distinct=[&](IDirect3DSurface9* surface,bool primary=false,bool depthSlot=false){
@@ -5609,7 +5610,8 @@ namespace OutRunVRStereo
         bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9* device,Draw& draw,
             bool clear,HRESULT& result,bool& dirty,DWORD clearFlags=0,bool fullClear=false,
             bool up=false,bool indexedUp=false,bool clearArgsKnown=false,
-            D3DCOLOR clearColor=0,float clearZ=1.0f,DWORD clearStencil=0) noexcept
+            D3DCOLOR clearColor=0,float clearZ=1.0f,DWORD clearStencil=0,
+            bool rawStock=false) noexcept
         {
             using namespace OutRunVR::DinoSidecar;
             const ScopedNativeAuxiliaryRasterShape clearShape(clear?
@@ -5618,12 +5620,24 @@ namespace OutRunVRStereo
             auto& pair=ExternalAtomicCandidates;
             auto* target=TrackedRenderTarget;
             auto* expectedDepth=TrackedDepthStencil;
-            if(!target||InternalStereoPass||!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||
+            if(!target||InternalStereoPass!=rawStock||!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||
                 !IsGameDevice(device)||!R7AuxiliaryCreationCovered||!R7CandidateReadbackCovered||
                 OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)||
                 ActiveOcclusionQueries.load(std::memory_order_acquire)!=0)return false;
             if(clear&&(clearFlags&~(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)))return false;
             if(!expectedDepth&&clear&&(clearFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)))return false;
+            // A raw upper owner may extend an already-proven offscreen
+            // producer, never seed an unknown internal target. The actual
+            // tracked RT/Z/MRT, native FIFO and transfer reservation below
+            // still have to agree. Do not relax InternalStereoPass globally.
+            if(rawStock){
+                if(TargetIsBackBuffer()||R7CandidateResetInFlight||R7VehicleStageInFlight||
+                    pair.sceneTransferInFlight||ActiveExternalStereoMesh||!ActiveNativeVehicleStockReplay)return false;
+                bool known=false;
+                for(const auto& c:pair.sceneCopies)
+                    known|=c.stock==target&&c.mirror&&c.epoch==PresentEpoch&&c.boundary==R7CandidateBoundarySerial;
+                if(!known)return false;
+            }
             R7SceneTransferScope transfer(pair);
             if(!transfer.Current()){
                 if(pair.device==device&&ExternalAtomicReplayEpoch==PresentEpoch)ExternalAtomicReplayEpoch=0;
@@ -5645,7 +5659,12 @@ namespace OutRunVRStereo
                 if(nativeStamp.NeedsPhysicalTicket()&&active&&active==nativeStamp.replay&&
                     active->key.Same(nativeStamp.key))active->failed=true;
             };
-            auto frameCurrent=[&](std::uint64_t serial){return transfer.Current()&&owner()&&writerCurrent()&&nativeStamp.Allowed()&&epoch&&PresentEpoch==epoch&&
+            auto frameCurrent=[&](std::uint64_t serial){return transfer.Current()&&owner()&&writerCurrent()&&
+                nativeStamp.Allowed()&&transfer.Current()&&owner()&&writerCurrent()&&
+                TrackedRenderTarget==target&&TrackedDepthStencil==expectedDepth&&
+                (!rawStock||(InternalStereoPass&&nativeStamp.NeedsPhysicalTicket()&&
+                    !R7CandidateResetInFlight&&!R7VehicleStageInFlight&&!ActiveExternalStereoMesh))&&
+                epoch&&PresentEpoch==epoch&&
                 ExternalAtomicReplayEpoch==epoch&&R7CandidateBoundarySerial==boundary&&
                 R7AuxiliaryContentSerial==serial&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                 !OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
@@ -5783,7 +5802,7 @@ namespace OutRunVRStereo
             const bool deferredDepthSeed=deferredDepthFlags!=0;
             if(!frameCurrent(before))return decline();
             if(selected==count&&(!delayed&&!fullColor&&!fullDepthOnly))return decline();
-            if(!R7CandidateOffscreenRasterAdmission(device,target,true,true)||!frameCurrent(before))return decline();
+            if(!R7CandidateOffscreenRasterAdmission(device,target,true,true,rawStock)||!frameCurrent(before))return decline();
             // A full Clear may change the physical producer's eye. The
             // current scene sampler/retained depth identifies the new eye;
             // without that evidence retain only the existing current eye.
@@ -9693,8 +9712,9 @@ const auto deadline=GetTickCount64()+1;
             // actual raw caller, including UP input restoration, not an inferred main-eye projection.
             HRESULT auxResult=E_FAIL;bool auxDirty=false;
             if(!OutRunVR::DinoSidecar::ActiveExternalStereoMesh&&
-                (!clearFlags||clearFlags==D3DCLEAR_TARGET)&&
-                R7TrySceneAuxiliaryRaster(device,drawCall,clearFlags!=0,auxResult,auxDirty,clearFlags,false,up,indexedUp)){
+                R7TrySceneAuxiliaryRaster(device,drawCall,clearFlags!=0,auxResult,auxDirty,
+                    clearFlags,knownClearViewport,up,indexedUp,knownClearViewport,
+                    clearColor,clearZ,clearStencil,InternalStereoPass)){
                 if((auxDirty||!writerCurrent())&&!successor()){
                     if(current())ExternalAtomicReplayEpoch=0;
                     LastMainDepthClearStamp.Invalidate();

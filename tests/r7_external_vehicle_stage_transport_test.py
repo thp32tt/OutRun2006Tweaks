@@ -501,7 +501,7 @@ bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept{return false
 void (*onDepthMaskRead)(IDirect3DDevice9*)=nullptr;
 bool LeftDrawMayWriteDepth(IDirect3DDevice9* d){if(onDepthMaskRead){auto cb=onDepthMaskRead;onDepthMaskRead=nullptr;cb(d);}return false;}
 bool LeftDrawMayWriteStencil(IDirect3DDevice9*){return false;}
-template<class Draw>bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Draw&,bool,HRESULT&,bool&,DWORD,bool,bool,bool){return false;}
+template<class Draw>bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Draw&,bool,HRESULT&,bool&,DWORD,bool,bool,bool,bool,DWORD,float,DWORD,bool){return false;}
 template<class Draw>HRESULT R7ExecuteAuxiliaryRaster(IDirect3DDevice9*,Draw& draw,bool,bool){return draw();}
 namespace OutRunVR::DinoSidecar {bool ActiveExternalStereoMesh=false;}
 struct IDirect3DBaseTexture9;
