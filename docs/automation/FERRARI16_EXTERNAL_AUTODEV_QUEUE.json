@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 240,
-      "latest_material_sha": "8d1716324d8c396f10c7bfd75291b75aafb9ed99",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_14_FOCUSED; BUILD_IN_PROGRESS_46953757843; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "A2/A3/A4: integrate remaining deferred graph ownership on general independent Clear/bind paths, exact stock DISCARD-depth and sparse MRT initialization compatibility; advance whole-car auxiliary composition and real production backend/fallback. Profile added physical readbacks; retain final exact-SHA Windows/GPU/HMD/package gates."
+      "debug_cycles": 241,
+      "latest_material_sha": "f01831bc83da03a48aa7239b7e111900e2fd52c2",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_140_FOCUSED; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_8_FOCUSED; PREEXISTING_COPY_GETTER_COUNT_FAIL; EXACT_SHA_CI_UNVERIFIED",
+      "next_focus": "A2/A3/A4: resolve the pre-existing persistent explicit-copy physical getter-count regression (measure and remove redundant verified reads without weakening graph proof); implement remaining stock DISCARD depth and sparse MRT initial allocation compatibility, then actual whole-vehicle auxiliary composition and inactive native/fallback integration. Final exact-SHA Windows/GPU/HMD/package gate remains mandatory."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T04:36:13+09:00",
+  "last_updated_kst": "2026-12-03T05:16:57+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,26 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 241,
+      "base_head": "cbffeedb6870267504467bbb998957a99ca6e0bc",
+      "source_material_sha": "f01831bc83da03a48aa7239b7e111900e2fd52c2",
+      "source_commits": [
+        "f01831bc83da03a48aa7239b7e111900e2fd52c2"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "dd6d3687c00f73064f7b183b5aa16248c39ff839",
+        "src/vr/d3d9/stereo_renderer.cpp": "a7f33899dc283ace3e260c67b12d33ad59ca340b",
+        "tests/r7_auxiliary_fill_provenance_test.py": "a2dfd6962c2912844638505f50d34f0a8c476213"
+      },
+      "focus": "A2 actual general Clear, sparse RT/Z bind, independent/deferred graph ownership; R7/R9 depth witness and staged pair transfer",
+      "implementation": "General R7 Clear and RT/Z bind helpers reserve the generation-owned producer before proof collection, propagate explicit owned-transfer permission through disjoint/MRT/deferred/retained graph checks, and preserve the ordinary stock write path while revoking nested candidate receipts. Shared R7IndependentStockRaster Capture reserves before outer driver getters, anchors c64, validates exact tracked RT0/Z and keeps generation-safe release. R9 actual depth callback now captures, verifies and carries the same witness through original bind and tracked COM handoff as R7. A late MRT getter that mutates Z can no longer establish a false baseline or authorize staged pair transfer. No guard/ABI/private asset changes.",
+      "test": "Focused extracted production C++17 mock D3D9: R7_AUXILIARY_FILL_PROVENANCE_PASS 140 (general Clear/bind reservation plus previous relevant sparse MRT, retained depth, c64 and reentry cases); R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 8 (actual R7/R9 same-depth bind and transfer positive, late MRT getter, tracked Release depth/RT mutation negatives). Both final runs passed. Full auxiliary test attempt timed out; separate persistent explicit-copy RT getter-count assertion failed in candidate and also reproduced on exact previous source 8d171632; not fixed or suppressed. Previous source also failed actual R7/R9 late MRT Z witness regression, fixed here. N100 limited to focused compile/staging; full Windows TU/GPU untested.",
+      "ci": "Existing push CI retained. Exact source SHA push workflow query returned [] at query, UNVERIFIED. Score +0.",
+      "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Persistent copy getter-count regression remains; DISCARD stock Z and sparse MRT initial allocation compatibility unproven. Whole-vehicle production integration, Windows full CI, GPU/HMD/120fps/package gates outstanding.",
+      "next_source_action": "A2/A3/A4: resolve the pre-existing persistent explicit-copy physical getter-count regression (measure and remove redundant verified reads without weakening graph proof); implement remaining stock DISCARD depth and sparse MRT initial allocation compatibility, then actual whole-vehicle auxiliary composition and inactive native/fallback integration. Final exact-SHA Windows/GPU/HMD/package gate remains mandatory."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 240,
       "base_head": "fa7109dd47d1529e8a70dc08f545c825b393215f",
       "source_material_sha": "8d1716324d8c396f10c7bfd75291b75aafb9ed99",
@@ -914,29 +934,6 @@
       "ci": "Build push run 46953757843 in_progress; other exact-SHA workflows not observed at query; EXACT_SHA_CI_UNVERIFIED. Existing push CI retained. Score +0.",
       "remaining": "A2/A3/A4 IN_PROGRESS, inactive. General independent Clear/bind deferred capture reservation, stock DISCARD depth and real sparse MRT initialization not proven. GPU/HMD/120fps/package untested; no live activation.",
       "next_source_action": "A2/A3/A4: integrate remaining deferred graph ownership on general independent Clear/bind paths, exact stock DISCARD-depth and sparse MRT initialization compatibility; advance whole-car auxiliary composition and real production backend/fallback. Profile added physical readbacks; retain final exact-SHA Windows/GPU/HMD/package gates."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 239,
-      "base_head": "fd3d89845ff10eb423903928fc553c0b408622c3",
-      "source_material_sha": "0996ba2c7f8213bfa20cb285be04efbf5d6aa686",
-      "source_commits": [
-        "0996ba2c7f8213bfa20cb285be04efbf5d6aa686"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "c0406170edc449e2316bab214706ddd998bc34fd",
-        "src/vr/d3d9/stereo_renderer_r29.cpp": "6e871b18af5772f53909dd9bba71a76d5b214435",
-        "src/vr/d3d9/stereo_renderer_r32.cpp": "063ee0a13544208beee7fdfd4118fab78ea91869",
-        "tests/r7_initial_stereo_resource_transaction_test.py": "a893f3f6b2451714f29ca3690852f42e7ffb24b7",
-        "tests/r7_interop_probe_transaction_test.py": "817950bc2797fc7671e80d12763ad20d8a2d518e",
-        "tests/r7_auxiliary_fill_provenance_test.py": "3805bf516c0c9c0bdb434d24f1633b87f0cbff53"
-      },
-      "focus": "A2 scene attachment lifetime and actual R7 retained MRT/depth callers; A3 device-exact eye/ring/probe and R29/R32 cached route",
-      "implementation": "R7 core and probe now retain exact non-owning device identity through publish and retirement, preventing a same-host/LUID replacement device from reusing the prior device's surfaces/ACK. Actual format conversion checks current ownership between GetCreationParameters/GetDirect3D/CheckDeviceFormatConversion and releases failure outputs. R29 ready facade requires verified current interop; R32 rejects a different or uninstalled device before the fast-path shortcut. A2 CaptureLiveProof rejects same-generation recursive capture and preserves a successor after retirement, with actual primary/secondary MRT and retained sampleable-depth acquisition verifying exact snapshots between each AddRef; scene StretchRect rechecks destination lease before acquiring private refs. Retained tainted allocation identity and existing guard/ABI/stock fallback remain intact.",
-      "test": "N100 focused actual C++17 extraction with mocks: R7_INITIAL_STEREO_RESOURCE_TRANSACTION_PASS 42 (device replacement and three actual candidate live-proof retirement cases added); R7_INTEROP_PROBE_TRANSACTION_PASS 45 (device ACK and seven format-conversion cases added); R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 140; R7_AUXILIARY_FILL_PROVENANCE_PASS 2 (new retained MRT normal/reentrant AddRef cases only). Earlier 39-case run superseded; not a separate achievement. Full Windows TU/GPU untested. N100 used only for focused staging/compiler tests; GitHub connector owns commit.",
-      "ci": "Existing push CI retained. Source exact push workflow query returned [] at query, UNVERIFIED. Score +0.",
-      "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Early scene capture reservation and remaining deferred producer ownership/cleanup not complete; actual DISCARD depth and sparse MRT initialization compatibility unverified. Full Windows/GPU/HMD/120fps/package gates outstanding.",
-      "next_source_action": "A2/A3/A4: integrate early scene-capture reservation and deferred auxiliary producer ownership without disabling deferred graph readbacks; audit exact stock DISCARD-depth handling and sparse MRT initial allocation compatibility. Advance real whole-car auxiliary composition and fallback; profile hot-path receipt costs before activation. Retain final exact-SHA Windows/GPU/HMD/package gates."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1121,6 +1118,29 @@
         "ci": "Existing push CI retained; new probe test invoked by existing transport test. Source exact push workflows returned [] at query, UNVERIFIED. Score +0.",
         "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Deferred scene auxiliary release, exact probe device ownership, format conversion callbacks and actual DISCARD/MRT compatibility remain; repeated host receipt reads unprofiled. Full Windows/GPU/HMD/120fps/package validation outstanding.",
         "next_source_action": "A2/A3/A4: complete deferred scene auxiliary resource detach/release and real device ownership on interop probe (not only host identity), including format-conversion callback lease; prove stock DISCARD-depth and MRT initialization behavior before activation. Advance independent whole-car auxiliary stage integration; profile host receipt/readback cost and retain final exact-SHA Windows/GPU/HMD/package gates."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 239,
+        "base_head": "fd3d89845ff10eb423903928fc553c0b408622c3",
+        "source_material_sha": "0996ba2c7f8213bfa20cb285be04efbf5d6aa686",
+        "source_commits": [
+          "0996ba2c7f8213bfa20cb285be04efbf5d6aa686"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "c0406170edc449e2316bab214706ddd998bc34fd",
+          "src/vr/d3d9/stereo_renderer_r29.cpp": "6e871b18af5772f53909dd9bba71a76d5b214435",
+          "src/vr/d3d9/stereo_renderer_r32.cpp": "063ee0a13544208beee7fdfd4118fab78ea91869",
+          "tests/r7_initial_stereo_resource_transaction_test.py": "a893f3f6b2451714f29ca3690852f42e7ffb24b7",
+          "tests/r7_interop_probe_transaction_test.py": "817950bc2797fc7671e80d12763ad20d8a2d518e",
+          "tests/r7_auxiliary_fill_provenance_test.py": "3805bf516c0c9c0bdb434d24f1633b87f0cbff53"
+        },
+        "focus": "A2 scene attachment lifetime and actual R7 retained MRT/depth callers; A3 device-exact eye/ring/probe and R29/R32 cached route",
+        "implementation": "R7 core and probe now retain exact non-owning device identity through publish and retirement, preventing a same-host/LUID replacement device from reusing the prior device's surfaces/ACK. Actual format conversion checks current ownership between GetCreationParameters/GetDirect3D/CheckDeviceFormatConversion and releases failure outputs. R29 ready facade requires verified current interop; R32 rejects a different or uninstalled device before the fast-path shortcut. A2 CaptureLiveProof rejects same-generation recursive capture and preserves a successor after retirement, with actual primary/secondary MRT and retained sampleable-depth acquisition verifying exact snapshots between each AddRef; scene StretchRect rechecks destination lease before acquiring private refs. Retained tainted allocation identity and existing guard/ABI/stock fallback remain intact.",
+        "test": "N100 focused actual C++17 extraction with mocks: R7_INITIAL_STEREO_RESOURCE_TRANSACTION_PASS 42 (device replacement and three actual candidate live-proof retirement cases added); R7_INTEROP_PROBE_TRANSACTION_PASS 45 (device ACK and seven format-conversion cases added); R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 140; R7_AUXILIARY_FILL_PROVENANCE_PASS 2 (new retained MRT normal/reentrant AddRef cases only). Earlier 39-case run superseded; not a separate achievement. Full Windows TU/GPU untested. N100 used only for focused staging/compiler tests; GitHub connector owns commit.",
+        "ci": "Existing push CI retained. Source exact push workflow query returned [] at query, UNVERIFIED. Score +0.",
+        "remaining": "A2/A3/A4 IN_PROGRESS, inactive. Early scene capture reservation and remaining deferred producer ownership/cleanup not complete; actual DISCARD depth and sparse MRT initialization compatibility unverified. Full Windows/GPU/HMD/120fps/package gates outstanding.",
+        "next_source_action": "A2/A3/A4: integrate early scene-capture reservation and deferred auxiliary producer ownership without disabling deferred graph readbacks; audit exact stock DISCARD-depth handling and sparse MRT initial allocation compatibility. Advance real whole-car auxiliary composition and fallback; profile hot-path receipt costs before activation. Retain final exact-SHA Windows/GPU/HMD/package gates."
       }
     ]
   },
