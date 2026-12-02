@@ -187,7 +187,8 @@ struct IDirect3DSurface9 {
     unsigned refs=0,draws=0,pixels=0;void (*onZeroRelease)()=nullptr;
     void AddRef(){++refs;}
     void Release(){assert(refs);--refs;if(!refs&&onZeroRelease){auto callback=onZeroRelease;onZeroRelease=nullptr;callback();}}
-    HRESULT GetDesc(D3DSURFACE_DESC* d){*d={};return S_OK;}
+    void (*onGetDesc)()=nullptr;
+    HRESULT GetDesc(D3DSURFACE_DESC* d){*d={};if(onGetDesc){auto cb=onGetDesc;onGetDesc=nullptr;cb();}return S_OK;}
 };
 template<class T>void ReleaseCom(T*& p){if(p){p->Release();p=nullptr;}}
 struct IDirect3DSwapChain9{unsigned refs=0;void Release(){assert(refs);--refs;}};
@@ -633,6 +634,8 @@ void WriteGameMirrorClientRect(OutRunVR::SharedRenderFrameState&){
     if(descriptorFault==2)RenderFrameRing=&otherRing;
     if(descriptorFault==3)RenderFrameRing->publishSequence+=2;
     if(descriptorFault==4)R7InvalidateSealedContent();
+    if(descriptorFault==5)++DirectTransportWidth;
+    if(descriptorFault==6)++DirectTransportFormat;
 }
 namespace OutRunVRRenderer {unsigned GetActiveCadenceRequestId() noexcept{return 0;}}
 namespace OutRunVR::Pacing {bool Enabled(){return false;}void StampPublished(SharedRenderFrameState&,std::int64_t,bool){}}
@@ -932,6 +935,7 @@ struct Fixture {
         DirectTransportSlots[2].atomicCopyQuarantined=DirectTransportSlots[3].atomicCopyQuarantined=true;
         testRing={};otherRing={};RenderFrameRing=&testRing;RenderFrameRingClaimed=true;
         testRing.clientPid=123;testRing.reserved0=RenderFrameRunGeneration;
+        DirectTransportWidth=800;DirectTransportHeight=600;DirectTransportFormat=21;
         descriptorFault=0;R13DirectCopyPathRejected=R32DirectCopyPathRejected=false;
         ackReads=ackFault=0;for(auto& x:ackFrame)x=0;
         R7AtomicReserveAckReader.store(R13ReadAtomicReserveAcks);R13OverlayReady.store(true);
@@ -3849,6 +3853,57 @@ int main(){unsigned cases=0;
         else if(published)assert(backup.published);
         if(fault==1||fault==2||fault==4||fault==5)assert(!fencePolls);
         shared.hostDirectConsumedFrameId=0;++cases;
+    }
+    // An incompatible main Z bind enters the real descriptor/reuse owner.
+    // Silent graph mutation must poison the frame; a reset must not write
+    // synchronization flags belonging to its successor.
+    for(unsigned fault=0;fault<3;++fault){
+        Fixture f;StereoResourcesReady=true;RightDepthSynchronized=RightStencilSynchronized=true;
+        IDirect3DSurface9 foreign;
+        if(fault==1)foreign.onGetDesc=+[](){ExternalAtomicCandidates.device->depth=nullptr;};
+        if(fault==2)foreign.onGetDesc=+[](){++ExternalAtomicCandidates.generation;RightDepthSynchronized=RightStencilSynchronized=true;};
+        assert(SetDepthStencilSurfaceDest(&f.d,&foreign)==S_OK);
+        assert(TrackedDepthStencil==&foreign&&!ExternalAtomicReplayEpoch);
+        if(fault==1)assert(FrameStereoIncomplete&&FrameRightDrawFailed&&!RightDepthSynchronized&&!RightStencilSynchronized);
+        if(fault==2)assert(RightDepthSynchronized&&RightStencilSynchronized);
+        if(!fault)assert(!RightDepthSynchronized&&!FrameStereoIncomplete);
+        ++cases;
+    }
+    // Exact reserve receipt survives neither ACK owner replacement nor
+    // candidate-key substitution at the producer release boundary.
+    for(unsigned fault=0;fault<3;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto primary=f.Queue();
+        auto& backup=DirectTransportSlots[1];
+        backup.published=true;backup.frameId=39;backup.pendingFrameId=39;backup.producerPending=true;
+        ackFrame[1]=39;
+        if(fault==1)onFenceRelease=+[](){onFenceRelease=nullptr;R7AtomicReserveAckReader.store(nullptr);};
+        if(fault==2)onFenceRelease=+[](){onFenceRelease=nullptr;DirectTransportSlots[1].nativeVehicle=R7NativeCompletedVehicle;};
+        const auto result=R7PrepareAtomicStockReserve(&f.d,primary);
+        assert(bool(result)==(fault==0));
+        assert(copyCalls==(fault==0?4u:2u)&&!f.reserveEvent.refs);
+        if(fault)assert(backup.published&&backup.frameId==39&&backup.producerPending);
+        ++cases;
+    }
+    {
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto primary=f.Queue();
+        auto& backup=DirectTransportSlots[1];backup.published=true;backup.frameId=39;
+        backup.pendingFrameId=39;backup.producerPending=true;ackFrame[1]=39;
+        IDirect3DSurface9 extra[2];Event extraEvent;
+        auto& next=DirectTransportSlots[2];next={&extra[0],&extra[1],&extraEvent,true,false};
+        next.leftHandle=&extra[0];next.rightHandle=&extra[1];next.frameId=40;ackFrame[2]=40;
+        pollFault=1;
+        onFenceRelease=+[](){onFenceRelease=nullptr;ackFrame[2]=0;};
+        assert(!R7PrepareAtomicStockReserve(&f.d,primary)&&ackReads==2&&next.published&&next.frameId==40);
+        assert(copyCalls==2&&!f.reserveEvent.refs);++cases;
+    }
+    for(unsigned stock=0;stock<2;++stock)for(unsigned fault=0;fault<3;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+        if(stock)copyFail=2;
+        auto ticket=f.Queue();assert(f.Complete(ticket));
+        if(fault)descriptorFault=fault+4;
+        assert(f.Publish(ticket)==(fault==0)&&f.slot.published==(fault==0));
+        assert(f.slot.atomicFenceComplete&&!f.slot.producerPending);
+        ++cases;
     }
     // If an isolated spare's copy or EVENT fails, a second free slot can
     // preserve stock fallback; the failed slot is not exposed or recycled.

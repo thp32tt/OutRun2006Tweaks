@@ -8043,7 +8043,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             auto* const selectedLeft=selected.leftSurface;auto* const selectedRight=selected.rightSurface;
             auto* const selectedEvent=selected.fence;
             const auto selectedLH=selected.leftHandle,selectedRH=selected.rightHandle;
-            auto primaryCurrent=[&](){return R7AtomicTicketFrameCurrent(primary)&&
+            const R7ProducerReceipt primaryReceipt{selected};
+            auto primaryCurrent=[&](){return primaryReceipt.Current()&&R7AtomicTicketFrameCurrent(primary)&&
                 ActiveDirectTransportSlot==primary.index&&BackBuffer==stockLeft&&RightEyeSurface==stockRight&&
                 selected.producerPending&&!selected.published&&!selected.atomicCopyQuarantined&&
                 selected.frameId==primary.frame&&selected.pendingFrameId==primary.frame&&
@@ -8055,9 +8056,6 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             if(!primaryCurrent())return {};
             R7AtomicStockWitness stockWitness{device};
             if(!stockWitness.Check()||!primaryCurrent())return {};
-            bool ackRead=false,ackValid=false;
-            std::uint32_t completed[OutRunVR::RenderFrameRingSize]{};
-            const auto ackReader=R7AtomicReserveAckReader.load(std::memory_order_acquire);
             for(std::uint32_t index=0;index<DirectTransportSlots.size();++index){
                 if(!primaryCurrent())return {};
                 if(index==primary.index)continue;
@@ -8088,7 +8086,12 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 const auto oldGeneration=slot.atomicTransportGeneration;
                 const auto oldWriter=slot.atomicNativeWriter;
                 const auto oldStereo=slot.atomicStereo;
-                auto unchanged=[&](){return primaryCurrent()&&slot.leftSurface==left&&slot.rightSurface==right&&
+                const auto oldVehicle=slot.nativeVehicle;
+                const R7ProducerReceipt previousReceipt{slot};
+                const auto ackReader=R7AtomicReserveAckReader.load(std::memory_order_acquire);
+                auto unchanged=[&](){return primaryCurrent()&&previousReceipt.Current()&&
+                    (oldVehicle.Same(oldVehicle)?oldVehicle.Same(slot.nativeVehicle):!slot.nativeVehicle.Same(slot.nativeVehicle))&&
+                    (!wasPublished||R7AtomicReserveAckReader.load(std::memory_order_acquire)==ackReader)&&slot.leftSurface==left&&slot.rightSurface==right&&
                     slot.leftHandle==lh&&slot.rightHandle==rh&&slot.fence==event&&!slot.atomicCopyQuarantined&&
                     slot.published==wasPublished&&slot.producerPending==wasPending&&
                     slot.frameId==priorFrame&&slot.pendingFrameId==priorPending&&
@@ -8097,9 +8100,10 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     slot.atomicRasterSerial==oldRaster&&slot.atomicNativeWriter==oldWriter&&R7SameTransportStereo(oldStereo,slot.atomicStereo);};
                 if(wasPublished){
                     if(!priorFrame||priorFrame==primary.frame||!ackReader)continue;
-                    if(!ackRead){
-                        ackRead=true;ackValid=ackReader(completed);
-                    }
+                    // Read an ACK for this exact observed publication, not a
+                    // later slot encountered after a reentrant callback.
+                    std::uint32_t completed[OutRunVR::RenderFrameRingSize]{};
+                    const bool ackValid=ackReader(completed);
                     if(!stockWitness.Check()||!primaryCurrent())return {};
                     if(!unchanged()||R7AtomicReserveAckReader.load(std::memory_order_acquire)!=ackReader||
                         !ackValid||!completed[index]||!FrameIdAtOrAfter(completed[index],priorFrame))continue;
@@ -8123,7 +8127,10 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 slot.atomicBoundary=slot.atomicRasterSerial=slot.atomicNativeWriter=0;slot.atomicStereo={};
                 slot.frameId=0;slot.pendingFrameId=primary.frame;
                 slot.producerPending=true;slot.atomicCopyQuarantined=true;
-                auto owned=[&](){return primary.generation==DirectTransportGeneration&&
+                const R7ProducerReceipt reservation{slot};
+                auto owned=[&](){return reservation.Current()&&!slot.nativeVehicle.Same(slot.nativeVehicle)&&
+                    R7SameTransportStereo(slot.atomicStereo,OutRunVRRenderer::LatchedStereoFrame{})&&
+                    primary.generation==DirectTransportGeneration&&
                     DirectTransportResourcesReady&&slot.leftSurface==left&&slot.rightSurface==right&&
                     slot.fence==event&&slot.leftHandle==lh&&slot.rightHandle==rh&&
                     slot.producerPending&&slot.atomicCopyQuarantined&&
@@ -8184,7 +8191,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 slot.atomicRasterSerial==primary.rasterSerial&&left&&right&&event&&lh&&rh&&
                 slot.leftSurface==left&&slot.rightSurface==right&&slot.fence==event&&
                 slot.leftHandle==lh&&slot.rightHandle==rh&&!slot.published&&!slot.atomicFenceComplete;};
-            auto pending=[&](){return owner()&&slot.producerPending&&!slot.atomicCopyQuarantined&&
+            const R7ProducerReceipt candidateReceipt{slot};
+            auto pending=[&](){return candidateReceipt.Current()&&owner()&&slot.producerPending&&!slot.atomicCopyQuarantined&&
                 slot.pendingFrameId==primary.frame&&primary.nativeVehicle.Same(slot.nativeVehicle);};
             if(!pending()||left==right||lh==rh||left==stockLeft||left==stockRight||
                 right==stockLeft||right==stockRight)return {};
@@ -8212,8 +8220,9 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             // Derive the stock ticket from the OLD exact slot identity,
             // not from a possibly replaced slot after telemetry reentry.
             auto stockTicket=primary;stockTicket.nativeVehicle={};stockTicket.nativeWriter=0;
+            const R7ProducerReceipt stockReceipt{slot};
             R7ReportNativePair(primary.nativeVehicle,"STOCK_NO_RESERVE_EVENT_QUEUED",S_OK);
-            if(!stockWitness.Check()||!R7AtomicTicketFrameCurrent(stockTicket)||
+            if(!stockWitness.Check()||!stockReceipt.Current()||!R7AtomicTicketFrameCurrent(stockTicket)||
                 ActiveDirectTransportSlot!=primary.index||slot.frameId!=primary.frame||
                 slot.atomicPresentEpoch!=primary.epoch||slot.atomicTransportGeneration!=primary.generation||
                 slot.atomicBoundary!=primary.boundary||slot.atomicRasterSerial!=primary.rasterSerial||
@@ -8267,7 +8276,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             auto* const left=slot.leftSurface;auto* const right=slot.rightSurface;
             const auto key=ticket.nativeVehicle;
             const bool candidate=key.Same(key);
-            auto owned=[&](){return R7AtomicTicketFrameCurrent(ticket)&&
+            const R7ProducerReceipt receipt{slot};
+            auto owned=[&](){return receipt.Current()&&R7AtomicTicketFrameCurrent(ticket)&&
                 ActiveDirectTransportSlot==ticket.index&&
                 slot.atomicPresentEpoch==ticket.epoch&&slot.atomicTransportGeneration==ticket.generation&&
                 slot.atomicBoundary==ticket.boundary&&slot.atomicRasterSerial==ticket.rasterSerial&&
@@ -8314,7 +8324,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             auto& slot=DirectTransportSlots[ticket.index];
             const auto& key=ticket.nativeVehicle;
             const bool candidate=key.Same(key);
-            auto owned=[&](){return R7AtomicTicketFrameCurrent(ticket)&&
+            const R7ProducerReceipt receipt{slot};
+            auto owned=[&](){return receipt.Current()&&R7AtomicTicketFrameCurrent(ticket)&&
                 ActiveDirectTransportSlot==ticket.index&&slot.atomicPresentEpoch==ticket.epoch&&
                 slot.atomicTransportGeneration==ticket.generation&&slot.atomicBoundary==ticket.boundary&&
                 slot.atomicRasterSerial==ticket.rasterSerial&&!slot.atomicCopyQuarantined&&slot.frameId==ticket.frame&&
@@ -9358,12 +9369,19 @@ const auto deadline=GetTickCount64()+1;
 		{
             // No in-flight or implicit legacy descriptor may expose this pair.
             if(!atomicTicket&&directTransport&&R7CaptureAtomicPresent(frameId))return false;
-            if(!EnsureRenderFrameState())return false;
             if(atomicTicket&&(!directTransport||presentInFlight||state!=OutRunVR::StereoSbsActive||
                 atomicTicket->frame!=frameId||!stereo||!stereo->valid||
                 sourcePoseSequence!=atomicTicket->stereo.poseSequence||
                 !R7SameTransportStereo(*stereo,atomicTicket->stereo)||
                 !R7AtomicTicketFrameCurrent(*atomicTicket)))return false;
+            // Capture transport metadata before any mapping/window/native callback.
+            const auto directWidth=DirectTransportWidth,directHeight=DirectTransportHeight;
+            const auto directFormat=DirectTransportFormat;
+            const auto descriptorReceipt=R7ProducerReceipt{DirectTransportSlots[atomicTicket?atomicTicket->index:0u]};
+            auto descriptorCurrent=[&](){return !atomicTicket||(descriptorReceipt.Current()&&
+                R7AtomicTicketFrameCurrent(*atomicTicket)&&ActiveDirectTransportSlot==atomicTicket->index&&
+                DirectTransportWidth==directWidth&&DirectTransportHeight==directHeight&&DirectTransportFormat==directFormat);};
+            if(!EnsureRenderFrameState()||!descriptorCurrent())return false;
             auto* const ring=RenderFrameRing;
             const auto run=RenderFrameRunGeneration;
             const auto ringSequence=ring->publishSequence;
@@ -9383,12 +9401,16 @@ const auto deadline=GetTickCount64()+1;
                 if(!(frame.flags&OutRunVR::RenderFrameDirectGpuTransport)||
                     frame.reserved[OutRunVR::RenderFrameDirectSlotIndex]!=atomicTicket->index||
                     frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex]!=atomicTicket->generation||
+                    !descriptorCurrent()||
                     !R7AuthorizeAtomicDescriptor(ExternalAtomicCandidates.device,*atomicTicket,sourcePoseSequence)||
-                    !ringCurrent())return false;
+                    !ringCurrent()||!descriptorCurrent())return false;
                 auto& transport=DirectTransportSlots[atomicTicket->index];
                 if(!R7AtomicTicketFrameCurrent(*atomicTicket)||ActiveDirectTransportSlot!=atomicTicket->index||
                     !transport.atomicFenceComplete||transport.published||transport.producerPending||
-                    transport.frameId!=frameId||transport.atomicCopyQuarantined||
+                    transport.frameId!=frameId||transport.pendingFrameId||transport.atomicCopyQuarantined||
+                    frame.reserved[OutRunVR::RenderFrameDirectWidthIndex]!=directWidth||
+                    frame.reserved[OutRunVR::RenderFrameDirectHeightIndex]!=directHeight||
+                    frame.reserved[OutRunVR::RenderFrameDirectFormatIndex]!=static_cast<std::uint32_t>(directFormat)||
                     frame.reserved[OutRunVR::RenderFrameDirectLeftHandleIndex]!=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.leftHandle))||
                     frame.reserved[OutRunVR::RenderFrameDirectRightHandleIndex]!=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.rightHandle)))return false;
                 // No callbacks between this ownership transfer and shared commit.
@@ -10555,21 +10577,33 @@ const auto deadline=GetTickCount64()+1;
 				{
 					if(!surface)
 					{
-						ReleaseCom(RightEyeDepth);
+						// Detach before Release: a nested reset/bind may install a successor.
+                        auto* retired=RightEyeDepth;RightEyeDepth=nullptr;
+                        if(retired)retired->Release();
+                        if(!sameOwner()||TrackedDepthStencil!=surface||RightEyeDepth)return hr;
 						RightDepthSynchronized=true;
 						RightStencilSynchronized=true;
 					}
 					else
 					{
 						D3DSURFACE_DESC leftDesc{},rightDesc{};
-						const bool compatible=RightEyeDepth&&
-							SUCCEEDED(surface->GetDesc(&leftDesc))&&
-							SUCCEEDED(RightEyeDepth->GetDesc(&rightDesc))&&
+						auto* const right=RightEyeDepth;
+                        auto depthOwner=[&](){return sameOwner()&&TrackedDepthStencil==surface&&RightEyeDepth==right;};
+                        const bool compatible=right&&
+                            SUCCEEDED(surface->GetDesc(&leftDesc))&&depthOwner()&&
+                            SUCCEEDED(right->GetDesc(&rightDesc))&&depthOwner()&&
 							leftDesc.Width==BackBufferDesc.Width&&leftDesc.Height==BackBufferDesc.Height&&
 							rightDesc.Width==BackBufferDesc.Width&&rightDesc.Height==BackBufferDesc.Height&&
 							leftDesc.Format==rightDesc.Format&&
 							leftDesc.MultiSampleType==rightDesc.MultiSampleType&&
 							leftDesc.MultiSampleQuality==rightDesc.MultiSampleQuality;
+                        // Descriptor getters can synchronously rebind or reset.
+                        // Never write synchronization state into that successor.
+                        if(!depthOwner()){
+                            if(sameOwner())ExternalAtomicReplayEpoch=0;
+                            return hr;
+                        }
+                        if(candidateActive&&!witness.Verify(device,sameOwner,true))return hr;
 						if(compatible)
 						{
 							// Descriptor compatibility proves only that the existing RIGHT
@@ -10588,12 +10622,16 @@ const auto deadline=GetTickCount64()+1;
 						{
 							if(FrameHadDuplicatedDraw||FrameHadWorldStereo)
 								PoisonFrame(OutRunVR::StereoFailureDepthStateChanged);
-							if(!CreateRightDepthForTracked(device))
-								StereoResourcesReady=false;
+							const bool created=CreateRightDepthForTracked(device);
+                            if(!sameOwner()||TrackedDepthStencil!=surface)return hr;
+                            if(!created)StereoResourcesReady=false;
 						}
 					}
 				}
-			}
+                // Allocation/release/descriptor callbacks may mutate the
+                // bound main graph after the tracked-reference handoff.
+                if(candidateActive&&sameOwner())witness.Verify(device,sameOwner,true);
+            }
 			return hr;
 		}
 
