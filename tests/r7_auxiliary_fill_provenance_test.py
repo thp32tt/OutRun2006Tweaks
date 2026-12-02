@@ -4721,6 +4721,76 @@ int main(){
  assert(R7ExecuteSceneSamplerDraw(&game,0,fillDraw,fillDirty)==S_OK&&!fillDirty);++cases;
  reset();
  assert(!left.refs&&!right.refs&&!aux.refs&&!unknown.refs&&!cl.refs&&!cr.refs&&!game.refs&&!texture.refs&&!secondTexture.refs);
+ // Explicit copy leases survive only the exact stock/candidate operation.
+ // Non-native shared copies, scene-derived snapshots and copies back to
+ // the live eye all reject a writer or surface change without replaying stock.
+ for(unsigned fault=0;fault<10;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;
+  create();left.pixels=11;cl.pixels=22;
+  const bool scene=fault>=5;privateCreate=scene;
+  if(!scene){assert(ColorFillDest(&game,&aux,nullptr,42)==S_OK);}
+  if(fault>=7){assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);}
+  const unsigned startCopies=copies;
+  copyCallbackAt=startCopies+((fault==2||fault==4||fault==6||fault==8)?2u:1u);
+  if(fault==0)onCopy=+[](){assert(aux.refs&&cl.refs);};
+  if(fault==1||fault==2||fault==5||fault==6||fault==7||fault==8)onCopy=+[](){game.NativeWvp();};
+  if(fault==3||fault==4)onCopy=+[](){assert(cl.refs);ExternalAtomicCandidates.eyes[0].color=&cr;};
+  if(fault==9)onCopy=+[](){++ExternalAtomicCandidates.sceneCopies[0].id;};
+  auto* src=scene&&fault<7?&left:&aux;
+  auto* dst=scene&&fault<7?&aux:&left;
+  assert(StretchRectDest(&game,src,nullptr,dst,nullptr,0)==S_OK);
+  assert(copies==startCopies+(fault==0||fault==2||fault==4||fault==6||fault==8?2u:1u));
+  assert(bool(ExternalAtomicReplayEpoch)==(fault==0));
+  if(fault==0)assert(left.pixels==42&&cl.pixels==42);
+  if(fault==3)assert(cr.pixels==0);
+  if(fault==5||fault==6)assert(!ExternalAtomicCandidates.sceneCopies[0].epoch);
+  if(fault==1||fault==2||(fault>=5&&fault<=8))assert(game.mesh.vc[256]==77.f);
+  ExternalAtomicCandidates.eyes[0].color=&cl;onCopy=nullptr;reset();
+  assert(!cl.refs&&!cr.refs&&!aux.refs&&!left.refs);++cases;
+ }
+ // Canonical color/depth receipt identity must survive later independent
+ // sampler proofs, SetTexture, actual raster and cleanup. Duplicate input
+ // slots must not resurrect a revoked parent or add a second COM proof.
+ for(unsigned fault=0;fault<7;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  third.textureParent=fourth.textureParent=true;
+  third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;fourthTexture.level=&fourth;thirdTexture.usage=fourthTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=&auxZ;
+  game.samples[0]=&texture;
+  HRESULT hr=E_FAIL;bool dirty=false;
+  auto clear=[](){game.rt[0]->pixels=31;game.rt[2]->pixels=41;game.depth->pixels=51;return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,0,1.f,0)&&!dirty&&hr==S_OK);
+  auto& primary=ExternalAtomicCandidates.sceneCopies[2];
+  assert(primary.stock==&third&&primary.stockDepth==&auxZ&&primary.colorValid&&primary.depthTextureEpoch==PresentEpoch);
+  game.rt[0]=TrackedRenderTarget=&left;game.rt[2]=nullptr;game.depth=TrackedDepthStencil=&ld;
+  game.samples[0]=&thirdTexture;game.samples[1]=&depthTexture;game.samples[20]=&thirdTexture;
+  if(fault==1)third.onDesc=+[](){third.onDesc=nullptr;++ExternalAtomicCandidates.sceneCopies[2].id;};
+  if(fault==2)auxZ.onDesc=+[](){auxZ.onDesc=nullptr;++ExternalAtomicCandidates.sceneCopies[2].depthSerial;};
+  if(fault==3)auxZ.onDesc=+[](){auxZ.onDesc=nullptr;++ExternalAtomicCandidates.sceneCopies[2].id;};
+  if(fault==4)game.onSet=+[](){game.onSet=nullptr;++ExternalAtomicCandidates.sceneCopies[2].depthTextureId;};
+  if(fault==6)game.onSet=+[](){game.onSet=nullptr;onSurfaceRelease=+[](IDirect3DSurface9* s){
+   if(s!=&left)return;
+   onSurfaceRelease=nullptr;++ExternalAtomicCandidates.sceneCopies[2].id;
+  };};
+  const auto colorRefs=primary.mirrorTexture->refs,depthRefs=primary.mirrorDepthTexture->refs;
+  unsigned draws=0;auto draw=[&](){
+   ++draws;assert(game.samples[0]==primary.mirrorTexture&&game.samples[20]==primary.mirrorTexture&&game.samples[1]==primary.mirrorDepthTexture);
+   assert(primary.mirrorTexture->refs==colorRefs+1&&primary.mirrorDepthTexture->refs==depthRefs+1);
+   if(fault==5)++primary.depthSerial;
+   return S_OK;
+  };
+  hr=R7ExecuteSceneSamplerDraw(&game,0,draw,dirty);
+  assert(hr==(fault?E_FAIL:S_OK)&&!dirty&&draws==unsigned(!fault||fault==5));
+  assert(game.samples[0]==&thirdTexture&&game.samples[20]==&thirdTexture&&game.samples[1]==&depthTexture);
+  assert(primary.mirrorTexture->refs==colorRefs&&primary.mirrorDepthTexture->refs==depthRefs);
+  onSurfaceRelease=nullptr;game.onSet=nullptr;reset();
+  assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!thirdTexture.refs&&!depthTexture.refs);++cases;
+ }
  // Real scene RTT + INTZ/MRT producer, physical sampler substitution and
  // cleanup, with original writer retirement at each dependent boundary.
  for(unsigned fault=0;fault<8;++fault){
