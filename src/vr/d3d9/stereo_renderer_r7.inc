@@ -7367,6 +7367,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 ~ValidationScope(){flag=false;}
             } validation(validating);
             const auto serial=R7AuxiliaryContentSerial;
+            const auto writer=OutRunVR::InternalWvp::Serial();
             const auto stereo=R7StagedVehicleStereo;
             const UINT slots=R7StagedVehicleTargets;
             if(!stereo.valid||stereo.poseSequence!=key.pose||!slots||slots>4)return false;
@@ -7378,7 +7379,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             // staged pair. Validate the live native identity at each copy
             // and again after EVENT Issue, not merely the stored key.
             const auto current=[&](){
-                return (!R7NativeFinishInFlight||finishValidation)&&
+                return writer==OutRunVR::InternalWvp::Serial()&&
+                    (!R7NativeFinishInFlight||finishValidation)&&
                     !ActiveNativeVehicleStockReplay&&R7NativeCompletedVehicle.Same(key)&&R7StagedVehicle.Same(key)&&
                     immutableInput.Matches(R7NativePublicationInput)&&
                     R7NativePublicationRaster.Matches(input)&&
@@ -7400,7 +7402,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     left&&right&&leftZ&&rightZ&&left!=right&&leftZ!=rightZ&&
                     ExternalAtomicCandidates.eyes[0].color==left&&ExternalAtomicCandidates.eyes[0].depth==leftZ&&
                     ExternalAtomicCandidates.eyes[1].color==right&&ExternalAtomicCandidates.eyes[1].depth==rightZ&&
-                    R7AuxiliaryContentSerial==serial;
+                    R7AuxiliaryContentSerial==serial&&writer==OutRunVR::InternalWvp::Serial();
             };
             return input.publishCurrent&&current()&&input.publishCurrent(input)&&current();
         }
@@ -11311,9 +11313,25 @@ if(WaitForEventQuery(slot.fence,1,0u))
         auto* const rt=TrackedRenderTarget;auto* const depth=TrackedDepthStencil;
         const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
         D3DVIEWPORT9 viewport{};RECT scissor{};
-        auto verify=[&](){return frameOwner()&&slots==ExternalAtomicCandidates.simultaneousTargets&&
-            R7VerifyNativeOuterRestore(device,rt,depth,viewport,replay.key.resource,&scissor)&&
-            frameOwner()&&slots==ExternalAtomicCandidates.simultaneousTargets;};
+        std::array<float,16> finishWvp{};
+        auto verify=[&](){
+            if(!frameOwner())return false;
+            // The publication validator is not a native c64 writer. A
+            // silent physical mutation is dirty; a newer recorded writer
+            // merely retires this receipt. Never restore obsolete c64.
+            if(writerCurrent()){
+                std::array<float,16> actual{};
+                const HRESULT hr=device->GetVertexShaderConstantF(64,actual.data(),4);
+                if(!frameOwner())return false;
+                if(writerCurrent()&&(FAILED(hr)||
+                    std::memcmp(actual.data(),finishWvp.data(),sizeof(finishWvp))!=0))return false;
+            }
+            // Keep attachment proof after the new potentially reentrant
+            // constant getter, not before it.
+            return slots==ExternalAtomicCandidates.simultaneousTargets&&
+                R7VerifyNativeOuterRestore(device,rt,depth,viewport,replay.key.resource,&scissor)&&
+                frameOwner()&&slots==ExternalAtomicCandidates.simultaneousTargets;
+        };
         auto reject=[&](bool dirty){
             discard();
             if(dirty&&frameOwner()){
@@ -11325,7 +11343,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             return IsolatedStageResult::Unavailable;
         };
         if(!frameOwner()||!slots||slots>4||FAILED(device->GetViewport(&viewport))||!frameOwner()||
-            FAILED(device->GetScissorRect(&scissor))||!frameOwner())
+            FAILED(device->GetScissorRect(&scissor))||!frameOwner()||!writerCurrent()||
+            FAILED(device->GetVertexShaderConstantF(64,finishWvp.data(),4))||!frameOwner()||!writerCurrent())
             return reject(false);
         if(!verify())return reject(frameOwner());
         if(!writerCurrent()||serial!=R7AuxiliaryContentSerial||!R7StagedVehicle.Same(replay.key)||

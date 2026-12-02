@@ -4834,12 +4834,13 @@ int main(){
   if(fault==8)assert(orderedRaw==1&&!game.meshApplies);
   game.onAttachmentBind=nullptr;R7StagedVehicle={};R7NativeCompletedVehicle={};reset();++cases;
  }
- for(bool usePbr:{false,true})for(unsigned fault=0;fault<22;++fault){
+ for(bool usePbr:{false,true})for(unsigned fault=0;fault<25;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   // A new fixture frame must not inherit the previous sealed copy serial.
   R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;
   const unsigned transportMode=fault>=15&&fault<=20?fault-14:0;
   const unsigned drawFault=fault>=15?0:fault;
+  const unsigned finishFault=fault>=22?fault-21:0;
   orderedPbr=usePbr;GlobalGpu().Init(usePbr);GlobalDashboardGpu().Init(usePbr);
   game.mesh.freq={3,4};game.mesh.sample[0][D3DSAMP_MINFILTER]=99;
   game.mesh.raster[D3DRS_ZWRITEENABLE]=88;game.mesh.vc[0]=17.f;game.mesh.pc[0]=19.f;
@@ -4858,6 +4859,17 @@ int main(){
   input.bodyGeneration=input.dashboardGeneration=1;input.includeDashboard=true;
   input.nativeFrame=1;input.pose=7;input.player=1;
   input.nativeCurrent=input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept{return true;};
+  if(finishFault==1)input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+   if(R7NativeFinishInFlight)game.NativeWvp();
+   return true;
+  };
+  if(finishFault==2)input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+   if(R7NativeFinishInFlight)game.mesh.vc[256]=99.f;
+   return true;
+  };
+  if(finishFault==3)input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+   return !R7NativeFinishInFlight;
+  };
   NativeVehicleStockReplay replay{};
   assert(BeginNativeVehicleReplacement(&game,input,replay));
   replay.model=2;replay.orderedStage=true;replay.stageContext=&input;
@@ -5021,9 +5033,10 @@ int main(){
    if(ExternalAtomicReplayEpoch&&!replay.failed&&replay.AuxiliaryTail())nativePair(true);
   }
   const auto result=FinishNativeVehicleReplacement(&game,input,replay);
-  if(fault==21)assert(game.mesh.vc[256]==77.f);
-  assert(result==(drawFault==6?IsolatedStageResult::DirtyRestore:drawFault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
-  assert(R7StagedVehicleCurrent(&game)==!drawFault&&orderedRestoreErrors==unsigned(drawFault==6));
+  if(fault==21||finishFault==1)assert(game.mesh.vc[256]==77.f);
+  if(finishFault==2)assert(game.mesh.vc[256]==99.f);
+  assert(result==(drawFault==6||finishFault==2?IsolatedStageResult::DirtyRestore:drawFault||finishFault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+  assert(R7StagedVehicleCurrent(&game)==(!drawFault&&!finishFault)&&orderedRestoreErrors==unsigned(drawFault==6||finishFault==2));
   assert(GlobalGpu().RefsBalanced()&&GlobalDashboardGpu().RefsBalanced()&&!game.fvfDecl.refs);
   if(!drawFault||(drawFault>=4&&drawFault<=6)|| (drawFault>=9&&drawFault<=13))
    assert(game.meshBlocks==unsigned(drawFault==4?5:6)&&game.meshApplies==game.meshBlocks);
@@ -5053,8 +5066,8 @@ int main(){
   const auto copyStart=copies;
   auto& slot=DirectTransportSlots[0];
   auto transferResult=R7TransferStagedVehicle(&game,slot,&left,&right,D3DTEXF_NONE);
-  if(drawFault){
-   assert(!transferResult.handled&&copies==copyStart&&!slot.producerPending);
+  if(drawFault||finishFault){
+   assert(!transferResult.handled&&copies==copyStart&&!slot.producerPending&&!ExternalAtomicReplayEpoch);
   }else{
    assert(transferResult.handled&&transferResult.hr==S_OK&&copies==copyStart+2);
    slot.frameId=slot.pendingFrameId=71;slot.producerPending=true;
