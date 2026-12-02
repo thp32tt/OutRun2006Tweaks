@@ -4387,9 +4387,9 @@
           "next_trace": "Confirm iteration60 exact SHA CI. Trace R7 initial dirty RT/depth/viewport restore ownership (pending iteration59 hypothesis), plus whole-vehicle pair-atomic staging backend and overlay lifecycle; maintain hard disabled external live-eye gate until proven. Inspect overlay-specific material/gear visual quality only with private asset evidence."
         }
       ],
-      "latest_material_sha": "67960592011ac1a7a19ff31a08774842109ea56c",
-      "latest_static_ci": "Local C++17 -Wall -Wextra -Werror -pedantic: exact normalized R7VerifyNativeOuterRestore (1781 bytes, FNV32 3843160093) 11 cases PASS; exact normalized R7StagedVehicleCurrent (2628 bytes, FNV32 2604112823) 10 cases PASS. Mock COM/metadata/owners. Expanded actual stage/transport fixture tests authored, full fixture and Windows exact-SHA CI unverified.",
-      "next_focus": "Connect actual sparse MRT/INTZ producer and sampler replay to ordered opaque/dashboard/glass and atomic transfer in one executable fixture; check real GpuOwner material pipeline and carry exact FOV/layout through native queue gap before opaque and glass. Preserve live-path admission policy."
+      "latest_material_sha": "1342acb404d05b0a867db3a8b0bd7863275391e4",
+      "latest_static_ci": "Local C++17 -Wall -Wextra -Werror -pedantic: exact extracted witness/receipt methods (1671 bytes, FNV32 3908383020), R7NativeOrderedMainScreenAllowed (1189 bytes, FNV32 2337871156), R7NativeStockOnlyDraw (1651 bytes, FNV32 3509454824), 41 positive/negative cases PASS with mocked metadata/semantic/owner state. New actual ordered queue, stock omission, auxiliary stamp and outer restore cases authored; full integrated fixture and Windows exact-SHA CI unverified.",
+      "next_focus": "Connect actual sparse MRT/INTZ producers and sampler substitution to ordered body/dashboard/glass and atomic transfer in a single executable fixture; verify actual GpuOwner material state restoration and investigate bounded sampler-query reuse with physical ownership proof. Maintain inactive/live gate policy."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
@@ -4600,6 +4600,27 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 205,
+      "base_head": "47dabcd4f15ca54b6bcdf18b5cd0f7bb354dbe77",
+      "source_material_sha": "1342acb404d05b0a867db3a8b0bd7863275391e4",
+      "source_commits": [
+        "b3f5b007e992d39a0ecac4bbf579b2352382ad83",
+        "1342acb404d05b0a867db3a8b0bd7863275391e4"
+      ],
+      "source_blob_sha1": {
+        "src/vr/game/external_car_native_stock_replay.hpp": "0fbddfb70640cf37e760a106056e3115ccf3c5b4",
+        "src/vr/d3d9/stereo_renderer_r7.inc": "4ebf63c3d7465dfaaa8aa9ebae03cd13736b8c2b",
+        "tests/r7_external_vehicle_stage_transport_test.py": "7b617b18d040efd9f6ee1ba4dcaa51784f3bd5ee"
+      },
+      "focus": "A2/A4 native admission-to-opaque-to-glass and auxiliary gap ownership, A3 publication eligibility",
+      "implementation": "Capture native admission eye matrices, FOV and MRT count in local replay receipt. Reject mismatch before opaque/glass and intermediate boundaries; bind renderer-owned stereo validator to native receipt and permanently revoke observed drift, including transient drift. Apply witness to stock omission, auxiliary producer/replay stamps, main-screen admission and outer restore receipt; Finish requires admitted witness. No runtime activation, IPC ABI, v0.03 or assets changed.",
+      "test": "Local C++17 -Wall -Wextra -Werror -pedantic: exact extracted witness/receipt methods (1671 bytes, FNV32 3908383020), R7NativeOrderedMainScreenAllowed (1189 bytes, FNV32 2337871156), R7NativeStockOnlyDraw (1651 bytes, FNV32 3509454824), 41 positive/negative cases PASS with mocked metadata/semantic/owner state. New actual ordered queue, stock omission, auxiliary stamp and outer restore cases authored; full integrated fixture and Windows exact-SHA CI unverified.",
+      "ci": "Push CI unchanged; full integrated fixture, Windows x86 DLL/x64 host, package and real GPU/HMD not verified; no score credit.",
+      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Unified actual MRT/INTZ-to-real-mesh-to-transport regression and GPU/HMD/16-car material/FPS acceptance incomplete.",
+      "next_source_action": "Connect actual sparse MRT/INTZ producers and sampler substitution to ordered body/dashboard/glass and atomic transfer in a single executable fixture; verify actual GpuOwner material state restoration and investigate bounded sampler-query reuse with physical ownership proof. Maintain inactive/live gate policy."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 204,
       "base_head": "f87d6f42f9bcfb3aab2ae1978bb18cc339973734",
       "source_material_sha": "67960592011ac1a7a19ff31a08774842109ea56c",
@@ -4617,28 +4638,6 @@
       "ci": "Push CI unchanged; full integrated fixture, Windows x86 DLL/x64 host, package and real GPU/HMD not verified; no score credit.",
       "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Real sparse MRT/INTZ-to-mesh-to-transport integration, native queue gap continuity, 16-car assets and GPU/FPS acceptance incomplete.",
       "next_source_action": "Connect actual sparse MRT/INTZ producer and sampler replay to ordered opaque/dashboard/glass and atomic transfer in one executable fixture; check real GpuOwner material pipeline and carry exact FOV/layout through native queue gap before opaque and glass. Preserve live-path admission policy."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 203,
-      "base_head": "5cd50a355eb72fb5ba3ef27722e8bddd00dd9c9c",
-      "source_material_sha": "2420e8642b487acb6a6b1c9b30a7dc846a1083d5",
-      "source_commits": [
-        "4480ee306e93a3a9563975ae762e92ae3b0a3061",
-        "17ccf8187dedf40f50c3cd49750872aff7cfb855",
-        "2420e8642b487acb6a6b1c9b30a7dc846a1083d5"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "baee8552475544ec8f2984c9b805c10eeff1edfa",
-        "src/vr/game/dino_external_d3d9.hpp": "54957e5210996f9188abc7b67e9dbc2046c9ef54",
-        "tests/r7_external_vehicle_stage_transport_test.py": "0f7b7044fe5a5222c3c86e0b52f70885a7a6b6df"
-      },
-      "focus": "A2 body pipeline rebind after dashboard StateBlock; A1 direct seed layout ownership and per-mesh pose admission",
-      "implementation": "Reconfigure body transforms, shaders, samplers and raster state after nested dashboard, clear animated world/material/pass/texture caches. Pin MRT slots before physical capture and through verification, restoration and Release; retain observed drift, reject dirty read-only omission and forbid unsafe restore. Require live pose metadata validity and identity through each stage mesh. No runtime activation, ABI, v0.03 or asset change.",
-      "test": "Local C++17 -Wall -Wextra -Werror -pedantic: exact normalized final R7SeedInactivePair (FNV32 1205347188, 10232 bytes) 28 positive/negative mock cases PASS; copied production dashboard interleave branch 6 mock cases PASS. Full integrated fixture and Windows CI not run locally; real GPU/HMD untested.",
-      "ci": "Push CI unchanged. Exact-SHA Windows x86 DLL/x64 host, full integrated fixture, package and runtime unverified; no score credit.",
-      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Unified producer-to-real-mesh-to-transport fixture incomplete. 16-car asset/PBR/FPS and physical HMD acceptance untested.",
-      "next_source_action": "Connect actual sparse MRT/INTZ producer and sampler replay to ordered opaque/dashboard/glass and atomic transfer in one executable fixture; verify real GpuOwner state/mesh draw rather than mocked mesh; maintain runtime admission policy."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
