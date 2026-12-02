@@ -921,6 +921,26 @@ public:
             return result;
         }
         ExternalTextureRestoreWitness<IDirect3DBaseTexture9> stockTextures;
+        using Geometry=ExternalGeometryIdentity<IDirect3DVertexBuffer9,IDirect3DIndexBuffer9>;
+        ExternalGeometryRestoreWitness<IDirect3DVertexBuffer9,IDirect3DIndexBuffer9> stockGeometry;
+        auto readStream=[&](IDirect3DVertexBuffer9** vb,unsigned* offset,unsigned* stride) noexcept {
+            return SUCCEEDED(device->GetStreamSource(0,vb,offset,stride));
+        };
+        auto readIndex=[&](IDirect3DIndexBuffer9** ib) noexcept {
+            return SUCCEEDED(device->GetIndices(ib));
+        };
+        auto readFreq=[&](unsigned stream,unsigned* freq) noexcept {
+            return SUCCEEDED(device->GetStreamSourceFreq(stream,freq));
+        };
+        auto restoreStockGeometry=[&]() noexcept {
+            return stockGeometry.Finish(restorable,readStream,readIndex,readFreq,
+                [&](const Geometry& g) noexcept {
+                    return restorable()&&SUCCEEDED(device->SetStreamSource(0,g.vertex,g.offset,g.stride))&&
+                        restorable()&&SUCCEEDED(device->SetIndices(g.index))&&
+                        restorable()&&SUCCEEDED(device->SetStreamSourceFreq(0,g.freq0))&&
+                        restorable()&&SUCCEEDED(device->SetStreamSourceFreq(1,g.freq1));
+                });
+        };
         auto readStockTexture=[&](unsigned slot,IDirect3DBaseTexture9** out) noexcept {
             return SUCCEEDED(device->GetTexture(slot,out));
         };
@@ -933,9 +953,18 @@ public:
         // Capture before even the StateBlock creation: the stock texture
         // identities are independent of a successful driver Capture/Apply.
         // The legacy path retains its existing state-block behavior.
-        if(isolated&&!stockTextures.Capture(current,readStockTexture)){
-            if(current())isolatedRetry_.OnCleanStageFailure();
-            return result;
+        if(isolated){
+            // Capture failure cannot establish a clean original pipeline:
+            // a getter or COM release may have changed an earlier binding.
+            if(!stockTextures.Capture(current,readStockTexture)){
+                result.receipt.stateMayBeDirty=restorable();
+                return result;
+            }
+            if(!stockGeometry.Capture(current,readStream,readIndex,readFreq)){
+                restoreStockTextures();
+                result.receipt.stateMayBeDirty=restorable();
+                return result;
+            }
         }
         IDirect3DStateBlock9* saved=nullptr;
         if(!CaptureExternalDrawState(saved,stereoRetry_,
@@ -946,8 +975,10 @@ public:
             [&]() noexcept {return current()&&SUCCEEDED(saved->Capture());},
             [&]() noexcept {saved->Release();})){
             if(isolated){
+                const auto geometryRestore=restoreStockGeometry();
                 const auto textureRestore=restoreStockTextures();
-                const bool exact=textureRestore==ExternalTextureRestoreResult::Exact;
+                const bool exact=geometryRestore==ExternalTextureRestoreResult::Exact&&
+                    textureRestore==ExternalTextureRestoreResult::Exact;
                 result.receipt.stateRestored=exact;
                 result.receipt.stateMayBeDirty=!exact;
                 if(exact&&current())isolatedRetry_.OnCleanStageFailure();
@@ -956,7 +987,8 @@ public:
         }
         // A changed binding during StateBlock capture is not a new
         // original state: decline the mesh pass and run common restoration.
-        HRESULT hr=(!isolated||(current()&&stockTextures.Verify(owned,readStockTexture)))?S_OK:E_FAIL;
+        HRESULT hr=(!isolated||(current()&&stockTextures.Verify(owned,readStockTexture)&&
+            stockGeometry.Verify(owned,readStream,readIndex,readFreq)))?S_OK:E_FAIL;
         bool eyeProofOnlyFailure=false;
         const DWORD fvf=D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1;
         // Re-establish the entire eye pipeline after a nested owner, not just
@@ -1106,9 +1138,11 @@ public:
         // The renderer invokes this after its native-current callbacks, not
         // at material setup time. Only the local GPU generation is queried
         // here: no recursive native validation between sampler readbacks.
+        Geometry expectedGeometry{};
         auto verifyMaterial=[&]() noexcept {
             if(!owned())return false;
-            return textureBinding.Verify(pbrReady_?7u:1u,owned,
+            return VerifyExternalGeometry(expectedGeometry,owned,readStream,readIndex,readFreq)&&
+                textureBinding.Verify(pbrReady_?7u:1u,owned,
                 [&](unsigned slot,IDirect3DTexture9* expected) noexcept {
                     IDirect3DBaseTexture9* actual=nullptr;
                     const HRESULT get=device->GetTexture(slot,&actual);
@@ -1196,6 +1230,7 @@ public:
                 // Count real raw DIPs, without pretending each eye was a
                 // complete legacy stereo submission. No live-eye hook runs.
                 if(!current()){hr=E_FAIL;break;}
+                expectedGeometry={m.vb,m.ib,0u,static_cast<unsigned>(sizeof(Vertex)),1u,1u};
                 ++result.receipt.attemptedMeshes;
                 result.receipt.possiblySubmitted=true;
                 hr=isolated->draw(isolated->context,m.vertexCount,m.indexCount/3,&verifyMaterial,
@@ -1253,8 +1288,10 @@ public:
             // Repair only while the original owner is restorable. A repaired
             // sampler does not certify the other StateBlock state, so any
             // observed mismatch still poisons the old candidate/frame.
+            const auto geometryRestore=restoreStockGeometry();
             const auto textureRestore=restoreStockTextures();
             const bool stateOk=SUCCEEDED(restore)&&restorable()&&!interleaveDirty&&
+                geometryRestore==ExternalTextureRestoreResult::Exact&&
                 textureRestore==ExternalTextureRestoreResult::Exact;
             result.receipt.stateRestored=stateOk;
             result.receipt.stateMayBeDirty=!stateOk;

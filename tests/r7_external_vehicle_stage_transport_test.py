@@ -3163,3 +3163,52 @@ with tempfile.TemporaryDirectory() as temp:
     cpp.write_text(restore_test)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
+
+# Actual geometry witness, including stale raw DIP bindings and original
+# StateBlock restore mismatches. Compile the same production template.
+a=alias.index("template<class VB,class IB>\nstruct ExternalGeometryIdentity")
+geometry=alias[a:alias.index("} // namespace",a)]
+geometry_test=r'''
+#include <cassert>
+#include <iostream>
+enum class ExternalTextureRestoreResult { Exact, Repaired, Dirty };
+''' + geometry + r'''
+struct Buffer {unsigned refs=0;void Release(){assert(refs);--refs;}};
+int main(){
+ using ID=ExternalGeometryIdentity<Buffer,Buffer>;using Result=ExternalTextureRestoreResult;
+ unsigned count=0;
+ for(unsigned fault=0;fault<12;++fault){
+  Buffer vb,ib,other; ID stock{&vb,&ib,8,32,0x40000002u,0x80000001u}, physical=stock;
+  bool current=true,finishing=false;unsigned writes=0;
+  auto live=[&](){return current;};
+  auto stream=[&](Buffer** p,unsigned* o,unsigned* s){*p=physical.vertex;if(*p)++(*p)->refs;*o=physical.offset;*s=physical.stride;return !(fault==1&&!finishing);};
+  auto index=[&](Buffer** p){*p=physical.index;if(*p)++(*p)->refs;if(fault==2&&!finishing)current=false;return true;};
+  auto freq=[&](unsigned slot,unsigned* p){*p=slot?physical.freq1:physical.freq0;return true;};
+  auto restore=[&](const ID& expected){++writes;if(fault==9)return false;if(fault!=10)physical=expected;return true;};
+  ExternalGeometryRestoreWitness<Buffer,Buffer> w;
+  bool captured=w.Capture(live,stream,index,freq);
+  if(fault==1||fault==2){assert(!captured&&!vb.refs&&!ib.refs&&!writes);++count;continue;}
+  assert(captured&&w.Verify(live,stream,index,freq));finishing=true;
+  if(fault==3)physical.vertex=&other;
+  if(fault==4)physical.index=&other;
+  if(fault==5)physical.offset=0;
+  if(fault==6)physical.stride=64;
+  if(fault==7)physical.freq0=1;
+  if(fault==8)physical.freq1=1;
+  if(fault==9||fault==10)physical.index=nullptr;
+  if(fault==11)current=false;
+  assert(VerifyExternalGeometry(stock,live,stream,index,freq)==(fault==0));
+  auto result=w.Finish(live,stream,index,freq,restore);
+  assert(result==(fault==0?Result::Exact:fault<9?Result::Repaired:Result::Dirty));
+  assert(!vb.refs&&!ib.refs&&!other.refs);
+  if(fault==0||fault==11)assert(!writes);else assert(writes==1);
+  ++count;
+ }
+ std::cout<<"EXTERNAL_GEOMETRY_WITNESS_PASS "<<count<<"\n";
+}
+'''
+with tempfile.TemporaryDirectory() as temp:
+    cpp=Path(temp)/"geometry.cpp";exe=Path(temp)/"geometry"
+    cpp.write_text(geometry_test)
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)

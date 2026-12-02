@@ -136,4 +136,72 @@ public:
         return failed||!current()?Result::Dirty:repaired?Result::Repaired:Result::Exact;
     }
 };
+// A raw DIP consumes the physical VB/IB and stream dividers, not setter intent.
+// Capture original identities independently of D3DSBT_ALL, with COM ownership.
+template<class VB,class IB>
+struct ExternalGeometryIdentity {
+    VB* vertex=nullptr; IB* index=nullptr;
+    unsigned offset=0,stride=0,freq0=0,freq1=0;
+    bool Same(const ExternalGeometryIdentity& b) const noexcept {
+        return vertex==b.vertex&&index==b.index&&offset==b.offset&&stride==b.stride&&
+            freq0==b.freq0&&freq1==b.freq1;
+    }
+};
+template<class VB,class IB>
+class ExternalGeometryRead {
+public:
+    ExternalGeometryIdentity<VB,IB> value{};
+    ExternalGeometryRead()=default;
+    ExternalGeometryRead(const ExternalGeometryRead&)=delete;
+    ExternalGeometryRead& operator=(const ExternalGeometryRead&)=delete;
+    ~ExternalGeometryRead(){Release();}
+    void Release() noexcept {
+        auto* vb=value.vertex;auto* ib=value.index;value={};
+        if(vb)vb->Release();
+        if(ib)ib->Release();
+    }
+    template<class Current,class Stream,class Index,class Freq>
+    bool Capture(Current current,Stream stream,Index index,Freq freq) noexcept {
+        return current()&&stream(&value.vertex,&value.offset,&value.stride)&&current()&&
+            index(&value.index)&&current()&&freq(0,&value.freq0)&&current()&&
+            freq(1,&value.freq1)&&current();
+    }
+};
+template<class VB,class IB,class Current,class Stream,class Index,class Freq>
+bool VerifyExternalGeometry(const ExternalGeometryIdentity<VB,IB>& expected,
+    Current current,Stream stream,Index index,Freq freq) noexcept {
+    ExternalGeometryRead<VB,IB> actual;
+    const bool match=actual.Capture(current,stream,index,freq)&&actual.value.Same(expected);
+    actual.Release();
+    return match&&current();
+}
+template<class VB,class IB>
+class ExternalGeometryRestoreWitness {
+    ExternalGeometryRead<VB,IB> saved_;
+    bool captured_=false;
+public:
+    template<class Current,class Stream,class Index,class Freq>
+    bool Capture(Current current,Stream stream,Index index,Freq freq) noexcept {
+        if(captured_)return false;
+        captured_=saved_.Capture(current,stream,index,freq);
+        if(!captured_)saved_.Release();
+        return captured_&&current();
+    }
+    template<class Current,class Stream,class Index,class Freq>
+    bool Verify(Current current,Stream stream,Index index,Freq freq) const noexcept {
+        return captured_&&VerifyExternalGeometry(saved_.value,current,stream,index,freq);
+    }
+    template<class Current,class Stream,class Index,class Freq,class Restore>
+    ExternalTextureRestoreResult Finish(Current current,Stream stream,Index index,Freq freq,
+        Restore restore) noexcept {
+        using Result=ExternalTextureRestoreResult;
+        if(!captured_)return Result::Dirty;
+        const auto expected=saved_.value;
+        const bool exact=Verify(current,stream,index,freq);
+        const bool repaired=exact||(current()&&restore(expected)&&current());
+        captured_=false;saved_.Release();
+        if(!repaired||!VerifyExternalGeometry(expected,current,stream,index,freq))return Result::Dirty;
+        return exact?Result::Exact:Result::Repaired;
+    }
+};
 } // namespace OutRunVR::DinoSidecar
