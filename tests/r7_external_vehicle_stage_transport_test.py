@@ -39,7 +39,7 @@ native_api=r7[a:r7.index("void R7SetDirectResetRasterOwner(",a)]
 a=r7.index("bool R7NativeStockOnlyDraw()")
 native_omit=r7[a:r7.index("bool RestoreRightPassState(",a)]
 a=r7.index("template<class Draw,class Current>\n        HRESULT R7SceneAuxiliaryInputDraw(")
-actual_up=r7[a:r7.index("        // Extend an exact scene RTT",a)]
+actual_up=r7[a:r7.index("        // A raw native full Clear",a)]
 a=r7.index("bool RestoreRightPassState(",a)
 right_restore=r7[a:r7.index("bool TryBootstrapRightDepthFromRecentClear(",a)]
 a=r7.index("HRESULT __stdcall ClearDest(")
@@ -502,6 +502,7 @@ void (*onDepthMaskRead)(IDirect3DDevice9*)=nullptr;
 bool LeftDrawMayWriteDepth(IDirect3DDevice9* d){if(onDepthMaskRead){auto cb=onDepthMaskRead;onDepthMaskRead=nullptr;cb(d);}return false;}
 bool LeftDrawMayWriteStencil(IDirect3DDevice9*){return false;}
 template<class Draw>bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Draw&,bool,HRESULT&,bool&,DWORD,bool,bool,bool,bool,DWORD,float,DWORD,bool){return false;}
+template<class Clear>bool R7TryRawIndependentRaster(IDirect3DDevice9*,Clear&,DWORD,bool,DWORD,float,DWORD,HRESULT&){return false;}
 template<class Draw>HRESULT R7ExecuteAuxiliaryRaster(IDirect3DDevice9*,Draw& draw,bool,bool){return draw();}
 namespace OutRunVR::DinoSidecar {bool ActiveExternalStereoMesh=false;}
 struct IDirect3DBaseTexture9;
