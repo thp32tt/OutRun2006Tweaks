@@ -78,9 +78,10 @@ enum class ExternalTextureRestoreResult { Exact, Repaired, Dirty };
 template<class Resource>
 class ExternalTextureRestoreWitness {
     std::array<Resource*,3> saved_{};
-    bool captured_=false;
+    unsigned known_=0;
+    bool captured_=false,started_=false;
     void Release() noexcept {
-        captured_=false;
+        captured_=started_=false;known_=0;
         for(auto& slot:saved_){auto* p=slot;slot=nullptr;if(p)p->Release();}
     }
     template<class Current,class Get>
@@ -97,14 +98,33 @@ public:
     ExternalTextureRestoreWitness& operator=(const ExternalTextureRestoreWitness&)=delete;
     ~ExternalTextureRestoreWitness(){Release();}
     template<class Current,class Get>
-    bool Capture(Current current,Get get) noexcept {
-        if(captured_)return false;
+    bool CaptureRetained(Current current,Get get) noexcept {
+        if(started_)return false;
+        started_=true;
         for(unsigned slot=0;slot<saved_.size();++slot){
-            if(!current()||!get(slot,&saved_[slot])||!current()){
-                Release();return false;
-            }
+            if(!current()||!get(slot,&saved_[slot])||!current())return false;
+            ++known_;
         }
         captured_=true;return true;
+    }
+    template<class Current,class Get>
+    bool Capture(Current current,Get get) noexcept {
+        if(started_)return false;
+        if(CaptureRetained(current,get))return true;
+        Release();return false;
+    }
+    template<class Current,class Get>
+    bool VerifyCaptured(Current current,Get get) const noexcept {
+        for(unsigned slot=0;slot<known_;++slot)
+            if(!Match(slot,saved_[slot],current,get))return false;
+        return current();
+    }
+    template<class Current,class Get,class Set>
+    void RecoverCaptured(Current current,Get get,Set set) noexcept {
+        for(unsigned slot=0;slot<known_;++slot){
+            if(!current())return;
+            if(!Match(slot,saved_[slot],current,get)&&current())set(slot,saved_[slot]);
+        }
     }
     auto Identity() const noexcept {return saved_;}
     template<class Current,class Get>
@@ -187,10 +207,21 @@ public:
         if(ib)ib->Release();
     }
     template<class Current,class Stream,class Index,class Freq>
+    unsigned CapturePrefix(Current current,Stream stream,Index index,Freq freq,
+        unsigned limit=4) noexcept {
+        unsigned known=0;
+        if(known==limit||!current()||!stream(&value.vertex,&value.offset,&value.stride)||!current())return known;
+        ++known;
+        if(known==limit||!index(&value.index)||!current())return known;
+        ++known;
+        if(known==limit||!freq(0,&value.freq0)||!current())return known;
+        ++known;
+        if(known==limit||!freq(1,&value.freq1)||!current())return known;
+        return known+1;
+    }
+    template<class Current,class Stream,class Index,class Freq>
     bool Capture(Current current,Stream stream,Index index,Freq freq) noexcept {
-        return current()&&stream(&value.vertex,&value.offset,&value.stride)&&current()&&
-            index(&value.index)&&current()&&freq(0,&value.freq0)&&current()&&
-            freq(1,&value.freq1)&&current();
+        return CapturePrefix(current,stream,index,freq)==4;
     }
 };
 template<class VB,class IB,class Current,class Stream,class Index,class Freq>
@@ -204,14 +235,35 @@ bool VerifyExternalGeometry(const ExternalGeometryIdentity<VB,IB>& expected,
 template<class VB,class IB>
 class ExternalGeometryRestoreWitness {
     ExternalGeometryRead<VB,IB> saved_;
-    bool captured_=false;
+    unsigned known_=0;
+    bool captured_=false,started_=false;
 public:
     template<class Current,class Stream,class Index,class Freq>
+    bool CaptureRetained(Current current,Stream stream,Index index,Freq freq) noexcept {
+        if(started_)return false;
+        started_=true;known_=saved_.CapturePrefix(current,stream,index,freq);
+        captured_=known_==4;return captured_&&current();
+    }
+    template<class Current,class Stream,class Index,class Freq>
     bool Capture(Current current,Stream stream,Index index,Freq freq) noexcept {
-        if(captured_)return false;
-        captured_=saved_.Capture(current,stream,index,freq);
-        if(!captured_)saved_.Release();
-        return captured_&&current();
+        if(started_)return false;
+        if(CaptureRetained(current,stream,index,freq))return true;
+        ReleaseCapture();return false;
+    }
+    template<class Current,class Stream,class Index,class Freq>
+    bool VerifyCaptured(Current current,Stream stream,Index index,Freq freq) const noexcept {
+        ExternalGeometryRead<VB,IB> actual;
+        const auto& e=saved_.value;const auto& v=actual.value;
+        const bool match=actual.CapturePrefix(current,stream,index,freq,known_)==known_&&
+            (known_<1||(v.vertex==e.vertex&&v.offset==e.offset&&v.stride==e.stride))&&
+            (known_<2||v.index==e.index)&&(known_<3||v.freq0==e.freq0)&&
+            (known_<4||v.freq1==e.freq1);
+        actual.Release();return match&&current();
+    }
+    template<class Current,class Stream,class Index,class Freq,class Restore>
+    void RecoverCaptured(Current current,Stream stream,Index index,Freq freq,Restore restore) noexcept {
+        if(known_&&!VerifyCaptured(current,stream,index,freq)&&current())
+            restore(saved_.value,known_);
     }
     auto Identity() const noexcept {return saved_.value;}
     template<class Current,class Stream,class Index,class Freq>
@@ -226,7 +278,7 @@ public:
         if(Verify(current,stream,index,freq))return Result::Exact;
         return current()&&restore(saved_.value)&&current()?Result::Repaired:Result::Dirty;
     }
-    void ReleaseCapture() noexcept {captured_=false;saved_.Release();}
+    void ReleaseCapture() noexcept {captured_=started_=false;known_=0;saved_.Release();}
     template<class Current,class Stream,class Index,class Freq,class Restore>
     ExternalTextureRestoreResult Finish(Current current,Stream stream,Index index,Freq freq,
         Restore restore) noexcept {
@@ -262,24 +314,58 @@ public:
         if(d)d->Release();
     }
     template<class Current,class Device>
+    unsigned CapturePrefix(Current current,Device* d,unsigned limit=3) noexcept {
+        unsigned known=0;
+        if(known==limit||!current()||d->GetVertexShader(&value.vertex)<0||!current())return known;
+        ++known;
+        if(known==limit||d->GetPixelShader(&value.pixel)<0||!current())return known;
+        ++known;
+        // Declaration and FVF are one mutually dependent binding. A partial
+        // read must never restore one without knowing the other.
+        if(known==limit||d->GetVertexDeclaration(&value.declaration)<0||!current()||
+            d->GetFVF(&value.fvf)<0||!current())return known;
+        return known+1;
+    }
+    template<class Current,class Device>
     bool Capture(Current current,Device* d) noexcept {
-        return current()&&d->GetVertexShader(&value.vertex)>=0&&current()&&
-            d->GetPixelShader(&value.pixel)>=0&&current()&&
-            d->GetVertexDeclaration(&value.declaration)>=0&&current()&&
-            d->GetFVF(&value.fvf)>=0&&current();
+        return CapturePrefix(current,d)==3;
     }
 };
 template<class VS,class PS,class Decl,class Fvf=std::uint32_t>
 class ExternalPipelineRestoreWitness {
     ExternalPipelineRead<VS,PS,Decl,Fvf> saved_;
-    bool captured_=false;
+    unsigned known_=0;
+    bool captured_=false,started_=false;
 public:
     template<class Current,class Device>
+    bool CaptureRetained(Current current,Device* d) noexcept {
+        if(started_)return false;
+        started_=true;known_=saved_.CapturePrefix(current,d);
+        captured_=known_==3;return captured_&&current();
+    }
+    template<class Current,class Device>
     bool Capture(Current current,Device* d) noexcept {
-        if(captured_)return false;
-        captured_=saved_.Capture(current,d);
-        if(!captured_)saved_.Release();
-        return captured_&&current();
+        if(started_)return false;
+        if(CaptureRetained(current,d))return true;
+        ReleaseCapture();return false;
+    }
+    template<class Current,class Device>
+    bool VerifyCaptured(Current current,Device* d) const noexcept {
+        ExternalPipelineRead<VS,PS,Decl,Fvf> actual;
+        const auto& e=saved_.value;const auto& v=actual.value;
+        const bool match=actual.CapturePrefix(current,d,known_)==known_&&
+            (known_<1||v.vertex==e.vertex)&&(known_<2||v.pixel==e.pixel)&&
+            (known_<3||(v.declaration==e.declaration&&v.fvf==e.fvf));
+        actual.Release();return match&&current();
+    }
+    template<class Current,class Device>
+    void RecoverCaptured(Current current,Device* d) noexcept {
+        if(!known_||VerifyCaptured(current,d)||!current())return;
+        const auto e=saved_.value;
+        RestoreExternalBindings(current,
+            [&](){return known_<1||d->SetVertexShader(e.vertex)>=0;},
+            [&](){return known_<2||d->SetPixelShader(e.pixel)>=0;},
+            [&](){return known_<3||(e.fvf?d->SetFVF(e.fvf):d->SetVertexDeclaration(e.declaration))>=0;});
     }
     template<class Current,class Device>
     static bool VerifyIdentity(const ExternalPipelineIdentity<VS,PS,Decl,Fvf>& expected,
@@ -306,7 +392,7 @@ public:
                 d->SetVertexDeclaration(expected.declaration))>=0;});
         return restored?Result::Repaired:Result::Dirty;
     }
-    void ReleaseCapture() noexcept {captured_=false;saved_.Release();}
+    void ReleaseCapture() noexcept {captured_=started_=false;known_=0;saved_.Release();}
     template<class Current,class Device>
     ExternalTextureRestoreResult Finish(Current current,Device* d) noexcept {
         using Result=ExternalTextureRestoreResult;
@@ -355,5 +441,16 @@ bool FinishExternalStockStateRetained(Current current,Geometry geometry,Textures
     release();
     const bool final=current()&&verify()&&current();
     return exact&&joint&&final;
+}
+// A capture failure has no complete stock snapshot and can never certify
+// a clean candidate. Recover only known values, while all acquired COM
+// references remain retained. A bounded second pass handles cross-owner
+// mutations without touching unknown state or a successor device.
+template<class Current,class Recover,class Verify,class Release>
+void RecoverExternalStockCaptureFailure(Current current,Recover recover,
+    Verify verify,Release release) noexcept {
+    if(current())recover();
+    if(current()&&!verify()&&current())recover();
+    release();
 }
 } // namespace OutRunVR::DinoSidecar

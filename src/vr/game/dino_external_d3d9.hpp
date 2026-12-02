@@ -1037,15 +1037,15 @@ public:
         auto readFreq=[&](unsigned stream,unsigned* freq) noexcept {
             return SUCCEEDED(device->GetStreamSourceFreq(stream,freq));
         };
-        auto writeStockGeometry=[&](const Geometry& g) noexcept {
+        auto writeStockGeometryPrefix=[&](const Geometry& g,unsigned known) noexcept {
             return RestoreExternalBindings(restorable,
-                [&](){return SUCCEEDED(device->SetStreamSource(0,g.vertex,g.offset,g.stride));},
-                [&](){return SUCCEEDED(device->SetIndices(g.index));},
-                [&](){return SUCCEEDED(device->SetStreamSourceFreq(0,g.freq0));},
-                [&](){return SUCCEEDED(device->SetStreamSourceFreq(1,g.freq1));});
+                [&](){return known<1||SUCCEEDED(device->SetStreamSource(0,g.vertex,g.offset,g.stride));},
+                [&](){return known<2||SUCCEEDED(device->SetIndices(g.index));},
+                [&](){return known<3||SUCCEEDED(device->SetStreamSourceFreq(0,g.freq0));},
+                [&](){return known<4||SUCCEEDED(device->SetStreamSourceFreq(1,g.freq1));});
         };
-        auto restoreStockGeometry=[&]() noexcept {
-            return stockGeometry.Finish(restorable,readStream,readIndex,readFreq,writeStockGeometry);
+        auto writeStockGeometry=[&](const Geometry& g) noexcept {
+            return writeStockGeometryPrefix(g,4);
         };
         auto readStockTexture=[&](unsigned slot,IDirect3DBaseTexture9** out) noexcept {
             return SUCCEEDED(device->GetTexture(slot,out));
@@ -1053,8 +1053,8 @@ public:
         auto writeStockTexture=[&](unsigned slot,IDirect3DBaseTexture9* texture) noexcept {
             return SUCCEEDED(device->SetTexture(slot,texture));
         };
-        auto restoreStockTextures=[&]() noexcept {
-            return stockTextures.Finish(restorable,readStockTexture,writeStockTexture);
+        auto releaseStockCaptures=[&]() noexcept {
+            stockGeometry.ReleaseCapture();stockTextures.ReleaseCapture();stockPipeline.ReleaseCapture();
         };
         auto restoreWholeStockState=[&]() noexcept {
             // Keep all original refs until the joint readback. A shader or
@@ -1086,51 +1086,46 @@ public:
                         stockRaster.Verify(restorable,readRaster)&&
                         stockSampling.Verify(restorable,readSampling)&&stockRouting.Verify(restorable,readRouting);
                 },
-                [&](){
-                    stockGeometry.ReleaseCapture();stockTextures.ReleaseCapture();stockPipeline.ReleaseCapture();
-                });
+                releaseStockCaptures);
         };
         // Capture before even the StateBlock creation: the stock texture
         // identities are independent of a successful driver Capture/Apply.
         // The legacy path retains its existing state-block behavior.
         if(isolated){
-            // Capture failure cannot establish a clean original pipeline:
-            // a getter or COM release may have changed an earlier binding.
-            if(!stockTextures.Capture(current,readStockTexture)){
-                result.receipt.stateMayBeDirty=restorable();
-                return result;
-            }
-            if(!stockGeometry.Capture(current,readStream,readIndex,readFreq)){
-                restoreStockTextures();
-                result.receipt.stateMayBeDirty=restorable();
-                return result;
-            }
-            if(!stockPipeline.Capture(current,device)){
-                restoreStockGeometry();restoreStockTextures();
-                result.receipt.stateMayBeDirty=restorable();
-                return result;
-            }
-            if(witnessPbr&&!stockConstants.Capture(current,device)){
-                restoreStockGeometry();restoreStockTextures();
-                stockPipeline.Finish(restorable,device);
-                result.receipt.stateMayBeDirty=restorable()||restoreLost;
-                return result;
-            }
-            // Capture the untouched physical raster/transform values before
-            // CreateStateBlock. Partial capture must never restore unknown
-            // entries. Already captured independent owners still recover.
-            const bool rasterCaptured=stockRaster.Capture(current,readRaster);
-            const bool transformsCaptured=rasterCaptured&&stockTransforms.Capture(current,readTransform);
-            const bool samplingCaptured=transformsCaptured&&stockSampling.Capture(current,readSampling);
-            const bool routingCaptured=samplingCaptured&&stockRouting.Capture(current,readRouting);
-            if(!routingCaptured){
-                restoreStockGeometry();restoreStockTextures();
-                stockPipeline.Finish(restorable,device);
-                if(witnessPbr)stockConstants.Finish(restorable,device);
-                if(rasterCaptured)stockRaster.Recover(restorable,readRaster,writeRaster);
-                if(transformsCaptured)stockTransforms.Recover(restorable,readTransform,writeTransform);
-                if(samplingCaptured)stockSampling.Recover(restorable,readSampling,writeSampling);
-                result.receipt.stateMayBeDirty=restorable()||restoreLost;
+            // Do not release an earlier owner when a later getter fails.
+            // Keep every successfully read prefix, and repair only those
+            // known values before releasing any of the original COM refs.
+            const bool captured=stockTextures.CaptureRetained(current,readStockTexture)&&
+                stockGeometry.CaptureRetained(current,readStream,readIndex,readFreq)&&
+                stockPipeline.CaptureRetained(current,device)&&
+                (!witnessPbr||stockConstants.Capture(current,device))&&
+                stockRaster.Capture(current,readRaster)&&
+                stockTransforms.Capture(current,readTransform)&&
+                stockSampling.Capture(current,readSampling)&&
+                stockRouting.Capture(current,readRouting);
+            if(!captured){
+                RecoverExternalStockCaptureFailure(restorable,[&](){
+                    stockGeometry.RecoverCaptured(restorable,readStream,readIndex,readFreq,writeStockGeometryPrefix);
+                    stockTextures.RecoverCaptured(restorable,readStockTexture,writeStockTexture);
+                    stockPipeline.RecoverCaptured(restorable,device);
+                    if(witnessPbr)stockConstants.RecoverCaptured(restorable,device);
+                    stockRaster.RecoverCaptured(restorable,readRaster,writeRaster);
+                    stockTransforms.RecoverCaptured(restorable,readTransform,writeTransform);
+                    stockSampling.RecoverCaptured(restorable,readSampling,writeSampling);
+                    stockRouting.RecoverCaptured(restorable,readRouting,writeRouting);
+                },[&](){
+                    return stockGeometry.VerifyCaptured(restorable,readStream,readIndex,readFreq)&&
+                        stockTextures.VerifyCaptured(restorable,readStockTexture)&&
+                        stockPipeline.VerifyCaptured(restorable,device)&&
+                        (!witnessPbr||stockConstants.VerifyCaptured(restorable,device))&&
+                        stockRaster.VerifyCaptured(restorable,readRaster)&&
+                        stockTransforms.VerifyCaptured(restorable,readTransform)&&
+                        stockSampling.VerifyCaptured(restorable,readSampling)&&
+                        stockRouting.VerifyCaptured(restorable,readRouting);
+                },releaseStockCaptures);
+                // A partial snapshot cannot certify fallback cleanliness,
+                // even if every known value was repaired successfully.
+                result.receipt.stateMayBeDirty=true;
                 return result;
             }
         }

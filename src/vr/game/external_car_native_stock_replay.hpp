@@ -251,9 +251,13 @@ struct NativeVehicleStereoWitness {
     float fov[2][4]{};
     std::uint64_t pose=0;
     unsigned targets=0;
+    float eyeOffset[2][3]{},eyeOrientation[2][4]{};
+    float effectiveOrientation[2][4]{},effectivePosition[2][3]{};
+    bool fullCaptured=false;
     template<class Stereo>
     bool Capture(const Stereo& stereo,unsigned slots) noexcept {
         static_assert(sizeof(fov)==2*sizeof(stereo.eyeFov[0]));
+        fullCaptured=false;pose=0;targets=0;
         if(!stereo.valid||!stereo.poseSequence||!slots||slots>4)return false;
         std::memcpy(fov,&stereo.eyeFov[0],sizeof(fov));
         pose=stereo.poseSequence;targets=slots;
@@ -264,6 +268,28 @@ struct NativeVehicleStereoWitness {
         return pose&&targets&&targets<=4&&targets==slots&&stereo.valid&&
             pose==stereo.poseSequence&&
             !std::memcmp(fov,&stereo.eyeFov[0],sizeof(fov));
+    }
+    // Actual R7 owns the entire latched eye sample, not only FOV.
+    template<class Stereo>
+    bool CaptureFull(const Stereo& stereo,unsigned slots) noexcept {
+        if(!Capture(stereo,slots))return false;
+        static_assert(sizeof(eyeOffset)==sizeof(stereo.eyeOffset));
+        static_assert(sizeof(eyeOrientation)==sizeof(stereo.eyeOrientation));
+        static_assert(sizeof(effectiveOrientation)==sizeof(stereo.effectiveEyeOrientation));
+        static_assert(sizeof(effectivePosition)==sizeof(stereo.effectiveEyePosition));
+        std::memcpy(eyeOffset,stereo.eyeOffset,sizeof(eyeOffset));
+        std::memcpy(eyeOrientation,stereo.eyeOrientation,sizeof(eyeOrientation));
+        std::memcpy(effectiveOrientation,stereo.effectiveEyeOrientation,sizeof(effectiveOrientation));
+        std::memcpy(effectivePosition,stereo.effectiveEyePosition,sizeof(effectivePosition));
+        fullCaptured=true;return true;
+    }
+    template<class Stereo>
+    bool MatchesFull(const Stereo& stereo,unsigned slots) const noexcept {
+        return fullCaptured&&Matches(stereo,slots)&&
+            !std::memcmp(eyeOffset,stereo.eyeOffset,sizeof(eyeOffset))&&
+            !std::memcmp(eyeOrientation,stereo.eyeOrientation,sizeof(eyeOrientation))&&
+            !std::memcmp(effectiveOrientation,stereo.effectiveEyeOrientation,sizeof(effectiveOrientation))&&
+            !std::memcmp(effectivePosition,stereo.effectiveEyePosition,sizeof(effectivePosition));
     }
 };
 struct NativeVehicleStockReplay {

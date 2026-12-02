@@ -205,6 +205,8 @@ namespace OutRunVRStereo
             bool atomicFenceComplete=false;
             bool atomicCopyQuarantined=false;
             std::uint64_t atomicBoundary=0,atomicRasterSerial=0;
+            // Exact eye metadata for these copied pixels; local only.
+            OutRunVRRenderer::LatchedStereoFrame atomicStereo{};
 		};
 
 		std::array<DirectTransportSlot, OutRunVR::RenderFrameRingSize> DirectTransportSlots{};
@@ -7296,6 +7298,21 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     device,FerrariModelSlot::GenericId,input.carId,input.dashboardGeneration,epoch):
                     input.dashboardGeneration==0);
         }
+        bool R7SameTransportStereo(const OutRunVRRenderer::LatchedStereoFrame& a,
+            const OutRunVRRenderer::LatchedStereoFrame& b) noexcept
+        {
+            return a.valid==b.valid&&a.poseSequence==b.poseSequence&&
+                !std::memcmp(a.eyeFov,b.eyeFov,sizeof(a.eyeFov))&&
+                !std::memcmp(a.eyeOffset,b.eyeOffset,sizeof(a.eyeOffset))&&
+                !std::memcmp(a.eyeOrientation,b.eyeOrientation,sizeof(a.eyeOrientation))&&
+                !std::memcmp(a.effectiveEyeOrientation,b.effectiveEyeOrientation,sizeof(a.effectiveEyeOrientation))&&
+                !std::memcmp(a.effectiveEyePosition,b.effectiveEyePosition,sizeof(a.effectiveEyePosition));
+        }
+        bool R7TransportStereoCurrent(const OutRunVRRenderer::LatchedStereoFrame& stereo) noexcept
+        {
+            return stereo.valid&&stereo.poseSequence&&stereo.poseSequence==FrameStereoPoseSequence&&
+                R7SameTransportStereo(stereo,FrameStereoMetadata);
+        }
         bool R7StagedVehicleCurrent(IDirect3DDevice9* device,bool finishValidation=false) noexcept
         {
             using namespace OutRunVR::DinoSidecar;
@@ -7334,13 +7351,9 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     key.Same({ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
                         PresentEpoch,input.nativeFrame,FrameStereoPoseSequence,input.player})&&
                     input.pose==key.pose&&R7VehicleResourcesCurrent(device,input,key.present)&&
-                    FrameStereoMetadata.valid&&
-                    FrameStereoMetadata.poseSequence==key.pose&&
-                    std::memcmp(&FrameStereoMetadata.eyeFov[0],&stereo.eyeFov[0],2*sizeof(stereo.eyeFov[0]))==0&&
+                    R7TransportStereoCurrent(stereo)&&stereo.poseSequence==key.pose&&
                     ExternalAtomicCandidates.simultaneousTargets==slots&&
-                    R7StagedVehicleTargets==slots&&R7StagedVehicleStereo.valid&&
-                    R7StagedVehicleStereo.poseSequence==stereo.poseSequence&&
-                    std::memcmp(&R7StagedVehicleStereo.eyeFov[0],&stereo.eyeFov[0],2*sizeof(stereo.eyeFov[0]))==0&&
+                    R7StagedVehicleTargets==slots&&R7SameTransportStereo(stereo,R7StagedVehicleStereo)&&
                     ExternalAtomicReplayEpoch==PresentEpoch&&!ExternalAtomicCandidates.sceneTransferInFlight&&!R7VehicleStageInFlight&&
                     !R7CandidateResetInFlight&&!OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
                     ActiveOcclusionQueries.load(std::memory_order_acquire)==0&&
@@ -7370,7 +7383,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             if(R7NativeFinishInFlight)return {};
             slot.nativeVehicle={};
             slot.atomicPresentEpoch=0;slot.atomicTransportGeneration=0;slot.atomicFenceComplete=false;
-            slot.atomicBoundary=slot.atomicRasterSerial=0;
+            slot.atomicBoundary=slot.atomicRasterSerial=0;slot.atomicStereo={};
+            const auto copyStereo=FrameStereoMetadata;
             const auto key=R7NativeCompletedVehicle;
             const auto generation=ExternalAtomicCandidates.generation;
             const auto boundary=R7CandidateBoundarySerial,epoch=PresentEpoch;
@@ -7396,7 +7410,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             R7SubmittedRasterEpoch=epoch;
             const auto rasterSerial=R7SubmittedRasterSerial;
             bool reserved=false;
-            auto ownerCurrent=[&](){return slotCurrent()&&
+            auto ownerCurrent=[&](){return slotCurrent()&&R7TransportStereoCurrent(copyStereo)&&
                 R7SubmittedRasterEpoch==epoch&&R7SubmittedRasterSerial==rasterSerial&&
                 slot.atomicCopyQuarantined==reserved&&!FrameStereoIncomplete&&!FrameRightDrawFailed;};
             auto* const candidateLeft=ExternalAtomicCandidates.eyes[0].color;
@@ -7453,6 +7467,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                         // R7StagedVehicleCurrent and the exact stock reserve.
                         slot.atomicPresentEpoch=epoch;slot.atomicTransportGeneration=transport;
                         slot.atomicBoundary=boundary;slot.atomicRasterSerial=rasterSerial;
+                        slot.atomicStereo=copyStereo;
                         slot.nativeVehicle=key;slot.atomicCopyQuarantined=false;
                         return {true,S_OK,false};
                     }
@@ -7463,6 +7478,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 if(ownerCurrent()){
                     slot.atomicPresentEpoch=epoch;slot.atomicTransportGeneration=transport;
                     slot.atomicBoundary=boundary;slot.atomicRasterSerial=rasterSerial;
+                    slot.atomicStereo=copyStereo;
                     slot.atomicCopyQuarantined=false;
                     return {true,S_OK,false};
                 }
@@ -7585,6 +7601,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             // may not certify a replacement slot with the same frame ID.
             const void* left=nullptr;const void* right=nullptr;const void* event=nullptr;
             const void* leftHandle=nullptr;const void* rightHandle=nullptr;
+            OutRunVRRenderer::LatchedStereoFrame stereo{};
             explicit operator bool() const noexcept{return frame!=0;}
             bool MatchesSlot(const DirectTransportSlot& slot) const noexcept {
                 return left&&right&&event&&leftHandle&&rightHandle&&left!=right&&leftHandle!=rightHandle&&
@@ -7598,7 +7615,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             const auto& slot=DirectTransportSlots[index];
             return {slot.atomicPresentEpoch,slot.atomicTransportGeneration,slot.frameId,index,
                 slot.nativeVehicle,slot.atomicBoundary,slot.atomicRasterSerial,
-                slot.leftSurface,slot.rightSurface,slot.fence,slot.leftHandle,slot.rightHandle};
+                slot.leftSurface,slot.rightSurface,slot.fence,slot.leftHandle,slot.rightHandle,slot.atomicStereo};
         }
         R7AtomicPresentTicket R7CaptureAtomicPresent(std::uint32_t frameId) noexcept
         {
@@ -7615,8 +7632,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 ticket.rasterSerial==R7SubmittedRasterSerial&&ticket.boundary==R7CandidateBoundarySerial&&
                 ticket.generation&&ticket.generation==DirectTransportGeneration&&
                 DirectTransportResourcesReady&&!R7CandidateResetInFlight&&
-                !FrameStereoIncomplete&&!FrameRightDrawFailed&&FrameStereoMetadata.valid&&
-                FrameStereoMetadata.poseSequence==FrameStereoPoseSequence;
+                !FrameStereoIncomplete&&!FrameRightDrawFailed&&R7TransportStereoCurrent(ticket.stereo)&&
+                R7SameTransportStereo(ticket.stereo,DirectTransportSlots[ticket.index].atomicStereo);
         }
         // Only the R13 GPU-completion mapping owner may authorize reuse
         // of a published slot. Legacy global consumed-frame IDs are not ACKs.
@@ -7677,13 +7694,14 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 const bool wasComplete=slot.atomicFenceComplete;
                 const auto oldEpoch=slot.atomicPresentEpoch,oldBoundary=slot.atomicBoundary,oldRaster=slot.atomicRasterSerial;
                 const auto oldGeneration=slot.atomicTransportGeneration;
+                const auto oldStereo=slot.atomicStereo;
                 auto unchanged=[&](){return primaryCurrent()&&slot.leftSurface==left&&slot.rightSurface==right&&
                     slot.leftHandle==lh&&slot.rightHandle==rh&&slot.fence==event&&!slot.atomicCopyQuarantined&&
                     slot.published==wasPublished&&slot.producerPending==wasPending&&
                     slot.frameId==priorFrame&&slot.pendingFrameId==priorPending&&
                     slot.atomicFenceComplete==wasComplete&&slot.atomicPresentEpoch==oldEpoch&&
                     slot.atomicTransportGeneration==oldGeneration&&slot.atomicBoundary==oldBoundary&&
-                    slot.atomicRasterSerial==oldRaster;};
+                    slot.atomicRasterSerial==oldRaster&&R7SameTransportStereo(oldStereo,slot.atomicStereo);};
                 if(wasPublished){
                     if(!priorFrame||priorFrame==primary.frame||!ackReader)continue;
                     if(!ackRead){
@@ -7709,7 +7727,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 slot.published=false;slot.producerPending=false;
                 slot.nativeVehicle={};slot.atomicFenceComplete=false;
                 slot.atomicPresentEpoch=0;slot.atomicTransportGeneration=0;
-                slot.atomicBoundary=slot.atomicRasterSerial=0;
+                slot.atomicBoundary=slot.atomicRasterSerial=0;slot.atomicStereo={};
                 slot.frameId=0;slot.pendingFrameId=primary.frame;
                 slot.producerPending=true;slot.atomicCopyQuarantined=true;
                 auto owned=[&](){return primary.generation==DirectTransportGeneration&&
@@ -7743,6 +7761,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 if(!ready){if(!primaryCurrent())return {};continue;}
                 slot.atomicPresentEpoch=primary.epoch;slot.atomicTransportGeneration=primary.generation;
                 slot.atomicBoundary=primary.boundary;slot.atomicRasterSerial=primary.rasterSerial;
+                slot.atomicStereo=primary.stereo;
                 slot.frameId=primary.frame;
                 return R7MakeAtomicPresentTicket(index);
             }
@@ -7791,6 +7810,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             if(FAILED(stock.hr)||!rewriting()||slot.atomicCopyQuarantined)return {};
             slot.producerPending=true;slot.pendingFrameId=primary.frame;
             R7ReportNativePair(primary.nativeVehicle,"STOCK_NO_RESERVE_EVENT_QUEUED",S_OK);
+            if(!owner()||!slot.producerPending||slot.pendingFrameId!=primary.frame||
+                slot.nativeVehicle.Same(slot.nativeVehicle)||slot.atomicCopyQuarantined)return {};
             return R7MakeAtomicPresentTicket(primary.index);
         }
         // This runs on the actual pre-Present path. If no backup or safe
@@ -7871,7 +7892,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             slot.pendingFrameId=0;
             if(!publish){
                 slot.frameId=0;slot.nativeVehicle={};
-                slot.atomicPresentEpoch=0;slot.atomicTransportGeneration=0;
+                slot.atomicPresentEpoch=0;slot.atomicTransportGeneration=0;slot.atomicStereo={};
                 return false;
             }
             // Producer completion is not host publication. The descriptor
@@ -7894,15 +7915,15 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 slot.leftSurface&&slot.rightSurface&&slot.leftHandle&&slot.rightHandle&&slot.fence&&
                 (candidate?key.Same(slot.nativeVehicle):!slot.nativeVehicle.Same(slot.nativeVehicle));};
             if(!owned())return false;
-            const bool current=pose&&pose==FrameStereoPoseSequence&&FrameStereoMetadata.valid&&
-                FrameStereoMetadata.poseSequence==pose&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
+            const bool current=pose&&pose==ticket.stereo.poseSequence&&
+                R7TransportStereoCurrent(ticket.stereo)&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                 (candidate?(key.pose==pose&&key.Same(slot.nativeVehicle)&&key.Same(R7NativeCompletedVehicle)&&
                     R7StagedVehicleCurrent(device)):!slot.nativeVehicle.Same(slot.nativeVehicle));
             if(!owned())return false;
             if(!current){
                 // Completed but never advertised: reclaim without a host ACK.
                 slot.frameId=0;slot.nativeVehicle={};slot.atomicPresentEpoch=0;
-                slot.atomicTransportGeneration=0;slot.atomicFenceComplete=false;
+                slot.atomicTransportGeneration=0;slot.atomicFenceComplete=false;slot.atomicStereo={};
                 return false;
             }
             // Ownership is transferred only by the final shared descriptor writer.
@@ -8806,7 +8827,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(!atomicTicket&&directTransport&&R7CaptureAtomicPresent(frameId))return false;
             if(!EnsureRenderFrameState())return false;
             if(atomicTicket&&(!directTransport||presentInFlight||state!=OutRunVR::StereoSbsActive||
-                atomicTicket->frame!=frameId||!stereo||!stereo->valid||!R7AtomicTicketFrameCurrent(*atomicTicket)))return false;
+                atomicTicket->frame!=frameId||!stereo||!stereo->valid||
+                sourcePoseSequence!=atomicTicket->stereo.poseSequence||
+                !R7SameTransportStereo(*stereo,atomicTicket->stereo)||
+                !R7AtomicTicketFrameCurrent(*atomicTicket)))return false;
             auto* const ring=RenderFrameRing;
             const auto run=RenderFrameRunGeneration;
             const auto ringSequence=ring->publishSequence;
@@ -8888,6 +8912,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     reserve.frame!=primary.frame||reserve.epoch!=primary.epoch||
                     reserve.generation!=primary.generation||reserve.boundary!=primary.boundary||
                     reserve.rasterSerial!=primary.rasterSerial||reserve.nativeVehicle.Same(reserve.nativeVehicle)||
+                    !R7SameTransportStereo(reserve.stereo,primary.stereo)||
                     ActiveDirectTransportSlot!=primary.index||!R7AtomicTicketFrameCurrent(reserve))return false;
                 const auto& backup=DirectTransportSlots[reserve.index];
                 return backup.producerPending&&!backup.published&&!backup.atomicCopyQuarantined&&
@@ -8897,6 +8922,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     !backup.nativeVehicle.Same(backup.nativeVehicle)&&backup.leftSurface&&backup.rightSurface&&
                     backup.leftHandle&&backup.rightHandle&&backup.fence;
             };
+            if(!primary||!pose||pose!=primary.stereo.poseSequence)return false;
             if(primary.nativeVehicle.Same(primary.nativeVehicle)&&!reserveCurrent())return false;
             if(publish(primary))return true;
             if(!reserveCurrent())return false;
@@ -10499,11 +10525,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const auto stageSerial=R7AuxiliaryContentSerial;
         const auto stageStereo=FrameStereoMetadata;
         // Pose sequence alone does not prove the same projection. Pin both
-        // FOVs from admission through the last private raster and restore.
-        auto projectionCurrent=[&](){return FrameStereoMetadata.valid&&
-            FrameStereoMetadata.poseSequence==stageStereo.poseSequence&&
-            std::memcmp(&FrameStereoMetadata.eyeFov[0],&stageStereo.eyeFov[0],
-                2*sizeof(stageStereo.eyeFov[0]))==0;};
+        // eye transforms from admission through the last private raster and restore.
+        auto projectionCurrent=[&](){return R7TransportStereoCurrent(stageStereo);};
         const UINT targetCount=ExternalAtomicCandidates.simultaneousTargets;
         const IsolatedVehicleKey stageKey{generation,boundary,epoch,input.nativeFrame,input.pose,input.player};
         const auto preparedInput=R7CaptureNativeStageInput(input);
@@ -10905,10 +10928,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const auto stereo=FrameStereoMetadata;
         const auto sameOwner=[&](){return key.Same({ExternalAtomicCandidates.generation,
             R7CandidateBoundarySerial,PresentEpoch,input.nativeFrame,input.pose,input.player})&&
-            R7NativeStageInputMatches(prepared,input)&&FrameStereoMetadata.valid&&
-            FrameStereoMetadata.poseSequence==stereo.poseSequence&&stereo.poseSequence==input.pose&&
-            FrameStereoPoseSequence==input.pose&&
-            std::memcmp(&FrameStereoMetadata.eyeFov[0],&stereo.eyeFov[0],2*sizeof(stereo.eyeFov[0]))==0;};
+            R7NativeStageInputMatches(prepared,input)&&stereo.poseSequence==input.pose&&
+            R7TransportStereoCurrent(stereo);};
         if(!NativeVehicleReplacementBackendReady()||!IsGameDevice(device)||
             !TrackedDepthStencil||!R7RetainedMainDepthPair()||
             ExternalAtomicCandidates.provenLiveDepth[0]!=TrackedDepthStencil||
@@ -10963,10 +10984,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
         replay.stageRaster=prepared;
         std::memcpy(replay.stageRaster.view,eyeView,sizeof(eyeView));
         std::memcpy(replay.stageRaster.projection,eyeProjection,sizeof(eyeProjection));
-        if(!replay.stereoWitness.Capture(stereo,slots))return false;
+        if(!replay.stereoWitness.CaptureFull(stereo,slots))return false;
         replay.stereoCurrent=[](const NativeVehicleStereoWitness& witness) noexcept {
             return witness.pose==FrameStereoPoseSequence&&
-                witness.Matches(FrameStereoMetadata,ExternalAtomicCandidates.simultaneousTargets);
+                witness.MatchesFull(FrameStereoMetadata,ExternalAtomicCandidates.simultaneousTargets);
         };
         return replay.StereoAdmitted();
     }

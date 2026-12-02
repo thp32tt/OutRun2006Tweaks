@@ -299,12 +299,13 @@ struct DrawHook {
     }
 } DrawIndexedPrimitiveHook;
 void R7InvalidateSealedContent() noexcept;
-extern unsigned copyMutationAt,copyResetAt,copyRecreateAt;
+extern unsigned copyMutationAt,copyResetAt,copyRecreateAt,copyStereoDriftAt;
 struct StretchHook {
     template<class H>H stdcall(IDirect3DDevice9*,IDirect3DSurface9* s,const RECT*,IDirect3DSurface9* dst,const RECT*,D3DTEXTUREFILTERTYPE){
         assert(s&&dst);++copyCalls;if(copyCalls==copyFail||copyCalls==copyFailSecond)return E_FAIL;
         dst->pixels=s->pixels;
         if(copyCalls==copyMutationAt)R7InvalidateSealedContent();
+        if(copyCalls==copyStereoDriftAt)FrameStereoMetadata.effectiveEyePosition[1][0]+=0.125f;
         if(copyCalls==copyResetAt){++DirectTransportGeneration;DirectTransportResourcesReady=false;}
         if(copyCalls==copyRecreateAt)++DirectTransportGeneration;
         if(copyCalls==copyAssetRetire)++(retireDashboard?dashGeneration:bodyGeneration);
@@ -314,7 +315,7 @@ struct StretchHook {
 HRESULT IDirect3DDevice9::StretchRect(IDirect3DSurface9* src,const RECT* a,IDirect3DSurface9* dst,const RECT* b,D3DTEXTUREFILTERTYPE filter){return StretchRectHook.stdcall<HRESULT>(this,src,a,dst,b,filter);}
 unsigned fencePolls=0,pollFault=0,DirectTransportFenceTimeouts=0,issueFailAt=0;
 void (*onFencePoll)()=nullptr;
-unsigned copyMutationAt=0,copyResetAt=0,copyRecreateAt=0;
+unsigned copyMutationAt=0,copyResetAt=0,copyRecreateAt=0,copyStereoDriftAt=0;
 void R7InvalidateSealedContent() noexcept;
 std::uint64_t fakeTicks=0;
 std::uint64_t GetTickCount64(){return fakeTicks;}
@@ -335,7 +336,7 @@ struct Event {
         return S_OK;
     }
 };
-struct DirectTransportSlot {IDirect3DSurface9 *leftSurface=nullptr,*rightSurface=nullptr;Event* fence=nullptr;bool published=false,producerPending=false;OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};std::uint64_t atomicPresentEpoch=0;std::uint32_t atomicTransportGeneration=0,frameId=0,pendingFrameId=0;bool atomicFenceComplete=false,atomicCopyQuarantined=false;std::uint64_t atomicBoundary=0,atomicRasterSerial=0;void* leftHandle=nullptr;void* rightHandle=nullptr;};
+struct DirectTransportSlot {IDirect3DSurface9 *leftSurface=nullptr,*rightSurface=nullptr;Event* fence=nullptr;bool published=false,producerPending=false;OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};std::uint64_t atomicPresentEpoch=0;std::uint32_t atomicTransportGeneration=0,frameId=0,pendingFrameId=0;bool atomicFenceComplete=false,atomicCopyQuarantined=false;std::uint64_t atomicBoundary=0,atomicRasterSerial=0;void* leftHandle=nullptr;void* rightHandle=nullptr;OutRunVRRenderer::LatchedStereoFrame atomicStereo{};};
 std::array<DirectTransportSlot,OutRunVR::RenderFrameRingSize> DirectTransportSlots{};
 std::uint32_t ActiveDirectTransportSlot=0;
 
@@ -615,10 +616,10 @@ struct Fixture {
         FrameStereoIncomplete=FrameRightDrawFailed=R7CandidateResetInFlight=InternalStereoPass=R7VehicleStageInFlight=R7NativeFinishInFlight=false;
         ActiveOcclusionQueries=0;OcclusionQueryTrackingUnavailable=false;
         OutRunVR::State::StateBlockTracker::recording=false;
-        FrameStereoMetadata.valid=true;FrameStereoMetadata.poseSequence=7;FrameStereoMetadata.eyeFov[0].angleLeft=-1;FrameStereoMetadata.eyeFov[1].angleLeft=1;DirectTransportResourcesReady=true;
+        FrameStereoMetadata={};FrameStereoMetadata.valid=true;FrameStereoMetadata.poseSequence=7;FrameStereoMetadata.eyeFov[0].angleLeft=-1;FrameStereoMetadata.eyeFov[1].angleLeft=1;DirectTransportResourcesReady=true;
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=copyFailSecond=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
-        onFencePoll=nullptr;
+        onFencePoll=nullptr;copyStereoDriftAt=0;
         rawMutationAt=auxRestoreCalls=rawFovDriftAt=0;auxRestoreFail=lateRestoreAux=false;
         rawSuccessor=rawSuccessorFault=rawSuccessorEpoch=stateRestoreAttempts=0;
         rawSuccessorAdmitted=true;
@@ -1365,6 +1366,52 @@ int main(){
         assert(!f.stock[0].refs&&!f.stockZ[0].refs&&!unexpectedAux.refs);
         assert(!f.d.rtWrites&&!f.d.depthWrites);++cases;
     }
+    // The full latched eye sample must survive the native queue and both
+    // copies, fence completion and final descriptor, even at the same pose ID.
+    for(unsigned fault=0;fault<4;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        if(fault==1)f.input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            FrameStereoMetadata.eyeOffset[1][0]+=0.125f;return true;};
+        if(fault==2)f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            FrameStereoMetadata.effectiveEyeOrientation[1][0]+=0.125f;return true;};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt)==(fault==0||fault==3));
+        if(fault==3){
+            FrameStereoMetadata.effectiveEyePosition[1][0]+=0.125f;
+            assert(!receipt.StereoCurrent());
+            FrameStereoMetadata.effectiveEyePosition[1][0]-=0.125f;
+            assert(!receipt.StereoCurrent());
+        }
+        assert(!rawCalls);++cases;
+    }
+    for(unsigned fault=0;fault<4;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+        if(fault==1)FrameStereoMetadata.eyeOrientation[1][0]+=0.125f;
+        if(fault>=2)copyStereoDriftAt=fault-1;
+        auto result=f.Transfer();
+        if(!fault)assert(result.handled&&SUCCEEDED(result.hr)&&copyCalls==2);
+        else if(fault==1)assert(!result.handled&&!copyCalls);
+        else assert(result.handled&&FAILED(result.hr)&&!f.slot.atomicPresentEpoch&&!f.slot.published);
+        ++cases;
+    }
+    for(unsigned fault=0;fault<5;++fault){
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+        auto primary=f.Queue();auto reserve=R7PrepareAtomicStockReserve(&f.d,primary);
+        assert(primary&&reserve&&R7SameTransportStereo(primary.stereo,reserve.stereo));
+        if(fault==1)FrameStereoMetadata.effectiveEyePosition[1][0]+=0.125f;
+        if(fault==2){++FrameStereoPoseSequence;++FrameStereoMetadata.poseSequence;}
+        if(fault==3)onFencePoll=+[](){onFencePoll=nullptr;FrameStereoMetadata.eyeOffset[1][0]+=0.125f;};
+        if(fault==4)++bodyGeneration;
+        assert(R7PublishAtomicPairOrStock(&f.d,primary,reserve,7,0)==(fault==0||fault==4));
+        assert(f.slot.published==(fault==0));
+        assert(DirectTransportSlots[reserve.index].published==(fault==4));
+        ++cases;
+    }
+    {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+     auto ticket=f.Queue();assert(f.Complete(ticket));
+     auto other=FrameStereoMetadata;other.effectiveEyePosition[0][0]+=0.125f;
+     assert(!PublishRenderFrame(OutRunVR::StereoSbsActive,ticket.frame,7,0,
+        OutRunVR::StereoFailureNone,&other,false,true,&ticket)&&!f.slot.published);
+     assert(f.Publish(ticket));++cases;}
     // Same pose sequence with different asymmetric FOV is not the same
     // projection. Decline before stock omission or stop at the first
     // private draw that invalidates the original stage.
@@ -3676,5 +3723,228 @@ int main(){
 }
 ''')
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",
+        "-I",str(root/"src/vr/game"),str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+
+
+# Extract the real DrawNativeScene capture/restore block, with every physical
+# getter and retained COM owner. A partial snapshot always fails closed, but
+# successfully acquired prefixes must be repaired and never write unknown state.
+with tempfile.TemporaryDirectory() as temp:
+    import re
+    mesh=(root/"src/vr/game/dino_external_d3d9.hpp").read_text()
+    alias=(root/"src/vr/game/external_car_texture_alias.hpp").read_text()
+    lo=mesh.index("        ExternalTextureRestoreWitness<IDirect3DBaseTexture9> stockTextures;")
+    hi=mesh.index("        IDirect3DStateBlock9* saved=nullptr;",lo)
+    capture=mesh[lo:hi]
+    owners=alias[alias.index("enum class ExternalTextureRestoreResult"):alias.index("} // namespace OutRunVR::DinoSidecar")]
+    names=sorted(set(re.findall(r"\bD3D(?:RS_|TS_|ZB_|CMP_|BLENDOP_|BLEND_|COLORWRITEENABLE_|VBF_|FILL_|CULL_|SAMP_|TADDRESS_|TEXF_|TSS_|TA_|TOP_|TTFF_)\w+",capture)))
+    enums="enum : unsigned { "+",".join(f"{name}={i+1}" for i,name in enumerate(names))+" };"
+    cpp=Path(temp)/"capture_prefix.cpp";exe=Path(temp)/"capture_prefix"
+    cpp.write_text(r'''#include "external_car_pbr_constants.hpp"
+#include <array>
+#include <cassert>
+#include <cstdint>
+#include <cstring>
+#include <iostream>
+namespace OutRunVR::DinoSidecar {
+''' + owners + r'''
+}
+using namespace OutRunVR::DinoSidecar;
+using DWORD=unsigned;
+using D3DRENDERSTATETYPE=unsigned;
+using D3DTRANSFORMSTATETYPE=unsigned;
+using D3DSAMPLERSTATETYPE=unsigned;
+using D3DTEXTURESTAGESTATETYPE=unsigned;
+constexpr DWORD FALSE=0,TRUE=1;
+''' + enums + r'''
+bool SUCCEEDED(int hr){return hr>=0;}
+struct D3DMATRIX {float m[4][4]{};};
+bool ExternalCarPbrNormalMatrix(const float*,float*){return true;}
+struct Resource {unsigned refs=0;void Release(){assert(refs);--refs;}};
+using IDirect3DBaseTexture9=Resource;
+using IDirect3DVertexBuffer9=Resource;
+using IDirect3DIndexBuffer9=Resource;
+using IDirect3DVertexShader9=Resource;
+using IDirect3DPixelShader9=Resource;
+using IDirect3DVertexDeclaration9=Resource;
+struct Device {
+ std::array<Resource,9> objects{};
+ std::array<Resource*,8> binding{};
+ std::array<unsigned,1200> value{};
+ std::array<D3DMATRIX,128> matrices{};
+ std::array<float,60> vs{};
+ std::array<float,8> ps{};
+ std::array<bool,1200> seen{};
+ bool capturing=true,rasterLive=true,restoreLive=true,cross=false,crossed=false;
+ unsigned faultAt=0,faultMode=0,reads=0,writes=0,failedId=1200;
+ static constexpr unsigned raster(unsigned k){return 32+k;}
+ static constexpr unsigned transform(unsigned k){return 160+k;}
+ static constexpr unsigned sampling(unsigned slot,unsigned k){return 320+slot*128+k;}
+ static constexpr unsigned routing(unsigned stage,unsigned k){return 720+stage*128+k;}
+ static constexpr unsigned streamOffset=14,streamStride=15;
+ Device(){
+  for(unsigned i=0;i<binding.size();++i)binding[i]=&objects[i];
+  binding[1]=nullptr;
+  for(unsigned i=0;i<value.size();++i)value[i]=1000+i;
+  value[10]=0; // declaration path, not an FVF cache
+  for(unsigned i=0;i<matrices.size();++i)matrices[i].m[0][0]=float(i+1);
+  vs[0]=11.f;ps[0]=12.f;
+ }
+ void corrupt(unsigned id){
+  if(id<=4||id==7||id==8||id==9){
+   unsigned slot=id<=4?id:id-2;binding[slot]=&objects[8];
+  }else if(id==11)vs[0]=777.f;
+  else if(id==12)ps[0]=888.f;
+  else if(id>=160&&id<288)matrices[id-160].m[0][0]=999.f;
+  else value[id]=999999;
+ }
+ int step(unsigned id){
+  assert(restoreLive);
+  if(!capturing)return 0;
+  if(++reads!=faultAt){seen[id]=true;return 0;}
+  failedId=id;capturing=false;
+  for(unsigned target:{0u,3u,5u,7u,11u,raster(D3DRS_ZENABLE),
+      transform(D3DTS_WORLD),sampling(0,D3DSAMP_ADDRESSU),routing(0,D3DTSS_RESULTARG)})
+   if(seen[target])corrupt(target);
+  corrupt(id);
+  // FVF and declaration are a coupled unit: a failed FVF read makes the
+  // declaration unsafe to restore even though its COM reference is retained.
+  if(id==10)corrupt(9);
+  if(faultMode==1){rasterLive=false;return 0;}
+  if(faultMode==2){rasterLive=restoreLive=false;return -1;}
+  return -1;
+ }
+ void write(unsigned id){
+  assert(restoreLive&&seen[id]);++writes;
+ }
+ void afterWrite(){if(faultMode==3)restoreLive=false;}
+ int get(unsigned id,unsigned slot,Resource** out){
+  *out=binding[slot];if(*out)++(*out)->refs;return step(id);
+ }
+ int set(unsigned id,unsigned slot,Resource* p){
+  write(id);assert(!p||p->refs);
+  binding[slot]=p;
+  if(id==7&&cross&&!crossed){crossed=true;corrupt(0);corrupt(3);}
+  afterWrite();return 0;
+ }
+ int scalar(unsigned id,DWORD* out){*out=value[id];return step(id);}
+ int scalarSet(unsigned id,DWORD v){write(id);value[id]=v;afterWrite();return 0;}
+ int GetTexture(unsigned slot,Resource** out){return get(slot,slot,out);}
+ int SetTexture(unsigned slot,Resource* p){return set(slot,slot,p);}
+ int GetStreamSource(unsigned slot,Resource** out,unsigned* off,unsigned* stride){
+  assert(slot==0);*off=value[streamOffset];*stride=value[streamStride];return get(3,3,out);
+ }
+ int SetStreamSource(unsigned slot,Resource* p,unsigned off,unsigned stride){
+  assert(slot==0);value[streamOffset]=off;value[streamStride]=stride;return set(3,3,p);
+ }
+ int GetIndices(Resource** out){return get(4,4,out);}
+ int SetIndices(Resource* p){return set(4,4,p);}
+ int GetStreamSourceFreq(unsigned slot,unsigned* out){return scalar(5+slot,out);}
+ int SetStreamSourceFreq(unsigned slot,unsigned v){return scalarSet(5+slot,v);}
+ int GetVertexShader(Resource** out){return get(7,5,out);}
+ int GetPixelShader(Resource** out){return get(8,6,out);}
+ int GetVertexDeclaration(Resource** out){return get(9,7,out);}
+ int GetFVF(DWORD* out){return scalar(10,out);}
+ int SetVertexShader(Resource* p){return set(7,5,p);}
+ int SetPixelShader(Resource* p){return set(8,6,p);}
+ int SetVertexDeclaration(Resource* p){assert(seen[10]);value[10]=0;return set(9,7,p);}
+ int SetFVF(DWORD v){assert(seen[9]);return scalarSet(10,v);}
+ int GetVertexShaderConstantF(unsigned start,float* out,unsigned count){
+  assert(!start&&count==15);std::memcpy(out,vs.data(),sizeof(float)*vs.size());return step(11);
+ }
+ int GetPixelShaderConstantF(unsigned start,float* out,unsigned count){
+  assert(!start&&count==2);std::memcpy(out,ps.data(),sizeof(float)*ps.size());return step(12);
+ }
+ int SetVertexShaderConstantF(unsigned start,const float* src,unsigned count){
+  assert(!start&&count==15);write(11);std::memcpy(vs.data(),src,sizeof(float)*vs.size());afterWrite();return 0;
+ }
+ int SetPixelShaderConstantF(unsigned start,const float* src,unsigned count){
+  assert(!start&&count==2);write(12);std::memcpy(ps.data(),src,sizeof(float)*ps.size());afterWrite();return 0;
+ }
+ int GetRenderState(unsigned k,DWORD* out){return scalar(raster(k),out);}
+ int SetRenderState(unsigned k,DWORD v){return scalarSet(raster(k),v);}
+ int GetTransform(unsigned k,D3DMATRIX* out){*out=matrices[k];return step(transform(k));}
+ int SetTransform(unsigned k,const D3DMATRIX* v){write(transform(k));matrices[k]=*v;afterWrite();return 0;}
+ int GetSamplerState(unsigned slot,unsigned k,DWORD* out){return scalar(sampling(slot,k),out);}
+ int SetSamplerState(unsigned slot,unsigned k,DWORD v){return scalarSet(sampling(slot,k),v);}
+ int GetTextureStageState(unsigned stage,unsigned k,DWORD* out){return scalar(routing(stage,k),out);}
+ int SetTextureStageState(unsigned stage,unsigned k,DWORD v){return scalarSet(routing(stage,k),v);}
+ bool exact(unsigned id) const {
+  if(id<=4||id==7||id==8||id==9){
+   unsigned slot=id<=4?id:id-2;
+   return binding[slot]==(slot==1?nullptr:&objects[slot]);
+  }
+  if(id==11)return vs[0]==11.f;
+  if(id==12)return ps[0]==12.f;
+  if(id>=160&&id<288)return matrices[id-160].m[0][0]==float(id-160+1);
+  return value[id]==(id==10?0u:1000u+id);
+ }
+};
+struct GpuDrawResult {struct {bool stateMayBeDirty=false,stateRestored=false;} receipt;};
+GpuDrawResult runCapture(Device* device,bool pbrReady_,bool applyFault=false){
+ GpuDrawResult result{};
+ const bool isolated=true;
+ auto current=[&](){return device->rasterLive&&device->restoreLive;};
+ auto restorable=[&](){return device->restoreLive;};
+ D3DMATRIX world{},view{},projection{};
+''' + capture + r'''
+ // The actual success-path restore closure is also compiled and exercised.
+ (void)expectRaster;(void)expectWorldConstants;
+ device->capturing=false;
+ if(applyFault){device->corrupt(0);device->corrupt(7);}
+ result.receipt.stateRestored=restoreWholeStockState();
+ result.receipt.stateMayBeDirty=!result.receipt.stateRestored;
+ return result;
+}
+int main(){
+ unsigned cases=0;
+ for(bool pbr:{false,true}){
+  const unsigned last=pbr?75u:57u;
+  for(unsigned fault:{0u,1u,3u,5u,7u,9u,11u,14u,16u,41u,44u,50u,57u,75u}){
+   if(fault>last)continue;
+   Device d;d.faultAt=fault;
+   const auto result=runCapture(&d,pbr);
+   assert(result.receipt.stateMayBeDirty==bool(fault));
+   assert(result.receipt.stateRestored==!fault);
+   for(auto& object:d.objects)assert(!object.refs);
+   if(fault){
+    assert(d.failedId<d.seen.size()&&!d.seen[d.failedId]);
+    assert(!d.exact(d.failedId));
+    for(unsigned id=0;id<d.seen.size();++id)
+     if(d.seen[id]&&!(id==9&&d.failedId==10))assert(d.exact(id));
+    if(d.failedId==10)assert(!d.exact(9));
+   }else assert(!d.writes&&d.reads==last);
+   ++cases;
+  }
+  // Loss of raster permission without loss of restoration still repairs
+  // the captured prefix. Reset/owner retirement never writes stale values.
+  for(unsigned mode:{1u,2u,3u}){
+   Device d;d.faultAt=11;d.faultMode=mode;
+   const auto result=runCapture(&d,pbr);
+   assert(result.receipt.stateMayBeDirty&&!result.receipt.stateRestored);
+   for(auto& object:d.objects)assert(!object.refs);
+   if(mode==1)assert(!d.rasterLive&&d.restoreLive&&d.exact(0)&&d.exact(3)&&d.exact(7));
+   if(mode==2)assert(!d.restoreLive&&!d.writes);
+   if(mode==3)assert(!d.restoreLive&&d.writes==1);
+   ++cases;
+  }
+  // Later shader restoration can change an earlier geometry/texture bank.
+  // The bounded retry must keep all original references through both sweeps.
+  for(bool partial:{false,true}){
+   Device d;d.cross=true;
+   if(partial)d.faultAt=11;
+   const auto result=runCapture(&d,pbr,!partial);
+   assert(result.receipt.stateMayBeDirty&&!result.receipt.stateRestored);
+   assert(d.crossed&&d.exact(0)&&d.exact(3)&&d.exact(7));
+   for(auto& object:d.objects)assert(!object.refs);
+   ++cases;
+  }
+ }
+ std::cout<<"EXTERNAL_ACTUAL_CAPTURE_PREFIX_PASS "<<cases<<"\n";
+}
+''')
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",
+        "-Wno-unused-variable","-Wno-unused-but-set-variable",
         "-I",str(root/"src/vr/game"),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
