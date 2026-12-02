@@ -11757,6 +11757,13 @@ const auto deadline=GetTickCount64()+1;
         return OutRunVR::DinoSidecar::NativeVehicleStageRaster::Capture(input);
     }
 
+    // Shared reservation for the actual native admission callbacks and the
+    // stage entrypoint. Admission is not permission to rasterize recursively.
+    bool& R7NativeAdmissionActive() noexcept {
+        static thread_local bool active=false;
+        return active;
+    }
+
     OutRunVR::DinoSidecar::IsolatedStageResult StageExternalVehiclePair(
         IDirect3DDevice9* device,
         const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,
@@ -11765,7 +11772,11 @@ const auto deadline=GetTickCount64()+1;
     {
         using namespace OutRunVR::DinoSidecar;
         const bool split=ordered!=nullptr;
-        if(split!=(phase!=IsolatedMeshPass::All))return IsolatedStageResult::Unavailable;
+        if(split!=(phase!=IsolatedMeshPass::All)||R7NativeAdmissionActive()||
+            R7VehicleStageInFlight||R7NativeFinishInFlight)return IsolatedStageResult::Unavailable;
+        // Reserve before phaseCurrent invokes the ordered stereo witness.
+        struct StageScope { StageScope(){R7VehicleStageInFlight=true;}
+            ~StageScope(){R7VehicleStageInFlight=false;} } stageScope;
         const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
         const auto generation=ExternalAtomicCandidates.generation;
         const auto stageSerial=R7AuxiliaryContentSerial;
@@ -11797,7 +11808,7 @@ const auto deadline=GetTickCount64()+1;
                     (!ordered->opened&&!ordered->closed&&!ordered->opaqueStaged&&!ordered->glassStaged):
                     (ordered->Ready()&&ordered->opaqueStaged&&!ordered->glassStaged&&ordered->stageRaster.valid));
         };
-        if(!phaseCurrent()||R7VehicleStageInFlight||R7NativeFinishInFlight||ExternalAtomicCandidates.sceneTransferInFlight||R7ExpectedPhysicalPresentDevice||InternalStereoPass||!IsGameDevice(device)||!GameplayActive()||
+        if(!phaseCurrent()||R7NativeFinishInFlight||ExternalAtomicCandidates.sceneTransferInFlight||R7ExpectedPhysicalPresentDevice||InternalStereoPass||!IsGameDevice(device)||!GameplayActive()||
             !input.nativeCurrent||!input.nativeFrame||!input.pose||!input.player||
             FrameStereoIncomplete||FrameRightDrawFailed||
             FrameStereoPoseSequence!=input.pose||!FrameStereoMetadata.valid||
@@ -11819,8 +11830,6 @@ const auto deadline=GetTickCount64()+1;
             return IsolatedStageResult::Unavailable;
         }
         R7StagedVehicle={};
-        struct StageScope { StageScope(){R7VehicleStageInFlight=true;}
-            ~StageScope(){R7VehicleStageInFlight=false;} } stageScope;
         auto ownerCurrent=[&](){return ExternalAtomicCandidates.generation==generation&&
             ExternalAtomicCandidates.device==device&&!R7CandidateResetInFlight;};
         auto frameCurrent=[&](){return ownerCurrent()&&writerCurrent()&&PresentEpoch==epoch&&
@@ -12105,18 +12114,41 @@ const auto deadline=GetTickCount64()+1;
         OutRunVR::DinoSidecar::NativeVehicleStockReplay& replay,bool before) noexcept
     {
         using namespace OutRunVR::DinoSidecar;
-        if(!replay.orderedStage||replay.failed||ActiveNativeVehicleStockReplay!=&replay)return false;
+        if(!replay.orderedStage||ActiveNativeVehicleStockReplay!=&replay)return false;
+        // Queue bookkeeping may already have failed before invoking us.
+        // Its stock operation still runs, but the corresponding private
+        // scene must be retired immediately, not deferred until Finish.
+        if(replay.failed){
+            if(replay.key.resource==ExternalAtomicCandidates.generation&&
+                replay.key.present==PresentEpoch&&replay.key.boundary==R7CandidateBoundarySerial&&
+                ExternalAtomicCandidates.device==device){
+                ExternalAtomicReplayEpoch=0;R7StagedVehicle={};
+            }
+            return false;
+        }
+        if(R7NativeAdmissionActive()||R7VehicleStageInFlight||R7NativeFinishInFlight)return false;
         // Even intermediate queue boundaries must belong to the immutable
         // vehicle sample. Otherwise a skipped stage would authorize a stale
         // omission in the successor frame before Finish can reject it.
-        const IsolatedVehicleKey now{ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
-            PresentEpoch,input.nativeFrame,input.pose,input.player};
-        if(ExternalAtomicCandidates.device!=device||!replay.key.Same(now)||
-            ExternalAtomicReplayEpoch!=PresentEpoch||!replay.StereoAdmitted()||
-            !R7NativeStageInputMatches(replay.stageRaster,input)){
+        static thread_local bool boundaryActive=false;
+        if(boundaryActive)return false;
+        struct BoundaryScope {
+            bool& active;
+            explicit BoundaryScope(bool& a):active(a){active=true;}
+            ~BoundaryScope(){active=false;}
+        } scope(boundaryActive);
+        const auto key=replay.key;
+        const auto serial=R7AuxiliaryContentSerial;
+        auto current=[&](){return ExternalAtomicCandidates.device==device&&
+            ActiveNativeVehicleStockReplay==&replay&&!replay.failed&&replay.key.Same(key)&&
+            key.Same({ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
+                PresentEpoch,input.nativeFrame,input.pose,input.player})&&
+            ExternalAtomicReplayEpoch==PresentEpoch&&serial==R7AuxiliaryContentSerial&&
+            R7NativeStageInputMatches(replay.stageRaster,input);};
+        if(!current()||!replay.StereoAdmitted()||!current()){
             replay.failed=true;
-            if(replay.key.resource==ExternalAtomicCandidates.generation&&
-                replay.key.present==PresentEpoch&&replay.key.boundary==R7CandidateBoundarySerial){
+            if(key.resource==ExternalAtomicCandidates.generation&&
+                key.present==PresentEpoch&&key.boundary==R7CandidateBoundarySerial){
                 ExternalAtomicReplayEpoch=0;R7StagedVehicle={};
             }
             return false;
@@ -12129,7 +12161,9 @@ const auto deadline=GetTickCount64()+1;
                 !replay.physicalDepth&&replay.opened==replay.closed&&
                 !replay.openRasterTicket&&!replay.pendingAuxCount&&
                 replay.pendingAuxEye==2&&!replay.outerRasterScopes)return true;
-            replay.failed=true;ExternalAtomicReplayEpoch=0;R7StagedVehicle={};
+            replay.failed=true;
+            if(key.resource==ExternalAtomicCandidates.generation&&key.present==PresentEpoch&&
+                key.boundary==R7CandidateBoundarySerial){ExternalAtomicReplayEpoch=0;R7StagedVehicle={};}
             return false;
         }
         const auto result=StageExternalVehiclePair(device,input,&replay,
@@ -12137,8 +12171,8 @@ const auto deadline=GetTickCount64()+1;
         if(result==IsolatedStageResult::Complete)return true;
         if(result==IsolatedStageResult::DirtyRestore)replay.dirtyStageRestore=true;
         replay.failed=true;
-        if(replay.key.resource==ExternalAtomicCandidates.generation&&
-            replay.key.present==PresentEpoch&&replay.key.boundary==R7CandidateBoundarySerial){
+        if(key.resource==ExternalAtomicCandidates.generation&&
+            key.present==PresentEpoch&&key.boundary==R7CandidateBoundarySerial){
             ExternalAtomicReplayEpoch=0;R7StagedVehicle={};
         }
         return false;
@@ -12188,8 +12222,8 @@ const auto deadline=GetTickCount64()+1;
         OutRunVR::DinoSidecar::NativeVehicleStockReplay& replay) noexcept
     {
         using namespace OutRunVR::DinoSidecar;
-        static thread_local bool admitting=false;
-        if(admitting)return false;
+        auto& admitting=R7NativeAdmissionActive();
+        if(admitting||R7VehicleStageInFlight||R7NativeFinishInFlight)return false;
         struct AdmissionScope {
             bool& active;
             explicit AdmissionScope(bool& flag):active(flag){active=true;}
@@ -12223,19 +12257,42 @@ const auto deadline=GetTickCount64()+1;
             key.resource==ExternalAtomicCandidates.generation&&key.present==PresentEpoch&&
             key.boundary==R7CandidateBoundarySerial;};
         D3DVIEWPORT9 viewport{};RECT scissor{};
-        auto verify=[&](){return frameOwner()&&slots==ExternalAtomicCandidates.simultaneousTargets&&
-            R7VerifyNativeOuterRestore(device,rt,depth,viewport,key.resource,&scissor)&&frameOwner()&&
-            slots==ExternalAtomicCandidates.simultaneousTargets;};
-        if(!slots||slots>4||FAILED(device->GetViewport(&viewport))||!frameOwner()||
-            FAILED(device->GetScissorRect(&scissor))||!frameOwner()||!verify()||
-            !sameOwner()||serial!=R7AuxiliaryContentSerial)return false;
-        auto decline=[&](){
-            if(frameOwner()&&!verify()&&frameOwner()){
+        std::array<float,16> admissionWvp{};
+        bool constantEscaped=false;
+        // Anchor the physical native c64 before geometry/validator callbacks.
+        // A recorded new writer invalidates admission but owns its own state;
+        // a silent mutation must never become the new stock baseline.
+        auto verify=[&](){
+            if(!frameOwner())return false;
+            if(writer==OutRunVR::InternalWvp::Serial()){
+                std::array<float,16> actual{};
+                const HRESULT hr=device->GetVertexShaderConstantF(64,actual.data(),4);
+                if(!frameOwner())return false;
+                if(writer==OutRunVR::InternalWvp::Serial()&&(FAILED(hr)||
+                    std::memcmp(actual.data(),admissionWvp.data(),sizeof(admissionWvp)))){
+                    constantEscaped=true;return false;
+                }
+            }
+            return slots==ExternalAtomicCandidates.simultaneousTargets&&
+                R7VerifyNativeOuterRestore(device,rt,depth,viewport,key.resource,&scissor)&&frameOwner()&&
+                slots==ExternalAtomicCandidates.simultaneousTargets;
+        };
+        if(!slots||slots>4||!frameOwner()||FAILED(device->GetVertexShaderConstantF(64,admissionWvp.data(),4))||
+            !frameOwner()||!sameOwner()||FAILED(device->GetViewport(&viewport))||!frameOwner()||
+            FAILED(device->GetScissorRect(&scissor))||!frameOwner())return false;
+        auto poison=[&](){
+            if(frameOwner()){
                 ExternalAtomicReplayEpoch=0;
                 LastMainDepthClearStamp.Invalidate();
                 RightDepthSynchronized=false;RightStencilSynchronized=false;
                 NoteRestoreFailure("native vehicle admission raster changed");
             }
+            return false;
+        };
+        if(!verify())return constantEscaped?poison():false;
+        if(!sameOwner()||serial!=R7AuxiliaryContentSerial)return false;
+        auto decline=[&](){
+            if(frameOwner()&&!verify())return poison();
             return false;
         };
         if(!prepared.nativeCurrent(input)||!sameOwner()||

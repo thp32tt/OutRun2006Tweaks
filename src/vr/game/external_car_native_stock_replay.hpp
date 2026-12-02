@@ -412,11 +412,15 @@ struct NativeVehicleStockReplay {
         if(orderedStage&&empty&&!failed&&
             (!stageBoundary||!stageBoundary(stageContext,*this,true)))failed=true;
         Open(empty);
+        // A failed queue entry is a retirement notification only. The
+        // production callback must never stage a failed receipt.
+        if(orderedStage&&failed&&stageBoundary)stageBoundary(stageContext,*this,true);
     }
     void CloseAtBoundary(bool empty) noexcept {
         Close(empty);
-        if(orderedStage&&!failed&&
-            (!stageBoundary||!stageBoundary(stageContext,*this,false)))failed=true;
+        // Even when Close rejected the stereo witness, notify the actual
+        // candidate owner so an old private scene cannot remain publishable.
+        if(orderedStage&&(!stageBoundary||!stageBoundary(stageContext,*this,false)))failed=true;
     }
     void EnterPhysical(bool owned) noexcept {
         if(!StereoCurrent()||!group||physicalDepth||!owned)failed=true;

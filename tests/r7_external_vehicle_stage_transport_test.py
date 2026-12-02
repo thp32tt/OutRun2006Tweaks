@@ -1973,6 +1973,25 @@ int main(){unsigned cases=0;
         if(fault)assert(!receipt.StockOnly()&&!receipt.Ready()&&!f.Transfer().handled&&!copyCalls);
         ++cases;
     }
+    // Callback at the actual intermediate ordered boundary can retire
+    // its owner while returning true; never certify the successor frame.
+    for(unsigned fault=0;fault<4;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=true;receipt.opaqueStaged=true;receipt.opened=receipt.closed=1;
+        ScopedNativeVehicleStockReplay scope(receipt);
+        static unsigned mutation;mutation=fault;
+        receipt.stereoCurrent=[](const NativeVehicleStereoWitness&) noexcept {
+            if(mutation==1){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+            if(mutation==2)++R7AuxiliaryContentSerial;
+            if(mutation==3)ExternalAtomicReplayEpoch=0;
+            return true;
+        };
+        assert(StageNativeVehicleQueueBoundary(&f.d,f.input,receipt,true)==(!fault));
+        assert(receipt.failed==bool(fault)&&!rawCalls);
+        assert(ExternalAtomicReplayEpoch==(fault>=2?0u:PresentEpoch));
+        ++cases;
+    }
     // The first opaque stage uses the admission pair, not a fresh pose
     // or native inverse sampled after the original leaf starts.
     for(unsigned fault=0;fault<4;++fault){
@@ -2665,6 +2684,35 @@ int main(){unsigned cases=0;
         assert(!rawCalls&&!copyCalls&&restoreErrors==unsigned(fault>=1&&fault<=3));
         assert((ExternalAtomicReplayEpoch==PresentEpoch)==(!fault||fault==4));
         if(fault)assert(receipt.model==42);
+        ++cases;
+    }
+    // Actual Begin: an unrecorded c64 mutation in either validator is
+    // dirty even on a declined callback. A recorded new writer is not
+    // restored by the obsolete admission. Recursive staging is declined.
+    for(unsigned fault=0;fault<8;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};receipt.model=42;
+        static unsigned mutation;mutation=fault;
+        static Fixture* active;active=&f;
+        f.input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            if(mutation==1||mutation==2)active->d.wvp[0]+=2;
+            if(mutation==6){OutRunVR::InternalWvp::NoteOriginalWrite();active->d.wvp[0]=77;}
+            if(mutation==4){
+                assert(StageExternalVehiclePair(&active->d,active->input)==IsolatedStageResult::Unavailable);
+                assert(!rawCalls);
+            }
+            return mutation!=2;
+        };
+        f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            if(mutation==3)active->d.wvp[0]+=2;
+            if(mutation==5){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+            return true;
+        };
+        if(fault==7)f.d.onViewportRead=+[](IDirect3DDevice9* d){d->onViewportRead=nullptr;d->wvp[0]+=2;};
+        const bool ok=!fault||fault==4;
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt)==ok);
+        assert(!rawCalls&&!copyCalls&&restoreErrors==unsigned((fault>=1&&fault<=3)||fault==7));
+        assert((ExternalAtomicReplayEpoch==PresentEpoch)==(ok||fault==5||fault==6));
+        if(!ok)assert(receipt.model==42);
         ++cases;
     }
     // The real ordered queue caller must stop staging when a validator
