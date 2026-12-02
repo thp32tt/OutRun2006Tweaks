@@ -4600,6 +4600,26 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 210,
+      "base_head": "31135081165405716c7277812ab0220768f9976b",
+      "source_material_sha": "8d254b6f699736277e3f3ac49c7e14d221f8a47d",
+      "source_commits": [
+        "8d254b6f699736277e3f3ac49c7e14d221f8a47d"
+      ],
+      "source_blob_sha1": {
+        "src/vr/game/external_car_texture_alias.hpp": "3a5760888683f8fa05ced9bafaefb9b7c2ab80bf",
+        "src/vr/game/dino_external_d3d9.hpp": "9c431a404a988fb43a26964bac3ef80943e74bb8",
+        "tests/r7_external_vehicle_stage_transport_test.py": "9104c0d0c972959fd730f652634cfbf18fd3627f"
+      },
+      "focus": "A2 joint stock pipeline restoration and portable FVF type",
+      "implementation": "Restore all three acquired witnesses even if an earlier one fails, then verify original geometry, textures and shader/declaration identities after all saved COM refs are released. Both failed StateBlock capture and normal isolated draw exit share real GpuOwner coordinator; dirty/repaired or cross-owner mismatch vetoes clean receipt. Preserve legacy path and inactive admission. Portable template Fvf defaults to std::uint32_t, actual D3D9 caller explicitly uses DWORD for GetFVF ABI, fixing confirmed prior Linux compile failure.",
+      "test": "Local g++ -std=c++17 -Wall -Wextra -Werror -pedantic compiled actual 689-byte coordinator and nine fault/normal cases; EXTERNAL_JOINT_RESTORE_PASS 9. Committed helper FNV32 1821145342 matches local source. Cases cover geometry/texture cross-mutation during later owner restore, repair, failures, owner retirement and final shader mismatch. Full fixture and portable header integration not locally compiled. Prior 209 exact source SHA 35f52599: Build 46807008240 success, exact package 46807008205 success, PBR-HLSL job 143207443145 success, multicar 46807008342 failed at common header DWORD undefined before RTT test; fixed actual dependency, not test skip.",
+      "ci": "Existing push CI unchanged; new SHA CI not yet verified; no score credit.",
+      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Full actual sparse MRT/INTZ ordered producer-to-body/dashboard/glass fixture not implemented. Joint final proof is sequential, cannot exclude arbitrary mutation within its own getters without real mutation tracking. Added final physical getters not profiled; shader constants and cross-callback validation remain. Quest3 and private 16-car asset quality unverified.",
+      "next_source_action": "Wire actual sparse MRT/INTZ sampler substitution into ordered native stage fixture; establish mutation ownership for cross-witness reads and optimize redundant readback without weakening fallback."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 209,
       "base_head": "96033d836dc8e3eba4d36317c664e135e19e3e47",
       "source_material_sha": "35f5259944c7da27ff760b897e76258a2a317f5f",
@@ -4619,26 +4639,6 @@
       "ci": "Existing push triggers unchanged; new exact SHA CI pending/unverified; no score credit.",
       "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Actual sparse MRT/INTZ ordered native body/dashboard/glass producer-consumer fixture not completed. Stock pipeline cross-witness mutation, shader constants and raster state proof, extra per-DIP getter overhead need work; real Quest3 and private 16-car assets unverified.",
       "next_source_action": "Connect real MRT/INTZ sampler substitutions into ordered native vehicle fixture; implement joint stock texture/geometry/shader restore proof and tracked mutation ownership before eliding getters."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 208,
-      "base_head": "a5062c58d3801c7a6049fbec1723b59f95955fc0",
-      "source_material_sha": "f697da09d683a9d952b0913a23c6190a9b4295cc",
-      "source_commits": [
-        "f697da09d683a9d952b0913a23c6190a9b4295cc"
-      ],
-      "source_blob_sha1": {
-        "src/vr/game/external_car_texture_alias.hpp": "2c883030ad2bcee54611f18e7b2b0ccd23e52fba",
-        "src/vr/game/dino_external_d3d9.hpp": "663cc828ea3aa10c42e97eca10ccaa537615d6d6",
-        "tests/r7_external_vehicle_stage_transport_test.py": "6276461f648e59c6998fc144616ff55ceb89772b"
-      },
-      "focus": "A2 actual raw DIP VB/IB, stream layout and instancing state; stock geometry restoration across nested eye phases",
-      "implementation": "GpuOwner verifies physical stream 0 VB, offset, stride, IB, stream 0/1 frequencies at the existing R7 synchronous material-check callback after native admission and before raster. Retains original geometry COM refs before StateBlock capture; verifies captured state, checks and conditionally repairs original bindings on failure/Apply/Release only while restorable; repaired or unknown state is dirty and vetoes the private transaction. Initial incomplete texture or geometry capture cannot certify a clean same-owner fallback. Legacy nonisolated path unchanged.",
-      "test": "Local C++17 g++ -Wall -Wextra -Werror -pedantic geometry witness probe passed 12 positive/negative cases: getter failure with refs, owner retirement, stale VB/IB, offset, stride, both dividers, failed/no-op correction and exact restore. Identical helper and test authored in existing integrated fixture; full Python fixture and Windows build not executed locally. Prior 207 source SHA actions query returned no visible runs, not certified.",
-      "ci": "Existing push triggers retained; new exact-SHA CI pending/unverified. No score credit.",
-      "remaining": "A1-A5 IN_PROGRESS; A6 PENDING. Shader/declaration/constants and additional sampler/stream cross-mutation still need production ownership/readback coverage; actual sparse MRT/INTZ producer-to-ordered stage fixture incomplete. Per-DIP extra four geometry getters and COM releases unprofiled; no FPS claim. Physical 16-car assets and Quest3 HMD unverified.",
-      "next_source_action": "Connect real sparse MRT/INTZ sampler substitution to ordered native stage fixture; extend shader/declaration restore ownership and avoid redundant readbacks only with tracked setter/StateBlock mutation provenance."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
