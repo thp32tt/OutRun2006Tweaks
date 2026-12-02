@@ -659,7 +659,7 @@
     {
       "id": "EXT16-011",
       "priority": 0,
-      "title": "IMPLEMENTATION FIRST: multi-step A2 whole-vehicle stereo feature batch; A1 direct dependencies only; continue A3/A4 without waiting for exhaustive validation",
+      "title": "LONG FEATURE BATCH: A2 actual whole-vehicle stereo + dependent A3/A4 features; production implementation target 20+ minutes",
       "stage": "source_fix",
       "status": "ACTIVE",
       "continuous_debug": true,
@@ -675,10 +675,10 @@
         "EXT16-010"
       ],
       "acceptance": [
-        "OVERRIDE all previous single-defect/verification prompts: read queue.development_batch_policy and atomic_stereo_plan. First open A2 actual whole-vehicle stage code and A1 existing inactive R7 pair API. Implement a cohesive feature batch (main code + dependent caller/lifetime/fallback + next feasible substep) in THIS turn, not just one small fix.",
-        "A1 remains IN_PROGRESS, but do not wait for exhaustive A1 checks to implement inactive A2/A3/A4. If blocked on one path, implement another direct dependency or next independent inactive feature. No fake line-count or arbitrary changes; do not finish after first patch/test/commit.",
-        "Use most available work budget for production code (target 80% implementation, 15% focused verification, 5% handoff). Skip repeated unrelated model scans, full previous-SHA CI rechecks and per-edit packaging. Run one focused changed-area compile/regression after batch; existing push CI remains; full exact-SHA acceptance at integration/package gates.",
-        "Keep stock fallback, original scene depth, both-eye atomic publication, ABI and v0.03 unchanged until actual integration proof. No fake readiness, no automatic HMD pass, no unlicensed assets. Keep EXT16-011 ACTIVE; short checkpoint SHA, changed paths, test status, next actual implementation."
+        "Follow development_batch_policy and atomic_stereo_plan; immediately implement actual A2 production path, dependent callers, resource ownership and next A3/A4 subfeature. A1 only direct dependencies.",
+        "Aim for 20+ minutes of substantive implementation if available, not sleep or repeated checks. Continue after first patch/compile/commit, switch to next independent production feature if blocked. Prioritize independent RTT/MRT, depth auxiliary paths, ordered shadow/passenger/dashboard/glass/HUD composition and GPU resource reuse where unfinished.",
+        "85% implementation; one focused changed-area test at feature boundary; existing automatic CI stays on. Never repeatedly inspect unchanged SHA or wait for unrelated CI. Final exact-SHA integration/packaging gates remain.",
+        "Maintain stock fallback, v0.03, ABI, stereo atomicity, depth and all safety/admission guards. No HMD pass. Persist source commits and concise handoff, preserve entire queue and development_batch_policy on every write. EXT16-011 ACTIVE."
       ],
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
@@ -693,7 +693,7 @@
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-02T14:00:00+09:00",
+  "last_updated_kst": "2026-12-02T14:32+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -878,11 +878,10 @@
       ]
     },
     "execution_contract": [
-      "OVERRIDE previous single-slice workflow: A1-A3 backend implementation batch is integrated inactive. Start actual A4 body-only leaf and stock-only replay integration next; fix A1-A3 only where directly blocking A4, no exhaustive A1 review.",
-      "Do not finish after one small fix; continue the dependent production code/caller integration and next feasible substep in the same turn. If genuinely blocked, switch to another independent implementation substep of A2/A3/A4.",
-      "Separate development readiness from final acceptance: unfinished A1 cannot block writing inactive A2/A3/A4 code. No live activation or claimed milestone pass until actual dependency gates and final exact-SHA CI are met.",
-      "Targeted changed-area test/compile once per cohesive batch, full CI at feature integration checkpoints; existing automated CI remains enabled. Do not wait/recheck unrelated full asset gates on each edit.",
-      "Keep EXT16-011 ACTIVE with same ID, preserve previous milestone evidence, record concise next production step. Never claim user HMD pass or enable external without real transaction proof."
+      "Follow development_batch_policy and atomic_stereo_plan; immediately implement actual A2 production path, dependent callers, resource ownership and next A3/A4 subfeature. A1 only direct dependencies.",
+      "Aim for 20+ minutes of substantive implementation if available, not sleep or repeated checks. Continue after first patch/compile/commit, switch to next independent production feature if blocked. Prioritize independent RTT/MRT, depth auxiliary paths, ordered shadow/passenger/dashboard/glass/HUD composition and GPU resource reuse where unfinished.",
+      "85% implementation; one focused changed-area test at feature boundary; existing automatic CI stays on. Never repeatedly inspect unchanged SHA or wait for unrelated CI. Final exact-SHA integration/packaging gates remain.",
+      "Maintain stock fallback, v0.03, ABI, stereo atomicity, depth and all safety/admission guards. No HMD pass. Persist source commits and concise handoff, preserve entire queue and development_batch_policy on every write. EXT16-011 ACTIVE."
     ],
     "unrelated_validation_deferred_until": "A1-A4 feature integration; full real asset verification and final packaging after one-car renderer route exists",
     "implementation_frontier": {
@@ -987,5 +986,23 @@
       "when_hardware_or_asset_blocked": "Continue other implementation work and prepare exact-SHA test package. Keep hardware-dependent acceptance WAITING_USER_HMD; never falsely mark P3 done. No repetitive validation-only cycles.",
       "latest_code_batch": "2026-11-28: disjoint MRT exact CI success (84e4dacf); per-Present isolated stage retry (d6658bd9), native queue omission ticket (8ffe1b6d), same-seed body/dashboard admission and independent failure attribution. Do not redo completed source changes; continue remaining work and check new exact SHA CI."
     }
+  },
+  "development_batch_policy": {
+    "enabled": true,
+    "work_id": "EXT16-011",
+    "revision": "20261202-LONG-FEATURE-BATCH",
+    "target_implementation_minutes": 20,
+    "implementation_budget_percent": 85,
+    "stop_conditions": [
+      "Integrated production feature batch and dependent callers complete; then continue the next unfinished production feature if execution budget remains.",
+      "Genuine tool/time/input limitation, documented specifically; no fabricated change or timing.",
+      "No first test/first commit/CI-only completion."
+    ],
+    "required_progress": [
+      "Implement production feature and actual caller",
+      "Integrate resource lifetime, depth/RTT, ordered dashboard/glass/shadow/HUD composition or fallback as applicable",
+      "Advance next independent production feature; then focused compile/regression once"
+    ],
+    "handoff": "Persist source commits during work; merge queue updates against latest HEAD and preserve development_batch_policy, all previous evidence and next_focus. Never replace the queue with a reduced schema."
   }
 }
