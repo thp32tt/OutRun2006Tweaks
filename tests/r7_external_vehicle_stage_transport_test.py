@@ -375,7 +375,9 @@ struct IDirect3DBaseTexture9;
 unsigned mainSamplerOutputFault=0;
 template<class Draw>HRESULT R7ExecuteSceneSamplerDraw(IDirect3DDevice9* device,unsigned,Draw& draw,bool&,bool,
     IDirect3DBaseTexture9*,IDirect3DBaseTexture9* const*,unsigned,
-    OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph* graph,R7NativeStockSamplerIdentity*){
+    OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph* graph,R7NativeStockSamplerIdentity*,
+    bool (*validateOutputs)(void*)=nullptr,void* outputContext=nullptr){
+    if(validateOutputs&&!validateOutputs(outputContext))return E_FAIL;
     if(graph)graph->captured=true;
     if(mainSamplerOutputFault==1)device->rt=BackBuffer;
     if(mainSamplerOutputFault==2)device->depth=TrackedDepthStencil;
@@ -3320,6 +3322,96 @@ int main(){using R=ExternalTextureRestoreResult;unsigned cases=0;
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"joint.cpp";exe=Path(temp)/"joint"
     cpp.write_text(joint_test)
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+
+# Actual retained stock owners: later shader recovery can alter geometry or
+# material slots. A bounded second sweep must use retained original refs,
+# but may never promote a repaired result to a clean receipt.
+retained_test=r'''
+#include <array>
+#include <cassert>
+#include <cstdint>
+#include <iostream>
+''' + witness + geometry + pipeline + joint + r'''
+struct Resource {
+ unsigned refs=0;void (*onLastRelease)()=nullptr;
+ void Release(){assert(refs);--refs;if(!refs&&onLastRelease){auto f=onLastRelease;onLastRelease=nullptr;f();}}
+};
+using Geo=ExternalGeometryIdentity<Resource,Resource>;
+using W=ExternalPipelineRestoreWitness<Resource,Resource,Resource>;
+struct Device {
+ Resource *vs=nullptr,*ps=nullptr,*decl=nullptr;
+ std::uint32_t fvf=0;
+ Resource* texture=nullptr;Geo geo{};
+ bool live=true,mutated=false;unsigned fault=0,writes=0,geometryWrites=0,textureWrites=0;
+ int get(Resource* a,Resource** b){assert(live);*b=a;if(a)++a->refs;return 0;}
+ int GetVertexShader(Resource** b){return get(vs,b);}
+ int GetPixelShader(Resource** b){return get(ps,b);}
+ int GetVertexDeclaration(Resource** b){return get(decl,b);}
+ int GetFVF(std::uint32_t* b){assert(live);*b=fvf;return 0;}
+ int SetVertexShader(Resource* a){assert(live);++writes;vs=a;return 0;}
+ int SetPixelShader(Resource* a){
+  assert(live);++writes;
+  if(!mutated){mutated=true;
+   if(fault==1||fault==3)geo.index=nullptr;
+   if(fault==2)texture=nullptr;
+   if(fault==4)live=false;
+  }
+  if(fault==3)return -1;
+  ps=a;return 0;
+ }
+ int SetFVF(std::uint32_t a){assert(live);++writes;fvf=a;return 0;}
+ int SetVertexDeclaration(Resource* a){assert(live);++writes;decl=a;fvf=0;return 0;}
+};
+Device* active=nullptr;
+int main(){
+ for(unsigned fault=0;fault<7;++fault){
+  Resource v,p,d,vb,ib,tex;Device dev;
+  dev.vs=&v;dev.ps=&p;dev.decl=&d;dev.texture=&tex;dev.geo={&vb,&ib,8,32,1,1};dev.fault=fault;
+  active=&dev;
+  ExternalGeometryRestoreWitness<Resource,Resource> geometryOwner;
+  ExternalTextureRestoreWitness<Resource> textureOwner;W pipelineOwner;
+  auto current=[&](){return dev.live;};
+  auto stream=[&](Resource** out,unsigned* off,unsigned* stride){*off=dev.geo.offset;*stride=dev.geo.stride;return dev.get(dev.geo.vertex,out)>=0;};
+  auto index=[&](Resource** out){return dev.get(dev.geo.index,out)>=0;};
+  auto freq=[&](unsigned slot,unsigned* value){assert(dev.live);*value=slot?dev.geo.freq1:dev.geo.freq0;return true;};
+  auto get=[&](unsigned slot,Resource** out){return dev.get(slot?nullptr:dev.texture,out)>=0;};
+  auto set=[&](unsigned slot,Resource* value){assert(dev.live&&!slot&&value==&tex&&tex.refs);++dev.textureWrites;dev.texture=value;return true;};
+  auto restore=[&](const Geo& expected){
+   assert(dev.live&&vb.refs&&ib.refs);++dev.geometryWrites;
+   if(fault!=6||dev.geometryWrites>1)dev.geo=expected;
+   return true;
+  };
+  assert(geometryOwner.Capture(current,stream,index,freq)&&textureOwner.Capture(current,get)&&pipelineOwner.Capture(current,&dev));
+  const auto geom=geometryOwner.Identity();const auto textures=textureOwner.Identity();const auto pipe=pipelineOwner.Identity();
+  if(fault>=1&&fault<=4)dev.ps=nullptr;
+  if(fault==5)tex.onLastRelease=+[](){active->geo.index=nullptr;};
+  if(fault==6)dev.geo.index=nullptr;
+  unsigned releases=0;
+  const bool ok=FinishExternalStockStateRetained(current,
+   [&](){return geometryOwner.Recover(current,stream,index,freq,restore);},
+   [&](){return textureOwner.Recover(current,get,set);},
+   [&](){return pipelineOwner.Recover(current,&dev);},
+   [&](){return VerifyExternalGeometry(geom,current,stream,index,freq)&&
+     ExternalTextureRestoreWitness<Resource>::VerifyIdentity(textures,current,get)&&
+     W::VerifyIdentity(pipe,current,&dev);},
+   [&](){++releases;geometryOwner.ReleaseCapture();textureOwner.ReleaseCapture();pipelineOwner.ReleaseCapture();});
+  assert(ok==(fault==0)&&releases==1&&!v.refs&&!p.refs&&!d.refs&&!vb.refs&&!ib.refs&&!tex.refs);
+  if(fault==0)assert(!dev.writes&&!dev.geometryWrites&&!dev.textureWrites);
+  if(fault==1||fault==3)assert(dev.geo.index==&ib&&dev.geometryWrites==1);
+  if(fault==2)assert(dev.texture==&tex&&dev.textureWrites==1);
+  if(fault==3)assert(!dev.ps);
+  if(fault==4)assert(!dev.live&&dev.writes==2&&!dev.geometryWrites&&!dev.textureWrites);
+  if(fault==5)assert(!dev.geo.index&&!dev.geometryWrites);
+  if(fault==6)assert(dev.geo.index==&ib&&dev.geometryWrites==2);
+ }
+ std::cout<<"EXTERNAL_RETAINED_CROSS_OWNER_PASS 7\n";
+}
+'''
+with tempfile.TemporaryDirectory() as temp:
+    cpp=Path(temp)/"retained.cpp";exe=Path(temp)/"retained"
+    cpp.write_text(retained_test)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 

@@ -956,34 +956,37 @@ public:
         auto readFreq=[&](unsigned stream,unsigned* freq) noexcept {
             return SUCCEEDED(device->GetStreamSourceFreq(stream,freq));
         };
+        auto writeStockGeometry=[&](const Geometry& g) noexcept {
+            return RestoreExternalBindings(restorable,
+                [&](){return SUCCEEDED(device->SetStreamSource(0,g.vertex,g.offset,g.stride));},
+                [&](){return SUCCEEDED(device->SetIndices(g.index));},
+                [&](){return SUCCEEDED(device->SetStreamSourceFreq(0,g.freq0));},
+                [&](){return SUCCEEDED(device->SetStreamSourceFreq(1,g.freq1));});
+        };
         auto restoreStockGeometry=[&]() noexcept {
-            return stockGeometry.Finish(restorable,readStream,readIndex,readFreq,
-                [&](const Geometry& g) noexcept {
-                    return RestoreExternalBindings(restorable,
-                        [&](){return SUCCEEDED(device->SetStreamSource(0,g.vertex,g.offset,g.stride));},
-                        [&](){return SUCCEEDED(device->SetIndices(g.index));},
-                        [&](){return SUCCEEDED(device->SetStreamSourceFreq(0,g.freq0));},
-                        [&](){return SUCCEEDED(device->SetStreamSourceFreq(1,g.freq1));});
-                });
+            return stockGeometry.Finish(restorable,readStream,readIndex,readFreq,writeStockGeometry);
         };
         auto readStockTexture=[&](unsigned slot,IDirect3DBaseTexture9** out) noexcept {
             return SUCCEEDED(device->GetTexture(slot,out));
         };
+        auto writeStockTexture=[&](unsigned slot,IDirect3DBaseTexture9* texture) noexcept {
+            return SUCCEEDED(device->SetTexture(slot,texture));
+        };
         auto restoreStockTextures=[&]() noexcept {
-            return stockTextures.Finish(restorable,readStockTexture,
-                [&](unsigned slot,IDirect3DBaseTexture9* texture) noexcept {
-                    return SUCCEEDED(device->SetTexture(slot,texture));
-                });
+            return stockTextures.Finish(restorable,readStockTexture,writeStockTexture);
         };
         auto restoreWholeStockState=[&]() noexcept {
-            // Copy comparison identities while each witness still owns its
-            // references. Finish releases them; never dereference these copies.
+            // Keep all original refs until the joint readback. A shader or
+            // constant repair can otherwise change a released VB/texture,
+            // leaving no safe way to recover the original stock binding.
             const auto geometry=stockGeometry.Identity();
             const auto textures=stockTextures.Identity();
             const auto pipeline=stockPipeline.Identity();
-            return FinishExternalStockState(restorable,restoreStockGeometry,
-                restoreStockTextures,[&](){
-                    const auto pipelineResult=stockPipeline.Finish(restorable,device);
+            return FinishExternalStockStateRetained(restorable,
+                [&](){return stockGeometry.Recover(restorable,readStream,readIndex,readFreq,writeStockGeometry);},
+                [&](){return stockTextures.Recover(restorable,readStockTexture,writeStockTexture);},
+                [&](){
+                    const auto pipelineResult=stockPipeline.Recover(restorable,device);
                     const bool constantsExact=!witnessPbr||stockConstants.Finish(restorable,device);
                     return constantsExact?pipelineResult:ExternalTextureRestoreResult::Dirty;
                 },
@@ -993,6 +996,9 @@ public:
                             textures,restorable,readStockTexture)&&
                         PipelineWitness::VerifyIdentity(pipeline,restorable,device)&&
                         (!witnessPbr||stockConstants.Verify(restorable,device));
+                },
+                [&](){
+                    stockGeometry.ReleaseCapture();stockTextures.ReleaseCapture();stockPipeline.ReleaseCapture();
                 });
         };
         // Capture before even the StateBlock creation: the stock texture

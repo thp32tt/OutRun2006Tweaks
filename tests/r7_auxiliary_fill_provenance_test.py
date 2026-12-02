@@ -4254,6 +4254,48 @@ int main(){
   assert(game.samples[0]==&texture&&game.samples[20]==&texture);
   identity.Release();onSurfaceRelease=nullptr;reset();assert(!texture.refs&&!replacement->refs);++cases;
  }
+ // Cross-owner output proof may change a non-substituted sampler.
+ // Both private eye paths must reject the draw and recover stock even
+ // without any RTT substitution; a failed repair remains dirty.
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<6;++fault){
+  reset();game.samples[4]=&material;bool dirty=false;unsigned draws=0,checks=0;
+  if(fault==4)game.failSet=1;
+  auto output=[&](){
+   ++checks;
+   if(fault==1||fault==2||fault==4||fault==5)game.samples[4]=nullptr;
+   if(fault==5)game.skipSet=1;
+   return fault!=2&&fault!=3;
+  };
+  auto draw=[&](){++draws;assert(game.samples[4]==&material);return S_OK;};
+  R7NativeStockSamplerIdentity identity;
+  const auto hr=R7ExecuteSceneSamplerDraw(&game,eye,draw,dirty,false,nullptr,nullptr,0,nullptr,&identity,
+      [](void* p){return (*static_cast<decltype(output)*>(p))();},&output);
+  assert(hr==(fault?E_FAIL:S_OK)&&checks==1&&draws==unsigned(!fault));
+  assert(dirty==(fault==4||fault==5)&&identity.Captured()==!fault);
+  assert(game.samples[4]==(fault==5?nullptr:&material));
+  identity.Release();assert(!material.refs);++cases;
+ }
+ // An actual detached-output read after the private raster can mutate
+ // a stock material slot. It must be repaired before the stock raster.
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<3;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  privateCreate=true;assert(StretchRectDest(&game,eye?&right:&left,nullptr,&aux,nullptr,0)==S_OK);
+  game.samples[0]=&texture;game.samples[4]=&material;
+  bool dirty=false;unsigned draws=0;
+  auto draw=[&](){
+   ++draws;assert(game.samples[0]==ExternalAtomicCandidates.sceneCopies[eye].mirrorTexture);
+   if(fault)onSurfaceRelease=+[](IDirect3DSurface9* p){
+    if(p==&left){onSurfaceRelease=nullptr;game.samples[4]=nullptr;}
+   };
+   if(fault==2)game.skipSet=3;
+   return S_OK;
+  };
+  assert(R7ExecuteSceneSamplerDraw(&game,eye,draw,dirty)==(fault?E_FAIL:S_OK));
+  assert(draws==1&&dirty==(fault==2)&&game.samples[0]==&texture);
+  assert(game.samples[4]==(fault==2?nullptr:&material));
+  onSurfaceRelease=nullptr;reset();++cases;
+ }
  // Retained stock identity must keep the mask through final release,
  // including a mask change when no texture needed a substitution.
  for(unsigned fault=0;fault<4;++fault){

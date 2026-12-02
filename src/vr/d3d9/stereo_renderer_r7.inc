@@ -4975,7 +4975,8 @@ namespace OutRunVRStereo
             Draw& draw,bool& dirty,bool auxiliary=false,IDirect3DBaseTexture9* forbidden=nullptr,
             IDirect3DBaseTexture9* const* otherOutputs=nullptr,unsigned outputCount=0,
             OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph* nativeInputs=nullptr,
-            R7NativeStockSamplerIdentity* stockIdentity=nullptr) noexcept
+            R7NativeStockSamplerIdentity* stockIdentity=nullptr,
+            bool (*validateOutputs)(void*)=nullptr,void* outputContext=nullptr) noexcept
         {
             if(nativeInputs)*nativeInputs={};
             if(stockIdentity&&stockIdentity->mask)return E_FAIL;
@@ -5161,7 +5162,7 @@ namespace OutRunVRStereo
                     if(!sameFrame())return false;
                     IDirect3DBaseTexture9* actual=nullptr;
                     const HRESULT hr=device->GetTexture(b.slot,&actual);
-                    const bool match=SUCCEEDED(hr)&&actual==(privateBindings&&b.replacement?b.replacement:b.stock);
+                    const bool match=SUCCEEDED(hr)&&actual==(privateBindings&&b.touched&&b.replacement?b.replacement:b.stock);
                     ReleaseCom(actual);
                     if(!sameFrame())return false;
                     if(!match){
@@ -5175,22 +5176,26 @@ namespace OutRunVRStereo
                 return all&&sameFrame();
             };
             HRESULT hr=E_FAIL;
-            // Even a failed substitution setter can have changed other
-            // slots. All original bindings were captured before any setter.
-            if(completeCapture&&changed&&!ok&&sameFrame())verify(true,true);
-            const bool bindingsReady=ok&&current()&&verify(true,true)&&current();
-            const bool graphReady=bindingsReady&&detached();
-            // A late attachment alias vetoes the private raster. The
-            // enclosing eye/offscreen transaction owns attachment recovery;
-            // this sampler owner reports dirty only for its own restoration.
-            const bool attempted=graphReady&&current();
+            // Output proof itself calls driver getters and releases refs.
+            // Run it before the final input readback. The physical caller
+            // still guards its destination immediately at the draw edge.
+            const bool graphReady=ok&&current()&&detached();
+            const bool outputsReady=graphReady&&current()&&
+                (!validateOutputs||validateOutputs(outputContext));
+            // A failed output proof or setter can mutate an unrelated
+            // sampler even when no substitution was attempted. Recover all
+            // captured stock slots; an uninstalled replacement is not an
+            // expected binding on the rejected path.
+            const bool bindingsReady=completeCapture&&sameFrame()&&verify(true,true);
+            const bool attempted=outputsReady&&bindingsReady&&current();
             if(attempted)hr=draw();
             bool rasterOk=SUCCEEDED(hr)&&current();
-            // Verify after any attempted draw (even failure and no RTT
-            // substitution). A mismatched binding makes the candidate
-            // invalid; recovery must finish before a stock draw is allowed.
-            if(attempted&&sameFrame()&&!verify(true,true))rasterOk=false;
+            // Attachment inspection after the raster may itself change a
+            // sampler. Check it before the final input scan, including when
+            // that inspection failed. No successful receipt escapes a
+            // mismatch observed at either boundary.
             if(attempted&&rasterOk&&!detached())rasterOk=false;
+            if(attempted&&sameFrame()&&!verify(true,true))rasterOk=false;
             if(changed){
                 // A failed setter may still have changed a binding. Restore
                 // every attempted slot, even if an earlier restore fails.
@@ -6129,14 +6134,17 @@ namespace OutRunVRStereo
                         // verification. A detached source proof does not prove
                         // the actual destination graph. Check every attachment
                         // immediately before the physical private raster.
-                        auto guardedDraw=[&](){
+                        auto verifyOutputs=[&](){
                             return (!depthOnly||clear||zeroColorWrites(current))&&
-                                verify(mirror,mirrorDepth,current)?draw():E_FAIL;
+                                verify(mirror,mirrorDepth,current);
                         };
+                        auto guardedDraw=[&](){return verifyOutputs()?draw():E_FAIL;};
                         auto sampledDraw=[&](){
                             return R7ExecuteSceneSamplerDraw(device,selected%2,guardedDraw,
                                 inputDirty,true,proof.stockTexture,forbiddenOutputs,slots-1,
-                                nativePhysical?&nativeInputs:nullptr,&stockIdentity);};
+                                nativePhysical?&nativeInputs:nullptr,&stockIdentity,
+                                [](void* p){return (*static_cast<decltype(verifyOutputs)*>(p))();},
+                                &verifyOutputs);};
                         const HRESULT hr=clear?guardedDraw():R7SceneAuxiliaryInputDraw(device,sampledDraw,
                             up,indexedUp,inputDirty,current);
                         privateOk=SUCCEEDED(hr)&&!inputDirty&&current()&&verify(mirror,mirrorDepth,current)&&
@@ -8254,18 +8262,19 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 };
                 if(!attachments()||FAILED(device->GetViewport(&vp))||!current()||
                     FAILED(device->GetScissorRect(&clip))||!attachments())return E_FAIL;
-                auto guardedDraw=[&](){
+                auto verifyOutputs=[&](){
                     D3DVIEWPORT9 actualVp{};RECT actualClip{};
-                    if(!attachments()||FAILED(device->GetViewport(&actualVp))||!current()||
-                        FAILED(device->GetScissorRect(&actualClip))||!current()||
-                        std::memcmp(&actualVp,&vp,sizeof(vp))||
-                        std::memcmp(&actualClip,&clip,sizeof(clip))||!attachments())return E_FAIL;
-                    return drawCall();
+                    return attachments()&&SUCCEEDED(device->GetViewport(&actualVp))&&current()&&
+                        SUCCEEDED(device->GetScissorRect(&actualClip))&&current()&&
+                        !std::memcmp(&actualVp,&vp,sizeof(vp))&&
+                        !std::memcmp(&actualClip,&clip,sizeof(clip))&&attachments();
                 };
+                auto guardedDraw=[&](){return verifyOutputs()?drawCall():E_FAIL;};
                 auto sampledDraw=[&](){return allowStockOnly?
                     R7ExecuteSceneSamplerDraw(device,eye,guardedDraw,inputRestoreFailed,false,nullptr,nullptr,0,
                         omission.auxiliary?&omission.inputs:nullptr,
-                        stockIdentity):guardedDraw();};
+                        stockIdentity,[](void* p){return (*static_cast<decltype(verifyOutputs)*>(p))();},
+                        &verifyOutputs):guardedDraw();};
                 // Same physical stream/index restoration contract as the
                 // offscreen RTT path, including verification after a
                 // driver reports S_OK without actually restoring a slot.

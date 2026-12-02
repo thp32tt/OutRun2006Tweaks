@@ -117,8 +117,10 @@ public:
     bool Verify(Current current,Get get) const noexcept {
         return captured_&&VerifyIdentity(saved_,current,get);
     }
+    // Keep the acquired stock refs until every independent owner has
+    // recovered. A later shader/constant setter can alter this binding.
     template<class Current,class Get,class Set>
-    ExternalTextureRestoreResult Finish(Current current,Get get,Set set) noexcept {
+    ExternalTextureRestoreResult Recover(Current current,Get get,Set set) noexcept {
         using Result=ExternalTextureRestoreResult;
         if(!captured_)return Result::Dirty;
         bool repaired=false,failed=false;
@@ -131,13 +133,20 @@ public:
             if(!current()){failed=true;break;}
             if(!set(slot,saved_[slot]))failed=true;
         }
-        // Retain only comparison identities after releasing the owned refs.
-        // A Release callback can itself escape the original restore.
-        const auto expected=saved_;
-        Release();
-        for(unsigned slot=0;slot<expected.size();++slot)
-            if(!Match(slot,expected[slot],current,get))failed=true;
         return failed||!current()?Result::Dirty:repaired?Result::Repaired:Result::Exact;
+    }
+    void ReleaseCapture() noexcept {Release();}
+    template<class Current,class Get,class Set>
+    ExternalTextureRestoreResult Finish(Current current,Get get,Set set) noexcept {
+        using Result=ExternalTextureRestoreResult;
+        if(!captured_)return Result::Dirty;
+        const auto expected=saved_;
+        const auto result=Recover(current,get,set);
+        ReleaseCapture();
+        bool verified=true;
+        for(unsigned slot=0;slot<expected.size();++slot)
+            if(!Match(slot,expected[slot],current,get))verified=false;
+        return verified&&current()?result:Result::Dirty;
     }
 };
 // Recover each independent binding even after a failed setter. A reset or
@@ -210,16 +219,24 @@ public:
         return captured_&&VerifyExternalGeometry(saved_.value,current,stream,index,freq);
     }
     template<class Current,class Stream,class Index,class Freq,class Restore>
+    ExternalTextureRestoreResult Recover(Current current,Stream stream,Index index,Freq freq,
+        Restore restore) noexcept {
+        using Result=ExternalTextureRestoreResult;
+        if(!captured_)return Result::Dirty;
+        if(Verify(current,stream,index,freq))return Result::Exact;
+        return current()&&restore(saved_.value)&&current()?Result::Repaired:Result::Dirty;
+    }
+    void ReleaseCapture() noexcept {captured_=false;saved_.Release();}
+    template<class Current,class Stream,class Index,class Freq,class Restore>
     ExternalTextureRestoreResult Finish(Current current,Stream stream,Index index,Freq freq,
         Restore restore) noexcept {
         using Result=ExternalTextureRestoreResult;
         if(!captured_)return Result::Dirty;
         const auto expected=saved_.value;
-        const bool exact=Verify(current,stream,index,freq);
-        const bool repaired=exact||(current()&&restore(expected)&&current());
-        captured_=false;saved_.Release();
-        if(!repaired||!VerifyExternalGeometry(expected,current,stream,index,freq))return Result::Dirty;
-        return exact?Result::Exact:Result::Repaired;
+        const auto result=Recover(current,stream,index,freq,restore);
+        ReleaseCapture();
+        if(result==Result::Dirty||!VerifyExternalGeometry(expected,current,stream,index,freq))return Result::Dirty;
+        return result;
     }
 };
 // Independently own the stock shader and vertex declaration bindings.
@@ -277,19 +294,28 @@ public:
         return captured_&&VerifyIdentity(saved_.value,current,d);
     }
     template<class Current,class Device>
-    ExternalTextureRestoreResult Finish(Current current,Device* d) noexcept {
+    ExternalTextureRestoreResult Recover(Current current,Device* d) noexcept {
         using Result=ExternalTextureRestoreResult;
         if(!captured_)return Result::Dirty;
         const auto expected=saved_.value;
-        const bool exact=Verify(current,d);
-        const bool restored=exact||RestoreExternalBindings(current,
+        if(Verify(current,d))return Result::Exact;
+        const bool restored=RestoreExternalBindings(current,
             [&](){return d->SetVertexShader(expected.vertex)>=0;},
             [&](){return d->SetPixelShader(expected.pixel)>=0;},
             [&](){return (expected.fvf?d->SetFVF(expected.fvf):
                 d->SetVertexDeclaration(expected.declaration))>=0;});
-        captured_=false;saved_.Release();
-        if(!restored||!VerifyIdentity(expected,current,d))return Result::Dirty;
-        return exact?Result::Exact:Result::Repaired;
+        return restored?Result::Repaired:Result::Dirty;
+    }
+    void ReleaseCapture() noexcept {captured_=false;saved_.Release();}
+    template<class Current,class Device>
+    ExternalTextureRestoreResult Finish(Current current,Device* d) noexcept {
+        using Result=ExternalTextureRestoreResult;
+        if(!captured_)return Result::Dirty;
+        const auto expected=saved_.value;
+        const auto result=Recover(current,d);
+        ReleaseCapture();
+        if(result==Result::Dirty||!VerifyIdentity(expected,current,d))return Result::Dirty;
+        return result;
     }
 };
 // Restore every acquired owner even when an earlier repair fails. Only
@@ -304,5 +330,30 @@ bool FinishExternalStockState(Current current,Geometry geometry,Textures texture
     const auto p=pipeline();
     const bool joint=current()&&verify()&&current();
     return joint&&g==Result::Exact&&t==Result::Exact&&p==Result::Exact;
+}
+// Retained transaction: restore independently, verify while references are
+// still owned, and run one bounded corrective sweep for a cross-owner
+// mismatch. A repair is never a clean candidate receipt, even if the
+// second sweep succeeds. Always release captures, including retirement.
+template<class Current,class Geometry,class Textures,class Pipeline,class Verify,class Release>
+bool FinishExternalStockStateRetained(Current current,Geometry geometry,Textures textures,
+    Pipeline pipeline,Verify verify,Release release) noexcept {
+    using Result=ExternalTextureRestoreResult;
+    auto recover=[&]() noexcept {
+        bool exact=true;
+        auto step=[&](auto& owner) noexcept {
+            if(!current()){exact=false;return;}
+            if(owner()!=Result::Exact)exact=false;
+            if(!current())exact=false;
+        };
+        step(geometry);step(textures);step(pipeline);
+        return exact&&current();
+    };
+    const bool exact=recover();
+    const bool joint=current()&&verify()&&current();
+    if(!joint&&current())recover();
+    release();
+    const bool final=current()&&verify()&&current();
+    return exact&&joint&&final;
 }
 } // namespace OutRunVR::DinoSidecar
