@@ -749,6 +749,11 @@ namespace OutRunVRStereo
                 framePoseSequence != stereo->poseSequence)
                 return preflight.Current()?R32ReviewOwnedResult{}:R32ReviewOwnedResult{true,E_FAIL};
 
+            const auto preparedDraw=preflight.CapturePhysicalDrawStamp();
+            const auto preparedWvp=preflight.CaptureVerifiedWvpStamp();
+            const auto preparedCommand=OutRunVR::GameSemantic::CapturePhysicalDrawCommand();
+            if(!preparedDraw.Valid()||!preparedWvp.Valid()||preparedWvp.poseSequence!=stereo->poseSequence)
+                return preflight.Current()?R32ReviewOwnedResult{}:R32ReviewOwnedResult{true,E_FAIL};
             R32ReviewFastWorldConstants draw{};
             if (!R32ReviewBuildFastWorldConstants(device, *stereo, draw))
                 return preflight.Current()?R32ReviewOwnedResult{}:R32ReviewOwnedResult{true,E_FAIL};
@@ -766,15 +771,45 @@ namespace OutRunVRStereo
             if(!preflight.Current())return {true,E_FAIL};
             R29OwnerEyeScope eyeScope;
             if(!eyeScope.CaptureClip(device,savedViewport)||!eyeScope.Current())return {true,E_FAIL};
+            if(!eyeScope.BindPhysicalDraw(preparedDraw)||!eyeScope.BindVerifiedWvp(preparedWvp)){
+                if(!eyeScope.Current())return {true,E_FAIL};
+                R32ReviewMarkFrameRightDrawFailed();R32ReviewArmStereoRecoverySafety();
+                return {true,E_FAIL};
+            }
+            const auto sourceMatches=[&]() noexcept {
+                return eyeScope.OriginalWvpCurrent()&&eyeScope.PhysicalDrawCurrent()&&preparedCommand.SamePhysicalOwner(
+                    OutRunVR::GameSemantic::CapturePhysicalDrawCommand());
+            };
+            if(!sourceMatches()){
+                if(!eyeScope.Current())return {true,E_FAIL};
+                R32ReviewMarkFrameRightDrawFailed();R32ReviewArmStereoRecoverySafety();
+                return {true,E_FAIL};
+            }
             IDirect3DSurface9* savedRt = R32ReviewTrackedRenderTarget();
             IDirect3DSurface9* savedDepth = R32ReviewTrackedDepthStencil();
+            const auto abandonLeftSetup=[&]() noexcept -> R32ReviewOwnedResult {
+                if(!eyeScope.Current())return {true,E_FAIL};
+                bool restored=false;
+                {
+                    R32ReviewInternalStereoPassScope guard;
+                    restored=eyeScope.OriginalWvpCurrent()&&
+                        R32ReviewRestoreWvp(device,draw.originalConstants,eyeScope);
+                }
+                restored=restored&&eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport);
+                if(!eyeScope.Current())return {true,E_FAIL};
+                R32ReviewMarkFrameRightDrawFailed();
+                if(!restored)R32ReviewNoteRestoreFailure("R33TryFastWorld retired LEFT setup");
+                R32ReviewArmStereoRecoverySafety();
+                return {true,E_FAIL};
+            };
             bool leftWvpOk = false;
             {
                 R32ReviewInternalStereoPassScope guard;
-                leftWvpOk = eyeScope.Current()&&R32ReviewSetWvpBatch(device, draw.eyeConstants[0])&&eyeScope.Current();
+                leftWvpOk = sourceMatches()&&R32ReviewSetWvpBatch(device,draw.eyeConstants[0])&&sourceMatches();
             }
             if (!leftWvpOk)
             {
+                if(!sourceMatches())return abandonLeftSetup();
                 bool rolledBack = false;
                 {
                     R32ReviewInternalStereoPassScope guard;
@@ -800,7 +835,7 @@ namespace OutRunVRStereo
             R32ReviewNoteStereoDrawWithoutMonoBackup();
             if (mayWriteDepth || mayWriteStencil)
                 R32ReviewNoteMainDepthContentWrite();
-            if(!eyeScope.Current())return {true,E_FAIL};
+            if(!sourceMatches())return abandonLeftSetup();
 
             R32ReviewOwnedResult result{ true, actualDraw() };
             // Do not inspect borrowed pose/surfaces or write old state after Reset.
@@ -826,7 +861,8 @@ namespace OutRunVRStereo
                 return result;
             }
 
-            if(!eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport))
+            if(!eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport)||
+                !sourceMatches())
             {
                 if(!eyeScope.Current())return {true,E_FAIL};
                 bool restored=false;
@@ -876,7 +912,8 @@ namespace OutRunVRStereo
                     rightHr = device->SetViewport(&savedViewport);
                 if(!eyeScope.Current())rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr) &&
-                    !R32ReviewSetWvpBatch(device, draw.eyeConstants[1]))
+                    (!sourceMatches()||!R32ReviewSetWvpBatch(device,draw.eyeConstants[1])||
+                     !sourceMatches()))
                 {
                     rightFailure =
                         OutRunVR::StereoFailureRightWvpUploadFailed;
@@ -887,6 +924,7 @@ namespace OutRunVRStereo
                         savedDepth?R32ReviewRightEyeDepth():nullptr,savedViewport))
                     rightHr=E_FAIL;
                 if(!eyeScope.Current())rightHr=E_FAIL;
+                if(SUCCEEDED(rightHr)&&!sourceMatches())rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr))
                 {
                     rightFailure = OutRunVR::StereoFailureRightDrawFailed;
@@ -897,8 +935,14 @@ namespace OutRunVRStereo
                     draw.originalConstants, true, depthlessPass, skipSavedViewportRestore,eyeScope);
             }
 
+            if(restoreOk&&SUCCEEDED(rightHr)&&!eyeScope.PhysicalDrawCurrent()){
+                rightHr=E_FAIL;rightFailure=OutRunVR::StereoFailureRightStateFailed;
+            }
             restoreOk=eyeScope.Complete(restoreOk,device,savedRt,savedDepth,savedViewport,SUCCEEDED(rightHr));
             if(!eyeScope.Current())return {true,E_FAIL};
+            if(!eyeScope.PhysicalDrawCurrent()){
+                rightHr=E_FAIL;rightFailure=OutRunVR::StereoFailureRightStateFailed;
+            }
             // Never publish a completed stereo draw or its pose metadata
             // before BOTH physical eyes and the game render state are valid.
             OutRunVR::DinoSidecar::RecordExternalStereoMeshPair(
@@ -986,13 +1030,27 @@ namespace OutRunVRStereo
                 return preflight.Current()?R32ReviewOwnedResult{}:R32ReviewOwnedResult{true,E_FAIL};
 
             const auto preparedCommand=OutRunVR::GameSemantic::CapturePhysicalDrawCommand();
-            const bool originalHudWvp=preparedCommand.IsSourceProvenHud()||
+            const bool originalHudWvp=
+                screenKind==R32ReviewScreenSpaceKind::ExactLensCentreWorld||
+                screenKind==R32ReviewScreenSpaceKind::ExactCarBaseShadowWorld||
+                screenKind==R32ReviewScreenSpaceKind::ProjectedWorldMarker2D||
+                preparedCommand.IsSourceProvenHud()||
                 (screenKind==R32ReviewScreenSpaceKind::Hud2D&&preparedCommand.queued&&
                     preparedCommand.scope==OutRunVR::GameSemantic::RenderScope::ScreenOverlay2D);
             const auto preparedWvp=originalHudWvp?preflight.CaptureGameWvpStamp():
                 R29OwnerEyeScope::GameWvpStamp{};
             if(originalHudWvp&&!preparedWvp.Valid())
                 return preflight.Current()?R32ReviewOwnedResult{}:R32ReviewOwnedResult{true,E_FAIL};
+            OutRunVR::GameSemantic::ProjectedMarkerInfo preparedMarker{};
+            const bool rankRoute=screenKind==R32ReviewScreenSpaceKind::ProjectedWorldMarker2D;
+            const auto preparedDraw=preflight.CapturePhysicalDrawStamp(rankRoute);
+            if(!preparedDraw.Valid())
+                return preflight.Current()?R32ReviewOwnedResult{}:R32ReviewOwnedResult{true,E_FAIL};
+            if(rankRoute){
+                const auto* marker=OutRunVR::GameSemantic::CurrentProjectedMarker();
+                if(!marker||!marker->valid)return {};
+                preparedMarker=*marker;
+            }
             float original[16]{};
             float eyeConstants[2][16]{};
             float eyeScale[2]{};
@@ -1015,7 +1073,8 @@ namespace OutRunVRStereo
             if(!preflight.Current())return {true,E_FAIL};
             R29OwnerEyeScope eyeScope;
             if(!eyeScope.CaptureClip(device,savedViewport)||!eyeScope.Current())return {true,E_FAIL};
-            if(originalHudWvp&&!eyeScope.BindOriginalGameWvp(preparedWvp)){
+            if(!eyeScope.BindPhysicalDraw(preparedDraw)||
+                (originalHudWvp&&!eyeScope.BindOriginalGameWvp(preparedWvp))){
                 if(!eyeScope.Current())return {true,E_FAIL};
                 R32ReviewMarkFrameRightDrawFailed();R32ReviewArmStereoRecoverySafety();
                 return {true,E_FAIL};
@@ -1052,7 +1111,6 @@ namespace OutRunVRStereo
             auto captureCentreRawSource = [&]() noexcept {
                 const auto command =
                     OutRunVR::GameSemantic::CapturePhysicalDrawCommand();
-                float gameRaw[16]{};
                 std::uint64_t serial = 0, writtenDraw = 0;
                 std::uint64_t writtenShaderEpoch = 0;
                 std::uintptr_t writtenShader = 0, shader = 0;
@@ -1068,8 +1126,7 @@ namespace OutRunVRStereo
                 const auto writtenCall =
                     OutRunVRRenderer::GetLastGameWvpLensCentreCallEpoch();
                 const bool exactRaw = command.IsDirectWorldLensCentre() &&
-                    OutRunVRRenderer::GetLastRawGameWvpWrite(
-                        gameRaw, serial, writtenDraw,
+                    OutRunVRRenderer::GetLastGameWvpWriteStamp( serial, writtenDraw,
                         writtenShader, writtenShaderEpoch) &&
                     OutRunVRRenderer::GetLastGameWvpSemanticProvenance(
                         writtenScope, queueEpoch, queueNode, writtenProducer) &&
@@ -1111,7 +1168,6 @@ namespace OutRunVRStereo
                 // owner. Fail before reading a foreign game's raw GPU c64.
                 if (!command.IsDirectCarBaseShadow())
                     return OutRunVR::CarShadowStereo::StereoDrawSource{};
-                float rawGameWvp[16]{};
                 std::uint64_t uploadSerial=0, uploadDraw=0;
                 std::uint64_t writeShaderEpoch=0, shaderEpoch=0;
                 std::uintptr_t writeShader=0, shader=0;
@@ -1126,8 +1182,7 @@ namespace OutRunVRStereo
                 // the two eyes. Reject a now-foreign/shader/pose/queue
                 // source before native LEFT (not only after it).
                 const bool sourceOwned =
-                    OutRunVRRenderer::GetLastRawGameWvpWrite(
-                        rawGameWvp, uploadSerial, uploadDraw,
+                    OutRunVRRenderer::GetLastGameWvpWriteStamp( uploadSerial, uploadDraw,
                         writeShader, writeShaderEpoch) &&
                     uploadSerial != 0 &&
                     OutRunVRRenderer::GetLastGameWvpSemanticProvenance(
@@ -1184,13 +1239,11 @@ namespace OutRunVRStereo
 
                 // Shader-backed result glyphs retain strict provenance:
                 // private stereo c64 uploads are not game source writes.
-                float originalRawWvp[16]{};
                 std::uint64_t rawWriteSerial = 0, rawDrawSerial = 0;
                 std::uintptr_t rawShader = 0;
                 std::uint64_t rawShaderEpoch = 0;
                 const bool rawCaptured =
-                    OutRunVRRenderer::GetLastRawGameWvpWrite(
-                        originalRawWvp, rawWriteSerial, rawDrawSerial,
+                    OutRunVRRenderer::GetLastGameWvpWriteStamp( rawWriteSerial, rawDrawSerial,
                         rawShader, rawShaderEpoch);
                 if (!OutRunVR::GoalPhysical::MatchesCapturedOriginalWvp(
                         rawCaptured, shader, shaderEpoch,
@@ -1225,6 +1278,13 @@ namespace OutRunVRStereo
                 if (!R29OwnerCurrentShaderEpoch(shader, shaderEpoch) ||
                     shader == 0)
                     return OutRunVR::RankMarker::PhysicalRankSource{};
+                const auto* after=OutRunVR::GameSemantic::CurrentProjectedMarker();
+                if(!after||!after->valid||!cmd.SamePhysicalOwner(
+                    OutRunVR::GameSemantic::CapturePhysicalDrawCommand())||
+                    markerBefore.viewX!=after->viewX||markerBefore.viewY!=after->viewY||
+                    markerBefore.viewZ!=after->viewZ||
+                    markerBefore.exactOrdinalEyeCant!=after->exactOrdinalEyeCant)
+                    return OutRunVR::RankMarker::PhysicalRankSource{};
                 return OutRunVR::RankMarker::PhysicalRankSource{
                     cmd.scope, cmd.producer, cmd.queued,
                     cmd.queueNode, cmd.queueEpoch, markerBefore,
@@ -1235,7 +1295,6 @@ namespace OutRunVRStereo
             // Hold R30's verified original game c64 owner across both GPU
             // eyes, not only the prepared marker and bound vertex shader.
             auto captureRankOriginalWvp = [&]() noexcept {
-                float raw[16]{};
                 std::uint64_t serial = 0, writtenDraw = 0;
                 std::uint64_t writtenEpoch = 0, queueEpoch = 0;
                 std::uintptr_t writtenShader = 0;
@@ -1244,8 +1303,7 @@ namespace OutRunVRStereo
                     OutRunVR::GameSemantic::RenderScope::None;
                 OutRunVR::GameSemantic::ProducerToken producer =
                     OutRunVR::GameSemantic::ProducerToken::None;
-                if (!OutRunVRRenderer::GetLastRawGameWvpWrite(
-                        raw, serial, writtenDraw,
+                if (!OutRunVRRenderer::GetLastGameWvpWriteStamp( serial, writtenDraw,
                         writtenShader, writtenEpoch) ||
                     !OutRunVRRenderer::GetLastGameWvpSemanticProvenance(
                         scope, queueEpoch, queueNode, producer))
@@ -1353,12 +1411,10 @@ namespace OutRunVRStereo
                 if (OutRunVR::StageExtensionPhysical::RequiresOriginalShaderC64(
                         shader))
                 {
-                    float originalRawWvp[16]{};
                     std::uintptr_t rawShader = 0;
                     std::uint64_t rawShaderEpoch = 0;
                     const bool rawCaptured =
-                        OutRunVRRenderer::GetLastRawGameWvpWrite(
-                            originalRawWvp, rawWriteSerial, rawDrawSerial,
+                        OutRunVRRenderer::GetLastGameWvpWriteStamp( rawWriteSerial, rawDrawSerial,
                             rawShader, rawShaderEpoch);
                     if (!OutRunVR::StageExtensionPhysical::MatchesCapturedOriginalWvp(
                             rawCaptured, shader, shaderEpoch,
@@ -1422,8 +1478,12 @@ namespace OutRunVRStereo
                  !OutRunVR::LensCentre::IsCoherentNativeCentrePair(
                      centreBeforeLeft, centreRawBeforeLeft)) ||
                 (exactRankEye &&
-                 !OutRunVR::RankMarker::CoherentOriginalRankWvp(
-                     rankBeforeLeft, rankRawBeforeLeft)) ||
+                 (!OutRunVR::RankMarker::CoherentOriginalRankWvp(
+                     rankBeforeLeft, rankRawBeforeLeft)||
+                  rankBeforeLeft.marker.viewX!=preparedMarker.viewX||
+                  rankBeforeLeft.marker.viewY!=preparedMarker.viewY||
+                  rankBeforeLeft.marker.viewZ!=preparedMarker.viewZ||
+                  rankBeforeLeft.marker.exactOrdinalEyeCant!=preparedMarker.exactOrdinalEyeCant)) ||
                 (exactNativeHud &&
                  !OutRunVR::HudNativeSource::IsExactHudSource(hudBeforeLeft)) ||
                 (exactShadowEye &&
@@ -1450,7 +1510,7 @@ namespace OutRunVRStereo
                 return eyeScope.OriginalWvpCurrent();
             };
             const auto sourceMatches=[&]() noexcept {
-                if(!eyeScope.Current()||!preparedCommand.SamePhysicalOwner(
+                if(!eyeScope.PhysicalDrawCurrent()||!preparedCommand.SamePhysicalOwner(
                     OutRunVR::GameSemantic::CapturePhysicalDrawCommand()))return false;
                 if(!wvpStillOwned())return false;
                 if(exactCentreEye){
@@ -1476,8 +1536,23 @@ namespace OutRunVRStereo
                         !OutRunVR::RankMarker::SameOriginalRankWvp(rankRawBeforeLeft,raw)||
                         !OutRunVR::RankMarker::CoherentOriginalRankWvp(now,raw))return false;
                 }
-                return eyeScope.Current()&&preparedCommand.SamePhysicalOwner(
+                return eyeScope.OriginalWvpCurrent()&&eyeScope.PhysicalDrawCurrent()&&preparedCommand.SamePhysicalOwner(
                     OutRunVR::GameSemantic::CapturePhysicalDrawCommand());
+            };
+            const auto abandonLeftSetup=[&]() noexcept -> R32ReviewOwnedResult {
+                if(!eyeScope.Current())return {true,E_FAIL};
+                bool restored=false;
+                {
+                    R32ReviewInternalStereoPassScope guard;
+                    restored=eyeScope.OriginalWvpCurrent()&&
+                        R32ReviewRestoreWvp(device,original,eyeScope);
+                }
+                restored=restored&&eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport);
+                if(!eyeScope.Current())return {true,E_FAIL};
+                R32ReviewMarkFrameRightDrawFailed();
+                if(!restored)R32ReviewNoteRestoreFailure("R33TryHud retired LEFT setup");
+                R32ReviewArmStereoRecoverySafety();
+                return {true,E_FAIL};
             };
             bool leftWvpOk = false;
             {
@@ -1487,13 +1562,7 @@ namespace OutRunVRStereo
             }
             if (!leftWvpOk)
             {
-                if(!sourceMatches()){
-                    if(!eyeScope.Current())return {true,E_FAIL};
-                    R32ReviewMarkFrameRightDrawFailed();
-                    R32ReviewNoteRestoreFailure("R33 HUD source lost on failed LEFT upload");
-                    R32ReviewArmStereoRecoverySafety();
-                    return {true,E_FAIL};
-                }
+                if(!sourceMatches())return abandonLeftSetup();
                 bool rolledBack = false;
                 {
                     R32ReviewInternalStereoPassScope guard;
@@ -1515,15 +1584,7 @@ namespace OutRunVRStereo
                 return {};
             }
 
-            if(!sourceMatches()){
-                if(!eyeScope.Current())return {true,E_FAIL};
-                // A new original producer may have replaced c64 during the
-                // upload. Do not draw or restore the previous source over it.
-                R32ReviewMarkFrameRightDrawFailed();
-                R32ReviewNoteRestoreFailure("R33 HUD source changed during LEFT setup");
-                R32ReviewArmStereoRecoverySafety();
-                return {true,E_FAIL};
-            }
+            if(!sourceMatches())return abandonLeftSetup();
             if(!eyeScope.Current())return {true,E_FAIL};
             R32ReviewNoteStereoDrawWithoutMonoBackup();
             if (mayWriteDepth || mayWriteStencil)
@@ -1729,8 +1790,14 @@ namespace OutRunVRStereo
                     depthlessPass, skipSavedViewportRestore,eyeScope)&&restoreOriginal;
             }
 
+            if(restoreOk&&SUCCEEDED(rightHr)&&!eyeScope.PhysicalDrawCurrent()){
+                rightHr=E_FAIL;rightFailure=OutRunVR::StereoFailureRightStateFailed;
+            }
             restoreOk=eyeScope.Complete(restoreOk,device,savedRt,savedDepth,savedViewport,SUCCEEDED(rightHr));
             if(!eyeScope.Current())return {true,E_FAIL};
+            if(!eyeScope.PhysicalDrawCurrent()){
+                rightHr=E_FAIL;rightFailure=OutRunVR::StereoFailureRightStateFailed;
+            }
             // Pair only physical R33 HUD submissions; R30 early routes
             // remain explicitly UNVERIFIED (not mislabelled mono).
             OutRunVR::UniversalTrace::ScopedDraw::RecordR33EyePair(

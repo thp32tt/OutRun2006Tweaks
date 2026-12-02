@@ -103,6 +103,7 @@ namespace OutRunVR::RankMarker
             before.marker.viewX == after.marker.viewX &&
             before.marker.viewY == after.marker.viewY &&
             before.marker.viewZ == after.marker.viewZ &&
+            before.marker.exactOrdinalEyeCant == after.marker.exactOrdinalEyeCant &&
             before.poseEpoch == after.poseEpoch &&
             before.drawSerial == after.drawSerial &&
             before.fvf == after.fvf &&

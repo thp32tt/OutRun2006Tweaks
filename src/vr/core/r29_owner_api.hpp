@@ -16,6 +16,18 @@
 #include "../game/external_car_isolated_transaction.hpp"
 namespace OutRunVR::DinoSidecar { struct NativeVehicleStockReplay; }
 
+namespace OutRunVRRenderer
+{
+    // Metadata-only views of the existing original/verified WVP records.
+    // These do not touch the live GPU or copy the saved matrix.
+    bool GetLastGameWvpWriteStamp(std::uint64_t& writeSerial,
+        std::uint64_t& topLevelDrawSerial, std::uintptr_t& shaderIdentity,
+        std::uint64_t& shaderSerial) noexcept;
+    bool GetLastVerifiedWvpStamp(std::uint32_t& generation,
+        std::uint32_t& poseSequence, std::uintptr_t& shaderIdentity,
+        std::uint64_t& shaderSerial) noexcept;
+}
+
 namespace OutRunVRStereo
 {
     bool R29OwnerStableStereoBase(IDirect3DDevice9* device) noexcept;
@@ -151,6 +163,41 @@ namespace OutRunVRStereo
             }
         };
         GameWvpStamp CaptureGameWvpStamp() const noexcept;
+        struct VerifiedWvpStamp {
+            std::uint32_t generation=0,poseSequence=0;
+            std::uint64_t poseEpoch=0;
+            std::uintptr_t shader=0;
+            std::uint64_t shaderEpoch=0;
+            bool Valid() const noexcept {
+                return generation&&poseSequence&&poseEpoch&&shader&&shaderEpoch;
+            }
+            bool Same(const VerifiedWvpStamp& b) const noexcept {
+                return Valid()&&b.Valid()&&generation==b.generation&&
+                    poseSequence==b.poseSequence&&poseEpoch==b.poseEpoch&&
+                    shader==b.shader&&shaderEpoch==b.shaderEpoch;
+            }
+        };
+        VerifiedWvpStamp CaptureVerifiedWvpStamp() const noexcept;
+        bool BindVerifiedWvp(const VerifiedWvpStamp& stamp) noexcept;
+        // CPU-only physical source fence. Unlike original-WVP ownership,
+        // losing this stamp vetoes pair publication, not safe stock rollback.
+        struct PhysicalDrawStamp {
+            std::uint64_t draw=0,queueEpoch=0,lensCall=0;
+            const void* node=nullptr;
+            unsigned scope=0,producer=0;
+            bool queued=false,projected=false,ordinalCant=false;
+            float viewX=0,viewY=0,viewZ=0;
+            bool Valid() const noexcept {return draw!=0;}
+            bool Same(const PhysicalDrawStamp& b) const noexcept {
+                return Valid()&&b.Valid()&&draw==b.draw&&queueEpoch==b.queueEpoch&&
+                    lensCall==b.lensCall&&node==b.node&&scope==b.scope&&producer==b.producer&&
+                    queued==b.queued&&projected==b.projected&&(!projected||
+                        (ordinalCant==b.ordinalCant&&viewX==b.viewX&&viewY==b.viewY&&viewZ==b.viewZ));
+            }
+        };
+        PhysicalDrawStamp CapturePhysicalDrawStamp(bool projected=false) const noexcept;
+        bool BindPhysicalDraw(const PhysicalDrawStamp& stamp) noexcept;
+        bool PhysicalDrawCurrent() const noexcept;
         // Bind only routes whose prepared constants consume the raw game
         // upload. The value survives callbacks, not a new original writer.
         bool BindOriginalGameWvp(const GameWvpStamp& stamp) noexcept;
@@ -158,6 +205,11 @@ namespace OutRunVRStereo
         bool UploadWvp(IDirect3DDevice9* device,const float* wvp) const noexcept;
     private:
         GameWvpStamp guardedWvp_{};
+        VerifiedWvpStamp guardedVerifiedWvp_{};
+        PhysicalDrawStamp guardedDraw_{};
+        bool WvpGuardBound() const noexcept {
+            return guardedWvp_.Valid()||guardedVerifiedWvp_.Valid();
+        }
     };
     bool R29OwnerStereoWanted() noexcept;
     bool R29OwnerTargetIsBackBuffer() noexcept;

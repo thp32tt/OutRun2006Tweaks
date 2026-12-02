@@ -2695,19 +2695,29 @@ namespace OutRunVRRenderer
 		return true;
 	}
 
-	bool GetLastVerifiedWvp(float outConstants[16], std::uint32_t& generation,
+	bool GetLastVerifiedWvpStamp(std::uint32_t& generation,
 		std::uint32_t& poseSequence, std::uintptr_t& shaderIdentity,
-		std::uint64_t& shaderSerial)
+		std::uint64_t& shaderSerial) noexcept
 	{
-		if (!outConstants || !LastVerifiedWvpValid || LastVerifiedWvpGeneration == 0 ||
+		if (!LastVerifiedWvpValid || LastVerifiedWvpGeneration == 0 ||
 			LastVerifiedWvpPoseSequence == 0 || LastVerifiedShaderIdentity == 0 ||
 			LastVerifiedShaderSerial == 0)
 			return false;
-		std::memcpy(outConstants, LastVerifiedWvp, sizeof(LastVerifiedWvp));
 		generation = LastVerifiedWvpGeneration;
 		poseSequence = LastVerifiedWvpPoseSequence;
 		shaderIdentity = LastVerifiedShaderIdentity;
 		shaderSerial = LastVerifiedShaderSerial;
+		return true;
+	}
+
+	bool GetLastVerifiedWvp(float outConstants[16], std::uint32_t& generation,
+		std::uint32_t& poseSequence, std::uintptr_t& shaderIdentity,
+		std::uint64_t& shaderSerial)
+	{
+		if (!outConstants || !GetLastVerifiedWvpStamp(generation, poseSequence,
+			shaderIdentity, shaderSerial))
+			return false;
+		std::memcpy(outConstants, LastVerifiedWvp, sizeof(LastVerifiedWvp));
 		return true;
 	}
 
@@ -2776,20 +2786,29 @@ namespace OutRunVRRenderer
 		return LastGameWvpWriteValid ? LastGameWvpPoseEpoch : 0;
 	}
 
-	bool GetLastRawGameWvpWrite(float outConstants[16],
-		std::uint64_t& writeSerial, std::uint64_t& topLevelDrawSerial,
-		std::uintptr_t& shaderIdentity, std::uint64_t& shaderSerial) noexcept
+	bool GetLastGameWvpWriteStamp(std::uint64_t& writeSerial,
+		std::uint64_t& topLevelDrawSerial, std::uintptr_t& shaderIdentity,
+		std::uint64_t& shaderSerial) noexcept
 	{
-		if (!outConstants || !LastGameWvpWriteValid ||
-			LastGameWvpWriteSerial == 0 || LastGameWvpShaderIdentity == 0 ||
-			LastGameWvpShaderSerial == 0)
+		if (!LastGameWvpWriteValid || LastGameWvpWriteSerial == 0 ||
+			LastGameWvpShaderIdentity == 0 || LastGameWvpShaderSerial == 0)
 			return false;
-		std::memcpy(outConstants, LastRawGameWvpWrite,
-			sizeof(LastRawGameWvpWrite));
 		writeSerial = LastGameWvpWriteSerial;
 		topLevelDrawSerial = LastGameWvpTopLevelDrawSerial;
 		shaderIdentity = LastGameWvpShaderIdentity;
 		shaderSerial = LastGameWvpShaderSerial;
+		return true;
+	}
+
+	bool GetLastRawGameWvpWrite(float outConstants[16],
+		std::uint64_t& writeSerial, std::uint64_t& topLevelDrawSerial,
+		std::uintptr_t& shaderIdentity, std::uint64_t& shaderSerial) noexcept
+	{
+		if (!outConstants || !GetLastGameWvpWriteStamp(writeSerial,
+			topLevelDrawSerial, shaderIdentity, shaderSerial))
+			return false;
+		std::memcpy(outConstants, LastRawGameWvpWrite,
+			sizeof(LastRawGameWvpWrite));
 		return true;
 	}
 

@@ -1415,7 +1415,7 @@ namespace OutRunVRStereo
         // A failed c64 write must still attempt c65..c67 independently,
         // unless a driver callback retired this exact resource generation.
         if(!OriginalWvpCurrent())return false;
-        if(!guardedWvp_.Valid())
+        if(!WvpGuardBound())
             return RestoreWvpOneRegisterAtATime(device,wvp)&&VerifyStockWvp(device,wvp);
         bool ok=true;
         for(UINT reg=0;reg<OutRunWvpRegisterCount;++reg){
@@ -1430,7 +1430,7 @@ namespace OutRunVRStereo
     {
         if(!Current())return false;
         if(!depthless){
-            const bool guarded=restoreWvp&&guardedWvp_.Valid();
+            const bool guarded=restoreWvp&&WvpGuardBound();
             const bool restored=RestoreRightPassState(device,rt,depth,viewport,wvp,restoreWvp&&!guarded,
                 generation_,{present_,boundary_});
             // RT/depth/viewport restoration can itself reenter a new game
@@ -1466,16 +1466,17 @@ namespace OutRunVRStereo
             VerifyStockGraph(device,rt,depth,viewport,explicitClip)&&OriginalWvpCurrent();
         R7NativeOuterRasterScope scope(false);
         scope.owner=nativeOwner_;scope.key=nativeKey_;nativeOwner_=nullptr;
-        scope.Complete(stockOk&&pairOk&&Current());
+        // Graph getters may reenter a new physical draw without writing c64.
+        // Do not seal the private pair against a superseded command/anchor.
+        scope.Complete(stockOk&&pairOk&&PhysicalDrawCurrent());
         return stockOk&&Current();
     }
 
     R29OwnerEyeScope::GameWvpStamp R29OwnerEyeScope::CaptureGameWvpStamp() const noexcept
     {
         if(!Current())return {};
-        float ignored[16]{};
         GameWvpStamp stamp{};
-        if(!OutRunVRRenderer::GetLastRawGameWvpWrite(ignored,stamp.serial,stamp.draw,
+        if(!OutRunVRRenderer::GetLastGameWvpWriteStamp(stamp.serial,stamp.draw,
             stamp.shader,stamp.shaderEpoch)||!Current())return {};
         stamp.pose=OutRunVRRenderer::GetLastGameWvpPoseEpoch();
         std::uintptr_t liveShader=0;
@@ -1488,13 +1489,64 @@ namespace OutRunVRStereo
 
     bool R29OwnerEyeScope::BindOriginalGameWvp(const GameWvpStamp& stamp) noexcept
     {
-        if(!stamp.Valid()||!Current())return false;
+        if(!stamp.Valid()||!Current()||WvpGuardBound())return false;
         guardedWvp_=stamp;
         return OriginalWvpCurrent();
     }
+    R29OwnerEyeScope::VerifiedWvpStamp R29OwnerEyeScope::CaptureVerifiedWvpStamp() const noexcept
+    {
+        if(!Current())return {};
+        VerifiedWvpStamp stamp{};
+        if(!OutRunVRRenderer::GetLastVerifiedWvpStamp(stamp.generation,stamp.poseSequence,
+            stamp.shader,stamp.shaderEpoch))return {};
+        stamp.poseEpoch=OutRunVRRenderer::GetCurrentLatchedPoseEpoch();
+        std::uintptr_t liveShader=0;
+        std::uint64_t liveEpoch=0;
+        if(!R29OwnerCurrentShaderEpoch(liveShader,liveEpoch)||
+            liveShader!=stamp.shader||liveEpoch!=stamp.shaderEpoch)return {};
+        return Current()&&stamp.Valid()?stamp:VerifiedWvpStamp{};
+    }
+    bool R29OwnerEyeScope::BindVerifiedWvp(const VerifiedWvpStamp& stamp) noexcept
+    {
+        if(!stamp.Valid()||!Current()||WvpGuardBound())return false;
+        guardedVerifiedWvp_=stamp;
+        return OriginalWvpCurrent();
+    }
+    R29OwnerEyeScope::PhysicalDrawStamp R29OwnerEyeScope::CapturePhysicalDrawStamp(bool projected) const noexcept
+    {
+        using namespace OutRunVR::GameSemantic;
+        if(!Current())return {};
+        const auto command=CapturePhysicalDrawCommand();
+        PhysicalDrawStamp stamp{};
+        stamp.draw=R29OwnerTopLevelDrawSerial();
+        stamp.queueEpoch=command.queueEpoch;stamp.lensCall=command.lensCentreCallEpoch;
+        stamp.node=command.queueNode;stamp.scope=static_cast<unsigned>(command.scope);
+        stamp.producer=static_cast<unsigned>(command.producer);stamp.queued=command.queued;
+        stamp.projected=projected;
+        if(projected){
+            const auto* marker=CurrentProjectedMarker();
+            if(!marker||!marker->valid||!std::isfinite(marker->viewX)||
+                !std::isfinite(marker->viewY)||!std::isfinite(marker->viewZ))return {};
+            stamp.viewX=marker->viewX;stamp.viewY=marker->viewY;stamp.viewZ=marker->viewZ;
+            stamp.ordinalCant=marker->exactOrdinalEyeCant;
+        }
+        return Current()&&stamp.Valid()?stamp:PhysicalDrawStamp{};
+    }
+    bool R29OwnerEyeScope::BindPhysicalDraw(const PhysicalDrawStamp& stamp) noexcept
+    {
+        if(!stamp.Valid()||guardedDraw_.Valid()||!Current())return false;
+        guardedDraw_=stamp;
+        return PhysicalDrawCurrent();
+    }
+    bool R29OwnerEyeScope::PhysicalDrawCurrent() const noexcept
+    {
+        return Current()&&(!guardedDraw_.Valid()||
+            guardedDraw_.Same(CapturePhysicalDrawStamp(guardedDraw_.projected)));
+    }
     bool R29OwnerEyeScope::OriginalWvpCurrent() const noexcept
     {
-        return Current()&&(!guardedWvp_.Valid()||guardedWvp_.Same(CaptureGameWvpStamp()));
+        return Current()&&(!guardedWvp_.Valid()||guardedWvp_.Same(CaptureGameWvpStamp()))&&
+            (!guardedVerifiedWvp_.Valid()||guardedVerifiedWvp_.Same(CaptureVerifiedWvpStamp()));
     }
     bool R29OwnerEyeScope::UploadWvp(IDirect3DDevice9* device,const float* wvp) const noexcept
     {

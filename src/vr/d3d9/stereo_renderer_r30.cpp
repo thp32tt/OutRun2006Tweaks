@@ -2705,7 +2705,7 @@ namespace OutRunVRStereo
         {
             using namespace OutRunVR::GameSemantic;
             const auto drawCommand = CapturePhysicalDrawCommand();
-            if (!original || !drawCommand.IsDirectWorldLensCentre())
+            if (!drawCommand.IsDirectWorldLensCentre())
                 return false;
             std::uint64_t writeSerial = 0, writeDraw = 0;
             std::uintptr_t writeShader = 0, currentShader = 0;
@@ -2714,9 +2714,12 @@ namespace OutRunVRStereo
             std::uint64_t queueEpoch = 0;
             const void* queueNode = nullptr;
             ProducerToken sourceProducer = ProducerToken::None;
-            if (!OutRunVRRenderer::GetLastRawGameWvpWrite(
-                    original, writeSerial, writeDraw,
-                    writeShader, writeShaderEpoch) ||
+            // Classifiers and source rechecks need only metadata.
+            // The eye-matrix builder still requests the original 16 floats.
+            const bool captured=original?
+                OutRunVRRenderer::GetLastRawGameWvpWrite(original,writeSerial,writeDraw,writeShader,writeShaderEpoch):
+                OutRunVRRenderer::GetLastGameWvpWriteStamp(writeSerial,writeDraw,writeShader,writeShaderEpoch);
+            if (!captured ||
                 !OutRunVRRenderer::GetLastGameWvpSemanticProvenance(
                     sourceScope, queueEpoch, queueNode, sourceProducer) ||
                 !R29OwnerCurrentShaderEpoch(currentShader, currentShaderEpoch))
@@ -2752,7 +2755,7 @@ namespace OutRunVRStereo
         {
             using namespace OutRunVR::GameSemantic;
             const auto drawCommand = CapturePhysicalDrawCommand();
-            if (!original || !drawCommand.IsDirectCarBaseShadow())
+            if (!drawCommand.IsDirectCarBaseShadow())
                 return false;
             std::uint64_t writeSerial = 0, writeDraw = 0;
             std::uintptr_t writeShader = 0, currentShader = 0;
@@ -2761,9 +2764,12 @@ namespace OutRunVRStereo
             std::uint64_t queueEpoch = 0;
             const void* queueNode = nullptr;
             ProducerToken sourceProducer = ProducerToken::None;
-            if (!OutRunVRRenderer::GetLastRawGameWvpWrite(
-                    original, writeSerial, writeDraw,
-                    writeShader, writeShaderEpoch) ||
+            // Classifiers and source rechecks need only metadata.
+            // The eye-matrix builder still requests the original 16 floats.
+            const bool captured=original?
+                OutRunVRRenderer::GetLastRawGameWvpWrite(original,writeSerial,writeDraw,writeShader,writeShaderEpoch):
+                OutRunVRRenderer::GetLastGameWvpWriteStamp(writeSerial,writeDraw,writeShader,writeShaderEpoch);
+            if (!captured ||
                 !OutRunVRRenderer::GetLastGameWvpSemanticProvenance(
                     sourceScope, queueEpoch, queueNode, sourceProducer) ||
                 !R29OwnerCurrentShaderEpoch(currentShader, currentShaderEpoch))
@@ -3016,8 +3022,7 @@ namespace OutRunVRStereo
             // generic XYZRHW HUD; when proof is absent R33 uses native Draw.
             if (drawCommand.IsDirectCarBaseShadow())
             {
-                float rawShadow[16]{};
-                return R30HasExactCarBaseShadowRawWvp(rawShadow)
+                return R30HasExactCarBaseShadowRawWvp(nullptr)
                     ? R30ScreenSpaceKind::ExactCarBaseShadowWorld
                     : R30ScreenSpaceKind::None;
             }
@@ -3054,9 +3059,8 @@ namespace OutRunVRStereo
             // The original GPU c64 is preserved separately for restoration.
             if (ownedLensCentre)
             {
-                float originalGameWvp[16]{};
                 const bool owned =
-                    R30HasExactLensCentreRawWvp(originalGameWvp);
+                    R30HasExactLensCentreRawWvp(nullptr);
                 if (Settings::VRTelemetry)
                 {
                     static thread_local bool reportedOwned = false;
@@ -6196,12 +6200,10 @@ namespace OutRunVRStereo
             if (OutRunVR::StageExtensionPhysical::RequiresOriginalShaderC64(
                     shader))
             {
-                float rawWvp[16]{};
                 std::uintptr_t rawShader = 0;
                 std::uint64_t rawShaderEpoch = 0;
                 const bool rawCaptured =
-                    OutRunVRRenderer::GetLastRawGameWvpWrite(
-                        rawWvp, rawWriteSerial, rawDrawSerial,
+                    OutRunVRRenderer::GetLastGameWvpWriteStamp( rawWriteSerial, rawDrawSerial,
                         rawShader, rawShaderEpoch);
                 if (!OutRunVR::StageExtensionPhysical::MatchesCapturedOriginalWvp(
                         rawCaptured, shader, shaderEpoch,
@@ -6255,12 +6257,10 @@ namespace OutRunVRStereo
             // and upload generation as the selected native physical Draw.
             // A captured foreign write is not "missing evidence": reject
             // it before LEFT. R32 private eye uploads do not advance this.
-            float originalRawWvp[16]{};
             std::uint64_t rawWriteSerial = 0, rawDrawSerial = 0;
             std::uintptr_t rawShader = 0;
             std::uint64_t rawShaderEpoch = 0;
-            const bool captured = OutRunVRRenderer::GetLastRawGameWvpWrite(
-                originalRawWvp, rawWriteSerial, rawDrawSerial,
+            const bool captured = OutRunVRRenderer::GetLastGameWvpWriteStamp( rawWriteSerial, rawDrawSerial,
                 rawShader, rawShaderEpoch);
             if (!OutRunVR::GoalPhysical::MatchesCapturedOriginalWvp(
                     captured, shader, shaderEpoch,
@@ -6284,9 +6284,15 @@ namespace OutRunVRStereo
             const auto* marker = CurrentProjectedMarker();
             if (!marker || !marker->valid || !device)
                 return false;
+            const auto markerBefore=*marker;
             DWORD fvf = 0;
             if (FAILED(device->GetFVF(&fvf)))
                 return false;
+            const auto* after=CurrentProjectedMarker();
+            if(!draw.SamePhysicalOwner(CapturePhysicalDrawCommand())||!after||!after->valid||
+                markerBefore.viewX!=after->viewX||markerBefore.viewY!=after->viewY||
+                markerBefore.viewZ!=after->viewZ||
+                markerBefore.exactOrdinalEyeCant!=after->exactOrdinalEyeCant)return false;
             std::uintptr_t shader = 0;
             std::uint64_t shaderEpoch = 0;
             if (!R29OwnerCurrentShaderEpoch(shader, shaderEpoch) &&
@@ -6294,7 +6300,7 @@ namespace OutRunVRStereo
                 return false;
             source = {
                 draw.scope, draw.producer, draw.queued,
-                draw.queueNode, draw.queueEpoch, *marker,
+                draw.queueNode, draw.queueEpoch, markerBefore,
                 OutRunVRRenderer::GetCurrentLatchedPoseEpoch(),
                 R29OwnerTopLevelDrawSerial(), fvf, shader, shaderEpoch
             };
@@ -8411,12 +8417,23 @@ namespace OutRunVRStereo
                 return preflight.Current()?R30ScreenDrawAttempt::Declined():R30ScreenDrawAttempt::Handled(E_FAIL);
 
             const auto preparedCommand=OutRunVR::GameSemantic::CapturePhysicalDrawCommand();
-            const bool originalHudWvp=preparedCommand.IsSourceProvenHud()||
+            const bool exactRank=screenKind==R30ScreenSpaceKind::ProjectedWorldMarker2D;
+            const auto preparedDraw=preflight.CapturePhysicalDrawStamp(exactRank);
+            if(!preparedDraw.Valid())
+                return preflight.Current()?R30ScreenDrawAttempt::Declined():R30ScreenDrawAttempt::Handled(E_FAIL);
+            const bool originalHudWvp=exactRank||
+                screenKind==R30ScreenSpaceKind::ExactLensCentreWorld||
+                screenKind==R30ScreenSpaceKind::ExactCarBaseShadowWorld||
+                preparedCommand.IsSourceProvenHud()||
                 (screenKind==R30ScreenSpaceKind::Hud2D&&preparedCommand.queued&&
                     preparedCommand.scope==OutRunVR::GameSemantic::RenderScope::ScreenOverlay2D);
             const auto preparedWvp=originalHudWvp?preflight.CaptureGameWvpStamp():
                 R29OwnerEyeScope::GameWvpStamp{};
             if(originalHudWvp&&!preparedWvp.Valid())
+                return preflight.Current()?R30ScreenDrawAttempt::Declined():R30ScreenDrawAttempt::Handled(E_FAIL);
+            OutRunVR::RankMarker::PhysicalRankSource rankBefore{};
+            if(exactRank&&(!R30CaptureProjectedRankPhysicalSource(device,rankBefore)||
+                !preflight.Current()))
                 return preflight.Current()?R30ScreenDrawAttempt::Declined():R30ScreenDrawAttempt::Handled(E_FAIL);
             float original[16]{};
             float eyeConstants[2][16]{};
@@ -8468,13 +8485,12 @@ namespace OutRunVRStereo
                 std::uintptr_t shader = 0, writtenShader = 0;
                 std::uint64_t shaderEpoch = 0, writtenShaderEpoch = 0;
                 std::uint64_t serial = 0, writtenDraw = 0;
-                float gameRaw[16]{};
                 const bool liveShader =
                     R29OwnerCurrentShaderEpoch(shader, shaderEpoch);
                 const bool originalGameWvp =
-                    R30HasExactLensCentreRawWvp(gameRaw) &&
-                    OutRunVRRenderer::GetLastRawGameWvpWrite(
-                        gameRaw, serial, writtenDraw,
+                    R30HasExactLensCentreRawWvp(nullptr) &&
+                    OutRunVRRenderer::GetLastGameWvpWriteStamp(
+                        serial, writtenDraw,
                         writtenShader, writtenShaderEpoch);
                 const auto poseEpoch =
                     OutRunVRRenderer::GetCurrentLatchedPoseEpoch();
@@ -8523,7 +8539,8 @@ namespace OutRunVRStereo
                     OutRunVR::GameSemantic::EffectiveScope()))
                 R30CaptureSkyGlowSceneBeforeHud(device);
             if(!outer.CaptureClip(device,savedViewport)||!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
-            if(originalHudWvp&&!outer.BindOriginalGameWvp(preparedWvp)){
+            if(!outer.BindPhysicalDraw(preparedDraw)||
+                (originalHudWvp&&!outer.BindOriginalGameWvp(preparedWvp))){
                 if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
                 R29OwnerMarkRightDrawFailed();R29OwnerArmMonoSafety();
                 return R30ScreenDrawAttempt::Handled(E_FAIL);
@@ -8540,7 +8557,7 @@ namespace OutRunVRStereo
                 return outer.OriginalWvpCurrent();
             };
             const auto sourceMatches=[&]() noexcept {
-                if(!outer.Current()||!preparedCommand.SamePhysicalOwner(
+                if(!outer.PhysicalDrawCurrent()||!preparedCommand.SamePhysicalOwner(
                     OutRunVR::GameSemantic::CapturePhysicalDrawCommand()))return false;
                 if(!wvpStillOwned())return false;
                 if(exactCentre){
@@ -8553,7 +8570,14 @@ namespace OutRunVRStereo
                     if(!R30CaptureStagePhysicalSource(now)||!outer.Current()||
                         !OutRunVR::StageExtensionPhysical::SameAfterNativeLeft(stageBefore,now))return false;
                 }
-                return outer.Current();
+                if(exactRank){
+                    OutRunVR::RankMarker::PhysicalRankSource now{};
+                    if(!R30CaptureProjectedRankPhysicalSource(device,now)||!outer.Current()||
+                        !OutRunVR::RankMarker::SameRankSourceAfterNativeLeft(rankBefore,now))return false;
+                }
+                // Rank's FVF getter may itself replace the original writer.
+                return wvpStillOwned()&&outer.PhysicalDrawCurrent()&&preparedCommand.SamePhysicalOwner(
+                    OutRunVR::GameSemantic::CapturePhysicalDrawCommand());
             };
             if(!sourceMatches()){
                 if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
@@ -8562,6 +8586,22 @@ namespace OutRunVRStereo
                 R29OwnerArmMonoSafety();
                 return R30ScreenDrawAttempt::Handled(E_FAIL);
             }
+            // Command-only retirement need not strand the old eye constants.
+            // Restore stock c64 only while the original writer still owns it.
+            const auto abandonLeftSetup=[&]() noexcept {
+                if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
+                bool restored=false;
+                {
+                    R30ScopedInternalPass guard;
+                    restored=wvpStillOwned()&&outer.RestoreWvp(device,original);
+                }
+                restored=restored&&outer.VerifyStockGraph(device,originalRt,originalDepth,savedViewport);
+                if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
+                R29OwnerMarkRightDrawFailed();
+                if(!restored)R29OwnerNoteRestoreFailure("R30 HUD retired LEFT setup");
+                R29OwnerArmMonoSafety();
+                return R30ScreenDrawAttempt::Handled(E_FAIL);
+            };
             // From this point the draw is owned by R30. The steady-state frame
             // intentionally has no complete independent mono history.
             bool leftWvpOk = false;
@@ -8571,13 +8611,7 @@ namespace OutRunVRStereo
             }
             if (!leftWvpOk)
             {
-                if(!sourceMatches()){
-                    if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
-                    R29OwnerMarkRightDrawFailed();
-                    R29OwnerNoteRestoreFailure("R30 HUD source lost on failed LEFT upload");
-                    R29OwnerArmMonoSafety();
-                    return R30ScreenDrawAttempt::Handled(E_FAIL);
-                }
+                if(!sourceMatches())return abandonLeftSetup();
                 bool restored = false;
                 {
                     R30ScopedInternalPass guard;
@@ -8607,13 +8641,7 @@ namespace OutRunVRStereo
             const bool writesStencil=!writesDepth&&R29OwnerLeftDrawMayWriteStencil(device);
             if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
 
-            if(!sourceMatches()){
-                if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
-                R29OwnerMarkRightDrawFailed();
-                R29OwnerNoteRestoreFailure("R30 HUD source changed before LEFT");
-                R29OwnerArmMonoSafety();
-                return R30ScreenDrawAttempt::Handled(E_FAIL);
-            }
+            if(!sourceMatches())return abandonLeftSetup();
             R29OwnerNoteStereoDrawWithoutMonoBackup();
             if(writesDepth||writesStencil)R29OwnerNoteMainDepthContentWrite();
             if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
@@ -8785,38 +8813,11 @@ namespace OutRunVRStereo
                     !outer.ApplyClip(device,frame.rightEyeSurface,
                         savedDepth?frame.rightEyeDepth:nullptr,savedViewport))
                     rightHr=E_FAIL;
-                // A RIGHT RT/viewport/c64 setter can synchronously invoke
-                // another original callback after the post-LEFT fence.
-                // Revalidate the same C993 call and original c64 writer
-                // before issuing any second physical GPU submission.
-                if (SUCCEEDED(rightHr)&&outer.Current() && exactCentre)
-                {
-                    const CentrePhysicalSource atRight = captureCentre();
-                    if (!OutRunVR::LensCentre::SameCentreForRightEye(
-                            centreBefore.draw, centreBefore.raw,
-                            atRight.draw, atRight.raw))
-                    {
-                        rightFailure = OutRunVR::StereoFailureRightStateFailed;
-                        rightHr = E_FAIL;
-                    }
+                // Reuse the same source proof after all RIGHT setters.
+                if(SUCCEEDED(rightHr)&&!sourceMatches()){
+                    rightFailure=OutRunVR::StereoFailureRightStateFailed;
+                    rightHr=E_FAIL;
                 }
-                // RIGHT RT/depth/viewport/c64 setters may replace the
-                // physical +TIME source after its LEFT Draw succeeded.
-                if (SUCCEEDED(rightHr)&&outer.Current() && exactStage)
-                {
-                    OutRunVR::StageExtensionPhysical::Source atRight{};
-                    if (!R30CaptureStagePhysicalSource(atRight) ||
-                        !OutRunVR::StageExtensionPhysical::SameAfterNativeLeft(
-                            stageBefore, atRight))
-                    {
-                        rightFailure =
-                            OutRunVR::StereoFailureRightStateFailed;
-                        rightHr = E_FAIL;
-                    }
-                }
-                if (SUCCEEDED(rightHr)&&(!preparedCommand.SamePhysicalOwner(
-                    OutRunVR::GameSemantic::CapturePhysicalDrawCommand())||
-                    !outer.OriginalWvpCurrent()))rightHr=E_FAIL;
                 if (SUCCEEDED(rightHr)&&outer.Current())
                 {
                     rightFailure = OutRunVR::StereoFailureRightDrawFailed;
@@ -8829,8 +8830,15 @@ namespace OutRunVRStereo
                 restoreOk=outer.Restore(device,savedRt,savedDepth,savedViewport,original,
                     restoreOriginal,depthlessPass)&&restoreOriginal;
             }
+            if(restoreOk&&SUCCEEDED(rightHr)&&!outer.PhysicalDrawCurrent()){
+                rightHr=E_FAIL;
+                rightFailure=OutRunVR::StereoFailureRightStateFailed;
+            }
             restoreOk=outer.Complete(restoreOk,device,savedRt,savedDepth,savedViewport,SUCCEEDED(rightHr));
             if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
+            if(!outer.PhysicalDrawCurrent()){
+                rightHr=E_FAIL;rightFailure=OutRunVR::StereoFailureRightStateFailed;
+            }
 
             // Never publish a completed stereo draw or its pose metadata
             // before BOTH physical eyes and the game render state are valid.
