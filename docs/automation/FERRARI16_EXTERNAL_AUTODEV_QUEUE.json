@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 212,
-      "latest_material_sha": "8a3e936cb2ff3af933c945c4a193ba694cae2ec8",
-      "latest_static_ci": "FOCUSED_PBR_CONSTANT_STATE_PASS_11; NATIVE_FINISH_REGRESSION_ADDED; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "Connect actual sparse MRT/INTZ producer and sampler-substitution calls into ordered native body/dashboard/glass fixture; check failure paths and optimize verified register reads without weakening fallback."
+      "debug_cycles": 213,
+      "latest_material_sha": "4af1e766224baf29485494726cac2c5d94bf5ef2",
+      "latest_static_ci": "FOCUSED_SAMPLER_OUTPUT_RECOVERY_PASS_18; FOCUSED_RETAINED_VEHICLE_STATE_PASS_89; EXACT_SHA_CI_UNVERIFIED",
+      "next_focus": "Connect actual sparse MRT/INTZ producer and substitution into the complete ordered GpuOwner body/dashboard/glass fixture (not manually injected graphs); verify remaining cross-witness mutations and native A3/A4 final publication without changing admission. Profile redundant constant/output readbacks only after proving ownership."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-02T14:34:49+09:00",
+  "last_updated_kst": "2026-12-02T15:10+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -896,6 +896,28 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 213,
+      "base_head": "8db2369e81b227e205a511b2df928cd92a749181",
+      "source_material_sha": "4af1e766224baf29485494726cac2c5d94bf5ef2",
+      "source_commits": [
+        "4af1e766224baf29485494726cac2c5d94bf5ef2"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "4a91e8af9faa93b512dbba33739bb6d04dd745c9",
+        "src/vr/game/dino_external_d3d9.hpp": "b9be5d834d3aecd90e454a3245bf166d1d8dcda4",
+        "src/vr/game/external_car_texture_alias.hpp": "634b9fc3bb442c7cf4d2f7cbd30c0d85de6922eb",
+        "tests/r7_auxiliary_fill_provenance_test.py": "9bdcc0da8168f51dd66cc100e9cfc67e9fd46bcd",
+        "tests/r7_external_vehicle_stage_transport_test.py": "1e0e4dbea1b38de9cc81ec1ae78b95f98d351f66"
+      },
+      "focus": "A2 actual offscreen/main sampler output boundary and retained GpuOwner joint recovery; inactive A4 physical native replay caller",
+      "implementation": "Actual R7 sparse MRT/INTZ and main-eye sampler callers run output validation before the final sampler scan and retain the final destination guard. Rejected output and late attachment checks recover unrelated captured stock slots even without substitution; no uninstalled replacement assumed. Actual GpuOwner body/dashboard/glass keeps geometry, material and pipeline COM references across joint readback and performs one bounded corrective sweep if earlier bindings were changed by later owners, then releases and verifies again. Repairs never certify a candidate; owner retirement stops stale writes. Existing A3/A4 admission remains unchanged.",
+      "test": "N100 only for focused extracted production C++17 compilation (local GitHub DNS unavailable). R7_AUXILIARY_FILL_PROVENANCE_PASS 18; EXTERNAL_TEXTURE_RESTORE_WITNESS_PASS 11, GEOMETRY 12, PIPELINE 13, JOINT 9, RETAINED_CROSS_OWNER 7, BINDING_RECOVERY 26, PBR_CONSTANT_STATE 11. Total 107 focused cases. Full ordered stage fixture and Windows compile not executed.",
+      "ci": "Existing push CI unchanged; exact-SHA full CI unverified. HMD UNTESTED. No score credit.",
+      "remaining": "A1-A5 IN_PROGRESS/A6 PENDING. Full actual ordered producer + GpuOwner fixture remains disconnected; bounded checks cannot prove arbitrary reentrant mutation. Additional output/constant reads unprofiled. No activation or publication.",
+      "next_source_action": "Connect actual sparse MRT/INTZ producer and substitution into the complete ordered GpuOwner body/dashboard/glass fixture (not manually injected graphs); verify remaining cross-witness mutations and native A3/A4 final publication without changing admission. Profile redundant constant/output readbacks only after proving ownership."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 212,
       "base_head": "35f742e60fe158db926d09e3210924e08b615684",
       "source_material_sha": "8a3e936cb2ff3af933c945c4a193ba694cae2ec8",
@@ -916,26 +938,6 @@
       "ci": "Existing push CI unchanged; exact SHA CI unverified, no score credit.",
       "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. Actual ordered sparse MRT/INTZ fixture not yet wired, no complete arbitrary cross-witness mutation tracking; extra physical shader constant getters per PBR DIP unprofiled, Quest3 and private 16-car assets unverified.",
       "next_source_action": "Connect actual sparse MRT/INTZ producer and sampler-substitution calls into ordered native body/dashboard/glass fixture; check failure paths and optimize verified register reads without weakening fallback."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 211,
-      "base_head": "59c897c7717a343697943436f552f00816101d89",
-      "source_material_sha": "f90e0003f6ad3deb311c40179d9cba10783aa548",
-      "source_commits": [
-        "f90e0003f6ad3deb311c40179d9cba10783aa548"
-      ],
-      "source_blob_sha1": {
-        "src/vr/game/external_car_texture_alias.hpp": "bcab05e0972feead8d116c481461f1260582904d",
-        "src/vr/game/dino_external_d3d9.hpp": "24f36e7d9c1c53be66b35db094a06904380ea4d3",
-        "tests/r7_external_vehicle_stage_transport_test.py": "85b39490142944079033357132c6fa30c91a5a7a"
-      },
-      "focus": "A2 independent stock binding recovery in actual GpuOwner and shader witness",
-      "implementation": "Previous short-circuit chains skipped indices, frequency, pixel shader and declaration repair after an earlier setter failure. Actual geometry and pipeline corrective owners now attempt each independent setter while restorable; aggregate failure remains sticky, no stale setters after retirement in the tested monotonic owner model. State repair remains dirty, stock reserve and inactive admission unchanged. Audited A3 stock reserve publication and A4 ordered queue boundary/Finish; no additional proven defect patched.",
-      "test": "Local g++ C++17 -Wall -Wextra -Werror -pedantic production helper identical 491 bytes FNV32 3547871948; EXTERNAL_BINDING_RECOVERY_PASS 26. Expanded actual pipeline witness regression to 13 with failed VS and retirement cases; full fixture and Windows compile not executed locally, pending push CI.",
-      "ci": "Existing push CI unchanged; exact source SHA CI unverified, no score credit.",
-      "remaining": "A1-A5 IN_PROGRESS, A6 PENDING. No actual ordered sparse MRT/INTZ fixture yet, no cross-witness mutation tracking, no new A3/A4 production change or runtime validation.",
-      "next_source_action": "Wire actual sparse MRT/INTZ sampler substitution into ordered native body/dashboard/glass fixture; track cross-witness mutation, including an observed owner loss, and verify full state restoration without weakening fallback."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
