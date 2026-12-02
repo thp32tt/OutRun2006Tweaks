@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 230,
-      "latest_material_sha": "be859698d9a9be1a5db5a558bda5ee76f1c88356",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_104; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_56_RESERVE_PLUS_10_STAGE; EXTERNAL_ACTUAL_WHOLE_MESH_DRAW_PASS_8; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "Extend A2/A3 isolated auxiliary RTT/MRT physical ownership to the remaining actual copy/resolve and depth-texture lifetime path, including independent candidate-only retirement vs shared dirty restore and no redundant driver readbacks; inspect R29/R13/R32 direct caller paths for receipt reuse and post-Present native callback silent-state hazards without assuming DISCARD preserves live attachments. Preserve stock fallback and final Windows exact-SHA/HMD gates."
+      "debug_cycles": 231,
+      "latest_material_sha": "ca443560222b0d6402f301517c8478c414163ae3",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_135_INTEGRATED_PLUS_150_COPY_REGRESSION; EXACT_SHA_CI_UNVERIFIED",
+      "next_focus": "A2/A3: connect exact copy/RTT receipt to physical live attachment and silent c64 witness for active private copy/resolve and depth producer paths; cover COM Release and shared dirty restore vs clean candidate retirement without redundant sampler walks. A4: inspect actual R29/R13/R32 transport callers and post-Present receipt handling. Keep guard disabled; final exact-SHA Windows CI/HMD required."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-02T23:39:42+09:00",
+  "last_updated_kst": "2026-12-03T00:14:41+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 231,
+      "base_head": "cfe30281855a6cae73e9d5498fcadd2969b746ec",
+      "source_material_sha": "ca443560222b0d6402f301517c8478c414163ae3",
+      "source_commits": [
+        "ca443560222b0d6402f301517c8478c414163ae3"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "b5c375f5907f0e1a3edf7809211c67592a5fcb68",
+        "tests/r7_auxiliary_fill_provenance_test.py": "7cd26b3ac866f007b954abf248075864dea4b895"
+      },
+      "focus": "A2/A3 real explicit scene/mono copy private surface lifetime and canonical color/INTZ depth sampler receipt ownership through raster and cleanup",
+      "implementation": "R7TrySceneAuxiliaryStretch captures native writer and exact upstream/destination scene receipt identities across stock and private copy, commit and Release. R7ExecuteAtomicSurfaceWrite retains exact source/destination private surface leases on native and non-native branches, refuses substituted eye, checks writer and same-frame lifetime before reusing original callback, preserves original stock HRESULT and never replays stock. StretchRectDest/ColorFillDest prevent shared proof publication across original writer or owner changes. Scene color proof retains actual stock parent through GetDevice instead of dereferencing a released borrowed pointer. Depth/color proof verifies exact receipt IDs/parents/surfaces/epoch; canonical sampler binding snapshots rechecked in memory across later getters, SetTexture, raster, cleanup while duplicate slots share one COM proof. No ABI/guard/model changes.",
+      "test": "Focused actual production extracted C++17 with mocked D3D9: R7_AUXILIARY_FILL_PROVENANCE_PASS 135 (17 new explicit copy and canonical color/depth identity conditions, 14 existing auxiliary/native-boundary and 104 integrated vehicle/transport conditions); R7_AUXILIARY_FILL_PROVENANCE_PASS 150 targeted existing copy, shared RTT, sampler, depth reuse and sparse MRT regression conditions. Initial fixture incorrectly allocated stock surface as private; corrected before PASS. Full auxiliary harness tool internal failure, no full result. N100 used for focused compile only.",
+      "ci": "Existing automatic push CI unchanged; source combined statuses []; exact-SHA Windows build/CI UNVERIFIED; score +0.",
+      "remaining": "A2 ACTIVE; A3/A4 inactive. Explicit copy physical silent c64/attachment witness and A4 R29/R13/R32 caller integration remain. No actual GPU/HMD/120fps or package validation; no performance claim. Full auxiliary suite result unavailable due tool internal error.",
+      "next_source_action": "A2/A3: connect exact copy/RTT receipt to physical live attachment and silent c64 witness for active private copy/resolve and depth producer paths; cover COM Release and shared dirty restore vs clean candidate retirement without redundant sampler walks. A4: inspect actual R29/R13/R32 transport callers and post-Present receipt handling. Keep guard disabled; final exact-SHA Windows CI/HMD required."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 230,
       "base_head": "9871dad5198eec43161db518b227b7e5cfbd9530",
       "source_material_sha": "be859698d9a9be1a5db5a558bda5ee76f1c88356",
@@ -916,27 +935,6 @@
       "ci": "Existing push CI unchanged; combined statuses []; exact-SHA Windows CI UNVERIFIED; score +0.",
       "remaining": "A2 ACTIVE, A3/A4 inactive. Actual GPU/Windows/HMD/120fps not measured; additional physical getter overhead needs profiling before activation. Post-Present physical attachment proof is deliberately not attempted on DISCARD backbuffers; ticket writer guard still applies. A3 independent RTT/depth reuse and R29/R13/R32 caller integration remain.",
       "next_source_action": "Extend A2/A3 isolated auxiliary RTT/MRT physical ownership to the remaining actual copy/resolve and depth-texture lifetime path, including independent candidate-only retirement vs shared dirty restore and no redundant driver readbacks; inspect R29/R13/R32 direct caller paths for receipt reuse and post-Present native callback silent-state hazards without assuming DISCARD preserves live attachments. Preserve stock fallback and final Windows exact-SHA/HMD gates."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 229,
-      "base_head": "15180e3497ce86945b00acabc3cbfec60dc49683",
-      "source_material_sha": "d62072cb4bac0dbed41fb68be7910fced2483cc6",
-      "source_commits": [
-        "d5754aa581caee2402d2c6a045610949ed2f4a7f",
-        "d62072cb4bac0dbed41fb68be7910fced2483cc6"
-      ],
-      "source_blob_sha1": {
-        "src/vr/game/dino_external_d3d9.hpp": "41f30448b76d149821ef7d9bb93c4cc1548233a9",
-        "src/vr/d3d9/stereo_renderer_r7.inc": "6f06d6ae9beb6c73220be7d494079839b516d884",
-        "tests/r7_auxiliary_fill_provenance_test.py": "0814bbd99fcd9d56ab72107b89d327a6d7ca65ce"
-      },
-      "focus": "A2 actual GpuOwner + R7 whole-vehicle physical c64 restore proof; A4 inactive final publication validator",
-      "implementation": "Isolated GpuOwner captures c64-c67 and checks physical bytes before/after StateBlock Apply and after retained releases, conservatively rejects dirty or unproven old restore, never writes newer native WVP. R7 whole-vehicle per-phase baseline joins live RT/depth/viewport/scissor proof at admission, each eye and final publication, allowing recorded native writes between phases but refusing stale candidate. FinishNativeVehicleReplacement brackets publication callback with writer serial and physical WVP, dirty versus clean retirement; R7StagedVehicleCurrent rejects writer changes within validation. No live gate, ABI or model asset changes.",
-      "test": "Focused strict C++17 extracted production + mocked D3D9: R7_AUXILIARY_FILL_PROVENANCE_PASS 70 (20 new whole-mesh/R7 cases; 50 ordered shadow/passenger/HUD/transport cases including native inter-phase write and final validator fault). EXTERNAL_ACTUAL_WHOLE_MESH_DRAW_PASS 8 (first source commit, unchanged mesh code thereafter), R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 10 (final source content). Initial mock StateBlock release injection indexed global block count rather than per-instance block ID; fixed fixture; all targeted cases pass. N100 used only for targeted builds due local GitHub DNS unavailable.",
-      "ci": "Automatic push CI unchanged; final source combined statuses []; exact-SHA Windows build/CI UNVERIFIED; no score change.",
-      "remaining": "A2 ACTIVE, A3/A4 inactive; no real D3D9 GPU/HMD/120fps measurement or package validation. c64 check is detection only, not unsafe stale rewrite; dirty restore still blocks old frame. Repeated transport validation callbacks outside finish have serial guard but no full physical WVP/RT readback; next dependency.",
-      "next_source_action": "Extend A4 transfer-stage validator ownership across actual copy/EVENT and stock reserve callbacks without pinning legitimate native uploads between ordered phases; add physical live RT/depth/WVP rejection where an unrecorded callback mutation is independently proved. Continue A3 independent RTT/MRT depth and GPU-resource reuse implementation and exact-SHA Windows integration; no activation gate changes."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
