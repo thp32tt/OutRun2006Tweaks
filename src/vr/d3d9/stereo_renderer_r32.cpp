@@ -340,9 +340,11 @@ namespace OutRunVRStereo
                 return false;
             if (R30SupportTelemetryEnabled())
                 ++R32BatchWvpUploads;
-            if (!OutRunVR::D3D9::SetVertexShaderConstantBatch(
+            const auto writer=OutRunVR::InternalWvp::Serial();
+            if (FAILED(OutRunVR::InternalWvp::Write(
                     device, R30SupportWvpFirstRegister, constants,
-                    R30SupportWvpRegisterCount))
+                    R30SupportWvpRegisterCount)) ||
+                OutRunVR::InternalWvp::Serial()!=writer)
             {
                 if (R30SupportTelemetryEnabled()) ++R32BatchWvpFailures;
                 return false;

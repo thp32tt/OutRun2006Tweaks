@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 
 root=Path(__file__).resolve().parent.parent
+subprocess.run(["python3",str(root/"tests/internal_wvp_write_test.py")],check=True)
 r7=(root/"src/vr/d3d9/stereo_renderer_r7.inc").read_text()
 gpu=(root/"src/vr/game/dino_external_d3d9.hpp").read_text()
 precommit=(root/"src/vr/game/external_car_atomic_precommit.hpp").read_text()
@@ -130,6 +131,7 @@ stub=r'''
 #include <cstring>
 #include <iostream>
 #include "src/vr/ipc/protocol.hpp"
+#include "src/vr/d3d9/internal_wvp_write.hpp"
 #include "src/vr/game/external_car_native_stock_replay.hpp"
 #include "src/vr/game/external_car_eye_transform_proof.hpp"
 using HRESULT=int;using UINT=unsigned;using DWORD=unsigned;

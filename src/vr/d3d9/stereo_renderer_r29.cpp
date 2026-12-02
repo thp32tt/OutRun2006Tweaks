@@ -1420,9 +1420,9 @@ namespace OutRunVRStereo
         bool ok=true;
         for(UINT reg=0;reg<OutRunWvpRegisterCount;++reg){
             if(!OriginalWvpCurrent())return false;
-            if(FAILED(device->SetVertexShaderConstantF(OutRunWvpRegister+reg,wvp+reg*4,1)))ok=false;
+            if(FAILED(OutRunVR::InternalWvp::Write(device,OutRunWvpRegister+reg,wvp+reg*4,1)))ok=false;
         }
-        return ok&&VerifyStockWvp(device,wvp);
+        return ok&&OriginalWvpCurrent()&&VerifyStockWvp(device,wvp);
     }
     bool R29OwnerEyeScope::Restore(IDirect3DDevice9* device,IDirect3DSurface9* rt,
         IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,
@@ -1430,7 +1430,7 @@ namespace OutRunVRStereo
     {
         if(!Current())return false;
         if(!depthless){
-            const bool guarded=restoreWvp&&WvpGuardBound();
+            const bool guarded=restoreWvp;
             const bool restored=RestoreRightPassState(device,rt,depth,viewport,wvp,restoreWvp&&!guarded,
                 generation_,{present_,boundary_});
             // RT/depth/viewport restoration can itself reenter a new game
@@ -1455,7 +1455,7 @@ namespace OutRunVRStereo
     {
         R7NativeOuterRasterScope scope(false);
         scope.owner=nativeOwner_;scope.key=nativeKey_;nativeOwner_=nullptr;
-        scope.Complete(restored&&Current());
+        scope.Complete(restored&&OriginalWvpCurrent());
     }
     bool R29OwnerEyeScope::Complete(bool restored,IDirect3DDevice9* device,IDirect3DSurface9* rt,
         IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,bool pairOk,const RECT* explicitClip) noexcept
@@ -1469,7 +1469,7 @@ namespace OutRunVRStereo
         // Graph getters may reenter a new physical draw without writing c64.
         // Do not seal the private pair against a superseded command/anchor.
         scope.Complete(stockOk&&pairOk&&PhysicalDrawCurrent());
-        return stockOk&&Current();
+        return stockOk&&OriginalWvpCurrent();
     }
 
     R29OwnerEyeScope::GameWvpStamp R29OwnerEyeScope::CaptureGameWvpStamp() const noexcept
@@ -1545,7 +1545,8 @@ namespace OutRunVRStereo
     }
     bool R29OwnerEyeScope::OriginalWvpCurrent() const noexcept
     {
-        return Current()&&(!guardedWvp_.Valid()||guardedWvp_.Same(CaptureGameWvpStamp()))&&
+        return Current()&&OutRunVR::InternalWvp::Serial()==wvpWriter_&&
+            (!guardedWvp_.Valid()||guardedWvp_.Same(CaptureGameWvpStamp()))&&
             (!guardedVerifiedWvp_.Valid()||guardedVerifiedWvp_.Same(CaptureVerifiedWvpStamp()));
     }
     bool R29OwnerEyeScope::UploadWvp(IDirect3DDevice9* device,const float* wvp) const noexcept
@@ -1553,7 +1554,7 @@ namespace OutRunVRStereo
         // Independent per-register writes are interruptible by native
         // callbacks. Stop before the next stale write to a new game owner.
         for(UINT reg=0;reg<OutRunWvpRegisterCount;++reg){
-            if(!OriginalWvpCurrent()||FAILED(device->SetVertexShaderConstantF(
+            if(!OriginalWvpCurrent()||FAILED(OutRunVR::InternalWvp::Write(device,
                 OutRunWvpRegister+reg,wvp+reg*4,1)))return false;
         }
         return OriginalWvpCurrent();

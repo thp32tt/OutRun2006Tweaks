@@ -31,6 +31,7 @@
 #include "vr/game/queued_hud_partial_wvp.hpp"
 #include "vr/game/hud_native_source_transaction.hpp"
 #include "../core/r23_target_owner_api.hpp"
+#include "../d3d9/internal_wvp_write.hpp"
 #include "../debug/hmdless_debug_pose.hpp"
 
 // Authoritative renderer-side OpenXR head-pose injector for OutRun 2006.
@@ -2005,13 +2006,39 @@ namespace OutRunVRRenderer
 		HRESULT __stdcall SetVertexShaderConstantFDest(
 			IDirect3DDevice9* device, UINT startRegister, const float* constantData, UINT vector4fCount)
 		{
-			if (!IsGameDevice(device) || !constantData || OutRunVRStereo::IsInternalStereoPassActive())
+			if (!IsGameDevice(device) || !UploadTouchesOutRunWvp(startRegister, vector4fCount))
 			{
 				return SetVertexShaderConstantFHook.stdcall<HRESULT>(
 					device, startRegister, constantData, vector4fCount);
 			}
-			if (!UploadTouchesOutRunWvp(startRegister, vector4fCount))
+			if (OutRunVRStereo::IsInternalStereoPassActive())
 			{
+				// An exact one-shot private setter is the only internal c64
+				// write allowed to preserve original-source ownership.
+				if (!OutRunVR::InternalWvp::Consume(device,startRegister,constantData,vector4fCount))
+				{
+					OutRunVR::InternalWvp::NoteOriginalWrite();
+					if (++LensCentreUploadGeneration == 0) ++LensCentreUploadGeneration;
+					InvalidateVerifiedWvp();
+					InvalidateGameWvpWrite();
+					LensCentrePartialWvp.Reset();
+					HudQueuedPartialWvp.Reset();
+					ProjectedLensRawWvp.Reset();
+				}
+				// Never inject pose or publish a source for a nested internal
+				// write. Preserve the physical HRESULT, including failure.
+				return SetVertexShaderConstantFHook.stdcall<HRESULT>(
+					device, startRegister, constantData, vector4fCount);
+			}
+			OutRunVR::InternalWvp::NoteOriginalWrite();
+			if (!constantData)
+			{
+				if (++LensCentreUploadGeneration == 0) ++LensCentreUploadGeneration;
+				InvalidateVerifiedWvp();
+				InvalidateGameWvpWrite();
+				LensCentrePartialWvp.Reset();
+				HudQueuedPartialWvp.Reset();
+				ProjectedLensRawWvp.Reset();
 				return SetVertexShaderConstantFHook.stdcall<HRESULT>(
 					device, startRegister, constantData, vector4fCount);
 			}
@@ -2048,8 +2075,8 @@ namespace OutRunVRRenderer
 				++LensCentreUploadGeneration;
 			const std::uint64_t uploadGeneration = LensCentreUploadGeneration;
 			// Any GAME write touching c64..c67 supersedes the previous marker, even
-			// if it updates only one register. Stereo's own per-register writes are
-			// protected by InternalStereoPass above and must not disarm the marker.
+			// if it updates only one register. Only a consumed private upload
+			// ticket above may preserve the marker during InternalStereoPass.
 			InvalidateVerifiedWvp();
 			InvalidateGameWvpWrite();
 			// Source provenance is sampled on BOTH sides of the original native

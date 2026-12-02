@@ -14,6 +14,7 @@
 #include "../runtime_eligibility.hpp"
 #include "../ipc/protocol.hpp"
 #include "../game/external_car_isolated_transaction.hpp"
+#include "../d3d9/internal_wvp_write.hpp"
 namespace OutRunVR::DinoSidecar { struct NativeVehicleStockReplay; }
 
 namespace OutRunVRRenderer
@@ -119,6 +120,7 @@ namespace OutRunVRStereo
     class R29OwnerEyeScope final
     {
         std::uint64_t generation_=0, present_=0, boundary_=0;
+        std::uint64_t wvpWriter_=OutRunVR::InternalWvp::Serial();
         OutRunVR::DinoSidecar::NativeVehicleStockReplay* nativeOwner_=nullptr;
         OutRunVR::DinoSidecar::IsolatedVehicleKey nativeKey_{};
         RECT nativeClip_{};

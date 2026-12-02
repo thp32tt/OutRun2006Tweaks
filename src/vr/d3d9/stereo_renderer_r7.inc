@@ -4,6 +4,7 @@
 #include "../game/external_car_pbr_eye_math.hpp"
 #include "../game/external_car_eye_transform_proof.hpp"
 #include "depth_clear_replay_stamp.hpp"
+#include "internal_wvp_write.hpp"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
@@ -1436,12 +1437,15 @@ namespace OutRunVRStereo
         {
             const auto generation=R7EyeStateGeneration();
             const auto frame=R7EyeStateFrame();
+            const auto writer=OutRunVR::InternalWvp::Serial();
             for(UINT reg=0;reg<OutRunWvpRegisterCount;++reg){
-                if((R7EyeStateGeneration()!=generation||R7EyeStateFrame()!=frame) ||
-                    FAILED(device->SetVertexShaderConstantF(
+                if((R7EyeStateGeneration()!=generation||R7EyeStateFrame()!=frame||
+                    OutRunVR::InternalWvp::Serial()!=writer) ||
+                    FAILED(OutRunVR::InternalWvp::Write(device,
                         OutRunWvpRegister+reg,constants+reg*4,1)))return false;
             }
-            return (R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame);
+            return (R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame&&
+                OutRunVR::InternalWvp::Serial()==writer);
         }
 
         // Ordinary HRESULT failures require independent recovery. A reset
@@ -1450,13 +1454,16 @@ namespace OutRunVRStereo
         {
             const auto generation=R7EyeStateGeneration();
             const auto frame=R7EyeStateFrame();
+            const auto writer=OutRunVR::InternalWvp::Serial();
             bool ok=true;
             for(UINT reg=0;reg<OutRunWvpRegisterCount;++reg){
-                if((R7EyeStateGeneration()!=generation||R7EyeStateFrame()!=frame))return false;
-                if(FAILED(device->SetVertexShaderConstantF(
+                if((R7EyeStateGeneration()!=generation||R7EyeStateFrame()!=frame||
+                    OutRunVR::InternalWvp::Serial()!=writer))return false;
+                if(FAILED(OutRunVR::InternalWvp::Write(device,
                     OutRunWvpRegister+reg,constants+reg*4,1)))ok=false;
             }
-            return ok&&(R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame);
+            return ok&&(R7EyeStateGeneration()==generation&&R7EyeStateFrame()==frame&&
+                OutRunVR::InternalWvp::Serial()==writer);
         }
 
         // The PBR VS consumes c4/c8 directly (not D3DTS_VIEW/PROJECTION).
@@ -8248,6 +8255,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(pendingOmission)*pendingOmission={};
             const auto inputGeneration=ExternalAtomicCandidates.generation;
             const auto inputEpoch=PresentEpoch,inputBoundary=R7CandidateBoundarySerial;
+            const auto inputWriter=OutRunVR::InternalWvp::Serial();
+            auto sameWriter=[&](){return OutRunVR::InternalWvp::Serial()==inputWriter;};
             auto sameInputFrame=[&](){return ExternalAtomicCandidates.generation==inputGeneration&&
                 PresentEpoch==inputEpoch&&R7CandidateBoundarySerial==inputBoundary;};
             if(!R7NativeOrderedMainScreenAllowed(!allowStockOnly,!depth)){
@@ -8275,7 +8284,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 // sampler/UP transaction may call back into physical setters
                 // after that initial proof, so recheck the output graph at
                 // the last private draw boundary, not after pixels escape.
-                if(eye>=2||!current())return E_FAIL;
+                if(eye>=2||!current()||!sameWriter())return E_FAIL;
                 auto* const expectedColor=ExternalAtomicCandidates.eyes[eye].color;
                 auto* const expectedDepth=depth?ExternalAtomicCandidates.eyes[eye].depth:nullptr;
                 const auto slots=ExternalAtomicCandidates.simultaneousTargets;
@@ -8310,7 +8319,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                         !std::memcmp(&actualVp,&vp,sizeof(vp))&&
                         !std::memcmp(&actualClip,&clip,sizeof(clip))&&attachments();
                 };
-                auto guardedDraw=[&](){return verifyOutputs()?drawCall():E_FAIL;};
+                auto guardedDraw=[&](){return verifyOutputs()&&sameWriter()?drawCall():E_FAIL;};
                 auto sampledDraw=[&](){return allowStockOnly?
                     R7ExecuteSceneSamplerDraw(device,eye,guardedDraw,inputRestoreFailed,false,nullptr,nullptr,0,
                         omission.auxiliary?&omission.inputs:nullptr,
@@ -8332,6 +8341,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
             };
             const bool depthless=!depth&&!stockOnly&&(allowStockOnly||depthlessColorOnly);
             const auto result=R7ReplayInactiveEye(device,eye,color,depth,candidateDraw,stockOnly,depthless);
+            if(!sameWriter()){
+                if(sameInputFrame())ExternalAtomicReplayEpoch=0;
+                return R7CandidateSeedResult::DirtyRestore;
+            }
             if(!sameInputFrame()&&ExternalAtomicCandidates.generation==inputGeneration&&
                 ExternalAtomicCandidates.device==device)
                 return R7CandidateSeedResult::Unavailable;
@@ -8654,8 +8667,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const auto generation=ExternalAtomicCandidates.generation;
             const auto boundary=R7CandidateBoundarySerial;
             const auto epoch=PresentEpoch;
+            const auto writer=OutRunVR::InternalWvp::Serial();
+            auto writerCurrent=[&](){return OutRunVR::InternalWvp::Serial()==writer;};
             auto current=[&](){return ExternalAtomicCandidates.generation==generation;};
-            auto rasterCurrent=[&](){return current()&&R7CandidateBoundarySerial==boundary&&
+            auto rasterCurrent=[&](){return current()&&writerCurrent()&&R7CandidateBoundarySerial==boundary&&
                 PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch;};
             auto successor=[&](){return PresentEpoch!=epoch||R7CandidateBoundarySerial!=boundary;};
             // An already-proven scene-derived RTT may be extended by the
@@ -8664,7 +8679,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(!OutRunVR::DinoSidecar::ActiveExternalStereoMesh&&
                 (!clearFlags||clearFlags==D3DCLEAR_TARGET)&&
                 R7TrySceneAuxiliaryRaster(device,drawCall,clearFlags!=0,auxResult,auxDirty,clearFlags,false,up,indexedUp)){
-                if(auxDirty&&!successor()){
+                if((auxDirty||!writerCurrent())&&!successor()){
+                    if(current())ExternalAtomicReplayEpoch=0;
                     LastMainDepthClearStamp.Invalidate();
                     RightDepthSynchronized=false;RightStencilSynchronized=false;
                     NoteRestoreFailure("R7 raw auxiliary scene raster restore");
@@ -8674,7 +8690,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             // Raw owners may render a genuinely independent auxiliary pass.
             // Never bypass the ownership fence if the getters retired a pair.
             const bool disjoint=R7CandidateDisjointOffscreenRaster(device);
-            if(!current()||PresentEpoch!=epoch||R7CandidateBoundarySerial!=boundary)return E_FAIL;
+            if(!current()||!writerCurrent()||PresentEpoch!=epoch||R7CandidateBoundarySerial!=boundary)return E_FAIL;
             if(disjoint){
                 // Raw Clear lacks rectangle/coverage arguments here; do not
                 // promote it as a full-color producer.
@@ -8743,7 +8759,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(successor())return E_FAIL;
             if(result!=R7CandidateSeedResult::Seeded||!rasterCurrent())
                 ExternalAtomicReplayEpoch=0;
-            if(!current()||result==R7CandidateSeedResult::DirtyRestore){
+            if(!current()||!writerCurrent()||result==R7CandidateSeedResult::DirtyRestore){
                 ExternalAtomicReplayEpoch=0;
                 LastMainDepthClearStamp.Invalidate();
                 RightDepthSynchronized=false;RightStencilSynchronized=false;
@@ -8759,7 +8775,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 (stockGeometryKnown&&R7VerifyStockSamplerBoundary(stockIdentity,device,
                     expectedRT,expectedDepth,stockViewport,generation,&stockScissor,&pendingOmission));
             if(successor())return E_FAIL;
-            if(!current()||!stockBoundary){
+            if(!current()||!writerCurrent()||!stockBoundary){
                 if(current())ExternalAtomicReplayEpoch=0;
                 LastMainDepthClearStamp.Invalidate();
                 RightDepthSynchronized=false;RightStencilSynchronized=false;
@@ -8777,7 +8793,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 R7CompleteNativeStockOmission(pendingOmission,static_cast<unsigned>(eye),verified?hr:E_FAIL);
             }
             if(successor())return hr;
-            R7CompleteNativeMainClear(device,clearReceipt,static_cast<unsigned>(eye),result,hr);
+            R7CompleteNativeMainClear(device,clearReceipt,static_cast<unsigned>(eye),
+                writerCurrent()?result:R7CandidateSeedResult::Unavailable,hr);
             if((FAILED(hr)||!rasterCurrent())&&current()&&PresentEpoch==epoch&&
                 R7CandidateBoundarySerial==boundary)ExternalAtomicReplayEpoch=0;
             return hr;
@@ -8786,7 +8803,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
 		bool RestoreRightPassState(IDirect3DDevice9* device,IDirect3DSurface9* savedRt,
             IDirect3DSurface9* savedDepth,const D3DVIEWPORT9& savedViewport,
             const float* originalConstants,bool restoreWvp,std::uint64_t generation,
-            std::pair<std::uint64_t,std::uint64_t> frame=R7EyeStateFrame())
+            std::pair<std::uint64_t,std::uint64_t> frame=R7EyeStateFrame(),
+            std::uint64_t writer=OutRunVR::InternalWvp::Serial())
         {
             auto current=[&](){return ExternalAtomicCandidates.generation==generation&&R7EyeStateFrame()==frame;};
             bool ok=true;
@@ -8800,8 +8818,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
             if(!current())return false;
             if(FAILED(device->SetViewport(&savedViewport)))ok=false;
             if(!current())return false;
-            if(restoreWvp&&!RestoreWvpOneRegisterAtATime(device,originalConstants))ok=false;
-            return ok&&current();
+            if(restoreWvp&&(OutRunVR::InternalWvp::Serial()!=writer||
+                !RestoreWvpOneRegisterAtATime(device,originalConstants)))ok=false;
+            return ok&&current()&&(!restoreWvp||OutRunVR::InternalWvp::Serial()==writer);
         }
 		bool TryBootstrapRightDepthFromRecentClear(IDirect3DDevice9*device,
 			bool* restoreFailed=nullptr)
@@ -9365,11 +9384,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			DrawStereoState draw{};
 			bool bootstrapRestoreFailed=false;
 			const auto drawFrame=R7EyeStateFrame();
+            const auto drawWriter=OutRunVR::InternalWvp::Serial();
             const bool prepared=PrepareDuplicatedDraw(device,draw,bootstrapRestoreFailed);
             if(R7EyeStateFrame()!=drawFrame)return E_FAIL;
             // One owner from prepared state through fallback or both physical eyes.
             const auto leftGeneration=ExternalAtomicCandidates.generation;
-            auto leftCurrent=[&](){return ExternalAtomicCandidates.generation==leftGeneration&&R7EyeStateFrame()==drawFrame;};
+            auto writerCurrent=[&](){return OutRunVR::InternalWvp::Serial()==drawWriter;};
+            auto leftCurrent=[&](){return ExternalAtomicCandidates.generation==leftGeneration&&R7EyeStateFrame()==drawFrame&&writerCurrent();};
             auto retiredLeft=[&](){
                 // Do not poison an explicitly newer frame or reseeded pair.
                 if(PresentEpoch!=drawFrame.first||(R7EyeStateFrame()!=drawFrame&&ExternalAtomicReplayEpoch==PresentEpoch))return E_FAIL;
@@ -9610,7 +9631,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 }
 				if(SUCCEEDED(rightHr)&&rightCurrent())
 					rightHr=device->SetViewport(&savedViewport);
-                if(!rightCurrent())rightHr=E_FAIL;
+                if(!rightCurrent()||!writerCurrent())rightHr=E_FAIL;
 				if(SUCCEEDED(rightHr)&&draw.worldStereo)
 				{
 					const bool eyeOk=draw.externalPbrWorld ?
@@ -9628,7 +9649,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     !R7ApplyNativeEyeClip(device,true,*nativeClip,RightEyeSurface,R7EffectiveRightEyeDepth(),
                         savedViewport,rightGeneration,drawFrame))
                     rightHr=E_FAIL;
-                if(!rightCurrent())rightHr=E_FAIL;
+                if(!rightCurrent()||!writerCurrent())rightHr=E_FAIL;
                 R7NativeOmissionTicket rightOmission{};
                 R7NativeStockSamplerIdentity rightStockIdentity;
                 const bool rightMirror=mirrorCandidate&&ExternalAtomicReplayEpoch==PresentEpoch;
@@ -9659,7 +9680,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                         savedViewport,rightGeneration,nativeClip)){
                     rightFailure=OutRunVR::StereoFailureRestoreFailed;rightHr=E_FAIL;
                 }
-				if(!rightCurrent())rightHr=E_FAIL;
+				if(!rightCurrent()||!writerCurrent())rightHr=E_FAIL;
 				if(SUCCEEDED(rightHr))
 				{
 					rightFailure=OutRunVR::StereoFailureRightDrawFailed;
@@ -9674,8 +9695,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
                             savedViewport,rightGeneration,nativeClip));
 				restoreOk=RestoreRightPassState(device,savedRt,savedDepth,
 					savedViewport,draw.originalConstants,
-					draw.worldStereo&&!draw.fixedFunctionWorld,rightGeneration,drawFrame);
-				if(!rightCurrent())restoreOk=false;
+					draw.worldStereo&&!draw.fixedFunctionWorld,rightGeneration,drawFrame,drawWriter);
+				if(!rightCurrent()||!writerCurrent())restoreOk=false;
                 else if(draw.externalPbrWorld) {
                     if(!RestoreExternalPbrConstants(device,draw))restoreOk=false;
                 } else if(draw.fixedFunctionWorld &&
@@ -9691,6 +9712,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     restoreOk=R7VerifyNativeOuterRestore(device,savedRt,savedDepth,savedViewport,rightGeneration);
                 if(!rightCurrent())restoreOk=false;
                 if(!rightCurrent()){retiredLeft();return leftHr;}
+                if(!writerCurrent())restoreOk=false;
                 R7CompleteNativeStockOmission(rightOmission,1,
                     restoreOk&&rightDrawAttempted&&rightStockVerified?rightHr:E_FAIL);
 			}
