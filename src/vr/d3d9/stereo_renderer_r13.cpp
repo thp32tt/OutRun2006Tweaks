@@ -262,10 +262,7 @@ namespace OutRunVRStereo
                 (frameId - 1u) % OutRunVR::RenderFrameRingSize;
             std::uint32_t selected = OutRunVR::RenderFrameRingSize;
             bool ackBlocked = false;
-            R13GpuCompletionSnapshot ackSnapshot{};
-            bool ackSnapshotRead = false;
-            bool ackSnapshotValid = false;
-
+ 
             // R38: the base producer can choose any free slot, so the safety
             // gate must validate the actual candidate slot rather than the old
             // frameId%ring slot. Only the dedicated host GPU-completion ACK can
@@ -288,18 +285,14 @@ namespace OutRunVRStereo
                     slot.published && slot.frameId != 0;
                 if (publicationNeedsAck)
                 {
-                    if (!ackSnapshotRead)
-                    {
-                        ackSnapshotValid =
-                            R13ReadGpuCompletionSnapshotWithRebind(ackSnapshot);
-                        ackSnapshotRead = true;
-                    }
+                    R13GpuCompletionSnapshot ackSnapshot{};
+                    const bool ackSnapshotValid=R13ReadGpuCompletionSnapshotWithRebind(ackSnapshot);
                     if(!current())return false;
                     if(!receipt.Current())continue;
 
                     const std::uint32_t gpuCompleted = ackSnapshotValid
                         ? ackSnapshot.completedFrameId[index] : 0;
-                    if (!ackSnapshotValid ||
+                    if (!ackSnapshotValid || !gpuCompleted ||
                         !FrameIdAtOrAfter(gpuCompleted, slot.frameId))
                     {
                         ackBlocked = true;
@@ -366,7 +359,9 @@ namespace OutRunVRStereo
 
             auto& slot = DirectTransportSlots[selected];
             auto* const left=slot.leftSurface;auto* const right=slot.rightSurface;auto* const fence=slot.fence;
-            auto selectedCurrent=[&](){return current()&&slot.leftSurface==left&&slot.rightSurface==right&&slot.fence==fence;};
+            const auto lh=slot.leftHandle,rh=slot.rightHandle;
+            auto selectedCurrent=[&](){return current()&&slot.leftSurface==left&&slot.rightSurface==right&&slot.fence==fence&&
+                slot.leftHandle==lh&&slot.rightHandle==rh&&!slot.published&&!slot.producerPending&&!slot.pendingFrameId;};
             {
                 InternalPassScope guard;
                 const auto staged=R7TransferStagedVehicle(

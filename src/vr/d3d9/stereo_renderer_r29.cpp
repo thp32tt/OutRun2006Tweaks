@@ -2034,9 +2034,11 @@ namespace OutRunVRStereo
         const auto generation=DirectTransportGeneration;
         const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
         auto* const dstLeft=slot.leftSurface;auto* const dstRight=slot.rightSurface;auto* const fence=slot.fence;
+        const auto lh=slot.leftHandle,rh=slot.rightHandle;
         auto current=[&](){return DirectTransportResourcesReady&&DirectTransportGeneration==generation&&
             PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&!R7CandidateResetInFlight&&
-            slot.leftSurface==dstLeft&&slot.rightSurface==dstRight&&slot.fence==fence;};
+            slot.leftSurface==dstLeft&&slot.rightSurface==dstRight&&slot.fence==fence&&
+            slot.leftHandle==lh&&slot.rightHandle==rh&&!slot.published&&!slot.producerPending&&!slot.pendingFrameId;};
         const auto staged=R7TransferStagedVehicle(device,slot,left,right,D3DTEXF_NONE);
         if(!current())return {E_FAIL,true};
         const auto submitted=staged.handled?staged:
@@ -2070,7 +2072,7 @@ namespace OutRunVRStereo
         if(!current()||slot.leftSurface!=dstLeft||slot.rightSurface!=dstRight||slot.fence!=fence)
             return {E_FAIL,true};
         if(FAILED(result.hr))return result;
-        if(slot.published||slot.producerPending||slot.atomicCopyQuarantined)return {E_FAIL,true};
+        if(slot.published||slot.producerPending||slot.pendingFrameId||slot.frameId||slot.atomicCopyQuarantined)return {E_FAIL,true};
         // No driver or IPC callback between the EVENT receipt and owner commit.
         slot.producerPending=true;
         slot.pendingFrameId=slot.frameId=frameId;

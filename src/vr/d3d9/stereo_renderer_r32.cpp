@@ -542,10 +542,7 @@ namespace OutRunVRStereo
             std::uint32_t selected = OutRunVR::RenderFrameRingSize;
             R30SupportDirectTransportSlotPublication selectedPublication{};
             bool ackBlocked = false;
-            R30SupportGpuCompletionSnapshot ackSnapshot{};
-            bool ackSnapshotRead = false;
-            bool ackSnapshotValid = false;
-
+ 
             // Preserve the R38 free-slot contract at the final R33/R32 owner.
             // A slow producer fence or host ACK on the preferred modulo slot
             // must not force DirectGPU fallback while another ring slot is free.
@@ -564,19 +561,19 @@ namespace OutRunVRStereo
                 // busy slot adds needless D3D9 GetData work under host load.
                 if (candidate.published && candidate.frameId)
                 {
-                    // R13 owns mapping/rebind policy behind the R30 facade.
-                    // Read one whole-ring ACK snapshot for this resolve scan.
-                    if (!ackSnapshotRead)
-                    {
-                        ackSnapshotValid =
-                            R30SupportTryGetGpuCompletionSnapshot(ackSnapshot);
-                        ackSnapshotRead = true;
-                    }
+                    // The ACK reader may rebind the mapping and reenter
+                    // another slot. Do not reuse its snapshot for a later
+                    // publication first observed after that callback.
+                    R30SupportGpuCompletionSnapshot ackSnapshot{};
+                    const bool ackSnapshotValid=R30SupportTryGetGpuCompletionSnapshot(ackSnapshot);
                     if(!current())return false;
+                    const auto observed=R30SupportGetDirectTransportSlotPublication(index);
+                    if(!current())return false;
+                    if(observed.published!=candidate.published||observed.frameId!=candidate.frameId)continue;
 
                     const std::uint32_t gpuCompleted = ackSnapshotValid
                         ? ackSnapshot.completedFrameId[index] : 0;
-                    if (!ackSnapshotValid ||
+                    if (!ackSnapshotValid || !gpuCompleted ||
                         !R30SupportFrameIdAtOrAfter(gpuCompleted, candidate.frameId))
                     {
                         ackBlocked = true;

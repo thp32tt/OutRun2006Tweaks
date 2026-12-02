@@ -20,6 +20,8 @@ a=r7.index("bool PublishRenderFrame(")
 actual_publish=r7[a:r7.index("// Select at most one complete descriptor.",a)]
 a=r7.index("bool R7PublishAtomicPairOrStock(")
 select=r7[a:r7.index("void R7RetireDirectResetFrameIdentity()",a)]
+a=r7.index("void ReleaseDirectTransportSlotObjects()")
+ring_release=r7[a:r7.index("void RetireDirectTransportFramePublications()",a)]
 a=r7.index("template<class T> struct R7TransferLease")
 transfer=r7[a:r7.index("bool ResolveDirectTransport(",a)]
 a=r7.index("bool ResolveDirectTransport(")
@@ -57,6 +59,8 @@ a=r7.index("        template<class Current>\n        bool R7VerifyAuxiliaryOutpu
 graph_verify=r7[a:r7.index("        // Clear is clipped by BOTH",a)]
 a=r7.index("bool R7RetainedMainDepthPair()")
 native_replay_eye=r7[a:r7.index("// Narrow shared-source owner:",a)]
+a=r7.index("bool CreateRightDepthForTracked(")
+right_depth_allocate=r7[a:r7.index("bool InitializeAuxRenderTargetState(",a)]
 a=r7.index("HRESULT __stdcall SetDepthStencilSurfaceDest(")
 depth_bind=r7[a:r7.index("HRESULT __stdcall QueryIssueDest(",a)].replace("__stdcall ","")
 independent_witness=r7[r7.index("        struct R7IndependentStockRaster {"):r7.index("        template<class Draw>\n        HRESULT R7ExecuteAuxiliaryRaster")]
@@ -229,6 +233,16 @@ struct IDirect3DDevice9 {
     IDirect3DSwapChain9 chain;unsigned GetNumberOfSwapChains(){return 1;}
     HRESULT GetSwapChain(unsigned,IDirect3DSwapChain9** out){*out=&chain;++chain.refs;return S_OK;}
     IDirect3DSurface9 *rt=nullptr,*depth=nullptr,*aux=nullptr;
+    IDirect3DSurface9 depthAllocation{};
+    unsigned depthCreates=0;bool depthCreateFail=false,depthCreateNull=false;
+    void (*onDepthCreate)(IDirect3DDevice9*)=nullptr;
+    HRESULT CreateDepthStencilSurface(UINT,UINT,UINT,UINT,UINT,int discard,IDirect3DSurface9** out,void*){
+        assert(!discard);++depthCreates;
+        *out=depthCreateNull?nullptr:&depthAllocation;
+        if(*out)(*out)->AddRef();
+        if(onDepthCreate){auto cb=onDepthCreate;onDepthCreate=nullptr;cb(this);}
+        return depthCreateFail?E_FAIL:S_OK;
+    }
     IDirect3DVertexBuffer9* stream=nullptr;IDirect3DIndexBuffer9* indices=nullptr;
     UINT streamOffset=0,streamStride=0;
     bool streamReadFail=false,indexReadFail=false;
@@ -447,7 +461,7 @@ struct Event {
     }
 };
 using IDirect3DQuery9=Event;
-struct DirectTransportSlot {IDirect3DSurface9 *leftSurface=nullptr,*rightSurface=nullptr;Event* fence=nullptr;bool published=false,producerPending=false;OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};std::uint64_t atomicPresentEpoch=0;std::uint32_t atomicTransportGeneration=0,frameId=0,pendingFrameId=0;bool atomicFenceComplete=false,atomicCopyQuarantined=false;std::uint64_t atomicBoundary=0,atomicRasterSerial=0,atomicNativeWriter=0;void* leftHandle=nullptr;void* rightHandle=nullptr;OutRunVRRenderer::LatchedStereoFrame atomicStereo{};};
+struct DirectTransportSlot {IDirect3DSurface9 *leftSurface=nullptr,*rightSurface=nullptr;Event* fence=nullptr;bool published=false,producerPending=false;OutRunVR::DinoSidecar::IsolatedVehicleKey nativeVehicle{};std::uint64_t atomicPresentEpoch=0;std::uint32_t atomicTransportGeneration=0,frameId=0,pendingFrameId=0;bool atomicFenceComplete=false,atomicCopyQuarantined=false;std::uint64_t atomicBoundary=0,atomicRasterSerial=0,atomicNativeWriter=0;void* leftHandle=nullptr;void* rightHandle=nullptr;OutRunVRRenderer::LatchedStereoFrame atomicStereo{};IDirect3DSurface9* leftTexture=nullptr;IDirect3DSurface9* rightTexture=nullptr;};
 std::array<DirectTransportSlot,OutRunVR::RenderFrameRingSize> DirectTransportSlots{};
 std::uint32_t ActiveDirectTransportSlot=0;
 
@@ -458,7 +472,7 @@ bool TrackedStencilFormatKnown=false,StereoResourcesReady=true,FirstMainDepthReu
 bool FrameHadDuplicatedDraw=false,FrameHadWorldStereo=false;
 bool FormatHasStencil(unsigned){return true;}
 void PoisonFrame(OutRunVR::StereoFailureReason){FrameStereoIncomplete=true;}
-bool CreateRightDepthForTracked(IDirect3DDevice9*){return false;}
+// The actual R7 depth allocator is extracted below.
 using ULONGLONG=std::uint64_t;
 unsigned R9DepthCalls=0,R9NullDepthBinds=0,R9MainDepthRestores=0,R9TransientDepthBinds=0;
 bool R9DeferredDepth=false,R9MainDepthKnown=true,R9ExpectMainDepthAfterReset=false;
@@ -715,7 +729,7 @@ bool R30SupportGetDirectTransportStamp(std::uint32_t& g,std::uint64_t& b){return
 struct R30SupportDirectTransportSlotPublication{bool published=false;std::uint32_t frameId=0;};
 R30SupportDirectTransportSlotPublication R30SupportGetDirectTransportSlotPublication(unsigned i){auto& s=DirectTransportSlots[i];return {s.published,s.frameId};}
 struct R30SupportGpuCompletionSnapshot {std::uint32_t completedFrameId[OutRunVR::RenderFrameRingSize]{};};
-bool R30SupportTryGetGpuCompletionSnapshot(R30SupportGpuCompletionSnapshot&){return false;}
+bool R30SupportTryGetGpuCompletionSnapshot(R30SupportGpuCompletionSnapshot& out){R13GpuCompletionSnapshot s{};if(!R13ReadGpuCompletionSnapshotWithRebind(s))return false;for(unsigned i=0;i<OutRunVR::RenderFrameRingSize;++i)out.completedFrameId[i]=s.completedFrameId[i];return true;}
 bool R30SupportFrameIdAtOrAfter(std::uint32_t a,std::uint32_t b){return FrameIdAtOrAfter(a,b);}
 HRESULT R30SupportPollDirectTransportSlotProducer(unsigned i){return R29OwnerPollDirectTransportSlotProducer(i);}
 void R30SupportNoteSafeAckBackpressure(){}
@@ -3869,6 +3883,74 @@ int main(){unsigned cases=0;
         if(!fault)assert(!RightDepthSynchronized&&!FrameStereoIncomplete);
         ++cases;
     }
+    // Retire the complete ring before any COM Release callback can
+    // install successor slots. Never clear a new slot during old cleanup.
+    for(unsigned fault=0;fault<2;++fault){
+        Fixture f;
+        f.event.AddRef();f.reserveEvent.AddRef();
+        for(auto& surface:f.output)surface.AddRef();
+        for(auto& surface:f.reserveOutput)surface.AddRef();
+        if(fault)onFenceRelease=+[](){
+            onFenceRelease=nullptr;
+            for(const auto& slot:DirectTransportSlots)assert(!slot.fence&&!slot.leftSurface&&!slot.rightSurface);
+            DirectTransportSlots[1].leftSurface=&unexpectedAux;
+            DirectTransportSlots[1].frameId=99;DirectTransportSlots[1].published=true;
+        };
+        ReleaseDirectTransportSlotObjects();
+        assert(!f.event.refs&&!f.reserveEvent.refs);
+        for(auto& surface:f.output)assert(!surface.refs);
+        for(auto& surface:f.reserveOutput)assert(!surface.refs);
+        assert(DirectTransportSlots[1].frameId==(fault?99u:0u));
+        assert(DirectTransportSlots[1].published==bool(fault));
+        ++cases;
+    }
+    // Actual depth allocation: the output stays local on failure, reset,
+    // tracked-source Release and a nested allocation with identical owner.
+    for(unsigned fault=0;fault<7;++fault){
+        Fixture f;bool retired=false;
+        f.stockZ[1].AddRef();
+        if(fault==1)f.d.depthCreateFail=true;
+        if(fault==2)f.d.depthCreateNull=true;
+        if(fault==3)f.stockZ[1].onZeroRelease=+[](){++ExternalAtomicCandidates.generation;};
+        if(fault==4)f.d.onDepthCreate=+[](IDirect3DDevice9* d){++PresentEpoch;RightEyeDepth=&unexpectedAux;d->depthAllocation.onZeroRelease=nullptr;};
+        if(fault==5)f.stockZ[0].onZeroRelease=+[](){++R7CandidateBoundarySerial;RightEyeDepth=&unexpectedAux;};
+        if(fault==6)f.d.onDepthCreate=+[](IDirect3DDevice9* d){assert(CreateRightDepthForTracked(d));};
+        const bool ok=CreateRightDepthForTracked(&f.d,&retired);
+        assert(ok==(fault==0)&&retired==(fault>=3));
+        assert(!f.stockZ[0].refs&&!f.stockZ[1].refs);
+        if(fault==0||fault==6){assert(RightEyeDepth==&f.d.depthAllocation&&f.d.depthAllocation.refs==1);ReleaseCom(RightEyeDepth);}
+        else if(fault>=4)assert(RightEyeDepth==&unexpectedAux&&!f.d.depthAllocation.refs);
+        else assert(!RightEyeDepth&&!f.d.depthAllocation.refs);
+        ++cases;
+    }
+    // Even a classic fallback resolver must use the dedicated GPU ACK
+    // for a prior atomic publication, not a high global consumed ID.
+    for(unsigned owner=0;owner<3;++owner)for(unsigned fault=0;fault<3;++fault){
+        Fixture f;
+        auto& slot=f.slot;slot.frameId=39;slot.published=true;slot.atomicPresentEpoch=8;
+        DirectTransportSlots[1].atomicCopyQuarantined=true;
+        shared.hostDirectConsumedFrameId=100;
+        if(fault==0)ackFrame[0]=39;
+        if(fault==2){slot.frameId=0xffffffffu;ackFrame[0]=0;}
+        const bool ok=owner==0?ResolveDirectTransport(&f.d,69):
+            owner==1?ResolveDirectTransportR13(&f.d,69):R32ResolveDirectTransport(&f.d,69,[]{return false;});
+        assert(ok==(fault==0));
+        if(fault)assert(slot.published&&!copyCalls&&!fenceCalls);
+        else assert(slot.producerPending&&slot.frameId==69&&!slot.published);
+        shared.hostDirectConsumedFrameId=0;++cases;
+    }
+    // An unpublished failed spare with a real pending EVENT is reusable
+    // on completion, but never with a mismatched published frame.
+    for(unsigned fault=0;fault<4;++fault){
+        Fixture f;auto& slot=DirectTransportSlots[1];
+        slot.producerPending=true;slot.pendingFrameId=39;
+        if(fault==1)pollFault=1;
+        if(fault==2)slot.published=true;
+        if(fault==3)onFenceRelease=+[](){onFenceRelease=nullptr;DirectTransportSlots[1].atomicStereo.poseSequence=123;};
+        const HRESULT hr=R29OwnerPollDirectTransportSlotProducer(1);
+        assert(hr==(fault?S_FALSE:S_OK)&&slot.producerPending==bool(fault)&&!f.reserveEvent.refs);
+        assert(fencePolls==unsigned(fault!=2));++cases;
+    }
     // Exact reserve receipt survives neither ACK owner replacement nor
     // candidate-key substitution at the producer release boundary.
     for(unsigned fault=0;fault<3;++fault){
@@ -3904,6 +3986,30 @@ int main(){unsigned cases=0;
         assert(f.Publish(ticket)==(fault==0)&&f.slot.published==(fault==0));
         assert(f.slot.atomicFenceComplete&&!f.slot.producerPending);
         ++cases;
+    }
+    for(unsigned stock=0;stock<2;++stock)for(unsigned fault=0;fault<3;++fault){
+        Fixture f;if(!stock)assert(f.NativeStage()==IsolatedStageResult::Complete);
+        if(fault==1)onFenceRelease=+[](){onFenceRelease=nullptr;DirectTransportSlots[0].pendingFrameId=99;};
+        if(fault==2)onFenceRelease=+[](){onFenceRelease=nullptr;DirectTransportSlots[0].atomicStereo.poseSequence=99;};
+        const bool ok=ResolveDirectTransport(&f.d,71);
+        assert(ok==(fault==0)&&!f.event.refs);
+        if(fault==1)assert(f.slot.pendingFrameId==99&&!f.slot.producerPending);
+        if(fault==2)assert(f.slot.atomicStereo.poseSequence==99&&!f.slot.producerPending);
+        ++cases;
+    }
+    // A reentrant native finish must not relabel a fresh stock copy
+    // with the old unpublished atomic candidate's receipt.
+    {
+        Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
+        auto prior=f.Queue();f.slot.producerPending=false;f.slot.pendingFrameId=0;
+        f.slot.atomicFenceComplete=true;
+        assert(f.slot.nativeVehicle.Same(prior.nativeVehicle));
+        DirectTransportSlots[1].atomicCopyQuarantined=true;
+        R7NativeFinishInFlight=true;
+        assert(ResolveDirectTransport(&f.d,69)&&f.slot.producerPending&&f.slot.frameId==69);
+        assert(!f.slot.nativeVehicle.Same(f.slot.nativeVehicle)&&!f.slot.atomicPresentEpoch&&!f.slot.atomicFenceComplete);
+        assert(f.output[0].pixels==1&&f.output[1].pixels==1);
+        R7NativeFinishInFlight=false;++cases;
     }
     // If an isolated spare's copy or EVENT fails, a second free slot can
     // preserve stock fallback; the failed slot is not exposed or recycled.
@@ -4189,7 +4295,7 @@ D3DMATRIX R30SupportProjectionFromFov(const D3DMATRIX& m,const OutRunVR::SharedF
 D3DMATRIX R30SupportMultiplyMatrix(const D3DMATRIX& a,const D3DMATRIX& b){return MultiplyMatrix(a,b);}
 D3DMATRIX R30SupportTransposeMatrix(const D3DMATRIX& m){D3DMATRIX t{};for(unsigned i=0;i<4;++i)for(unsigned j=0;j<4;++j)t.m[i][j]=m.m[j][i];return t;}
 '''
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+independent_witness+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind_support+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+clear_support+upper_clear+upper_support+r31_fixture+r31_fields+r31_build+upper_guard+upper_callback+upper_r33+rank_capture+upper_r30+upper_f11+upper_shader_r30+upper_shader_r33+stock_wait+stock_completion+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+independent_witness+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+ring_release+right_depth_allocate+depth_bind_support+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+clear_support+upper_clear+upper_support+r31_fixture+r31_fields+r31_build+upper_guard+upper_callback+upper_r33+rank_capture+upper_r30+upper_f11+upper_shader_r30+upper_shader_r33+stock_wait+stock_completion+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
