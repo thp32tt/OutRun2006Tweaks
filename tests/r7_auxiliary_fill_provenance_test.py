@@ -316,6 +316,7 @@ std::uint64_t PresentEpoch=9,ExternalAtomicReplayEpoch=9,R7CandidateBoundarySeri
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 bool R7AuxiliaryCreationCovered=true,R7AuxiliaryTextureCovered=true,R7CandidateReadbackCovered=true,InternalStereoPass=false;
 bool FrameStereoIncomplete=false,FrameRightDrawFailed=false;
+bool RightDepthSynchronized=true,RightStencilSynchronized=true;
 bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 struct Stamp{void Invalidate(){} void OnPotentialWrite(DWORD){}} LastMainDepthClearStamp;
 struct InternalPassScope{bool old=InternalStereoPass;InternalPassScope(){InternalStereoPass=true;}~InternalPassScope(){InternalStereoPass=old;}};
@@ -371,9 +372,10 @@ struct ComposeHook{
  template<class H> H stdcall(IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,IDirect3DVertexBuffer9*,UINT,IDirect3DVertexBuffer9*,D3DCOMPOSERECTSOP,INT,INT){++composes;return E_FAIL;}
 } CandidateAuxComposeHook;
 struct PatchHook{unsigned calls=0;template<class H,class T>H stdcall(IDirect3DDevice9*,UINT,const float*,const T*){++calls;return E_FAIL;}} CandidateAuxRectPatchHook,CandidateAuxTriPatchHook;
+unsigned fillCallbackAt=0;void (*onFill)()=nullptr;
 struct FillHook{
  template<class H> H stdcall(IDirect3DDevice9*,IDirect3DSurface9* d,const RECT*,D3DCOLOR color){
-  ++fills;if(fillReentry)R7InvalidateSealedContent();if(fillFail)return E_FAIL;d->pixels=color;return S_OK;
+  ++fills;if(fills==fillCallbackAt&&onFill)onFill();if(fillReentry)R7InvalidateSealedContent();if(fillFail)return E_FAIL;d->pixels=color;return S_OK;
  }
 } ColorFillHook;
 unsigned copyCallbackAt=0;void (*onCopy)()=nullptr;
@@ -417,7 +419,6 @@ D3DMATRIX ProjectionFromFov(const D3DMATRIX& base,const TestFov& fov){auto m=bas
 namespace Settings {bool VRExternalFerrariTest=true,VRF50ExternalModel=false,VRDirectGpuOnly=true;}
 namespace OutRunVR::State::StateBlockTracker {bool Recording(){return false;}}
 bool R7NativeFinishInFlight=false,R7CandidatePresentBoundaryCovered=true,R7CandidateResetBoundaryCovered=true;
-bool RightDepthSynchronized=true,RightStencilSynchronized=true;
 IDirect3DDevice9* R7ExpectedPhysicalPresentDevice=nullptr;
 bool HostDirectTransportReady(){return true;}
 bool GameplayActive(){return true;}
@@ -608,7 +609,7 @@ void reset(){
  game.failStreamGet=game.failIndexGet=game.failStreamSet=game.failIndexSet=game.skipStreamSet=game.skipIndexSet=false;
  onVbFinalRelease=onIbFinalRelease=nullptr;
  game.onViewport=nullptr;game.onScissorRead=nullptr;game.onAttachmentBind=nullptr;game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
- copyCallbackAt=0;onCopy=nullptr;creates=copies=fills=composes=copyFail=copyReentry=0;createFail=fillFail=fillReentry=delegateBase=false;
+ copyCallbackAt=fillCallbackAt=0;onCopy=onFill=nullptr;creates=copies=fills=composes=copyFail=copyReentry=0;createFail=fillFail=fillReentry=delegateBase=false;
  cl.pixels=cr.pixels=left.pixels=right.pixels=0;
 }
 void create(){
@@ -4721,6 +4722,47 @@ int main(){
  assert(R7ExecuteSceneSamplerDraw(&game,0,fillDraw,fillDirty)==S_OK&&!fillDirty);++cases;
  reset();
  assert(!left.refs&&!right.refs&&!aux.refs&&!unknown.refs&&!cl.refs&&!cr.refs&&!game.refs&&!texture.refs&&!secondTexture.refs);
+ // Physical copy/fill witnesses cover sparse MRT, retained depth and c64
+ // at the original callback, private copy and final reference release.
+ for(unsigned fault=0;fault<14;++fault){
+  reset();create();game.depth=TrackedDepthStencil=&ld;game.rt[2]=&third;
+  left.pixels=11;cl.pixels=22;privateCreate=fault>=5&&fault<=7;
+  if(!privateCreate)assert(ColorFillDest(&game,&aux,nullptr,42)==S_OK);
+  if(fault==7)assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  const unsigned startCopies=copies,startFills=fills;
+  if(fault>=1&&fault<=8){
+   copyCallbackAt=startCopies+((fault==2||fault==4||fault==6)?2u:1u);
+   if(fault==1||fault==2||fault==5||fault==6||fault==7)onCopy=+[](){game.mesh.vc[256]=99.f;};
+   if(fault==3)onCopy=+[](){game.rt[2]=&fourth;};
+   if(fault==4)onCopy=+[](){game.depth=&auxZ;};
+   if(fault==8)onCopy=+[](){game.NativeWvp();};
+  }
+  if(fault>=9&&fault<=11){fillCallbackAt=startFills+1;onFill=+[](){game.clip.right=7;};}
+  if(fault==10)onFill=+[](){game.mesh.vc[256]=99.f;};
+  if(fault==11)onFill=+[](){game.rt[2]=&fourth;};
+  if(fault==12||fault==13){
+   copyCallbackAt=startCopies+2;
+   onCopy=+[](){onSurfaceRelease=+[](IDirect3DSurface9* p){
+    if(p!=&cl)return;
+    onSurfaceRelease=nullptr;game.mesh.vc[256]=99.f;
+   };};
+   if(fault==13)onCopy=+[](){onSurfaceRelease=+[](IDirect3DSurface9* p){
+    if(p!=&cl)return;
+    onSurfaceRelease=nullptr;game.rt[2]=&fourth;
+   };};
+  }
+  HRESULT hr=E_FAIL;
+  if(fault>=9&&fault<=11)hr=ColorFillDest(&game,fault==11?&aux:&left,nullptr,42);
+  else hr=StretchRectDest(&game,(fault==5||fault==6)?&left:&aux,nullptr,
+    (fault==5||fault==6)?&aux:&left,nullptr,0);
+  assert(hr==S_OK);
+  assert(bool(ExternalAtomicReplayEpoch)==(fault==0));
+  assert(FrameStereoIncomplete==(fault!=0&&fault!=8));
+  if(fault<9||fault>=12)assert(copies==startCopies+(fault==0||fault==2||fault==4||fault==6||fault>=12?2u:1u));
+  else assert(fills==startFills+1);
+  if(fault==1||fault==2||fault==5||fault==6||fault==7||fault==10)assert(game.mesh.vc[256]==99.f);
+  onSurfaceRelease=nullptr;onFill=onCopy=nullptr;reset();++cases;
+ }
  // Explicit copy leases survive only the exact stock/candidate operation.
  // Non-native shared copies, scene-derived snapshots and copies back to
  // the live eye all reject a writer or surface change without replaying stock.
@@ -4836,6 +4878,34 @@ int main(){
   TrackedDepthStencil=&ld;reset();
   assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!texture.refs&&!material.refs&&!depthTexture.refs);
   ++cases;
+ }
+ // Actual INTZ/MRT producer must not publish on a silent c64 mutation.
+ for(unsigned fault=0;fault<3;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  third.textureParent=fourth.textureParent=true;
+  third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;fourthTexture.level=&fourth;thirdTexture.usage=fourthTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=&auxZ;
+  game.samples[0]=&texture;
+  HRESULT hr=E_FAIL;bool dirty=false;
+  auto clear=[](){game.rt[0]->pixels=31;game.rt[2]->pixels=41;game.depth->pixels=51;return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,0,1.f,0)&&!dirty&&hr==S_OK);
+  unsigned stockDraws=0,privateDraws=0;
+  auto draw=[&](){
+   if(InternalStereoPass){++privateDraws;if(fault==1)game.mesh.vc[256]=99.f;}
+   else{++stockDraws;if(fault==2)game.mesh.vc[256]=99.f;}
+   return S_OK;
+  };
+  assert(R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty));
+  assert(privateDraws==1&&stockDraws==unsigned(fault!=1));
+  assert(dirty==bool(fault)&&bool(ExternalAtomicReplayEpoch)==!fault);
+  assert(hr==(fault?E_FAIL:S_OK));
+  assert(game.rt[0]==&third&&game.rt[2]==&fourth&&game.depth==&auxZ);
+  if(fault)assert(game.mesh.vc[256]==99.f);
+  reset();++cases;
  }
  // End-to-end production mesh member -> actual offscreen producer -> actual
  // sampler consumer -> glass -> final native candidate. One physical device.
