@@ -605,7 +605,13 @@ namespace OutRunVRStereo
 
                 // Keep ownership until a valid source snapshot exists.
                 // The backpressured hot path never needs the cross-owner copy.
-                selectedPublication = candidate;
+                const auto afterPoll=R30SupportGetDirectTransportSlotPublication(index);
+                if(!current())return false;
+                // The facade may reclaim an unpublished completed EVENT,
+                // but may never substitute another host publication for the ACK.
+                if(afterPoll.published!=candidate.published||
+                    (candidate.published&&afterPoll.frameId!=candidate.frameId))continue;
+                selectedPublication = afterPoll;
                 selected = index;
                 break;
             }

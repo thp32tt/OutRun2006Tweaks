@@ -3696,13 +3696,15 @@ namespace OutRunVRStereo
             IDirect3DSurface9* colors[4]{};
             IDirect3DSurface9* depth=nullptr;
             D3DVIEWPORT9 viewport{};RECT scissor{};
+            std::uint64_t writer=0;
+            std::array<float,16> wvp{};
             bool attempted=false,captured=false;
             template<class Current>
             void Capture(IDirect3DDevice9* device,Current&& current) noexcept {
                 if(!current()||!ExternalAtomicReplayEpoch||ExternalAtomicReplayEpoch!=PresentEpoch)return;
-                attempted=true;
+                attempted=true;writer=OutRunVR::InternalWvp::Serial();
                 const auto serial=R7AuxiliaryContentSerial;
-                auto stable=[&](){return current()&&serial==R7AuxiliaryContentSerial&&ExternalAtomicReplayEpoch==PresentEpoch;};
+                auto stable=[&](){return current()&&serial==R7AuxiliaryContentSerial&&ExternalAtomicReplayEpoch==PresentEpoch&&writer==OutRunVR::InternalWvp::Serial();};
                 slots=ExternalAtomicCandidates.simultaneousTargets;
                 if(!slots||slots>4)return;
                 for(UINT i=0;i<slots;++i){
@@ -3720,26 +3722,43 @@ namespace OutRunVRStereo
                 ReleaseCom(actual);
                 captured=ok&&stable()&&SUCCEEDED(device->GetViewport(&viewport))&&stable()&&
                     SUCCEEDED(device->GetScissorRect(&scissor))&&stable()&&
+                    SUCCEEDED(device->GetVertexShaderConstantF(64,wvp.data(),4))&&stable()&&
                     slots==ExternalAtomicCandidates.simultaneousTargets;
             }
             // Unknown initial stock state permits legacy mono, not a candidate receipt.
             bool CandidateEvidenceMissing() const noexcept {return attempted&&!captured;}
             template<class Current>
-            bool Verify(IDirect3DDevice9* device,Current&& current) const noexcept {
+            bool Verify(IDirect3DDevice9* device,Current&& current,bool after=false,bool rt0Changed=false) const noexcept {
                 if(!current())return false;
                 // Inactive or initially unavailable evidence is not a new
                 // restriction on ordinary stock/mono rendering.
                 if(!captured)return true;
                 const auto serial=R7AuxiliaryContentSerial;
-                auto stable=[&](){return current()&&serial==R7AuxiliaryContentSerial;};
-                D3DVIEWPORT9 vp{};RECT clip{};
-                return SUCCEEDED(device->GetViewport(&vp))&&stable()&&
+                const auto observedWriter=OutRunVR::InternalWvp::Serial();
+                auto stable=[&](){return current()&&serial==R7AuxiliaryContentSerial&&observedWriter==OutRunVR::InternalWvp::Serial();};
+                D3DVIEWPORT9 vp{};RECT clip{};std::array<float,16> actual{};
+                const bool graph=stable()&&(rt0Changed||(SUCCEEDED(device->GetViewport(&vp))&&stable()&&
                     SUCCEEDED(device->GetScissorRect(&clip))&&stable()&&
                     vp.X==viewport.X&&vp.Y==viewport.Y&&vp.Width==viewport.Width&&
                     vp.Height==viewport.Height&&vp.MinZ==viewport.MinZ&&vp.MaxZ==viewport.MaxZ&&
                     clip.left==scissor.left&&clip.top==scissor.top&&
-                    clip.right==scissor.right&&clip.bottom==scissor.bottom&&
-                    R7VerifyAuxiliaryOutputGraph(device,slots,colors,depth,stable);
+                    clip.right==scissor.right&&clip.bottom==scissor.bottom))&&
+                    R7VerifyAuxiliaryOutputGraph(device,slots,colors,depth,stable)&&
+                    SUCCEEDED(device->GetVertexShaderConstantF(64,actual.data(),4))&&stable();
+                const bool newWriter=writer!=OutRunVR::InternalWvp::Serial();
+                const bool silent=graph&&!newWriter&&std::memcmp(actual.data(),wvp.data(),sizeof(wvp))!=0;
+                if(!graph||silent||newWriter){
+                    if(current()){
+                        ExternalAtomicReplayEpoch=0;
+                        if(after&&((!graph&&stable())||silent)){
+                            R7InvalidateSealedContent();LastMainDepthClearStamp.Invalidate();
+                            RightDepthSynchronized=RightStencilSynchronized=false;
+                            FrameStereoIncomplete=FrameRightDrawFailed=true;
+                        }
+                    }
+                    return after&&graph&&newWriter;
+                }
+                return true;
             }
         };
         template<class Draw>
@@ -3842,10 +3861,14 @@ namespace OutRunVRStereo
             }
             const HRESULT hr=draw();
             if(!sameOwner())return hr;
+            if(!stockRaster.Verify(device,sameOwner,true)){
+                sharedInputIdentity.Release();retireNative();return hr;
+            }
             const bool postDisjoint=nativeStamp.Allowed()&&R7CandidateDisjointOffscreenRaster(device)&&
                 nativeStamp.Allowed();
             if(!sameOwner())return hr;
             if(!writerCurrent()){
+                sharedInputIdentity.Release();stockRaster.Verify(device,sameOwner,true);
                 retireNative();R7InvalidateSealedContent();return hr;
             }
             if(!postDisjoint)ExternalAtomicReplayEpoch=0;
@@ -3855,6 +3878,7 @@ namespace OutRunVRStereo
                 // overwritten by the outer physical draw.
                 ExternalAtomicCandidates.ClearSharedSamples();R7InvalidateSealedContent();
                 if(nativeTicket)retireNative();
+                sharedInputIdentity.Release();stockRaster.Verify(device,sameOwner,true);
                 return hr;
             }
             bool verified=retain&&callSerial==proof.serial&&SUCCEEDED(hr)&&
@@ -3872,7 +3896,8 @@ namespace OutRunVRStereo
             }
             else if(verified&&writerCurrent()&&proof.Current()){
                 proof.samplerIndependent=R7AuxiliarySamplerRasterIndependent(device,proof);
-                if(proof.Current()&&R7AuxiliaryBoundCurrent(device,proof)&&nativeStamp.Allowed()&&writerCurrent()){
+                if(proof.Current()&&R7AuxiliaryBoundCurrent(device,proof)&&nativeStamp.Allowed()&&writerCurrent()&&
+                    stockRaster.Verify(device,sameOwner,true)&&proof.Current()){
                     R7AuxiliaryFill=proof;
                     if(sharedNative)
                         nativeRecorded=proof.samplerIndependent&&nativeStamp.RecordShared(nativeTicket);
@@ -3889,6 +3914,7 @@ namespace OutRunVRStereo
                 retireNative();R7InvalidateSealedContent();
             }
             if(nativeTicket&&!nativeRecorded)retireNative();
+            stockRaster.Verify(device,sameOwner,true);
             return hr;
         }
 
@@ -4316,9 +4342,12 @@ namespace OutRunVRStereo
             if(!current(serial))return decline();
             result=clear();
             if(!owner()){dirty=true;return true;}
+            if(!sameOwner())return true;
+            if(!stockRaster.Verify(device,sameOwner,true)){dirty=FrameStereoIncomplete&&sameOwner();retire();return true;}
             if(SUCCEEDED(result)&&current(serial)&&
                 R7CandidateOffscreenRasterAdmission(device,graph.surface,true)&&current(serial)&&
-                R7SameDeferredGraph(graph,R7CaptureDeferredClearGraph(device,before))&&current(serial)){
+                R7SameDeferredGraph(graph,R7CaptureDeferredClearGraph(device,before))&&current(serial)&&
+                stockRaster.Verify(device,sameOwner,true)&&current(serial)){
                 auto& lease=pair.sceneCopies[graph.deferredDepthOwner-1];
                 lease.depthSerial=serial;
                 graph.serial=serial;
@@ -4328,6 +4357,7 @@ namespace OutRunVRStereo
                 graph.deferredColor=color;graph.deferredZ=z;graph.deferredStencil=stencil;
                 R7AuxiliaryFill=graph;
             }else retire();
+            if(!stockRaster.Verify(device,sameOwner,true)&&sameOwner())dirty=FrameStereoIncomplete;
             return true;
         }
         template<class Clear>
@@ -4405,6 +4435,7 @@ namespace OutRunVRStereo
             }
             const HRESULT hr=clear();
             if(!sameOwner())return hr;
+            if(!stockRaster.Verify(device,sameOwner,true))return hr;
             const bool postDisjoint=nativeStamp.Allowed()&&R7CandidateDisjointOffscreenRaster(device)&&
                 nativeStamp.Allowed();
             if(!sameOwner())return hr;
@@ -4426,7 +4457,8 @@ namespace OutRunVRStereo
                     const auto after=proof.independentSlots?R7CaptureIndependentMrt(device):
                         R7CaptureAuxiliaryClear(device,count,rects,flags);
                     if(after.id==proof.id&&proof.Current()&&after.Current()&&
-                        (!proof.independentSlots||R7SameIndependentMrt(proof,after))){
+                        (!proof.independentSlots||R7SameIndependentMrt(proof,after))&&
+                        stockRaster.Verify(device,sameOwner,true)&&proof.Current()){
                         proof.samplerIndependent=true;
                         // No inferred depth: record only the same full physical
                         // Clear with a matching retained depth (or no depth).
@@ -4440,14 +4472,15 @@ namespace OutRunVRStereo
                         }
                         R7AuxiliaryFill=proof;
                     }
-                }else if(R7AuxiliaryBoundCurrent(device,proof))R7AuxiliaryFill=proof;
+                }else if(R7AuxiliaryBoundCurrent(device,proof)&&stockRaster.Verify(device,sameOwner,true)&&proof.Current())R7AuxiliaryFill=proof;
             }
             if(graph.deferredGraphSlots&&SUCCEEDED(hr)&&graph.serial+1==serial&&
                 generation==ExternalAtomicCandidates.generation&&epoch==PresentEpoch&&
                 boundary==R7CandidateBoundarySerial&&serial==R7AuxiliaryContentSerial){
                 graph.serial=serial;
                 if(graph.Current()&&R7SameDeferredGraph(graph,R7CaptureDeferredClearGraph(device,0,false,nullptr,nullptr,
-                    graph.deferredStandalonePrimary))&&graph.Current())
+                    graph.deferredStandalonePrimary))&&graph.Current()&&
+                    stockRaster.Verify(device,sameOwner,true)&&graph.Current())
                     R7PublishDeferredClearGraph(graph,previousGraph,deferred,flags,colorValue,zValue,stencilValue);
             }
             if(generation==ExternalAtomicCandidates.generation&&epoch==PresentEpoch&&
@@ -4455,6 +4488,7 @@ namespace OutRunVRStereo
                 if(!nativeStamp.Allowed())ExternalAtomicReplayEpoch=0;
                 if(serial!=R7AuxiliaryContentSerial)R7InvalidateSealedContent();
             }
+            stockRaster.Verify(device,sameOwner,true);
             return hr;
         }
         // Carry only receipts that were current before a physically verified
@@ -4584,13 +4618,20 @@ namespace OutRunVRStereo
         };
         template<class Bind>
         HRESULT R7ExecuteAuxiliaryDepthBind(IDirect3DDevice9* device,IDirect3DSurface9* requested,
-            bool auxiliary,Bind&& bind) noexcept
+            bool auxiliary,Bind&& bind,R7IndependentStockRaster* externalWitness=nullptr) noexcept
         {
             if(!auxiliary)return bind();
             const R7NativeAuxiliaryStamp nativeStamp{};
             const R7SceneBindingProof proof{device,ExternalAtomicCandidates.generation,PresentEpoch,
                 R7CandidateBoundarySerial,R7AuxiliaryContentSerial};
             auto* rt=TrackedRenderTarget;auto* previous=TrackedDepthStencil;
+            auto sameOwner=[&](){return ExternalAtomicCandidates.generation==proof.generation&&
+                PresentEpoch==proof.epoch&&R7CandidateBoundarySerial==proof.boundary;};
+            R7IndependentStockRaster localWitness;
+            auto& witness=externalWitness?*externalWitness:localWitness;
+            if(!externalWitness)witness.Capture(device,sameOwner);
+            if(!sameOwner())return E_FAIL;
+            if(witness.CandidateEvidenceMissing())ExternalAtomicReplayEpoch=0;
             auto clear=R7AuxiliaryFill;
             const bool graphCurrent=clear.deferredGraphSlots&&clear.deferredGraphDepth==previous&&
                 R7DeferredGraphMatches(device,clear);
@@ -4610,9 +4651,13 @@ namespace OutRunVRStereo
             IDirect3DSurface9* colors[4]{};
             const bool carryMrt=!carry&&hasDepth&&requested==previous&&
                 proof.CaptureMrt(rt,previous,proof.serial,colors);
-            if(ExternalAtomicCandidates.generation!=proof.generation)return E_FAIL;
+            if(!sameOwner())return E_FAIL;
+            if(!witness.Verify(device,sameOwner))return E_FAIL;
             const auto serial=++R7AuxiliaryContentSerial;
             const HRESULT hr=bind();
+            if(!sameOwner())return hr;
+            if(SUCCEEDED(hr))witness.depth=requested;
+            if(!witness.Verify(device,sameOwner,true))return hr;
             if(ExternalAtomicCandidates.generation==proof.generation&&PresentEpoch==proof.epoch&&
                 R7CandidateBoundarySerial==proof.boundary){
                 const bool unchanged=R7AuxiliaryContentSerial==serial&&nativeStamp.Allowed();
@@ -4654,6 +4699,7 @@ namespace OutRunVRStereo
                 if(!nativeStamp.Current()&&ExternalAtomicCandidates.generation==proof.generation&&
                     PresentEpoch==proof.epoch&&R7CandidateBoundarySerial==proof.boundary)ExternalAtomicReplayEpoch=0;
             }
+            witness.Verify(device,sameOwner,true);
             return hr;
         }
         // A full bound Clear may survive exactly one successful RT0 bind.
@@ -4661,11 +4707,17 @@ namespace OutRunVRStereo
         // The shared-source owner independently proves physical unbinding.
         template<class Bind>
         HRESULT R7ExecuteAuxiliaryTargetBind(IDirect3DDevice9* device,DWORD index,Bind&& bind,
-            IDirect3DSurface9* requested=nullptr,bool verifyRequest=false) noexcept
+            IDirect3DSurface9* requested=nullptr,bool verifyRequest=false,R7IndependentStockRaster* externalWitness=nullptr) noexcept
         {
             if(!IsGameDevice(device))return bind();
             auto& pair=ExternalAtomicCandidates;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            auto sameOwner=[&](){return pair.generation==generation&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+            R7IndependentStockRaster localWitness;
+            auto& witness=externalWitness?*externalWitness:localWitness;
+            if(verifyRequest&&!InternalStereoPass&&!externalWitness)witness.Capture(device,sameOwner);
+            if(!sameOwner())return E_FAIL;
+            if(witness.CandidateEvidenceMissing())ExternalAtomicReplayEpoch=0;
             const R7NativeAuxiliaryStamp nativeStamp{};
             auto proof=R7AuxiliaryFill;
             const bool transfer=proof.Current()&&proof.awaitingUnbind&&!index&&!InternalStereoPass;
@@ -4701,9 +4753,26 @@ namespace OutRunVRStereo
             // Admit exactly the requested slot change; every other physical
             // slot must still match and the new graph must be same-eye.
             if(carryMrt)colors[index]=requested;
-            if(pair.generation!=generation)return E_FAIL;
+            if(!sameOwner())return E_FAIL;
+            if(!witness.Verify(device,sameOwner))return E_FAIL;
             const auto serial=++R7AuxiliaryContentSerial;
             const HRESULT hr=bind();
+            if(!sameOwner())return hr;
+            const bool rt0Changed=verifyRequest&&!index&&SUCCEEDED(hr);
+            if(verifyRequest&&index<4&&SUCCEEDED(hr))witness.colors[index]=requested;
+            if(!witness.Verify(device,sameOwner,true,rt0Changed))return hr;
+            // RT0 is allowed to reset viewport/scissor. Capture the new
+            // physical bounds before the provenance callbacks, then prove
+            // they survive publication and the tracked-reference handoff.
+            if(rt0Changed&&witness.captured){
+                const auto serial=R7AuxiliaryContentSerial;
+                if(!sameOwner()||FAILED(device->GetViewport(&witness.viewport))||!sameOwner()||
+                    FAILED(device->GetScissorRect(&witness.scissor))||!sameOwner()||
+                    serial!=R7AuxiliaryContentSerial){
+                    if(sameOwner())ExternalAtomicReplayEpoch=0;
+                    return hr;
+                }
+            }
             if(pair.generation==generation&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary){
                 // A bind can succeed or fail after changing the physical slot.
                 // Invalidate only that resource; unknown/reentrant state clears all.
@@ -4773,6 +4842,7 @@ namespace OutRunVRStereo
                 if(!nativeStamp.Current()&&pair.generation==generation&&PresentEpoch==epoch&&
                     R7CandidateBoundarySerial==boundary)ExternalAtomicReplayEpoch=0;
             }
+            witness.Verify(device,sameOwner,true);
             return hr;
         }
 
@@ -7421,6 +7491,46 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             ~R7TransferLease(){if(object)object->Release();}
             R7TransferLease(const R7TransferLease&)=delete;
         };
+        // A driver EVENT callback may recycle a slot without changing the
+        // resource generation or COM query pointer. Snapshot the exact
+        // pending publication as well as the allocations before polling.
+        struct R7ProducerReceipt {
+            const DirectTransportSlot& slot;
+            IDirect3DSurface9* const left=slot.leftSurface;
+            IDirect3DSurface9* const right=slot.rightSurface;
+            decltype(slot.fence) const fence=slot.fence;
+            decltype(slot.leftHandle) const leftHandle=slot.leftHandle,rightHandle=slot.rightHandle;
+            const std::uint32_t frame=slot.frameId,pending=slot.pendingFrameId;
+            const bool producerPending=slot.producerPending,published=slot.published;
+            const bool quarantined=slot.atomicCopyQuarantined,complete=slot.atomicFenceComplete;
+            const std::uint64_t epoch=slot.atomicPresentEpoch,boundary=slot.atomicBoundary,raster=slot.atomicRasterSerial;
+            const std::uint32_t generation=slot.atomicTransportGeneration;
+            const std::uint64_t writer=slot.atomicNativeWriter;
+            bool Current() const noexcept {
+                return slot.leftSurface==left&&slot.rightSurface==right&&slot.fence==fence&&
+                    slot.leftHandle==leftHandle&&slot.rightHandle==rightHandle&&
+                    slot.frameId==frame&&slot.pendingFrameId==pending&&slot.producerPending==producerPending&&
+                    slot.published==published&&slot.atomicCopyQuarantined==quarantined&&
+                    slot.atomicFenceComplete==complete&&slot.atomicPresentEpoch==epoch&&
+                    slot.atomicBoundary==boundary&&slot.atomicRasterSerial==raster&&
+                    slot.atomicTransportGeneration==generation&&slot.atomicNativeWriter==writer;
+            }
+        };
+        template<class Current>
+        HRESULT R7PollOwnedProducer(const R7ProducerReceipt& receipt,Current&& current) noexcept {
+            if(!current())return E_FAIL;
+            if(!receipt.Current())return S_FALSE;
+            if(!receipt.producerPending||!receipt.fence||!receipt.pending||receipt.frame!=receipt.pending)return S_FALSE;
+            HRESULT hr=E_FAIL;
+            {
+                R7TransferLease lease(receipt.fence);
+                if(!current())return E_FAIL;
+                if(!receipt.Current())return S_FALSE;
+                hr=receipt.fence->GetData(nullptr,0,0);
+            }
+            if(!current())return E_FAIL;
+            return receipt.Current()?hr:S_FALSE;
+        }
         struct R7StagedTransfer {bool handled=false;HRESULT hr=E_FAIL;bool copyFailed=true;};
         // A ring slot is an independent unpublished destination. A bad
         // allocation/owner must not turn a private copy into a live-eye write
@@ -7794,11 +7904,10 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
 
 				if(slot.producerPending)
 				{
-                    auto* const query=slot.fence;
-                    HRESULT ready=E_FAIL;
-                    {R7TransferLease queryLease(query);if(!resolveCurrent()||slot.fence!=query)return false;
-                     if(query)ready=query->GetData(nullptr,0,0);}
-                    if(!resolveCurrent()||slot.fence!=query)return false;
+                    const R7ProducerReceipt receipt{slot};
+                    const HRESULT ready=R7PollOwnedProducer(receipt,resolveCurrent);
+                    if(!resolveCurrent())return false;
+                    if(!receipt.Current())continue;
 					if(ready==S_OK)
 					{
 						slot.producerPending=false;
@@ -8232,14 +8341,31 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
 		{
 			if(!frameId||ActiveDirectTransportSlot>=DirectTransportSlots.size())return false;
 			auto&slot=DirectTransportSlots[ActiveDirectTransportSlot];
-			if(slot.atomicPresentEpoch||slot.frameId!=frameId||slot.pendingFrameId!=frameId||!slot.fence)return false;
+			if(slot.atomicPresentEpoch||slot.frameId!=frameId||slot.pendingFrameId!=frameId||
+                !slot.producerPending||slot.published||slot.atomicCopyQuarantined||!slot.fence)return false;
+            const auto index=ActiveDirectTransportSlot;
+            const auto generation=DirectTransportGeneration;
+            const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            const R7ProducerReceipt receipt{slot};
+            auto current=[&](){return DirectTransportGeneration==generation&&
+                ActiveDirectTransportSlot==index&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&
+                !R7CandidateResetInFlight;};
 
 			// Present has already flushed the frame. Allow at most 1 ms of bounded
 			// completion grace here; the old 4 ms pre-Present wait consumed a large
 			// part of a 90/120 Hz frame budget and was visible as VD hitching.
 			// Present already submitted both StretchRect copies and the EVENT.
 // Never inject an extra FLUSH while waiting for the producer completion.
-if(WaitForEventQuery(slot.fence,1,0u))
+const auto deadline=GetTickCount64()+1;
+            HRESULT ready=E_FAIL;
+            do{
+                ready=R7PollOwnedProducer(receipt,current);
+                if(!current()||!receipt.Current())return false;
+                if(ready!=S_FALSE||GetTickCount64()>=deadline)break;
+                Sleep(0);
+            }while(current()&&receipt.Current());
+            if(!current()||!receipt.Current())return false;
+            if(ready==S_OK)
 			{
 				slot.producerPending=false;
 				slot.pendingFrameId=0;
@@ -10355,7 +10481,28 @@ if(WaitForEventQuery(slot.fence,1,0u))
             }return leftHr;
 		}
 
-		HRESULT __stdcall SetRenderTargetDest(IDirect3DDevice9*device,DWORD index,IDirect3DSurface9*surface){const auto generation=ExternalAtomicCandidates.generation;const HRESULT hr=R7ExecuteAuxiliaryTargetBind(device,index,[&](){return SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);},surface,true);if(generation==ExternalAtomicCandidates.generation&&!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr)){if(index==0){/* Binding alone does not mutate a candidate. Raster and copy owners validate actual attachments. */ReplaceSurfaceRef(TrackedRenderTarget,surface);}else if(index>=1&&index<=3){/* A binding alone is not a raster. Preserve only offscreen MRT admission; the draw/Clear owner checks every actual attachment. */if(surface&&TargetIsBackBuffer())ExternalAtomicReplayEpoch=0;AuxRenderTargetActive[index-1]=surface!=nullptr;}}return hr;}
+        HRESULT __stdcall SetRenderTargetDest(IDirect3DDevice9* device,DWORD index,IDirect3DSurface9* surface)
+        {
+            const auto generation=ExternalAtomicCandidates.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
+                epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            R7IndependentStockRaster witness;
+            const bool gameBind=!InternalStereoPass&&IsGameDevice(device);
+            if(gameBind)witness.Capture(device,sameOwner);
+            if(!sameOwner())return E_FAIL;
+            const HRESULT hr=R7ExecuteAuxiliaryTargetBind(device,index,[&](){
+                return SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);
+            },surface,true,&witness);
+            if(sameOwner()&&gameBind&&SUCCEEDED(hr)){
+                if(!index)ReplaceSurfaceRef(TrackedRenderTarget,surface);
+                else if(index<=3){
+                    if(surface&&TargetIsBackBuffer())ExternalAtomicReplayEpoch=0;
+                    AuxRenderTargetActive[index-1]=surface!=nullptr;
+                }
+                witness.Verify(device,sameOwner,true);
+            }
+            return hr;
+        }
 		HRESULT __stdcall SetDepthStencilSurfaceDest(IDirect3DDevice9*device,IDirect3DSurface9*surface)
 		{
             const auto generation=ExternalAtomicCandidates.generation;
@@ -10368,9 +10515,16 @@ if(WaitForEventQuery(slot.fence,1,0u))
             const bool auxiliaryBind=candidateActive&&!InternalStereoPass&&IsGameDevice(device)&&
                 (!TargetIsBackBuffer()||R7SceneBindingProof{device,generation,epoch,boundary,
                     R7AuxiliaryContentSerial}.HasDepth());
+            R7IndependentStockRaster witness;
+            if(candidateActive&&!InternalStereoPass&&IsGameDevice(device))witness.Capture(device,sameOwner);
+            if(!sameOwner())return E_FAIL;
+            if(witness.CandidateEvidenceMissing())ExternalAtomicReplayEpoch=0;
+            if(!auxiliaryBind&&!witness.Verify(device,sameOwner))return E_FAIL;
             const HRESULT hr=R7ExecuteAuxiliaryDepthBind(device,surface,auxiliaryBind,[&](){
                 return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,surface);
-            });
+            },&witness);
+            if(!auxiliaryBind&&SUCCEEDED(hr))witness.depth=surface;
+            if(!auxiliaryBind)witness.Verify(device,sameOwner,true);
             if(candidateActive&&!sameOwner())return hr;
 			if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr))
 			{
@@ -10382,6 +10536,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 				LastMainDepthClearStamp.OnBindingChange(changed);
 				if(changed) TrackedStencilFormatKnown=false;
 				ReplaceSurfaceRef(TrackedDepthStencil,surface);
+                witness.Verify(device,sameOwner,true);
                 // The tracked-reference handoff is also a COM boundary.
                 // Recheck even an identical main Z bind: a driver callback
                 // may have changed the actual attachments without a new shadow.

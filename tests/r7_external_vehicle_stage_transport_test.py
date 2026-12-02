@@ -59,6 +59,7 @@ a=r7.index("bool R7RetainedMainDepthPair()")
 native_replay_eye=r7[a:r7.index("// Narrow shared-source owner:",a)]
 a=r7.index("HRESULT __stdcall SetDepthStencilSurfaceDest(")
 depth_bind=r7[a:r7.index("HRESULT __stdcall QueryIssueDest(",a)].replace("__stdcall ","")
+independent_witness=r7[r7.index("        struct R7IndependentStockRaster {"):r7.index("        template<class Draw>\n        HRESULT R7ExecuteAuxiliaryRaster")]
 r9=(root/"src/vr/d3d9/stereo_renderer.cpp").read_text()
 a=r9.index("HRESULT __stdcall SetDepthStencilSurfaceDestR9(")
 r9_depth_bind=r9[a:r9.index("HRESULT __stdcall SetRenderTargetDestR9(",a)].replace("__stdcall ","")
@@ -422,7 +423,7 @@ struct StretchHook {
 } StretchRectHook;
 HRESULT IDirect3DDevice9::StretchRect(IDirect3DSurface9* src,const RECT* a,IDirect3DSurface9* dst,const RECT* b,D3DTEXTUREFILTERTYPE filter){return StretchRectHook.stdcall<HRESULT>(this,src,a,dst,b,filter);}
 unsigned fencePolls=0,pollFault=0,DirectTransportFenceTimeouts=0,issueFailAt=0;
-void (*onFencePoll)()=nullptr;
+void (*onFencePoll)()=nullptr;void (*onFenceRelease)()=nullptr;
 unsigned copyMutationAt=0,copyResetAt=0,copyRecreateAt=0,copyStereoDriftAt=0;
 void R7InvalidateSealedContent() noexcept;
 std::uint64_t fakeTicks=0;
@@ -431,7 +432,7 @@ void Sleep(unsigned){++fakeTicks;}
 struct Event {
     unsigned refs=0;
     void AddRef(){++refs;}
-    void Release(){assert(refs);--refs;}
+    void Release(){assert(refs);--refs;if(!refs&&onFenceRelease)onFenceRelease();}
     HRESULT Issue(DWORD){++fenceCalls;if(fenceRevoke)ExternalAtomicReplayEpoch=0;return fenceCalls==issueFailAt?E_FAIL:S_OK;}
     HRESULT GetData(void*,unsigned,unsigned){++fencePolls;assert(refs);if(onFencePoll)onFencePoll();
         if(pollFault==1)return S_FALSE;
@@ -472,7 +473,8 @@ struct R7SceneBindingProof {
     IDirect3DDevice9* device;std::uint64_t generation,epoch,boundary,serial;
     bool HasDepth()const noexcept{return false;}
 };
-template<class Bind>HRESULT R7ExecuteAuxiliaryDepthBind(IDirect3DDevice9*,IDirect3DSurface9*,bool,Bind&& bind){return bind();}
+struct R7IndependentStockRaster;
+template<class Bind>HRESULT R7ExecuteAuxiliaryDepthBind(IDirect3DDevice9*,IDirect3DSurface9* requested,bool,Bind&& bind,R7IndependentStockRaster* witness=nullptr);
 struct R7NativeStockSamplerIdentity {bool Captured() const{return false;}void Verify(){}void Finish(){}};
 bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept{return false;}
 void (*onDepthMaskRead)(IDirect3DDevice9*)=nullptr;
@@ -959,6 +961,7 @@ struct Fixture {
         OutRunVR::State::StateBlockTracker::recording=false;
         FrameStereoMetadata={};FrameStereoMetadata.valid=true;FrameStereoMetadata.poseSequence=7;FrameStereoMetadata.eyeFov[0].angleLeft=-1;FrameStereoMetadata.eyeFov[1].angleLeft=1;DirectTransportResourcesReady=true;
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=copyFailSecond=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
+        onFenceRelease=nullptr;
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
         onFencePoll=nullptr;copyStereoDriftAt=0;
         rawMutationAt=auxRestoreCalls=rawFovDriftAt=rawWriterAt=0;auxRestoreFail=lateRestoreAux=false;
@@ -3980,7 +3983,7 @@ int main(){unsigned cases=0;
         assert(!ResolveDirectTransport(&f.d,71)&&!f.slot.producerPending&&!R7StagedTransportFaultGeneration);++cases;
     }
     {Fixture f;copyResetAt=1;assert(!ResolveDirectTransport(&f.d,71)&&copyCalls==1&&!f.slot.producerPending);++cases;}
-    {Fixture f;f.slot.producerPending=true;pollFault=4;
+    {Fixture f;f.slot.producerPending=true;f.slot.frameId=f.slot.pendingFrameId=42;pollFault=4;
      assert(!ResolveDirectTransport(&f.d,71)&&f.slot.producerPending&&!copyCalls&&!f.event.refs);++cases;}
     for(unsigned fault=0;fault<=4;++fault){
         Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);auto ticket=f.Queue();assert(f.Complete(ticket));
@@ -3996,8 +3999,33 @@ int main(){unsigned cases=0;
         bool ok=route?SUCCEEDED(R29OwnerCopyDirectTransportEyesAndIssueFence(&f.d,0,BackBuffer,RightEyeSurface).hr):ResolveDirectTransportR13(&f.d,71);
         assert(ok==!reset);if(reset)assert(!f.slot.producerPending&&!R13DirectCopyPathRejected);++cases;
     }
-    {Fixture f;f.slot.producerPending=true;pollFault=4;
+    {Fixture f;f.slot.producerPending=true;f.slot.frameId=f.slot.pendingFrameId=42;pollFault=4;
      assert(FAILED(R29OwnerPollDirectTransportSlotProducer(0))&&f.slot.producerPending&&!f.event.refs);++cases;}
+    // Exact producer receipt on actual R7/R13/R29/R32 callers and
+    // post-Present legacy gate. Same query pointer is not the same EVENT.
+    for(unsigned route=0;route<5;++route)for(unsigned fault=0;fault<3;++fault){
+        Fixture f;f.slot.producerPending=true;f.slot.frameId=f.slot.pendingFrameId=42;
+        auto replace=+[](){auto& slot=DirectTransportSlots[0];slot.frameId=slot.pendingFrameId=43;};
+        if(fault==1)onFencePoll=replace;
+        if(fault==2)onFenceRelease=replace;
+        bool ready=false;
+        if(route==0)ready=R29OwnerPollDirectTransportSlotProducer(0)==S_OK;
+        if(route==1)ready=ResolveDirectTransport(&f.d,43);
+        if(route==2)ready=ResolveDirectTransportR13(&f.d,43);
+        if(route==3)ready=R32ResolveDirectTransport(&f.d,43,[]{return false;});
+        if(route==4)ready=DirectTransportFrameReadyAfterPresent(42);
+        if(route==0||route==4){
+            assert(ready==!fault);
+            assert(f.slot.producerPending==bool(fault));
+            assert(f.slot.frameId==(fault?43u:route==4?42u:0u));
+            assert(f.slot.published==(!fault&&route==4));
+        }else if(fault){
+            assert(f.slot.producerPending&&f.slot.frameId==43&&f.slot.pendingFrameId==43);
+            assert(!f.slot.published&&!R13DirectCopyPathRejected&&!R32DirectCopyPathRejected);
+        }else assert(ready);
+        assert(!f.event.refs);
+        onFencePoll=onFenceRelease=nullptr;++cases;
+    }
     // A depthless native HUD/clear can revoke its content serial without
     // retiring the physical owner. Recover the old live MRT graph even
     // though its private raster may never be published.
@@ -4056,7 +4084,7 @@ int main(){unsigned cases=0;
         assert(ok==!reset&&!R32DirectCopyPathRejected);
         assert(f.slot.producerPending==ok);++cases;
     }
-    {Fixture f;f.slot.producerPending=true;pollFault=7;
+    {Fixture f;f.slot.producerPending=true;f.slot.frameId=f.slot.pendingFrameId=42;pollFault=7;
      assert(!R32ResolveDirectTransport(&f.d,71,[]{return false;})&&!R32DirectCopyPathRejected&&f.slot.producerPending);++cases;}
     for(unsigned at=1;at<=2;++at){
         Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);copyRecreateAt=at;
@@ -4071,6 +4099,11 @@ int main(){unsigned cases=0;
      R32DirectCopyPathRejected=true;R32RejectedTransportGeneration=3;
      assert(R32ResolveDirectTransport(&f.d,71,[]{return false;})&&!R32DirectCopyPathRejected&&f.slot.producerPending);++cases;}
     std::cout<<"R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS "<<cases<<"\n";
+}
+'''
+depth_bind_support=r'''
+template<class Bind>HRESULT R7ExecuteAuxiliaryDepthBind(IDirect3DDevice9*,IDirect3DSurface9* requested,bool auxiliary,Bind&& bind,R7IndependentStockRaster* witness){
+ const HRESULT hr=bind();if(auxiliary&&witness&&SUCCEEDED(hr))witness->depth=requested;return hr;
 }
 '''
 with tempfile.TemporaryDirectory() as temp:
@@ -4101,7 +4134,7 @@ D3DMATRIX R30SupportProjectionFromFov(const D3DMATRIX& m,const OutRunVR::SharedF
 D3DMATRIX R30SupportMultiplyMatrix(const D3DMATRIX& a,const D3DMATRIX& b){return MultiplyMatrix(a,b);}
 D3DMATRIX R30SupportTransposeMatrix(const D3DMATRIX& m){D3DMATRIX t{};for(unsigned i=0;i<4;++i)for(unsigned j=0;j<4;++j)t.m[i][j]=m.m[j][i];return t;}
 '''
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+clear_support+upper_clear+upper_support+r31_fixture+r31_fields+r31_build+upper_guard+upper_callback+upper_r33+rank_capture+upper_r30+upper_f11+upper_shader_r30+upper_shader_r33+stock_wait+stock_completion+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+independent_witness+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind_support+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+clear_support+upper_clear+upper_support+r31_fixture+r31_fields+r31_build+upper_guard+upper_callback+upper_r33+rank_capture+upper_r30+upper_f11+upper_shader_r30+upper_shader_r33+stock_wait+stock_completion+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 

@@ -1984,13 +1984,12 @@ namespace OutRunVRStereo
             return S_OK;
         const auto generation=DirectTransportGeneration;
         const auto epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
-        auto* const query=target.fence;
+        const R7ProducerReceipt receipt{target};
         auto current=[&](){return DirectTransportResourcesReady&&DirectTransportGeneration==generation&&
-            PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&!R7CandidateResetInFlight&&target.fence==query;};
-        HRESULT ready=E_FAIL;
-        {R7TransferLease lease(query);if(!current())return E_FAIL;
-         if(query)ready=query->GetData(nullptr,0,0);}
+            PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary&&!R7CandidateResetInFlight;};
+        const HRESULT ready=R7PollOwnedProducer(receipt,current);
         if(!current())return E_FAIL;
+        if(!receipt.Current())return S_FALSE;
         if (ready == S_OK)
         {
             target.producerPending = false;
@@ -2059,7 +2058,7 @@ namespace OutRunVRStereo
             return {E_FAIL,true};
         auto& slot=DirectTransportSlots[index];
         if(slot.producerPending||slot.atomicCopyQuarantined||slot.published!=priorPublished||
-            (priorPublished&&(!priorFrame||slot.frameId!=priorFrame))||
+            slot.frameId!=priorFrame||(priorPublished&&!priorFrame)||
             !slot.leftSurface||!slot.rightSurface||!slot.fence)
             return {E_FAIL,true};
         auto* const dstLeft=slot.leftSurface;auto* const dstRight=slot.rightSurface;

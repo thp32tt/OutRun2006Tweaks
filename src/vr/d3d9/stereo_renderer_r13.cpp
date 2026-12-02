@@ -283,6 +283,7 @@ namespace OutRunVRStereo
                 // exact per-slot GPU-completion ACK. Test that ownership first:
                 // polling the producer EVENT while the host is behind causes
                 // needless D3D9 GetData calls on each Present ring scan.
+                const R7ProducerReceipt receipt{slot};
                 const bool publicationNeedsAck =
                     slot.published && slot.frameId != 0;
                 if (publicationNeedsAck)
@@ -294,6 +295,7 @@ namespace OutRunVRStereo
                         ackSnapshotRead = true;
                     }
                     if(!current())return false;
+                    if(!receipt.Current())continue;
 
                     const std::uint32_t gpuCompleted = ackSnapshotValid
                         ? ackSnapshot.completedFrameId[index] : 0;
@@ -310,11 +312,9 @@ namespace OutRunVRStereo
                 // and hard errors preserve quarantine even with a valid ACK.
                 if (slot.producerPending)
                 {
-                    auto* const query=slot.fence;
-                    HRESULT ready=E_FAIL;
-                    {R7TransferLease lease(query);if(!current()||slot.fence!=query)return false;
-                     if(query)ready=query->GetData(nullptr,0,0);}
-                    if(!current()||slot.fence!=query)return false;
+                    const HRESULT ready=R7PollOwnedProducer(receipt,current);
+                    if(!current())return false;
+                    if(!receipt.Current())continue;
                     if (ready == S_OK)
                     {
                         slot.producerPending = false;

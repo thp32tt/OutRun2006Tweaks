@@ -4168,6 +4168,64 @@ int main(){
   }
   reset();assert(!third.refs&&!fourth.refs&&!auxZ.refs&&!depthTexture.refs);++cases;
  }
+ // Shared/deferred producers and bind owners must reject silent c64
+ // changes without a second stock call or stale constant upload.
+ for(unsigned mode=0;mode<5;++mode)for(unsigned fault=0;fault<5;++fault){
+  reset();create();game.rt[0]=TrackedRenderTarget=&aux;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{return S_OK;})==S_OK);
+  assert(R7AuxiliaryFill.Current());
+  unsigned calls=0;
+  auto mutate=[&](){
+   ++calls;
+   if(fault==1)game.mesh.vc[256]=99.f;
+   if(fault==2)game.rt[3]=&fourth;
+   if(fault==3)game.NativeWvp();
+   if(fault==4){++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;}
+   return S_OK;
+  };
+  HRESULT hr=E_FAIL;
+  if(mode==0)hr=R7ExecuteAuxiliaryClear(&game,0,nullptr,1,mutate);
+  if(mode==1||mode==2)hr=R7ExecuteAuxiliaryRaster(&game,mutate,mode==2);
+  if(mode==3)hr=R7ExecuteAuxiliaryDepthBind(&game,&auxZ,true,[&](){
+   game.depth=&auxZ;return mutate();
+  });
+  if(mode==4)hr=R7ExecuteAuxiliaryTargetBind(&game,0,[&](){
+   game.rt[0]=&left;return mutate();
+  },&left,true);
+  assert(hr==S_OK&&calls==1);
+  assert(bool(ExternalAtomicReplayEpoch)==(fault==0||fault==4));
+  assert(FrameStereoIncomplete==(fault==1||fault==2));
+  if(fault==1)assert(game.mesh.vc[256]==99.f);
+  if(fault==3)assert(game.mesh.vc[256]==77.f);
+  if(fault==4)assert(ExternalAtomicReplayEpoch==PresentEpoch);
+  reset();++cases;
+ }
+ // A same-writer mutation in a retained Z color Clear invalidates its
+ // deferred receipt, without repeating the original raster.
+ for(unsigned fault=0;fault<3;++fault){
+  reset();IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=&auxZ;
+  auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;
+  bool dirty=false;HRESULT hr=E_FAIL;
+  auto clear=[](){return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true)&&!dirty);
+  unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=TrackedRenderTarget=&unknown;return S_OK;},&unknown,true)==S_OK);
+  unsigned calls=0;auto stock=[&](){++calls;if(fault==1)game.mesh.vc[256]=99.f;
+    if(fault==2){game.NativeWvp();}
+    return S_OK;};
+  auto seed=+[](IDirect3DDevice9*,DWORD,D3DCOLOR,float,DWORD)->HRESULT{return S_OK;};
+  assert(R7TryDeferredRetainedColorClear(&game,0,nullptr,1,stock,hr,dirty,seed,50,1.f,0));
+  assert(hr==S_OK&&calls==1&&dirty==(fault==1));
+  assert(bool(ExternalAtomicReplayEpoch)==!fault);
+  if(!fault)assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredDepthOwner);
+  else assert(!R7AuxiliaryFill.Current());
+  reset();++cases;
+ }
  // Old auxiliary fallback calls may not raster into a replacement Present.
  // Exercise the real Clear and base/raw Draw owners and both frame fences.
  for(unsigned mode=0;mode<3;++mode)for(unsigned fault=0;fault<3;++fault){
