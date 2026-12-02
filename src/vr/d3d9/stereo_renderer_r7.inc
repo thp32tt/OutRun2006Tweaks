@@ -10495,7 +10495,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
             return ActiveNativeVehicleStockReplay==ordered&&ordered->orderedStage&&
                 !ordered->failed&&!ordered->group&&!ordered->physicalDepth&&
                 !ordered->openRasterTicket&&!ordered->outerRasterScopes&&ordered->key.Same(stageKey)&&
-                R7NativeStageInputMatches(ordered->stageRaster,input)&&
+                ordered->StereoAdmitted()&&R7NativeStageInputMatches(ordered->stageRaster,input)&&
                 (phase==IsolatedMeshPass::OpaqueOnly?
                     (!ordered->opened&&!ordered->closed&&!ordered->opaqueStaged&&!ordered->glassStaged):
                     (ordered->Ready()&&ordered->opaqueStaged&&!ordered->glassStaged&&ordered->stageRaster.valid));
@@ -10595,13 +10595,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
         RECT rasterScissor=originalScissor;
         static_assert(sizeof(eyeView)==sizeof(NativeVehicleStageRaster::view));
         static_assert(sizeof(eyeProjection)==sizeof(NativeVehicleStageRaster::projection));
+        // Admission already proved these exact transforms before the stock
+        // callback. Neither opaque nor glass may silently adopt a new pair.
+        if(split&&(std::memcmp(ordered->stageRaster.view,eyeView,sizeof(eyeView))||
+            std::memcmp(ordered->stageRaster.projection,eyeProjection,sizeof(eyeProjection))))
+            return abort(IsolatedStageResult::Unavailable);
         if(phase==IsolatedMeshPass::GlassOnly){
             const auto& saved=ordered->stageRaster;
-            // A changed camera under the same pose sequence is not a
-            // compatible depth scene. Reject rather than blend mismatched eyes.
-            if(std::memcmp(saved.view,eyeView,sizeof(eyeView))||
-                std::memcmp(saved.projection,eyeProjection,sizeof(eyeProjection)))
-                return abort(IsolatedStageResult::Unavailable);
             rasterViewport={saved.viewport[0],saved.viewport[1],saved.viewport[2],saved.viewport[3],saved.minZ,saved.maxZ};
             rasterScissor={saved.scissor[0],saved.scissor[1],saved.scissor[2],saved.scissor[3]};
         }
@@ -10776,7 +10776,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const IsolatedVehicleKey now{ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
             PresentEpoch,input.nativeFrame,input.pose,input.player};
         if(ExternalAtomicCandidates.device!=device||!replay.key.Same(now)||
-            ExternalAtomicReplayEpoch!=PresentEpoch||!R7NativeStageInputMatches(replay.stageRaster,input)){
+            ExternalAtomicReplayEpoch!=PresentEpoch||!replay.StereoAdmitted()||
+            !R7NativeStageInputMatches(replay.stageRaster,input)){
             replay.failed=true;
             if(replay.key.resource==ExternalAtomicCandidates.generation&&
                 replay.key.present==PresentEpoch&&replay.key.boundary==R7CandidateBoundarySerial){
@@ -10919,7 +10920,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
         replay=OutRunVR::DinoSidecar::NativeVehicleStockReplay{};
         replay.key=key;
         replay.stageRaster=prepared;
-        return true;
+        std::memcpy(replay.stageRaster.view,eyeView,sizeof(eyeView));
+        std::memcpy(replay.stageRaster.projection,eyeProjection,sizeof(eyeProjection));
+        if(!replay.stereoWitness.Capture(stereo,slots))return false;
+        replay.stereoCurrent=[](const NativeVehicleStereoWitness& witness) noexcept {
+            return witness.pose==FrameStereoPoseSequence&&
+                witness.Matches(FrameStereoMetadata,ExternalAtomicCandidates.simultaneousTargets);
+        };
+        return replay.StereoAdmitted();
     }
     OutRunVR::DinoSidecar::IsolatedStageResult FinishNativeVehicleReplacement(
         IDirect3DDevice9* device,const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,
@@ -10939,7 +10947,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 R7NativePublicationRaster={};
             }
         };
-        if(!replay.Ready()||!replay.key.Same(now)||!NativeVehicleReplacementBackendReady()||
+        if(!replay.Ready()||!replay.key.Same(now)||!replay.StereoAdmitted()||!NativeVehicleReplacementBackendReady()||
             !R7NativeStageInputMatches(replay.stageRaster,input)){
             discard();return IsolatedStageResult::Unavailable;
         }
@@ -10951,7 +10959,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         if(result!=IsolatedStageResult::Complete||!R7StagedVehicle.Same(replay.key)){
             discard();return result==IsolatedStageResult::DirtyRestore?result:IsolatedStageResult::Unavailable;
         }
-        if(!R7NativeStageInputMatches(replay.stageRaster,input)){
+        if(!replay.StereoAdmitted()||!R7NativeStageInputMatches(replay.stageRaster,input)){
             discard();return IsolatedStageResult::Unavailable;
         }
         // Finish invokes the native publication validator after the last
@@ -10990,7 +10998,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
         const bool admitted=R7StagedVehicleCurrent(device);
         if(!frameOwner())return reject(false);
         if(!verify())return reject(frameOwner());
-        if(!admitted||serial!=R7AuxiliaryContentSerial||!R7StagedVehicle.Same(replay.key)||
+        if(!admitted||!replay.StereoAdmitted()||serial!=R7AuxiliaryContentSerial||!R7StagedVehicle.Same(replay.key)||
             !R7NativeCompletedVehicle.Same(replay.key)||
             !R7NativeStageInputMatches(replay.stageRaster,input)||
             !R7NativeStageInputMatches(replay.stageRaster,R7NativePublicationInput)){

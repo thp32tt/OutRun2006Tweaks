@@ -245,8 +245,40 @@ struct NativeVehicleStageRaster {
             !std::memcmp(centerProjection,&input.centerProjection,sizeof(centerProjection));
     }
 };
+// Render-thread only: keep the admission projection and MRT layout across
+// the original native callback, including its offscreen producer gaps.
+struct NativeVehicleStereoWitness {
+    float fov[2][4]{};
+    std::uint64_t pose=0;
+    unsigned targets=0;
+    template<class Stereo>
+    bool Capture(const Stereo& stereo,unsigned slots) noexcept {
+        static_assert(sizeof(fov)==2*sizeof(stereo.eyeFov[0]));
+        if(!stereo.valid||!stereo.poseSequence||!slots||slots>4)return false;
+        std::memcpy(fov,&stereo.eyeFov[0],sizeof(fov));
+        pose=stereo.poseSequence;targets=slots;
+        return true;
+    }
+    template<class Stereo>
+    bool Matches(const Stereo& stereo,unsigned slots) const noexcept {
+        return pose&&targets&&targets<=4&&targets==slots&&stereo.valid&&
+            pose==stereo.poseSequence&&
+            !std::memcmp(fov,&stereo.eyeFov[0],sizeof(fov));
+    }
+};
 struct NativeVehicleStockReplay {
     IsolatedVehicleKey key{};
+    NativeVehicleStereoWitness stereoWitness{};
+    bool (*stereoCurrent)(const NativeVehicleStereoWitness&) noexcept=nullptr;
+    // Standalone receipt accounting does not own renderer metadata.
+    // R7 admission and its stage boundaries require a bound witness.
+    bool StereoCurrent() const noexcept {
+        return !stereoWitness.pose?stereoCurrent==nullptr:
+            stereoCurrent&&stereoCurrent(stereoWitness);
+    }
+    bool StereoAdmitted() const noexcept {
+        return stereoWitness.pose==key.pose&&key.pose&&stereoCurrent&&StereoCurrent();
+    }
     unsigned opened=0,closed=0,physicalDepth=0,physicalEntries=0;
     // Upper HUD/world owners must close their physical restore before a
     // balanced raw-eye FIFO can authorize a queue boundary or publication.

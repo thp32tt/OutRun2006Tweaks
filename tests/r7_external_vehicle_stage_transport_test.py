@@ -1082,7 +1082,7 @@ int main(){
     // Exercise the actual native queue begin/end caller, not just the
     // StageNativeVehicleQueueBoundary helper. Intermediate operations
     // perform no extra vehicle draw but must check the immutable owner.
-    for(unsigned closing=0;closing<2;++closing)for(unsigned fault=0;fault<6;++fault){
+    for(unsigned closing=0;closing<2;++closing)for(unsigned fault=0;fault<9;++fault){
         Fixture f;NativeVehicleStockReplay receipt{};
         assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
         receipt.orderedStage=true;receipt.opaqueStaged=fault!=4;
@@ -1097,12 +1097,35 @@ int main(){
         if(fault==2){++R7CandidateBoundarySerial;ExternalAtomicReplayEpoch=PresentEpoch;}
         if(fault==3)++f.input.nativeFrame;
         if(fault==5)ExternalAtomicReplayEpoch=0;
+        if(fault==6)FrameStereoMetadata.eyeFov[1].angleLeft+=0.125f;
+        if(fault==7)ExternalAtomicCandidates.simultaneousTargets=2;
+        if(fault==8)FrameStereoMetadata.valid=false;
         if(closing)receipt.CloseAtBoundary(true);else receipt.OpenAtBoundary(true);
         assert(receipt.failed==bool(fault)&&!rawCalls);
         assert(receipt.opened==2&&receipt.closed==(closing?2u:1u));
         assert(ExternalAtomicReplayEpoch==(fault>=3?0u:PresentEpoch));
         if(fault)assert(!receipt.StockOnly()&&!receipt.Ready()&&!f.Transfer().handled&&!copyCalls);
         ++cases;
+    }
+    // The first opaque stage uses the admission pair, not a fresh pose
+    // or native inverse sampled after the original leaf starts.
+    for(unsigned fault=0;fault<4;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=true;receipt.stageContext=&f;
+        receipt.stageBoundary=[](void* context,NativeVehicleStockReplay& r,bool before) noexcept{
+            auto& x=*static_cast<Fixture*>(context);
+            return StageNativeVehicleQueueBoundary(&x.d,x.input,r,before);
+        };
+        ScopedNativeVehicleStockReplay scope(receipt);
+        if(fault==1)nativeEyes[1][12]=0.08f;
+        if(fault==2)FrameStereoMetadata.eyeFov[0].angleLeft-=0.125f;
+        if(fault==3)ExternalAtomicCandidates.simultaneousTargets=2;
+        receipt.OpenAtBoundary(true);
+        assert(receipt.opaqueStaged==(!fault)&&receipt.failed==bool(fault));
+        assert(rawCalls==(fault?0u:8u));
+        if(fault)assert(!ExternalAtomicReplayEpoch&&!receipt.StockOnly());
+        f.Restored();f.LiveUnchanged();++cases;
     }
     // A whole-vehicle stage must keep the original MRT layout from
     // admission through both eyes, not silently snapshot a changed layout.
