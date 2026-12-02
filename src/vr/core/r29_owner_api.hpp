@@ -126,13 +126,16 @@ namespace OutRunVRStereo
         bool CaptureClip(IDirect3DDevice9* device,const D3DVIEWPORT9& viewport) noexcept;
         bool ApplyClip(IDirect3DDevice9* device,IDirect3DSurface9* rt,
             IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) const noexcept;
+        bool VerifyStockWvp(IDirect3DDevice9* device,const float* wvp) const noexcept;
+        bool VerifyStockGraph(IDirect3DDevice9* device,IDirect3DSurface9* rt,
+            IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) const noexcept;
         bool RestoreWvp(IDirect3DDevice9* device,const float* wvp) const noexcept;
         bool Restore(IDirect3DDevice9* device,IDirect3DSurface9* rt,
             IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,
             const float* wvp,bool restoreWvp,bool depthless=false) const noexcept;
         void Complete(bool restored) noexcept;
-        void Complete(bool restored,IDirect3DDevice9* device,IDirect3DSurface9* rt,
-            IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) noexcept;
+        bool Complete(bool restored,IDirect3DDevice9* device,IDirect3DSurface9* rt,
+            IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,bool pairOk=true) noexcept;
     };
     bool R29OwnerStereoWanted() noexcept;
     bool R29OwnerTargetIsBackBuffer() noexcept;

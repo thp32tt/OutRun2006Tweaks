@@ -1390,11 +1390,31 @@ namespace OutRunVRStereo
         return !nativeClipKnown_||R7ApplyNativeEyeClip(device,true,nativeClip_,rt,depth,viewport,
             generation_,{present_,boundary_});
     }
+    bool R29OwnerEyeScope::VerifyStockWvp(IDirect3DDevice9* device,const float* wvp) const noexcept
+    {
+        if(!Current())return false;
+        if(!NativeActive())return true;
+        if(!device||!wvp)return false;
+        const auto serial=ContentSerial();
+        float actual[16]{};
+        // Candidate admission may be revoked by this read. Stock state
+        // remains valid only if the physical constants and lifetime agree.
+        return SUCCEEDED(device->GetVertexShaderConstantF(
+            OutRunWvpRegister,actual,OutRunWvpRegisterCount))&&
+            Current()&&ContentSerial()==serial&&std::memcmp(actual,wvp,sizeof(actual))==0;
+    }
+    bool R29OwnerEyeScope::VerifyStockGraph(IDirect3DDevice9* device,IDirect3DSurface9* rt,
+        IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) const noexcept
+    {
+        return Current()&&(!NativeActive()||
+            (R7VerifyNativeOuterRestore(device,rt,depth,viewport,generation_,
+                nativeClipKnown_?&nativeClip_:nullptr)&&Current()));
+    }
     bool R29OwnerEyeScope::RestoreWvp(IDirect3DDevice9* device,const float* wvp) const noexcept
     {
         // A failed c64 write must still attempt c65..c67 independently,
         // unless a driver callback retired this exact resource generation.
-        return Current()&&RestoreWvpOneRegisterAtATime(device,wvp)&&Current();
+        return Current()&&RestoreWvpOneRegisterAtATime(device,wvp)&&VerifyStockWvp(device,wvp);
     }
     bool R29OwnerEyeScope::Restore(IDirect3DDevice9* device,IDirect3DSurface9* rt,
         IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,
@@ -1405,7 +1425,7 @@ namespace OutRunVRStereo
             const bool restored=RestoreRightPassState(device,rt,depth,viewport,wvp,restoreWvp,
                 generation_,{present_,boundary_});
             const bool clip=Current()&&ApplyClip(device,rt,depth,viewport);
-            return restored&&clip&&Current();
+            return restored&&clip&&Current()&&(!restoreWvp||VerifyStockWvp(device,wvp));
         }
         // Preserve the proven null-depth fast route, with independent
         // restoration after ordinary HRESULT failure but never after Reset.
@@ -1424,13 +1444,16 @@ namespace OutRunVRStereo
         scope.owner=nativeOwner_;scope.key=nativeKey_;nativeOwner_=nullptr;
         scope.Complete(restored&&Current());
     }
-    void R29OwnerEyeScope::Complete(bool restored,IDirect3DDevice9* device,IDirect3DSurface9* rt,
-        IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport) noexcept
+    bool R29OwnerEyeScope::Complete(bool restored,IDirect3DDevice9* device,IDirect3DSurface9* rt,
+        IDirect3DSurface9* depth,const D3DVIEWPORT9& viewport,bool pairOk) noexcept
     {
+        // Prove the live stock graph even if the private candidate failed.
+        // A dirty stock graph cannot authorize a stock Present descriptor.
+        const bool stockOk=restored&&VerifyStockGraph(device,rt,depth,viewport);
         R7NativeOuterRasterScope scope(false);
         scope.owner=nativeOwner_;scope.key=nativeKey_;nativeOwner_=nullptr;
-        scope.stockClip=nativeClip_;scope.clipKnown=nativeClipKnown_;
-        scope.Complete(restored&&Current(),device,rt,depth,viewport);
+        scope.Complete(stockOk&&pairOk&&Current());
+        return stockOk&&Current();
     }
 
     bool R29OwnerStereoWanted() noexcept

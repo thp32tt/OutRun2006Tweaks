@@ -1157,7 +1157,7 @@ struct Fixture {
 int main(){unsigned cases=0;
     // Actual complete upper R33 fast-world and R30 XYZRHW functions,
     // including real R29/R32 ownership, raw candidate FIFO and stock fallback.
-    for(unsigned route=0;route<2;++route)for(unsigned fault=0;fault<14;++fault){
+    for(unsigned route=0;route<2;++route)for(unsigned fault=0;fault<17;++fault){
         if(route==1&&(fault==4||fault==5||fault==9||fault>=12))continue;
         Fixture f;upperFault=fault;upperStable=upperPair=upperStock=upperPrivate=0;
         NativeVehicleStockReplay receipt{};
@@ -1190,6 +1190,9 @@ int main(){unsigned cases=0;
                     if((fault==9||fault==12)&&right)f.d.wvpReadMismatch=true;
                     if(fault==13&&right)f.d.onWvpRead=+[](IDirect3DDevice9* d){d->onWvpRead=nullptr;ExternalAtomicReplayEpoch=0;};
                     if(fault==3&&route==1&&!right)f.d.onViewportRead=+[](IDirect3DDevice9* d){d->onViewportRead=nullptr;UpperRetireDraw(d);};
+                    if(fault==14&&!right)f.d.vp.X=17;
+                    if(fault==15&&right)f.d.wvpReadFail=true;
+                    if(fault==16&&right)f.d.onWvpRead=+[](IDirect3DDevice9* d){d->onWvpRead=nullptr;d->rt=&*RightEyeSurface;};
                     if(fault==2&&right)return E_FAIL;
                 }
                 return S_OK;
@@ -1210,6 +1213,8 @@ int main(){unsigned cases=0;
             if(fault==2)assert(!receipt.Ready()&&FrameRightDrawFailed);
             if(fault==13)assert(!receipt.Ready()&&!FrameRightDrawFailed&&f.d.wvpReads==initialWvpReads+1);
             if(fault==10)assert(!upperPrivate&&f.d.clipReads==initialClipReads&&f.d.wvpReads==initialWvpReads);
+        }else if(fault==14){
+            assert(hr==S_OK&&upperStock==1&&!upperStable&&!upperPair&&FrameRightDrawFailed&&!receipt.Ready());
         }else{
             assert(FAILED(hr)&&!upperStable&&!upperPair&&(!receipt.Ready()||receipt.key.present!=PresentEpoch||receipt.key.resource!=ExternalAtomicCandidates.generation));
             if(fault==3||fault==4||fault==5){assert(upperStock==(route==1?1u:0u));if(!route)assert(!f.d.rtWrites);}
@@ -1235,6 +1240,32 @@ int main(){unsigned cases=0;
         assert(SUCCEEDED(hr)==(fault==0||fault==4));
         assert(c.draw==unsigned(fault==0||fault==3||fault==4));
         if(fault==1||fault==4)assert(!c.active);
+        ++cases;
+    }
+
+    for(unsigned fault=0;fault<7;++fault){
+        Fixture f;NativeVehicleStockReplay receipt{};
+        assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
+        receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
+        receipt.opened=receipt.closed=3;receipt.physicalEntries=3;
+        receipt.omitted[0]=receipt.omitted[1]=1;
+        ScopedNativeVehicleStockReplay native(receipt);
+        if(fault==6)ExternalAtomicReplayEpoch=0;
+        R29OwnerEyeScope scope;
+        assert(scope.CaptureClip(&f.d,f.d.vp));
+        float constants[16]{};constants[0]=19;
+        const auto reads=f.d.wvpReads;
+        if(fault==1)f.d.wvpReadMismatch=true;
+        if(fault==2)f.d.wvpReadFail=true;
+        if(fault==3)ExternalAtomicReplayEpoch=0;
+        if(fault==4)f.d.onWvpRead=+[](IDirect3DDevice9* d){d->onWvpRead=nullptr;UpperRetire();};
+        const bool wvp=scope.RestoreWvp(&f.d,constants);
+        assert(wvp==(fault==0||fault==3||fault==5||fault==6));
+        assert(f.d.wvpReads==reads+unsigned(fault!=6));
+        if(fault==5)f.d.rt=&f.stock[1];
+        const bool restored=scope.Complete(wvp,&f.d,&f.stock[0],&f.stockZ[0],f.d.vp,false);
+        assert(restored==(fault==0||fault==3||fault==6));
+        assert(!receipt.outerRasterScopes);
         ++cases;
     }
 

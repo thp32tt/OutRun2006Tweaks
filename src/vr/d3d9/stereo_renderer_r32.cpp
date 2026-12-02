@@ -372,19 +372,9 @@ namespace OutRunVRStereo
             if(!scope.Current())return false;
             const bool batch=R32SetWvpBatch(device,constants);
             if(!scope.Current())return false;
-            if(!batch&&!scope.RestoreWvp(device,constants))return false;
-            // Stock WVP proof is independent of candidate admission. A
-            // candidate-only veto must not poison restored stock, but a
-            // physical mismatch, failed read or retired frame still must.
-            if(scope.NativeActive()){
-                const auto serial=scope.ContentSerial();
-                float actual[16]{};
-                if(!scope.Current()||FAILED(device->GetVertexShaderConstantF(
-                    R30SupportWvpFirstRegister,actual,R30SupportWvpRegisterCount))||
-                    !scope.Current()||scope.ContentSerial()!=serial||
-                    std::memcmp(actual,constants,sizeof(actual)))return false;
-            }
-            return scope.Current();
+            // The one-register rollback also performs the physical stock proof.
+            // Do not duplicate that read when the batched upload failed.
+            return batch?scope.VerifyStockWvp(device,constants):scope.RestoreWvp(device,constants);
         }
 
         bool R32RestoreRightPassState(IDirect3DDevice9* device,

@@ -6622,7 +6622,7 @@ namespace OutRunVRStereo
                 if(!outer.Current())rightHr=E_FAIL;
                 restoreOk=outer.Restore(device,savedRt,savedDepth,state.viewport,nullptr,false,depthlessPass);
             }
-            outer.Complete(SUCCEEDED(rightHr)&&restoreOk,device,savedRt,savedDepth,state.viewport);
+            restoreOk=outer.Complete(restoreOk,device,savedRt,savedDepth,state.viewport,SUCCEEDED(rightHr));
             if(!outer.Current())return E_FAIL;
 
             // Left success does not prove the right GPU Draw/restore.
@@ -8471,6 +8471,11 @@ namespace OutRunVRStereo
                 R30CaptureSkyGlowSceneBeforeHud(device);
             if(!outer.CaptureClip(device,savedViewport)||!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
 
+            // Ordinary HUD remains getter-free. Preserve the pre-LEFT
+            // stock attachments only for an active native replay leaf.
+            auto* const originalRt=outer.NativeActive()?R29OwnerBorrowTrackedRenderTarget():nullptr;
+            auto* const originalDepth=outer.NativeActive()?R29OwnerCaptureFrameSnapshot().trackedDepthStencil:nullptr;
+
             // From this point the draw is owned by R30. The steady-state frame
             // intentionally has no complete independent mono history.
             bool leftWvpOk = false;
@@ -8486,9 +8491,10 @@ namespace OutRunVRStereo
                     R30ScopedInternalPass guard;
                     restored = outer.RestoreWvp(device, original);
                 }
+                restored=restored&&outer.VerifyStockGraph(device,originalRt,originalDepth,savedViewport);
+                if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
                 if (!restored)
                 {
-                    if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);
                     // No HUD primitive was drawn yet, but failed c64 rollback
                     // still leaves the current eye submission unusable.
                     R29OwnerMarkRightDrawFailed();
@@ -8617,7 +8623,10 @@ namespace OutRunVRStereo
                 postLeftViewport.Height == savedViewport.Height &&
                 postLeftViewport.MinZ == savedViewport.MinZ &&
                 postLeftViewport.MaxZ == savedViewport.MaxZ;
-            if (!postLeftViewportStable)
+            const bool stockGraphStable=postLeftViewportStable&&
+                outer.VerifyStockGraph(device,originalRt,originalDepth,savedViewport);
+            if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
+            if (!stockGraphStable)
             {
                 bool restored = false;
                 {
@@ -8714,15 +8723,7 @@ namespace OutRunVRStereo
                 if(!outer.Current())rightHr=E_FAIL;
                 restoreOk=outer.Restore(device,savedRt,savedDepth,savedViewport,original,true,depthlessPass);
             }
-            bool nativeRestored=restoreOk;
-            if(outer.NativeActive()&&nativeRestored&&outer.NativeCurrent()){
-                const auto serial=outer.ContentSerial();
-                float wvp[16]{};
-                nativeRestored=SUCCEEDED(device->GetVertexShaderConstantF(
-                    R30SupportWvpFirstRegister,wvp,R30SupportWvpRegisterCount))&&
-                    outer.ReadbackCurrent(serial)&&std::memcmp(wvp,original,sizeof(wvp))==0;
-            }
-            outer.Complete(SUCCEEDED(rightHr)&&nativeRestored,device,savedRt,savedDepth,savedViewport);
+            restoreOk=outer.Complete(restoreOk,device,savedRt,savedDepth,savedViewport,SUCCEEDED(rightHr));
             if(!outer.Current())return R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL));
 
             // Never publish a completed stereo draw or its pose metadata

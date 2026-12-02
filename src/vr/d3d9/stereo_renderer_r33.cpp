@@ -780,6 +780,7 @@ namespace OutRunVRStereo
                     R32ReviewInternalStereoPassScope guard;
                     rolledBack = R32ReviewRestoreWvp(device, draw.originalConstants,eyeScope);
                 }
+                rolledBack=rolledBack&&eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport);
                 if(!eyeScope.Current())return {true,E_FAIL};
                 if (!rolledBack)
                 {
@@ -822,6 +823,25 @@ namespace OutRunVRStereo
                 if (!restored)
                     R32ReviewNoteRestoreFailure("R33 fast left draw c64");
                 R32ReviewArmStereoRecoverySafety();
+                return result;
+            }
+
+            if(!eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport))
+            {
+                if(!eyeScope.Current())return {true,E_FAIL};
+                bool restored=false;
+                {
+                    R32ReviewInternalStereoPassScope guard;
+                    restored=R32ReviewRestoreWvp(device, draw.originalConstants,eyeScope);
+                }
+                if(!eyeScope.Current())return {true,E_FAIL};
+                R32ReviewMarkFrameRightDrawFailed();
+                R33InvalidateRightForLeftWrite(mayWriteDepth,mayWriteStencil);
+                R32ReviewReportStereoFailure(OutRunVR::StereoFailureRightStateFailed,site,E_FAIL);
+                if(!restored)R32ReviewNoteRestoreFailure("R33 post-left stock graph c64");
+                R32ReviewArmStereoRecoverySafety();
+                result.hr=OutRunVR::R30StateRestore::ResultAfterRestore(
+                    result.hr,restored,static_cast<HRESULT>(E_FAIL));
                 return result;
             }
 
@@ -877,7 +897,7 @@ namespace OutRunVRStereo
                     draw.originalConstants, true, depthlessPass, skipSavedViewportRestore,eyeScope);
             }
 
-            eyeScope.Complete(restoreOk&&SUCCEEDED(rightHr),device,savedRt,savedDepth,savedViewport);
+            restoreOk=eyeScope.Complete(restoreOk,device,savedRt,savedDepth,savedViewport,SUCCEEDED(rightHr));
             if(!eyeScope.Current())return {true,E_FAIL};
             // Never publish a completed stereo draw or its pose metadata
             // before BOTH physical eyes and the game render state are valid.
@@ -1001,6 +1021,7 @@ namespace OutRunVRStereo
                     R32ReviewInternalStereoPassScope guard;
                     rolledBack = R32ReviewRestoreWvp(device, original,eyeScope);
                 }
+                rolledBack=rolledBack&&eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport);
                 if(!eyeScope.Current())return {true,E_FAIL};
                 if (!rolledBack)
                 {
@@ -1210,8 +1231,9 @@ namespace OutRunVRStereo
                     OutRunVR::GameSemantic::CurrentProjectedMarker();
                 if (!marker || !marker->valid)
                     return OutRunVR::RankMarker::PhysicalRankSource{};
+                const auto markerBefore=*marker;
                 DWORD fvf = 0;
-                if (FAILED(device->GetFVF(&fvf)))
+                if (!eyeScope.Current()||FAILED(device->GetFVF(&fvf))||!eyeScope.Current())
                     return OutRunVR::RankMarker::PhysicalRankSource{};
                 std::uintptr_t shader = 0;
                 std::uint64_t shaderEpoch = 0;
@@ -1220,7 +1242,7 @@ namespace OutRunVRStereo
                     return OutRunVR::RankMarker::PhysicalRankSource{};
                 return OutRunVR::RankMarker::PhysicalRankSource{
                     cmd.scope, cmd.producer, cmd.queued,
-                    cmd.queueNode, cmd.queueEpoch, *marker,
+                    cmd.queueNode, cmd.queueEpoch, markerBefore,
                     OutRunVRRenderer::GetCurrentLatchedPoseEpoch(),
                     R29OwnerTopLevelDrawSerial(), fvf, shader, shaderEpoch
                 };
@@ -1566,6 +1588,25 @@ namespace OutRunVRStereo
                 return result;
             }
 
+            if(!eyeScope.VerifyStockGraph(device,savedRt,savedDepth,savedViewport))
+            {
+                if(!eyeScope.Current())return {true,E_FAIL};
+                bool restored=false;
+                {
+                    R32ReviewInternalStereoPassScope guard;
+                    restored=R32ReviewRestoreWvp(device, original,eyeScope);
+                }
+                if(!eyeScope.Current())return {true,E_FAIL};
+                R32ReviewMarkFrameRightDrawFailed();
+                R33InvalidateRightForLeftWrite(mayWriteDepth,mayWriteStencil);
+                R32ReviewReportStereoFailure(OutRunVR::StereoFailureRightStateFailed,site,E_FAIL);
+                if(!restored)R32ReviewNoteRestoreFailure("R33 post-left stock graph c64");
+                R32ReviewArmStereoRecoverySafety();
+                result.hr=OutRunVR::R30StateRestore::ResultAfterRestore(
+                    result.hr,restored,static_cast<HRESULT>(E_FAIL));
+                return result;
+            }
+
             // Reliable StateBlock/setter tracking proves that neither eye has
             // a depth attachment. Do not submit null depth bindings twice per
             // primitive; unreliable tracking retains the full restore path.
@@ -1685,7 +1726,7 @@ namespace OutRunVRStereo
                     device, savedRt, savedDepth, savedViewport, original, true, depthlessPass, skipSavedViewportRestore,eyeScope);
             }
 
-            eyeScope.Complete(restoreOk&&SUCCEEDED(rightHr),device,savedRt,savedDepth,savedViewport);
+            restoreOk=eyeScope.Complete(restoreOk,device,savedRt,savedDepth,savedViewport,SUCCEEDED(rightHr));
             if(!eyeScope.Current())return {true,E_FAIL};
             // Pair only physical R33 HUD submissions; R30 early routes
             // remain explicitly UNVERIFIED (not mislabelled mono).
