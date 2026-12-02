@@ -4149,17 +4149,28 @@ namespace OutRunVRStereo
         R7AuxiliaryFillProof R7CaptureDeferredClearGraph(IDirect3DDevice9* device,
             std::uint64_t retainedSerial=0,bool explicitBinding=false,
             IDirect3DSurface9* expectedRT=nullptr,IDirect3DSurface9* expectedZ=nullptr,
-            bool allowStandaloneDepth=false,bool ownedTransfer=false) noexcept
+            bool allowStandaloneDepth=false,bool ownedTransfer=false,bool rawStock=false) noexcept
         {
             auto& pair=ExternalAtomicCandidates;
+            const R7NativeAuxiliaryStamp nativeStamp{};
+            if(rawStock&&(!ownedTransfer||explicitBinding||!nativeStamp.NeedsPhysicalTicket()||
+                R7CandidateResetInFlight||R7VehicleStageInFlight||
+                OutRunVR::DinoSidecar::ActiveExternalStereoMesh))return {};
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             const auto serial=R7AuxiliaryContentSerial;
             const UINT slots=pair.simultaneousTargets;
             auto current=[&](){return epoch&&epoch==PresentEpoch&&epoch==ExternalAtomicReplayEpoch&&
                 pair.device==device&&pair.generation==generation&&boundary==R7CandidateBoundarySerial&&
                 serial==R7AuxiliaryContentSerial&&R7AuxiliaryCreationCovered&&R7CandidateReadbackCovered&&
-                !InternalStereoPass&&pair.sceneTransferInFlight==ownedTransfer&&
-                StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&IsGameDevice(device);};
+                InternalStereoPass==rawStock&&pair.sceneTransferInFlight==ownedTransfer&&
+                StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&IsGameDevice(device)&&
+                (!rawStock||(nativeStamp.Allowed()&&nativeStamp.NeedsPhysicalTicket()&&
+                    !R7CandidateResetInFlight&&!R7VehicleStageInFlight&&
+                    !OutRunVR::DinoSidecar::ActiveExternalStereoMesh))&&
+                generation==pair.generation&&epoch==PresentEpoch&&epoch==ExternalAtomicReplayEpoch&&
+                boundary==R7CandidateBoundarySerial&&serial==R7AuxiliaryContentSerial&&
+                slots==pair.simultaneousTargets&&InternalStereoPass==rawStock&&
+                pair.sceneTransferInFlight==ownedTransfer;};
             if(!slots||slots>4||!current())return {};
             bool hasScene=false;
             for(const auto& c:pair.sceneCopies)
@@ -4266,11 +4277,12 @@ namespace OutRunVRStereo
                 if(a.deferredColors[n]!=b.deferredColors[n]||a.deferredIds[n]!=b.deferredIds[n])return false;
             return true;
         }
-        bool R7DeferredGraphMatches(IDirect3DDevice9* device,const R7AuxiliaryFillProof& proof,bool ownedTransfer=false) noexcept
+        bool R7DeferredGraphMatches(IDirect3DDevice9* device,const R7AuxiliaryFillProof& proof,
+            bool ownedTransfer=false,bool rawStock=false) noexcept
         {
             return proof.Current()&&proof.awaitingUnbind&&proof.deferredClear&&
                 R7SameDeferredGraph(proof,R7CaptureDeferredClearGraph(device,0,false,nullptr,nullptr,
-                    proof.deferredStandalonePrimary,ownedTransfer))&&proof.Current();
+                    proof.deferredStandalonePrimary,ownedTransfer,rawStock))&&proof.Current();
         }
         // A verified binding changes no pixels. Carry only the clear
         // components whose complete physical coverage remains proven.
@@ -5626,17 +5638,24 @@ namespace OutRunVRStereo
                 ActiveOcclusionQueries.load(std::memory_order_acquire)!=0)return false;
             if(clear&&(clearFlags&~(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)))return false;
             if(!expectedDepth&&clear&&(clearFlags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)))return false;
-            // A raw upper owner may extend an already-proven offscreen
-            // producer, never seed an unknown internal target. The actual
-            // tracked RT/Z/MRT, native FIFO and transfer reservation below
-            // still have to agree. Do not relax InternalStereoPass globally.
+            // A raw upper owner may extend a proven offscreen producer or
+            // initialize a fresh creation-tagged graph with exact full Clear
+            // arguments or an uninterrupted deferred seed. The normal
+            // same-eye source/retained-Z selection, actual attachments and
+            // native ticket still have to agree; never admit an unknown draw.
             if(rawStock){
                 if(TargetIsBackBuffer()||R7CandidateResetInFlight||R7VehicleStageInFlight||
                     pair.sceneTransferInFlight||ActiveExternalStereoMesh||!ActiveNativeVehicleStockReplay)return false;
                 bool known=false;
                 for(const auto& c:pair.sceneCopies)
                     known|=c.stock==target&&c.mirror&&c.epoch==PresentEpoch&&c.boundary==R7CandidateBoundarySerial;
-                if(!known)return false;
+                const bool exactSeed=clear&&fullClear&&clearArgsKnown&&
+                    (clearFlags&(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER));
+                const auto& pending=R7AuxiliaryFill;
+                const bool deferredSeed=!clear&&pending.Current()&&pending.awaitingUnbind&&
+                    pending.deferredClear&&pending.surface==target&&pending.deferredGraphSlots&&
+                    pending.deferredGraphDepth==expectedDepth;
+                if(!known&&!exactSeed&&!deferredSeed)return false;
             }
             R7SceneTransferScope transfer(pair);
             if(!transfer.Current()){
@@ -5786,7 +5805,7 @@ namespace OutRunVRStereo
             const bool deferredGraph=selected==count&&!knownTarget&&!clear&&deferred.Current()&&deferred.awaitingUnbind&&
                 deferred.deferredClear&&deferred.surface==target&&
                 (deferred.deferredGraphSlots?deferred.deferredGraphDepth:deferred.depth)==expectedDepth&&
-                (!deferred.deferredGraphSlots||R7DeferredGraphMatches(device,deferred,true));
+                (!deferred.deferredGraphSlots||R7DeferredGraphMatches(device,deferred,true,rawStock));
             const bool delayedColor=deferredGraph&&(deferred.deferredFlags&D3DCLEAR_TARGET);
             const bool delayedDepth=deferredGraph&&!delayedColor&&expectedDepth&&
                 deferred.deferredGraphSlots&&(deferred.deferredFlags&D3DCLEAR_ZBUFFER);
@@ -5797,7 +5816,7 @@ namespace OutRunVRStereo
             const DWORD missingDepth=(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)&~clearFlags;
             const DWORD deferredDepthFlags=fullColor&&selected==count&&!knownTarget&&expectedDepth&&
                 deferred.Current()&&deferred.deferredGraphSlots&&!deferred.deferredDepthOwner&&
-                deferred.deferredGraphDepth==expectedDepth&&R7DeferredGraphMatches(device,deferred,true)?
+                deferred.deferredGraphDepth==expectedDepth&&R7DeferredGraphMatches(device,deferred,true,rawStock)?
                 deferred.deferredFlags&missingDepth:0u;
             const bool deferredDepthSeed=deferredDepthFlags!=0;
             if(!frameCurrent(before))return decline();
@@ -9708,8 +9727,9 @@ const auto deadline=GetTickCount64()+1;
             auto rasterCurrent=[&](){return current()&&writerCurrent()&&R7CandidateBoundarySerial==boundary&&
                 PresentEpoch==epoch&&ExternalAtomicReplayEpoch==epoch;};
             auto successor=[&](){return PresentEpoch!=epoch||R7CandidateBoundarySerial!=boundary;};
-            // An already-proven scene-derived RTT may be extended by the
-            // actual raw caller, including UP input restoration, not an inferred main-eye projection.
+            // Extend or fully initialize an eye-specific RTT through the raw
+            // owner, including exact Clear/UP inputs and physical restoration.
+            // No main-eye projection is inferred for offscreen attachments.
             HRESULT auxResult=E_FAIL;bool auxDirty=false;
             if(!OutRunVR::DinoSidecar::ActiveExternalStereoMesh&&
                 R7TrySceneAuxiliaryRaster(device,drawCall,clearFlags!=0,auxResult,auxDirty,
