@@ -2730,3 +2730,54 @@ with tempfile.TemporaryDirectory() as temp:
     cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
+
+# Exercise the actual production nested dashboard boundary, not a duplicate
+# implementation. The mock deliberately leaves dashboard state installed even
+# when its Apply reports success; no glass may use the old body cache.
+pipeline=gpu[gpu.index("auto configureMeshPipeline="):gpu.index("float eye[4]{};",gpu.index("auto configureMeshPipeline="))]
+for required in ("SetTransform(D3DTS_WORLD,&world)", "SetTransform(D3DTS_VIEW,&view)",
+                 "SetTransform(D3DTS_PROJECTION,&projection)", "pbrShaders_.BindGuarded",
+                 "SetSamplerState(1,D3DSAMP_MAXMIPLEVEL", "SetSamplerState(2,D3DSAMP_MAXMIPLEVEL",
+                 "ConfigureExternalRasterCoverage", "ConfigureExternalTextureRouting"):
+    assert required in pipeline
+assert "if(!configureMeshPipeline())hr=E_FAIL;" in pipeline
+a=gpu.index("          if(pass==1u&&between){")
+interleave=gpu[a:gpu.index("          for(unsigned order=",a)]
+interleave_stub=r'''
+#include <cassert>
+#include <iostream>
+using HRESULT=int;constexpr int S_OK=0,E_FAIL=-1;bool SUCCEEDED(int x){return x>=0;}
+struct Between {void* context;bool (*draw)(void*,bool&);};
+struct TextureCache {bool valid=true;void Invalidate(){valid=false;}};
+struct Input {int fault,calls=0,setup=0;bool live=true;int world=99;};
+int main(){unsigned cases=0;for(int fault=0;fault<6;++fault){
+ Input in{fault};int world=7,lastWorld=42;unsigned MaxMaterials=512,lastMaterial=3;
+ bool passBound=true,interleaveDirty=false,interleaveFailed=false;TextureCache textureBinding;HRESULT hr=S_OK;
+ auto current=[&](){return in.live;};
+ Between b{&in,[](void* ctx,bool& dirty){auto& i=*static_cast<Input*>(ctx);++i.calls;i.world=99;
+  if(i.fault==2)dirty=true;
+  if(i.fault==3)i.live=false;
+  return i.fault!=1;}};
+ auto* between=&b;
+ auto configureMeshPipeline=[&](){++in.setup;if(in.fault==4)return false;in.world=world;
+  if(in.fault==5)in.live=false;
+  return current();};
+ unsigned glass=0;
+ for(unsigned pass=1;pass<2&&SUCCEEDED(hr);++pass){
+'''
+interleave_end=r'''
+ ++glass;
+ }
+ assert(in.calls==1);assert(in.setup==int(fault==0||fault>=4));
+ assert(glass==unsigned(fault==0));assert(interleaveFailed==(fault>=1&&fault<=3));
+ assert(interleaveDirty==(fault==2));
+ if(!fault){assert(lastWorld==world&&in.world==world&&lastMaterial==MaxMaterials&&!passBound&&!textureBinding.valid&&hr==S_OK);}
+ else assert(hr==E_FAIL);
+ ++cases;
+ }std::cout<<"INTERLEAVE_REBIND_PASS "<<cases<<"\n";}
+'''
+with tempfile.TemporaryDirectory() as temp:
+    cpp=Path(temp)/"interleave.cpp";exe=Path(temp)/"interleave"
+    cpp.write_text(interleave_stub+interleave+interleave_end)
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)

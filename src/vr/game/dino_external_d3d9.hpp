@@ -933,6 +933,9 @@ public:
         HRESULT hr=S_OK;
         bool eyeProofOnlyFailure=false;
         const DWORD fvf=D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1;
+        // Re-establish the entire eye pipeline after a nested owner, not just
+        // the texture cache. A successful nested Apply is not a new cache key.
+        auto configureMeshPipeline=[&]() noexcept {
         if(!current() || FAILED(device->SetVertexShader(nullptr)) ||
            !current() || FAILED(device->SetPixelShader(nullptr)) ||
            // A private raw DIP represents exactly one mesh, never native
@@ -1033,6 +1036,9 @@ public:
                 hr=E_FAIL;
             }
         }
+            return SUCCEEDED(hr)&&current();
+        };
+        if(!configureMeshPipeline())hr=E_FAIL;
         float eye[4]{};
         // Use the identical affine inverse as shader bind and R7 stereo
         // updates. Do not overwrite the correct eye with the old rigid-only
@@ -1079,8 +1085,11 @@ public:
             // the body state. Any nested failure vetoes both private eyes.
             if(!current()||!between->draw(between->context,interleaveDirty)||
                 interleaveDirty||!current()){interleaveFailed=true;hr=E_FAIL;break;}
-            // Rebind material/blend at the first glass mesh after the
-            // nested Apply; never reuse a material across an owner boundary.
+            // The dashboard has independently bound its shaders, transforms,
+            // samplers and raster state. Re-establish the body pipeline before
+            // glass; discard every pre-Apply cache, including animated world.
+            if(!configureMeshPipeline()){hr=E_FAIL;break;}
+            lastWorld=world;
             lastMaterial=MaxMaterials;passBound=false;textureBinding.Invalidate();
           }
           for(unsigned order=0;order<(pass?glassCount:meshes_.size());++order) {
