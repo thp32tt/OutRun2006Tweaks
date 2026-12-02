@@ -34,4 +34,48 @@ struct ExternalPbrConstantState {
         return false;
     }
 };
+// Value-only D3D state bank. The caller supplies the exact state keys and
+// the physical getter/setter; never infer a restored value from Apply or
+// from a cached setter. A corrective write is a dirty receipt, even on S_OK.
+template<class Key,class Value,std::size_t Count>
+struct ExternalPhysicalStateBank {
+    std::array<Key,Count> keys{};
+    std::array<Value,Count> values{};
+    template<class Current,class Read>
+    bool Capture(Current current,Read read) noexcept {
+        for(std::size_t i=0;i<Count;++i)
+            if(!current()||!read(keys[i],&values[i])||!current())return false;
+        return current();
+    }
+    static bool Same(const Value& a,const Value& b) noexcept {
+        return std::memcmp(&a,&b,sizeof(Value))==0;
+    }
+    template<class Current,class Read>
+    bool Verify(Current current,Read read) const noexcept {
+        for(std::size_t i=0;i<Count;++i){
+            Value actual{};
+            if(!current()||!read(keys[i],&actual)||!current()||
+                !Same(actual,values[i]))return false;
+        }
+        return current();
+    }
+    template<class Current,class Read,class Write>
+    bool Recover(Current current,Read read,Write write) const noexcept {
+        bool exact=true;
+        for(std::size_t i=0;i<Count;++i){
+            if(!current())return false;
+            Value actual{};
+            const bool matched=read(keys[i],&actual)&&current()&&Same(actual,values[i]);
+            if(!matched){
+                exact=false;
+                if(!current())return false;
+                // Continue independent state repairs even after failure.
+                // The retained transaction performs final joint readback.
+                write(keys[i],values[i]);
+                if(!current())return false;
+            }
+        }
+        return exact&&current();
+    }
+};
 } // namespace OutRunVR::DinoSidecar

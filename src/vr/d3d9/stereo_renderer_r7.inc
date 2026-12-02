@@ -7342,6 +7342,9 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                     R7StagedVehicleStereo.poseSequence==stereo.poseSequence&&
                     std::memcmp(&R7StagedVehicleStereo.eyeFov[0],&stereo.eyeFov[0],2*sizeof(stereo.eyeFov[0]))==0&&
                     ExternalAtomicReplayEpoch==PresentEpoch&&!ExternalAtomicCandidates.sceneTransferInFlight&&!R7VehicleStageInFlight&&
+                    !R7CandidateResetInFlight&&!OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
+                    ActiveOcclusionQueries.load(std::memory_order_acquire)==0&&
+                    !OutRunVR::State::StateBlockTracker::Recording()&&
                     ExternalAtomicCandidates.device==device&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                     ExternalAtomicCandidates.provenLiveColor[0]==BackBuffer&&
                     ExternalAtomicCandidates.provenLiveColor[1]==RightEyeSurface&&

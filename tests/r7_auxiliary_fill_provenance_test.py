@@ -32,7 +32,7 @@ native_semantics=s[s.index("        bool R7NativeNonBodyCommand("):s.index("    
 actual_admission=s[s.index("        bool R7CandidateOffscreenRasterAdmission("):s.index("        bool R7CandidateDisjointOffscreenRaster(",s.index("        bool R7CandidateOffscreenRasterAdmission("))].replace("R7CandidateOffscreenRasterAdmission(","ActualOffscreenAdmission(")
 admission_support=r'''
 bool R7CandidateResetInFlight=false,R7VehicleStageInFlight=false;
-struct {std::uint64_t present=0;} R7StagedVehicle;
+OutRunVR::DinoSidecar::IsolatedVehicleKey R7StagedVehicle{},R7NativeCompletedVehicle{};
 bool TargetIsBackBuffer(){return TrackedRenderTarget==BackBuffer;}
 '''
 actual_seed=s[s.index("enum class R7CandidateSeedResult"):s.index("// A successful seed is ONLY")]
@@ -220,8 +220,8 @@ struct Stamp{void Invalidate(){}} LastMainDepthClearStamp;
 struct InternalPassScope{bool old=InternalStereoPass;InternalPassScope(){InternalStereoPass=true;}~InternalPassScope(){InternalStereoPass=old;}};
 std::atomic<bool> OcclusionQueryTrackingUnavailable{false};std::atomic<int> ActiveOcclusionQueries{0};
 bool R7CandidateOffscreenRasterAdmission(IDirect3DDevice9* d,IDirect3DSurface9* t,bool=false){return d==&game&&d->rt[0]==t&&TrackedRenderTarget==t&&d->depth==TrackedDepthStencil;}
-struct RtHook{template<class H>H stdcall(IDirect3DDevice9* d,UINT slot,IDirect3DSurface9* rt){++d->binds;if(d->binds!=d->skipBind)d->rt[slot]=rt;d->vp={};d->clip={};if(d->onAttachmentBind)d->onAttachmentBind(slot,rt);return d->binds==d->failBind?E_FAIL:S_OK;}} SetRenderTargetHook;
-struct DsHook{template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* z){++d->depthBinds;d->depth=z;if(d->onAttachmentBind)d->onAttachmentBind(4,z);return d->depthBinds==d->failDepthBind?E_FAIL:S_OK;}} SetDepthStencilSurfaceHook;
+struct RtHook{explicit operator bool()const{return true;}template<class H>H stdcall(IDirect3DDevice9* d,UINT slot,IDirect3DSurface9* rt){++d->binds;if(d->binds!=d->skipBind)d->rt[slot]=rt;d->vp={};d->clip={};if(d->onAttachmentBind)d->onAttachmentBind(slot,rt);return d->binds==d->failBind?E_FAIL:S_OK;}} SetRenderTargetHook;
+struct DsHook{explicit operator bool()const{return true;}template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* z){++d->depthBinds;d->depth=z;if(d->onAttachmentBind)d->onAttachmentBind(4,z);return d->depthBinds==d->failDepthBind?E_FAIL:S_OK;}} SetDepthStencilSurfaceHook;
 unsigned creates=0,copies=0,fills=0,composes=0,copyFail=0,copyReentry=0;
 bool createFail=false,fillFail=false,fillReentry=false,delegateBase=false,privateCreate=false;unsigned privateAlloc=0,depthTextureAlloc=0;
 void R7InvalidateSealedContent() noexcept;
@@ -284,6 +284,84 @@ struct CopyHook{
  }
 } StretchRectHook;
 '''
+# Share the production whole-vehicle stage and actual sparse MRT/INTZ
+# owners in one translation unit. GpuOwner/D3D9 remain explicit mocks.
+gpu=(Path("src/vr/game/dino_external_d3d9.hpp")).read_text()
+gpu_types=gpu[gpu.index("enum class IsolatedMeshPass"):gpu.index("class GpuOwner")]
+eye_proof=Path("src/vr/game/external_car_eye_transform_proof.hpp").read_text().replace("#pragma once","")
+stage=s[s.index("bool R7PrepareVehicleEyeTransforms("):s.index("void R7SetDirectResetRasterOwner(",s.index("bool R7PrepareVehicleEyeTransforms("))]
+outer=s[s.index("bool R7VerifyNativeOuterRestore("):s.index("        // Candidate-only sampler verification")]
+resource_current=s[s.index("bool R7VehicleResourcesCurrent("):s.index("R7StagedTransfer R7TransferStagedVehicle(")]
+ordered_support=r'''
+#include <cmath>
+#include <array>
+struct D3DMATRIX {float m[4][4]{};};
+struct TestFov {float angleLeft=0,angleRight=0,angleUp=0,angleDown=0;};
+namespace OutRunVRRenderer {struct LatchedStereoFrame {bool valid=false;std::uint64_t poseSequence=0;TestFov eyeFov[2]{};};}
+OutRunVRRenderer::LatchedStereoFrame FrameStereoMetadata,R7StagedVehicleStereo;
+UINT R7StagedVehicleTargets=0;
+using NativeEyeMatrices=float[2][16];NativeEyeMatrices nativeEyes{};
+const NativeEyeMatrices* GetQuestNativeEyePairForPresent(std::uint32_t pose){return pose==FrameStereoPoseSequence?&nativeEyes:nullptr;}
+bool MatrixFinite(const D3DMATRIX& m){for(auto& row:m.m)for(float f:row)if(!std::isfinite(f))return false;return true;}
+D3DMATRIX MultiplyMatrix(const D3DMATRIX& a,const D3DMATRIX& b){
+ D3DMATRIX m{};for(unsigned i=0;i<4;++i)for(unsigned j=0;j<4;++j)for(unsigned k=0;k<4;++k)m.m[i][j]+=a.m[i][k]*b.m[k][j];return m;}
+D3DMATRIX ProjectionFromFov(const D3DMATRIX& base,const TestFov& fov){auto m=base;m.m[2][0]=fov.angleLeft;return m;}
+namespace Settings {bool VRExternalFerrariTest=true,VRF50ExternalModel=false,VRDirectGpuOnly=true;}
+namespace OutRunVR::State::StateBlockTracker {bool Recording(){return false;}}
+bool R7NativeFinishInFlight=false,R7CandidatePresentBoundaryCovered=true,R7CandidateResetBoundaryCovered=true;
+bool RightDepthSynchronized=true,RightStencilSynchronized=true;
+IDirect3DDevice9* R7ExpectedPhysicalPresentDevice=nullptr;
+bool HostDirectTransportReady(){return true;}
+bool GameplayActive(){return true;}
+bool AnyAuxRenderTargetActive(){return false;}
+unsigned orderedRestoreErrors=0,orderedRaw=0,orderedPhase=0,orderedFailAt=0,orderedTags[10]{};
+void NoteRestoreFailure(const char*){++orderedRestoreErrors;}
+constexpr int D3DPT_TRIANGLELIST=4;
+struct OrderedDrawHook{
+ explicit operator bool()const{return true;}
+ template<class H>H stdcall(IDirect3DDevice9* d,int,int,UINT,UINT,UINT,UINT){
+  assert(InternalStereoPass&&d->rt[0]&&(d->rt[0]==&cl||d->rt[0]==&cr));
+  assert(d->depth==(d->rt[0]==&cl?&czl:&czr)&&!d->rt[1]&&!d->rt[2]&&!d->rt[3]);
+  assert(orderedRaw<10);orderedTags[orderedRaw++]=orderedPhase;
+  if(orderedRaw==orderedFailAt)return E_FAIL;
+  ++d->rt[0]->pixels;
+  if(orderedPhase!=2)++d->depth->pixels;
+  return S_OK;
+ }
+} DrawIndexedPrimitiveHook;
+namespace OutRunVR::DinoSidecar {
+ enum class FerrariModelSlot : unsigned char {F50,GenericId};
+ struct DashboardTelemetry {float speedKph=0.f,rpm=0.f;std::uint32_t gear=0;bool valid=false;};
+ struct MeshDrawReceipt {bool stateMayBeDirty=false;};
+'''+gpu_types+r'''
+ struct MockOrderedGpu {
+  bool dashboard=false;
+  bool HasGlassMeshes(){return !dashboard;}
+  bool ReadyForCandidateSeed(IDirect3DDevice9* d,FerrariModelSlot,unsigned char)const{return d==&game;}
+  bool IsolatedCandidateSeedAdmitted(std::uint64_t epoch)const{return epoch==PresentEpoch;}
+  bool CandidateResourceCurrent(IDirect3DDevice9* d,FerrariModelSlot slot,unsigned char car,
+      std::uint64_t generation,std::uint64_t epoch)const{return generation==1&&ReadyForCandidateSeed(d,slot,car)&&IsolatedCandidateSeedAdmitted(epoch);}
+  unsigned HasEmbeddedSpeedAndRpm(){return 0;}unsigned EmbeddedGearMask(){return 0;}
+  GpuDrawResult DrawNativeScene(IDirect3DDevice9* d,const D3DMATRIX&,const D3DMATRIX& view,
+      const D3DMATRIX& projection,const DashboardTelemetry&,unsigned,std::uint64_t,std::uint64_t,unsigned,
+      const IsolatedEyeRaster* raster,IsolatedMeshPass phase=IsolatedMeshPass::All,const IsolatedMeshInterleave* between=nullptr){
+   GpuDrawResult out{};assert(!between);
+   const bool rightEye=d->rt[0]==&cr;
+   assert(view.m[3][0]==(rightEye?0.06f:0.f)&&projection.m[2][0]==(rightEye?1.f:-1.f));
+   orderedPhase=dashboard?1u:phase==IsolatedMeshPass::GlassOnly?2u:0u;
+   const unsigned count=phase==IsolatedMeshPass::GlassOnly?1:2;
+   for(unsigned i=0;i<count;++i){
+    if(!raster->Current()||FAILED(raster->draw(raster->context,3,1,nullptr,[](void*) noexcept{return true;})))return out;
+   }
+   out.isolatedEyeComplete=raster->Restorable()&&raster->Current();return out;
+  }
+ };
+ MockOrderedGpu& GlobalGpu(){static MockOrderedGpu body{};return body;}
+ MockOrderedGpu& GlobalDashboardGpu(){static MockOrderedGpu dashboard{true};return dashboard;}
+}
+OutRunVR::DinoSidecar::ExternalVehicleStageInput R7NativePublicationInput{};
+OutRunVR::DinoSidecar::NativeVehicleStageRaster R7NativePublicationRaster{};
+'''+eye_proof+resource_current+stage
 cases=r'''
 void reset(){
  useActualMainSeed=false;
@@ -4418,10 +4496,126 @@ int main(){
  assert(R7ExecuteSceneSamplerDraw(&game,0,fillDraw,fillDirty)==S_OK&&!fillDirty);++cases;
  reset();
  assert(!left.refs&&!right.refs&&!aux.refs&&!unknown.refs&&!cl.refs&&!cr.refs&&!game.refs&&!texture.refs&&!secondTexture.refs);
+ // End-to-end real stage boundary -> actual offscreen producer -> actual
+ // sampler consumer -> glass -> final native candidate. No synthetic graph.
+ for(unsigned fault=0;fault<5;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  useActualMainSeed=true;R7StagedVehicle={};R7NativeCompletedVehicle={};R7NativePublicationInput={};R7NativePublicationRaster={};
+  R7StagedVehicleStereo=OutRunVRRenderer::LatchedStereoFrame{};R7StagedVehicleTargets=0;orderedRaw=orderedRestoreErrors=0;orderedFailAt=fault==4?9u:0u;
+  NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;
+  game.depth=TrackedDepthStencil=&ld;game.rt[0]=TrackedRenderTarget=&left;
+  ld.pixels=rd.pixels=czl.pixels=czr.pixels=0;
+  FrameStereoMetadata={true,7,{{-1.f,0,0,0},{1.f,0,0,0}}};
+  ExternalVehicleStageInput input{};
+  for(unsigned e=0;e<2;++e)for(unsigned i=0;i<16;++i)nativeEyes[e][i]=i%5==0?1.f:0.f;
+  nativeEyes[1][12]=0.06f;
+  for(unsigned i=0;i<4;++i)input.world.m[i][i]=input.centerView.m[i][i]=input.centerProjection.m[i][i]=1.f;
+  input.bodyGeneration=input.dashboardGeneration=1;input.includeDashboard=true;
+  input.nativeFrame=1;input.pose=7;input.player=1;
+  input.nativeCurrent=input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept{return true;};
+  NativeVehicleStockReplay replay{};
+  assert(BeginNativeVehicleReplacement(&game,input,replay));
+  replay.model=2;replay.orderedStage=true;replay.stageContext=&input;
+  replay.stageBoundary=[](void* ctx,NativeVehicleStockReplay& owner,bool before) noexcept {
+   return StageNativeVehicleQueueBoundary(&game,*static_cast<ExternalVehicleStageInput*>(ctx),owner,before);
+  };
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;
+  unknown.textureParent=third.textureParent=fourth.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;thirdTexture.level=&third;fourthTexture.level=&fourth;
+  secondTexture.usage=thirdTexture.usage=fourthTexture.usage=1;
+  unsigned stock=0,mirrored=0,consumers=0,bodyStock=0;
+  bool dirty=false;HRESULT hr=E_FAIL;
+  {
+   ScopedNativeVehicleStockReplay owner(replay);
+   auto restoreMain=[](){game.rt[0]=TrackedRenderTarget=&left;game.depth=TrackedDepthStencil=&ld;};
+   auto body=[&](){
+    restoreMain();currentCommand={};replay.OpenAtBoundary(true);
+    if(!replay.failed){
+     ScopedNativeVehiclePhysical physical(true);
+     for(unsigned eye=0;eye<2;++eye){
+      auto* live=eye?&right:&left;auto* z=eye?&rd:&ld;
+      game.rt[0]=live;game.depth=z;
+      auto never=[](){assert(false);return E_FAIL;};
+      R7NativeOmissionTicket ticket{};
+      assert(R7ReplayInactiveDraw(&game,eye,live,z,never,false,false,true,&ticket)==R7CandidateSeedResult::Seeded);
+      assert(ticket.owner==&replay&&!ticket.auxiliary);++bodyStock;
+      R7CompleteNativeStockOmission(ticket,eye,S_OK);
+     }
+    }
+    restoreMain();replay.CloseAtBoundary(true);
+   };
+   body();assert(replay.AuxiliaryGap()&&orderedRaw==8);
+   for(unsigned eye=0;eye<2;++eye){
+    if(eye&&fault==1)break;
+    currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+    auto* live=eye?&right:&left;auto* source=eye?&unknown:&aux;
+    for(auto& sample:game.samples)sample=nullptr;
+    game.depth=TrackedDepthStencil=nullptr;
+    assert(StretchRectDest(&game,live,nullptr,source,nullptr,0)==S_OK);
+    assert(ExternalAtomicReplayEpoch);
+    game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=&auxZ;
+    game.samples[0]=eye?&secondTexture:&texture;
+    auto clear=[](){game.rt[0]->pixels=31;game.rt[2]->pixels=41;game.depth->pixels=51;return S_OK;};
+    assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,0,1.0f,0)&&!dirty&&hr==S_OK);
+    auto& primary=ExternalAtomicCandidates.sceneCopies[2+eye];
+    auto& secondary=ExternalAtomicCandidates.sceneCopies[4+eye];
+    assert(primary.depthTextureEpoch==PresentEpoch&&secondary.colorValid);
+    ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,{4,0,0,12,0,1}});
+    auto shadow=[&](){
+     if(InternalStereoPass){++mirrored;assert(game.rt[0]==primary.mirror&&game.rt[2]==secondary.mirror&&game.depth==primary.mirrorDepth);}
+     else ++stock;
+     ++game.rt[0]->pixels;++game.rt[2]->pixels;++game.depth->pixels;return S_OK;};
+    assert(R7TrySceneAuxiliaryRaster(&game,shadow,false,hr,dirty)&&!dirty&&hr==S_OK);
+    assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
+    TrackedDepthStencil=nullptr;
+    assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
+    assert(R7ExecuteAuxiliaryTargetBind(&game,0,[&](){game.rt[0]=source;return S_OK;},source,true)==S_OK);
+    TrackedRenderTarget=source;
+    game.samples[0]=&thirdTexture;game.samples[1]=&depthTexture;game.samples[2]=&fourthTexture;game.samples[20]=&thirdTexture;
+    auto nextClear=[](){game.rt[0]->pixels=61;return S_OK;};
+    assert(R7TrySceneAuxiliaryRaster(&game,nextClear,true,hr,dirty,1,true,false,false,true,61)&&!dirty&&hr==S_OK);
+    assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
+    restoreMain();game.rt[0]=live;game.depth=eye?&rd:&ld;
+    if(eye&&fault==2)game.samples[2]=nullptr;
+    if(eye&&fault==3)game.failSet=game.sets+1;
+    auto consume=[&](){
+     ++consumers;assert(game.samples[0]==primary.mirrorTexture&&game.samples[1]==primary.mirrorDepthTexture);
+     assert(game.samples[20]==primary.mirrorTexture&&game.rt[0]==ExternalAtomicCandidates.eyes[eye].color);
+     assert(primary.mirrorDepth->pixels==52);
+     game.rt[0]->pixels=90+eye;return S_OK;
+    };
+    R7NativeOmissionTicket ticket{};
+    const auto result=R7ReplayInactiveDraw(&game,eye,live,eye?&rd:&ld,consume,false,false,true,&ticket);
+    if(eye&&fault==3){assert(result!=R7CandidateSeedResult::Seeded&&!ExternalAtomicReplayEpoch);break;}
+    assert(result==R7CandidateSeedResult::Seeded);
+    assert(game.samples[0]==&thirdTexture&&game.samples[1]==&depthTexture);
+    R7CompleteNativeStockOmission(ticket,eye,S_OK);
+    restoreMain();
+    if(!ExternalAtomicReplayEpoch)break;
+   }
+   for(auto& sample:game.samples)sample=nullptr;
+   restoreMain();body();body();
+  }
+  const auto result=FinishNativeVehicleReplacement(&game,input,replay);
+  assert(result==(fault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+  assert(R7StagedVehicleCurrent(&game)==!fault&&orderedRestoreErrors==0);
+  assert(game.rt[0]==&left&&game.depth==&ld&&!game.rt[2]&&!InternalStereoPass);
+  if(!fault){
+   const unsigned order[]{0,0,1,1,0,0,1,1,2,2};
+   assert(orderedRaw==10&&!std::memcmp(orderedTags,order,sizeof(order)));
+   assert(bodyStock==6&&stock==2&&mirrored==2&&consumers==2);
+   assert(cl.pixels==91&&cr.pixels==92&&czl.pixels==4&&czr.pixels==4);
+  }else assert(!ExternalAtomicReplayEpoch);
+  R7StagedVehicle={};R7NativeCompletedVehicle={};currentCommand={};reset();++cases;
+ }
  std::cout<<"R7_AUXILIARY_FILL_PROVENANCE_PASS "<<cases<<"\n";
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
- p=Path(tmp);(p/"test.cpp").write_text(native_types+semantic+stub+seal+native_semantics+s[a:b]+admission_support+actual_admission+main_stub+main_replay+cases)
+ p=Path(tmp);(p/"test.cpp").write_text(native_types+semantic+stub+seal+native_semantics+s[a:b]+admission_support+actual_admission+main_stub+main_replay+ordered_support+cases)
  subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror",str(p/"test.cpp"),"-o",str(p/"test")],check=True)
  subprocess.run([str(p/"test")],check=True)

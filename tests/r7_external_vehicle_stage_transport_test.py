@@ -392,7 +392,7 @@ IDirect3DDevice9* R7ExpectedPhysicalPresentDevice=nullptr;
 IDirect3DSwapChain9* R7ExpectedPhysicalPresentChain=nullptr;
 bool R7ExpectedPresentExSeen=false,R7ExpectedChainPresentSeen=false;
 void R7ReportNativePair(const OutRunVR::DinoSidecar::IsolatedVehicleKey&,const char*,HRESULT){}
-namespace OutRunVR::State::StateBlockTracker {bool Recording(){return false;}}
+namespace OutRunVR::State::StateBlockTracker {bool recording=false;bool Recording(){return recording;}}
 namespace OutRunVR::GameSemantic {
     unsigned auxSemantic=0;
     enum class RenderScope : std::uint8_t { None,WorldParticle,WorldBillboard,ScreenHud,ScreenOverlay2D,ProjectedWorldMarker2D,ProjectedScreenEffect2D,SkyGlow };
@@ -606,6 +606,8 @@ struct Fixture {
         RightEyeSurface=&stock[1];RightEyeDepth=&stockZ[1];
         PresentEpoch=ExternalAtomicReplayEpoch=9;R7CandidateBoundarySerial=0;FrameStereoPoseSequence=7;R7StagedVehicle={};R7StagedVehicleStereo={};R7StagedVehicleTargets=0;
         FrameStereoIncomplete=FrameRightDrawFailed=R7CandidateResetInFlight=InternalStereoPass=R7VehicleStageInFlight=R7NativeFinishInFlight=false;
+        ActiveOcclusionQueries=0;OcclusionQueryTrackingUnavailable=false;
+        OutRunVR::State::StateBlockTracker::recording=false;
         FrameStereoMetadata.valid=true;FrameStereoMetadata.poseSequence=7;FrameStereoMetadata.eyeFov[0].angleLeft=-1;FrameStereoMetadata.eyeFov[1].angleLeft=1;DirectTransportResourcesReady=true;
         rawCalls=rawFail=rawReset=rawPresent=copyCalls=copyFail=copyFailSecond=fenceCalls=fenceRevoke=restoreErrors=auxAt=viewportAt=scissorAt=0;restoreMismatch=false;
         fencePolls=pollFault=DirectTransportFenceTimeouts=issueFailAt=copyMutationAt=copyResetAt=descriptorCalls=descriptorRevocation=0;
@@ -1627,6 +1629,36 @@ int main(){
         assert(result==(fault?IsolatedStageResult::DirtyRestore:IsolatedStageResult::Complete));
         assert(restoreErrors==fault);
         assert(f.Transfer().handled==!fault&&copyCalls==(fault?0u:2u));
+        ++cases;
+    }
+    // Candidate-only native publication validation can synchronously
+    // start an active query, stateblock recording or Reset. Such a
+    // candidate cannot be copied or certified even when its pose is valid.
+    for(unsigned when=0;when<2;++when)for(unsigned fault=0;fault<5;++fault){
+        Fixture f;
+        static unsigned injection;injection=fault;
+        static bool armed;armed=false;
+        f.input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {
+            if(armed&&R7NativeCompletedVehicle.present){
+                if(injection==1)ActiveOcclusionQueries=1;
+                if(injection==2)OcclusionQueryTrackingUnavailable=true;
+                if(injection==3)OutRunVR::State::StateBlockTracker::recording=true;
+                if(injection==4)R7CandidateResetInFlight=true;
+            }
+            return true;
+        };
+        armed=when==0;
+        const auto result=f.OrderedNativeStage(33);
+        assert(result==((!when&&fault)?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+        assert(!restoreErrors&&!copyCalls);
+        if(when)armed=true;
+        if(!when)R7CandidateResetInFlight=false;
+        const auto transfer=f.Transfer();
+        assert(transfer.handled==(!fault||(when&&fault==4)));
+        if(when&&fault==4)assert(FAILED(transfer.hr));
+        assert(copyCalls==(fault?0u:2u));
+        ActiveOcclusionQueries=0;OcclusionQueryTrackingUnavailable=false;
+        OutRunVR::State::StateBlockTracker::recording=false;R7CandidateResetInFlight=false;
         ++cases;
     }
     // Native admission itself is a physical callback boundary. A
@@ -3456,6 +3488,79 @@ struct Device {
 };
 int main(){for(unsigned fault=0;fault<11;++fault){Device d;d.state.vertex[16]=1;d.state.vertex[32]=2;d.state.vertex[48]=3;d.state.pixel[7]=4;ExternalPbrConstantState stock;auto current=[&](){return d.live;};d.fault=fault;const bool captured=stock.Capture(current,&d);if(fault>=1&&fault<=3){assert(!captured&&!d.writes);continue;}assert(captured&&stock.Verify(current,&d));if(fault==4)d.state.vertex[32]=5;if(fault==5)d.state.pixel[7]=6;if(fault>=6&&fault<=9){d.state.vertex[48]=7;d.state.pixel[7]=8;}if(fault==10)d.live=false;assert(stock.Verify(current,&d)==(fault==0));assert(stock.Finish(current,&d)==(fault==0));assert(d.writes==(fault==0||fault==10?0u:fault==8?1u:2u));if(fault==4||fault==5)assert(stock.Same(d.state));if(fault==6||fault==7)assert(d.state.pixel==stock.pixel&&d.state.vertex!=stock.vertex);if(fault==8)assert(!d.live&&d.state.pixel!=stock.pixel);if(fault==9)assert(d.state.vertex==stock.vertex&&d.state.pixel!=stock.pixel);}
  std::cout<<"EXTERNAL_PBR_CONSTANT_STATE_PASS 11\n";
+}
+''')
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",
+        "-I",str(root/"src/vr/game"),str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+
+# Exact physical depth/alpha and fixed-transform state banks from the
+# production isolated mesh owner. Repaired values never certify a pair.
+with tempfile.TemporaryDirectory() as temp:
+    cpp=Path(temp)/"physical_state.cpp";exe=Path(temp)/"physical_state"
+    cpp.write_text(r'''#include "external_car_pbr_constants.hpp"
+#include <cassert>
+#include <iostream>
+using namespace OutRunVR::DinoSidecar;
+using Bank=ExternalPhysicalStateBank<unsigned,unsigned,12>;
+struct Matrix {float m[4][4]{};};
+using Transforms=ExternalPhysicalStateBank<unsigned,Matrix,3>;
+int main(){
+ unsigned cases=0;
+ for(unsigned fault=0;fault<9;++fault){
+  Bank stock; for(unsigned i=0;i<12;++i)stock.keys[i]=i;
+  std::array<unsigned,12> physical{1,1,4,8,9,0,1,2,3,1,15,1};
+  const auto before=physical;
+  bool live=true,capturing=true;unsigned writes=0;
+  auto current=[&](){return live;};
+  auto read=[&](unsigned key,unsigned* value){
+   assert(live);*value=physical[key];
+   if(fault==1&&capturing&&key==5)return false;
+   if(fault==2&&capturing&&key==7)live=false;
+   if(fault==7&&!capturing&&key==1)return false;
+   return true;
+  };
+  auto write=[&](unsigned key,unsigned value){
+   assert(live);++writes;
+   if(fault==5&&key==1)return false;
+   if(fault!=6||key!=1)physical[key]=value;
+   if(fault==8&&key==1)live=false;
+   return true;
+  };
+  bool cap=stock.Capture(current,read);capturing=false;
+  if(fault==1||fault==2){assert(!cap&&!writes);++cases;continue;}
+  assert(cap);
+  Bank glass=stock;glass.values[1]=0;glass.values[5]=1;
+  physical=glass.values;
+  assert(glass.Verify(current,read)==(fault!=7));
+  if(fault==3){physical[1]=1;assert(!glass.Verify(current,read));physical[1]=0;}
+  if(fault==4){physical[5]=0;assert(!glass.Verify(current,read));physical[5]=1;}
+  assert(!stock.Recover(current,read,write));
+  assert(writes==(fault==8?1u:2u));
+  assert(stock.Verify(current,read)==(fault<5));
+  if(fault<5)assert(physical==before);
+  if(fault==5||fault==6)assert(physical[1]==0&&physical[5]==0);
+  ++cases;
+ }
+ for(unsigned fault=0;fault<4;++fault){
+  Transforms stock{{0,1,2},{}};
+  std::array<Matrix,3> actual{};
+  for(unsigned i=0;i<3;++i)actual[i].m[3][0]=float(i+1);
+  bool live=true;unsigned writes=0;
+  auto current=[&](){return live;};
+  auto read=[&](unsigned i,Matrix* value){assert(live);*value=actual[i];return true;};
+  auto write=[&](unsigned i,const Matrix& value){assert(live);++writes;if(fault==2&&i==0){live=false;return false;}actual[i]=value;return true;};
+  assert(stock.Capture(current,read)&&stock.Verify(current,read));
+  Transforms eye=stock;eye.values[0].m[3][0]=7.f;eye.values[1].m[3][0]=0.06f;
+  actual=eye.values;
+  if(fault==1)actual[1].m[3][0]=0.f;
+  if(fault==3)actual[2].m[2][0]=1.f;
+  assert(eye.Verify(current,read)==(fault==0||fault==2));
+  assert(!stock.Recover(current,read,write));
+  assert(writes==(fault==2?1u:fault==3?3u:2u));
+  assert(stock.Verify(current,read)==(fault!=2));++cases;
+ }
+ std::cout<<"EXTERNAL_PHYSICAL_RASTER_STATE_PASS "<<cases<<"\n";
 }
 ''')
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",
