@@ -2776,11 +2776,12 @@ namespace OutRunVRStereo
                 // require their physical API shape, even without a HUD token.
                 // Main draws must still have an exact native non-body owner.
                 if(gap||tail){
-                    // A post-glass, physically depthless, full-viewport color
-                    // Clear is an explicit raster, not an inferred HUD draw.
+                    // A post-glass full-viewport color Clear is explicit raster.
+                    // Its caller proves either no Z or the retained eye Z;
+                    // the FIFO must agree on depth presence and geometry.
                     const bool explicitTailClear=tail&&shape.kind==
                         OutRunVR::DinoSidecar::NativeAuxiliaryRasterKind::Clear&&
-                        shape.args[0]==D3DCLEAR_TARGET&&inputs.captured&&inputs.mainDepthAbsent;
+                        shape.args[0]==D3DCLEAR_TARGET&&inputs.captured&&inputs.rasterCaptured;
                     if(!shape.Known()||(domain==OutRunVR::DinoSidecar::NativeAuxiliaryRasterDomain::Main&&
                         !explicitTailClear&&!R7NativeNonBodyCommand(command,passenger)))return false;
                 }else if(depth!=1||!R7NativeNonBodyCommand(command,passenger))return false;
@@ -9568,8 +9569,9 @@ const auto deadline=GetTickCount64()+1;
         };
         // Raw R29/R30 owners already selected the eye and shader state.
         // InternalStereoPass alone cannot identify the eye or mono backup.
-        // Known main color-only Clear owns no samplers and may not touch
-        // retained scene Z. Record its exact viewport and color through the
+        // Known main color-only Clear owns no samplers and leaves
+        // retained scene Z intact, whether it is bound or detached.
+        // Record its exact viewport and color through the
         // actual private AND stock operations, not just the candidate raster.
         struct R7NativeMainClearReceipt {
             R7NativeOmissionTicket ticket{};
@@ -9591,9 +9593,13 @@ const auto deadline=GetTickCount64()+1;
                 }
                 return R7NativeMainClearReceipt{};
             };
+            const bool depthAbsent=!TrackedDepthStencil;
+            auto retainedDepth=[&](){
+                return R7RetainedMainDepthPair()&&(depthAbsent?!TrackedDepthStencil:
+                    TrackedDepthStencil==ExternalAtomicCandidates.provenLiveDepth[0]);
+            };
             if(!replay->AuxiliaryTail()||flags!=D3DCLEAR_TARGET||!wholeViewport||
-                TrackedDepthStencil||!R7RetainedMainDepthPair()||
-                ExternalAtomicReplayEpoch!=PresentEpoch)return decline();
+                !retainedDepth()||ExternalAtomicReplayEpoch!=PresentEpoch)return decline();
             const R7NativeAuxiliaryStamp before{};
             const auto serial=R7AuxiliaryContentSerial;
             D3DVIEWPORT9 viewport{};RECT scissor{};
@@ -9608,10 +9614,11 @@ const auto deadline=GetTickCount64()+1;
                  viewport.X,viewport.Y,viewport.Width,viewport.Height}});
             const R7NativeAuxiliaryStamp native{};
             const auto token=native.ReservePhysical();
-            if(!token)return decline();
-            R7NativeOmissionTicket ticket{replay,replay->key,replay->opened,
+            if(!token||!retainedDepth()||serial!=R7AuxiliaryContentSerial||
+                !R7NativeReceiptCurrent(replay,key))return decline();
+            R7NativeOmissionTicket ticket{replay,key,replay->opened,
                 replay->physicalEntries,true,native,token,{},serial};
-            ticket.inputs.captured=true;ticket.inputs.mainDepthAbsent=true;
+            ticket.inputs.captured=true;ticket.inputs.mainDepthAbsent=depthAbsent;
             // The native FIFO must compare the actual raster rectangle and
             // depth range even though this Clear does not write retained Z.
             auto& graph=ticket.inputs;
@@ -9627,15 +9634,18 @@ const auto deadline=GetTickCount64()+1;
             const ScopedNativeAuxiliaryRasterShape shape(ticket.native.shape);
             const auto expected=ticket.serial+1;
             auto current=[&](){return ticket.native.Current()&&ExternalAtomicReplayEpoch==PresentEpoch&&
-                R7AuxiliaryContentSerial==expected&&!TrackedDepthStencil&&R7RetainedMainDepthPair();};
+                R7AuxiliaryContentSerial==expected&&R7RetainedMainDepthPair()&&
+                (ticket.inputs.mainDepthAbsent?!TrackedDepthStencil:
+                    TrackedDepthStencil==ExternalAtomicCandidates.provenLiveDepth[0]);};
             if(eye>=2||result!=R7CandidateSeedResult::Seeded||FAILED(stockHr)||!current())return false;
             // A post-stock no-op restore or reentrant attachment change
             // cannot receive a physical receipt on the strength of S_OK.
             // The existing main readback also checks every secondary MRT.
             // Read scissor BEFORE the final physical attachment proof.
             // A successful scissor getter can itself change RT/Z/MRT.
+            auto* const depth=ticket.inputs.mainDepthAbsent?nullptr:ExternalAtomicCandidates.provenLiveDepth[eye];
             return R7VerifyNativeOuterRestore(device,ExternalAtomicCandidates.provenLiveColor[eye],
-                nullptr,receipt.viewport,ticket.key.resource,&receipt.scissor)&&current();
+                depth,receipt.viewport,ticket.key.resource,&receipt.scissor)&&current();
         }
         void R7CompleteNativeMainClear(IDirect3DDevice9* device,R7NativeMainClearReceipt receipt,
             unsigned eye,R7CandidateSeedResult result,HRESULT stockHr,bool stockVerified=false) noexcept

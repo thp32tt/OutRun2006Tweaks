@@ -3716,7 +3716,7 @@ int main(){unsigned cases=0;
     }
     // Actual raw Clear receipt in the post-glass native leaf. Both
     // physical stock eyes execute even when candidate admission fails.
-    for(unsigned fault=0;fault<15;++fault){
+    for(bool bound:{false,true})for(unsigned fault=0;fault<15;++fault){
         Fixture f;NativeVehicleStockReplay receipt{};
         assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
         receipt.model=2;receipt.orderedStage=true;receipt.opaqueStaged=true;
@@ -3726,14 +3726,14 @@ int main(){unsigned cases=0;
         unsigned privateCalls=0,stockCalls=0;
         {
             ScopedNativeVehicleStockReplay owner(receipt);
-            assert(SetDepthStencilSurfaceDestR9(&f.d,nullptr)==S_OK);
+            if(!bound)assert(SetDepthStencilSurfaceDestR9(&f.d,nullptr)==S_OK);
             for(unsigned eye=0;eye<2;++eye){
-                f.d.rt=&f.stock[eye];f.d.depth=nullptr;
+                f.d.rt=&f.stock[eye];f.d.depth=bound?&f.stockZ[eye]:nullptr;
                 f.d.vp.Width=eye&&fault==3?700:800;
                 if(eye&&fault==11)f.d.vp.MinZ=0.25f;
                 const DWORD color=eye&&fault==2?0x11223345u:0x11223344u;
                 auto draw=[&](){
-                    if(f.d.rt==&f.priv[eye]){assert(!f.d.depth);++privateCalls;return S_OK;}
+                    if(f.d.rt==&f.priv[eye]){assert(f.d.depth==(bound?&f.privZ[eye]:nullptr));++privateCalls;return S_OK;}
                     assert(f.d.rt==&f.stock[eye]);++stockCalls;
                     if(eye&&fault==5)R7InvalidateSealedContent();
                     if(eye&&fault==6)return E_FAIL;
