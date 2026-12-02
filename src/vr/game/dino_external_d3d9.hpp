@@ -1154,6 +1154,28 @@ public:
                 return result;
             }
         }
+        // D3DSBT_ALL also snapshots native c64-c67. The external fixed
+        // function/PBR path never owns these registers. Read a bounded
+        // physical witness before Capture; a serial alone cannot detect a
+        // silently corrupt Apply or COM Release.
+        std::array<float,16> stockWvp{};
+        auto verifyStockWvp=[&]() noexcept {
+            if(!isolated)return true;
+            std::array<float,16> actual{};
+            return restorable()&&writerCurrent()&&
+                SUCCEEDED(device->GetVertexShaderConstantF(64,actual.data(),4))&&
+                restorable()&&writerCurrent()&&
+                std::memcmp(actual.data(),stockWvp.data(),sizeof(stockWvp))==0;
+        };
+        if(isolated&&(!current()||
+            FAILED(device->GetVertexShaderConstantF(64,stockWvp.data(),4))||!current())){
+            restoreWholeStockState();
+            // No StateBlock was created, but the incomplete WVP witness
+            // cannot certify a clean old-frame fallback.
+            result.receipt.stateRestored=false;
+            result.receipt.stateMayBeDirty=true;
+            return result;
+        }
         IDirect3DStateBlock9* saved=nullptr;
         if(!CaptureExternalDrawState(saved,stereoRetry_,
             [&](IDirect3DStateBlock9** out) noexcept {
@@ -1163,7 +1185,8 @@ public:
             [&]() noexcept {return current()&&SUCCEEDED(saved->Capture());},
             [&]() noexcept {saved->Release();},!isolated)){
             if(isolated){
-                const bool exact=restoreWholeStockState();
+                const bool recovered=restoreWholeStockState();
+                const bool exact=recovered&&verifyStockWvp();
                 result.receipt.stateRestored=exact;
                 result.receipt.stateMayBeDirty=!exact;
                 if(exact&&current())isolatedRetry_.OnCleanStageFailure();
@@ -1177,7 +1200,8 @@ public:
             stockPipeline.Verify(owned,device)&&
             (!witnessPbr||stockConstants.Verify(owned,device))&&
             stockTransforms.Verify(owned,readTransform)&&stockRaster.Verify(owned,readRaster)&&
-            stockSampling.Verify(owned,readSampling)&&stockRouting.Verify(owned,readRouting)))?S_OK:E_FAIL;
+            stockSampling.Verify(owned,readSampling)&&stockRouting.Verify(owned,readRouting)&&
+            verifyStockWvp()))?S_OK:E_FAIL;
         bool eyeProofOnlyFailure=false;
         // The isolated path uses a single descriptor for setup and proof.
         // Keep legacy setters unchanged until its independent guard is retired.
@@ -1542,7 +1566,7 @@ public:
             // independent geometry/material/pipeline recovery below.
             if(!restorable()||!writerCurrent())return E_FAIL;
             const HRESULT restore=saved->Apply();
-            return writerCurrent()?restore:E_FAIL;
+            return writerCurrent()&&SUCCEEDED(restore)&&verifyStockWvp()?restore:E_FAIL;
         };
         // Release the temporary external declaration/shader references
         // before Apply, so any release side effect is covered by stock restore.
@@ -1555,7 +1579,10 @@ public:
             // sampler does not certify the other StateBlock state, so any
             // observed mismatch still poisons the old candidate/frame.
             const bool jointRestore=restoreWholeStockState();
-            const bool stateOk=SUCCEEDED(restore)&&restorable()&&!interleaveDirty&&jointRestore&&writerCurrent();
+            // Read after all retained COM references have been released.
+            // Never repair c64 here: a newer native writer may own it.
+            const bool wvpExact=verifyStockWvp();
+            const bool stateOk=SUCCEEDED(restore)&&restorable()&&!interleaveDirty&&jointRestore&&wvpExact;
             result.receipt.stateRestored=stateOk;
             result.receipt.stateMayBeDirty=!stateOk;
             result.isolatedEyeComplete=stateOk&&current()&&SUCCEEDED(hr)&&

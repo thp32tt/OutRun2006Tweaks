@@ -10851,12 +10851,29 @@ if(WaitForEventQuery(slot.fence,1,0u))
             FAILED(device->GetScissorRect(&originalScissor))||!frameCurrent())
             return abort(IsolatedStageResult::Unavailable);
         auto restoreCurrent=[&](){return ownerCurrent()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+        // The stage has no authority to write c64. Preserve the physical
+        // phase baseline across private RT/depth bind and final COM release.
+        // Native writes between separate ordered phases remain legal.
+        std::array<float,16> phaseWvp{};
+        if(!frameCurrent()||FAILED(device->GetVertexShaderConstantF(64,phaseWvp.data(),4))||!frameCurrent())
+            return abort(IsolatedStageResult::Unavailable);
+        auto wvpEscaped=[&](){
+            if(!restoreCurrent()||!writerCurrent())return false;
+            std::array<float,16> actual{};
+            const HRESULT hr=device->GetVertexShaderConstantF(64,actual.data(),4);
+            // A newer native writer is not an old-stage restore mismatch.
+            return restoreCurrent()&&writerCurrent()&&
+                (FAILED(hr)||std::memcmp(actual.data(),phaseWvp.data(),sizeof(phaseWvp))!=0);
+        };
         auto verifyLiveRestore=[&](){
             return restoreCurrent()&&ExternalAtomicCandidates.simultaneousTargets==targetCount&&
                 R7VerifyNativeOuterRestore(device,liveColor,liveDepth,originalViewport,generation,&originalScissor)&&
                 restoreCurrent()&&ExternalAtomicCandidates.simultaneousTargets==targetCount;
         };
-        auto liveEscaped=[&](){return restoreCurrent()&&!verifyLiveRestore()&&restoreCurrent();};
+        // Read WVP before the attachment proof; a reentrant getter can
+        // change the stock RT graph even if the returned c64 bytes match.
+        auto liveEscaped=[&](){return restoreCurrent()&&
+            (wvpEscaped()||!verifyLiveRestore())&&restoreCurrent();};
         if(liveEscaped())return abort(IsolatedStageResult::DirtyRestore);
         if(!frameCurrent())return abort(IsolatedStageResult::Unavailable);
         // The first native callback and all subsequent asset/eye admission

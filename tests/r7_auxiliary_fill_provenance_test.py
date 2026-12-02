@@ -150,7 +150,7 @@ struct MeshPhysical {
  IDirect3DVertexShader9* vs=nullptr;IDirect3DPixelShader9* ps=nullptr;IDirect3DVertexDeclaration9* decl=nullptr;
  DWORD fvf=0;std::array<UINT,2> freq{1,1};std::array<DWORD,512> raster{};
  std::array<D3DMATRIX,512> matrix{};std::array<std::array<DWORD,512>,3> sample{},route{};
- std::array<float,60> vc{};std::array<float,8> pc{};
+ std::array<float,272> vc{};std::array<float,8> pc{};
  bool Same(const MeshPhysical& b)const{
   return vs==b.vs&&ps==b.ps&&decl==b.decl&&fvf==b.fvf&&freq==b.freq&&raster==b.raster&&
    sample==b.sample&&route==b.route&&vc==b.vc&&pc==b.pc&&!std::memcmp(matrix.data(),b.matrix.data(),sizeof(matrix));
@@ -167,6 +167,8 @@ struct IDirect3DStateBlock9;
 struct IDirect3DDevice9{
  MeshPhysical mesh{};IDirect3DVertexDeclaration9 fvfDecl{};
  unsigned meshBlocks=0,meshApplies=0,failMeshApply=0;
+ unsigned writerCapture=0,writerApply=0,writerRelease=0,silentApply=0,silentRelease=0;
+ void NativeWvp(){OutRunVR::InternalWvp::NoteOriginalWrite();mesh.vc[256]=77.f;}
  template<class T>HRESULT getMeshRef(T* value,T** out){*out=value;if(value)++value->refs;return S_OK;}
  HRESULT GetStreamSourceFreq(UINT slot,UINT* value){*value=mesh.freq[slot];return S_OK;}
  HRESULT SetStreamSourceFreq(UINT slot,UINT value){mesh.freq[slot]=value;return S_OK;}
@@ -184,7 +186,7 @@ struct IDirect3DDevice9{
  HRESULT SetSamplerState(UINT slot,UINT key,DWORD value){mesh.sample[slot][key]=value;return S_OK;}
  HRESULT GetTextureStageState(UINT slot,UINT key,DWORD* out){*out=mesh.route[slot][key];return S_OK;}
  HRESULT SetTextureStageState(UINT slot,UINT key,DWORD value){mesh.route[slot][key]=value;return S_OK;}
- HRESULT GetVertexShaderConstantF(UINT i,float* out,UINT n){assert(i+n<=15);std::memcpy(out,mesh.vc.data()+4*i,16*n);return S_OK;}
+ HRESULT GetVertexShaderConstantF(UINT i,float* out,UINT n){assert((i+n<=15)||(i==64&&n==4));std::memcpy(out,mesh.vc.data()+4*i,16*n);return S_OK;}
  HRESULT GetPixelShaderConstantF(UINT i,float* out,UINT n){assert(i+n<=2);std::memcpy(out,mesh.pc.data()+4*i,16*n);return S_OK;}
  HRESULT SetVertexShaderConstantF(UINT i,const float* src,UINT n){assert(i+n<=15);std::memcpy(mesh.vc.data()+4*i,src,16*n);return S_OK;}
  HRESULT SetPixelShaderConstantF(UINT i,const float* src,UINT n){assert(i+n<=2);std::memcpy(mesh.pc.data()+4*i,src,16*n);return S_OK;}
@@ -245,16 +247,19 @@ struct IDirect3DDevice9{
  HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** out){++rtGets;*out=rt[slot];if(*out){++(*out)->refs;return S_OK;}return D3DERR_NOTFOUND;}
 } game,other;
 struct IDirect3DStateBlock9{
- IDirect3DDevice9* device;MeshSnapshot saved{};
- HRESULT Capture(){saved=device->CaptureMesh();return S_OK;}
+ IDirect3DDevice9* device;MeshSnapshot saved{};unsigned blockId=0;
+ HRESULT Capture(){saved=device->CaptureMesh();if(blockId==device->writerCapture)device->NativeWvp();return S_OK;}
  HRESULT Apply(){
   device->ApplyMesh(saved);
-  if(++device->meshApplies==device->failMeshApply){device->mesh.raster[D3DRS_ZWRITEENABLE]^=1;return E_FAIL;}
+  ++device->meshApplies;
+  if(device->meshApplies==device->writerApply)device->NativeWvp();
+  if(device->meshApplies==device->silentApply)device->mesh.vc[256]=99.f;
+  if(device->meshApplies==device->failMeshApply){device->mesh.raster[D3DRS_ZWRITEENABLE]^=1;return E_FAIL;}
   return S_OK;
  }
- void Release(){delete this;}
+ void Release(){if(blockId==device->writerRelease)device->NativeWvp();if(blockId==device->silentRelease)device->mesh.vc[256]=99.f;delete this;}
 };
-HRESULT IDirect3DDevice9::CreateStateBlock(UINT,IDirect3DStateBlock9** out){++meshBlocks;*out=new IDirect3DStateBlock9{this,{}};return S_OK;}
+HRESULT IDirect3DDevice9::CreateStateBlock(UINT,IDirect3DStateBlock9** out){++meshBlocks;*out=new IDirect3DStateBlock9{this,{},meshBlocks};return S_OK;}
 using IDirect3DDevice9Ex=IDirect3DDevice9;
 HRESULT IDirect3DTexture9::GetDevice(IDirect3DDevice9** out){*out=wrongDevice?&other:&game;++(*out)->refs;return S_OK;}
 HRESULT IDirect3DSurface9::GetContainer(const GUID& g,void** out){
@@ -572,6 +577,7 @@ namespace OutRunVR::Pacing {bool Enabled(){return false;}void StampPublished(Sha
 cases=r'''
 void reset(){
  game.mesh={};game.meshBlocks=game.meshApplies=game.failMeshApply=0;
+ game.writerCapture=game.writerApply=game.writerRelease=game.silentApply=game.silentRelease=0;
  useActualMainSeed=false;
  ExternalAtomicReplayEpoch=PresentEpoch=9;R7CandidateBoundarySerial=0;ExternalAtomicCandidates.generation=1;ExternalAtomicCandidates.sceneSamplerMask=0x1fffff;ExternalAtomicCandidates.simultaneousTargets=4;
  ExternalAtomicCandidates.ClearSharedSamples();ExternalAtomicCandidates.sceneTransferInFlight=false;game.depth=TrackedDepthStencil=nullptr;game.z=game.stencil=0;game.depthFail=false;game.colorMask=15;game.colorMaskFail=game.colorMaskSetFail=false;
@@ -4773,11 +4779,66 @@ int main(){
   assert(game.rt[0]==&left&&game.depth==&ld&&game.clip.right==clip.right-int(fault==2));
   reset();++cases;
  }
- for(bool usePbr:{false,true})for(unsigned fault=0;fault<21;++fault){
+ // Real GpuOwner + R7 private whole-vehicle stage, including c64
+ // StateBlock, material proof and final RT restoration faults (fixed-function and PBR).
+ for(bool usePbr:{false,true})for(unsigned fault=0;fault<10;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;
+  orderedPbr=usePbr;GlobalGpu().Init(usePbr);GlobalDashboardGpu().Init(usePbr);
+  R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;useActualMainSeed=true;
+  R7StagedVehicle={};R7NativeCompletedVehicle={};R7NativePublicationInput={};R7NativePublicationRaster={};
+  R7StagedVehicleStereo=OutRunVRRenderer::LatchedStereoFrame{};R7StagedVehicleTargets=0;orderedRaw=orderedRestoreErrors=orderedFailAt=0;
+  NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;
+  game.depth=TrackedDepthStencil=&ld;game.rt[0]=TrackedRenderTarget=&left;
+  game.mesh.vc[256]=13.f;game.mesh.decl=&game.fvfDecl;
+  FrameStereoMetadata={true,7,{{-1.f,0,0,0},{1.f,0,0,0}}};
+  ExternalVehicleStageInput input{};
+  for(unsigned e=0;e<2;++e)for(unsigned i=0;i<16;++i)nativeEyes[e][i]=i%5==0?1.f:0.f;
+  nativeEyes[1][12]=0.06f;
+  for(unsigned i=0;i<4;++i)input.world.m[i][i]=input.centerView.m[i][i]=input.centerProjection.m[i][i]=1.f;
+  input.centerProjection._34=1.f;input.dashboard={50.f,3000.f,2,true};
+  input.bodyGeneration=input.dashboardGeneration=1;input.includeDashboard=true;
+  input.nativeFrame=1;input.pose=7;input.player=1;
+  input.nativeCurrent=input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept{return true;};
+  NativeVehicleStockReplay replay{};
+  assert(BeginNativeVehicleReplacement(&game,input,replay));
+  if(fault==1)game.writerCapture=1;
+  if(fault==2)game.writerApply=1;
+  if(fault==3)game.writerRelease=1;
+  if(fault==4)game.silentApply=2;
+  if(fault==5)game.silentRelease=1;
+  if(fault==6||fault==7){
+   game.onAttachmentBind=fault==6?+[](unsigned slot,IDirect3DSurface9* s){
+    if(slot==0&&s==&left&&orderedRaw){game.onAttachmentBind=nullptr;game.NativeWvp();}
+   }:+[](unsigned slot,IDirect3DSurface9* s){
+    if(slot==0&&s==&left&&orderedRaw){game.onAttachmentBind=nullptr;game.mesh.vc[256]=99.f;}
+   };
+  }
+  if(fault==8)game.onSample=+[](){
+   if(!game.meshBlocks||!orderedRaw||game.rt[0]!=&cl)return;
+   game.onSample=nullptr;game.NativeWvp();
+  };
+  if(fault==9)input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept {
+   if(R7VehicleStageInFlight)game.mesh.vc[256]=99.f;
+   return true;
+  };
+  const auto before=game.CaptureMesh();
+  const auto result=StageExternalVehiclePair(&game,input);
+  assert(result==(fault==0?IsolatedStageResult::Complete:fault==6?IsolatedStageResult::Unavailable:IsolatedStageResult::DirtyRestore));
+  assert(orderedRestoreErrors==unsigned(fault!=0&&fault!=6));
+  assert(bool(ExternalAtomicReplayEpoch)==(fault==0));
+  assert(game.mesh.vc[256]==(fault==0?13.f:fault<=3||fault==6||fault==8?77.f:99.f));
+  auto recovered=game.CaptureMesh();recovered.p.vc[256]=before.p.vc[256];
+  assert(recovered.Same(before)&&game.rt[0]==&left&&game.depth==&ld&&!InternalStereoPass);
+  assert(GlobalGpu().RefsBalanced()&&GlobalDashboardGpu().RefsBalanced()&&!game.fvfDecl.refs);
+  if(fault==1||fault==9)assert(!orderedRaw&&!game.meshApplies);
+  if(fault==8)assert(orderedRaw==1&&!game.meshApplies);
+  game.onAttachmentBind=nullptr;R7StagedVehicle={};R7NativeCompletedVehicle={};reset();++cases;
+ }
+ for(bool usePbr:{false,true})for(unsigned fault=0;fault<22;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   // A new fixture frame must not inherit the previous sealed copy serial.
   R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;
-  const unsigned transportMode=fault>=15?fault-14:0;
+  const unsigned transportMode=fault>=15&&fault<=20?fault-14:0;
   const unsigned drawFault=fault>=15?0:fault;
   orderedPbr=usePbr;GlobalGpu().Init(usePbr);GlobalDashboardGpu().Init(usePbr);
   game.mesh.freq={3,4};game.mesh.sample[0][D3DSAMP_MINFILTER]=99;
@@ -4898,6 +4959,9 @@ int main(){
    const auto stockBefore=game.CaptureMesh();
    body();assert(replay.AuxiliaryGap()&&orderedRaw==8&&game.CaptureMesh().Same(stockBefore));
    assert(game.meshBlocks==4&&game.meshApplies==4&&GlobalGpu().RefsBalanced()&&GlobalDashboardGpu().RefsBalanced());
+   // Native producer uploads a new original WVP between ordered phases.
+   // The glass phase must capture its own physical baseline, not opaque's.
+   if(fault==21)game.NativeWvp();
    for(unsigned eye=0;eye<2;++eye){
     if(eye&&drawFault==1)break;
     currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
@@ -4957,6 +5021,7 @@ int main(){
    if(ExternalAtomicReplayEpoch&&!replay.failed&&replay.AuxiliaryTail())nativePair(true);
   }
   const auto result=FinishNativeVehicleReplacement(&game,input,replay);
+  if(fault==21)assert(game.mesh.vc[256]==77.f);
   assert(result==(drawFault==6?IsolatedStageResult::DirtyRestore:drawFault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
   assert(R7StagedVehicleCurrent(&game)==!drawFault&&orderedRestoreErrors==unsigned(drawFault==6));
   assert(GlobalGpu().RefsBalanced()&&GlobalDashboardGpu().RefsBalanced()&&!game.fvfDecl.refs);
