@@ -71,4 +71,69 @@ struct ExternalTextureBindCache {
         known[slot]=true;bound[slot]=resource;return true;
     }
 };
+// A D3DSBT_ALL Apply returning success is not proof of restored samplers.
+// Own the original three material-slot references for the whole eye phase,
+// including the independently nested dashboard StateBlock.
+enum class ExternalTextureRestoreResult { Exact, Repaired, Dirty };
+template<class Resource>
+class ExternalTextureRestoreWitness {
+    std::array<Resource*,3> saved_{};
+    bool captured_=false;
+    void Release() noexcept {
+        captured_=false;
+        for(auto& slot:saved_){auto* p=slot;slot=nullptr;if(p)p->Release();}
+    }
+    template<class Current,class Get>
+    static bool Match(unsigned slot,Resource* expected,Current& current,Get& get) noexcept {
+        if(!current())return false;
+        Resource* actual=nullptr;
+        const bool ok=get(slot,&actual)&&actual==expected;
+        if(actual)actual->Release();
+        return ok&&current();
+    }
+public:
+    ExternalTextureRestoreWitness()=default;
+    ExternalTextureRestoreWitness(const ExternalTextureRestoreWitness&)=delete;
+    ExternalTextureRestoreWitness& operator=(const ExternalTextureRestoreWitness&)=delete;
+    ~ExternalTextureRestoreWitness(){Release();}
+    template<class Current,class Get>
+    bool Capture(Current current,Get get) noexcept {
+        if(captured_)return false;
+        for(unsigned slot=0;slot<saved_.size();++slot){
+            if(!current()||!get(slot,&saved_[slot])||!current()){
+                Release();return false;
+            }
+        }
+        captured_=true;return true;
+    }
+    template<class Current,class Get>
+    bool Verify(Current current,Get get) const noexcept {
+        if(!captured_)return false;
+        for(unsigned slot=0;slot<saved_.size();++slot)
+            if(!Match(slot,saved_[slot],current,get))return false;
+        return current();
+    }
+    template<class Current,class Get,class Set>
+    ExternalTextureRestoreResult Finish(Current current,Get get,Set set) noexcept {
+        using Result=ExternalTextureRestoreResult;
+        if(!captured_)return Result::Dirty;
+        bool repaired=false,failed=false;
+        for(unsigned slot=0;slot<saved_.size();++slot){
+            if(!current()){failed=true;break;}
+            if(Match(slot,saved_[slot],current,get))continue;
+            repaired=true;
+            // Never restore an old phase over a successor; a failed getter
+            // or no-op Apply may still be repaired with the retained ref.
+            if(!current()){failed=true;break;}
+            if(!set(slot,saved_[slot]))failed=true;
+        }
+        // Retain only comparison identities after releasing the owned refs.
+        // A Release callback can itself escape the original restore.
+        const auto expected=saved_;
+        Release();
+        for(unsigned slot=0;slot<expected.size();++slot)
+            if(!Match(slot,expected[slot],current,get))failed=true;
+        return failed||!current()?Result::Dirty:repaired?Result::Repaired:Result::Exact;
+    }
+};
 } // namespace OutRunVR::DinoSidecar

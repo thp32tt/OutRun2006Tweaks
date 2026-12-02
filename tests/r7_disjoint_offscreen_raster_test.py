@@ -8,7 +8,7 @@ sem=Path("src/vr/game/render_semantics.hpp").read_text()
 cmd=sem[sem.index("    struct PhysicalDrawCommand final"):sem.index("    // An ambiguous screen draw")]
 native_header=Path("src/vr/game/external_car_native_stock_replay.hpp").read_text()
 transaction=Path("src/vr/game/external_car_isolated_transaction.hpp").read_text()
-native_types=transaction.replace('#pragma once','')+native_header.replace('#pragma once','').replace('#include "external_car_isolated_transaction.hpp"','')
+native_types="\n".join((transaction.replace('#pragma once',''),native_header.replace('#pragma once','').replace('#include "external_car_isolated_transaction.hpp"',''),""))
 semantic=r'''namespace OutRunVR::GameSemantic {
  enum class RenderScope : std::uint8_t { None,SceneEffect,SkyGlow,WorldParticle,WorldBillboard,ProjectedWorldMarker2D,ProjectedScreenEffect2D,ReflectionCube,ScreenOverlay2D,ScreenHud,WorldSky };
  enum class ProducerToken : std::uint8_t { None,CarBaseShadow,OutRunHudText,RankMarkerSprani,LensFlareCentre };

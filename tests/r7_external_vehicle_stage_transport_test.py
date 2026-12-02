@@ -421,7 +421,7 @@ gpu_stub=r'''
     struct MockGpu {
         unsigned count=3;bool dashboard=false;
         inline static unsigned lateAttachmentFault=0,lateAttachmentDraw=0;
-        inline static unsigned materialChecks=0,materialFaultAt=0,materialRetireAt=0;
+        inline static unsigned materialChecks=0,materialFaultAt=0,materialRetireAt=0,materialRestoreFaultAt=0;
         bool HasGlassMeshes(){return dashboard?overlayGlass:true;}
         bool SelectionMatches(FerrariModelSlot,unsigned char){return true;}
         bool ReadyForCandidateSeed(IDirect3DDevice9*,FerrariModelSlot,unsigned char) const {return true;}
@@ -467,7 +467,8 @@ gpu_stub=r'''
                 }
             }
             const bool restorable=raster->Restorable();stateRestoreAttempts+=unsigned(restorable);
-            r.receipt.stateMayBeDirty=(dashboard&&overlayDirty)||!restorable;
+            r.receipt.stateMayBeDirty=(dashboard&&overlayDirty)||!restorable||
+                (materialRestoreFaultAt&&materialChecks==materialRestoreFaultAt);
             r.isolatedEyeComplete=!r.receipt.stateMayBeDirty&&raster->Current();
             return r;
         }
@@ -612,7 +613,7 @@ struct Fixture {
         rawSuccessorAdmitted=true;
         R7SubmittedRasterEpoch=R7SubmittedRasterSerial=R7AuxiliaryContentSerial=0;fakeTicks=0;DirectTransportGeneration=4;R7StagedTransportFaultGeneration=0;
         nativeValid=allowPublication=publishValid=bodyAdmission=dashAdmission=true;overlayDirty=overlayGlass=false;stageTagCount=0;R7NativePublicationInput={};R7NativePublicationRaster={};
-        GlobalGpu().materialChecks=GlobalGpu().materialFaultAt=GlobalGpu().materialRetireAt=0;
+        GlobalGpu().materialChecks=GlobalGpu().materialFaultAt=GlobalGpu().materialRetireAt=GlobalGpu().materialRestoreFaultAt=0;
         NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;R7NativeCompletedVehicle={};
         bodyGeneration=dashGeneration=1;rawAssetRetire=copyAssetRetire=0;retireDashboard=false;
         input.nativeFrame=12;input.pose=7;input.player=55;input.includeDashboard=true;
@@ -1305,6 +1306,15 @@ int main(){
         assert(f.stock[0].draws==3&&f.stock[1].draws==3);
         assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
         f.Restored();++cases;
+    }
+    // Dirty material restoration after the nested dashboard or final
+    // body/glass must poison either eye before candidate publication.
+    for(unsigned fault:{4u,5u,9u,10u}){
+        Fixture f;GlobalGpu().materialRestoreFaultAt=fault;
+        assert(f.Stage()==IsolatedStageResult::DirtyRestore);
+        assert(rawCalls==fault&&restoreErrors==1);
+        assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
+        f.Restored();f.LiveUnchanged();++cases;
     }
     // Outer restore must pin the original capacity before the first
     // physical getter, including a hidden MRT on a narrowed layout.
@@ -3092,5 +3102,55 @@ int main(){
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"material.cpp";exe=Path(temp)/"material"
     cpp.write_text(material_test)
+    subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+
+# Exercise the production stock texture witness, including null maps,
+# failed/no-op corrective setters and COM release reentrancy.
+a=alias.index("enum class ExternalTextureRestoreResult")
+witness=alias[a:alias.index("} // namespace",a)]
+restore_test=r'''
+#include <array>
+#include <cassert>
+#include <iostream>
+''' + witness + r'''
+struct Texture {unsigned refs=0; void (*onRelease)()=nullptr; void Release(){assert(refs);--refs;if(onRelease){auto fn=onRelease;onRelease=nullptr;fn();}}};
+static Texture* physical[3];static Texture foreign;static bool live;
+int main(){
+ using Result=ExternalTextureRestoreResult;
+ unsigned cases=0;
+ for(unsigned fault=0;fault<11;++fault){
+  Texture a,b;physical[0]=&a;physical[1]=nullptr;physical[2]=&b;live=true;
+  unsigned reads=0,writes=0; bool finishing=false;
+  auto current=[](){return live;};
+  auto get=[&](unsigned slot,Texture** out){++reads;*out=physical[slot];if(*out)++(*out)->refs;
+   if(!finishing&&fault==1&&slot==2)return false;
+   if(!finishing&&fault==2&&slot==1)live=false;
+   if(finishing&&fault==6&&slot==0)live=false;
+   return true;};
+  auto set=[&](unsigned slot,Texture* p){++writes;if(fault==5)return false;if(fault!=4)physical[slot]=p;return true;};
+  ExternalTextureRestoreWitness<Texture> witness;
+  bool captured=witness.Capture(current,get);
+  if(fault==1||fault==2){assert(!captured&&!a.refs&&!b.refs&&!writes);++cases;continue;}
+  assert(captured&&witness.Verify(current,get));
+  if(fault==3||fault==4||fault==5){physical[0]=&foreign;physical[1]=&foreign;}
+  if(fault==7)b.onRelease=+[](){physical[0]=&foreign;};
+  if(fault==8)live=false;
+  if(fault==9)physical[1]=&foreign;
+  if(fault==10)physical[2]=nullptr;
+  finishing=true;
+  const auto result=witness.Finish(current,get,set);
+  assert(result==(fault==0?Result::Exact:(fault==3||fault==9||fault==10)?Result::Repaired:Result::Dirty));
+  assert(!a.refs&&!b.refs&&!foreign.refs);
+  if(fault==0||fault==6||fault==8)assert(!writes);
+  if(fault==3||fault==9||fault==10)assert(physical[0]==&a&&!physical[1]&&physical[2]==&b);
+  ++cases;
+ }
+ std::cout<<"EXTERNAL_TEXTURE_RESTORE_WITNESS_PASS "<<cases<<"\n";
+}
+'''
+with tempfile.TemporaryDirectory() as temp:
+    cpp=Path(temp)/"restore.cpp";exe=Path(temp)/"restore"
+    cpp.write_text(restore_test)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

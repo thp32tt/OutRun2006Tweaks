@@ -920,6 +920,23 @@ public:
             }
             return result;
         }
+        ExternalTextureRestoreWitness<IDirect3DBaseTexture9> stockTextures;
+        auto readStockTexture=[&](unsigned slot,IDirect3DBaseTexture9** out) noexcept {
+            return SUCCEEDED(device->GetTexture(slot,out));
+        };
+        auto restoreStockTextures=[&]() noexcept {
+            return stockTextures.Finish(restorable,readStockTexture,
+                [&](unsigned slot,IDirect3DBaseTexture9* texture) noexcept {
+                    return SUCCEEDED(device->SetTexture(slot,texture));
+                });
+        };
+        // Capture before even the StateBlock creation: the stock texture
+        // identities are independent of a successful driver Capture/Apply.
+        // The legacy path retains its existing state-block behavior.
+        if(isolated&&!stockTextures.Capture(current,readStockTexture)){
+            if(current())isolatedRetry_.OnCleanStageFailure();
+            return result;
+        }
         IDirect3DStateBlock9* saved=nullptr;
         if(!CaptureExternalDrawState(saved,stereoRetry_,
             [&](IDirect3DStateBlock9** out) noexcept {
@@ -928,10 +945,18 @@ public:
             },
             [&]() noexcept {return current()&&SUCCEEDED(saved->Capture());},
             [&]() noexcept {saved->Release();})){
-            if(isolated&&current())isolatedRetry_.OnCleanStageFailure();
+            if(isolated){
+                const auto textureRestore=restoreStockTextures();
+                const bool exact=textureRestore==ExternalTextureRestoreResult::Exact;
+                result.receipt.stateRestored=exact;
+                result.receipt.stateMayBeDirty=!exact;
+                if(exact&&current())isolatedRetry_.OnCleanStageFailure();
+            }
             return result;
         }
-        HRESULT hr=S_OK;
+        // A changed binding during StateBlock capture is not a new
+        // original state: decline the mesh pass and run common restoration.
+        HRESULT hr=(!isolated||(current()&&stockTextures.Verify(owned,readStockTexture)))?S_OK:E_FAIL;
         bool eyeProofOnlyFailure=false;
         const DWORD fvf=D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1;
         // Re-establish the entire eye pipeline after a nested owner, not just
@@ -1039,7 +1064,7 @@ public:
         }
             return SUCCEEDED(hr)&&current();
         };
-        if(!configureMeshPipeline())hr=E_FAIL;
+        if(SUCCEEDED(hr)&&!configureMeshPipeline())hr=E_FAIL;
         float eye[4]{};
         // Use the identical affine inverse as shader bind and R7 stereo
         // updates. Do not overwrite the correct eye with the old rigid-only
@@ -1224,7 +1249,13 @@ public:
         const HRESULT restore=applySaved();
         saved->Release();
         if(isolated) {
-            const bool stateOk=SUCCEEDED(restore)&&restorable()&&!interleaveDirty;
+            // Apply and even Release can leave a wrong sampler installed.
+            // Repair only while the original owner is restorable. A repaired
+            // sampler does not certify the other StateBlock state, so any
+            // observed mismatch still poisons the old candidate/frame.
+            const auto textureRestore=restoreStockTextures();
+            const bool stateOk=SUCCEEDED(restore)&&restorable()&&!interleaveDirty&&
+                textureRestore==ExternalTextureRestoreResult::Exact;
             result.receipt.stateRestored=stateOk;
             result.receipt.stateMayBeDirty=!stateOk;
             result.isolatedEyeComplete=stateOk&&current()&&SUCCEEDED(hr)&&
