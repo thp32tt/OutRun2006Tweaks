@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 291,
-      "latest_material_sha": "8abb8232b59ff51cbeb0e2d1315ccb5ab9000af4",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_60_FOCUSED_NATIVE_HANDOFF; EXACT_SHA_CI_NOT_YET_LISTED",
-      "next_focus": "Actual native independent RTT raster now persists output parent/descriptor identities in its bound proof; R7RawSceneDepthHandoff carries retained color witnesses across first seeded raw/normal Z transitions and the outer shadow completion re-proves actual slots. R7TryRawIndependentDetach checks the original producer witness before and after physical bind, propagates it into the detached receipt and normal publication; R7NormalNativeGraphExact and R7FinishNormalNativeColorPublication check the same identity. Shared registry and R7SharedSurfaceCurrent carry exact parent/descriptor to actual copy and sampler consumers; generic unpinned fallback cannot confer a new receipt for an already witnessed native output. No GPU allocation or independent INTZ publication. Added raw/normal same-entry depth replacement, detached color descriptor/device mismatch and subsequent sampler consumer failures. Intermediate test exposed lost witness across Z detach, corrected by carrying it through the real pending handoff. NEXT: Continue A2/A3/A4 ordered composition: extend witnessed detached shared RTT through final canonical sampler COM cleanup and mixed private per-eye depth/RTT composition, including producer-to-consumer reuse and exact stock fallback. Check remaining physical parent/descriptor identity in generic independent producer paths where native witness not present; do not confer detached INTZ credit or activate guards. Preserve v0.03/ABI/real depth; final exact-SHA Windows/package and HMD acceptance remain."
+      "debug_cycles": 292,
+      "latest_material_sha": "8f8bbdbc63cecedf9487a212071b2f5b2546e775",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_88_FOCUSED_CANONICAL_GENERIC_MRT; EXACT_SHA_CI_IN_PROGRESS",
+      "next_focus": "Actual R7ExecuteSceneSamplerDraw snapshots canonical renderable receipts before temporary COM cleanup, re-acquires only physical stock sampler identities, re-proves shared RTT and private scene color/INTZ endpoints, and checks the final detached graph in a single MRT/Z walk. R7NativeStockSamplerIdentity::Verify and ReleaseAndMatch use the same canonical validation at native physical stock boundary and final lease cleanup; rejection releases captured refs and rechecks physical stock bindings. Generic R7CaptureIndependentMrt now freezes exact distinct parent/device/descriptor, R7IndependentMrtMatches and R7SameIndependentMrt compare them across real Clear/raster/deferred graph carry, and R7ExecuteAuxiliaryTargetBind retains the detached resource across one physical bind, validates after bind, propagates exact metadata into shared receipt and rejects generic publication for a native-owned witnessed output. Added late material Release tag/parent/level/feedback cases, mixed per-eye RTT/INTZ and generic sparse MRT producer/detach/consumer cases. No new GPU allocation or detached independent INTZ publication; additional driver readback for canonical renderable inputs is unprofiled. NEXT: Continue A2/A3/A4 actual whole-vehicle ordered shadow/passenger/RTT/INTZ composition and resource reuse. Extend existing private per-eye allocation reuse through alternating native producers and their actual HUD/glass consumers, with exact content invalidation and stock fallback; examine remaining mono/deferred producer dependencies only where required for this integration. No guard activation, no duplicate SHA verification or detached independent INTZ credit without actual consumer evidence. Preserve ABI/v0.03/real scene depth, final exact-SHA Windows/package and HMD acceptance."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-04T06:08:23+09:00",
+  "last_updated_kst": "2026-12-04T06:36:25+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 292,
+      "base_head": "c51e50439f8d848548ae0c2e8eba677c188ba720",
+      "source_material_sha": "8f8bbdbc63cecedf9487a212071b2f5b2546e775",
+      "source_commits": [
+        "8f8bbdbc63cecedf9487a212071b2f5b2546e775"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "82a5771159832ca3b359edbd9cc2fc2491b9eb40",
+        "tests/r7_auxiliary_fill_provenance_test.py": "4418edd8646be11b40cf48a860b4561e24209b0f"
+      },
+      "focus": "A2/A3/A4 physical canonical sampler cleanup plus generic MRT producer-to-consumer ownership",
+      "implementation": "Actual R7ExecuteSceneSamplerDraw snapshots canonical renderable receipts before temporary COM cleanup, re-acquires only physical stock sampler identities, re-proves shared RTT and private scene color/INTZ endpoints, and checks the final detached graph in a single MRT/Z walk. R7NativeStockSamplerIdentity::Verify and ReleaseAndMatch use the same canonical validation at native physical stock boundary and final lease cleanup; rejection releases captured refs and rechecks physical stock bindings. Generic R7CaptureIndependentMrt now freezes exact distinct parent/device/descriptor, R7IndependentMrtMatches and R7SameIndependentMrt compare them across real Clear/raster/deferred graph carry, and R7ExecuteAuxiliaryTargetBind retains the detached resource across one physical bind, validates after bind, propagates exact metadata into shared receipt and rejects generic publication for a native-owned witnessed output. Added late material Release tag/parent/level/feedback cases, mixed per-eye RTT/INTZ and generic sparse MRT producer/detach/consumer cases. No new GPU allocation or detached independent INTZ publication; additional driver readback for canonical renderable inputs is unprofiled.",
+      "test": "Final focused extracted C++17 -Wall -Wextra -Werror mock compile/run: R7_AUXILIARY_FILL_PROVENANCE_PASS 88, exit 0. Initial template compilation issue corrected; intermediate 46 overlapping cases not added. GitHub for source and commit, N100 limited focused compile and staging. No Windows GPU/HMD PASS.",
+      "ci": "Exact source SHA push runs IN_PROGRESS: regression 47208419399, Build 47208419449, package 47208419421, HUD inspector 47208419397. AI2 scoreboard confirmed 2964 +0=2964.",
+      "remaining": "A2/A3/A4 inactive IN_PROGRESS; actual ordered composition and private allocation reuse, driver readback/GPU frame cost, final exact-SHA Windows/package; HMD UNTESTED.",
+      "next_source_action": "Continue A2/A3/A4 actual whole-vehicle ordered shadow/passenger/RTT/INTZ composition and resource reuse. Extend existing private per-eye allocation reuse through alternating native producers and their actual HUD/glass consumers, with exact content invalidation and stock fallback; examine remaining mono/deferred producer dependencies only where required for this integration. No guard activation, no duplicate SHA verification or detached independent INTZ credit without actual consumer evidence. Preserve ABI/v0.03/real scene depth, final exact-SHA Windows/package and HMD acceptance."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 291,
       "base_head": "97b3b6e997e2555d29425756a0e5531592216da7",
       "source_material_sha": "8abb8232b59ff51cbeb0e2d1315ccb5ab9000af4",
@@ -914,25 +933,6 @@
       "ci": "Exact source SHA push lookup immediately after ref update returned no runs yet. Existing CI unchanged. AI2 scoreboard confirmed 2964 +0=2964.",
       "remaining": "A2/A3/A4 inactive IN_PROGRESS; final sampler reference cleanup proof, remaining generic producer paths, GPU resource cost and final exact-SHA Windows/package; HMD UNTESTED.",
       "next_source_action": "Continue A2/A3/A4 ordered composition: extend witnessed detached shared RTT through final canonical sampler COM cleanup and mixed private per-eye depth/RTT composition, including producer-to-consumer reuse and exact stock fallback. Check remaining physical parent/descriptor identity in generic independent producer paths where native witness not present; do not confer detached INTZ credit or activate guards. Preserve v0.03/ABI/real depth; final exact-SHA Windows/package and HMD acceptance remain."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 290,
-      "base_head": "5984b56930b37cde2fa1dcee31405e76448d30f8",
-      "source_material_sha": "f9b45bd78f05fde6a52c6fa95f0372dbbed3cec5",
-      "source_commits": [
-        "f9b45bd78f05fde6a52c6fa95f0372dbbed3cec5"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "4e4c4a570147708981a18dc4a52a95683d3b733c",
-        "tests/r7_auxiliary_fill_provenance_test.py": "77b2d3200739e314c50f8b36edc7e5ca303fbbb8"
-      },
-      "focus": "A2/A3/A4 independent native producer output identity and depth retention through physical raster",
-      "implementation": "Actual R7TryRawIndependentRaster (including normal first-independent caller) snapshots every independent output texture parent and complete relevant D3D9 surface descriptor, verifies exact device/creation identity and distinct parent ownership before native reservation and again after the physical raster and input/depth cleanup. Final stock graph witness precedes RecordShared. R7AuxiliaryDepthIdentity now repeats tagged INTZ parent/descriptor proof and checks tag/descriptor after release; standalone depth rechecks non-discard retention and descriptor. No added GPU allocation, activation or independent INTZ publication. Added same-entry raw/normal integrated cases rejecting changed output size, wrong parent device and changed level-zero attachment while preserving stock-once; positive mixed color/INTZ native composition exercised.",
-      "test": "Focused extracted C++17 mock compile/run: R7_AUXILIARY_FILL_PROVENANCE_PASS 52, exit 0. GitHub source and commit, N100 limited focused compile; no Windows GPU/HMD PASS.",
-      "ci": "Exact source SHA push runs IN_PROGRESS: regression 47197318546, Build 47197318730, package 47197318739. AI2 scoreboard confirmed 2964 +0=2964.",
-      "remaining": "A2/A3/A4 inactive IN_PROGRESS; detached publication/consumer identity, GPU performance and final exact-SHA Windows/package; HMD UNTESTED.",
-      "next_source_action": "Continue actual A2/A3/A4 ordered shadow/passenger/RTT and depth composition: carry exact independent output parent/descriptor identity through subsequent detached shared publication and consumption, particularly after final sampler cleanup; integrate private resource reuse without weakening same-eye serial/owner and stock fallback. No new detached independent INTZ credit without actual consumer evidence. Preserve guards, v0.03, real depth, ABI; final exact-SHA Windows/package and HMD acceptance remain."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
