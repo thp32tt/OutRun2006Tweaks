@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 258,
-      "latest_material_sha": "1badf88696802edb6e97cbf3238de5bdf48350a4",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_335_FINAL_FOCUSED; EXACT_SHA_CI_IN_PROGRESS",
-      "next_focus": "Implement exact adopted-depth secondary MRT additions/replacements and remaining ordered native per-eye producer/consumer routes (including copy/fill and dashboard/glass/shadow/passenger/HUD) with full graph initialization and state restoration. Preserve stock fallback and fail-closed DISCARD-Z/publication guards; do not repeat completed combined RT0/Z graph validation."
+      "debug_cycles": 259,
+      "latest_material_sha": "0eb9044a0d5b32d714904b39d03afeb8942843ab",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_302_FINAL_FOCUSED; EXACT_SHA_CI_PENDING",
+      "next_focus": "Extend exact native adopted-depth graph to raw null-Z detach/reconciliation and subsequent attachment transitions without stale shadow credit; then connect remaining scene-derived per-eye copy/fill and dashboard/glass producers and ordered consumers with actual restoration. Preserve DISCARD-Z and production publication guard. Do not repeat adopted-Z secondary MRT or normal re-clear tests without a new source dependency."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T13:35:30+09:00",
+  "last_updated_kst": "2026-12-03T14:05:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 259,
+      "base_head": "38634b19fe2f215b098328f3d086122323c65079",
+      "source_material_sha": "0eb9044a0d5b32d714904b39d03afeb8942843ab",
+      "source_commits": [
+        "0eb9044a0d5b32d714904b39d03afeb8942843ab"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "9145529a28d1349f9833cecb7b2ea849e4075e45",
+        "tests/r7_auxiliary_fill_provenance_test.py": "d2678ac800538f91b8106952465b1273099c94e1"
+      },
+      "focus": "A2/A3/A4 adopted retained Z secondary MRT transitions and full normal re-clear",
+      "implementation": "Actual SetRenderTargetDest -> R7TryRawIndependentDetach now supports secondary MRT addition/replacement/removal and same-slot normal reconciliation with retained adopted Z/INTZ on the exact native graph, before or after full initialization. Checks old/new color and retained depth identities, device, geometry and full graph before/after physical bind. Added/replaced outputs require full color/Z/stencil Clear; pending detach never publishes and initialized secondary detach may publish while exact Z remains bound. ClearDest -> R7TryRawIndependentRaster admits full normal re-clear only on existing native adopted-depth graphs; unsupported writes retire the receipt instead of preserving stale initialization. New graph reaches existing physical passenger/HUD left/right consumer and failure restoration tests. Stock HRESULT, v0.03, ABI, publication/activation guard unchanged.",
+      "test": "Final focused C++17 extracted mock R7_AUXILIARY_FILL_PROVENANCE_PASS 302 (272 new MRT/re-clear combinations +10 new passenger/HUD cases, 20 inherited); intermediate 228 PASS. Direct SetRT hook and extracted raster helpers exercised; normal ClearDest integration source changed but complete Windows TU/game GPU/HMD not tested. N100 targeted compile only.",
+      "ci": "Exact source push Build 47039952027 queued, All-Car 47039952111 queued; HUD/package not yet listed at initial query. Existing automatic CI unchanged. AI2 scoreboard confirmed 2964 +0 =2964.",
+      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Raw null-Z reconciliation with adopted graph, remaining scene-derived copy/fill and dashboard/glass ordered per-eye production coverage, DISCARD-Z reconstruction, physical GPU 120fps and final exact-SHA Windows/package/HMD gates outstanding. No private assets published.",
+      "next_source_action": "Extend exact native adopted-depth graph to raw null-Z detach/reconciliation and subsequent attachment transitions without stale shadow credit; then connect remaining scene-derived per-eye copy/fill and dashboard/glass producers and ordered consumers with actual restoration. Preserve DISCARD-Z and production publication guard. Do not repeat adopted-Z secondary MRT or normal re-clear tests without a new source dependency."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 258,
       "base_head": "03d6e0ee8354b340ca343c30251c4939ce026b42",
       "source_material_sha": "1badf88696802edb6e97cbf3238de5bdf48350a4",
@@ -914,25 +933,6 @@
       "ci": "Exact source push Build 47036347993 queued; HUD 47036348038 queued; Package 47036348162 in_progress; All-Car 47036348077 queued. Automatic CI unchanged. AI2 confirmed scoreboard 2964 +0 =2964.",
       "remaining": "A2/A3/A4 IN_PROGRESS inactive; secondary MRT transitions with adopted Z, broader per-eye producer/consumer coverage, DISCARD-Z, real GPU performance and final exact-SHA integration/HMD gates remain. No private assets published.",
       "next_source_action": "Implement exact adopted-depth secondary MRT additions/replacements and remaining ordered native per-eye producer/consumer routes (including copy/fill and dashboard/glass/shadow/passenger/HUD) with full graph initialization and state restoration. Preserve stock fallback and fail-closed DISCARD-Z/publication guards; do not repeat completed combined RT0/Z graph validation."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 257,
-      "base_head": "61ff91e30bcbc3b9917628e71f8723fc87386584",
-      "source_material_sha": "d62433ef3c295dd4b7dffe5c9cacc8cc09f25f9e",
-      "source_commits": [
-        "d62433ef3c295dd4b7dffe5c9cacc8cc09f25f9e"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "82e5c4f5dd063164e54f76c77dd518d6de365429",
-        "tests/r7_auxiliary_fill_provenance_test.py": "e4a2d66f3c57b0c1bdb6e1162720cc1a5c907cd0"
-      },
-      "focus": "A2/A3/A4 occupied native retained Z replacement and bounded initialized depth raster",
-      "implementation": "Actual R7ExecuteAuxiliaryDepthBind -> R7TryRawIndependentDetach supports replacement of occupied adopted retained non-discard Z by exact newly proven Z, retains old identity across physical bind, tracks comparison-only prior normal Z shadow and reconciles it before subsequent normal transitions. Revokes old depth/color credit; full initialization remains mandatory. Raw native raster and non-writing attachment transition accept bounded partial geometry only after prior initialization; full clear remains required. Both-eye shared sampler consumers tested after depth detach. No ABI, v0.03, DISCARD-Z or production guard change.",
-      "test": "Final focused extracted C++17 D3D9 mock R7_AUXILIARY_FILL_PROVENANCE_PASS 124 (68 prior fresh Z +56 replacement/partial geometry cases; positive and negative); intermediate 116 passed before dependent bounded raster extension. Local DNS blocked direct GitHub clone; N100 targeted compile only. Full Windows TU and HMD not tested.",
-      "ci": "Exact source push All-Car 47032561491, HUD 47032561643, Package 47032561514, Build 47032561473 in_progress; automatic CI unchanged. AI2 2964 +0 =2964 (no duplicate award).",
-      "remaining": "A2/A3/A4 IN_PROGRESS inactive; combined raw RT0/Z transitions, broader scene-derived per-eye composition, DISCARD-Z reconstruction, full Windows integration, 120fps and HMD outstanding. No assets published.",
-      "next_source_action": "Implement remaining native raw RT0/Z combined transitions and ordered scene-derived shadow/passenger/HUD physical producer/consumer coverage with exact attachment and state restoration. Keep DISCARD-Z and production publication fail-closed until full reconstruction and integration proof."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1493,6 +1493,25 @@
         "ci": "Exact source push Build 47036347993 queued; HUD 47036348038 queued; Package 47036348162 in_progress; All-Car 47036348077 queued. Automatic CI unchanged. AI2 confirmed scoreboard 2964 +0 =2964.",
         "remaining": "A2/A3/A4 IN_PROGRESS inactive; secondary MRT transitions with adopted Z, broader per-eye producer/consumer coverage, DISCARD-Z, real GPU performance and final exact-SHA integration/HMD gates remain. No private assets published.",
         "next_source_action": "Implement exact adopted-depth secondary MRT additions/replacements and remaining ordered native per-eye producer/consumer routes (including copy/fill and dashboard/glass/shadow/passenger/HUD) with full graph initialization and state restoration. Preserve stock fallback and fail-closed DISCARD-Z/publication guards; do not repeat completed combined RT0/Z graph validation."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 259,
+        "base_head": "38634b19fe2f215b098328f3d086122323c65079",
+        "source_material_sha": "0eb9044a0d5b32d714904b39d03afeb8942843ab",
+        "source_commits": [
+          "0eb9044a0d5b32d714904b39d03afeb8942843ab"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "9145529a28d1349f9833cecb7b2ea849e4075e45",
+          "tests/r7_auxiliary_fill_provenance_test.py": "d2678ac800538f91b8106952465b1273099c94e1"
+        },
+        "focus": "A2/A3/A4 adopted retained Z secondary MRT transitions and full normal re-clear",
+        "implementation": "Actual SetRenderTargetDest -> R7TryRawIndependentDetach now supports secondary MRT addition/replacement/removal and same-slot normal reconciliation with retained adopted Z/INTZ on the exact native graph, before or after full initialization. Checks old/new color and retained depth identities, device, geometry and full graph before/after physical bind. Added/replaced outputs require full color/Z/stencil Clear; pending detach never publishes and initialized secondary detach may publish while exact Z remains bound. ClearDest -> R7TryRawIndependentRaster admits full normal re-clear only on existing native adopted-depth graphs; unsupported writes retire the receipt instead of preserving stale initialization. New graph reaches existing physical passenger/HUD left/right consumer and failure restoration tests. Stock HRESULT, v0.03, ABI, publication/activation guard unchanged.",
+        "test": "Final focused C++17 extracted mock R7_AUXILIARY_FILL_PROVENANCE_PASS 302 (272 new MRT/re-clear combinations +10 new passenger/HUD cases, 20 inherited); intermediate 228 PASS. Direct SetRT hook and extracted raster helpers exercised; normal ClearDest integration source changed but complete Windows TU/game GPU/HMD not tested. N100 targeted compile only.",
+        "ci": "Exact source push Build 47039952027 queued, All-Car 47039952111 queued; HUD/package not yet listed at initial query. Existing automatic CI unchanged. AI2 scoreboard confirmed 2964 +0 =2964.",
+        "remaining": "A2/A3/A4 IN_PROGRESS inactive. Raw null-Z reconciliation with adopted graph, remaining scene-derived copy/fill and dashboard/glass ordered per-eye production coverage, DISCARD-Z reconstruction, physical GPU 120fps and final exact-SHA Windows/package/HMD gates outstanding. No private assets published.",
+        "next_source_action": "Extend exact native adopted-depth graph to raw null-Z detach/reconciliation and subsequent attachment transitions without stale shadow credit; then connect remaining scene-derived per-eye copy/fill and dashboard/glass producers and ordered consumers with actual restoration. Preserve DISCARD-Z and production publication guard. Do not repeat adopted-Z secondary MRT or normal re-clear tests without a new source dependency."
       }
     ]
   },
