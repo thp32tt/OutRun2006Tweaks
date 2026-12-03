@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 279,
-      "latest_material_sha": "a06c64b737990ada3f694c1fd404c34491f8e8b0",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_137_NORMAL_DRAW_FIRST_TAGGED_INTZ; EXACT_SHA_CI_NOT_YET_LISTED",
-      "next_focus": "ExecuteStereoDraw invokes R7TryNormalIndependentDepthDraw before ordinary offscreen dispatch; all four normal VB/UP callers supply the existing actual scoped native shape. Exact owner and initialized first graph required, physical per-slot color write masks verified before/after, stock Draw once; safe pre-raster decline retires the candidate and executes the original call once, changed generation vetoes stale dispatch. R7TryRawSceneDetachedGraphBind reopens tagged INTZ first graphs via exact creation ID and comparison-only parent identity, normal/raw RT/Z changes and full reinitialization; displaced COM refs and shadow adoption remain guarded. R7TryRawIndependentRaster supports tagged INTZ Z/stencil-only clear/draw and later full color-only Clear preserving the initialized bound Z. No depth sampler or uninitialized color credit. Actual ordered PBR/fixed mock stage exercises normal/raw RT/Z transitions, tagged INTZ depth-only initialization and both private eye consumers before later per-eye INTZ stage. No ABI or production-admission changes. NEXT: Identify the concrete ordered native shadow/dashboard/passenger/HUD sampler that actually consumes a detached first-independent INTZ. Implement depth-only content provenance and detach ownership independent of color, exact native entry/parent/creation ID and no subsequent overwrite; connect both private eye consumers only when sampling evidence exists. Otherwise keep detached INTZ fail-closed and advance independent real ordered RTT/depth composition. Extend tagged Z replacement/late parent mutation and UP shape cases only with new dependency. Keep v0.03, stock-once fallback, DISCARD exclusion, ABI, production admission and final exact-SHA gates."
+      "debug_cycles": 280,
+      "latest_material_sha": "a88eaa05a5fa8ef4e3d8a3743ce808da8dcc2917",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_189_NORMAL_ORIGIN_INITIALIZED_DRAW_CLEAR; EXACT_SHA_CI_NOT_YET_LISTED",
+      "next_focus": "Actual SetRenderTargetDest/SetDepthStencilSurfaceDest call R7FirstNormalIndependentBindCandidate and existing direct-completion transaction for an empty scene registry: ordinary RT0/MRT/Z binds can establish first independent graph without raw handoff. Exact native owner, physical graph, tag/parent, displaced references, tracked COM adoption and final witness required. firstIndependentOrigin limits continued normal initialized draws and clears to the original exact graph; post-seed binds revoke this permission. ExecuteStereoDraw and ClearDest use R7TryNormalFirstIndependentRaster with the actual shape/clear flags. Initialized normal first graph supports bounded Draw, full color-only Clear retaining exact seeded Z, and full Z/stencil-only Clear retaining initialized color. Partial/unsupported/zero flags cannot inherit Draw shape and retire before one original call; stale owner/serial is rejected. Ordered PBR/fixed whole-vehicle fixture includes two all-normal initial bind orders, depth-only seed/draw and normal initialized draw, detach, both-eye color consumers and later per-eye INTZ. No new depth sampler credit or guard/ABI relaxation. NEXT: Continue A2/A3/A4 real normal/raw first graph transitions: connect safe same-entry tagged-to-distinct-tagged Z replacement and final surviving depth-parent/tag revalidation at shadow adoption and raster boundaries; then extend normal initialized graph continuation across an exact non-writing attachment handoff only where new content initialization and ownership are proved. If independent detached INTZ is demonstrably sampled by an actual ordered native consumer, implement separate depth receipt and writer invalidation; otherwise keep depth sampling fail-closed. Preserve stock-once fallback, v0.03, DISCARD exclusion, ABI, publication/admission guards and final exact-SHA gates."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-04T00:12:24+09:00",
+  "last_updated_kst": "2026-12-04T00:43:20+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 280,
+      "base_head": "aeeb82044d1724a9405a7bd09554f673367125d8",
+      "source_material_sha": "a88eaa05a5fa8ef4e3d8a3743ce808da8dcc2917",
+      "source_commits": [
+        "a88eaa05a5fa8ef4e3d8a3743ce808da8dcc2917"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "b8fd9e46c3c5c1ea32f30a4cfc452d0fc7156f89",
+        "tests/r7_auxiliary_fill_provenance_test.py": "9d8514cbb4e4646aecbf96525a5c764ce074aa09"
+      },
+      "focus": "A2/A3/A4 ordinary native-only first independent RTT/Z graph and continuing initialized raster",
+      "implementation": "Actual SetRenderTargetDest/SetDepthStencilSurfaceDest call R7FirstNormalIndependentBindCandidate and existing direct-completion transaction for an empty scene registry: ordinary RT0/MRT/Z binds can establish first independent graph without raw handoff. Exact native owner, physical graph, tag/parent, displaced references, tracked COM adoption and final witness required. firstIndependentOrigin limits continued normal initialized draws and clears to the original exact graph; post-seed binds revoke this permission. ExecuteStereoDraw and ClearDest use R7TryNormalFirstIndependentRaster with the actual shape/clear flags. Initialized normal first graph supports bounded Draw, full color-only Clear retaining exact seeded Z, and full Z/stencil-only Clear retaining initialized color. Partial/unsupported/zero flags cannot inherit Draw shape and retire before one original call; stale owner/serial is rejected. Ordered PBR/fixed whole-vehicle fixture includes two all-normal initial bind orders, depth-only seed/draw and normal initialized draw, detach, both-eye color consumers and later per-eye INTZ. No new depth sampler credit or guard/ABI relaxation.",
+      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 189, changed-area extracted C++17 -Wall -Wextra -Werror. 48 new normal-only matrix cases (depthless/tagged INTZ/D16, all four actual shape descriptions, retained clear planes, positive and negative), four new ordered PBR/fixed variants, 137 related regressions. Initial partial-viewport detach failure was the mock's unconditional geometry reset on every SetRT; test restores full geometry before MRT detach; partial Draw itself verified. No broadening of production MRT geometry assumptions. N100 focused mock compile only; no real Windows GPU/HMD verification.",
+      "ci": "Exact source SHA push workflow lookup returned no runs at initial check. Automatic CI definitions unchanged. No exact CI PASS or running claim. AI2 scoreboard 2964 +0 =2964.",
+      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Actual independent detached INTZ consumption cannot be established from available game evidence: R7ExecuteSceneSamplerDraw presently accepts only eye-derived depth receipts; independent depth sampler remains fail-closed. Actual normal wrappers share the implemented owner, but each VB/UP production entrypoint has not been compiled/invoked in real D3D9. Distinct tagged replacement and late depth-parent COM release injection still need focused evidence. Windows/package, real GPU and HMD UNTESTED. No private assets published.",
+      "next_source_action": "Continue A2/A3/A4 real normal/raw first graph transitions: connect safe same-entry tagged-to-distinct-tagged Z replacement and final surviving depth-parent/tag revalidation at shadow adoption and raster boundaries; then extend normal initialized graph continuation across an exact non-writing attachment handoff only where new content initialization and ownership are proved. If independent detached INTZ is demonstrably sampled by an actual ordered native consumer, implement separate depth receipt and writer invalidation; otherwise keep depth sampling fail-closed. Preserve stock-once fallback, v0.03, DISCARD exclusion, ABI, publication/admission guards and final exact-SHA gates."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 279,
       "base_head": "436d0b6bace81f5461a7c2fd48026bae8f7dd522",
       "source_material_sha": "a06c64b737990ada3f694c1fd404c34491f8e8b0",
@@ -914,25 +933,6 @@
       "ci": "Exact source SHA push workflow lookup returned no runs at initial check. Automatic CI definitions unchanged. No exact CI PASS or running claim. AI2 scoreboard 2964 +0 =2964.",
       "remaining": "A2/A3/A4 IN_PROGRESS inactive. Detached independent INTZ consumer/content publication remains unsupported; no speculative sampler receipt. Tagged-to-distinct-tagged replacement, reentrant parent release faults and all normal UP shapes need targeted coverage when next feature requires them. Exact Windows/package, actual GPU performance and HMD UNTESTED. No private assets published.",
       "next_source_action": "Identify the concrete ordered native shadow/dashboard/passenger/HUD sampler that actually consumes a detached first-independent INTZ. Implement depth-only content provenance and detach ownership independent of color, exact native entry/parent/creation ID and no subsequent overwrite; connect both private eye consumers only when sampling evidence exists. Otherwise keep detached INTZ fail-closed and advance independent real ordered RTT/depth composition. Extend tagged Z replacement/late parent mutation and UP shape cases only with new dependency. Keep v0.03, stock-once fallback, DISCARD exclusion, ABI, production admission and final exact-SHA gates."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 278,
-      "base_head": "d55913d0528e47e45c43277dcdf0a68cbc640c18",
-      "source_material_sha": "6764e90c7d96895d6d1fb2553b7b2ba5630b5def",
-      "source_commits": [
-        "6764e90c7d96895d6d1fb2553b7b2ba5630b5def"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "31813aecc265d71d0fbabf7bc4fb9a5adbd01e49",
-        "tests/r7_auxiliary_fill_provenance_test.py": "7be62002fda6e21b990eb05bac482847e640a678"
-      },
-      "focus": "A2/A3/A4 first independent normal direct RT/Z transitions and depth-only native shared producer",
-      "implementation": "Actual SetRenderTargetDest and SetDepthStencilSurfaceDest now invoke the first-graph direct normal transition owner, including RT0/MRT/Z replacement, null detach/reattach and same-pointer binds, with prospective completion only after tracked COM shadow adoption and final physical witness. R7TryRawSceneDetachedGraphBind preserves displaced reference lifetime and exact native entry; no pixels certified by binding. R7TryRawIndependentRaster admits full standalone Z/stencil-only seed, subsequent raw native depth-only Draw with every occupied MRT write mask physically zero before/after, and later full color-only Clear preserving the exact retained initialized depth. Uninitialized color cannot be published or sampled, and no standalone Z sampler receipt. Actual ordered PBR/fixed vehicle stage includes normal RT/Z transitions, depth-only seed/draw, color initialization and both private eye consumers ahead of later INTZ stages. Normal Clear helper also exercised. No guard/ABI relaxation.",
-      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 200, extracted C++17 -Wall -Wextra -Werror. 22 new direct transition/depth-only cases and 2 new ordered stage variants; 176 directly affected regression cases. Negative cases include failed/false-success bind, COM release or shadow tag mutation, changed entry, size mismatch, missing stencil, partial viewport, sampler feedback, nonzero slot masks, mask getter failure, late mask/retention mutation, and draw after binding-only reset. Test fixture warning corrected before PASS. N100 focused mock compile, not real GPU or Windows full build.",
-      "ci": "Exact source SHA push workflow list initially empty; automatic CI definitions unchanged. No CI pass or running status claimed without returned runs. AI2 scoreboard 2964 +0 =2964.",
-      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Depth-only raw draw and normal Clear implemented; normal depth-only draw entrypoints and direct normal/raw transition extension for first tagged INTZ remain. Actual GPU performance, full exact-SHA Windows/package gates, HMD UNTESTED. No private assets published.",
-      "next_source_action": "Extend first-independent native depth-only producer to normal draw entrypoints using actual draw shape and physical per-slot zero-write masks; then support exact tagged INTZ first-graph direct normal/raw attachment changes and depth-only initialization without granting sampler credit while bound. Only publish detached depth if a concrete consumer and independent content provenance prove it; otherwise preserve fail-closed. Maintain v0.03, stock-once fallback, DISCARD exclusion, ABI, production admission and final exact-SHA gates."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1749,6 +1749,25 @@
         "ci": "Exact source SHA push workflow lookup returned no runs at initial check. Automatic CI definitions unchanged. No exact CI PASS or running claim. AI2 scoreboard 2964 +0 =2964.",
         "remaining": "A2/A3/A4 IN_PROGRESS inactive. Detached independent INTZ consumer/content publication remains unsupported; no speculative sampler receipt. Tagged-to-distinct-tagged replacement, reentrant parent release faults and all normal UP shapes need targeted coverage when next feature requires them. Exact Windows/package, actual GPU performance and HMD UNTESTED. No private assets published.",
         "next_source_action": "Identify the concrete ordered native shadow/dashboard/passenger/HUD sampler that actually consumes a detached first-independent INTZ. Implement depth-only content provenance and detach ownership independent of color, exact native entry/parent/creation ID and no subsequent overwrite; connect both private eye consumers only when sampling evidence exists. Otherwise keep detached INTZ fail-closed and advance independent real ordered RTT/depth composition. Extend tagged Z replacement/late parent mutation and UP shape cases only with new dependency. Keep v0.03, stock-once fallback, DISCARD exclusion, ABI, production admission and final exact-SHA gates."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 280,
+        "base_head": "aeeb82044d1724a9405a7bd09554f673367125d8",
+        "source_material_sha": "a88eaa05a5fa8ef4e3d8a3743ce808da8dcc2917",
+        "source_commits": [
+          "a88eaa05a5fa8ef4e3d8a3743ce808da8dcc2917"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "b8fd9e46c3c5c1ea32f30a4cfc452d0fc7156f89",
+          "tests/r7_auxiliary_fill_provenance_test.py": "9d8514cbb4e4646aecbf96525a5c764ce074aa09"
+        },
+        "focus": "A2/A3/A4 ordinary native-only first independent RTT/Z graph and continuing initialized raster",
+        "implementation": "Actual SetRenderTargetDest/SetDepthStencilSurfaceDest call R7FirstNormalIndependentBindCandidate and existing direct-completion transaction for an empty scene registry: ordinary RT0/MRT/Z binds can establish first independent graph without raw handoff. Exact native owner, physical graph, tag/parent, displaced references, tracked COM adoption and final witness required. firstIndependentOrigin limits continued normal initialized draws and clears to the original exact graph; post-seed binds revoke this permission. ExecuteStereoDraw and ClearDest use R7TryNormalFirstIndependentRaster with the actual shape/clear flags. Initialized normal first graph supports bounded Draw, full color-only Clear retaining exact seeded Z, and full Z/stencil-only Clear retaining initialized color. Partial/unsupported/zero flags cannot inherit Draw shape and retire before one original call; stale owner/serial is rejected. Ordered PBR/fixed whole-vehicle fixture includes two all-normal initial bind orders, depth-only seed/draw and normal initialized draw, detach, both-eye color consumers and later per-eye INTZ. No new depth sampler credit or guard/ABI relaxation.",
+        "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 189, changed-area extracted C++17 -Wall -Wextra -Werror. 48 new normal-only matrix cases (depthless/tagged INTZ/D16, all four actual shape descriptions, retained clear planes, positive and negative), four new ordered PBR/fixed variants, 137 related regressions. Initial partial-viewport detach failure was the mock's unconditional geometry reset on every SetRT; test restores full geometry before MRT detach; partial Draw itself verified. No broadening of production MRT geometry assumptions. N100 focused mock compile only; no real Windows GPU/HMD verification.",
+        "ci": "Exact source SHA push workflow lookup returned no runs at initial check. Automatic CI definitions unchanged. No exact CI PASS or running claim. AI2 scoreboard 2964 +0 =2964.",
+        "remaining": "A2/A3/A4 IN_PROGRESS inactive. Actual independent detached INTZ consumption cannot be established from available game evidence: R7ExecuteSceneSamplerDraw presently accepts only eye-derived depth receipts; independent depth sampler remains fail-closed. Actual normal wrappers share the implemented owner, but each VB/UP production entrypoint has not been compiled/invoked in real D3D9. Distinct tagged replacement and late depth-parent COM release injection still need focused evidence. Windows/package, real GPU and HMD UNTESTED. No private assets published.",
+        "next_source_action": "Continue A2/A3/A4 real normal/raw first graph transitions: connect safe same-entry tagged-to-distinct-tagged Z replacement and final surviving depth-parent/tag revalidation at shadow adoption and raster boundaries; then extend normal initialized graph continuation across an exact non-writing attachment handoff only where new content initialization and ownership are proved. If independent detached INTZ is demonstrably sampled by an actual ordered native consumer, implement separate depth receipt and writer invalidation; otherwise keep depth sampling fail-closed. Preserve stock-once fallback, v0.03, DISCARD exclusion, ABI, publication/admission guards and final exact-SHA gates."
       }
     ]
   },
