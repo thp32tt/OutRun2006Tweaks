@@ -151,7 +151,7 @@ struct NativeAuxiliaryInputGraph {
     std::uint8_t retainedDepthRole=0;
     // Explicit writes do not raster the bound graph. Compare its logical
     // same-eye ownership independently of the explicit source/destination.
-    std::uint8_t boundRoles[4]{},boundDepthRole=0;
+    std::uint8_t boundRoles[4]{},boundDepthRole=0,boundColorValidMask=0;
     NativeAuxiliaryAttachmentLayout boundColor[4]{},boundDepth{};
     std::uint32_t depthSeedFlags=0;
     bool rasterCaptured=false;
@@ -180,7 +180,7 @@ struct NativeAuxiliaryInputGraph {
             color!=rhs.color||depth!=rhs.depth||shared!=rhs.shared||
             rasterCaptured!=rhs.rasterCaptured||retainedDepthRole!=rhs.retainedDepthRole||
             depthSeedFlags!=rhs.depthSeedFlags||!outputDepth.Same(rhs.outputDepth)||
-            boundDepthRole!=rhs.boundDepthRole||!boundDepth.Same(rhs.boundDepth)||
+            boundDepthRole!=rhs.boundDepthRole||boundColorValidMask!=rhs.boundColorValidMask||!boundDepth.Same(rhs.boundDepth)||
             !copySource.Same(rhs.copySource)||!copyDestination.Same(rhs.copyDestination)||
             !initialization.Same(rhs.initialization))return false;
         for(unsigned i=0;i<21;++i){

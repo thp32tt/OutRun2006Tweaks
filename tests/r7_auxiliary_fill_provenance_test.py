@@ -5267,6 +5267,65 @@ int main(){
   }
   currentCommand={};reset();++cases;
  }
+ // Raw depth-only RT0 permits a detached same-eye transfer but never
+ // yields a color source or a color-valid FIFO receipt.
+ for(bool standalone:{false,true})for(unsigned fault=0;fault<7;++fault){
+  reset();useActualMainSeed=true;using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
+  unknown.textureParent=third.textureParent=fourth.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;thirdTexture.level=&third;fourthTexture.level=&fourth;
+  secondTexture.usage=thirdTexture.usage=fourthTexture.usage=1;privateCreate=true;
+  auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;
+  if(standalone){third.textureParent=false;third.id=++R7AuxiliaryCreationId;}
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=true;replay.opaqueStaged=true;
+  {
+   ScopedNativeVehicleStockReplay owner(replay);
+   auto body=[&](){replay.Open(true);{ScopedNativeVehiclePhysical leaf(true);++replay.omitted[0];++replay.omitted[1];}replay.Close(true);};
+   body();
+   for(unsigned eye=0;eye<2;++eye){
+    currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+    auto* live=eye?&right:&left;auto* source=eye?&unknown:&aux;
+    auto* sample=eye?&secondTexture:&texture;
+    game.rt[0]=TrackedRenderTarget=&left;game.depth=TrackedDepthStencil=nullptr;
+    for(auto& t:game.samples)t=nullptr;
+    assert(StretchRectDest(&game,live,nullptr,source,nullptr,0)==S_OK&&ExternalAtomicReplayEpoch);
+    game.rt[0]=TrackedRenderTarget=&third;game.depth=TrackedDepthStencil=&auxZ;
+    game.samples[0]=sample;game.colorMask=0;
+    auto clear=[&](){game.depth->pixels=51;return S_OK;};
+    {InternalPassScope raw;assert(R7ExecuteRawCandidateVb(&game,clear,false,false,6,true,0,1.f,0)==S_OK);}
+    auto& z=ExternalAtomicCandidates.sceneCopies[2+eye];
+    assert(ExternalAtomicReplayEpoch&&z.stock==&third&&!z.colorValid&&z.mirrorDepth&&z.depthSerial==R7AuxiliaryContentSerial);
+    const bool bad=eye&&fault;
+    if(bad&&fault==1)game.colorMask=15;
+    if(bad&&fault==2)game.colorMaskFail=true;
+    if(bad&&fault==3)game.rt[2]=&fourth;
+    if(bad&&fault==4)z.mirror->containerFail=true;
+    if(bad&&fault==5)--z.depthSerial;
+    const auto n=copies;
+    {InternalPassScope raw;assert(StretchRectDest(&game,bad&&fault==6?&third:source,nullptr,&fourth,nullptr,0)==S_OK);}
+    if(bad){assert(copies==n+1&&!ExternalAtomicReplayEpoch&&!z.colorValid);break;}
+    assert(copies==n+2&&ExternalAtomicReplayEpoch&&!z.colorValid&&z.depthSerial==R7AuxiliaryContentSerial);
+    const auto f=fills;
+    {InternalPassScope raw;assert(ColorFillDest(&game,&fourth,nullptr,77)==S_OK);}
+    assert(fills==f+2&&ExternalAtomicReplayEpoch&&!z.colorValid&&z.depthSerial==R7AuxiliaryContentSerial);
+    game.samples[0]=&fourthTexture;
+    ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,{4,0,0,12,0,1}});
+    unsigned raster=0;auto draw=[&](){++raster;++game.depth->pixels;return S_OK;};
+    {InternalPassScope raw;assert(R7ExecuteRawCandidateVb(&game,draw)==S_OK);}
+    assert(raster==2&&ExternalAtomicReplayEpoch&&!z.colorValid&&z.mirrorDepth->pixels==52);
+    assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
+    TrackedDepthStencil=nullptr;
+    assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
+    TrackedRenderTarget=&left;game.colorMask=15;
+   }
+   body();body();
+  }
+  if(!fault)assert(replay.Ready());
+  currentCommand={};reset();++cases;
+ }
  // Normal RT0 transition carries an exact same-eye retained Z owned
  // by a different color receipt. Raw explicit writes and the next actual
  // raster must preserve and then transfer that ownership without a Clear.
