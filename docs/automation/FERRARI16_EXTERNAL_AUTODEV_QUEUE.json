@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 259,
-      "latest_material_sha": "0eb9044a0d5b32d714904b39d03afeb8942843ab",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_302_FINAL_FOCUSED; EXACT_SHA_CI_PENDING",
-      "next_focus": "Extend exact native adopted-depth graph to raw null-Z detach/reconciliation and subsequent attachment transitions without stale shadow credit; then connect remaining scene-derived per-eye copy/fill and dashboard/glass producers and ordered consumers with actual restoration. Preserve DISCARD-Z and production publication guard. Do not repeat adopted-Z secondary MRT or normal re-clear tests without a new source dependency."
+      "debug_cycles": 260,
+      "latest_material_sha": "a368dccc75a05e18362e91b896bb4d3f7acfd78e",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_218_FINAL_FOCUSED; EXACT_SHA_CI_IN_PROGRESS",
+      "next_focus": "Implement remaining native scene-derived dashboard/glass producer and ordered consumer routes with exact per-eye color/depth ownership and actual state restoration; extend native RTT fill to additional proven physical caller contexts only where ownership is exact. Continue actual whole-vehicle A2 isolation, inactive A3/A4 dependencies. Preserve DISCARD-Z and publication guard; no repeat of null-Z or native fill tests without a new dependency."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T14:05:00+09:00",
+  "last_updated_kst": "2026-12-03T14:40:54+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 260,
+      "base_head": "a47a27401b858b236f0ec89e7c82012e13028649",
+      "source_material_sha": "a368dccc75a05e18362e91b896bb4d3f7acfd78e",
+      "source_commits": [
+        "a368dccc75a05e18362e91b896bb4d3f7acfd78e"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "40dfde0ba76e842a3cf0cc72acc1a3fb9980a1e1",
+        "tests/r7_auxiliary_fill_provenance_test.py": "c648fb6ab7b10e5480bde5ae4c4d349cbdc9981d"
+      },
+      "focus": "A2/A3/A4 raw adopted null-Z reconciliation and native scene-derived RTT fill",
+      "implementation": "R7ExecuteAuxiliaryDepthBind -> R7TryRawIndependentDetach accepts cancellation of retained adopted Z including pending RT0/Z shadows; preserves comparison-only old normal Z until exact null reconciliation, collapses untracked raw adoption cancellation, drops depth/stencil/INTZ credit, and allows exact raw depthless Clear/Draw plus complementary RT0 transition and later reattachment. Actual ColorFillDest -> R7TryNativeSceneAuxiliaryFill mirrors full/bounded partial writes only to the unique initialized native scene RTT eye, verifies stock/private parent, device, level, dimensions, rectangle, complete attachment/WVP/viewport/scissor witness and lifetime before/after stock/private writes and release, retains stock HRESULT, invalidates unproven depth and scene receipt, records exact ordered native copy FIFO. Both-eye subsequent physical passenger/HUD and scene sampler/copy consumers exercised. No activation/publication, ABI or v0.03 guard change.",
+      "test": "Focused extracted C++17 mock R7_AUXILIARY_FILL_PROVENANCE_PASS 218 (144 new null-Z cases, 10 new physical passenger/HUD cases, 34 new scene-fill cases, 30 inherited related cases); intermediate 144 and 210 PASS before dependent implementation/failure-witness extension. Actual SetRT and ColorFill/StretchRect hooks and depth-bind helper exercised; full Windows translation unit/game GPU/HMD not tested. Local GitHub DNS unavailable; N100 focused compile only.",
+      "ci": "Exact source push Build 47044327986, All-Car 47044327907, HUD 47044328021, Package 47044327924 all in_progress at initial query. Existing automatic CI unchanged. AI2 scoreboard confirmed 2964 +0 =2964.",
+      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Actual full whole-vehicle staging/production integration, additional dashboard/glass scene-derived per-eye ownership/ordered consumers, DISCARD-Z reconstruction, full Windows exact-SHA gates, GPU 120fps and Quest3 HMD outstanding. No private assets published.",
+      "next_source_action": "Implement remaining native scene-derived dashboard/glass producer and ordered consumer routes with exact per-eye color/depth ownership and actual state restoration; extend native RTT fill to additional proven physical caller contexts only where ownership is exact. Continue actual whole-vehicle A2 isolation, inactive A3/A4 dependencies. Preserve DISCARD-Z and publication guard; no repeat of null-Z or native fill tests without a new dependency."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 259,
       "base_head": "38634b19fe2f215b098328f3d086122323c65079",
       "source_material_sha": "0eb9044a0d5b32d714904b39d03afeb8942843ab",
@@ -914,25 +933,6 @@
       "ci": "Exact source push Build 47039952027 queued, All-Car 47039952111 queued; HUD/package not yet listed at initial query. Existing automatic CI unchanged. AI2 scoreboard confirmed 2964 +0 =2964.",
       "remaining": "A2/A3/A4 IN_PROGRESS inactive. Raw null-Z reconciliation with adopted graph, remaining scene-derived copy/fill and dashboard/glass ordered per-eye production coverage, DISCARD-Z reconstruction, physical GPU 120fps and final exact-SHA Windows/package/HMD gates outstanding. No private assets published.",
       "next_source_action": "Extend exact native adopted-depth graph to raw null-Z detach/reconciliation and subsequent attachment transitions without stale shadow credit; then connect remaining scene-derived per-eye copy/fill and dashboard/glass producers and ordered consumers with actual restoration. Preserve DISCARD-Z and production publication guard. Do not repeat adopted-Z secondary MRT or normal re-clear tests without a new source dependency."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 258,
-      "base_head": "03d6e0ee8354b340ca343c30251c4939ce026b42",
-      "source_material_sha": "1badf88696802edb6e97cbf3238de5bdf48350a4",
-      "source_commits": [
-        "1badf88696802edb6e97cbf3238de5bdf48350a4"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "e70cafff992b0d667901292b40ae93397b49db32",
-        "tests/r7_auxiliary_fill_provenance_test.py": "2118846b02fb4918f17145baf8d98441daff9386"
-      },
-      "focus": "A2/A3/A4 combined raw primary color and retained depth transitions, independent normal shadow reconciliation and physical passenger/HUD consumers",
-      "implementation": "Actual R7ExecuteAuxiliaryDepthBind / SetRenderTargetDest -> R7TryRawIndependentDetach permits complementary raw RT0 and proven retained Z/INTZ binding in either order, while independently tracking exact old normal shadows. Either normal reconciliation order is accepted, unrelated changes retire receipts, old depth/color initialization credit is discarded, full color/depth/stencil clear remains mandatory. Rechecks retained depth identity/format/size and creation-ID aliases across color replacement and reconciliation, preserves previous depthless transition. Raw Clear/Draw continues against the exact physical graph before reconciliation. Tests connect the new graph to existing physical left/right passenger and HUD replay and failure handling. No production activation or ABI/v0.03/stock fallback changes.",
-      "test": "Final focused C++17 extracted mock R7_AUXILIARY_FILL_PROVENANCE_PASS 335 (144 new combined graph scenarios +10 new physical passenger/HUD scenarios, 181 inherited). Initial focused run caught legacy raw depthless compatibility regression; fixed and intermediate 315 PASS; final 335 PASS. N100 focused compilation only; full Windows TU/GPU/HMD untested.",
-      "ci": "Exact source push Build 47036347993 queued; HUD 47036348038 queued; Package 47036348162 in_progress; All-Car 47036348077 queued. Automatic CI unchanged. AI2 confirmed scoreboard 2964 +0 =2964.",
-      "remaining": "A2/A3/A4 IN_PROGRESS inactive; secondary MRT transitions with adopted Z, broader per-eye producer/consumer coverage, DISCARD-Z, real GPU performance and final exact-SHA integration/HMD gates remain. No private assets published.",
-      "next_source_action": "Implement exact adopted-depth secondary MRT additions/replacements and remaining ordered native per-eye producer/consumer routes (including copy/fill and dashboard/glass/shadow/passenger/HUD) with full graph initialization and state restoration. Preserve stock fallback and fail-closed DISCARD-Z/publication guards; do not repeat completed combined RT0/Z graph validation."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1512,6 +1512,25 @@
         "ci": "Exact source push Build 47039952027 queued, All-Car 47039952111 queued; HUD/package not yet listed at initial query. Existing automatic CI unchanged. AI2 scoreboard confirmed 2964 +0 =2964.",
         "remaining": "A2/A3/A4 IN_PROGRESS inactive. Raw null-Z reconciliation with adopted graph, remaining scene-derived copy/fill and dashboard/glass ordered per-eye production coverage, DISCARD-Z reconstruction, physical GPU 120fps and final exact-SHA Windows/package/HMD gates outstanding. No private assets published.",
         "next_source_action": "Extend exact native adopted-depth graph to raw null-Z detach/reconciliation and subsequent attachment transitions without stale shadow credit; then connect remaining scene-derived per-eye copy/fill and dashboard/glass producers and ordered consumers with actual restoration. Preserve DISCARD-Z and production publication guard. Do not repeat adopted-Z secondary MRT or normal re-clear tests without a new source dependency."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 260,
+        "base_head": "a47a27401b858b236f0ec89e7c82012e13028649",
+        "source_material_sha": "a368dccc75a05e18362e91b896bb4d3f7acfd78e",
+        "source_commits": [
+          "a368dccc75a05e18362e91b896bb4d3f7acfd78e"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "40dfde0ba76e842a3cf0cc72acc1a3fb9980a1e1",
+          "tests/r7_auxiliary_fill_provenance_test.py": "c648fb6ab7b10e5480bde5ae4c4d349cbdc9981d"
+        },
+        "focus": "A2/A3/A4 raw adopted null-Z reconciliation and native scene-derived RTT fill",
+        "implementation": "R7ExecuteAuxiliaryDepthBind -> R7TryRawIndependentDetach accepts cancellation of retained adopted Z including pending RT0/Z shadows; preserves comparison-only old normal Z until exact null reconciliation, collapses untracked raw adoption cancellation, drops depth/stencil/INTZ credit, and allows exact raw depthless Clear/Draw plus complementary RT0 transition and later reattachment. Actual ColorFillDest -> R7TryNativeSceneAuxiliaryFill mirrors full/bounded partial writes only to the unique initialized native scene RTT eye, verifies stock/private parent, device, level, dimensions, rectangle, complete attachment/WVP/viewport/scissor witness and lifetime before/after stock/private writes and release, retains stock HRESULT, invalidates unproven depth and scene receipt, records exact ordered native copy FIFO. Both-eye subsequent physical passenger/HUD and scene sampler/copy consumers exercised. No activation/publication, ABI or v0.03 guard change.",
+        "test": "Focused extracted C++17 mock R7_AUXILIARY_FILL_PROVENANCE_PASS 218 (144 new null-Z cases, 10 new physical passenger/HUD cases, 34 new scene-fill cases, 30 inherited related cases); intermediate 144 and 210 PASS before dependent implementation/failure-witness extension. Actual SetRT and ColorFill/StretchRect hooks and depth-bind helper exercised; full Windows translation unit/game GPU/HMD not tested. Local GitHub DNS unavailable; N100 focused compile only.",
+        "ci": "Exact source push Build 47044327986, All-Car 47044327907, HUD 47044328021, Package 47044327924 all in_progress at initial query. Existing automatic CI unchanged. AI2 scoreboard confirmed 2964 +0 =2964.",
+        "remaining": "A2/A3/A4 IN_PROGRESS inactive. Actual full whole-vehicle staging/production integration, additional dashboard/glass scene-derived per-eye ownership/ordered consumers, DISCARD-Z reconstruction, full Windows exact-SHA gates, GPU 120fps and Quest3 HMD outstanding. No private assets published.",
+        "next_source_action": "Implement remaining native scene-derived dashboard/glass producer and ordered consumer routes with exact per-eye color/depth ownership and actual state restoration; extend native RTT fill to additional proven physical caller contexts only where ownership is exact. Continue actual whole-vehicle A2 isolation, inactive A3/A4 dependencies. Preserve DISCARD-Z and publication guard; no repeat of null-Z or native fill tests without a new dependency."
       }
     ]
   },
