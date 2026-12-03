@@ -506,7 +506,8 @@ bool LeftDrawMayWriteDepth(IDirect3DDevice9* d){if(onDepthMaskRead){auto cb=onDe
 bool LeftDrawMayWriteStencil(IDirect3DDevice9*){return false;}
 template<class Draw>bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Draw&,bool,HRESULT&,bool&,DWORD,bool,bool,bool,bool,DWORD,float,DWORD,bool){return false;}
 bool R7RetireMixedRawMainRaster(IDirect3DDevice9*) noexcept{return false;} // actual mixed graph tested in auxiliary fixture
-template<class Clear>bool R7TryRawIndependentRaster(IDirect3DDevice9*,Clear&,DWORD,bool,DWORD,float,DWORD,HRESULT&){return false;}
+bool R7RetirePendingRawIndependentGraph(IDirect3DDevice9*) noexcept{return false;}
+template<class Clear>bool R7TryRawIndependentRaster(IDirect3DDevice9*,Clear&,DWORD,bool,DWORD,float,DWORD,HRESULT&,bool=true){return false;}
 template<class Draw>HRESULT R7ExecuteAuxiliaryRaster(IDirect3DDevice9*,Draw& draw,bool,bool){return draw();}
 namespace OutRunVR::DinoSidecar {bool ActiveExternalStereoMesh=false;}
 struct IDirect3DBaseTexture9;
