@@ -5267,6 +5267,61 @@ int main(){
   }
   currentCommand={};reset();++cases;
  }
+ // Raw explicit RTT producer -> fill -> same-eye consumer. The normal
+ // tracked graph stays left while the raw physical owner selects either eye.
+ for(unsigned partial=0;partial<2;++partial)for(unsigned fault=0;fault<8;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;unknown.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;secondTexture.level=&unknown;secondTexture.usage=1;
+  left.pixels=11;cl.pixels=21;right.pixels=31;cr.pixels=41;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=true;replay.opaqueStaged=replay.glassStaged=true;
+  replay.opened=replay.closed=3;replay.physicalEntries=1;replay.omitted[0]=replay.omitted[1]=1;
+  {
+   ScopedNativeVehicleStockReplay owner(replay);
+   currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
+   game.depth=TrackedDepthStencil=&ld;
+   for(unsigned eye=0;eye<2;++eye){
+    auto* live=eye?&right:&left;auto* rt=eye?&unknown:&aux;
+    auto* sample=eye?&secondTexture:&texture;
+    InternalStereoPass=true;game.rt[0]=live;game.depth=eye?&rd:&ld;
+    const bool bad=eye&&fault;
+    if(bad&&fault==1)game.depth=&ld;
+    if(bad&&fault==2)game.rt[1]=&fourth;
+    if(bad&&fault==3)game.rt[0]=&left;
+    const auto n=copies;
+    assert(StretchRectDest(&game,live,nullptr,rt,nullptr,0)==S_OK);
+    if(bad&&fault<=3){assert(copies==n+1&&!ExternalAtomicReplayEpoch&&replay.failed);break;}
+    assert(copies==n+2&&ExternalAtomicReplayEpoch==PresentEpoch&&!replay.openRasterTicket);
+    RECT region{0,0,100,100};
+    if(bad&&fault==4)game.depth=&ld;
+    if(bad&&fault==5){fillCallbackAt=fills+2;onFill=+[](){game.clip.right=7;fillFail=true;};}
+    const auto f=fills;
+    assert(ColorFillDest(&game,rt,partial?&region:nullptr,77)==S_OK);
+    if(bad&&(fault==4||fault==5)){
+     assert(fills==f+(fault==4?1u:2u)&&!ExternalAtomicReplayEpoch&&replay.failed);
+     if(fault==5)assert(FrameStereoIncomplete&&FrameRightDrawFailed);
+     break;
+    }
+    assert(fills==f+2&&ExternalAtomicReplayEpoch==PresentEpoch);
+    game.samples[0]=sample;bool dirty=false;unsigned consumes=0;
+    auto consume=[&](){++consumes;assert(game.samples[0]==&privateTextures[eye]);return S_OK;};
+    assert(R7ExecuteSceneSamplerDraw(&game,eye,consume,dirty)==S_OK&&!dirty&&consumes==1);
+    assert(game.samples[0]==sample);game.samples[0]=nullptr;
+    if(bad&&fault==6)game.rt[0]=&left;
+    if(bad&&fault==7){copyCallbackAt=copies+2;onCopy=+[](){game.clip.right=7;copyFail=copies;};}
+    const auto c=copies;
+    assert(StretchRectDest(&game,rt,nullptr,live,nullptr,0)==S_OK);
+    if(bad){assert(copies==c+(fault==6?1u:2u)&&!ExternalAtomicReplayEpoch&&replay.failed);break;}
+    assert(copies==c+2&&ExternalAtomicReplayEpoch==PresentEpoch&&!replay.openRasterTicket);
+    assert(game.rt[0]==live&&game.depth==(eye?&rd:&ld));
+   }
+   if(!fault)assert(replay.Ready()&&replay.auxiliary[0]==3&&replay.auxiliary[1]==3&&cl.pixels==77&&cr.pixels==77);
+  }
+  currentCommand={};reset();++cases;
+ }
  // Native scene-derived RTT fill -> exact eye copy and sampler consumer.
  for(unsigned partial=0;partial<2;++partial)for(unsigned fault=0;fault<17;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
@@ -6645,7 +6700,8 @@ int main(){
  // The overlay's far and near glass straddle the body's glass. Verify the
  // actual raw DIP owner, Z write policy, restoration and pair rejection.
  for(bool pbr:{false,true})for(bool split:{false,true})for(unsigned layout=0;layout<3;++layout)
- for(unsigned fault=0;fault<(layout?1u:8u);++fault){
+ for(unsigned fault=0;fault<(layout?1u:8u);++fault)for(bool rawCopy:{false,true}){
+  if(rawCopy&&(!split||fault||layout))continue;
   reset();using namespace OutRunVR::DinoSidecar;
   orderedOverlayGlass=true;orderedGlassLayout=layout;orderedPbr=pbr;
   GlobalGpu().Init(pbr);GlobalDashboardGpu().Init(pbr);
@@ -6701,9 +6757,16 @@ int main(){
       auto* live=eye?&right:&left;auto* rt=eye?&unknown:&aux;
       auto* sample=eye?&secondTexture:&texture;
       if(!hud){
-       assert(StretchRectDest(&game,live,nullptr,rt,nullptr,0)==S_OK);
-       RECT region{0,0,100,100};
-       assert(ColorFillDest(&game,rt,&region,77)==S_OK&&ExternalAtomicReplayEpoch==PresentEpoch);
+       auto produce=[&](){
+        assert(StretchRectDest(&game,live,nullptr,rt,nullptr,0)==S_OK);
+        RECT region{0,0,100,100};
+        assert(ColorFillDest(&game,rt,&region,77)==S_OK&&ExternalAtomicReplayEpoch==PresentEpoch);
+       };
+       if(rawCopy){
+        game.rt[0]=live;game.depth=eye?&rd:&ld;
+        InternalPassScope guard;produce();
+        assert(game.rt[0]==live&&game.depth==(eye?&rd:&ld));
+       }else produce();
       }
       game.samples[0]=game.samples[20]=sample;
       game.rt[0]=live;game.depth=hud?nullptr:eye?&rd:&ld;
