@@ -494,7 +494,10 @@ struct R7SceneBindingProof {
     IDirect3DDevice9* device;std::uint64_t generation,epoch,boundary,serial;
     bool HasDepth()const noexcept{return false;}
 };
+unsigned rawAuxDepthCalls=0;
 struct R7IndependentStockRaster;
+// Raw independent handoff is exercised in the auxiliary producer fixture.
+bool R7RawIndependentHandoffEligible(IDirect3DDevice9*,UINT,IDirect3DSurface9*) noexcept{return false;}
 template<class Bind>HRESULT R7ExecuteAuxiliaryDepthBind(IDirect3DDevice9*,IDirect3DSurface9* requested,bool,Bind&& bind,R7IndependentStockRaster* witness=nullptr);
 struct R7NativeStockSamplerIdentity {bool Captured() const{return false;}void Verify(){}void Finish(){}};
 bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept{return false;}
@@ -3719,6 +3722,17 @@ int main(){unsigned cases=0;
         }else assert(!ExternalAtomicReplayEpoch&&!f.Transfer().handled);
         ++cases;
     }
+    // Both installed base/R9 callbacks must delegate raw Z binds through
+    // the auxiliary owner without changing the ordinary game shadow.
+    for(unsigned upper=0;upper<2;++upper){
+        Fixture f;
+        auto bind=upper?SetDepthStencilSurfaceDestR9:SetDepthStencilSurfaceDest;
+        const auto before=rawAuxDepthCalls,writes=f.d.depthWrites;
+        auto* const shadow=TrackedDepthStencil;
+        {InternalPassScope pass;assert(bind(&f.d,nullptr)==S_OK);}
+        assert(rawAuxDepthCalls==before+1&&f.d.depthWrites==writes+1&&!f.d.depth&&TrackedDepthStencil==shadow);
+        assert(!InternalStereoPass);++cases;
+    }
     // Actual raw Clear receipt in the post-glass native leaf. Both
     // physical stock eyes execute even when candidate admission fails.
     for(bool bound:{false,true})for(unsigned fault=0;fault<15;++fault){
@@ -4443,6 +4457,7 @@ int main(){unsigned cases=0;
 '''
 depth_bind_support=r'''
 template<class Bind>HRESULT R7ExecuteAuxiliaryDepthBind(IDirect3DDevice9*,IDirect3DSurface9* requested,bool auxiliary,Bind&& bind,R7IndependentStockRaster* witness){
+ if(InternalStereoPass)++rawAuxDepthCalls;
  const HRESULT hr=bind();if(auxiliary&&witness&&SUCCEEDED(hr))witness->depth=requested;return hr;
 }
 '''

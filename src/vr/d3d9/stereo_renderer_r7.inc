@@ -3076,6 +3076,11 @@ namespace OutRunVRStereo
             // detach. No raster can extend this partially retired graph.
             IDirect3DSurface9* independentReplacement=nullptr;
             bool deferredStandalonePrimary=false; // tagged RT0, no color credit
+            // Exact raw producer identity, never dereferenced unless the
+            // active native owner and key still match. Normal binds do not
+            // manufacture this permission from InternalStereoPass alone.
+            const OutRunVR::DinoSidecar::NativeVehicleStockReplay* rawIndependentOwner=nullptr;
+            OutRunVR::DinoSidecar::IsolatedVehicleKey rawIndependentKey{};
             bool Current() const noexcept {
                 return id&&epoch&&epoch==PresentEpoch&&ExternalAtomicReplayEpoch==epoch&&
                     generation==ExternalAtomicCandidates.generation&&boundary==R7CandidateBoundarySerial&&
@@ -3757,8 +3762,11 @@ namespace OutRunVRStereo
                 ok=z==D3DZB_FALSE&&!stencil;
                 if(!ok&&depth==proof.depth&&(proof.depthFlags&D3DCLEAR_ZBUFFER)){
                     D3DSURFACE_DESC desc{};
-                    ok=R7AuxiliaryDepthIdentity(device,proof,depth,desc)&&
-                        (!stencil||(FormatHasStencil(desc.Format)&&(proof.depthFlags&D3DCLEAR_STENCIL)));
+                    std::uint64_t depthId=0;
+                    ok=R7AuxiliaryDepthIdentity(device,proof,depth,desc,proof.independentDepthTextureId!=0,&depthId)&&
+                        depthId==proof.independentDepthTextureId&&
+                        (!stencil||((FormatHasStencil(desc.Format)||R7IsSampleableDepthFormat(desc.Format))&&
+                            (proof.depthFlags&D3DCLEAR_STENCIL)));
                 }
             }
             ReleaseCom(depth);return ok&&proof.Current();
@@ -3775,7 +3783,8 @@ namespace OutRunVRStereo
             std::array<float,16> wvp{};
             bool attempted=false,captured=false;
             template<class Current>
-            void Capture(IDirect3DDevice9* device,Current&& current,bool ownedTransfer=false) noexcept {
+            void Capture(IDirect3DDevice9* device,Current&& current,bool ownedTransfer=false,
+                bool physicalOwner=false,IDirect3DSurface9* physicalRt=nullptr,IDirect3DSurface9* physicalZ=nullptr) noexcept {
                 if(!current()||!ExternalAtomicReplayEpoch||ExternalAtomicReplayEpoch!=PresentEpoch)return;
                 attempted=true;
                 auto& pair=ExternalAtomicCandidates;
@@ -3794,10 +3803,12 @@ namespace OutRunVRStereo
                 if(reservation.owned)pair.sceneTransferInFlight=true;
                 writer=OutRunVR::InternalWvp::Serial();
                 const auto serial=R7AuxiliaryContentSerial;
-                auto* const expectedRt=TrackedRenderTarget;
-                auto* const expectedDepth=TrackedDepthStencil;
+                auto* const shadowRt=TrackedRenderTarget;
+                auto* const shadowDepth=TrackedDepthStencil;
+                auto* const expectedRt=physicalOwner?physicalRt:shadowRt;
+                auto* const expectedDepth=physicalOwner?physicalZ:shadowDepth;
                 auto stable=[&](){return current()&&pair.generation==reservation.generation&&pair.sceneTransferInFlight&&
-                    TrackedRenderTarget==expectedRt&&TrackedDepthStencil==expectedDepth&&
+                    TrackedRenderTarget==shadowRt&&TrackedDepthStencil==shadowDepth&&
                     serial==R7AuxiliaryContentSerial&&ExternalAtomicReplayEpoch==PresentEpoch&&writer==OutRunVR::InternalWvp::Serial();};
                 slots=ExternalAtomicCandidates.simultaneousTargets;
                 if(!slots||slots>4||FAILED(device->GetVertexShaderConstantF(64,wvp.data(),4))||!stable())return;
@@ -4754,11 +4765,251 @@ namespace OutRunVRStereo
                         c.stock&&c.mirror&&c.stockDepth&&c.mirrorDepth)c.depthSerial=after;
             }
         };
+        // A normal stock bind may rejoin a raw detachment only by naming
+        // the exact physically established attachment. The normal hook
+        // alone updates tracked references after its real bind succeeds.
+        bool R7RawIndependentHandoffEligible(IDirect3DDevice9* device,UINT slot,
+            IDirect3DSurface9* requested) noexcept
+        {
+            using namespace OutRunVR::DinoSidecar;
+            const auto& proof=R7AuxiliaryFill;
+            const auto& pair=ExternalAtomicCandidates;
+            const auto* active=ActiveNativeVehicleStockReplay;
+            if(InternalStereoPass||!IsGameDevice(device)||pair.device!=device||
+                !proof.Current()||!proof.awaitingUnbind||!proof.samplerIndependent||
+                !proof.independentSlots||proof.independentSlots>4||!active||
+                active!=proof.rawIndependentOwner||!active->key.Same(proof.rawIndependentKey)||
+                pair.sceneTransferInFlight||R7CandidateResetInFlight||R7VehicleStageInFlight||
+                ActiveExternalStereoMesh||FrameStereoIncomplete||FrameRightDrawFailed||
+                active->openRasterTicket||!active->AuxiliaryOwner()||
+                OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)||
+                ActiveOcclusionQueries.load(std::memory_order_acquire))return false;
+            const R7NativeAuxiliaryStamp native{};
+            if(!native.NeedsPhysicalTicket()||!native.Allowed()||native.replay!=active||
+                !native.key.Same(proof.rawIndependentKey))return false;
+            if(slot==0)return proof.independentReplacement==pair.provenLiveColor[0]&&
+                requested==proof.independentReplacement&&requested==BackBuffer&&
+                requested!=TrackedRenderTarget;
+            if(slot!=4)return false;
+            // Normal Z can reconcile a raw detached null Z, or restore the
+            // exact retained LEFT scene Z after the terminal RT0 switch.
+            return (requested==proof.independentDepth&&requested!=TrackedDepthStencil&&
+                    (!requested||requested==pair.provenLiveDepth[0]))||
+                (!proof.independentDepth&&proof.independentReplacement==pair.provenLiveColor[0]&&
+                    requested&&requested==pair.provenLiveDepth[0]&&R7RetainedMainDepthPair());
+        }
+        // The raw producer owns an exact physical graph, not the game's
+        // tracked RT/Z references. Only its still-current native owner can
+        // carry a non-writing detach. Upper/private eye binds never acquire
+        // this permission merely by setting InternalStereoPass.
+        template<class Bind>
+        bool R7TryRawIndependentDetach(IDirect3DDevice9* device,UINT slot,
+            IDirect3DSurface9* requested,Bind& bind,HRESULT& hr,
+            R7IndependentStockRaster* externalWitness=nullptr) noexcept
+        {
+            using namespace OutRunVR::DinoSidecar;
+            auto& pair=ExternalAtomicCandidates;
+            auto proof=R7AuxiliaryFill;
+            const auto* active=ActiveNativeVehicleStockReplay;
+            const bool rawStock=InternalStereoPass;
+            const bool handoff=!rawStock&&R7RawIndependentHandoffEligible(device,slot,requested);
+            if((!rawStock&&!handoff)||!IsGameDevice(device)||pair.device!=device||
+                R7CandidateResetInFlight||R7VehicleStageInFlight||pair.sceneTransferInFlight||
+                ActiveExternalStereoMesh||FrameStereoIncomplete||FrameRightDrawFailed||
+                !proof.Current()||!proof.awaitingUnbind||!proof.samplerIndependent||
+                !proof.independentSlots||proof.independentSlots>4||
+                !active||active!=proof.rawIndependentOwner||!active->key.Same(proof.rawIndependentKey)||
+                active->openRasterTicket||OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)||
+                ActiveOcclusionQueries.load(std::memory_order_acquire))return false;
+            const R7NativeAuxiliaryStamp native{};
+            if(!native.NeedsPhysicalTicket()||!native.Allowed()||
+                native.replay!=active||!native.key.Same(proof.rawIndependentKey))return false;
+            const bool depthBind=slot==4;
+            if(!depthBind&&slot>=proof.independentSlots)return false;
+            auto* const primary=proof.independentColors[0]?proof.independentColors[0]:proof.independentReplacement;
+            if(!primary)return false;
+            auto* old=depthBind?proof.independentDepth:(slot?proof.independentColors[slot]:primary);
+            const bool terminal=proof.independentReplacement!=nullptr;
+            if(terminal&&!depthBind&&!handoff)return false;
+            // A depth transition may only remove Z or keep the exact same
+            // attachment. In particular, a live/private Z never inherits
+            // the old initialized INTZ/stencil receipt.
+            const bool restoreMainZ=depthBind&&terminal&&!old&&requested&&
+                ((primary==pair.provenLiveColor[0]&&requested==pair.provenLiveDepth[0])||
+                 (rawStock&&primary==pair.provenLiveColor[1]&&requested==pair.provenLiveDepth[1]))&&
+                R7RetainedMainDepthPair();
+            if(depthBind&&requested&&requested!=old&&!restoreMainZ)return false;
+            if(!depthBind&&slot&&requested&&requested!=old)return false;
+            if(!depthBind&&!slot&&requested!=old){
+                // Finish secondary and depth detachment first. The terminal
+                // RT0 transition is only to a proven live stock color, not
+                // a private eye surface or unknown new render target.
+                if(!requested||proof.independentDepth||
+                    (requested!=pair.provenLiveColor[0]&&requested!=pair.provenLiveColor[1]))return false;
+                for(UINT n=1;n<proof.independentSlots;++n)if(proof.independentColors[n])return false;
+            }
+            if(!depthBind&&requested==proof.independentDepth&&requested)return false;
+            const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            const auto writer=OutRunVR::InternalWvp::Serial();
+            auto* const shadowRt=TrackedRenderTarget;
+            auto* const shadowZ=TrackedDepthStencil;
+            R7SceneTransferScope reservation(pair);
+            auto sameOwner=[&](){return pair.device==device&&pair.generation==generation&&
+                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+            auto current=[&](std::uint64_t serial){return sameOwner()&&reservation.Current()&&
+                InternalStereoPass==rawStock&&!ActiveExternalStereoMesh&&!R7CandidateResetInFlight&&!R7VehicleStageInFlight&&
+                TrackedRenderTarget==shadowRt&&TrackedDepthStencil==shadowZ&&
+                ExternalAtomicReplayEpoch==epoch&&R7AuxiliaryContentSerial==serial&&
+                OutRunVR::InternalWvp::Serial()==writer&&native.Allowed()&&sameOwner()&&
+                reservation.Current()&&ExternalAtomicReplayEpoch==epoch&&R7AuxiliaryContentSerial==serial;};
+            auto retire=[&](){
+                if(!sameOwner())return;
+                pair.ClearSharedSamples();R7InvalidateSealedContent();ExternalAtomicReplayEpoch=0;
+                auto* r=ActiveNativeVehicleStockReplay;
+                if(r&&r==native.replay&&r->key.Same(native.key))r->failed=true;
+            };
+            const auto before=R7AuxiliaryContentSerial;
+            R7IndependentStockRaster localWitness;
+            auto& witness=handoff&&externalWitness?*externalWitness:localWitness;
+            witness.Capture(device,sameOwner,true,true,primary,proof.independentDepth);
+            if(!sameOwner()){hr=E_FAIL;return true;}
+            if(witness.CandidateEvidenceMissing()||!current(before)){
+                if(handoff)retire();
+                return false;
+            }
+            auto decline=[&](){
+                if(!sameOwner()||!witness.Verify(device,sameOwner)){
+                    retire();hr=E_FAIL;return true;
+                }
+                if(handoff)retire();
+                return false;
+            };
+            if(!R7IndependentMrtMatches(device,proof,proof.independentDepth,4,nullptr,true,rawStock)||
+                !current(before))return decline();
+            // Keep the exact detached color alive across SetRT and every
+            // subsequent getter. No stale pointer dereference after Release.
+            IDirect3DSurface9* retained=nullptr;
+            const bool detachColor=!depthBind&&!terminal&&old&&old!=requested;
+            const auto detachedId=detachColor?proof.independentIds[slot]:0;
+            if(detachColor){
+                retained=old;retained->AddRef();
+                std::uint64_t actualId=detachedId;
+                IDirect3DTexture9* parent=nullptr;
+                const bool exact=current(before)&&R7SceneTextureProof(retained,actualId,&parent)&&
+                    parent&&actualId==detachedId&&current(before);
+                ReleaseCom(parent);
+                if(!exact||!current(before)){ReleaseCom(retained);return decline();}
+            }
+            if(proof.independentDepth&&proof.depthFlags){
+                IDirect3DSurface9* depth=nullptr;std::uint64_t id=0;
+                if(!R7CaptureAuxiliaryDepthClear(device,proof,proof.depthFlags,depth,true,&id)||
+                    depth!=proof.independentDepth||id!=proof.independentDepthTextureId||!current(before)){
+                    ReleaseCom(retained);return decline();
+                }
+            }
+            if(!witness.Verify(device,sameOwner)||!current(before)){
+                ReleaseCom(retained);return decline();
+            }
+            R7InvalidateSealedContent();
+            const auto serial=R7AuxiliaryContentSerial;
+            proof.serial=serial;
+            if(!current(serial)){ReleaseCom(retained);retire();hr=E_FAIL;return true;}
+            hr=bind(); // The real stock binding executes exactly once.
+            if(!sameOwner()){ReleaseCom(retained);return true;}
+            // Even a same-pointer SetRT0 may reset viewport/scissor.
+            const bool rt0Changed=SUCCEEDED(hr)&&!depthBind&&!slot;
+            if(SUCCEEDED(hr)){
+                if(depthBind)witness.depth=requested;
+                else witness.colors[slot]=requested;
+            }
+            // A failed SetRT/SetZ may still mutate the physical device.
+            // Verify the original graph on HRESULT failure and the requested
+            // graph on success, even if optional candidate ownership expired.
+            const bool stockOk=witness.Verify(device,sameOwner,true,rt0Changed);
+            bool ok=SUCCEEDED(hr)&&stockOk&&current(serial);
+            bool geometryKnown=!rt0Changed;
+            // SetRT0 may reset viewport/scissor. Anchor their NEW physical
+            // values before any further COM provenance or detach publication.
+            if(rt0Changed&&stockOk&&sameOwner()){
+                const auto readSerial=R7AuxiliaryContentSerial;
+                const auto readWriter=OutRunVR::InternalWvp::Serial();
+                auto stable=[&](){return sameOwner()&&R7AuxiliaryContentSerial==readSerial&&
+                    OutRunVR::InternalWvp::Serial()==readWriter;};
+                geometryKnown=SUCCEEDED(device->GetViewport(&witness.viewport))&&stable()&&
+                    SUCCEEDED(device->GetScissorRect(&witness.scissor))&&stable();
+                ok=ok&&geometryKnown&&current(serial);
+            }
+            auto* expectedDepth=depthBind?requested:proof.independentDepth;
+            if(ok)ok=R7IndependentMrtMatches(device,proof,expectedDepth,depthBind?4:slot,
+                depthBind?nullptr:requested,true,rawStock)&&current(serial);
+            if(ok&&retained){
+                std::uint64_t id=detachedId;
+                IDirect3DTexture9* parent=nullptr;
+                ok=R7SceneTextureProof(retained,id,&parent)&&parent&&id==detachedId&&
+                    current(serial)&&R7AuxiliaryUnbound(device,retained)&&current(serial);
+                ReleaseCom(parent);
+            }
+            ReleaseCom(retained);
+            // A final COM release can reenter even after a failed bind.
+            // Never certify dirty stock state; a successor frame is not ours.
+            const bool releasedStock=sameOwner()&&witness.Verify(device,sameOwner,true,!geometryKnown);
+            if(ok)ok=releasedStock&&current(serial)&&
+                R7IndependentMrtMatches(device,proof,expectedDepth,depthBind?4:slot,
+                    depthBind?nullptr:requested,true,rawStock)&&current(serial)&&
+                witness.Verify(device,sameOwner,true)&&current(serial);
+            if(!ok){retire();return true;}
+            if(depthBind){
+                proof.independentDepth=requested;
+                if(old!=requested){
+                    proof.depth=nullptr;proof.depthFlags=0;proof.independentDepthTextureId=0;
+                }
+            }else if(detachColor){
+                // No raw depth texture is ever published as a shared color.
+                R7AuxiliaryFillProof published{detachedId,epoch,generation,boundary,serial,false,true};
+                published.surface=old;
+                R7PublishSharedSamplerProof(published);
+                proof.independentColors[slot]=nullptr;proof.independentIds[slot]=0;
+                if(!slot)proof.independentReplacement=requested;
+            }
+            // Keep the remaining bound graph for the next raw detach.
+            // The raw helper does not update game-tracked references; the
+            // normal hook owns that handoff. No additional native raster
+            // receipt and no replayed SetRT/SetZ.
+            bool remaining=false;
+            for(UINT n=0;n<proof.independentSlots;++n)remaining|=proof.independentColors[n]!=nullptr;
+            // A terminal graph is a handoff witness only, not a bound
+            // color producer. Keep it until the next verified normal bind
+            // or raster invalidates the content serial.
+            R7AuxiliaryFill=(remaining||proof.independentReplacement)?proof:R7AuxiliaryFillProof{};
+            return true;
+        }
         template<class Bind>
         HRESULT R7ExecuteAuxiliaryDepthBind(IDirect3DDevice9* device,IDirect3DSurface9* requested,
             bool auxiliary,Bind&& bind,R7IndependentStockRaster* externalWitness=nullptr) noexcept
         {
-            if(!auxiliary)return bind();
+            HRESULT raw=E_FAIL;
+            if(R7TryRawIndependentDetach(device,4,requested,bind,raw,externalWitness))return raw;
+            if(!auxiliary){
+                // An unproved raw Z bind must not leave a previous depth
+                // seed current, even if the same physical pointer returns.
+                // Do not interfere with isolated/private transfer owners.
+                if(InternalStereoPass&&IsGameDevice(device)&&R7AuxiliaryFill.Current()&&
+                    R7AuxiliaryFill.rawIndependentOwner&&!ExternalAtomicCandidates.sceneTransferInFlight&&
+                    !R7CandidateResetInFlight&&!R7VehicleStageInFlight&&
+                    !OutRunVR::DinoSidecar::ActiveExternalStereoMesh)R7InvalidateSealedContent();
+                // A normal non-auxiliary hook may have deferred capture
+                // for an eligible handoff which was revoked before entry.
+                if(externalWitness&&!InternalStereoPass&&!externalWitness->attempted&&
+                    ExternalAtomicReplayEpoch==PresentEpoch&&IsGameDevice(device)){
+                    const auto generation=ExternalAtomicCandidates.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+                    auto owner=[&](){return ExternalAtomicCandidates.generation==generation&&
+                        PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+                    externalWitness->Capture(device,owner);
+                    if(!owner()||!externalWitness->Verify(device,owner))return E_FAIL;
+                    if(externalWitness->CandidateEvidenceMissing())ExternalAtomicReplayEpoch=0;
+                }
+                return bind();
+            }
             const R7NativeAuxiliaryStamp nativeStamp{};
             auto& pair=ExternalAtomicCandidates;
             const bool wantsOwner=pair.device==device&&!InternalStereoPass&&PresentEpoch&&ExternalAtomicReplayEpoch==PresentEpoch;
@@ -4772,7 +5023,7 @@ namespace OutRunVRStereo
                 PresentEpoch==proof.epoch&&R7CandidateBoundarySerial==proof.boundary;};
             R7IndependentStockRaster localWitness;
             auto& witness=externalWitness?*externalWitness:localWitness;
-            if(!externalWitness)witness.Capture(device,sameOwner,ownedTransfer);
+            if(!externalWitness||!witness.attempted)witness.Capture(device,sameOwner,ownedTransfer);
             if(!sameOwner())return E_FAIL;
             if(witness.CandidateEvidenceMissing())ExternalAtomicReplayEpoch=0;
             auto clear=R7AuxiliaryFill;
@@ -4854,6 +5105,8 @@ namespace OutRunVRStereo
             IDirect3DSurface9* requested=nullptr,bool verifyRequest=false,R7IndependentStockRaster* externalWitness=nullptr) noexcept
         {
             if(!IsGameDevice(device))return bind();
+            HRESULT raw=E_FAIL;
+            if(verifyRequest&&index<4&&R7TryRawIndependentDetach(device,index,requested,bind,raw,externalWitness))return raw;
             auto& pair=ExternalAtomicCandidates;
             const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
             auto sameOwner=[&](){return pair.generation==generation&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
@@ -4863,7 +5116,7 @@ namespace OutRunVRStereo
             if(wantsOwner&&!ownedTransfer)ExternalAtomicReplayEpoch=0;
             R7IndependentStockRaster localWitness;
             auto& witness=externalWitness?*externalWitness:localWitness;
-            if(verifyRequest&&!InternalStereoPass&&!externalWitness)witness.Capture(device,sameOwner,ownedTransfer);
+            if(verifyRequest&&!InternalStereoPass&&(!externalWitness||!witness.attempted))witness.Capture(device,sameOwner,ownedTransfer);
             if(!sameOwner())return E_FAIL;
             if(witness.CandidateEvidenceMissing())ExternalAtomicReplayEpoch=0;
             const R7NativeAuxiliaryStamp nativeStamp{};
@@ -5730,6 +5983,7 @@ namespace OutRunVRStereo
             }
             if(valid&&native.RecordShared(ticket)&&current(serial)){
                 proof.depth=depth;proof.depthFlags=depthFlags;proof.independentDepthTextureId=depthTextureId;
+                proof.rawIndependentOwner=native.replay;proof.rawIndependentKey=native.key;
                 proof.samplerIndependent=true;
                 // Bound receipt only. Existing verified normal RT/Z bind
                 // owners publish individual resources after physical detach.
@@ -11305,7 +11559,7 @@ const auto deadline=GetTickCount64()+1;
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&
                 epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial&&bindSerial==R7TrackedRtBindSerial;};
             R7IndependentStockRaster witness;
-            if(gameBind)witness.Capture(device,sameOwner);
+            if(gameBind&&!(index<4&&R7RawIndependentHandoffEligible(device,index,surface)))witness.Capture(device,sameOwner);
             if(!sameOwner())return E_FAIL;
             const HRESULT hr=R7ExecuteAuxiliaryTargetBind(device,index,[&](){
                 return SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);
@@ -11337,7 +11591,8 @@ const auto deadline=GetTickCount64()+1;
                 (!TargetIsBackBuffer()||R7SceneBindingProof{device,generation,epoch,boundary,
                     R7AuxiliaryContentSerial}.HasDepth());
             R7IndependentStockRaster witness;
-            if(candidateActive&&!InternalStereoPass&&IsGameDevice(device))witness.Capture(device,sameOwner);
+            if(candidateActive&&!InternalStereoPass&&IsGameDevice(device)&&
+                !R7RawIndependentHandoffEligible(device,4,surface))witness.Capture(device,sameOwner);
             if(!sameOwner())return E_FAIL;
             if(witness.CandidateEvidenceMissing())ExternalAtomicReplayEpoch=0;
             if(!auxiliaryBind&&!witness.Verify(device,sameOwner))return E_FAIL;

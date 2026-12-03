@@ -477,8 +477,15 @@ namespace OutRunVRStereo
 
 		HRESULT __stdcall SetDepthStencilSurfaceDestR9(IDirect3DDevice9* device, IDirect3DSurface9* surface)
 		{
-			if (!IsGameDevice(device) || InternalStereoPass)
+			if (!IsGameDevice(device))
 				return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device, surface);
+            // R9 replaces the R7 depth callback entirely. A real raw
+            // shared producer must reach the same physical detach owner;
+            // private/unproven InternalStereoPass binds still delegate once.
+            if(InternalStereoPass)
+                return R7ExecuteAuxiliaryDepthBind(device,surface,false,[&](){
+                    return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,surface);
+                });
 			++R9DepthCalls;
             // R9 replaces the R7 depth callback, not just its policy.
             // Carry the optional candidate's actual attachment proof here
@@ -492,7 +499,7 @@ namespace OutRunVRStereo
             const bool auxiliary=candidateActive&&(!TargetIsBackBuffer()||
                 R7SceneBindingProof{device,generation,epoch,boundary,R7AuxiliaryContentSerial}.HasDepth());
             R7IndependentStockRaster witness;
-            if(candidateActive)witness.Capture(device,sameOwner);
+            if(candidateActive&&!R7RawIndependentHandoffEligible(device,4,surface))witness.Capture(device,sameOwner);
             if(!sameOwner())return E_FAIL;
             if(witness.CandidateEvidenceMissing())ExternalAtomicReplayEpoch=0;
             if(!auxiliary&&!witness.Verify(device,sameOwner))return E_FAIL;
