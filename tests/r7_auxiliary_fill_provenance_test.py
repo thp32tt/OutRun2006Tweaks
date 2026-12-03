@@ -27,7 +27,15 @@ namespace OutRunVR::QuestCockpitV2 {
 '''
 main_replay=s[s.index("        bool R7NativeStockOnlyDraw()"):s.index("        // Raw R29/R30 owners")]
 raw_replay=s[s.index("        struct R7NativeMainClearReceipt"):s.index("\t\tbool RestoreRightPassState(")]
-rt_hook=s[s.index("        HRESULT __stdcall SetRenderTargetDest("):s.index("\t\tHRESULT __stdcall SetDepthStencilSurfaceDest(")]
+rt_hook=s[s.index("        HRESULT __stdcall SetRenderTargetDest("):s.index("\t\tHRESULT __stdcall QueryIssueDest(")]
+explicit_hooks=s[s.index("        HRESULT __stdcall CandidateReadbackDest("):s.index("        void ReleaseStereoResources()\n",s.index("        HRESULT __stdcall CandidateReadbackDest("))]
+unmirrored=s[s.index("        template<class Call>\n        HRESULT R7ExecuteUnmirroredGameRaster("):s.index("\t\tbool ViewportCoversStereoBackbuffer(")]
+# The normal Draw/Clear functions are large; assert that both actual entry
+# points retire the pending graph before candidate capture, not afterwards.
+normal_draw=s[s.index("HRESULT ExecuteStereoDraw("):s.index("if(StereoWanted()&&!TargetIsBackBuffer())",s.index("HRESULT ExecuteStereoDraw("))]
+normal_clear=s[s.index("HRESULT __stdcall ClearDest("):s.index("const auto admissionGeneration=",s.index("HRESULT __stdcall ClearDest("))]
+assert "if(R7RetirePendingRawSceneDepth(device))return drawCall();" in normal_draw
+assert "if(R7RetirePendingRawSceneDepth(device))" in normal_clear
 native_semantics=s[s.index("        bool R7NativeNonBodyCommand("):s.index("        bool R7CandidateOffscreenRasterAdmission(")]
 # Exercise the real admission predicate alongside the deliberately narrower
 # fixture's existing admission stub. The rest of the fixture stays unchanged.
@@ -42,7 +50,7 @@ actual_seed=s[s.index("enum class R7CandidateSeedResult"):s.index("// A successf
 actual_eye=s[s.index("bool R7RetainedMainDepthPair()"):s.index("// Narrow shared-source owner:")]
 # The mixed MRT/INTZ path now runs the actual main-eye transaction. The
 # older narrow sampler unit cases still use the intentionally small stub.
-actual_eye=actual_eye[:actual_eye.index("bool R7ResumeProvenMainDepth(")]+actual_eye[actual_eye.index("template<class DrawCall>\n        R7CandidateSeedResult R7ReplayInactiveEye("):]
+# Keep the actual retained main-depth resume helper for the real Z hook.
 actual_eye=actual_eye.replace("R7ReplayInactiveEye(","ActualReplayInactiveEye(")
 main_stub=r'''
 bool useActualMainSeed=false;
@@ -323,7 +331,7 @@ bool R7AuxiliaryCreationCovered=true,R7AuxiliaryTextureCovered=true,R7CandidateR
 bool FrameStereoIncomplete=false,FrameRightDrawFailed=false;
 bool RightDepthSynchronized=true,RightStencilSynchronized=true;
 bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
-struct Stamp{void Invalidate(){} void OnPotentialWrite(DWORD){}} LastMainDepthClearStamp;
+struct Stamp{unsigned invalidations=0;void Invalidate(){++invalidations;} void OnPotentialWrite(DWORD){} void OnBindingChange(bool changed){if(changed)Invalidate();}} LastMainDepthClearStamp;
 struct InternalPassScope{bool old=InternalStereoPass;InternalPassScope(){InternalStereoPass=true;}~InternalPassScope(){InternalStereoPass=old;}};
 std::atomic<bool> OcclusionQueryTrackingUnavailable{false};std::atomic<int> ActiveOcclusionQueries{0};
 bool ActualOffscreenAdmission(IDirect3DDevice9*,IDirect3DSurface9*,bool,bool,bool) noexcept;
@@ -395,6 +403,19 @@ struct CopyHook{
   dst->pixels=src->pixels;if(!rect)dst->edge=src->edge;return S_OK;
  }
 } StretchRectHook;
+struct POINT{LONG x=0,y=0;};
+unsigned readbacks=0,surfaceUploads=0;
+bool explicitFail=false;
+struct ReadbackHook{
+ template<class H>H stdcall(IDirect3DDevice9*,IDirect3DSurface9* source,IDirect3DSurface9* dest){
+  ++readbacks;if(explicitFail)return E_FAIL;dest->pixels=source->pixels;return S_OK;
+ }
+} CandidateReadbackHook;
+struct SurfaceUploadHook{
+ template<class H>H stdcall(IDirect3DDevice9*,IDirect3DSurface9* source,const RECT*,IDirect3DSurface9* dest,const POINT*){
+  ++surfaceUploads;if(explicitFail)return E_FAIL;dest->pixels=source->pixels;return S_OK;
+ }
+} UpdateSurfaceHook;
 HRESULT IDirect3DDevice9::StretchRect(IDirect3DSurface9* src,const RECT* a,IDirect3DSurface9* dst,const RECT* b,D3DTEXTUREFILTERTYPE filter){
  return StretchRectHook.stdcall<HRESULT>(this,src,a,dst,b,filter);
 }
@@ -432,11 +453,19 @@ IDirect3DDevice9* R7ExpectedPhysicalPresentDevice=nullptr;
 bool HostDirectTransportReady(){return true;}
 bool GameplayActive(){return true;}
 bool AnyAuxRenderTargetActive(){return false;}
-std::uint64_t R7TrackedRtBindSerial=0;
+std::uint64_t R7TrackedRtBindSerial=0,R7TrackedDepthBindSerial=0;
+bool TrackedStencilFormatKnown=false,StereoResourcesReady=false,FirstMainDepthReuseLogged=false;
+bool FrameHadDuplicatedDraw=false,FrameHadWorldStereo=false;
+namespace spdlog {template<class... T>void info(T&&...){}}
+template<class T>void PoisonFrame(T){assert(false);}
+bool CreateRightDepthForTracked(IDirect3DDevice9*,bool*){assert(false);return false;}
 bool AuxRenderTargetActive[3]{};
+void (*onShadowReplace)()=nullptr;
 template<class Current>bool ReplaceSurfaceRef(IDirect3DSurface9*& slot,IDirect3DSurface9* value,Current current){
  if(!current())return false;
+ const auto old=slot;
  slot=value; // Mock globals hold identities, not independent owning references.
+ if(old!=value&&onShadowReplace){auto cb=onShadowReplace;onShadowReplace=nullptr;cb();}
  return current()&&slot==value;
 }
 unsigned orderedRestoreErrors=0,orderedRaw=0,orderedFailAt=0,orderedSilentWvpAt=0,orderedTags[24]{};
@@ -612,6 +641,8 @@ void reset(){
  game.writerCapture=game.writerApply=game.writerRelease=game.silentApply=game.silentRelease=0;
  useActualMainSeed=false;
  ExternalAtomicReplayEpoch=PresentEpoch=9;R7CandidateBoundarySerial=0;ExternalAtomicCandidates.generation=1;ExternalAtomicCandidates.sceneSamplerMask=0x1fffff;ExternalAtomicCandidates.simultaneousTargets=4;
+ readbacks=surfaceUploads=0;explicitFail=false;LastMainDepthClearStamp={};onShadowReplace=nullptr;
+ RightDepthSynchronized=RightStencilSynchronized=true;
  ExternalAtomicCandidates.ClearSharedSamples();ExternalAtomicCandidates.sceneTransferInFlight=false;game.depth=TrackedDepthStencil=nullptr;game.z=game.stencil=0;game.depthFail=false;game.colorMask=15;game.colorMaskFail=game.colorMaskSetFail=false;
  for(auto& c:ExternalAtomicCandidates.sceneCopies){ReleaseCom(c.stock);ReleaseCom(c.mirror);ReleaseCom(c.stockTexture);ReleaseCom(c.mirrorTexture);ReleaseCom(c.stockDepth);ReleaseCom(c.mirrorDepth);ReleaseCom(c.stockDepthTexture);ReleaseCom(c.mirrorDepthTexture);c={};}
  api={};privateCreate=false;privateAlloc=depthTextureAlloc=0;for(auto& c:privateCopies)c={};
@@ -5377,6 +5408,159 @@ int main(){
    c.mirror->pixels==78&&fourth.pixels==78&&retained->pixels==43&&auxZ.pixels==43);
   reset();++cases;
  }
+ // Actual normal Z hook plus raw INTZ resume after complete detachment.
+ // Any physical writer during an unresolved RT/Z handoff executes stock
+ // exactly once, including failed calls and already-revoked candidates.
+ for(unsigned fault=0;fault<26;++fault){
+  reset();useActualMainSeed=true;using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  unknown.textureParent=third.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;third.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;thirdTexture.level=&third;secondTexture.usage=thirdTexture.usage=1;privateCreate=true;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};replay.orderedStage=true;replay.opaqueStaged=true;
+  {
+   ScopedNativeVehicleStockReplay owner(replay);
+   replay.Open(true);{ScopedNativeVehiclePhysical leaf(true);++replay.omitted[0];++replay.omitted[1];}replay.Close(true);
+   currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+   assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+   game.rt[0]=TrackedRenderTarget=&unknown;game.depth=TrackedDepthStencil=&auxZ;
+   game.samples[0]=&texture;
+   auto clear=[](){game.rt[0]->pixels=10;game.depth->pixels=61;return S_OK;};
+   {InternalPassScope raw;assert(R7ExecuteRawCandidateVb(&game,clear,false,false,7,true,0,1.f,0)==S_OK);}
+   auto& e=ExternalAtomicCandidates.sceneCopies[2];assert(e.depthSerial==R7AuxiliaryContentSerial&&e.depthTextureEpoch==PresentEpoch);
+   game.samples[0]=nullptr;
+   {InternalPassScope raw;assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);}
+   assert(R7RawSceneDepthPending.device&&ExternalAtomicReplayEpoch);
+   if(fault<8){
+    assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
+    assert(!R7RawSceneDepthPending.device&&!TrackedDepthStencil&&!game.depth&&ExternalAtomicReplayEpoch);
+    if(fault==2)game.samples[20]=&depthTexture;
+    if(fault==3)++R7AuxiliaryContentSerial;
+    if(fault==4)game.failDepthBind=game.depthBinds+1;
+    if(fault==5)game.onAttachmentBind=+[](unsigned slot,IDirect3DSurface9*){if(slot==4)game.depth=nullptr;};
+    const auto before=game.depthBinds;
+    {InternalPassScope raw;assert(SetDepthStencilSurfaceDest(&game,&auxZ)==(fault==4?E_FAIL:S_OK));}
+    assert(game.depthBinds==before+1&&!TrackedDepthStencil);
+    if(fault>=2&&fault<=5){
+     assert(!ExternalAtomicReplayEpoch&&replay.failed&&!R7RawSceneDepthPending.device);
+    }else{
+     assert(game.depth==&auxZ&&R7RawSceneDepthPending.physicalDepth==&auxZ&&R7RawSceneDepthPending.device);
+     assert(R7RawSceneDepthHandoffEligible(&game,&auxZ)&&e.depthSerial==R7AuxiliaryContentSerial);
+     if(fault==6)game.samples[19]=e.mirrorDepthTexture;
+     if(fault==7)++R7AuxiliaryContentSerial;
+     const auto binds=game.depthBinds;
+     assert(SetDepthStencilSurfaceDest(&game,&auxZ)==S_OK&&game.depthBinds==binds+1);
+     assert(!R7RawSceneDepthPending.device&&TrackedDepthStencil==&auxZ&&game.depth==&auxZ);
+     if(fault>=6)assert(!ExternalAtomicReplayEpoch&&replay.failed);
+     else{
+      assert(ExternalAtomicReplayEpoch&&e.depthSerial==R7AuxiliaryContentSerial&&!replay.failed);
+      if(fault==1){
+       game.samples[0]=&texture;
+       unsigned draws=0;auto write=[&](){++draws;assert(game.depth->pixels==61);game.depth->pixels=62;return S_OK;};
+       {InternalPassScope raw;assert(R7ExecuteRawCandidateVb(&game,write,false,false,7,true,0,1.f,0)==S_OK);}
+       assert(draws==2&&game.depth==&auxZ&&e.mirrorDepth->pixels==62&&ExternalAtomicReplayEpoch);
+       game.samples[0]=nullptr;
+      }
+      const unsigned expectedDepth=fault==1?62:61;
+      {InternalPassScope raw;assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);}
+      assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
+      assert(SetRenderTargetDest(&game,0,&left)==S_OK);
+      game.samples[0]=&depthTexture;bool dirty=false;unsigned draws=0;
+      auto draw=[&](){++draws;assert(game.samples[0]==e.mirrorDepthTexture&&e.mirrorDepth->pixels==expectedDepth);return S_OK;};
+      assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty)==S_OK&&!dirty&&draws==1&&game.samples[0]==&depthTexture);
+     }
+    }
+   }else{
+    const unsigned route=(fault-8)%9;
+    const bool failed=fault>=17;
+    if(failed)ExternalAtomicReplayEpoch=0; // outer witness may retire first
+    RightDepthSynchronized=RightStencilSynchronized=true;
+    const auto stamp=LastMainDepthClearStamp.invalidations;
+    const auto serial=R7AuxiliaryContentSerial;
+    unsigned calls=0;
+    HRESULT hr=E_FAIL;
+    if(route==0){
+     const auto n=copies;if(failed)copyFail=n+1;
+     hr=StretchRectDest(&game,&left,nullptr,&third,nullptr,0);calls=copies-n;
+    }else if(route==1){
+     const auto n=fills;fillFail=failed;
+     hr=ColorFillDest(&game,&third,nullptr,7);calls=fills-n;
+    }else if(route==2){
+     explicitFail=failed;hr=CandidateReadbackDest(&game,&left,&third);calls=readbacks;
+    }else if(route==3){
+     explicitFail=failed;hr=UpdateSurfaceDest(&game,&left,nullptr,&third,nullptr);calls=surfaceUploads;
+    }else if(route==4){
+     hr=R7AuxiliaryTextureUpdateDest(&game,&texture,&thirdTexture);calls=uploads;
+    }else if(route==5){
+     hr=R7AuxiliaryComposeDest(&game,&left,&third,&vb,1,&vb,0,0,0);calls=composes;
+    }else if(route==6){
+     const auto n=CandidateAuxRectPatchHook.calls;
+     hr=R7AuxiliaryRectPatchDest(&game,0,nullptr,nullptr);calls=CandidateAuxRectPatchHook.calls-n;
+    }else{
+     auto draw=[&](){++calls;return failed?E_FAIL:S_OK;};
+     if(route==7){InternalPassScope raw;hr=R7ExecuteRawCandidateVb(&game,draw);}
+     else hr=R7ExecuteUnmirroredGameRaster(&game,draw,true,D3DCLEAR_ZBUFFER);
+    }
+    assert(calls==1&&hr==((failed||(route>=4&&route<=6))?E_FAIL:S_OK));
+    if(R7RawSceneDepthPending.device||ExternalAtomicReplayEpoch||!replay.failed)std::cerr<<"pending writer failure fault="<<fault<<" route="<<route<<" pending="<<bool(R7RawSceneDepthPending.device)<<" epoch="<<ExternalAtomicReplayEpoch<<" failed="<<replay.failed<<std::endl;
+    assert(!R7RawSceneDepthPending.device&&!ExternalAtomicReplayEpoch&&replay.failed);
+    assert(!RightDepthSynchronized&&!RightStencilSynchronized&&LastMainDepthClearStamp.invalidations>stamp&&R7AuxiliaryContentSerial>serial);
+    assert(!ExternalAtomicCandidates.sceneTransferInFlight);
+   }
+  }
+  currentCommand={};reset();assert(!auxZ.refs&&!depthTexture.refs&&!privateDepthTextures[0].refs);++cases;
+ }
+ // Late normal shadow-reference callback must not resurrect a graph.
+ // Verify both actual normal RT0 and depth hook, and preserve a successor
+ // generation if a synchronous reference callback has retired this one.
+ for(unsigned route=0;route<2;++route)for(unsigned fault=0;fault<5;++fault){
+  reset();useActualMainSeed=true;using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  unknown.textureParent=third.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;third.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;thirdTexture.level=&third;secondTexture.usage=thirdTexture.usage=1;privateCreate=true;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};replay.orderedStage=true;replay.opaqueStaged=true;
+  {
+   ScopedNativeVehicleStockReplay owner(replay);
+   replay.Open(true);{ScopedNativeVehiclePhysical leaf(true);++replay.omitted[0];++replay.omitted[1];}replay.Close(true);
+   currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+   assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+   game.rt[0]=TrackedRenderTarget=&unknown;game.depth=TrackedDepthStencil=&auxZ;
+   game.samples[0]=&texture;
+   auto clear=[](){game.rt[0]->pixels=10;game.depth->pixels=61;return S_OK;};
+   {InternalPassScope raw;assert(R7ExecuteRawCandidateVb(&game,clear,false,false,7,true,0,1.f,0)==S_OK);}
+   auto& e=ExternalAtomicCandidates.sceneCopies[2];assert(e.depthSerial==R7AuxiliaryContentSerial&&e.depthTextureEpoch==PresentEpoch);
+   game.samples[0]=nullptr;
+   {InternalPassScope raw;assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);}
+   assert(R7RawSceneDepthPending.device&&ExternalAtomicReplayEpoch);
+   if(!route){
+    assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK&&!R7RawSceneDepthPending.device);
+    {InternalPassScope raw;assert(SetDepthStencilSurfaceDest(&game,&auxZ)==S_OK);}
+    assert(R7RawSceneDepthHandoffEligible(&game,&auxZ));
+   }else{
+    {InternalPassScope raw;assert(SetRenderTargetDest(&game,0,&third)==S_OK);}
+    assert(R7RawSceneTargetHandoffEligible(&game,0,&third));
+   }
+   if(fault==1)onShadowReplace=+[](){++R7AuxiliaryContentSerial;};
+   if(fault==2)onShadowReplace=+[](){game.NativeWvp();};
+   if(fault==3)onShadowReplace=+[](){game.rt[0]=&fourth;};
+   if(fault==4)onShadowReplace=+[](){++ExternalAtomicCandidates.generation;++PresentEpoch;ExternalAtomicReplayEpoch=PresentEpoch;};
+   const auto n=route?game.binds:game.depthBinds;
+   assert((route?SetRenderTargetDest(&game,0,&third):SetDepthStencilSurfaceDest(&game,&auxZ))==S_OK);
+   assert((route?game.binds:game.depthBinds)==n+1);
+   if(!fault){
+    assert(ExternalAtomicReplayEpoch==PresentEpoch&&!replay.failed);
+    if(route)assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
+    assert(!R7RawSceneDepthPending.device&&e.depthSerial==R7AuxiliaryContentSerial);
+   }else if(fault==4)assert(ExternalAtomicCandidates.generation==2&&PresentEpoch==10&&ExternalAtomicReplayEpoch==10&&!replay.failed);
+   else assert(!ExternalAtomicReplayEpoch&&replay.failed&&!R7RawSceneDepthPending.device);
+  }
+  currentCommand={};reset();assert(!auxZ.refs&&!depthTexture.refs&&!privateDepthTextures[0].refs);++cases;
+ }
  // Real RT hook: detached scene INTZ survives ordered raw RT0/sparse
  // MRT changes and exact normal reconciliation, in either shadow order.
  for(unsigned fault=0;fault<18;++fault){
@@ -8177,6 +8361,6 @@ with tempfile.TemporaryDirectory() as tmp:
 #include "external_car_stereo_retry.hpp"
 #include "dino_external_original_car_gate.hpp"
 '''
- (p/"test.cpp").write_text(mesh_headers+native_types+semantic+stub+seal+native_semantics+admission_support+s[a:b]+actual_admission+main_stub+main_replay+ordered_support+raw_replay+transport_support+rt_hook+cases)
+ (p/"test.cpp").write_text(mesh_headers+native_types+semantic+stub+seal+native_semantics+admission_support+s[a:b]+explicit_hooks+unmirrored+actual_admission+main_stub+main_replay+ordered_support+raw_replay+transport_support+rt_hook+cases)
  subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-I",str(Path("src/vr/game").resolve()),str(p/"test.cpp"),"-o",str(p/"test")],check=True)
  subprocess.run([str(p/"test")],check=True)

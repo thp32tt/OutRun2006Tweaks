@@ -545,6 +545,20 @@ int main() {
         assert(sceneRawUp&&sceneRawIndexed==indexed);
         sceneRaw=false;
     }
+    // A revoked outer witness must still retire its unresolved native
+    // scene graph before either raw dispatcher or direct fallback.
+    unsigned pendingCases=0;
+    for(bool raw:{false,true})for(bool clear:{false,true})
+    for(bool alreadyRevoked:{false,true})for(HRESULT result:{0,-17}){
+        pendingRawSceneDepth=true;ExternalAtomicReplayEpoch=alreadyRevoked?0:PresentEpoch;
+        unsigned stock=0;
+        auto op=[&](){++stock;assert(!pendingRawSceneDepth&&!ExternalAtomicReplayEpoch);return result;};
+        const auto hr=raw?R7ExecuteRawCandidateVb(&game,op,false,false,0,false,0,1.f,0,clear):
+            R7ExecuteUnmirroredGameRaster(&game,op,clear,2);
+        assert(hr==result&&stock==1&&!pendingRawSceneDepth&&!ExternalAtomicReplayEpoch);
+        ++pendingCases;
+    }
+    std::cout<<"R7_PENDING_RAW_SCENE_STOCK_BYPASS_PASS "<<pendingCases<<"\n";
     // Actual unmirrored raster helper, including failing stock calls.
     unsigned fallbackCases=0;
     for(bool gameDevice:{false,true})
@@ -615,6 +629,8 @@ std::uint64_t ExternalAtomicReplayEpoch=77,PresentEpoch=77;
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 OutRunVR::DepthClearReplayStamp LastMainDepthClearStamp{};
 bool IsGameDevice(IDirect3DDevice9* d){return d&&d->game;}
+// This fixture isolates the R22 fallback detour, not scene attachment leases.
+bool R7RetirePendingRawSceneDepth(IDirect3DDevice9*){return false;}
 bool LeftDrawMayWriteDepth(IDirect3DDevice9*){return true;}
 bool LeftDrawMayWriteStencil(IDirect3DDevice9*){return false;}
 bool R22StereoCallbacksEligible(){return eligible;}
