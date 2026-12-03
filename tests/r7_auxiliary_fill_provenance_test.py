@@ -1036,7 +1036,7 @@ int main(){
   game.rtGets=0;
   const auto hr=R7ExecuteSceneSamplerDraw(&game,fault==11?1u:0u,draw,dirty);
   // Duplicate pixel/vertex sampler bindings share one exact physical MRT scan.
-  if(fault==0)assert(game.rtGets==3*ExternalAtomicCandidates.simultaneousTargets);
+  if(fault==0)assert(game.rtGets==4*ExternalAtomicCandidates.simultaneousTargets);
   assert(hr==((fault==0||fault==13||fault==15)?S_OK:E_FAIL));
   assert(draws==unsigned(fault==0||fault==7||fault==12||fault==13||fault==15||fault==26||fault==27));
   assert(dirty==(fault==7));
@@ -1047,7 +1047,7 @@ int main(){
  // A detached shared RTT must retain the exact published revision across
  // a different sampler's physical substitution, including ordinary draws
  // without a native input graph receipt.
- for(unsigned fault=0;fault<5;++fault){
+ for(unsigned fault=0;fault<9;++fault){
   reset();IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
   texture.usage=1;game.rt[0]=TrackedRenderTarget=&aux;
@@ -1062,17 +1062,29 @@ int main(){
   if(fault==1)game.onSet=[](){game.onSet=nullptr;for(auto& e:ExternalAtomicCandidates.sharedSamples)if(e.surface==&aux)++e.revision;};
   if(fault==2)game.onSet=[](){game.onSet=nullptr;texture.wrongDevice=true;};
   if(fault==3)game.onSet=[](){game.onSet=nullptr;++aux.textureId;};
+  game.samples[5]=&material;
   unsigned draws=0;bool dirty=false;
   auto draw=[&](){++draws;assert(game.samples[0]==&texture&&game.samples[20]==&texture);
    if(fault==4)ExternalAtomicCandidates.ClearSharedSamples();
+   if(fault>=5){
+    static unsigned mode;mode=fault;
+    onTextureFinalRelease=+[](IDirect3DBaseTexture9* p){
+     if(p!=&material)return;
+     onTextureFinalRelease=nullptr;
+     if(mode==5)texture.wrongDevice=true;
+     if(mode==6)++aux.textureId;
+     if(mode==7)privateTextures[0].level=&aux;
+     if(mode==8)game.rt[3]=&aux;
+    };
+   }
    return S_OK;};
   assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty)==(fault?E_FAIL:S_OK)&&!dirty);
-  assert(draws==unsigned(!fault||fault==4)&&game.samples[0]==&texture&&game.samples[1]==&secondTexture&&game.samples[20]==&texture);
-  reset();++cases;
+  assert(draws==unsigned(!fault||fault>=4)&&game.samples[0]==&texture&&game.samples[1]==&secondTexture&&game.samples[20]==&texture);
+  onTextureFinalRelease=nullptr;reset();++cases;
  }
  // The actual native stock sampler lease retains canonical content
  // until the last stock callback, not merely the sampler pointer.
- for(unsigned fault=0;fault<5;++fault){
+ for(unsigned fault=0;fault<9;++fault){
   reset();IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
   texture.usage=1;game.rt[0]=TrackedRenderTarget=&aux;
@@ -1094,7 +1106,11 @@ int main(){
    if(p!=&material)return;
    onTextureFinalRelease=nullptr;
    if(mode==3){for(auto& e:ExternalAtomicCandidates.sharedSamples)if(e.surface==&aux)++e.revision;}
-   else ++ExternalAtomicCandidates.sceneCopies[0].serial;
+   else if(mode==4)++ExternalAtomicCandidates.sceneCopies[0].serial;
+   else if(mode==5)texture.wrongDevice=true;
+   else if(mode==6)++aux.textureId;
+   else if(mode==7)privateTextures[0].level=&aux;
+   else if(mode==8)game.rt[3]=&aux;
   };
   stock.Finish();
   assert(!stock.Captured()&&!material.refs&&ExternalAtomicReplayEpoch==(fault?0:PresentEpoch));
@@ -2255,7 +2271,7 @@ int main(){
  }
  // Independent sparse MRT producer: full Clear, raw/base raster,
  // verified depth transition and sequential detach into both eyes.
- for(bool raw:{false,true})for(unsigned fault=0;fault<18;++fault){
+ for(bool raw:{false,true})for(unsigned fault=0;fault<21;++fault){
   reset();TrackedDepthStencil=nullptr;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
@@ -2306,7 +2322,9 @@ int main(){
    if(!slot)TrackedRenderTarget=game.rt[0];
    return hr;
   };
-  if(fault==11||fault>=15){
+  if(fault==18)third.desc.Width=799;
+  if(fault==19)thirdTexture.wrongDevice=true;
+  if(fault==11||(fault>=15&&fault<=17)){
    assert(detach(0,&left,true)==S_OK);
    assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.independentReplacement==&left);
    if(fault==15)R7InvalidateSealedContent(); // intervening physical raster boundary
@@ -2320,6 +2338,7 @@ int main(){
   if(fault==12||fault==14)game.rt[1]=nullptr;
   assert(detach(3,nullptr,true)==S_OK);
   assert(detach(0,&left,true)==S_OK);
+  if(fault==20)fourth.desc.Width=799;
   game.samples[0]=&texture;game.samples[1]=&thirdTexture;game.samples[2]=&fourthTexture;
   bool dirty=false;unsigned consumers=0;
   auto consume=[&](){++consumers;assert(aux.pixels==12&&third.pixels==12&&fourth.pixels==12);return S_OK;};
@@ -3344,7 +3363,7 @@ int main(){
  }
  // Mixed native compositor: both color and INTZ from one exact eye,
  // duplicate vertex input, late attachment alias, failed setter and Reset.
- for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<11;++fault){
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<14;++fault){
   reset();IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
@@ -3364,6 +3383,7 @@ int main(){
   assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
   TrackedRenderTarget=&left;
   game.samples[0]=&secondTexture;game.samples[1]=&depthTexture;game.samples[20]=&secondTexture;
+  game.samples[5]=&material;
   game.sets=0;game.rtGets=0;
   if(fault==1)game.depth=&auxZ;
   if(fault==2)game.onSet=[](){if(game.sets==2)game.rt[3]=&unknown;};
@@ -3377,12 +3397,22 @@ int main(){
       game.samples[20]==e.mirrorTexture&&e.mirror->pixels==31&&e.mirrorDepth->pixels==47);
       if(fault==6)game.rt[3]=&unknown;
       if(fault==10)++auxZ.depthTextureId;
+      if(fault>=11){
+       static unsigned mode;mode=fault;
+       onTextureFinalRelease=+[](IDirect3DBaseTexture9* p){
+        if(p!=&material)return;
+        onTextureFinalRelease=nullptr;
+        if(mode==11)++auxZ.depthTextureId;
+        if(mode==12)depthTexture.wrongDevice=true;
+        if(mode==13)game.depth=&auxZ;
+       };
+      }
       return S_OK;};
   hr=R7ExecuteSceneSamplerDraw(&game,fault==7?1-eye:eye,consume,dirty);
-  assert(hr==(fault?E_FAIL:S_OK)&&draws==unsigned(!fault||fault==6||fault==10));
+  assert(hr==(fault?E_FAIL:S_OK)&&draws==unsigned(!fault||fault==6||fault>=10));
   assert(dirty==(fault==5));
   if(!fault){
-   assert(game.rtGets==3*ExternalAtomicCandidates.simultaneousTargets);
+   assert(game.rtGets==4*ExternalAtomicCandidates.simultaneousTargets);
    using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
    NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
    currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
@@ -3401,7 +3431,7 @@ int main(){
    currentCommand={};
   }
   if(fault!=5)assert(game.samples[0]==&secondTexture&&game.samples[1]==&depthTexture&&game.samples[20]==&secondTexture);
-  game.onSet=nullptr;game.rt[3]=nullptr;game.depth=nullptr;TrackedDepthStencil=&ld;reset();++cases;
+  onTextureFinalRelease=nullptr;game.onSet=nullptr;game.rt[3]=nullptr;game.depth=nullptr;TrackedDepthStencil=&ld;reset();++cases;
  }
  // Real offscreen shadow producer plus main-eye HUD consumer in one
  // native physical entry, with alternating full INTZ resets on the same

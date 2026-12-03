@@ -3502,6 +3502,24 @@ namespace OutRunVRStereo
         template<class Current>
         bool R7VerifyAuxiliaryOutputGraph(IDirect3DDevice9* device,UINT slots,
             IDirect3DSurface9* const* colors,IDirect3DSurface9* depth,Current&& current) noexcept;
+        bool R7SceneTextureProof(IDirect3DSurface9*,std::uint64_t&,IDirect3DTexture9**) noexcept;
+        bool R7AuxiliaryDescriptorSame(const D3DSURFACE_DESC&,const D3DSURFACE_DESC&) noexcept;
+        // Caller owns a physical surface reference for the entire proof.
+        template<class Current>
+        bool R7IndependentOutputExact(IDirect3DDevice9* device,IDirect3DSurface9* surface,
+            std::uint64_t id,IDirect3DTexture9* expected,const D3DSURFACE_DESC& descriptor,Current current) noexcept
+        {
+            if(!surface||!id||!expected||!current())return false;
+            IDirect3DTexture9* parent=nullptr;IDirect3DDevice9* owner=nullptr;
+            D3DSURFACE_DESC desc{};auto actual=id;
+            const bool ok=R7SceneTextureProof(surface,actual,&parent)&&parent==expected&&actual==id&&
+                current()&&SUCCEEDED(parent->GetDevice(&owner))&&owner==device&&current()&&
+                SUCCEEDED(surface->GetDesc(&desc))&&R7AuxiliaryDescriptorSame(desc,descriptor)&&current();
+            ReleaseCom(owner);ReleaseCom(parent);
+            actual=0;
+            return ok&&current()&&R7ReadAuxiliaryCreation(surface,actual)&&actual==id&&
+                SUCCEEDED(surface->GetDesc(&desc))&&R7AuxiliaryDescriptorSame(desc,descriptor)&&current();
+        }
         bool R7IndependentMrtMatches(IDirect3DDevice9* device,const R7AuxiliaryFillProof& proof,
             IDirect3DSurface9* expectedDepth,UINT change=4,IDirect3DSurface9* requested=nullptr,bool ownedTransfer=false,bool rawStock=false) noexcept
         {
@@ -3533,7 +3551,9 @@ namespace OutRunVRStereo
                     (n&&(SUCCEEDED(hr)||hr==D3DERR_NOTFOUND)));
                 if(ok&&actual&&actual==proof.independentColors[n]){
                     std::uint64_t id=0;
-                    ok=R7ReadAuxiliaryCreation(actual,id)&&id==proof.independentIds[n]&&current();
+                    ok=R7ReadAuxiliaryCreation(actual,id)&&id==proof.independentIds[n]&&current()&&
+                        (!proof.independentParents[n]||R7IndependentOutputExact(device,actual,id,
+                            proof.independentParents[n],proof.independentDescs[n],current));
                 }
                 ReleaseCom(actual);
                 if(!ok||!current())return false;
@@ -3624,6 +3644,11 @@ namespace OutRunVRStereo
                          c.stock==source&&c.mirror==mirror&&c.stockTexture==stock&&c.mirrorTexture==replacement);
                 }
             };
+            // Reacquire only canonical renderable inputs from the physical
+            // stock slots. Saved addresses are comparison-only after cleanup.
+            template<class Current>
+            static bool VerifyCanonical(IDirect3DDevice9* device,DWORD mask,
+                const Receipt* receipts,Current current) noexcept;
             Receipt receipts[21]{};
             bool ReceiptsCurrent() const noexcept {
                 for(const auto& r:receipts)if(!r.Current(epoch,boundary))return false;
@@ -3667,6 +3692,7 @@ namespace OutRunVRStereo
                     ReleaseCom(actual);
                     ok=ok&&Current();
                 }
+                ok=ok&&VerifyCanonical(device,mask,receipts,[&](){return Current();});
                 if(!ok&&SameFrame())ExternalAtomicReplayEpoch=0;
                 return ok;
             }
@@ -3686,6 +3712,7 @@ namespace OutRunVRStereo
                     return current();
                 };
                 return exact()&&savedMask==ExternalAtomicCandidates.sceneSamplerMask&&
+                    (!released||VerifyCanonical(device,savedMask,saved,exact))&&
                     (!released||R7StockSamplerBindingsMatch(device,savedMask,expected,exact))&&exact();
             }
             void Finish() noexcept {
@@ -4291,13 +4318,18 @@ namespace OutRunVRStereo
                 if(ok&&rt){
                     if(!n&&rt!=TrackedRenderTarget)ok=false;
                     for(UINT k=0;k<n;++k)if(rt==proof.independentColors[k])ok=false;
-                    IDirect3DTexture9* parent=nullptr;D3DSURFACE_DESC desc{};std::uint64_t id=0;
+                    IDirect3DTexture9* parent=nullptr;IDirect3DDevice9* owner=nullptr;
+                    D3DSURFACE_DESC desc{};std::uint64_t id=0;
                     ok=ok&&current()&&R7SceneTextureProof(rt,id,&parent)&&parent&&current()&&
+                        SUCCEEDED(parent->GetDevice(&owner))&&owner==device&&current()&&
                         SUCCEEDED(rt->GetDesc(&desc))&&current()&&desc.Width&&desc.Height&&
                         desc.Usage==D3DUSAGE_RENDERTARGET&&desc.Pool==D3DPOOL_DEFAULT&&
                         desc.MultiSampleType==D3DMULTISAMPLE_NONE&&!desc.MultiSampleQuality;
-                    ReleaseCom(parent);
-                    for(UINT k=0;k<n;++k)if(id&&id==proof.independentIds[k])ok=false;
+                    proof.independentParents[n]=parent;proof.independentDescs[n]=desc;
+                    for(UINT k=0;k<n;++k)
+                        if((id&&id==proof.independentIds[k])||(parent&&parent==proof.independentParents[k]))ok=false;
+                    ReleaseCom(owner);ReleaseCom(parent);
+                    ok=ok&&R7IndependentOutputExact(device,rt,id,proof.independentParents[n],desc,current);
                     if(!n){primary=desc;proof.id=id;proof.surface=rt;}
                     else if(desc.Width!=primary.Width||desc.Height!=primary.Height)ok=false;
                     proof.independentColors[n]=rt;proof.independentIds[n]=id;++bound;
@@ -4321,7 +4353,9 @@ namespace OutRunVRStereo
                 a.independentDepth!=b.independentDepth||a.id!=b.id||a.surface!=b.surface||
                 a.epoch!=b.epoch||a.generation!=b.generation||a.boundary!=b.boundary)return false;
             for(UINT n=0;n<a.independentSlots;++n)
-                if(a.independentColors[n]!=b.independentColors[n]||a.independentIds[n]!=b.independentIds[n])return false;
+                if(a.independentColors[n]!=b.independentColors[n]||a.independentIds[n]!=b.independentIds[n]||
+                    (a.independentParents[n]&&(a.independentParents[n]!=b.independentParents[n]||
+                        !R7AuxiliaryDescriptorSame(a.independentDescs[n],b.independentDescs[n]))))return false;
             return true;
         }
         // Reserve before the first driver read, not merely before allocation.
@@ -4545,6 +4579,7 @@ namespace OutRunVRStereo
                 for(UINT n=0;n<mono.independentSlots;++n){
                     graph.independentColors[n]=mono.independentColors[n];
                     graph.independentIds[n]=mono.independentIds[n];
+                    graph.independentParents[n]=mono.independentParents[n];graph.independentDescs[n]=mono.independentDescs[n];
                 }
             }
             if(!graph.Current()||!nativeStamp.Allowed())return false;
@@ -4591,6 +4626,7 @@ namespace OutRunVRStereo
                         for(UINT n=0;n<mono.independentSlots;++n){
                             graph.independentColors[n]=mono.independentColors[n];
                             graph.independentIds[n]=mono.independentIds[n];
+                            graph.independentParents[n]=mono.independentParents[n];graph.independentDescs[n]=mono.independentDescs[n];
                         }
                     }
                 }
@@ -7020,6 +7056,19 @@ namespace OutRunVRStereo
             // No dereference of the old pointer after it may have been released.
             auto* detached=independent?proof.independentColors[index]:nullptr;
             const auto detachedId=independent?proof.independentIds[index]:0;
+            // Retain only the resource whose pixels may be published. The
+            // actual bind is still performed once and owns its HRESULT.
+            struct DetachedLease {
+                IDirect3DSurface9* surface=nullptr;
+                ~DetachedLease(){ReleaseCom(surface);}
+            } lease;
+            if(detached&&detached!=requested&&proof.independentParents[index]&&!proof.rawIndependentOwner){
+                IDirect3DSurface9* actual=nullptr;
+                const bool got=SUCCEEDED(device->GetRenderTarget(index,&actual))&&actual==detached&&proof.Current();
+                if(got){lease.surface=actual;actual=nullptr;}
+                ReleaseCom(actual);
+                if(!got||!proof.Current())ExternalAtomicReplayEpoch=0;
+            }
             const bool hasDepth=verifyRequest&&binding.HasDepth();
             const bool carry=verifyRequest&&!index&&requested&&(hasDepth||preserveClear)&&
                 binding.Matches(previous,depth,binding.serial);
@@ -7093,14 +7142,23 @@ namespace OutRunVRStereo
                     if(R7IndependentMrtMatches(device,proof,depth,index,requested,ownedTransfer)&&nativeStamp.Allowed()){
                         auto* previousSlot=index?detached:(detached?detached:proof.independentReplacement);
                         if(previousSlot!=requested){
-                            if(detached&&detachedId&&!proof.independentParents[index]){
+                            const auto parent=proof.independentParents[index];
+                            auto current=[&](){return sameOwner()&&proof.Current()&&nativeStamp.Allowed();};
+                            bool exact=!parent;
+                            if(parent&&!proof.rawIndependentOwner&&lease.surface==detached){
+                                exact=R7IndependentOutputExact(device,lease.surface,detachedId,parent,
+                                    proof.independentDescs[index],current)&&R7AuxiliaryUnbound(device,lease.surface)&&current();
+                                ReleaseCom(lease.surface);
+                                exact=exact&&current()&&R7IndependentMrtMatches(device,proof,depth,index,requested,ownedTransfer)&&
+                                    witness.Verify(device,sameOwner,true)&&current();
+                            }
+                            if(detached&&detachedId&&exact){
                                 R7AuxiliaryFillProof published{detachedId,epoch,generation,boundary,serial,false,true};
-                                published.surface=detached;
-                                // Consumer re-proves creation tag, exact parent
-                                // and physical unbinding before sampling/copy.
+                                published.surface=detached;published.detachedParent=parent;
+                                published.detachedDesc=proof.independentDescs[index];
                                 R7PublishSharedSamplerProof(published);
                             }
-                            if(proof.independentParents[index])ExternalAtomicReplayEpoch=0;
+                            if(!exact&&sameOwner())ExternalAtomicReplayEpoch=0;
                             proof.independentColors[index]=nullptr;proof.independentIds[index]=0;
                             proof.independentParents[index]=nullptr;proof.independentDescs[index]={};
                             if(!index)proof.independentReplacement=requested;
@@ -7465,6 +7523,70 @@ namespace OutRunVRStereo
                 ReleaseCom(*replacement);if(layout)*layout={};return false;
             }
             return true;
+        }
+        // Validate the restored stock sampler graph after temporary
+        // replacement/surface/texture leases have been dropped. Canonical
+        // aliases share one physical endpoint proof and one final MRT walk.
+        template<class Check>
+        bool R7NativeStockSamplerIdentity::VerifyCanonical(IDirect3DDevice9* device,DWORD mask,
+            const Receipt* receipts,Check current) noexcept
+        {
+            if(!current()||mask!=ExternalAtomicCandidates.sceneSamplerMask)return false;
+            bool any=false,depth=false;
+            auto exact=[&](){
+                if(!current()||mask!=ExternalAtomicCandidates.sceneSamplerMask)return false;
+                for(unsigned i=0;i<21;++i)
+                    if(!receipts[i].Current(PresentEpoch,R7CandidateBoundarySerial))return false;
+                return current();
+            };
+            for(unsigned i=0;i<21;++i){
+                const auto& r=receipts[i];
+                if(!r.source)continue;
+                if(!(mask&(1u<<i))||!r.stock||!exact()||!R7AuxiliarySurfaceEligible(r.source)||
+                    (r.mirror&&!R7AuxiliarySurfaceEligible(r.mirror)))return false;
+                any=true;depth|=r.depth;
+                IDirect3DBaseTexture9* actual=nullptr,*replacement=nullptr;
+                bool ok=SUCCEEDED(device->GetTexture(i<16?i:D3DDMAPSAMPLER+i-16,&actual))&&
+                    actual==r.stock&&exact();
+                if(ok&&r.shared.Valid()){
+                    IDirect3DSurface9* surface=nullptr;
+                    OutRunVR::DinoSidecar::NativeSharedAuxiliaryInput identity{};
+                    ok=actual->GetType()==D3DRTYPE_TEXTURE&&exact()&&
+                        R7SharedSamplerTextureCurrent(device,static_cast<IDirect3DTexture9*>(actual),&surface,&identity)&&
+                        surface==r.source&&identity.Same(r.shared);
+                    ReleaseCom(surface);
+                }else if(ok&&r.sceneIndex<sizeof(ExternalAtomicCandidates.sceneCopies)/sizeof(ExternalAtomicCandidates.sceneCopies[0])){
+                    const auto& c=ExternalAtomicCandidates.sceneCopies[r.sceneIndex];
+                    ok=(r.depth?R7SceneDepthSamplerProof(device,c,actual,&replacement,exact,true):
+                        R7SceneColorSamplerProof(device,c,actual,&replacement,exact,true))&&replacement==r.replacement;
+                }else ok=false;
+                ReleaseCom(replacement);ReleaseCom(actual);
+                if(!ok||!exact())return false;
+            }
+            if(!any)return exact();
+            const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
+            if(!slots||slots>4)return false;
+            auto aliases=[&](IDirect3DSurface9* bound){
+                if(!bound)return false;
+                for(unsigned i=0;i<21;++i)if(bound==receipts[i].source||bound==receipts[i].mirror)return true;
+                return false;
+            };
+            for(UINT slot=0;slot<slots;++slot){
+                if(!exact())return false;
+                IDirect3DSurface9* bound=nullptr;
+                const auto hr=device->GetRenderTarget(slot,&bound);
+                const bool ok=(SUCCEEDED(hr)&&bound&&!aliases(bound))||(slot&&hr==D3DERR_NOTFOUND&&!bound);
+                ReleaseCom(bound);
+                if(!ok||!exact())return false;
+            }
+            if(depth){
+                IDirect3DSurface9* bound=nullptr;
+                const auto hr=device->GetDepthStencilSurface(&bound);
+                const bool ok=bound?(SUCCEEDED(hr)&&!aliases(bound)):hr==D3DERR_NOTFOUND;
+                ReleaseCom(bound);
+                if(!ok||!exact())return false;
+            }
+            return slots==ExternalAtomicCandidates.simultaneousTargets&&exact();
         }
         // Binding-only eye selection for the first raw graph. A mixed
         // registry needs real current evidence; a single-eye registry is
@@ -7865,21 +7987,24 @@ namespace OutRunVRStereo
                 if(!owner())dirty=true;
             }
             IDirect3DBaseTexture9* expectedStock[21]{};
-            for(unsigned i=0;i<21;++i)expectedStock[i]=bindings[i].stock;
+            R7NativeStockSamplerIdentity::Receipt finalReceipts[21]{};
+            for(unsigned i=0;i<21;++i){
+                const auto& b=bindings[i];expectedStock[i]=b.stock;
+                if(b.first==i&&b.source){
+                    auto& receipt=finalReceipts[i];
+                    receipt.source=b.source;receipt.mirror=b.mirror;
+                    receipt.stock=b.stock;receipt.replacement=b.replacement;
+                    receipt.shared=b.sharedIdentity;receipt.sceneIndex=b.sceneIndex;
+                    receipt.id=b.sceneId;receipt.depth=b.depth;
+                    receipt.revision=b.depth?b.sceneDepthSerial:b.sceneColorSerial;
+                }
+            }
             if(stockIdentity&&!dirty&&rasterOk&&current()){
                 stockIdentity->device=device;stockIdentity->generation=generation;
                 stockIdentity->epoch=epoch;stockIdentity->boundary=boundary;
                 stockIdentity->serial=serial;stockIdentity->mask=mask;
                 for(unsigned i=0;i<21;++i){
-                    const auto& b=bindings[i];
-                    auto& receipt=stockIdentity->receipts[i];
-                    if(b.first==i&&b.source){
-                        receipt.source=b.source;receipt.mirror=b.mirror;
-                        receipt.stock=b.stock;receipt.replacement=b.replacement;
-                        receipt.shared=b.sharedIdentity;receipt.sceneIndex=b.sceneIndex;
-                        receipt.id=b.sceneId;receipt.depth=b.depth;
-                        receipt.revision=b.depth?b.sceneDepthSerial:b.sceneColorSerial;
-                    }
+                    stockIdentity->receipts[i]=finalReceipts[i];
                     stockIdentity->textures[i]=bindings[i].stock;
                     bindings[i].stock=nullptr;
                 }
@@ -7898,11 +8023,24 @@ namespace OutRunVRStereo
             // with no new raster serial. Never run stock with that dirty
             // input. A null-only cleanup needs no extra physical reads.
             if(sameFrame()&&completeCapture&&released&&!dirty){
+                // Physical input provenance can change without any registry
+                // revision during a Release. Candidate-only failure remains
+                // a soft fallback; actual stock binding mismatch is dirty.
+                if(rasterOk&&sceneInputsCurrent())
+                    rasterOk=R7NativeStockSamplerIdentity::VerifyCanonical(device,mask,finalReceipts,sceneInputsCurrent);
                 const bool restored=R7StockSamplerBindingsMatch(device,mask,expectedStock,sameFrame);
                 if(!restored&&sameFrame())dirty=true;
             }
             if(!owner())dirty=true;
-            if(dirty||!rasterOk||!sceneInputsCurrent())return E_FAIL;
+            if(dirty||!rasterOk||!sceneInputsCurrent()){
+                if(stockIdentity&&stockIdentity->Captured()){
+                    stockIdentity->Release();
+                    if(sameFrame()&&!dirty&&completeCapture&&
+                        !R7StockSamplerBindingsMatch(device,mask,expectedStock,sameFrame))dirty=true;
+                    if(!owner())dirty=true;
+                }
+                return E_FAIL;
+            }
             if(nativeInputs)*nativeInputs=inputs;
             return hr;
         }
