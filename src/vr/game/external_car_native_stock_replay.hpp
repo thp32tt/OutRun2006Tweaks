@@ -149,6 +149,10 @@ struct NativeAuxiliaryInputGraph {
     std::uint32_t viewport[4]{},depthRange[2]{};
     std::int32_t scissor[4]{};
     std::uint8_t retainedDepthRole=0;
+    // Explicit writes do not raster the bound graph. Compare its logical
+    // same-eye ownership independently of the explicit source/destination.
+    std::uint8_t boundRoles[4]{},boundDepthRole=0;
+    NativeAuxiliaryAttachmentLayout boundColor[4]{},boundDepth{};
     std::uint32_t depthSeedFlags=0;
     bool rasterCaptured=false;
     // The deferred full clear is part of the producer, not a draw count.
@@ -176,6 +180,7 @@ struct NativeAuxiliaryInputGraph {
             color!=rhs.color||depth!=rhs.depth||shared!=rhs.shared||
             rasterCaptured!=rhs.rasterCaptured||retainedDepthRole!=rhs.retainedDepthRole||
             depthSeedFlags!=rhs.depthSeedFlags||!outputDepth.Same(rhs.outputDepth)||
+            boundDepthRole!=rhs.boundDepthRole||!boundDepth.Same(rhs.boundDepth)||
             !copySource.Same(rhs.copySource)||!copyDestination.Same(rhs.copyDestination)||
             !initialization.Same(rhs.initialization))return false;
         for(unsigned i=0;i<21;++i){
@@ -185,7 +190,8 @@ struct NativeAuxiliaryInputGraph {
         for(unsigned i=0;i<4;++i){
             if(outputRoles[i]!=rhs.outputRoles[i]||!sampledColor[i].Same(rhs.sampledColor[i])||
                 !sampledDepth[i].Same(rhs.sampledDepth[i])||!outputColor[i].Same(rhs.outputColor[i])||
-                viewport[i]!=rhs.viewport[i]||scissor[i]!=rhs.scissor[i])return false;
+                viewport[i]!=rhs.viewport[i]||scissor[i]!=rhs.scissor[i]||
+                boundRoles[i]!=rhs.boundRoles[i]||!boundColor[i].Same(rhs.boundColor[i]))return false;
         }
         if(depthRange[0]!=rhs.depthRange[0]||depthRange[1]!=rhs.depthRange[1])return false;
         return true;

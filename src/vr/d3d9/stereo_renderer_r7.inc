@@ -7493,6 +7493,15 @@ namespace OutRunVRStereo
             std::array<float,16> wvp{};
             D3DVIEWPORT9 viewport{};RECT clip{};
             bool captured=false,failed=false;
+            // Non-owning copies of the actual bound scene leases. The pair
+            // owns COM lifetime; every use requires the original generation.
+            using Layout=OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout;
+            static constexpr unsigned SceneCount=sizeof(ExternalAtomicCandidates.sceneCopies)/sizeof(ExternalAtomicCandidates.sceneCopies[0]);
+            unsigned boundSlots[4]{SceneCount,SceneCount,SceneCount,SceneCount};
+            R7AtomicCandidatePair::SceneCopy boundLeases[4]{};
+            Layout boundLayouts[4]{},boundZLayout{};
+            std::uint64_t graphSerial=0;
+            bool offscreen=false;
             bool Owned() const noexcept {
                 return ExternalAtomicCandidates.device==device&&generation==ExternalAtomicCandidates.generation&&
                     epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;
@@ -7550,21 +7559,210 @@ namespace OutRunVRStereo
                 }
                 return true;
             }
-            // Raw R29/R30 callers can have the right physical eye bound while
-            // the normal shadow still names the left. Admit only a retained
-            // main graph, never a private mesh or an unproven MRT/Z binding.
+            bool OffscreenLeasesCurrent(const R7NativeAuxiliaryStamp& stamp,unsigned eye) noexcept {
+                const auto& pair=ExternalAtomicCandidates;
+                const auto serial=R7AuxiliaryContentSerial;
+                auto current=[&](){return offscreen&&Owned()&&raw&&InternalStereoPass&&
+                    pair.sceneTransferInFlight&&ExternalAtomicReplayEpoch==epoch&&
+                    serial==R7AuxiliaryContentSerial&&(serial==graphSerial||serial==graphSerial+1)&&
+                    slots==pair.simultaneousTargets&&TrackedRenderTarget==colors[0]&&
+                    TrackedDepthStencil==depth&&!R7CandidateResetInFlight&&!R7VehicleStageInFlight&&
+                    !OutRunVR::DinoSidecar::ActiveExternalStereoMesh&&stamp.Allowed()&&
+                    Owned()&&serial==R7AuxiliaryContentSerial&&ExternalAtomicReplayEpoch==epoch;};
+                if(!current())return false;
+                for(UINT i=0;i<slots;++i){
+                    if(!colors[i]){if(boundSlots[i]!=SceneCount)return false;continue;}
+                    const auto j=boundSlots[i];
+                    if(j>=SceneCount||j%2!=eye)return false;
+                    const auto& c=pair.sceneCopies[j];const auto& b=boundLeases[i];
+                    if(c.stock!=colors[i]||c.stock!=b.stock||c.mirror!=b.mirror||
+                        c.stockTexture!=b.stockTexture||c.mirrorTexture!=b.mirrorTexture||
+                        c.id!=b.id||c.epoch!=epoch||c.boundary!=boundary||!c.colorValid||
+                        (c.serial!=graphSerial&&c.serial!=serial)||
+                        c.stockDepth!=b.stockDepth||c.mirrorDepth!=b.mirrorDepth||
+                        c.stockDepthTexture!=b.stockDepthTexture||c.mirrorDepthTexture!=b.mirrorDepthTexture||
+                        c.depthSerial!=b.depthSerial||c.depthTextureId!=b.depthTextureId||
+                        c.depthTextureEpoch!=b.depthTextureEpoch)return false;
+                }
+                if(depth){
+                    const auto& b=boundLeases[0];
+                    if(b.stockDepth!=depth||!b.mirrorDepth||b.depthSerial!=graphSerial||
+                        b.stockDepth==b.mirrorDepth)return false;
+                }
+                return current();
+            }
+            bool OffscreenAliasesExact() const noexcept {
+                const auto& pair=ExternalAtomicCandidates;
+                for(UINT i=0;i<slots;++i){
+                    if(!colors[i])continue;
+                    const auto j=boundSlots[i];
+                    if(j>=SceneCount)return false;
+                    const auto& c=pair.sceneCopies[j];
+                    if(R7SceneAuxiliaryPrivateSurface(c.stock))return false;
+                    for(unsigned k=0;k<SceneCount;++k){
+                        if(k==j)continue;
+                        const auto& other=pair.sceneCopies[k];
+                        if(c.mirror==other.stock||c.mirror==other.mirror||
+                            c.mirror==other.stockDepth||c.mirror==other.mirrorDepth||
+                            (c.stockTexture&&(c.stockTexture==other.mirrorTexture||
+                             c.stockTexture==other.stockDepthTexture||c.stockTexture==other.mirrorDepthTexture))||
+                            (other.stock==c.stock&&other.epoch==epoch&&other.boundary==boundary)||
+                            (c.mirrorTexture&&(c.mirrorTexture==other.stockTexture||
+                             c.mirrorTexture==other.mirrorTexture||c.mirrorTexture==other.stockDepthTexture||
+                             c.mirrorTexture==other.mirrorDepthTexture)))return false;
+                    }
+                }
+                if(depth){
+                    const auto& b=boundLeases[0];
+                    for(unsigned j=0;j<SceneCount;++j){
+                        const auto& c=pair.sceneCopies[j];
+                        if(j!=boundSlots[0]&&(c.stockDepth==depth&&c.depthSerial==graphSerial&&
+                            c.epoch==epoch&&c.boundary==boundary))return false;
+                        if(b.stockDepth==c.stock||b.stockDepth==c.mirror||b.stockDepth==c.mirrorDepth||
+                            b.mirrorDepth==c.stock||b.mirrorDepth==c.mirror||b.mirrorDepth==c.stockDepth||
+                            (j!=boundSlots[0]&&b.mirrorDepth==c.mirrorDepth))return false;
+                        if(b.stockDepthTexture&&(b.stockDepthTexture==c.stockTexture||
+                            b.stockDepthTexture==c.mirrorTexture||b.stockDepthTexture==c.mirrorDepthTexture))return false;
+                        if(b.mirrorDepthTexture&&(b.mirrorDepthTexture==c.stockTexture||
+                            b.mirrorDepthTexture==c.mirrorTexture||b.mirrorDepthTexture==c.stockDepthTexture||
+                            (j!=boundSlots[0]&&b.mirrorDepthTexture==c.mirrorDepthTexture)))return false;
+                    }
+                }
+                return true;
+            }
+            // The captured graph is re-read once after all COM queries.
+            // Avoid a separate full MRT driver walk per private attachment.
+            bool DetachedByWitness(IDirect3DSurface9* surface) const noexcept {
+                if(!captured||!R7AuxiliarySurfaceEligible(surface)||surface==depth)return false;
+                for(UINT i=0;i<slots;++i)if(surface==colors[i])return false;
+                return true;
+            }
+            // Parent, device, creation tag, physical layout and retained Z
+            // are re-proved before admission and after the final Release.
+            // Mid-transaction checks use the frozen value/lease identities.
+            bool VerifyOffscreen(const R7NativeAuxiliaryStamp& stamp,unsigned eye,bool capture) noexcept {
+                const auto& pair=ExternalAtomicCandidates;
+                const auto serial=R7AuxiliaryContentSerial;
+                auto current=[&](){return serial==R7AuxiliaryContentSerial&&OffscreenLeasesCurrent(stamp,eye);};
+                if(!current()||!OffscreenAliasesExact())return false;
+                for(UINT i=0;i<slots;++i){
+                    if(!colors[i])continue;
+                    const auto& c=pair.sceneCopies[boundSlots[i]];
+                    IDirect3DBaseTexture9* replacement=nullptr;Layout layout{};
+                    const bool ok=R7SceneColorSamplerProof(device,c,c.stockTexture,&replacement,current,true,&layout)&&
+                        replacement==c.mirrorTexture;
+                    ReleaseCom(replacement);
+                    if(!ok||!current()||(!capture&&!layout.Same(boundLayouts[i]))||
+                        !DetachedByWitness(c.mirror)||!current())return false;
+                    if(capture)boundLayouts[i]=layout;
+                    if(i&&(layout.width!=boundLayouts[0].width||layout.height!=boundLayouts[0].height||
+                        layout.samples!=boundLayouts[0].samples||layout.quality!=boundLayouts[0].quality))return false;
+                }
+                if(depth){
+                    const auto& c=pair.sceneCopies[boundSlots[0]];Layout layout{};
+                    bool ok=false;
+                    if(c.stockDepthTexture){
+                        IDirect3DBaseTexture9* replacement=nullptr;
+                        ok=R7SceneDepthSamplerProof(device,c,c.stockDepthTexture,&replacement,current,true,&layout)&&
+                            replacement==c.mirrorDepthTexture;
+                        ReleaseCom(replacement);
+                    }else{
+                        R7AuxiliaryFillProof proof{c.id,epoch,generation,boundary,serial};
+                        proof.surface=colors[0];
+                        D3DSURFACE_DESC a{},b{};IDirect3DDevice9* ownerDevice=nullptr;
+                        IDirect3DSurface9* stockZ=nullptr,*privateZ=nullptr;
+                        if(!c.mirrorDepthTexture&&!c.depthTextureId&&current()){
+                            stockZ=depth;stockZ->AddRef();
+                            if(current()){privateZ=c.mirrorDepth;privateZ->AddRef();}
+                        }
+                        ok=stockZ&&privateZ&&current()&&R7AuxiliaryDepthIdentity(device,proof,stockZ,a)&&current()&&
+                            SUCCEEDED(privateZ->GetContainer(IID_IDirect3DDevice9,
+                                reinterpret_cast<void**>(&ownerDevice)))&&ownerDevice==device&&current()&&
+                            SUCCEEDED(privateZ->GetDesc(&b))&&current()&&
+                            b.Usage==D3DUSAGE_DEPTHSTENCIL&&b.Pool==D3DPOOL_DEFAULT;
+                        ReleaseCom(ownerDevice);ReleaseCom(privateZ);ReleaseCom(stockZ);
+                        layout=Layout::From(a);ok=ok&&current()&&layout.Same(Layout::From(b));
+                    }
+                    if(!ok||!current()||(!capture&&!layout.Same(boundZLayout))||
+                        layout.width!=boundLayouts[0].width||layout.height!=boundLayouts[0].height||
+                        layout.samples!=boundLayouts[0].samples||layout.quality!=boundLayouts[0].quality||
+                        !DetachedByWitness(c.mirrorDepth)||!current())return false;
+                    if(capture)boundZLayout=layout;
+                }
+                return Check()&&current()&&OffscreenAliasesExact()&&current();
+            }
             bool SceneEye(const R7NativeAuxiliaryStamp& stamp,unsigned eye) noexcept {
                 if(!raw)return true;
                 const auto& pair=ExternalAtomicCandidates;
                 if(eye>=2||!enabled||!stamp.NeedsPhysicalTicket()||!stamp.Allowed()||
                     OutRunVR::DinoSidecar::ActiveExternalStereoMesh||R7CandidateResetInFlight||R7VehicleStageInFlight||
-                    !R7RetainedMainDepthPair()||TrackedRenderTarget!=BackBuffer||
-                    (TrackedDepthStencil&&TrackedDepthStencil!=pair.provenLiveDepth[0])||
                     !Check()||!captured||!Owned()||!stamp.Allowed())return false;
-                if(colors[0]!=(eye?RightEyeSurface:BackBuffer)||colors[0]!=pair.provenLiveColor[eye]||
-                    depth!=(TrackedDepthStencil?pair.provenLiveDepth[eye]:nullptr))return false;
-                for(UINT i=1;i<slots;++i)if(colors[i])return false;
-                return Owned()&&raw==InternalStereoPass&&stamp.Allowed();
+                if(offscreen)return OffscreenLeasesCurrent(stamp,eye);
+                if(TrackedRenderTarget==BackBuffer){
+                    if(!R7RetainedMainDepthPair()||
+                        (TrackedDepthStencil&&TrackedDepthStencil!=pair.provenLiveDepth[0])||
+                        colors[0]!=(eye?RightEyeSurface:BackBuffer)||colors[0]!=pair.provenLiveColor[eye]||
+                        depth!=(TrackedDepthStencil?pair.provenLiveDepth[eye]:nullptr))return false;
+                    for(UINT i=1;i<slots;++i)if(colors[i])return false;
+                    return Owned()&&raw==InternalStereoPass&&stamp.Allowed();
+                }
+                if(!colors[0]||colors[0]!=TrackedRenderTarget||depth!=TrackedDepthStencil||
+                    !pair.sceneTransferInFlight||
+                    (R7AuxiliaryFill.Current()&&R7AuxiliaryFill.rawIndependentOwner&&
+                     !R7AuxiliaryFill.samplerIndependent))return false;
+                graphSerial=R7AuxiliaryContentSerial;
+                for(UINT i=0;i<slots;++i){
+                    if(!colors[i])continue;
+                    if(!R7AuxiliarySurfaceEligible(colors[i]))return false;
+                    for(UINT n=0;n<i;++n)if(colors[n]==colors[i])return false;
+                    unsigned found=SceneCount;
+                    for(unsigned j=0;j<SceneCount;++j){
+                        const auto& c=pair.sceneCopies[j];
+                        if(c.stock!=colors[i]||c.epoch!=epoch||c.boundary!=boundary)continue;
+                        if(found!=SceneCount||j%2!=eye||!c.id||!c.colorValid||!c.mirror||
+                            !c.stockTexture||!c.mirrorTexture||c.serial!=graphSerial)return false;
+                        found=j;
+                    }
+                    if(found==SceneCount)return false;
+                    boundSlots[i]=found;boundLeases[i]=pair.sceneCopies[found];
+                }
+                offscreen=true;
+                return VerifyOffscreen(stamp,eye,true);
+            }
+            // A bound same-eye RT may be an explicit read source, never
+            // a write destination. Its private image is detached and the
+            // whole physical graph remains frozen throughout the copy.
+            bool ReadSceneSource(const R7NativeAuxiliaryStamp& stamp,unsigned eye,
+                IDirect3DSurface9* stock,IDirect3DSurface9* mirror) noexcept {
+                if(!stock||!mirror||stock==mirror||stock==depth||mirror==depth)return false;
+                if(offscreen){
+                    for(UINT i=0;i<slots;++i)if(colors[i]==stock)
+                        return boundSlots[i]<SceneCount&&boundSlots[i]%2==eye&&
+                            boundLeases[i].mirror==mirror&&OffscreenLeasesCurrent(stamp,eye)&&
+                            DetachedByWitness(mirror)&&Check()&&OffscreenLeasesCurrent(stamp,eye);
+                }
+                return R7AuxiliaryUnbound(device,stock,mirror);
+            }
+            // Color-only explicit writes never modify the unrelated bound Z.
+            // Carry exactly that retained lease after final graph readback,
+            // and record normalized MRT/geometry roles in the native FIFO.
+            bool FinishSceneEye(const R7NativeAuxiliaryStamp& stamp,unsigned eye,
+                OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph& inputs) noexcept {
+                if(!offscreen)return !raw||SceneEye(stamp,eye);
+                if(R7AuxiliaryContentSerial!=graphSerial+1||!VerifyOffscreen(stamp,eye,false))return false;
+                auto& pair=ExternalAtomicCandidates;
+                for(UINT i=0;i<slots;++i){
+                    if(!colors[i])continue;
+                    if(pair.sceneCopies[boundSlots[i]].serial!=R7AuxiliaryContentSerial)return false;
+                    inputs.boundRoles[i]=OutRunVR::DinoSidecar::NativeSceneCopyRole(boundSlots[i]);
+                    inputs.boundColor[i]=boundLayouts[i];
+                }
+                if(depth){
+                    inputs.boundDepthRole=inputs.boundRoles[0];inputs.boundDepth=boundZLayout;
+                    pair.sceneCopies[boundSlots[0]].depthSerial=R7AuxiliaryContentSerial;
+                }
+                inputs.CaptureRaster(viewport,clip);
+                return true;
             }
         };
 
@@ -7661,8 +7859,9 @@ namespace OutRunVRStereo
                 }
                 if(destinationSlot>=0)
                     inputs.outputRoles[0]=NativeSceneCopyRole(static_cast<unsigned>(destinationSlot));
-                if(nativePhysical&&(!token||!nativeStamp.CompletePhysical(token)||
-                    !nativeStamp.RecordEye(eye,domain,role,inputs)))retire();
+                if(nativePhysical&&(!token||!witness.FinishSceneEye(nativeStamp,eye,inputs)||
+                    !current(before+1)||!nativeStamp.CompletePhysical(token)||
+                    !nativeStamp.RecordEye(eye,domain,role,inputs)||!current(before+1)))retire();
             };
             constexpr unsigned copyCount=sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0]);
             auto advanceOther=[&](unsigned selected,std::uint64_t serial){
@@ -7693,7 +7892,7 @@ namespace OutRunVRStereo
                     pair.provenLiveColor[dstEye]==destination&&pair.eyes[dstEye].color&&
                     R7AuxiliaryCreationCovered&&R7CandidateReadbackCovered&&current(before)&&
                     R7SceneCopyProof(device,source,proof.id,proof.stockTexture)&&current(before)&&
-                    R7AuxiliaryUnbound(device,source)&&current(before)&&receiptCurrent();
+                    witness.ReadSceneSource(nativeStamp,static_cast<unsigned>(dstEye),source,proof.mirror)&&current(before)&&receiptCurrent();
                 IDirect3DSurface9* mirror=nullptr;
                 IDirect3DSurface9* target=nullptr;
                 if(admitted){
@@ -7716,10 +7915,10 @@ namespace OutRunVRStereo
                     receiptCurrent()&&pair.sceneCopies[selected].stock==source&&pair.sceneCopies[selected].mirror==mirror&&
                     pair.provenLiveColor[dstEye]==destination&&pair.eyes[dstEye].color==target&&
                     R7SceneCopyProof(device,source,proof.id,proof.stockTexture)&&current(serial)&&
-                    R7AuxiliaryUnbound(device,source,mirror)&&current(serial)&&witness.Check()&&current(serial)&&
+                    witness.ReadSceneSource(nativeStamp,static_cast<unsigned>(dstEye),source,mirror)&&current(serial)&&witness.Check()&&current(serial)&&
                     ([&](){const auto hr=copy(mirror,target);const bool safe=witness.Check();return safe&&SUCCEEDED(hr);})()&&current(serial)&&rectsCurrent()&&
                     R7SceneCopyProof(device,source,proof.id,proof.stockTexture)&&current(serial)&&
-                    R7AuxiliaryUnbound(device,source,mirror)&&current(serial)&&receiptCurrent()){
+                    witness.ReadSceneSource(nativeStamp,static_cast<unsigned>(dstEye),source,mirror)&&current(serial)&&receiptCurrent()){
                     // The source is still unchanged; another immediate
                     // same-eye copy can use exactly the same private pixels.
                     pair.sceneCopies[selected].serial=serial;
@@ -7773,7 +7972,7 @@ namespace OutRunVRStereo
                     entry.mirrorTexture==upstreamReceipt.mirrorTexture&&entry.epoch==epoch&&entry.boundary==boundary&&
                     (entry.stockTexture||entry.serial==before);};
                 return same()&&R7SceneCopyProof(device,source,upstreamReceipt.id,upstreamReceipt.stockTexture)&&same()&&
-                    R7AuxiliaryUnbound(device,source)&&same()&&R7AuxiliaryUnbound(device,input)&&same();
+                    witness.ReadSceneSource(nativeStamp,static_cast<unsigned>(srcEye),source,input)&&same();
             };
             if(!inputCurrent(before))return reject();
             auto proof=R7CaptureAuxiliaryFill(device,destination,rawStock);
@@ -8388,8 +8587,9 @@ namespace OutRunVRStereo
             }
             inputs.captured=true;inputs.copyDestination=layout;
             inputs.outputRoles[0]=NativeSceneCopyRole(selected);
-            if(!current(serial)||!stamp.CompletePhysical(ticket)||
-                !stamp.RecordEye(selected%2,NativeAuxiliaryRasterDomain::CopyToAuxiliary,3u,inputs))retire();
+            if(!current(serial)||!witness.FinishSceneEye(stamp,selected%2,inputs)||!current(serial)||
+                !stamp.CompletePhysical(ticket)||
+                !stamp.RecordEye(selected%2,NativeAuxiliaryRasterDomain::CopyToAuxiliary,3u,inputs)||!current(serial))retire();
             return true;
         }
 
