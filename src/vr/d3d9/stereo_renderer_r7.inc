@@ -3776,6 +3776,12 @@ namespace OutRunVRStereo
         }
         // Only the real, creation-proven non-discard depth attachment may
         // enter an independent producer. Lockable/unknown formats are excluded.
+        bool R7AuxiliaryDescriptorSame(const D3DSURFACE_DESC& a,const D3DSURFACE_DESC& b) noexcept
+        {
+            return a.Format==b.Format&&a.Usage==b.Usage&&a.Pool==b.Pool&&
+                a.MultiSampleType==b.MultiSampleType&&a.MultiSampleQuality==b.MultiSampleQuality&&
+                a.Width==b.Width&&a.Height==b.Height;
+        }
         bool R7AuxiliaryDepthIdentity(IDirect3DDevice9* device,const R7AuxiliaryFillProof& proof,
             IDirect3DSurface9* depth,D3DSURFACE_DESC& desc,bool allowTexture=false,std::uint64_t* textureId=nullptr) noexcept
         {
@@ -3788,8 +3794,24 @@ namespace OutRunVRStereo
             if(allowTexture){
                 IDirect3DTexture9* parent=nullptr;std::uint64_t id=0;
                 const bool ok=R7DepthTextureStockProof(device,depth,id,&parent,desc)&&proof.Current();
+                auto* expected=parent;
                 ReleaseCom(parent);
-                if(ok&&proof.Current()){if(textureId)*textureId=id;return true;}
+                if(ok){
+                    // A tagged INTZ must not silently fall through to a
+                    // standalone proof when its owner changes during release.
+                    D3DSURFACE_DESC after{};auto afterId=id;
+                    const bool exact=proof.Current()&&
+                        R7DepthTextureStockProof(device,depth,afterId,&parent,after)&&
+                        parent==expected&&afterId==id&&R7AuxiliaryDescriptorSame(desc,after)&&proof.Current();
+                    ReleaseCom(parent);
+                    DWORD bytes=static_cast<DWORD>(sizeof(afterId));afterId=0;
+                    if(!exact||!proof.Current()||
+                        FAILED(depth->GetPrivateData(R7AuxiliaryDepthTextureGuid,&afterId,&bytes))||
+                        bytes!=sizeof(afterId)||afterId!=id||FAILED(depth->GetDesc(&after))||
+                        !R7AuxiliaryDescriptorSame(desc,after)||!proof.Current())return false;
+                    if(textureId)*textureId=id;
+                    return true;
+                }
             }
             std::uint64_t tag=1;IDirect3DDevice9* owner=nullptr;
             const bool retained=R7ReadDepthRetention(depth,tag)&&tag==0&&proof.Current()&&
@@ -3797,7 +3819,9 @@ namespace OutRunVRStereo
                 owner==device&&proof.Current()&&SUCCEEDED(depth->GetDesc(&desc))&&proof.Current()&&
                 desc.Usage==D3DUSAGE_DEPTHSTENCIL&&desc.Pool==D3DPOOL_DEFAULT;
             ReleaseCom(owner);
-            if(!retained||!proof.Current())return false;
+            D3DSURFACE_DESC after{};tag=1;
+            if(!retained||!proof.Current()||!R7ReadDepthRetention(depth,tag)||tag||
+                FAILED(depth->GetDesc(&after))||!R7AuxiliaryDescriptorSame(desc,after)||!proof.Current())return false;
             switch(desc.Format){
                 case D3DFMT_D16:case D3DFMT_D32:case D3DFMT_D24X8:case D3DFMT_D24S8:
                 case D3DFMT_D24X4S4:case D3DFMT_D15S1:case D3DFMT_D24FS8:return true;
@@ -8069,6 +8093,35 @@ namespace OutRunVRStereo
                         !native.key.Same(previous.rawIndependentKey))))return decline();
                 proof=previous;
             }
+            // Pin the physical output identities across the same native
+            // raster reservation, not merely the address/creation-tag graph.
+            // Fixed-size witness: no extra render target allocation.
+            IDirect3DTexture9* outputParents[4]{};
+            D3DSURFACE_DESC outputDescs[4]{};
+            auto outputExact=[&](std::uint64_t serial,bool capture){
+                for(UINT n=0;n<proof.independentSlots;++n){
+                    auto* rt=proof.independentColors[n];
+                    if(!rt)continue;
+                    IDirect3DTexture9* parent=nullptr;IDirect3DDevice9* owner=nullptr;
+                    D3DSURFACE_DESC desc{},after{};
+                    auto id=proof.independentIds[n];
+                    bool ok=current(serial)&&id&&R7SceneTextureProof(rt,id,&parent)&&parent&&
+                        id==proof.independentIds[n]&&current(serial)&&
+                        SUCCEEDED(parent->GetDevice(&owner))&&owner==device&&current(serial)&&
+                        SUCCEEDED(rt->GetDesc(&desc))&&desc.Width&&desc.Height&&
+                        desc.Usage==D3DUSAGE_RENDERTARGET&&desc.Pool==D3DPOOL_DEFAULT&&
+                        desc.MultiSampleType==D3DMULTISAMPLE_NONE&&!desc.MultiSampleQuality&&current(serial);
+                    if(capture){outputParents[n]=parent;outputDescs[n]=desc;}
+                    else ok=ok&&parent==outputParents[n]&&R7AuxiliaryDescriptorSame(desc,outputDescs[n]);
+                    for(UINT k=0;k<n;++k)if(parent&&parent==outputParents[k])ok=false;
+                    ReleaseCom(owner);ReleaseCom(parent);
+                    std::uint64_t afterId=0;
+                    if(!ok||!current(serial)||!R7ReadAuxiliaryCreation(rt,afterId)||afterId!=id||
+                        FAILED(rt->GetDesc(&after))||!R7AuxiliaryDescriptorSame(desc,after)||!current(serial))return false;
+                }
+                return current(serial);
+            };
+            if(!outputExact(before,true))return decline();
             // This known depthless graph bypassed the fresh admission scan.
             // Forget any detached sampler credit for its actual output slots.
             if(detachedGraphOwner)for(UINT n=0;n<proof.independentSlots;++n)
@@ -8109,7 +8162,7 @@ namespace OutRunVRStereo
             const auto serial=R7AuxiliaryContentSerial;
             proof.serial=serial;inputs.serial=serial;
             if(!current(serial)||!inputs.Verify()||!stock.Verify(device,sameOwner)||
-                !colorDisabled(serial)||!current(serial)||
+                !colorDisabled(serial)||!outputExact(serial,false)||!stock.Verify(device,sameOwner)||!current(serial)||
                 (proof.firstIndependentOrigin&&proof.independentDepthTextureId&&
                  !R7FirstTaggedDepthExact(device,proof.independentDepth,proof.independentDepthTextureId,
                     proof.firstIndependentDepthParent,[&](){return current(serial);}))){
@@ -8138,6 +8191,11 @@ namespace OutRunVRStereo
             if(valid&&proof.firstIndependentOrigin&&depthTextureId)
                 valid=R7FirstTaggedDepthExact(device,depth,depthTextureId,proof.firstIndependentDepthParent,
                     [&](){return current(serial);})&&stock.Verify(device,sameOwner,true)&&current(serial);
+            // Final producer publication requires the same output parents,
+            // descriptors and actual stock graph after input references and
+            // depth proof temporaries have been released.
+            valid=valid&&outputExact(serial,false)&&graphMatches(proof)&&
+                stock.Verify(device,sameOwner,true)&&current(serial);
             if(valid&&native.RecordShared(ticket)&&current(serial)){
                 proof.depth=depth;proof.depthFlags=depthFlags;proof.independentDepthTextureId=depthTextureId;
                 proof.rawIndependentOwner=native.replay;proof.rawIndependentKey=native.key;

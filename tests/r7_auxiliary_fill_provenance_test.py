@@ -6857,7 +6857,7 @@ int main(){
  }
  // Same-entry distinct tagged Z replacement retains only initialized colors.
  // Both normal and raw+normal paths use the actual binding hooks.
- for(bool rawReplace:{false,true})for(unsigned fault=0;fault<12;++fault){
+ for(bool rawReplace:{false,true})for(unsigned fault=0;fault<15;++fault){
   reset();useActualMainSeed=true;using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
@@ -6920,9 +6920,14 @@ int main(){
       assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.samplerIndependent&&!R7AuxiliaryFill.rawFirstIndependent&&
        !R7AuxiliaryFill.firstIndependentColorRetained&&R7AuxiliaryFill.depth==&auxZ2&&auxZ2.pixels==72);
       ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::PrimitiveUP,{4,1,24}});
-      auto draw=[&](){++draws;if(fault==10)++auxZ2.depthTextureId;return S_OK;};
+      auto draw=[&](){++draws;
+       if(fault==10)++auxZ2.depthTextureId;
+       if(fault==12)fourth.desc.Width=799;
+       if(fault==13)fourthTexture.wrongDevice=true;
+       if(fault==14)thirdTexture.level=&fourth;
+       return S_OK;};
       assert(R7TryNormalIndependentDepthDraw(&game,draw,hr)&&hr==S_OK&&draws==1);
-      if(fault==10)assert(!ExternalAtomicReplayEpoch&&!R7AuxiliaryFill.Current());
+      if(fault==10||fault>=12)assert(!ExternalAtomicReplayEpoch&&!R7AuxiliaryFill.Current());
       else{
        assert(R7AuxiliaryFill.Current()&&replay.sharedAuxiliary==3);
        if(fault==11){
