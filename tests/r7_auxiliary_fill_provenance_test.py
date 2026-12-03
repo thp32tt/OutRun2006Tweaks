@@ -9039,11 +9039,24 @@ int main(){
   assert(game.rt[0]==&left&&game.depth==&ld&&game.clip.right==clip.right-int(fault==2));
   reset();++cases;
  }
+ // Final stock RT/Z reference release must not invalidate the original
+ // viewport or clip just before an ordered native raster is authorized.
+ for(unsigned fault=0;fault<3;++fault){
+  reset();game.rt[0]=TrackedRenderTarget=&left;game.depth=TrackedDepthStencil=&ld;
+  const auto vp=game.vp;const auto clip=game.clip;
+  static unsigned mode;mode=fault;
+  onSurfaceRelease=+[](IDirect3DSurface9* surface){if(surface!=&ld)return;onSurfaceRelease=nullptr;
+   if(mode==1)--game.vp.Width;
+   if(mode==2)--game.clip.right;};
+  assert(R7VerifyNativeOuterRestore(&game,&left,&ld,vp,1,&clip)==!fault);
+  assert(!onSurfaceRelease);reset();++cases;
+ }
  // Merged body/dashboard transparent plans on real private eye attachments.
  // The overlay's far and near glass straddle the body's glass. Verify the
  // actual raw DIP owner, Z write policy, restoration and pair rejection.
  for(bool pbr:{false,true})for(bool split:{false,true})for(unsigned layout=0;layout<3;++layout)
- for(unsigned fault=0;fault<(layout?1u:8u);++fault)for(bool rawCopy:{false,true})for(bool offscreenCopy:{false,true})for(bool depthOnlyCopy:{false,true})for(bool depthTransfer:{false,true})for(bool separateDepth:{false,true}){
+ for(unsigned fault=0;fault<(layout?1u:11u);++fault)for(bool rawCopy:{false,true})for(bool offscreenCopy:{false,true})for(bool depthOnlyCopy:{false,true})for(bool depthTransfer:{false,true})for(bool separateDepth:{false,true}){
+  if(!split&&fault>=8)continue;
   if((rawCopy&&(!split||fault||layout))||(offscreenCopy&&!rawCopy)||(depthOnlyCopy&&!offscreenCopy)||(depthTransfer&&!depthOnlyCopy)||(separateDepth&&!depthTransfer))continue;
   reset();using namespace OutRunVR::DinoSidecar;
   orderedOverlayGlass=true;orderedGlassLayout=layout;orderedPbr=pbr;
@@ -9214,14 +9227,22 @@ int main(){
      game.rt[0]=TrackedRenderTarget=&left;game.depth=TrackedDepthStencil=&ld;
      ExecuteNativeQueueEnd([](){return true;},[&](){++stockEnds;});
      if(compose&&i==0){assert(replay.AuxiliaryGap());nativePair(false);}
+     // Same-generation private depth and retained live proof changes must
+     // cancel the next ordered stage, not rebase the glass pass.
+     if(i==0&&fault==8)ExternalAtomicCandidates.eyes[1].depth=&auxZ;
+     if(i==0&&fault==9)ExternalAtomicCandidates.provenLiveLeases[1].color=&aux;
     }
     if(compose){assert(replay.AuxiliaryTail());nativePair(true);}
    }
    assert(stockBegins==3&&stockEnds==3&&stockBody==6);
    if(compose)assert(passengerPrivate==2&&passengerStock==2&&hudPrivate==2&&hudStock==2);
+   if(fault==10)ExternalAtomicCandidates.eyes[0].color=&aux;
    result=FinishNativeVehicleReplacement(&game,input,replay);
+   ExternalAtomicCandidates.eyes[1].depth=&czr;
+   ExternalAtomicCandidates.provenLiveLeases[1].color=&right;
+   ExternalAtomicCandidates.eyes[0].color=&cl;
    if(!fault)assert(R7StagedVehicleCurrent(&game)&&replay.glassStaged);
-   else assert(replay.failed&&!R7StagedVehicleCurrent(&game));
+   else assert((replay.failed||fault==10)&&!R7StagedVehicleCurrent(&game));
   }
   assert((result==IsolatedStageResult::Complete)==!fault);
   if(!fault){
@@ -9241,6 +9262,8 @@ int main(){
   }else {
    assert(!ExternalAtomicReplayEpoch&&!R7StagedVehicle.present);
    if(fault==7)assert(!orderedRaw&&!game.meshBlocks);
+   if(fault==8||fault==9)assert(orderedRaw==6);
+   if(fault==10)assert(orderedRaw==12);
   }
   assert(game.rt[0]==&left&&game.depth==&ld&&!InternalStereoPass);
   assert(GlobalGpu().RefsBalanced()&&GlobalDashboardGpu().RefsBalanced()&&!game.fvfDecl.refs);

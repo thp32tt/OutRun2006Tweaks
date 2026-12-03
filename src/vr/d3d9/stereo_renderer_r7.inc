@@ -11201,6 +11201,45 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
             return stereo.valid&&stereo.poseSequence&&stereo.poseSequence==FrameStereoPoseSequence&&
                 R7SameTransportStereo(stereo,FrameStereoMetadata);
         }
+    // The opaque, native auxiliary and transparent phases must target the
+    // SAME retained scene pair. Generation alone does not pin a refreshed
+    // live proof or an independently replaced private attachment.
+    struct R7VehicleStagePairWitness {
+        OutRunVR::DinoSidecar::IsolatedVehicleKey key{};
+        IDirect3DDevice9* device=nullptr;
+        IDirect3DSurface9* live[2][2]{},*priv[2][2]{};
+        bool Current(IDirect3DDevice9* d) const noexcept {
+            const auto& p=ExternalAtomicCandidates;
+            if(!device||device!=d||p.device!=d||key.resource!=p.generation||
+                key.present!=PresentEpoch||key.boundary!=R7CandidateBoundarySerial||
+                !R7RetainedMainDepthPair()||live[1][0]!=RightEyeSurface||
+                live[1][1]!=RightEyeDepth)return false;
+            for(unsigned e=0;e<2;++e)
+                if(!live[e][0]||!live[e][1]||!priv[e][0]||!priv[e][1]||
+                    live[e][0]!=p.provenLiveColor[e]||live[e][1]!=p.provenLiveDepth[e]||
+                    live[e][0]!=p.provenLiveLeases[e].color||live[e][1]!=p.provenLiveLeases[e].depth||
+                    priv[e][0]!=p.eyes[e].color||priv[e][1]!=p.eyes[e].depth)return false;
+            return true;
+        }
+        static R7VehicleStagePairWitness Capture(IDirect3DDevice9* d,
+            const OutRunVR::DinoSidecar::IsolatedVehicleKey& key) noexcept {
+            R7VehicleStagePairWitness w{};w.key=key;w.device=d;
+            const auto& p=ExternalAtomicCandidates;
+            for(unsigned e=0;e<2;++e){
+                w.live[e][0]=p.provenLiveColor[e];w.live[e][1]=p.provenLiveDepth[e];
+                w.priv[e][0]=p.eyes[e].color;w.priv[e][1]=p.eyes[e].depth;
+            }
+            // No eye or attachment role may alias another. The existing
+            // pair and live-proof leases own these comparison-only identities.
+            IDirect3DSurface9* all[]{w.live[0][0],w.live[0][1],w.live[1][0],w.live[1][1],
+                w.priv[0][0],w.priv[0][1],w.priv[1][0],w.priv[1][1]};
+            for(unsigned i=0;i<8;++i)for(unsigned j=0;j<i;++j)
+                if(!all[i]||all[i]==all[j])return {};
+            return w;
+        }
+    };
+    R7VehicleStagePairWitness R7NativeOrderedPair{};
+
         bool R7StagedVehicleCurrent(IDirect3DDevice9* device,bool finishValidation=false) noexcept
         {
             using namespace OutRunVR::DinoSidecar;
@@ -11236,6 +11275,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
                 return writer==OutRunVR::InternalWvp::Serial()&&
                     (!R7NativeFinishInFlight||finishValidation)&&
                     !ActiveNativeVehicleStockReplay&&R7NativeCompletedVehicle.Same(key)&&R7StagedVehicle.Same(key)&&
+                    R7NativeOrderedPair.key.Same(key)&&R7NativeOrderedPair.Current(device)&&
                     immutableInput.Matches(R7NativePublicationInput)&&
                     R7NativePublicationRaster.Matches(input)&&
                     key.Same({ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
@@ -12508,8 +12548,22 @@ const auto deadline=GetTickCount64()+1;
             ok=actual==depth&&(depth?SUCCEEDED(hr):hr==D3DERR_NOTFOUND);
             ReleaseCom(actual);
             ok=ok&&current()&&slots==ExternalAtomicCandidates.simultaneousTargets;
-            if(ok&&observedScissor)*observedScissor=clip;
-            return ok;
+            // The last temporary Z reference can dispatch a callback that
+            // changes geometry after the first viewport/scissor read.
+            D3DVIEWPORT9 finalViewport{};RECT finalClip{};
+            if(!ok||FAILED(device->GetViewport(&finalViewport))||!current()||
+                finalViewport.X!=expected.X||finalViewport.Y!=expected.Y||
+                finalViewport.Width!=expected.Width||finalViewport.Height!=expected.Height||
+                finalViewport.MinZ!=expected.MinZ||finalViewport.MaxZ!=expected.MaxZ)return false;
+            if(expectedScissor||observedScissor){
+                if(FAILED(device->GetScissorRect(&finalClip))||!current()||
+                    finalClip.left!=clip.left||finalClip.top!=clip.top||
+                    finalClip.right!=clip.right||finalClip.bottom!=clip.bottom)return false;
+            }
+            IDirect3DSurface9* colors[4]{rt,nullptr,nullptr,nullptr};
+            if(!R7VerifyAuxiliaryOutputGraph(device,slots,colors,depth,current))return false;
+            if(observedScissor)*observedScissor=clip;
+            return true;
         }
         // A native auxiliary stock raster must use the same viewport,
         // clip and depth presence as the private eye, including depthless HUD.
@@ -15044,6 +15098,12 @@ const auto deadline=GetTickCount64()+1;
         auto projectionCurrent=[&](){return R7TransportStereoCurrent(stageStereo);};
         const UINT targetCount=ExternalAtomicCandidates.simultaneousTargets;
         const IsolatedVehicleKey stageKey{generation,boundary,epoch,input.nativeFrame,input.pose,input.player};
+        const auto pairWitness=split?R7NativeOrderedPair:R7VehicleStagePairWitness::Capture(device,stageKey);
+        if(!pairWitness.key.Same(stageKey)||!pairWitness.Current(device)){
+            if(ExternalAtomicCandidates.device==device&&ExternalAtomicCandidates.generation==generation&&
+                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary)ExternalAtomicReplayEpoch=0;
+            return IsolatedStageResult::Unavailable;
+        }
         const auto preparedInput=R7CaptureNativeStageInput(input);
         const auto nativeCurrent=input.nativeCurrent,publishCurrent=input.publishCurrent;
         auto phaseCurrent=[&](){
@@ -15089,7 +15149,8 @@ const auto deadline=GetTickCount64()+1;
         auto frameCurrent=[&](){return ownerCurrent()&&writerCurrent()&&PresentEpoch==epoch&&
             R7CandidateBoundarySerial==boundary&&ExternalAtomicReplayEpoch==epoch&&
             R7AuxiliaryContentSerial==stageSerial&&targetCount==ExternalAtomicCandidates.simultaneousTargets&&
-            phaseCurrent()&&FrameStereoPoseSequence==input.pose&&projectionCurrent()&&
+            pairWitness.Current(device)&&phaseCurrent()&&pairWitness.Current(device)&&
+            FrameStereoPoseSequence==input.pose&&projectionCurrent()&&
             stageStereo.poseSequence==input.pose&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
             !AnyAuxRenderTargetActive()&&!OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
             ActiveOcclusionQueries.load(std::memory_order_acquire)==0&&
@@ -15267,8 +15328,8 @@ const auto deadline=GetTickCount64()+1;
                 Check* check;
                 Restore* restore;
                 Verify* verify;
-            } ctx{device,ExternalAtomicCandidates.eyes[eye].color,
-                ExternalAtomicCandidates.eyes[eye].depth,&current,&restorePrivate,&verifyPrivate};
+            } ctx{device,pairWitness.priv[eye][0],pairWitness.priv[eye][1],
+                &current,&restorePrivate,&verifyPrivate};
             IsolatedEyeRaster raster{&ctx,
                 [](void* opaque) noexcept {
                     auto& c=*static_cast<RasterContext*>(opaque);
@@ -15453,6 +15514,7 @@ const auto deadline=GetTickCount64()+1;
             key.Same({ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
                 PresentEpoch,input.nativeFrame,input.pose,input.player})&&
             ExternalAtomicReplayEpoch==PresentEpoch&&serial==R7AuxiliaryContentSerial&&
+            R7NativeOrderedPair.key.Same(key)&&R7NativeOrderedPair.Current(device)&&
             R7NativeStageInputMatches(replay.stageRaster,input);};
         if(!current()||!replay.StereoAdmitted()||!current()){
             replay.failed=true;
@@ -15542,8 +15604,9 @@ const auto deadline=GetTickCount64()+1;
             PresentEpoch,input.nativeFrame,input.pose,input.player};
         const auto writer=OutRunVR::InternalWvp::Serial();
         const auto prepared=R7CaptureNativeStageInput(input);
+        const auto pairWitness=R7VehicleStagePairWitness::Capture(device,key);
         const auto stereo=FrameStereoMetadata;
-        const auto sameOwner=[&](){return writer==OutRunVR::InternalWvp::Serial()&&key.Same({ExternalAtomicCandidates.generation,
+        const auto sameOwner=[&](){return pairWitness.Current(device)&&writer==OutRunVR::InternalWvp::Serial()&&key.Same({ExternalAtomicCandidates.generation,
             R7CandidateBoundarySerial,PresentEpoch,input.nativeFrame,input.pose,input.player})&&
             R7NativeStageInputMatches(prepared,input)&&stereo.poseSequence==input.pose&&
             R7TransportStereoCurrent(stereo);};
@@ -15625,11 +15688,16 @@ const auto deadline=GetTickCount64()+1;
         std::memcpy(replay.stageRaster.view,eyeView,sizeof(eyeView));
         std::memcpy(replay.stageRaster.projection,eyeProjection,sizeof(eyeProjection));
         if(!replay.stereoWitness.CaptureFull(stereo,slots))return false;
+        // Every actual native shadow/passenger/HUD receipt uses this
+        // same stereo callback, not a new attachment snapshot mid-queue.
+        R7NativeOrderedPair=pairWitness;
         replay.stereoCurrent=[](const NativeVehicleStereoWitness& witness) noexcept {
             return witness.pose==FrameStereoPoseSequence&&
+                R7NativeOrderedPair.Current(ExternalAtomicCandidates.device)&&
                 witness.MatchesFull(FrameStereoMetadata,ExternalAtomicCandidates.simultaneousTargets);
         };
-        return replay.StereoAdmitted();
+        if(!replay.StereoAdmitted()||!sameOwner())return decline();
+        return true;
     }
     OutRunVR::DinoSidecar::IsolatedStageResult FinishNativeVehicleReplacement(
         IDirect3DDevice9* device,const OutRunVR::DinoSidecar::ExternalVehicleStageInput& input,
@@ -15645,6 +15713,7 @@ const auto deadline=GetTickCount64()+1;
             if(replay.key.resource==ExternalAtomicCandidates.generation&&
                 replay.key.present==PresentEpoch&&replay.key.boundary==R7CandidateBoundarySerial){
                 ExternalAtomicReplayEpoch=0;
+                if(R7StagedVehicle.Same(replay.key))R7StagedVehicle={};
                 R7NativeCompletedVehicle={};
                 R7NativePublicationInput={};
                 R7NativePublicationRaster={};
@@ -15656,7 +15725,9 @@ const auto deadline=GetTickCount64()+1;
         if(replay.dirtyStageRestore){
             discard();return IsolatedStageResult::DirtyRestore;
         }
-        if(!replay.Ready()||!replay.key.Same(now)||!replay.StereoAdmitted()||!NativeVehicleReplacementBackendReady()||
+        const auto pairWitness=R7NativeOrderedPair;
+        auto pairCurrent=[&](){return pairWitness.key.Same(replay.key)&&pairWitness.Current(device);};
+        if(!pairCurrent()||!replay.Ready()||!replay.key.Same(now)||!replay.StereoAdmitted()||!NativeVehicleReplacementBackendReady()||
             !R7NativeStageInputMatches(replay.stageRaster,input)){
             discard();return IsolatedStageResult::Unavailable;
         }
@@ -15668,7 +15739,7 @@ const auto deadline=GetTickCount64()+1;
         if(result!=IsolatedStageResult::Complete||!R7StagedVehicle.Same(replay.key)){
             discard();return result==IsolatedStageResult::DirtyRestore?result:IsolatedStageResult::Unavailable;
         }
-        if(!replay.StereoAdmitted()||!R7NativeStageInputMatches(replay.stageRaster,input)){
+        if(!pairCurrent()||!replay.StereoAdmitted()||!R7NativeStageInputMatches(replay.stageRaster,input)){
             discard();return IsolatedStageResult::Unavailable;
         }
         // Keep provisional receipts invisible to transport and new native
@@ -15732,7 +15803,7 @@ const auto deadline=GetTickCount64()+1;
         const bool admitted=R7StagedVehicleCurrent(device,true);
         if(!frameOwner())return reject(false);
         if(!verify())return reject(frameOwner());
-        if(!admitted||!writerCurrent()||!replay.StereoAdmitted()||serial!=R7AuxiliaryContentSerial||!R7StagedVehicle.Same(replay.key)||
+        if(!admitted||!writerCurrent()||!replay.StereoAdmitted()||!pairCurrent()||serial!=R7AuxiliaryContentSerial||!R7StagedVehicle.Same(replay.key)||
             !R7NativeCompletedVehicle.Same(replay.key)||
             !R7NativeStageInputMatches(replay.stageRaster,input)||
             !R7NativeStageInputMatches(replay.stageRaster,R7NativePublicationInput)){
