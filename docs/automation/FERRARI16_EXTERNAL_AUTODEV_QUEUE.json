@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 263,
-      "latest_material_sha": "fec9dcb752b271429ce04935366c3fb08417d291",
-      "latest_static_ci": "R7_RAW_OFFSCREEN_MRT_COPY_FILL_ORDERED_VEHICLE_PASS_35; EXACT_SHA_CI_IN_PROGRESS",
-      "next_focus": "Continue actual ordered A2/A3/A4 scene-derived shadow/dashboard/glass producers: carry exact detached explicit-copy source/destination parent, device, level-zero and private lease through final Release and consumer, extend raw retained-Z context only where a real caller proves depth ownership (including depth-only or non-primary owner if required). Preserve fail-closed DISCARD-Z and production publication guard. No repetition of raw main or initialized MRT explicit tests without new dependency."
+      "debug_cycles": 264,
+      "latest_material_sha": "8eafa433cc9b0e8d3c0016d1a808d6533740d86f",
+      "latest_static_ci": "R7_EXPLICIT_ENDPOINT_AND_NONPRIMARY_DEPTH_PASS_178; EXACT_SHA_CI_PENDING",
+      "next_focus": "Extend actual ordered A2/A3/A4 auxiliary producer path for exact depth-only RT0 placeholders and retained Z ownership where a physical caller can prove zero color writes, without giving uninitialized color a copy/sampler receipt; unify endpoint final receipt verification across remaining explicit write callers and measure/remove duplicate driver queries. Preserve DISCARD-Z fail-closed, stock fallback and publication guard. No repeated explicit endpoint or retained-Z tests without a new dependency."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T16:17:48+09:00",
+  "last_updated_kst": "2026-12-03T16:44:01+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 264,
+      "base_head": "5b9b32f6acdbdf9e8015779ba3c3d9179ed15d77",
+      "source_material_sha": "8eafa433cc9b0e8d3c0016d1a808d6533740d86f",
+      "source_commits": [
+        "8eafa433cc9b0e8d3c0016d1a808d6533740d86f"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "e630e972d953cb9eebdd96f73e647f1ec551308c",
+        "tests/r7_auxiliary_fill_provenance_test.py": "b0a1c1d57d50c43b344fab84b6a18c0b0702c92d"
+      },
+      "focus": "A2/A3/A4 explicit scene transfer endpoint lifetime, full destination crop/scale, non-primary retained depth",
+      "implementation": "Actual StretchRectDest and native ColorFill share exact scene endpoint proof: stock creation tag, both parent/level-zero/device identities, held surface leases, frozen layouts, rectangle bounds, private/depth alias exclusion, checks around original/private copy and publication releases. Live source/destination exact retained leases and layout rechecked. Full explicit destination coverage (or implicit whole target) can initialize fresh same-eye RTT from valid cropped source; true partial destination still requires current full color. Raw initialized offscreen context admits unique same-eye retained Z owned by a different RTT after actual verified normal RT0 bind. Preserve that exact depth across unrelated explicit color transfer, normalize depth-owner FIFO role, reject writing its owner, then actual raw raster transfers the depth lease without reallocation/clear. Actual native shadow/passenger/HUD and split whole-vehicle body/dashboard/glass PBR/fixed-function consumer paths exercised. Guards and ABI unchanged.",
+      "test": "Final extracted C++17 mock targeted R7_AUXILIARY_FILL_PROVENANCE_PASS 178 (55 new-feature/ordered-stage cases plus directly affected regressions); intermediate 43/55 PASS. Two prior fixtures treating source RECT presence as partial destination changed to actual partial destination RECT, retaining negative coverage; independent shared copy policy unchanged. N100 focused compile only due local GitHub DNS failure. Full Windows TU, actual GPU/HMD untested.",
+      "ci": "Ferrari16 EXT16-005 Exact SHA Isolated Test Package 47060337874 in_progress; OutRun EXE HUD Inspector CI 47060337827 in_progress; Build 47060337907 in_progress; Ferrari16 All-Car Sidecar Regression 47060337906 completed failure Existing workflow definitions unchanged; AI2 scoreboard 2964 +0 =2964.",
+      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Depth-only placeholders/unproven raw transitions, DISCARD-Z reconstruction, actual GPU integration/performance and HMD validation, full exact-SHA Windows/package gates remain. Additional endpoint COM-query cost not measured on hardware; do not claim 120fps. No private assets published.",
+      "next_source_action": "Extend actual ordered A2/A3/A4 auxiliary producer path for exact depth-only RT0 placeholders and retained Z ownership where a physical caller can prove zero color writes, without giving uninitialized color a copy/sampler receipt; unify endpoint final receipt verification across remaining explicit write callers and measure/remove duplicate driver queries. Preserve DISCARD-Z fail-closed, stock fallback and publication guard. No repeated explicit endpoint or retained-Z tests without a new dependency."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 263,
       "base_head": "2432693e3b2993a923a1674516816152a631295e",
       "source_material_sha": "fec9dcb752b271429ce04935366c3fb08417d291",
@@ -915,25 +934,6 @@
       "ci": "Exact source push HUD 47056746654 queued; Build 47056746656, Package 47056746525, All-Car 47056746534 in_progress at initial query. Existing automatic CI unchanged. AI2 scoreboard confirmed 2964 +0 =2964.",
       "remaining": "A2/A3/A4 IN_PROGRESS inactive. Only initialized texture-backed graph with exact RT0-owned retained Z is newly admitted, not depth-only placeholders, unproven raw shadow handoff or DISCARD-Z. Remaining detached explicit copy endpoint lifetime proof, actual full production integration, exact-SHA Windows/package and GPU 120fps/HMD gates. Extra FIFO context values/COM cost not measured in game. No private assets published.",
       "next_source_action": "Continue actual ordered A2/A3/A4 scene-derived shadow/dashboard/glass producers: carry exact detached explicit-copy source/destination parent, device, level-zero and private lease through final Release and consumer, extend raw retained-Z context only where a real caller proves depth ownership (including depth-only or non-primary owner if required). Preserve fail-closed DISCARD-Z and production publication guard. No repetition of raw main or initialized MRT explicit tests without new dependency."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 262,
-      "base_head": "46d1aa98a1f0f29525007a52c6fc20ca3c40e9dd",
-      "source_material_sha": "9dbcb6bbb93fb35e592ee23a9e0f9e8d17c8a68f",
-      "source_commits": [
-        "9dbcb6bbb93fb35e592ee23a9e0f9e8d17c8a68f"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "6d19d268573000e963845c88b596f267a779e38b",
-        "tests/r7_auxiliary_fill_provenance_test.py": "87cb93cbff76b48417d1c99b521339a948c82d68"
-      },
-      "focus": "A2/A3/A4 raw main-eye explicit RTT copy/fill and ordered vehicle consumers",
-      "implementation": "Actual StretchRectDest -> R7TrySceneAuxiliaryStretch and ColorFillDest -> R7TryNativeSceneAuxiliaryFill admit native raw R29/R30 physical main-eye callers only through exact live color, retained matching Z (or exact null Z), no secondary MRT, active native receipt and original WVP/viewport/scissor witness. Same-eye RTT creation, propagation, fill, composite and sampler consumption use existing isolated resources and ordered FIFO; incorrect physical eye, depth, or MRT retires receipt, and failed private writes still check real state. Raw scope cannot silently change during the witness. Actual ordered queue begin/end -> gap raw copy/fill -> raw passenger raster -> merged glass -> HUD consumer tested through both PBR and fixed-function mesh paths. Existing publication/activation guards, stock HRESULT, ABI, v0.03 unchanged.",
-      "test": "Focused extracted C++17 mock D3D9 final R7_AUXILIARY_FILL_PROVENANCE_PASS 26 (16 new raw caller/failure combinations, 2 actual ordered whole-vehicle producer/consumer combinations, 8 dependent malformed glass-run cases). Initial fixture-only misleading-indentation warning corrected. N100 targeted compile after local GitHub DNS failure; full Windows TU/game GPU/HMD not tested.",
-      "ci": "Exact source push All-Car 47051538796, Build 47051538911, HUD 47051538837 queued; Package 47051538802 in_progress at initial query. Existing automatic CI unchanged. AI2 scoreboard confirmed 2964 +0 =2964.",
-      "remaining": "A2/A3/A4 IN_PROGRESS inactive; raw non-main/offscreen exact attachment graph explicit writes, further scene-derived shadow/overlay ownership and full production integration, DISCARD-Z reconstruction, exact-SHA Windows/package and GPU 120fps/HMD validation remain. No assets published.",
-      "next_source_action": "Extend proven raw offscreen scene RTT graph (non-main attachments, exact MRT and retained Z ownership) to explicit copy/fill without accepting stale shadows; integrate remaining ordered shadow/dashboard/glass producers and dependent A2/A3/A4 paths. Preserve DISCARD-Z fail-closed and production publication guard; no repetition of raw main-eye tests without new dependency."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1594,6 +1594,25 @@
         "ci": "Exact source push HUD 47056746654 queued; Build 47056746656, Package 47056746525, All-Car 47056746534 in_progress at initial query. Existing automatic CI unchanged. AI2 scoreboard confirmed 2964 +0 =2964.",
         "remaining": "A2/A3/A4 IN_PROGRESS inactive. Only initialized texture-backed graph with exact RT0-owned retained Z is newly admitted, not depth-only placeholders, unproven raw shadow handoff or DISCARD-Z. Remaining detached explicit copy endpoint lifetime proof, actual full production integration, exact-SHA Windows/package and GPU 120fps/HMD gates. Extra FIFO context values/COM cost not measured in game. No private assets published.",
         "next_source_action": "Continue actual ordered A2/A3/A4 scene-derived shadow/dashboard/glass producers: carry exact detached explicit-copy source/destination parent, device, level-zero and private lease through final Release and consumer, extend raw retained-Z context only where a real caller proves depth ownership (including depth-only or non-primary owner if required). Preserve fail-closed DISCARD-Z and production publication guard. No repetition of raw main or initialized MRT explicit tests without new dependency."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 264,
+        "base_head": "5b9b32f6acdbdf9e8015779ba3c3d9179ed15d77",
+        "source_material_sha": "8eafa433cc9b0e8d3c0016d1a808d6533740d86f",
+        "source_commits": [
+          "8eafa433cc9b0e8d3c0016d1a808d6533740d86f"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "e630e972d953cb9eebdd96f73e647f1ec551308c",
+          "tests/r7_auxiliary_fill_provenance_test.py": "b0a1c1d57d50c43b344fab84b6a18c0b0702c92d"
+        },
+        "focus": "A2/A3/A4 explicit scene transfer endpoint lifetime, full destination crop/scale, non-primary retained depth",
+        "implementation": "Actual StretchRectDest and native ColorFill share exact scene endpoint proof: stock creation tag, both parent/level-zero/device identities, held surface leases, frozen layouts, rectangle bounds, private/depth alias exclusion, checks around original/private copy and publication releases. Live source/destination exact retained leases and layout rechecked. Full explicit destination coverage (or implicit whole target) can initialize fresh same-eye RTT from valid cropped source; true partial destination still requires current full color. Raw initialized offscreen context admits unique same-eye retained Z owned by a different RTT after actual verified normal RT0 bind. Preserve that exact depth across unrelated explicit color transfer, normalize depth-owner FIFO role, reject writing its owner, then actual raw raster transfers the depth lease without reallocation/clear. Actual native shadow/passenger/HUD and split whole-vehicle body/dashboard/glass PBR/fixed-function consumer paths exercised. Guards and ABI unchanged.",
+        "test": "Final extracted C++17 mock targeted R7_AUXILIARY_FILL_PROVENANCE_PASS 178 (55 new-feature/ordered-stage cases plus directly affected regressions); intermediate 43/55 PASS. Two prior fixtures treating source RECT presence as partial destination changed to actual partial destination RECT, retaining negative coverage; independent shared copy policy unchanged. N100 focused compile only due local GitHub DNS failure. Full Windows TU, actual GPU/HMD untested.",
+        "ci": "Ferrari16 EXT16-005 Exact SHA Isolated Test Package 47060337874 in_progress; OutRun EXE HUD Inspector CI 47060337827 in_progress; Build 47060337907 in_progress; Ferrari16 All-Car Sidecar Regression 47060337906 completed failure Existing workflow definitions unchanged; AI2 scoreboard 2964 +0 =2964.",
+        "remaining": "A2/A3/A4 IN_PROGRESS inactive. Depth-only placeholders/unproven raw transitions, DISCARD-Z reconstruction, actual GPU integration/performance and HMD validation, full exact-SHA Windows/package gates remain. Additional endpoint COM-query cost not measured on hardware; do not claim 120fps. No private assets published.",
+        "next_source_action": "Extend actual ordered A2/A3/A4 auxiliary producer path for exact depth-only RT0 placeholders and retained Z ownership where a physical caller can prove zero color writes, without giving uninitialized color a copy/sampler receipt; unify endpoint final receipt verification across remaining explicit write callers and measure/remove duplicate driver queries. Preserve DISCARD-Z fail-closed, stock fallback and publication guard. No repeated explicit endpoint or retained-Z tests without a new dependency."
       }
     ]
   },
