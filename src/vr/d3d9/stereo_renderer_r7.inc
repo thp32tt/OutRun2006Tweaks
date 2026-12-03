@@ -7261,10 +7261,19 @@ namespace OutRunVRStereo
             const bool retainedStandalone=!fresh&&!proof.stockTexture;
             if(retainedStandalone&&(!depthOnly||proof.mirrorTexture))return decline();
             bool standalone=retainedStandalone;
+            // A depth-only RT0 may coexist with already initialized sparse
+            // MRTs. Prove every occupied color-write mask, not just slot zero.
+            // Empty slots have no color ownership and require no state query.
+            constexpr D3DRENDERSTATETYPE colorWriteStates[4]{D3DRS_COLORWRITEENABLE,
+                D3DRS_COLORWRITEENABLE1,D3DRS_COLORWRITEENABLE2,D3DRS_COLORWRITEENABLE3};
             auto zeroColorWrites=[&](auto valid){
-                DWORD mask=~0u;
-                return valid()&&SUCCEEDED(device->GetRenderState(D3DRS_COLORWRITEENABLE,&mask))&&
-                    !mask&&valid();
+                for(UINT n=0;n<(fallbackSlots?fallbackSlots:1u);++n){
+                    if(n&&!fallbackGraph[n])continue;
+                    DWORD mask=~0u;
+                    if(!valid()||FAILED(device->GetRenderState(colorWriteStates[n],&mask))||mask||!valid())
+                        return false;
+                }
+                return valid();
             };
             auto beforeCurrent=[&](){return frameCurrent(before);};
             if(depthOnly&&!clear&&!zeroColorWrites(beforeCurrent))return decline();
@@ -7364,7 +7373,7 @@ namespace OutRunVRStereo
                 if(!mrtCaptured||!pre())break;
                 o.fresh=o.selected==count;
                 if(o.fresh){
-                    if(!delayed&&(!clear||!fullClear||!(clearFlags&D3DCLEAR_TARGET))){mrtCaptured=false;break;}
+                    if(!delayedColor&&(!clear||!fullClear||!(clearFlags&D3DCLEAR_TARGET))){mrtCaptured=false;break;}
                     for(unsigned j=selected%2;j<count;j+=2)
                         if(!(reserved&(1u<<j))&&!pair.sceneCopies[j].stock){o.selected=j;break;}
                     if(o.selected==count||!R7SceneTextureProof(o.stock,o.id,&o.stockTexture)||
@@ -7372,7 +7381,10 @@ namespace OutRunVRStereo
                         mrtCaptured=false;break;
                     }
                 }else{
-                    if(delayed){mrtCaptured=false;break;}
+                    // A deferred depth-only seed never initializes color;
+                    // existing same-eye secondaries retain their own receipt.
+                    // Deferred color initialization still needs a fresh graph.
+                    if(delayedColor){mrtCaptured=false;break;}
                     const auto c=pair.sceneCopies[o.selected];
                     o.id=c.id;
                     auto exact=[&](){const auto& live=pair.sceneCopies[o.selected];
@@ -7395,7 +7407,10 @@ namespace OutRunVRStereo
                 if(o.desc.Usage!=D3DUSAGE_RENDERTARGET||o.desc.Pool!=D3DPOOL_DEFAULT||
                     o.desc.MultiSampleType!=D3DMULTISAMPLE_NONE||o.desc.MultiSampleQuality)mrtCaptured=false;
             }
-            if(!mrtCaptured||!pre()||(depthOnly&&multi)||((delayed||deferredDepthSeed)&&deferred.deferredGraphSlots&&
+            // Depth-only work may keep proven same-eye secondary colors.
+            // The capture above rejects fresh/uninitialized secondary slots
+            // unless a full color Clear initializes them.
+            if(!mrtCaptured||!pre()||((delayed||deferredDepthSeed)&&deferred.deferredGraphSlots&&
                 slots!=deferred.deferredGraphSlots)){cleanup();return decline();}
             // Stock identities survive moving acquired COM references into
             // the published sceneCopies entries. Never dereference them
@@ -7863,8 +7878,14 @@ namespace OutRunVRStereo
                     if(depthOnly&&!clear&&!zeroColorWrites(recovery)){
                         // A retired partial graph conveys no authority to
                         // overwrite a successor's color-write mask.
-                        if(retired||partialRecovery||!recovery()||FAILED(device->SetRenderState(D3DRS_COLORWRITEENABLE,0))||
-                            !zeroColorWrites(recovery))restored=false;
+                        if(retired||partialRecovery||!recovery())restored=false;
+                        else{
+                            for(UINT n=0;n<slots;++n){
+                                if(n&&!stockGraph[n])continue;
+                                if(!recovery()||FAILED(device->SetRenderState(colorWriteStates[n],0)))restored=false;
+                            }
+                            if(!zeroColorWrites(recovery))restored=false;
+                        }
                     }
                     return recovery()&&verify(stock,stockDepth,recovery)&&restored&&
                         (!depthOnly||clear||zeroColorWrites(recovery));

@@ -83,7 +83,7 @@ mesh_draw=gpu[gpu.index("    bool CollectIsolatedGlass("):gpu.index("\n};\ninlin
 mesh_type=gpu[gpu.index("    struct GpuMesh {"):gpu.index("    Model cpu_{};")]
 mesh_dashboard=gpu[gpu.index("    const DashboardBinding* DashboardFor("):gpu.index("\npublic:\n    explicit GpuOwner")]
 pbr=shader[shader.index("    template<class Current>\n    HRESULT SetWorldGuarded("):shader.rindex("\n};")]
-known={"D3DRS_ZENABLE","D3DRS_STENCILENABLE","D3DRS_COLORWRITEENABLE","D3DPT_TRIANGLELIST",
+known={"D3DRS_ZENABLE","D3DRS_STENCILENABLE","D3DRS_COLORWRITEENABLE","D3DRS_COLORWRITEENABLE1","D3DRS_COLORWRITEENABLE2","D3DRS_COLORWRITEENABLE3","D3DPT_TRIANGLELIST",
        "D3DCOLORWRITEENABLE_RED","D3DCOLORWRITEENABLE_GREEN","D3DCOLORWRITEENABLE_BLUE","D3DCOLORWRITEENABLE_ALPHA"}
 names=sorted(set(re.findall(r"\bD3D(?:RS_|TS_|ZB_|CMP_|BLENDOP_|BLEND_|COLORWRITEENABLE_|VBF_|FILL_|CULL_|SAMP_|TADDRESS_|TEXF_|TSS_|TA_|TOP_|TTFF_|FVF_|SBT_|PT_)\w+",mesh_draw+pbr))-known)
 mesh_enums="enum : unsigned { "+",".join(f"{name}={i+200}" for i,name in enumerate(names))+" };\n"
@@ -108,6 +108,7 @@ struct D3DRECT{};struct D3DRECTPATCH_INFO{};struct D3DTRIPATCH_INFO{};
 struct D3DSURFACE_DESC{UINT Width=800,Height=600;DWORD Usage=1;D3DPOOL Pool=0;D3DMULTISAMPLE_TYPE MultiSampleType=0;D3DFORMAT Format=1;DWORD MultiSampleQuality=0;};
 struct D3DVIEWPORT9{UINT X=0,Y=0,Width=800,Height=600;float MinZ=0,MaxZ=1;};
 constexpr DWORD D3DRS_ZENABLE=7,D3DRS_STENCILENABLE=52,D3DRS_COLORWRITEENABLE=168,D3DZB_FALSE=0;
+constexpr DWORD D3DRS_COLORWRITEENABLE1=190,D3DRS_COLORWRITEENABLE2=191,D3DRS_COLORWRITEENABLE3=192;
 constexpr DWORD D3DCLEAR_TARGET=1,D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4,D3DUSAGE_DEPTHSTENCIL=2,D3DDMAPSAMPLER=256,D3DRTYPE_TEXTURE=3,D3DRTYPE_CUBETEXTURE=4,D3DRTYPE_VOLUMETEXTURE=5;
 constexpr D3DFORMAT D3DFMT_D16=80,D3DFMT_D32=71,D3DFMT_D24X8=77,D3DFMT_D24S8=75,D3DFMT_D24X4S4=79,D3DFMT_D15S1=73,D3DFMT_D24FS8=83;
 bool FormatHasStencil(D3DFORMAT f){return f==D3DFMT_D24S8||f==D3DFMT_D24X4S4||f==D3DFMT_D15S1||f==D3DFMT_D24FS8;}
@@ -6399,6 +6400,58 @@ int main(){
   assert(R7ExecuteSceneSamplerDraw(&game,1,consume,dirty)==E_FAIL&&!dirty&&consumed==1);
   if(fault==8)assert(StretchRectDest(&game,&unknown,nullptr,&left,nullptr,0)==S_OK&&!ExternalAtomicReplayEpoch);
   TrackedDepthStencil=&ld;reset();assert(!unknown.refs&&!auxZ.refs&&!depthTexture.refs);++cases;
+ }
+ // Later distinct INTZ: depth-only placeholder with a retained sparse MRT.
+ for(unsigned fault=0;fault<8;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  createSecondStockDepth=true;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  createSecondStockDepth=false;privateCreate=true;
+  third.textureParent=true;third.textureId=++R7AuxiliaryCreationId;thirdTexture.level=&third;thirdTexture.usage=1;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  assert(StretchRectDest(&game,&left,nullptr,&third,nullptr,0)==S_OK);
+  game.rt[0]=TrackedRenderTarget=&aux;game.depth=TrackedDepthStencil=&auxZ;
+  game.samples[0]=&thirdTexture;
+  bool dirty=false;HRESULT hr=E_FAIL;
+  auto initial=[&](){game.depth->pixels=25;return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,initial,true,hr,dirty,7,true)&&!dirty&&hr==S_OK);
+  auto& old=ExternalAtomicCandidates.sceneCopies[0];auto& secondary=ExternalAtomicCandidates.sceneCopies[2];
+  assert(old.stockDepth==&auxZ&&old.depthTextureEpoch==PresentEpoch&&secondary.stock==&third&&secondary.colorValid);
+  assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
+  TrackedDepthStencil=nullptr;
+  unknown.id=++R7AuxiliaryCreationId;
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&unknown;return S_OK;},&unknown,true)==S_OK);
+  TrackedRenderTarget=&unknown;
+  assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{game.rt[2]=&third;return S_OK;},&third,true)==S_OK);
+  assert(R7ExecuteAuxiliaryDepthBind(&game,&auxZ2,true,[]{game.depth=&auxZ2;return S_OK;})==S_OK);
+  TrackedDepthStencil=&auxZ2;game.samples[0]=&depthTexture;game.colorMask=0;
+  game.mesh.raster[D3DRS_COLORWRITEENABLE2]=0;
+  if(fault==1)game.vp.Width=799;
+  if(fault==2)secondary.colorValid=false;
+  if(fault==3)game.rt[2]=&fourth;
+  const auto oldColor=third.pixels,privateColor=secondary.mirror->pixels;
+  unsigned stock=0,mirrored=0;
+  auto clear=[&](){if(InternalStereoPass)++mirrored;else ++stock;game.depth->pixels=77;return S_OK;};
+  bool handled=R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,fault==4?2u:6u,true);
+  if(fault>=1&&fault<=4){assert(!handled&&!dirty&&!stock&&!mirrored);TrackedDepthStencil=&ld;reset();++cases;continue;}
+  assert(handled&&!dirty&&hr==S_OK&&stock==1&&mirrored==1);
+  auto& e=ExternalAtomicCandidates.sceneCopies[4];
+  assert(e.stock==&unknown&&!e.colorValid&&!e.stockTexture&&e.stockDepth==&auxZ2&&e.mirrorDepth->pixels==77);
+  assert(old.depthTextureEpoch==PresentEpoch&&old.mirrorDepth->pixels==25);
+  if(fault==5)game.mesh.raster[D3DRS_COLORWRITEENABLE2]=15;
+  if(fault==6)game.colorMask=15;
+  auto draw=[&](){if(InternalStereoPass){++mirrored;assert(game.rt[2]==secondary.mirror&&game.samples[0]==old.mirrorDepthTexture);
+      if(fault==7)game.mesh.raster[D3DRS_COLORWRITEENABLE2]=15;
+    }else ++stock;
+    ++game.depth->pixels;return S_OK;};
+  handled=R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty);
+  if(fault==5||fault==6)assert(!handled&&!dirty&&stock==1&&mirrored==1);
+  else if(fault==7)assert(handled&&!dirty&&hr==S_OK&&stock==2&&mirrored==2&&!ExternalAtomicReplayEpoch&&game.mesh.raster[D3DRS_COLORWRITEENABLE2]==0);
+  else assert(handled&&!dirty&&hr==S_OK&&stock==2&&mirrored==2&&e.mirrorDepth->pixels==78&&e.depthSerial==R7AuxiliaryContentSerial&&!e.colorValid);
+  assert(third.pixels==oldColor&&secondary.mirror->pixels==privateColor);
+  TrackedDepthStencil=&ld;reset();++cases;
  }
  // Standalone RT0 before eye inference: replay only the exact full Z/stencil seed.
  for(unsigned fault=0;fault<6;++fault){
