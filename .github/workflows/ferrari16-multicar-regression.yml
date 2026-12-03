@@ -274,7 +274,18 @@ jobs:
           assert 'if(isolated&&current())isolatedRetry_.OnCleanStageFailure();' in gpu
           assert 'if(stateOk&&!interleaveFailed&&!result.isolatedEyeComplete&&current())' in gpu
           assert 'IsolatedCandidateSeedAdmitted(epoch)' in admission
-          assert stage.index('dash.DrawNativeScene(') < stage.index('const IsolatedMeshInterleave between') < stage.index('body.DrawNativeScene(')
+          interleave=stage.index('const IsolatedMeshInterleave between')
+          assert stage.index('dash.DrawNativeScene(') < interleave < stage.index('body.DrawNativeScene(',interleave)
+          # Glass-bearing dashboard overlays use the actual two-owner
+          # merged per-eye plan; opaque-only overlays retain the fast path.
+          merged=stage[stage.index('if(mergedGlass){',stage.index('auto drawDashboard=')):interleave]
+          assert merged.index('body.DrawNativeScene(') < merged.index('drawDashboard(dashboardDirty)') < merged.index('gpu.DrawNativeScene(')
+          assert 'IsolatedMeshPass::OpaqueOnly' in merged and 'IsolatedMeshPass::GlassOnly,nullptr,&run' in merged
+          assert 'body.CollectIsolatedGlass(' in stage and 'dash.CollectIsolatedGlass(' in stage
+          assert 'SortGlassBackToFront(merged[eye].data(),mergedCount[eye])' in stage
+          assert 'if(mergedCount[0]!=mergedCount[1])return declinePrepared();' in stage
+          assert 'if(!glassRun)SortGlassBackToFront(' in native and 'depth!=item.viewZ' in native
+          assert '!dash.HasGlassMeshes()' not in admission and '!overlay.HasGlassMeshes()' not in model
           assert 'phase,phase==IsolatedMeshPass::All&&input.includeDashboard?&between:nullptr' in stage
           assert 'StageNativeVehicleQueueBoundary' in stage and 'IsolatedMeshPass::OpaqueOnly' in stage and 'IsolatedMeshPass::GlassOnly' in stage
           assert native.index('pass==1u&&between') < native.index('between->draw(between->context,interleaveDirty)') < native.index('for(unsigned order=0;order<')

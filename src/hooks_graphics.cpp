@@ -1465,8 +1465,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         const unsigned bodyNeedles=GlobalGpu().DashboardNeedleCoverage();
         const unsigned bodyGears=GlobalGpu().DashboardGearCoverage();
         const bool includeDashboard=!DashboardCoverageComplete(bodyNeedles,bodyGears,ticket.dashboard)&&
-            overlay.ReadyForCandidateSeed(ticket.device,FerrariModelSlot::GenericId,ticket.carId)&&
-            !overlay.HasGlassMeshes();
+            overlay.ReadyForCandidateSeed(ticket.device,FerrariModelSlot::GenericId,ticket.carId);
         const unsigned needles=bodyNeedles|(includeDashboard?overlay.DashboardNeedleCoverage():0u);
         const unsigned gears=bodyGears|(includeDashboard?overlay.DashboardGearCoverage():0u);
         if(!DashboardCoverageComplete(needles,gears,ticket.dashboard)){

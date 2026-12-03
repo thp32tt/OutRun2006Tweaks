@@ -2560,8 +2560,7 @@ namespace OutRunVRStereo
             const auto slot=legacy?FerrariModelSlot::F50:FerrariModelSlot::GenericId;
             auto& body=GlobalGpu();auto& dash=GlobalDashboardGpu();
             if(!body.ReadyForCandidateSeed(device,slot,id)||!body.HasGlassMeshes())return false;
-            const bool dashboardReady=dash.ReadyForCandidateSeed(device,FerrariModelSlot::GenericId,id)&&
-                !dash.HasGlassMeshes();
+            const bool dashboardReady=dash.ReadyForCandidateSeed(device,FerrariModelSlot::GenericId,id);
             const unsigned needles=body.DashboardNeedleCoverage()|
                 (dashboardReady?dash.DashboardNeedleCoverage():0u);
             const unsigned gears=body.DashboardGearCoverage()|
@@ -12847,7 +12846,7 @@ const auto deadline=GetTickCount64()+1;
         return body.ReadyForCandidateSeed(device,input.slot,input.carId)&&body.HasGlassMeshes()&&
             body.IsolatedCandidateSeedAdmitted(epoch)&&
             (!input.includeDashboard||(dash.ReadyForCandidateSeed(device,FerrariModelSlot::GenericId,input.carId)&&
-                dash.IsolatedCandidateSeedAdmitted(epoch)&&!dash.HasGlassMeshes()));
+                dash.IsolatedCandidateSeedAdmitted(epoch)));
     }
 
     bool R7NativeStageInputMatches(const OutRunVR::DinoSidecar::NativeVehicleStageRaster& saved,
@@ -13023,6 +13022,24 @@ const auto deadline=GetTickCount64()+1;
         // private raster callbacks. A generation change still vetoes current().
         const unsigned embeddedNeedles=input.includeDashboard?body.HasEmbeddedSpeedAndRpm():0u;
         const unsigned embeddedGear=input.includeDashboard?body.EmbeddedGearMask():0u;
+        const bool mergedGlass=input.includeDashboard&&dash.HasGlassMeshes();
+        // Build both eye plans before the first private write. A malformed
+        // plan cannot draw LEFT before failing RIGHT. Equal depths use the
+        // encoded source index as a stable cross-owner tie break.
+        std::array<GlassDepthItem,MaxGroups*2u> merged[2]{};
+        unsigned mergedCount[2]{};
+        if(mergedGlass){
+            for(unsigned eye=0;eye<2;++eye){
+                if(!current()||!body.CollectIsolatedGlass(input.world,eyeView[eye],eyeProjection[eye],
+                    input.dashboard,0,0,merged[eye].data(),MaxGroups*2u,mergedCount[eye])||
+                    !dash.CollectIsolatedGlass(input.world,eyeView[eye],eyeProjection[eye],
+                    input.dashboard,embeddedNeedles,embeddedGear,merged[eye].data(),MaxGroups*2u,mergedCount[eye])||
+                    !current())return declinePrepared();
+                if(phase!=IsolatedMeshPass::OpaqueOnly)
+                    SortGlassBackToFront(merged[eye].data(),mergedCount[eye]);
+            }
+            if(mergedCount[0]!=mergedCount[1])return declinePrepared();
+        }
         if(!current())return declinePrepared();
         D3DVIEWPORT9 rasterViewport=originalViewport;
         RECT rasterScissor=originalScissor;
@@ -13135,10 +13152,47 @@ const auto deadline=GetTickCount64()+1;
                     auto drawDashboard=[&](bool& dirty) noexcept {
                         const auto overlay=dash.DrawNativeScene(device,input.world,eyeView[eye],
                             eyeProjection[eye],input.dashboard,embeddedNeedles,
-                            input.nativeFrame,input.pose,embeddedGear,&raster);
+                            input.nativeFrame,input.pose,embeddedGear,&raster,
+                            mergedGlass?IsolatedMeshPass::OpaqueOnly:IsolatedMeshPass::All);
                         dirty=overlay.receipt.stateMayBeDirty;
                         return overlay.isolatedEyeComplete&&current();
                     };
+                    if(mergedGlass){
+                        // No transparent overlay may run in the opaque
+                        // phase. Both owners establish depth first, then
+                        // the sorted transparent runs share that same eye Z.
+                        if(phase!=IsolatedMeshPass::GlassOnly){
+                            const auto opaque=body.DrawNativeScene(device,input.world,eyeView[eye],
+                                eyeProjection[eye],input.dashboard,0,input.nativeFrame,input.pose,0,
+                                &raster,IsolatedMeshPass::OpaqueOnly);
+                            stateDirty|=opaque.receipt.stateMayBeDirty;
+                            if(!opaque.isolatedEyeComplete||stateDirty||!current())return E_FAIL;
+                            bool dashboardDirty=false;
+                            const bool dashboardOk=drawDashboard(dashboardDirty);
+                            stateDirty|=dashboardDirty;
+                            if(!dashboardOk||stateDirty||!current())return E_FAIL;
+                        }
+                        if(phase!=IsolatedMeshPass::OpaqueOnly){
+                            // Coalesce adjacent items from the same GPU
+                            // owner: one independent state block per run,
+                            // never one state block per ordinary glass mesh.
+                            for(unsigned first=0;first<mergedCount[eye];){
+                                const bool overlay=merged[eye][first].index>=MaxGroups;
+                                unsigned end=first+1;
+                                while(end<mergedCount[eye]&&
+                                    (merged[eye][end].index>=MaxGroups)==overlay)++end;
+                                const IsolatedGlassRun run{merged[eye].data()+first,end-first,overlay?MaxGroups:0u};
+                                auto& gpu=overlay?dash:body;
+                                const auto glass=gpu.DrawNativeScene(device,input.world,eyeView[eye],eyeProjection[eye],
+                                    input.dashboard,overlay?embeddedNeedles:0u,input.nativeFrame,input.pose,
+                                    overlay?embeddedGear:0u,&raster,IsolatedMeshPass::GlassOnly,nullptr,&run);
+                                stateDirty|=glass.receipt.stateMayBeDirty;
+                                if(!glass.isolatedEyeComplete||stateDirty||!current())return E_FAIL;
+                                first=end;
+                            }
+                        }
+                        return current()?S_OK:E_FAIL;
+                    }
                     const IsolatedMeshInterleave between{&drawDashboard,
                         [](void* context,bool& dirty) noexcept {
                             return (*static_cast<decltype(drawDashboard)*>(context))(dirty);

@@ -149,6 +149,7 @@ stub=r'''
 #include "src/vr/d3d9/internal_wvp_write.hpp"
 #include "src/vr/game/external_car_native_stock_replay.hpp"
 #include "src/vr/game/external_car_eye_transform_proof.hpp"
+#include "src/vr/game/external_car_draw_order.hpp"
 using HRESULT=int;using UINT=unsigned;using DWORD=unsigned;using D3DCOLOR=DWORD;
 constexpr HRESULT S_OK=0,S_FALSE=1,E_FAIL=-1,D3DERR_NOTFOUND=-2,D3DERR_INVALIDCALL=-3,E_NOTIMPL=-4,E_INVALIDARG=-5;
 constexpr int D3DPT_TRIANGLELIST=4,D3DISSUE_END=1;
@@ -506,7 +507,7 @@ bool LeftDrawMayWriteDepth(IDirect3DDevice9* d){if(onDepthMaskRead){auto cb=onDe
 bool LeftDrawMayWriteStencil(IDirect3DDevice9*){return false;}
 template<class Draw>bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Draw&,bool,HRESULT&,bool&,DWORD,bool,bool,bool,bool,DWORD,float,DWORD,bool){return false;}
 bool R7RetireMixedRawMainRaster(IDirect3DDevice9*) noexcept{return false;} // actual mixed graph tested in auxiliary fixture
-bool R7RetirePendingRawIndependentGraph(IDirect3DDevice9*) noexcept{return false;}
+bool R7RetirePendingRawIndependentGraph(IDirect3DDevice9*,bool=false) noexcept{return false;}
 template<class Clear>bool R7TryRawIndependentRaster(IDirect3DDevice9*,Clear&,DWORD,bool,DWORD,float,DWORD,HRESULT&,bool=true){return false;}
 template<class Draw>HRESULT R7ExecuteAuxiliaryRaster(IDirect3DDevice9*,Draw& draw,bool,bool){return draw();}
 namespace OutRunVR::DinoSidecar {bool ActiveExternalStereoMesh=false;}
@@ -568,6 +569,7 @@ namespace OutRunVR::DinoSidecar {
     bool RuntimeExternalCarAtomicStageReady(){return allowPublication;}
 '''
 gpu_stub=r'''
+    constexpr unsigned MaxGroups=512;
     struct MockGpu {
         unsigned count=3;bool dashboard=false;
         inline static unsigned lateAttachmentFault=0,lateAttachmentDraw=0;
@@ -583,13 +585,18 @@ gpu_stub=r'''
             return generation&&generation==(dashboard?dashGeneration:bodyGeneration)&&IsolatedCandidateSeedAdmitted(epoch);
         }
         unsigned HasEmbeddedSpeedAndRpm(){return 0;}unsigned EmbeddedGearMask(){return 0;}
-        GpuDrawResult DrawNativeScene(IDirect3DDevice9* d,const D3DMATRIX&,const D3DMATRIX& view,const D3DMATRIX& projection,const DashboardTelemetry&,unsigned,std::uint64_t,std::uint64_t,unsigned,const IsolatedEyeRaster* raster,IsolatedMeshPass phase=IsolatedMeshPass::All,const IsolatedMeshInterleave* between=nullptr){
+        bool CollectIsolatedGlass(const D3DMATRIX&,const D3DMATRIX&,const D3DMATRIX&,const DashboardTelemetry&,unsigned,unsigned,GlassDepthItem* out,unsigned capacity,unsigned& n)const{
+            if(n==capacity)return false;
+            if(!dashboard||overlayGlass)out[n++]={dashboard?MaxGroups:0u,dashboard?2.f:1.f};
+            return true;
+        }
+        GpuDrawResult DrawNativeScene(IDirect3DDevice9* d,const D3DMATRIX&,const D3DMATRIX& view,const D3DMATRIX& projection,const DashboardTelemetry&,unsigned,std::uint64_t,std::uint64_t,unsigned,const IsolatedEyeRaster* raster,IsolatedMeshPass phase=IsolatedMeshPass::All,const IsolatedMeshInterleave* between=nullptr,const IsolatedGlassRun* run=nullptr){
             GpuDrawResult r{};
             const bool right=d->rt==ExternalAtomicCandidates.eyes[1].color;
             assert(view.m[3][0]==(right?0.06f:0.f));
             assert(projection.m[2][0]==(right?1.f:-1.f));
             if(phase==IsolatedMeshPass::GlassOnly)assert(d->vp.Width==800&&d->vp.MinZ==0&&d->scissor.right==800);
-            const unsigned draws=phase==IsolatedMeshPass::All?count:
+            const unsigned draws=run?run->count:phase==IsolatedMeshPass::All?count:
                 phase==IsolatedMeshPass::OpaqueOnly?count-1:1;
             for(unsigned i=0;i<draws;++i){
                 if(between&&i==draws-1){
@@ -599,7 +606,7 @@ gpu_stub=r'''
                     }
                 }
                 assert(stageTagCount<16);
-                stageTags[stageTagCount++]=dashboard?1u:((between&&i==draws-1)||phase==IsolatedMeshPass::GlassOnly)?2u:0u;
+                stageTags[stageTagCount++]=phase==IsolatedMeshPass::GlassOnly?2u:dashboard?1u:(between&&i==draws-1)?2u:0u;
                 if(lateAttachmentFault&&rawCalls==lateAttachmentDraw){
                     if(lateAttachmentFault==1)d->scissorReadRt=BackBuffer;
                     if(lateAttachmentFault==2)d->scissorReadDepth=TrackedDepthStencil;
@@ -3582,7 +3589,7 @@ int main(){unsigned cases=0;
         if(mode==2)assert(!reserve&&!f.slot.published&&!DirectTransportSlots[1].published&&copyCalls==2);
         ++cases;
     }
-    {Fixture f;overlayGlass=true;assert(f.Stage()==IsolatedStageResult::Unavailable&&!rawCalls);++cases;}
+    {Fixture f;overlayGlass=true;assert(f.Stage()==IsolatedStageResult::Complete&&rawCalls==10);f.Restored();f.LiveUnchanged();++cases;}
     {Fixture f;f.input.includeDashboard=false;f.input.dashboardGeneration=0;assert(f.Stage()==IsolatedStageResult::Complete&&rawCalls==6);++cases;}
     {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);publishValid=false;
      assert(!f.Transfer().handled&&!copyCalls);++cases;}
@@ -3599,7 +3606,7 @@ int main(){unsigned cases=0;
         if(fault==0)nativeEyes[1][12]=0.f;
         if(fault==1)nativeEyesAvailable=false;
         if(fault==2)FrameStereoMetadata.poseSequence=8;
-        if(fault==3)overlayGlass=true;
+        if(fault==3)dashAdmission=false;
         if(fault==4)f.input.world.m[0][0]=std::nanf("");
         assert(!BeginNativeVehicleReplacement(&f.d,f.input,receipt)&&!rawCalls);
         assert(ExternalAtomicReplayEpoch==PresentEpoch);
@@ -5316,7 +5323,7 @@ with tempfile.TemporaryDirectory() as temp:
     import re
     mesh=(root/"src/vr/game/dino_external_d3d9.hpp").read_text()
     shader=(root/"src/vr/game/dino_external_pbr_shader.hpp").read_text()
-    draw=mesh[mesh.index("    GpuDrawResult DrawNativeScene("):mesh.index("\n};\ninline GpuOwner& GlobalGpu()")]
+    draw=mesh[mesh.index("    bool CollectIsolatedGlass("):mesh.index("\n};\ninline GpuOwner& GlobalGpu()")]
     mesh_type=mesh[mesh.index("    struct GpuMesh {"):mesh.index("    Model cpu_{};")]
     dashboard=mesh[mesh.index("    const DashboardBinding* DashboardFor("):mesh.index("\npublic:\n    explicit GpuOwner")]
     types=mesh[mesh.index("enum class FerrariModelSlot"):mesh.index("class GpuOwner final")]

@@ -71,7 +71,7 @@ R7CandidateSeedResult R7ReplayInactiveEye(IDirect3DDevice9* d,unsigned eye,IDire
 # The same device below owns mesh state and auxiliary targets.
 gpu=Path("src/vr/game/dino_external_d3d9.hpp").read_text()
 shader=Path("src/vr/game/dino_external_pbr_shader.hpp").read_text()
-mesh_draw=gpu[gpu.index("    GpuDrawResult DrawNativeScene("):gpu.index("\n};\ninline GpuOwner& GlobalGpu()")]
+mesh_draw=gpu[gpu.index("    bool CollectIsolatedGlass("):gpu.index("\n};\ninline GpuOwner& GlobalGpu()")]
 mesh_type=gpu[gpu.index("    struct GpuMesh {"):gpu.index("    Model cpu_{};")]
 mesh_dashboard=gpu[gpu.index("    const DashboardBinding* DashboardFor("):gpu.index("\npublic:\n    explicit GpuOwner")]
 pbr=shader[shader.index("    template<class Current>\n    HRESULT SetWorldGuarded("):shader.rindex("\n};")]
@@ -103,7 +103,7 @@ constexpr DWORD D3DRS_ZENABLE=7,D3DRS_STENCILENABLE=52,D3DRS_COLORWRITEENABLE=16
 constexpr DWORD D3DCLEAR_TARGET=1,D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4,D3DUSAGE_DEPTHSTENCIL=2,D3DDMAPSAMPLER=256,D3DRTYPE_TEXTURE=3,D3DRTYPE_CUBETEXTURE=4,D3DRTYPE_VOLUMETEXTURE=5;
 constexpr D3DFORMAT D3DFMT_D16=80,D3DFMT_D32=71,D3DFMT_D24X8=77,D3DFMT_D24S8=75,D3DFMT_D24X4S4=79,D3DFMT_D15S1=73,D3DFMT_D24FS8=83;
 bool FormatHasStencil(D3DFORMAT f){return f==D3DFMT_D24S8||f==D3DFMT_D24X4S4||f==D3DFMT_D15S1||f==D3DFMT_D24FS8;}
-struct IDirect3DVertexBuffer9{unsigned refs=0,kind=0;void Release();};
+struct IDirect3DVertexBuffer9{unsigned refs=0,kind=0,owner=0;void Release();};
 struct IDirect3DIndexBuffer9{unsigned refs=0;void Release();};
 struct IDirect3DVertexShader9{unsigned refs=0;void Release(){assert(refs);--refs;}};
 struct IDirect3DPixelShader9{unsigned refs=0;void Release(){assert(refs);--refs;}};
@@ -438,7 +438,8 @@ template<class Current>bool ReplaceSurfaceRef(IDirect3DSurface9*& slot,IDirect3D
  slot=value; // Mock globals hold identities, not independent owning references.
  return current()&&slot==value;
 }
-unsigned orderedRestoreErrors=0,orderedRaw=0,orderedFailAt=0,orderedSilentWvpAt=0,orderedTags[10]{};
+unsigned orderedRestoreErrors=0,orderedRaw=0,orderedFailAt=0,orderedSilentWvpAt=0,orderedTags[24]{};
+bool orderedOverlayGlass=false;unsigned orderedGlassOwners[24]{},orderedGlassLayout=0;
 bool orderedPbr=false;
 void NoteRestoreFailure(const char*){++orderedRestoreErrors;}
 constexpr int D3DPT_TRIANGLELIST=4;
@@ -458,7 +459,7 @@ struct OrderedDrawHook{
    assert(d->mesh.vs&&d->mesh.ps&&d->mesh.vc[28]==(rightEye?0.06f:0.f));
    assert((d->samples[1]!=nullptr)==(phase!=2)&&(d->samples[2]!=nullptr)==(phase!=2));
   }else assert(!d->mesh.vs&&!d->mesh.ps);
-  assert(orderedRaw<10);orderedTags[orderedRaw++]=phase;
+  assert(orderedRaw<24);orderedGlassOwners[orderedRaw]=d->stream->owner;orderedTags[orderedRaw++]=phase;
   if(orderedRaw==orderedSilentWvpAt)d->mesh.vc[256]=99.f;
   if(orderedRaw==orderedFailAt)return E_FAIL;
   ++d->rt[0]->pixels;
@@ -508,9 +509,10 @@ public:
   pbrShaders_.vs_=&vertexShader;pbrShaders_.ps_=&pixelShader;
   const bool dashboard=role_==SidecarRole::DashboardOverlay;
   if(dashboard){DashboardBinding binding{};binding.inputMax=100.f;binding.angleMaxRad=1.f;cpu_.dashboardBindings.push_back(binding);}
-  for(unsigned i=0;i<(dashboard?2u:3u);++i){
-   const bool glass=!dashboard&&i==2;buffers[i].kind=dashboard?1u:glass?2u:0u;
-   meshes_.push_back({&buffers[i],&indices[i],3,3,glass?1u:0u,dashboard&&i==0?0:-1,glass,{0,0,1}});
+  for(unsigned i=0;i<(dashboard?(orderedOverlayGlass?3u:2u):3u);++i){
+   const bool glass=dashboard?orderedOverlayGlass&&i>=1:i==2;buffers[i].kind=glass?2u:dashboard?1u:0u;
+   buffers[i].owner=dashboard?1u:0u;
+   meshes_.push_back({&buffers[i],&indices[i],3,3,glass?1u:0u,dashboard&&i==0?0:-1,glass,{0,0,dashboard&&glass?(orderedGlassLayout==1?(i==1?3.f:2.f):orderedGlassLayout==2?(i==1?1.f:0.5f):(i==1?2.f:0.5f)):1.f}});
   }
   isolatedRetry_.Reset();assert(isolatedRetry_.AllowSeed(PresentEpoch));
  }
@@ -521,7 +523,8 @@ public:
   for(const auto& m:maps)if(m.refs)return false;
   return true;
  }
- bool HasGlassMeshes()const{return role_==SidecarRole::Vehicle;}
+ bool HasGlassMeshes()const{return role_==SidecarRole::Vehicle||orderedOverlayGlass;}
+ void BreakGlassPlan(){for(auto& m:meshes_)if(m.glass){m.vb=nullptr;break;}}
  bool ReadyForCandidateSeed(IDirect3DDevice9* d,FerrariModelSlot,unsigned char)const{return d==owner_&&!gpuBusy_;}
  bool IsolatedCandidateSeedAdmitted(std::uint64_t epoch)const{return isolatedRetry_.Admitted(epoch);}
  bool CandidateResourceCurrent(IDirect3DDevice9* d,FerrariModelSlot,unsigned char,
@@ -6637,6 +6640,178 @@ int main(){
   assert(ExternalAtomicReplayEpoch==((fault==1||fault==3||fault==5)?0:PresentEpoch));
   assert(game.rt[0]==&left&&game.depth==&ld&&game.clip.right==clip.right-int(fault==2));
   reset();++cases;
+ }
+ // Merged body/dashboard transparent plans on real private eye attachments.
+ // The overlay's far and near glass straddle the body's glass. Verify the
+ // actual raw DIP owner, Z write policy, restoration and pair rejection.
+ for(bool pbr:{false,true})for(bool split:{false,true})for(unsigned layout=0;layout<3;++layout)
+ for(unsigned fault=0;fault<(layout?1u:8u);++fault){
+  reset();using namespace OutRunVR::DinoSidecar;
+  orderedOverlayGlass=true;orderedGlassLayout=layout;orderedPbr=pbr;
+  GlobalGpu().Init(pbr);GlobalDashboardGpu().Init(pbr);
+  R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;useActualMainSeed=true;
+  R7StagedVehicle={};R7NativeCompletedVehicle={};R7NativePublicationInput={};R7NativePublicationRaster={};
+  R7StagedVehicleStereo=OutRunVRRenderer::LatchedStereoFrame{};R7StagedVehicleTargets=0;
+  orderedRaw=orderedRestoreErrors=0;orderedFailAt=fault==1?4u:fault==2?12u:0u;
+  orderedSilentWvpAt=fault==3?5u:0u;
+  game.failMeshApply=fault==4?3u:0u;
+  NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;
+  game.depth=TrackedDepthStencil=&ld;game.rt[0]=TrackedRenderTarget=&left;
+  game.mesh.vc[256]=13.f;game.mesh.decl=&game.fvfDecl;
+  ld.pixels=rd.pixels=czl.pixels=czr.pixels=0;
+  FrameStereoMetadata={true,7,{{-1.f,0,0,0},{1.f,0,0,0}}};
+  ExternalVehicleStageInput input{};
+  for(unsigned e=0;e<2;++e)for(unsigned i=0;i<16;++i)nativeEyes[e][i]=i%5==0?1.f:0.f;
+  nativeEyes[1][12]=0.06f;
+  for(unsigned i=0;i<4;++i)input.world.m[i][i]=input.centerView.m[i][i]=input.centerProjection.m[i][i]=1.f;
+  input.centerProjection._34=1.f;input.dashboard={50.f,3000.f,2,true};
+  input.bodyGeneration=input.dashboardGeneration=1;input.includeDashboard=true;
+  input.nativeFrame=1;input.pose=7;input.player=1;
+  input.nativeCurrent=input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept{return true;};
+  if(fault==5)input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept{return orderedRaw<6;};
+  if(fault==6)input.nativeCurrent=[](const ExternalVehicleStageInput&) noexcept{return orderedRaw<10;};
+  const bool compose=split&&!fault&&!layout;
+  if(compose){
+   IDirect3DTexture9* out=nullptr;
+   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
+   unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+   secondTexture.level=&unknown;secondTexture.usage=1;privateCreate=true;
+  }
+  NativeVehicleStockReplay replay{};
+  assert(BeginNativeVehicleReplacement(&game,input,replay));
+  if(fault==7)GlobalDashboardGpu().BreakGlassPlan();
+  auto before=game.CaptureMesh();IsolatedStageResult result=IsolatedStageResult::Unavailable;
+  if(!split)result=StageExternalVehiclePair(&game,input);
+  else{
+   replay.model=2;replay.orderedStage=true;replay.stageContext=&input;
+   replay.stageBoundary=[](void* ctx,NativeVehicleStockReplay& owner,bool before) noexcept {
+    return StageNativeVehicleQueueBoundary(&game,*static_cast<ExternalVehicleStageInput*>(ctx),owner,before);
+   };
+   unsigned stockBegins=0,stockEnds=0,stockBody=0;
+   unsigned passengerPrivate=0,passengerStock=0,hudPrivate=0,hudStock=0;
+   {
+    ScopedNativeVehicleStockReplay owner(replay);
+    auto nativePair=[&](bool hud){
+     using namespace OutRunVR::GameSemantic;
+     OutRunVR::QuestCockpitV2::passenger=!hud;
+     currentCommand=hud?PhysicalDrawCommand{RenderScope::ScreenHud,ProducerToken::OutRunHudText}:PhysicalDrawCommand{};
+     game.rt[0]=TrackedRenderTarget=&left;game.depth=TrackedDepthStencil=hud?nullptr:&ld;
+     ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,{4,0,0,12,0,1}});
+     for(unsigned eye=0;eye<2;++eye){
+      auto* live=eye?&right:&left;auto* rt=eye?&unknown:&aux;
+      auto* sample=eye?&secondTexture:&texture;
+      if(!hud){
+       assert(StretchRectDest(&game,live,nullptr,rt,nullptr,0)==S_OK);
+       RECT region{0,0,100,100};
+       assert(ColorFillDest(&game,rt,&region,77)==S_OK&&ExternalAtomicReplayEpoch==PresentEpoch);
+      }
+      game.samples[0]=game.samples[20]=sample;
+      game.rt[0]=live;game.depth=hud?nullptr:eye?&rd:&ld;
+      auto draw=[&](){
+       const bool candidate=game.rt[0]==ExternalAtomicCandidates.eyes[eye].color;
+       if(candidate){
+        ++(hud?hudPrivate:passengerPrivate);
+        assert(game.depth==(hud?nullptr:ExternalAtomicCandidates.eyes[eye].depth));
+        assert(game.samples[0]==&privateTextures[eye]&&game.samples[20]==&privateTextures[eye]);
+        assert(privateCopies[eye].pixels==77);
+       }else{
+        ++(hud?hudStock:passengerStock);
+        assert(game.rt[0]==live&&game.depth==(hud?nullptr:eye?&rd:&ld));
+        assert(game.samples[0]==sample&&game.samples[20]==sample);
+       }
+       ++game.rt[0]->pixels;if(game.depth)++game.depth->pixels;
+       return S_OK;
+      };
+      {InternalPassScope guard;assert(R7ExecuteRawCandidateVb(&game,draw)==S_OK);}
+      assert(ExternalAtomicReplayEpoch==PresentEpoch&&!replay.openRasterTicket&&game.samples[0]==sample&&game.samples[20]==sample);
+      game.samples[0]=game.samples[20]=nullptr;
+      game.rt[0]=&left;game.depth=hud?nullptr:&ld;
+     }
+     assert(!replay.pendingAuxCount&&!replay.failed);
+     OutRunVR::QuestCockpitV2::passenger=false;currentCommand={};
+     game.rt[0]=TrackedRenderTarget=&left;game.depth=TrackedDepthStencil=&ld;
+    };
+    for(unsigned i=0;i<3;++i){
+     ExecuteNativeQueueBegin([](){return true;},[&](){++stockBegins;},[](){return true;});
+     if(!replay.failed){
+      assert(replay.opaqueStaged&&!replay.glassStaged&&orderedRaw==6);
+      ScopedNativeVehiclePhysical physical(true);
+      for(unsigned eye=0;eye<2;++eye){
+       auto* live=eye?&right:&left;auto* z=eye?&rd:&ld;
+       game.rt[0]=live;game.depth=z;
+       auto never=[](){assert(false);return E_FAIL;};
+       R7NativeOmissionTicket ticket{};
+       assert(R7ReplayInactiveDraw(&game,eye,live,z,never,false,false,true,&ticket)==R7CandidateSeedResult::Seeded);
+       assert(ticket.owner==&replay&&!ticket.auxiliary);
+       ++stockBody;R7CompleteNativeStockOmission(ticket,eye,S_OK);
+      }
+     }else stockBody+=2; // original physical body still owns both eyes
+     game.rt[0]=TrackedRenderTarget=&left;game.depth=TrackedDepthStencil=&ld;
+     ExecuteNativeQueueEnd([](){return true;},[&](){++stockEnds;});
+     if(compose&&i==0){assert(replay.AuxiliaryGap());nativePair(false);}
+    }
+    if(compose){assert(replay.AuxiliaryTail());nativePair(true);}
+   }
+   assert(stockBegins==3&&stockEnds==3&&stockBody==6);
+   if(compose)assert(passengerPrivate==2&&passengerStock==2&&hudPrivate==2&&hudStock==2);
+   result=FinishNativeVehicleReplacement(&game,input,replay);
+   if(!fault)assert(R7StagedVehicleCurrent(&game)&&replay.glassStaged);
+   else assert(replay.failed&&!R7StagedVehicleCurrent(&game));
+  }
+  assert((result==IsolatedStageResult::Complete)==!fault);
+  if(!fault){
+   assert(orderedRaw==12&&ExternalAtomicReplayEpoch==PresentEpoch&&R7StagedVehicle.present==PresentEpoch);
+   const unsigned allTags[]{0,0,1,2,2,2,0,0,1,2,2,2};
+   const unsigned allOwners[3][12]{{0,0,1,1,0,1,0,0,1,1,0,1},
+     {0,0,1,1,1,0,0,0,1,1,1,0},{0,0,1,0,1,1,0,0,1,0,1,1}};
+   const unsigned splitTags[]{0,0,1,0,0,1,2,2,2,2,2,2};
+   const unsigned splitOwners[3][12]{{0,0,1,0,0,1,1,0,1,1,0,1},
+     {0,0,1,0,0,1,1,1,0,1,1,0},{0,0,1,0,0,1,0,1,1,0,1,1}};
+   assert(!std::memcmp(orderedTags,split?splitTags:allTags,sizeof(allTags)));
+   assert(!std::memcmp(orderedGlassOwners,split?splitOwners[layout]:allOwners[layout],sizeof(allTags)));
+   assert(czl.pixels==3u+unsigned(compose)&&czr.pixels==3u+unsigned(compose)&&ld.pixels==unsigned(compose)&&rd.pixels==unsigned(compose));
+   // One saved block per adjacent owner run; native raw replay itself
+   // does not use GpuOwner's mesh state blocks.
+   assert(game.meshBlocks==(layout?8u:10u)&&game.meshApplies==game.meshBlocks);
+  }else {
+   assert(!ExternalAtomicReplayEpoch&&!R7StagedVehicle.present);
+   if(fault==7)assert(!orderedRaw&&!game.meshBlocks);
+  }
+  assert(game.rt[0]==&left&&game.depth==&ld&&!InternalStereoPass);
+  assert(GlobalGpu().RefsBalanced()&&GlobalDashboardGpu().RefsBalanced()&&!game.fvfDecl.refs);
+  if(fault!=3&&fault!=4)assert(game.CaptureMesh().Same(before));
+  orderedOverlayGlass=false;orderedGlassLayout=0;orderedSilentWvpAt=orderedFailAt=0;
+  R7StagedVehicle={};R7NativeCompletedVehicle={};reset();++cases;
+ }
+ // Reject forged run identity/order before any physical state capture.
+ for(unsigned fault=0;fault<8;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;
+  orderedOverlayGlass=true;GlobalGpu().Init(false);GlobalDashboardGpu().Init(false);
+  D3DMATRIX world{},view{},projection{};
+  for(unsigned i=0;i<4;++i)world.m[i][i]=view.m[i][i]=projection.m[i][i]=1.f;
+  projection._34=1.f;DashboardTelemetry telemetry{50.f,3000.f,2,true};
+  std::array<GlassDepthItem,MaxGroups*2u> plan{};unsigned count=0;
+  assert(GlobalGpu().CollectIsolatedGlass(world,view,projection,telemetry,0,0,plan.data(),plan.size(),count)&&count==1);
+  assert(GlobalDashboardGpu().CollectIsolatedGlass(world,view,projection,telemetry,0,0,plan.data(),plan.size(),count)&&count==3);
+  SortGlassBackToFront(plan.data(),count);
+  assert(plan[0].index==MaxGroups+1&&plan[1].index==2&&plan[2].index==MaxGroups+2);
+  GlassDepthItem items[2]{plan[0],plan[2]};
+  IsolatedGlassRun run{items,1,MaxGroups};
+  if(fault==0)run.base=0;
+  if(fault==1)items[0].index=MaxGroups; // opaque mesh
+  if(fault==2)items[0].index=MaxGroups*2;
+  if(fault==3)items[0].viewZ+=1.f;
+  if(fault==4){items[1]=items[0];run.count=2;}
+  if(fault==5)run.count=0;
+  if(fault==6)run.items=nullptr;
+  if(fault==7){std::swap(items[0],items[1]);run.count=2;}
+  IsolatedEyeRaster raster{nullptr,[](void*) noexcept{return true;},[](void*) noexcept{return true;},
+   [](void*,UINT,UINT,void*,IsolatedEyeRaster::MaterialCheck) noexcept->HRESULT{assert(false);return E_FAIL;}};
+  auto r=GlobalDashboardGpu().DrawNativeScene(&game,world,view,projection,telemetry,0,1,7,0,&raster,
+    IsolatedMeshPass::GlassOnly,nullptr,&run);
+  assert(!r.isolatedEyeComplete&&!game.meshBlocks&&!r.receipt.possiblySubmitted);
+  assert(GlobalGpu().RefsBalanced()&&GlobalDashboardGpu().RefsBalanced());
+  orderedOverlayGlass=false;reset();++cases;
  }
  // Real GpuOwner + R7 private whole-vehicle stage, including c64
  // StateBlock, material proof and final RT restoration faults (fixed-function and PBR).

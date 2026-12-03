@@ -94,6 +94,12 @@ inline bool PbrExternalStereoProbeActive() noexcept {
 enum class FerrariModelSlot : unsigned char { F50, Gto288, F40, GenericId };
 enum class SidecarRole : unsigned char { Vehicle, DashboardOverlay };
 enum class IsolatedMeshPass : unsigned char { All, OpaqueOnly, GlassOnly };
+// Encoded index ranges are disjoint: body [0,MaxGroups), dashboard
+// [MaxGroups,2*MaxGroups). A run owns no GPU references.
+struct IsolatedGlassRun {
+    const GlassDepthItem* items=nullptr;
+    unsigned count=0,base=0;
+};
 // Created by the R7 attachment transaction while its private eye is bound.
 // The raw raster callback bypasses recursive R29/R30/R33 stereo duplication.
 struct IsolatedEyeRaster {
@@ -871,6 +877,31 @@ public:
     // Call exactly once from the verified original player world-render scope.
     // The existing Quest/R26 D3D9 renderer remains the sole stereo owner and
     // duplicates these fixed-function DrawIndexedPrimitive calls per eye.
+    // Collect only the visible transparent meshes using the same animated
+    // transform as the physical DIP. This is CPU-only and does not consume
+    // a retry token or touch a D3D state block. R7 pins both GPU generations.
+    bool CollectIsolatedGlass(const D3DMATRIX& world,const D3DMATRIX& view,
+        const D3DMATRIX& projection,const DashboardTelemetry& dashboard,
+        unsigned embeddedNeedleMask,unsigned embeddedGearMask,
+        GlassDepthItem* output,unsigned capacity,unsigned& count) const noexcept {
+        if(!output||count>capacity||gpuBusy_||gpuRetirementDepth_||
+            preparation_!=Preparation::Ready||meshes_.size()>MaxGroups)return false;
+        const unsigned base=role_==SidecarRole::DashboardOverlay?MaxGroups:0u;
+        for(unsigned i=0;i<meshes_.size();++i){
+            const auto& m=meshes_[i];
+            if(!m.glass)continue;
+            const auto* binding=DashboardFor(m);
+            if(!DashboardOverlayMeshVisible(binding,dashboard,embeddedNeedleMask,embeddedGearMask))continue;
+            // Reject a broken visible glass group before either private
+            // eye, and before the ordered stock omission window opens.
+            if(count==capacity||!m.vb||!m.ib||!m.vertexCount||!m.indexCount||
+                m.indexCount%3u||m.material>=MaxMaterials)return false;
+            const D3DMATRIX meshWorld=AnimatedWorld(world,binding,dashboard);
+            output[count++]={base+i,ExternalGlassViewDepth(m.glassCenter,
+                &meshWorld.m[0][0],&view.m[0][0],projection._34)};
+        }
+        return true;
+    }
     GpuDrawResult DrawNativeScene(IDirect3DDevice9* device,
                     const D3DMATRIX& world,const D3DMATRIX& view,
                     const D3DMATRIX& projection,
@@ -881,11 +912,14 @@ public:
                      unsigned embeddedGearMask=0u,
                      const IsolatedEyeRaster* isolated=nullptr,
                      IsolatedMeshPass phase=IsolatedMeshPass::All,
-                     const IsolatedMeshInterleave* between=nullptr) noexcept {
+                     const IsolatedMeshInterleave* between=nullptr,
+                     const IsolatedGlassRun* glassRun=nullptr) noexcept {
         GpuDrawResult result{};
         const auto originalWriter=OutRunVR::InternalWvp::Serial();
         auto writerCurrent=[&](){return !isolated||originalWriter==OutRunVR::InternalWvp::Serial();};
         if(gpuBusy_||gpuRetirementDepth_)return result;
+        if(glassRun&&(!isolated||between||phase!=IsolatedMeshPass::GlassOnly||
+            !glassRun->items||!glassRun->count||glassRun->count>MaxGroups))return result;
         if(between&&(!isolated||!between->draw||phase!=IsolatedMeshPass::All||
             role_!=SidecarRole::Vehicle))return result;
         // First-party safety gate, independent of whether R7/R30/R33
@@ -928,7 +962,33 @@ public:
         std::array<GlassDepthItem,MaxGroups> glassOrder{};
         unsigned opaqueCount=0u,glassCount=0u;
         if(isolated&&meshes_.size()>MaxGroups)return result;
-        for(unsigned i=0;i<meshes_.size();++i) {
+        if(glassRun){
+            // Preserve the merged order across owners. Revalidate the
+            // exact requested run against this immutable resource generation.
+            const unsigned base=role_==SidecarRole::DashboardOverlay?MaxGroups:0u;
+            if(glassRun->base!=base)return result;
+            std::array<bool,MaxGroups> seen{};
+            for(unsigned n=0;n<glassRun->count;++n){
+                const auto& item=glassRun->items[n];
+                if(item.index<base||item.index-base>=meshes_.size())return result;
+                const unsigned i=item.index-base;
+                const auto& m=meshes_[i];
+                const auto* binding=DashboardFor(m);
+                if(seen[i]||!m.glass||!DashboardOverlayMeshVisible(binding,dashboard,
+                    embeddedNeedleMask,embeddedGearMask))return result;
+                const auto meshWorld=AnimatedWorld(world,binding,dashboard);
+                const float depth=ExternalGlassViewDepth(m.glassCenter,&meshWorld.m[0][0],
+                    &view.m[0][0],projection._34);
+                if(depth!=item.viewZ)return result;
+                if(n){
+                    const auto& previous=glassRun->items[n-1];
+                    if(previous.viewZ<item.viewZ||
+                        (previous.viewZ==item.viewZ&&previous.index>=item.index))return result;
+                }
+                seen[i]=true;glassOrder[glassCount++]={i,depth};
+            }
+            result.receipt.expectedMeshes=glassCount;
+        }else for(unsigned i=0;i<meshes_.size();++i) {
             const auto& mesh=meshes_[i];
             if((phase==IsolatedMeshPass::OpaqueOnly&&mesh.glass)||
                 (phase==IsolatedMeshPass::GlassOnly&&!mesh.glass))continue;
@@ -945,7 +1005,7 @@ public:
             }
         }
         if(isolated){
-            SortGlassBackToFront(glassOrder.data(),glassCount);
+            if(!glassRun)SortGlassBackToFront(glassOrder.data(),glassCount);
             if(!current())return result;
         }
         // Nothing drawable: do not mutate render state or quarantine GPU.
