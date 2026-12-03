@@ -4213,6 +4213,75 @@ int main(){
   }
   currentCommand={};reset();++cases;
  }
+ // Mixed raw/normal native graph: detached Z draw, early RT0 switch,
+ // then verified remaining MRT detach and actual normal RT0 reconciliation.
+ for(unsigned tail=0;tail<2;++tail)for(unsigned fault=0;fault<9;++fault){
+  reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
+  IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
+  third.textureParent=true;third.textureId=++R7AuxiliaryCreationId;
+  thirdTexture.level=&third;thirdTexture.usage=1;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  game.rt[0]=TrackedRenderTarget=&aux;game.rt[2]=&third;
+  game.depth=TrackedDepthStencil=&auxZ;
+  NativeVehicleStockReplay replay{};replay.key={1,0,PresentEpoch,1,7,1};
+  replay.orderedStage=replay.opaqueStaged=true;
+  unsigned draws=0;
+  {
+   ScopedNativeVehicleStockReplay owner(replay);
+   auto body=[&](){replay.Open(true);{ScopedNativeVehiclePhysical physical(true);++replay.omitted[0];++replay.omitted[1];}replay.Close(true);};
+   body();if(tail){body();body();replay.glassStaged=true;assert(replay.AuxiliaryTail());}else assert(replay.AuxiliaryGap());
+   currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
+   auto clear=[](){return S_OK;};
+   {
+    InternalPassScope upper;
+    assert(R7ExecuteRawCandidateVb(&game,clear,false,false,7,true)==S_OK);
+    assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,false,[&](){game.depth=nullptr;return S_OK;})==S_OK);
+    assert(TrackedDepthStencil==&auxZ&&R7AuxiliaryFill.Current()&&!R7AuxiliaryFill.independentDepth);
+    if(fault==1)game.rt[2]=&unknown;
+    if(fault==2)++replay.key.pose;
+    if(fault==3)game.vp.Width=799;
+    if(fault==4)game.depth=&auxZ;
+    ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,{4,0,0,12,0,1}});
+    auto draw=[&](){++draws;if(fault==5)game.NativeWvp();return S_OK;};
+    assert(R7ExecuteRawCandidateVb(&game,draw)==S_OK&&draws==1);
+    if(fault>=1&&fault<=5){
+     assert(!ExternalAtomicReplayEpoch&&!R7SharedInputIdentity(&aux).Valid());
+    }else{
+     assert(R7AuxiliaryFill.Current()&&replay.sharedAuxiliary==2&&!replay.openRasterTicket);
+     assert(SetRenderTargetDest(&game,0,&left)==S_OK);
+     assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.independentReplacement==&left&&
+        R7SharedInputIdentity(&aux).Valid()&&!R7SharedInputIdentity(&third).Valid());
+     assert(game.rt[2]==&third&&TrackedRenderTarget==&aux);
+     if(fault==6){
+      assert(R7ExecuteRawCandidateVb(&game,draw)==S_OK&&draws==2);
+      assert(!ExternalAtomicReplayEpoch&&!R7SharedInputIdentity(&third).Valid());
+     }
+     if(fault==7)++third.textureId;
+    }
+   }
+   if(!fault||fault==7||fault==8){
+    if(fault==8){
+     InternalPassScope upper;assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);
+    }else assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);
+    if(fault==7)assert(!R7SharedInputIdentity(&third).Valid());
+    else{
+     assert(R7SharedInputIdentity(&third).Valid()&&R7SharedInputIdentity(&aux).Valid());
+     assert(SetRenderTargetDest(&game,0,&left)==S_OK&&TrackedRenderTarget==&left);
+     R7IndependentStockRaster witness;
+     assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[&](){game.depth=nullptr;return S_OK;},&witness)==S_OK);
+     TrackedDepthStencil=nullptr;
+     assert(R7SharedSamplerTextureCurrent(&game,&texture)&&R7SharedSamplerTextureCurrent(&game,&thirdTexture));
+     game.samples[0]=&texture;game.samples[1]=&thirdTexture;
+     bool dirty=false;unsigned consumed=0;
+     auto consume=[&](){++consumed;return S_OK;};
+     assert(R7ExecuteSceneSamplerDraw(&game,0,consume,dirty)==S_OK&&!dirty&&consumed==1);
+    }
+   }
+   assert(!ExternalAtomicCandidates.sceneTransferInFlight&&!replay.openRasterTicket);
+  }
+  currentCommand={};reset();++cases;
+ }
  // Shared HUD source joins the physical graph, even without substitution.
  for(unsigned fault=0;fault<3;++fault){
   reset();IDirect3DTexture9* out=nullptr;
