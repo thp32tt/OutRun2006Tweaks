@@ -3103,13 +3103,15 @@ namespace OutRunVRStereo
                     serial==R7AuxiliaryContentSerial&&R7AuxiliaryCreationCovered&&R7CandidateReadbackCovered;
             }
         } R7AuxiliaryFill{};
-        bool R7RetirePendingRawIndependentGraph(IDirect3DDevice9* device) noexcept
+        bool R7RetirePendingRawIndependentGraph(IDirect3DDevice9* device,bool nativeDepthClear=false) noexcept
         {
             auto& pair=ExternalAtomicCandidates;const auto& proof=R7AuxiliaryFill;
             if(!IsGameDevice(device)||pair.device!=device||pair.sceneTransferInFlight||
                 R7CandidateResetInFlight||R7VehicleStageInFlight||OutRunVR::DinoSidecar::ActiveExternalStereoMesh||
                 !proof.Current()||!proof.rawIndependentOwner||
-                (proof.samplerIndependent&&!proof.rawIndependentRtShadow&&!proof.rawIndependentDepthShadowPending))return false;
+                (proof.samplerIndependent&&!proof.rawIndependentRtShadow&&!proof.rawIndependentDepthShadowPending&&
+                 !(nativeDepthClear&&proof.rawIndependentDepthAdopted&&proof.independentDepth&&
+                   !proof.independentReplacement)))return false;
             auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
             if(active&&active==proof.rawIndependentOwner&&active->key.Same(proof.rawIndependentKey))active->failed=true;
             pair.ClearSharedSamples();R7InvalidateSealedContent();ExternalAtomicReplayEpoch=0;
@@ -4850,6 +4852,11 @@ namespace OutRunVRStereo
             const bool detachAdoptedDepth=slot==4&&!requested&&proof.rawIndependentDepthAdopted&&
                 proof.independentDepth&&proof.independentDepth==TrackedDepthStencil;
             if(freshDepth||detachAdoptedDepth)return true;
+            // Normal secondary binds may add, replace, remove or reconcile
+            // the exact physical slot while the adopted Z is retained.
+            if(slot>0&&slot<proof.independentSlots&&!proof.independentReplacement&&
+                proof.rawIndependentDepthAdopted&&proof.independentDepth&&rtShadowExact&&zShadowExact)
+                return true;
             const bool freshPrimary=slot==0&&requested&&requested!=TrackedRenderTarget&&
                 requested!=pair.provenLiveColor[0]&&requested!=pair.provenLiveColor[1]&&
                 requested!=BackBuffer&&requested!=RightEyeSurface&&
@@ -4956,9 +4963,11 @@ namespace OutRunVRStereo
             if((rtPending||zPending)&&!reconcileRt&&!reconcileZ&&
                 !(rawStock&&rtShadowExact&&zShadowExact&&
                   ((rtPending&&!zPending&&freshDepth)||(zPending&&!rtPending&&freshPrimary))))return false;
+            const bool retainedSecondary=!depthBind&&slot&&!terminal&&!rtPending&&!zPending&&
+                rtShadowExact&&zShadowExact&&proof.rawIndependentDepthAdopted&&proof.independentDepth;
             // Pending is a physical graph, not a pixel receipt. Secondary
             // replacement and fresh RT0 need a full Clear; no main handoff.
-            if(pending&&!reconcileRt&&!reconcileZ&&!freshDepth&&!cancelDepth&&!freshPrimary&&
+            if(pending&&!reconcileRt&&!reconcileZ&&!freshDepth&&!cancelDepth&&!freshPrimary&&!retainedSecondary&&
                 (terminal||proof.independentDepth||primary!=TrackedRenderTarget||
                 (depthBind?requested!=nullptr:(!slot?!freshPrimary:requested==old))))return false;
             if(terminal&&!depthBind&&!slot&&!handoff)return false;
@@ -4976,7 +4985,7 @@ namespace OutRunVRStereo
             // binding witness. The detached old color is not credited by
             // this replacement transaction, even if it was initialized.
             const bool addColor=freshPrimary||(!depthBind&&slot&&requested&&requested!=old&&
-                !terminal&&!proof.independentDepth&&primary==TrackedRenderTarget);
+                ((!terminal&&!proof.independentDepth&&primary==TrackedRenderTarget)||retainedSecondary));
             if(!depthBind&&slot&&requested&&requested!=old&&!addColor)return false;
             if(!depthBind&&!slot&&requested!=old&&!freshPrimary){
                 // A raw stock owner may switch RT0 before detaching the
@@ -5030,7 +5039,7 @@ namespace OutRunVRStereo
             // A retained adopted Z is still part of the graph across color
             // replacement/reconciliation, including pending initialization.
             const bool carryDepth=!depthBind&&proof.independentDepth&&proof.rawIndependentDepthAdopted&&
-                (freshPrimary||reconcileRt);
+                (freshPrimary||reconcileRt||retainedSecondary);
             auto depthExact=[&](std::uint64_t serial){
                 if(!freshDepth&&!reconcileZ&&!cancelDepth&&!carryDepth)return true;
                 auto* z=carryDepth?proof.independentDepth:freshDepth?requested:old;
@@ -6150,10 +6159,11 @@ namespace OutRunVRStereo
         {
             using namespace OutRunVR::DinoSidecar;
             const bool isClear=flags!=0;
-            // Normal entry is restricted to a pending raw-owned graph; it
-            // cannot grant fresh shared ownership to ordinary mono Clear.
+            // Normal entry may initialize or re-clear an exact adopted-depth
+            // native graph. It cannot grant ownership to ordinary mono Clear.
             if(InternalStereoPass!=rawStock||(!rawStock&&(!isClear||!R7AuxiliaryFill.Current()||
-                !R7AuxiliaryFill.rawIndependentOwner||R7AuxiliaryFill.samplerIndependent))||(isClear&&(!full||!(flags&D3DCLEAR_TARGET)||
+                !R7AuxiliaryFill.rawIndependentOwner||(R7AuxiliaryFill.samplerIndependent&&
+                    !(R7AuxiliaryFill.rawIndependentDepthAdopted&&R7AuxiliaryFill.independentDepth))))||(isClear&&(!full||!(flags&D3DCLEAR_TARGET)||
                 (flags&~(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL))))||
                 !IsGameDevice(device)||TargetIsBackBuffer()||ActiveExternalStereoMesh||
                 R7CandidateResetInFlight||R7VehicleStageInFlight||
@@ -11770,7 +11780,8 @@ const auto deadline=GetTickCount64()+1;
             auto auxClear=[&](){return ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);};
             if(R7TryRawIndependentRaster(device,auxClear,flags,count==0&&!rects,color,z,stencil,sceneClear,false))
                 return sceneClear;
-            if(R7RetirePendingRawIndependentGraph(device))return auxClear();
+            // Unsupported writes must not leave an initialized native Z/MRT receipt.
+            if(R7RetirePendingRawIndependentGraph(device,true))return auxClear();
             if(flags&&R7TrySceneAuxiliaryRaster(device,auxClear,true,sceneClear,auxDirty,flags,count==0&&!rects,
                 false,false,true,color,z,stencil)){
                 if(auxDirty)retiredClear();
