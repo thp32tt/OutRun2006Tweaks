@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 274,
-      "latest_material_sha": "d69c1a51883f194b7d265ccec73f36a36a582967",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_61_MIXED_FIRST_RAW_RT_MRT_INTZ_ORDERED_FIXED_PBR; EXACT_SHA_4_CI_IN_PROGRESS",
-      "next_focus": "A2/A3/A4 iter274: first raw graph uses actual same-eye sampled/bound color proof even with mixed current eye registries; raw RT0/sparse MRT before or after fresh Z, same-pointer normal handoff, full color/Z or depth-only seed, late tags/feedback/ambiguous domain fail-closed. Actual ordered vehicle PBR/fixed pipeline starts with both eye color receipts and real RT/MRT/Z hooks; 61 focused C++17 mock cases PASS (36 mixed graph cases, 11 directly affected first-graph cases, 14 ordered-stage cases). Next implement first-graph binding witness without a current color receipt only if an actual native eye owner can prove exact eye and complete initialization, otherwise extend independent ordered offscreen stage resource/state lifetime; consider deduplicating redundant physical graph scans only with same-owner final recheck. No guessed eye, stale depth credit, DISCARD, production activation, ABI changes or HMD pass. HMD UNTESTED."
+      "debug_cycles": 275,
+      "latest_material_sha": "c4c06cab676d821114b86658dffa4c0914bf699a",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_91_FIRST_INDEPENDENT_RAW_MRT_INTZ_SHARED_TO_STEREO; EXACT_SHA_BUILD_HUD_PACKAGE_IN_PROGRESS_REGRESSION_QUEUED",
+      "next_focus": "A2/A3/A4 iter275: actual raw scene binding owner admits first eye-independent texture-backed RT0/sparse MRT/INTZ graph only with empty scene registry; bidirectional raw RT/Z ordering, exact normal shadow adoption, COM parent/device/tag/layout/sampler feedback checks, entry-scoped binding-only proof, full shared color/Z/stencil Clear then Draw, normal/raw detach and main RT0 restore. No inferred eye or pixel credit before complete seed. Actual ordered PBR/fixed vehicle stage starts with shared producer and both private eye consumers before scene-derived two-INTZ pipeline; 91 focused C++17 mock cases PASS (30 new first-independent cases, 47 related first/mixed-graph cases, 14 ordered stage cases including two shared-to-stereo integrations). Next extend first independent graph resource lifetime and initial normal/raw handoff for non-INTZ retained non-discard standalone Z only when actual creation/owner/full-clear proof exists; or implement another independent A2/A3/A4 ordered producer dependency. Preserve v0.03, stock-once fallback, ABI, DISCARD exclusion, exact-SHA gates, and no production activation. No guessed eye or HMD pass."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T21:41:26+09:00",
+  "last_updated_kst": "2026-12-03T22:10:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
