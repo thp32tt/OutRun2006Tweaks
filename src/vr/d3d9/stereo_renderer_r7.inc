@@ -4829,15 +4829,20 @@ namespace OutRunVRStereo
                 !native.key.Same(proof.rawIndependentKey))return false;
             bool secondaryBound=false;
             for(UINT n=1;n<proof.independentSlots;++n)secondaryBound|=proof.independentColors[n]!=nullptr;
-            // A raw RT0 replacement must be reconciled by the exact normal
-            // RT0 bind, before any further attachment transitions.
-            if(proof.rawIndependentRtShadow)
-                return slot==0&&requested==proof.independentColors[0]&&
-                    TrackedRenderTarget==proof.rawIndependentRtShadow&&!proof.independentDepth&&
-                    !proof.independentReplacement;
-            if(proof.rawIndependentDepthShadowPending)
-                return slot==4&&requested==proof.independentDepth&&requested&&TrackedDepthStencil==proof.rawIndependentDepthShadow&&
-                    !proof.independentReplacement&&TrackedRenderTarget==proof.independentColors[0];
+            // Both raw shadows may be outstanding on the same exact native
+            // graph. Normal owners may reconcile either in either order,
+            // never introduce a different attachment while either is pending.
+            const bool rtShadowExact=TrackedRenderTarget==(proof.rawIndependentRtShadow?
+                proof.rawIndependentRtShadow:proof.independentColors[0]);
+            const bool zShadowExact=(!proof.rawIndependentDepthShadowPending&&!proof.independentDepth)||
+                TrackedDepthStencil==(proof.rawIndependentDepthShadowPending?
+                    proof.rawIndependentDepthShadow:proof.independentDepth);
+            if(proof.rawIndependentRtShadow||proof.rawIndependentDepthShadowPending){
+                if(proof.independentReplacement||!rtShadowExact||!zShadowExact||
+                    (proof.independentDepth&&!proof.rawIndependentDepthAdopted))return false;
+                return (proof.rawIndependentRtShadow&&slot==0&&requested==proof.independentColors[0])||
+                    (proof.rawIndependentDepthShadowPending&&slot==4&&requested&&requested==proof.independentDepth);
+            }
             const bool freshDepth=slot==4&&requested&&requested!=proof.independentDepth&&
                 ((!proof.independentDepth&&!TrackedDepthStencil)||
                  (proof.rawIndependentDepthAdopted&&proof.independentDepth==TrackedDepthStencil))&&
@@ -4848,12 +4853,15 @@ namespace OutRunVRStereo
             const bool freshPrimary=slot==0&&requested&&requested!=TrackedRenderTarget&&
                 requested!=pair.provenLiveColor[0]&&requested!=pair.provenLiveColor[1]&&
                 requested!=BackBuffer&&requested!=RightEyeSurface&&
-                !proof.independentReplacement&&!proof.independentDepth&&!TrackedDepthStencil&&
+                !proof.independentReplacement&&
+                ((!proof.independentDepth&&!TrackedDepthStencil)||
+                 (proof.rawIndependentDepthAdopted&&proof.independentDepth==TrackedDepthStencil))&&
                 TrackedRenderTarget==proof.independentColors[0];
             // Pending outputs have no pixel receipt. Only edit the depthless
             // auxiliary graph or reconcile its physically detached Z; never
             // switch to main or restore main Z until a full Clear succeeds.
             if(!proof.samplerIndependent){
+                if(freshPrimary)return true;
                 if(proof.independentReplacement||proof.independentDepth||
                     TrackedRenderTarget!=proof.independentColors[0])return false;
                 if(slot>0&&slot<proof.independentSlots)
@@ -4924,24 +4932,33 @@ namespace OutRunVRStereo
             auto* old=depthBind?proof.independentDepth:(slot?proof.independentColors[slot]:primary);
             const bool terminal=proof.independentReplacement!=nullptr;
             const bool pending=!proof.samplerIndependent;
-            const bool reconcileRt=proof.rawIndependentRtShadow&&handoff&&!depthBind&&!slot&&
-                requested==primary&&TrackedRenderTarget==proof.rawIndependentRtShadow;
-            if(proof.rawIndependentRtShadow&&!reconcileRt)return false;
-            const bool reconcileZ=proof.rawIndependentDepthShadowPending&&handoff&&depthBind&&
-                requested==old&&requested&&TrackedDepthStencil==proof.rawIndependentDepthShadow;
-            if(proof.rawIndependentDepthShadowPending&&!reconcileZ)return false;
+            const bool rtPending=proof.rawIndependentRtShadow!=nullptr;
+            const bool zPending=proof.rawIndependentDepthShadowPending;
+            const bool rtShadowExact=TrackedRenderTarget==(rtPending?proof.rawIndependentRtShadow:primary);
+            const bool zShadowExact=(!zPending&&!proof.independentDepth)||
+                TrackedDepthStencil==(zPending?proof.rawIndependentDepthShadow:proof.independentDepth);
+            const bool reconcileRt=rtPending&&handoff&&!depthBind&&!slot&&
+                requested==primary&&rtShadowExact&&zShadowExact;
+            const bool reconcileZ=zPending&&handoff&&depthBind&&requested==old&&requested&&
+                rtShadowExact&&zShadowExact;
             const bool replaceDepth=depthBind&&requested&&old&&requested!=old&&
                 proof.rawIndependentDepthAdopted&&old==TrackedDepthStencil;
-            const bool freshDepth=depthBind&&requested&&!terminal&&primary==TrackedRenderTarget&&
+            const bool freshDepth=depthBind&&requested&&!terminal&&!zPending&&rtShadowExact&&
                 ((!old&&!TrackedDepthStencil)||replaceDepth);
             const bool cancelDepth=depthBind&&!requested&&old&&proof.rawIndependentDepthAdopted;
-            const bool freshPrimary=!depthBind&&!slot&&requested&&requested!=old&&!terminal&&
-                !proof.independentDepth&&primary==TrackedRenderTarget&&
+            const bool freshPrimary=!depthBind&&!slot&&requested&&requested!=old&&!terminal&&!rtPending&&
+                rtShadowExact&&((!proof.independentDepth&&!zPending)||
+                 (proof.rawIndependentDepthAdopted&&proof.independentDepth&&zShadowExact))&&
                 requested!=pair.provenLiveColor[0]&&requested!=pair.provenLiveColor[1]&&
                 requested!=BackBuffer&&requested!=RightEyeSurface;
+            // A complementary raw attachment may extend the exact pending
+            // graph. Any other raw/normal transition must retire it.
+            if((rtPending||zPending)&&!reconcileRt&&!reconcileZ&&
+                !(rawStock&&rtShadowExact&&zShadowExact&&
+                  ((rtPending&&!zPending&&freshDepth)||(zPending&&!rtPending&&freshPrimary))))return false;
             // Pending is a physical graph, not a pixel receipt. Secondary
             // replacement and fresh RT0 need a full Clear; no main handoff.
-            if(pending&&!reconcileRt&&!reconcileZ&&!freshDepth&&!cancelDepth&&
+            if(pending&&!reconcileRt&&!reconcileZ&&!freshDepth&&!cancelDepth&&!freshPrimary&&
                 (terminal||proof.independentDepth||primary!=TrackedRenderTarget||
                 (depthBind?requested!=nullptr:(!slot?!freshPrimary:requested==old))))return false;
             if(terminal&&!depthBind&&!slot&&!handoff)return false;
@@ -5010,16 +5027,20 @@ namespace OutRunVRStereo
             std::uint64_t addedId=0,depthId=0;
             D3DFORMAT adoptedFormat{};
             bool depthCaptured=false;
+            // A retained adopted Z is still part of the graph across color
+            // replacement/reconciliation, including pending initialization.
+            const bool carryDepth=!depthBind&&proof.independentDepth&&proof.rawIndependentDepthAdopted&&
+                (freshPrimary||reconcileRt);
             auto depthExact=[&](std::uint64_t serial){
-                if(!freshDepth&&!reconcileZ&&!cancelDepth)return true;
-                auto* z=freshDepth?requested:old;
+                if(!freshDepth&&!reconcileZ&&!cancelDepth&&!carryDepth)return true;
+                auto* z=carryDepth?proof.independentDepth:freshDepth?requested:old;
                 if(!current(serial)||!z)return false;
                 for(const auto& c:pair.sceneCopies)
                     if(z==c.stock||z==c.mirror||z==c.stockDepth||z==c.mirrorDepth)return false;
                 for(UINT n=0;n<proof.independentSlots;++n)if(z==proof.independentColors[n])return false;
                 D3DSURFACE_DESC desc{},color{};std::uint64_t id=0;
                 const bool exact=R7AuxiliaryDepthIdentity(device,proof,z,desc,true,&id)&&current(serial)&&
-                    SUCCEEDED(primary->GetDesc(&color))&&current(serial)&&desc.Width&&desc.Height&&
+                    SUCCEEDED(proof.surface->GetDesc(&color))&&current(serial)&&desc.Width&&desc.Height&&
                     desc.Width==color.Width&&desc.Height==color.Height&&
                     desc.MultiSampleType==color.MultiSampleType&&desc.MultiSampleQuality==color.MultiSampleQuality&&
                     (freshDepth?((!replaceDepth||!id||id!=proof.independentDepthTextureId)&&
@@ -5059,6 +5080,7 @@ namespace OutRunVRStereo
                     desc.Width&&desc.Height&&desc.Width==baseDesc.Width&&desc.Height==baseDesc.Height&&
                     desc.Usage==D3DUSAGE_RENDERTARGET&&
                     desc.Pool==D3DPOOL_DEFAULT&&desc.MultiSampleType==D3DMULTISAMPLE_NONE&&!desc.MultiSampleQuality;
+                if(proof.independentDepthTextureId&&addedId==proof.independentDepthTextureId)exact=false;
                 for(UINT n=0;n<proof.independentSlots;++n)
                     if(n!=slot&&addedId==proof.independentIds[n])exact=false;
                 ReleaseCom(owner);ReleaseCom(parent);
@@ -5141,6 +5163,7 @@ namespace OutRunVRStereo
                     proof.rawIndependentPrimaryReplaced=true;
                 }
                 proof.samplerIndependent=false; // full graph Clear required before any raster or detach credit
+                proof.depth=nullptr;proof.depthFlags=0; // binding identity remains; old pixel credit does not
                 proof.deferredClear=nullptr;proof.deferredGraphSlots=0;
             }
             if(ok)ok=addedExact(serial)&&depthExact(serial)&&R7IndependentMrtMatches(device,proof,expectedDepth,depthBind?4:slot,
@@ -6142,7 +6165,7 @@ namespace OutRunVRStereo
             auto* const shadowZ=TrackedDepthStencil;
             const bool rawRtTransition=rawStock&&prior.Current()&&prior.rawIndependentRtShadow&&
                 prior.rawIndependentRtShadow==shadowRt&&!prior.independentReplacement&&
-                !prior.independentDepth&&prior.independentColors[0]==prior.surface;
+                (!prior.independentDepth||prior.rawIndependentDepthAdopted)&&prior.independentColors[0]==prior.surface;
             // Unknown raw draws must not incur an additional driver scan.
             // Only an already initialized, uninterrupted shared graph can
             // extend; a full Clear can establish the first receipt.
@@ -6187,7 +6210,9 @@ namespace OutRunVRStereo
             const bool detachedGraphOwner=prior.Current()&&prior.awaitingUnbind&&(prior.samplerIndependent||isClear)&&
                 prior.independentSlots&&prior.rawIndependentOwner==native.replay&&
                 native.key.Same(prior.rawIndependentKey)&&(!prior.independentDepth||adoptedDepthOwner)&&
-                !prior.independentReplacement&&(prior.independentColors[0]==shadowRt||rawRtTransition);
+                !prior.independentReplacement&&(prior.independentColors[0]==shadowRt||rawRtTransition)&&
+                (!prior.rawIndependentRtShadow||rawRtTransition)&&
+                (!prior.rawIndependentDepthShadowPending||adoptedDepthOwner);
             R7IndependentStockRaster stock;
             stock.Capture(device,sameOwner,true,detachedGraphOwner,prior.independentColors[0],prior.independentDepth);
             if(!sameOwner()){hr=E_FAIL;return true;}
