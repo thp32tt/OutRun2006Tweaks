@@ -5320,6 +5320,8 @@ namespace OutRunVRStereo
             std::uint64_t historicalSerial=0,freshDepthId=0;
             IDirect3DTexture9* freshDepthParent=nullptr; // comparison only
             D3DFORMAT freshDepthFormat{};
+            // Binding-only first depth graph; the anchor is a color receipt, never a Z seed.
+            bool firstFresh=false;
             bool SameFrame(IDirect3DDevice9* d) const noexcept {
                 return device==d&&ExternalAtomicCandidates.device==d&&
                     generation==ExternalAtomicCandidates.generation&&epoch==PresentEpoch&&
@@ -5399,7 +5401,7 @@ namespace OutRunVRStereo
                         initial.physicalDepth!=c.mirrorDepth&&parent!=c.stockTexture&&parent!=c.mirrorTexture&&
                         parent!=c.mirrorDepthTexture&&
                         (initial.physicalDepth==c.stockDepth?
-                            j%2!=initial.sceneIndex%2&&c.boundary==initial.boundary&&
+                            !initial.firstFresh&&j%2!=initial.sceneIndex%2&&c.boundary==initial.boundary&&
                             c.depthSerial!=R7AuxiliaryContentSerial&&c.stockDepthTexture==parent&&
                             c.mirrorDepthTexture&&c.depthTextureId==id:
                             parent!=c.stockDepthTexture);
@@ -5410,6 +5412,18 @@ namespace OutRunVRStereo
                     ReleaseCom(texture);ok=ok&&current();
                 }
                 ReleaseCom(parent);
+                // COM shadow replacement can mutate a creation tag without
+                // changing the pointer. Revalidate all first-graph color tags.
+                for(UINT n=0;initial.firstFresh&&n<initial.slots&&ok;++n){
+                    auto* color=initial.physicalColors[n];
+                    if(!color)continue;
+                    auto colorId=initial.physicalIds[n];IDirect3DTexture9* texture=nullptr;
+                    IDirect3DDevice9* owner=nullptr;
+                    const bool textured=current()&&R7SceneTextureProof(color,colorId,&texture)&&texture;
+                    ok=textured?(colorId==initial.physicalIds[n]&&current()&&SUCCEEDED(texture->GetDevice(&owner))&&owner==device):
+                        (!n&&current()&&R7SceneStandaloneProof(device,color,initial.physicalIds[n]));
+                    ReleaseCom(owner);ReleaseCom(texture);ok=ok&&current();
+                }
                 return ok&&current();
             }
             ~R7RawSceneShadowCompletion(){
@@ -5605,9 +5619,15 @@ namespace OutRunVRStereo
                 !ActiveExternalStereoMesh&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
                 native.NeedsPhysicalTicket()&&native.Allowed()&&native.replay&&!native.replay->openRasterTicket&&
                 native.replay->AuxiliaryOwner()&&!(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.rawIndependentOwner)){
-                unsigned found=count,anchor=count;bool ambiguous=false,ambiguousAnchor=false,knownDetached=false;
+                unsigned found=count,anchor=count,colorAnchor=count;
+                bool ambiguous=false,ambiguousAnchor=false,knownDetached=false,mixedColorEyes=false;
                 for(unsigned j=0;j<count;++j){
                     const auto& c=pair.sceneCopies[j];
+                    if(c.stock&&c.mirror&&c.stockTexture&&c.mirrorTexture&&c.colorValid&&c.id&&
+                        c.epoch==PresentEpoch&&c.boundary==R7CandidateBoundarySerial){
+                        if(colorAnchor!=count&&colorAnchor%2!=j%2)mixedColorEyes=true;
+                        colorAnchor=j;
+                    }
                     knownDetached|=c.stockDepth==requested&&c.stockDepthTexture&&c.depthSerial&&
                         c.depthTextureEpoch==PresentEpoch&&c.boundary==R7CandidateBoundarySerial;
                     if(c.stockDepth&&c.stockDepthTexture&&c.depthSerial&&
@@ -5664,6 +5684,17 @@ namespace OutRunVRStereo
                     pending.slots=pair.simultaneousTargets;pending.extended=true;
                     pending.physicalColors[0]=pending.shadowColors[0]=TrackedRenderTarget;
                     freshAfterReconcile=true;
+                }else if(raw&&!knownDetached&&anchor==count&&!ambiguousAnchor&&colorAnchor!=count&&
+                    !mixedColorEyes&&TrackedRenderTarget&&!TargetIsBackBuffer()){
+                    // First depth-only graph: an existing single-eye color domain is
+                    // sufficient to check bindings, not to authorize depth content.
+                    // The actual full Z/stencil producer must independently select
+                    // the eye from a scene sampler and seed its private depth.
+                    pending={device,TrackedRenderTarget,nullptr,pair.generation,PresentEpoch,R7CandidateBoundarySerial,
+                        R7AuxiliaryContentSerial,colorAnchor,native.replay,native.key,native.group,native.entry,native.depth};
+                    pending.slots=pair.simultaneousTargets;pending.extended=true;pending.firstFresh=true;
+                    pending.physicalColors[0]=pending.shadowColors[0]=TrackedRenderTarget;
+                    freshAfterReconcile=true;
                 }
             }
             const bool depthReconcile=zBind&&R7RawSceneDepthHandoffEligible(device,requested);
@@ -5685,9 +5716,9 @@ namespace OutRunVRStereo
             // the exact detach, not a new seed. Restrict it to the original
             // primary and no MRT or unreconciled color shadow.
             const bool adoptAttached=depthReconcile&&requested&&requested==pending.stockDepth;
-            const bool reattach=resume||adoptAttached||(raw&&zBind&&!pending.physicalDepth&&requested&&requested==pending.stockDepth&&
+            const bool reattach=!pending.firstFresh&&(resume||adoptAttached||(raw&&zBind&&!pending.physicalDepth&&requested&&requested==pending.stockDepth&&
                 pending.shadowDepth==requested&&pending.physicalColors[0]==lease.stock&&
-                pending.shadowColors[0]==lease.stock);
+                pending.shadowColors[0]==lease.stock));
             const bool freshAttach=raw&&zBind&&!pending.physicalDepth&&requested&&requested!=pending.stockDepth;
             const bool freshAdopt=depthReconcile&&pending.freshDepthId&&requested==pending.physicalDepth;
             if(zBind&&requested&&!reattach&&!freshAttach&&!freshAdopt)return false;
@@ -5709,10 +5740,12 @@ namespace OutRunVRStereo
                     reservation.Current()&&ExternalAtomicReplayEpoch==pending.epoch&&R7AuxiliaryContentSerial==serial&&
                     c.stock==lease.stock&&c.mirror==lease.mirror&&c.id==lease.id&&
                     c.epoch==pending.epoch&&c.boundary==pending.boundary&&
-                    c.depthSerial==(pending.historicalSerial?pending.historicalSerial:before)&&
-                    c.stockDepth==pending.stockDepth&&c.mirrorDepth==lease.mirrorDepth&&
-                    c.stockDepthTexture==lease.stockDepthTexture&&c.mirrorDepthTexture==lease.mirrorDepthTexture&&
-                    c.depthTextureId==lease.depthTextureId&&c.depthTextureEpoch==pending.epoch;
+                    (pending.firstFresh?(c.colorValid&&c.stockTexture==lease.stockTexture&&c.mirrorTexture==lease.mirrorTexture&&
+                        c.serial==lease.serial&&c.stockTexture&&c.mirrorTexture):
+                        (c.depthSerial==(pending.historicalSerial?pending.historicalSerial:before)&&
+                        c.stockDepth==pending.stockDepth&&c.mirrorDepth==lease.mirrorDepth&&
+                        c.stockDepthTexture==lease.stockDepthTexture&&c.mirrorDepthTexture==lease.mirrorDepthTexture&&
+                        c.depthTextureId==lease.depthTextureId&&c.depthTextureEpoch==pending.epoch));
             };
             auto retire=[&](){
                 if(!sameOwner())return;
@@ -5744,6 +5777,7 @@ namespace OutRunVRStereo
                         const auto& c=pair.sceneCopies[j];
                         if(rt==c.mirror||rt==c.stockDepth||rt==c.mirrorDepth)return false;
                         if(rt==c.stock&&c.epoch==pending.epoch&&c.boundary==pending.boundary){
+                            if(pending.firstFresh&&(!n||!c.colorValid))return false;
                             // A standalone depth-only RT0 has no color
                             // receipt to cross eyes. The next eye can bind
                             // its exact creation identity before a full Z
@@ -5758,6 +5792,7 @@ namespace OutRunVRStereo
                         }
                     }
                     if(oppositePlaceholder&&expected)return false;
+                    if(pending.firstFresh&&((n&&!known)||rt==pair.provenLiveColor[0]||rt==pair.provenLiveColor[1]))return false;
                     D3DSURFACE_DESC desc{};
                     bool ok=SUCCEEDED(rt->GetDesc(&desc))&&current(serial)&&desc.Width&&desc.Height;
                     const bool main=rt==pair.provenLiveColor[pending.sceneIndex%2];
@@ -5810,7 +5845,7 @@ namespace OutRunVRStereo
                     // Only the opposite eye's exact old physical stock Z
                     // may be reused here. This is still a binding witness:
                     // its content serial cannot follow the new graph.
-                    if(freshZ==c.stockDepth&&(j%2==pending.sceneIndex%2||
+                    if(freshZ==c.stockDepth&&(pending.firstFresh||j%2==pending.sceneIndex%2||
                         c.depthSerial==serial||c.boundary!=pending.boundary||
                         !c.stockDepthTexture||!c.mirrorDepthTexture||!c.depthTextureId))return false;
                 }
@@ -5857,11 +5892,19 @@ namespace OutRunVRStereo
             }
             std::uint64_t oldIds[4]{pending.physicalIds[0],pending.physicalIds[1],pending.physicalIds[2],pending.physicalIds[3]},nextIds[4]{};
             NativeAuxiliaryAttachmentLayout layout{};
+            auto anchorExact=[&](auto valid,NativeAuxiliaryAttachmentLayout& out){
+                if(!pending.firstFresh)return R7SceneRetainedDepthProof(device,pair.sceneCopies[pending.sceneIndex],valid,out);
+                if(!valid())return false;
+                auto id=lease.id;IDirect3DTexture9* parent=nullptr;IDirect3DDevice9* owner=nullptr;
+                const bool ok=R7SceneTextureProof(lease.stock,id,&parent)&&parent==lease.stockTexture&&
+                    id==lease.id&&valid()&&SUCCEEDED(parent->GetDevice(&owner))&&owner==device&&valid();
+                ReleaseCom(owner);ReleaseCom(parent);return ok&&valid();
+            };
             auto initial=[&](){return current(before);};
             if(!witness.captured||witness.slots!=pending.slots||
                 !R7VerifyAuxiliaryOutputGraph(device,pending.slots,old,pending.physicalDepth,initial)||
                 !graph(old,before,oldIds,!freshAfterReconcile)||!graph(next,before,nextIds,false)||
-                !R7SceneRetainedDepthProof(device,pair.sceneCopies[pending.sceneIndex],initial,layout)||
+                !anchorExact(initial,layout)||
                 !freshExact(before)||!noDepthFeedback(before)||!witness.Verify(device,sameOwner)||!initial())return decline();
             const auto serial=++R7AuxiliaryContentSerial;
             if(!current(serial))return decline();
@@ -5876,8 +5919,8 @@ namespace OutRunVRStereo
                 FAILED(device->GetScissorRect(&witness.scissor))||!current(serial))){retire();return true;}
             NativeAuxiliaryAttachmentLayout after{};
             auto final=[&](){return current(serial);};
-            if(!graph(next,serial,nextIds,true)||!R7SceneRetainedDepthProof(device,pair.sceneCopies[pending.sceneIndex],final,after)||
-                !layout.Same(after)||!freshExact(serial)||!noDepthFeedback(serial)||!witness.Verify(device,sameOwner,true)||!final()){
+            if(!graph(next,serial,nextIds,true)||!anchorExact(final,after)||
+                (!pending.firstFresh&&!layout.Same(after))||!freshExact(serial)||!noDepthFeedback(serial)||!witness.Verify(device,sameOwner,true)||!final()){
                 retire();return true;
             }
             if(!zBind&&requested&&requested!=old[slot])R7ForgetSharedSurface(device,requested);
@@ -5889,7 +5932,7 @@ namespace OutRunVRStereo
                 updated.historicalSerial=before;updated.freshDepthId=freshId;
                 updated.freshDepthParent=freshParent;updated.freshDepthFormat=freshFormat;
             }
-            if(!updated.historicalSerial)pair.sceneCopies[pending.sceneIndex].depthSerial=serial;
+            if(!updated.firstFresh&&!updated.historicalSerial)pair.sceneCopies[pending.sceneIndex].depthSerial=serial;
             if(!zBind){
                 updated.physicalColors[slot]=requested;updated.physicalIds[slot]=nextIds[slot];
                 if(!raw){updated.shadowColors[slot]=requested;if(!slot)updated.rt=requested;}
