@@ -4283,21 +4283,25 @@ namespace OutRunVRStereo
             if(ok&&depth){
                 D3DSURFACE_DESC z{};
                 constexpr unsigned count=sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0]);
+                bool knownDepth=false;
                 for(unsigned j=0;j<count;++j){
                     const auto& c=pair.sceneCopies[j];
                     if(depth==c.stock||depth==c.mirror||depth==c.mirrorDepth)ok=false;
                     if(depth!=c.stockDepth)continue;
-                    // Existing depth is admissible only with one exact
-                    // current non-discard lease. It may not be inferred
-                    // from a matching descriptor or stale mirror.
+                    knownDepth=true;
+                    // An opposite-eye allocation may retain the same stock
+                    // Z pointer after a full reset. Only the current depth
+                    // serial can own pixels; stale allocations still must
+                    // not alias a color/private surface.
+                    if(c.depthSerial!=(retainedSerial?retainedSerial:serial)||
+                        c.epoch!=epoch||c.boundary!=boundary)continue;
                     if(proof.deferredDepthOwner||!c.stock||!c.mirror||
-                        (c.stockTexture?!c.mirrorTexture:(c.mirrorTexture||c.colorValid))||!c.mirrorDepth||!c.depthSerial||
-                        c.depthSerial!=(retainedSerial?retainedSerial:serial)||
-                        c.epoch!=epoch||c.boundary!=boundary)ok=false;
+                        (c.stockTexture?!c.mirrorTexture:(c.mirrorTexture||c.colorValid))||!c.mirrorDepth||!c.depthSerial)
+                        ok=false;
                     else proof.deferredDepthOwner=j+1;
                 }
                 for(UINT n=0;n<slots;++n)if(depth==proof.deferredColors[n])ok=false;
-                ok=ok&&R7AuxiliaryDepthIdentity(device,proof,depth,z,true)&&current()&&
+                ok=ok&&(!knownDepth||proof.deferredDepthOwner)&&R7AuxiliaryDepthIdentity(device,proof,depth,z,true)&&current()&&
                     z.Width==primary.Width&&z.Height==primary.Height&&
                     z.MultiSampleType==primary.MultiSampleType&&z.MultiSampleQuality==primary.MultiSampleQuality;
                 if(ok&&R7IsSampleableDepthFormat(z.Format)){
@@ -4739,10 +4743,12 @@ namespace OutRunVRStereo
                 unsigned primary=count;
                 for(unsigned j=0;j<count;++j){
                     const auto& c=pair.sceneCopies[j];
-                    if(c.stock&&c.mirror&&c.stockTexture&&c.mirrorTexture&&
-                        c.stockDepth==depth&&c.mirrorDepth&&c.depthSerial==serial&&
+                    if(c.stock&&c.mirror&&c.stockDepth==depth&&c.mirrorDepth&&c.depthSerial==serial&&
                         c.epoch==epoch&&c.boundary==boundary){
-                        if(primary!=count)return false;
+                        // A standalone color placeholder is a legal retained
+                        // Z owner, never an initialized MRT color source.
+                        if(primary!=count||bool(c.stockTexture)!=bool(c.mirrorTexture)||
+                            (c.colorValid&&!c.stockTexture))return false;
                         primary=j;
                     }
                 }
@@ -4759,11 +4765,44 @@ namespace OutRunVRStereo
                             const auto& c=pair.sceneCopies[j];
                             if(actual==c.mirror||actual==c.stockDepth||actual==c.mirrorDepth)ok=false;
                             if(actual!=c.stock)continue;
-                            if(!c.mirror||!c.stockTexture||!c.mirrorTexture||c.boundary!=boundary){ok=false;continue;}
+                            if(!c.mirror||bool(c.stockTexture)!=bool(c.mirrorTexture)||
+                                (c.colorValid&&!c.stockTexture)||c.boundary!=boundary){ok=false;continue;}
                             if(c.epoch!=epoch)continue;
+                            if(j%2!=primary%2&&slot&&!pair.sceneCopies[primary].colorValid&&
+                                c.colorValid&&c.stockTexture&&c.mirrorTexture){
+                                // Binding a previous eye's physical color
+                                // changes no pixels. It is pending overwrite,
+                                // not a same-eye color receipt. The raster
+                                // owner admits it only with full color Clear.
+                                auto id=c.id;IDirect3DTexture9* parent=nullptr;
+                                const auto expectedParent=c.stockTexture;
+                                ok=ok&&Current(expected)&&R7SceneTextureProof(actual,id,&parent)&&
+                                    parent==expectedParent&&Current(expected);
+                                ReleaseCom(parent);ok=ok&&Current(expected);
+                                continue;
+                            }
                             if(found!=count||j%2!=primary%2)ok=false;
+                            // The original depth-only placeholder may be
+                            // observed before an RT0 transition, never as a
+                            // secondary output or unrelated uninitialized RT.
+                            if(!c.colorValid&&(slot||j!=primary))ok=false;
                             found=j;
                         }
+                        if(found<count&&ok&&!pair.sceneCopies[found].colorValid){
+                            // Depth-only owner cannot be mixed with MRT.
+                            // Observe its physical zero-write state even if
+                            // a normal bind will replace the primary next.
+                            DWORD mask=~0u;
+                            const auto& c=pair.sceneCopies[found];
+                            ok=Current(expected)&&SUCCEEDED(device->GetRenderState(D3DRS_COLORWRITEENABLE,&mask))&&
+                                !mask&&Current(expected);
+                            IDirect3DTexture9* parent=nullptr;auto id=c.id;
+                            ok=ok&&(c.stockTexture?R7SceneTextureProof(actual,id,&parent):
+                                R7SceneStandaloneProof(device,actual,c.id))&&Current(expected)&&parent==c.stockTexture;
+                            ReleaseCom(parent);ok=ok&&Current(expected);
+                        }
+                        if(slot&&actual&&colors[0]==pair.sceneCopies[primary].stock&&
+                            !pair.sceneCopies[primary].colorValid)ok=false;
                         if(found==count&&ok){
                             std::uint64_t id=0;
                             IDirect3DTexture9* parent=nullptr;
@@ -5667,7 +5706,7 @@ namespace OutRunVRStereo
                 entry.stockDepthTexture==c.stockDepthTexture&&entry.mirrorDepthTexture==c.mirrorDepthTexture&&
                 entry.depthTextureId==c.depthTextureId&&entry.depthTextureEpoch==c.depthTextureEpoch&&
                 entry.depthSerial==c.depthSerial&&entry.epoch==c.epoch&&entry.boundary==c.boundary;};
-            if(!same()||!c.depthTextureId||c.depthTextureEpoch!=PresentEpoch||
+            if(!same()||!c.depthSerial||!c.depthTextureId||c.depthTextureEpoch!=PresentEpoch||
                 c.epoch!=PresentEpoch||c.boundary!=R7CandidateBoundarySerial||
                 !c.stockDepth||!c.mirrorDepth||!c.stockDepthTexture||!c.mirrorDepthTexture||
                 input!=c.stockDepthTexture||c.stockDepthTexture==c.mirrorDepthTexture||
@@ -5686,7 +5725,48 @@ namespace OutRunVRStereo
                 if(layout)*layout=OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout::From(sd);
                 *replacement=mirrorParent;mirrorParent=nullptr;
             }
-            ReleaseCom(mirrorParent);return *replacement&&same();
+            ReleaseCom(mirrorParent);
+            if(!*replacement||!same()){ReleaseCom(*replacement);return false;}
+            return true;
+        }
+        // Common physical depth endpoint proof for bound retained Z and
+        // the final raster publication. The owner may be a depth-only RT0;
+        // its color validity is deliberately irrelevant to the depth lease.
+        template<class Copy,class Current>
+        bool R7SceneRetainedDepthProof(IDirect3DDevice9* device,const Copy& entry,Current current,
+            OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout& layout) noexcept
+        {
+            using Layout=OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout;
+            layout={};
+            const auto c=entry;
+            auto same=[&](){return current()&&entry.stock==c.stock&&entry.mirror==c.mirror&&entry.id==c.id&&
+                entry.epoch==c.epoch&&entry.boundary==c.boundary&&entry.depthSerial==c.depthSerial&&
+                entry.stockDepth==c.stockDepth&&entry.mirrorDepth==c.mirrorDepth&&
+                entry.stockDepthTexture==c.stockDepthTexture&&entry.mirrorDepthTexture==c.mirrorDepthTexture&&
+                entry.depthTextureId==c.depthTextureId&&entry.depthTextureEpoch==c.depthTextureEpoch;};
+            if(!same()||!c.stock||!c.mirror||!c.id||!c.depthSerial||c.epoch!=PresentEpoch||
+                c.boundary!=R7CandidateBoundarySerial||!c.stockDepth||!c.mirrorDepth||
+                c.stockDepth==c.mirrorDepth)return false;
+            if(c.stockDepthTexture){
+                IDirect3DBaseTexture9* replacement=nullptr;
+                const bool ok=R7SceneDepthSamplerProof(device,entry,c.stockDepthTexture,&replacement,same,true,&layout)&&
+                    replacement==c.mirrorDepthTexture;
+                ReleaseCom(replacement);
+                return ok&&same();
+            }
+            if(c.mirrorDepthTexture||c.depthTextureId||c.depthTextureEpoch)return false;
+            R7AuxiliaryFillProof proof{c.id,c.epoch,ExternalAtomicCandidates.generation,c.boundary,R7AuxiliaryContentSerial};
+            proof.surface=c.stock;
+            D3DSURFACE_DESC a{},b{};IDirect3DDevice9* owner=nullptr;
+            auto* stock=c.stockDepth;stock->AddRef();
+            IDirect3DSurface9* mirror=nullptr;
+            if(same()){mirror=c.mirrorDepth;mirror->AddRef();}
+            const bool ok=mirror&&same()&&R7AuxiliaryDepthIdentity(device,proof,stock,a)&&same()&&
+                SUCCEEDED(mirror->GetContainer(IID_IDirect3DDevice9,reinterpret_cast<void**>(&owner)))&&owner==device&&same()&&
+                SUCCEEDED(mirror->GetDesc(&b))&&same()&&b.Usage==D3DUSAGE_DEPTHSTENCIL&&b.Pool==D3DPOOL_DEFAULT;
+            ReleaseCom(owner);ReleaseCom(mirror);ReleaseCom(stock);
+            layout=Layout::From(a);
+            return ok&&same()&&layout.Same(Layout::From(b));
         }
         // Color RTTs obey the same detached-input rule as depth. A cached
         // receipt alone cannot authorize feedback through a physically bound
@@ -6625,7 +6705,7 @@ namespace OutRunVRStereo
                     if(ok&&tainted){
                         ok=match>=0&&(eye<0||eye==match%2);
                         if(ok&&frameCurrent(before)){
-                            const auto c=pair.sceneCopies[match];
+                            const auto& c=pair.sceneCopies[match];
                             const unsigned bit=1u<<static_cast<unsigned>(match);
                             if(depthMatch){
                                 if(!(provenDepthSources&bit)){
@@ -7159,6 +7239,8 @@ namespace OutRunVRStereo
             const auto serial=before+1;
             depthProof.serial=serial;
             auto current=[&](){return frameCurrent(serial);};
+            IDirect3DSurface9* submittedDepth=nullptr;
+            IDirect3DTexture9* submittedDepthTexture=nullptr;
             bool privateOk=false;
             if(current()&&wvpMatches(current)){
                 InternalPassScope guard;
@@ -7404,6 +7486,7 @@ namespace OutRunVRStereo
                         entry.stockDepth=stockDepth;entry.mirrorDepth=mirrorDepth;
                         entry.stockDepthTexture=stockDepthTexture;entry.mirrorDepthTexture=mirrorDepthTexture;
                         entry.depthTextureId=depthTextureId;entry.depthTextureEpoch=stockDepthTexture?epoch:0;
+                        submittedDepth=mirrorDepth;submittedDepthTexture=mirrorDepthTexture;
                         stockDepth=mirrorDepth=nullptr;stockDepthTexture=mirrorDepthTexture=nullptr;
                         ReleaseCom(retiredMirror);ReleaseCom(retiredStock);
                         ReleaseCom(transferredMirror);ReleaseCom(transferredStock);
@@ -7418,6 +7501,22 @@ namespace OutRunVRStereo
             }
             cleanup();
             if(!owner()){dirty=true;result=E_FAIL;return true;}
+            // Re-prove the final retained depth endpoint after transferring
+            // ownership and releasing the old owner's references. A
+            // texture parent or DISCARD/format mutation cannot be credited
+            // by a successful stock/private draw alone.
+            if(expectedDepth&&current()){
+                const auto& committed=pair.sceneCopies[selected];
+                auto depthCurrent=[&](){return current()&&committed.stock==target&&
+                    committed.id==proof.id&&committed.epoch==epoch&&committed.boundary==boundary&&
+                    committed.depthSerial==serial&&committed.stockDepth==expectedDepth&&
+                    committed.mirrorDepth==submittedDepth&&committed.mirrorDepthTexture==submittedDepthTexture&&
+                    committed.depthTextureId==depthTextureId;};
+                NativeAuxiliaryAttachmentLayout layout{};
+                if(!submittedDepth||!depthCurrent()||
+                    !R7SceneRetainedDepthProof(device,committed,depthCurrent,layout)||
+                    !layout.Same(NativeAuxiliaryAttachmentLayout::From(depthDesc))||!depthCurrent())retire();
+            }
             // Lease publication and the final temporary Release callbacks
             // can change stock attachments without advancing the content
             // serial. Prove the original graph before authorizing ANY
@@ -7744,29 +7843,7 @@ namespace OutRunVRStereo
                 }
                 if(depth){
                     const auto& c=pair.sceneCopies[depthOwner];Layout layout{};
-                    bool ok=false;
-                    if(c.stockDepthTexture){
-                        IDirect3DBaseTexture9* replacement=nullptr;
-                        ok=R7SceneDepthSamplerProof(device,c,c.stockDepthTexture,&replacement,current,true,&layout)&&
-                            replacement==c.mirrorDepthTexture;
-                        ReleaseCom(replacement);
-                    }else{
-                        R7AuxiliaryFillProof proof{c.id,epoch,generation,boundary,serial};
-                        proof.surface=colors[0];
-                        D3DSURFACE_DESC a{},b{};IDirect3DDevice9* ownerDevice=nullptr;
-                        IDirect3DSurface9* stockZ=nullptr,*privateZ=nullptr;
-                        if(!c.mirrorDepthTexture&&!c.depthTextureId&&current()){
-                            stockZ=depth;stockZ->AddRef();
-                            if(current()){privateZ=c.mirrorDepth;privateZ->AddRef();}
-                        }
-                        ok=stockZ&&privateZ&&current()&&R7AuxiliaryDepthIdentity(device,proof,stockZ,a)&&current()&&
-                            SUCCEEDED(privateZ->GetContainer(IID_IDirect3DDevice9,
-                                reinterpret_cast<void**>(&ownerDevice)))&&ownerDevice==device&&current()&&
-                            SUCCEEDED(privateZ->GetDesc(&b))&&current()&&
-                            b.Usage==D3DUSAGE_DEPTHSTENCIL&&b.Pool==D3DPOOL_DEFAULT;
-                        ReleaseCom(ownerDevice);ReleaseCom(privateZ);ReleaseCom(stockZ);
-                        layout=Layout::From(a);ok=ok&&current()&&layout.Same(Layout::From(b));
-                    }
+                    const bool ok=R7SceneRetainedDepthProof(device,c,current,layout);
                     if(!ok||!current()||(!capture&&!layout.Same(boundZLayout))||
                         layout.width!=boundLayouts[0].width||layout.height!=boundLayouts[0].height||
                         layout.samples!=boundLayouts[0].samples||layout.quality!=boundLayouts[0].quality||
