@@ -2800,7 +2800,15 @@ namespace OutRunVRStereo
                 auto* const active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
                 if(active!=replay||!active)return 0;
                 const auto token=active->ReserveRasterTicket();
-                return token&&Current()?token:0;
+                if(token&&Current())return token;
+                // A driver-backed Current check can invalidate the owner
+                // after the reservation. Never leave our own token open.
+                if(token&&OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay==active&&
+                    active->key.Same(key)&&active->opened==group&&active->physicalEntries==entry&&
+                    active->physicalDepth==depth&&active->openRasterTicket==token){
+                    active->openRasterTicket=0;active->failed=true;
+                }
+                return 0;
             }
             bool CompletePhysical(std::uint64_t token) const noexcept {
                 if(!Current())return false;
@@ -3942,12 +3950,17 @@ namespace OutRunVRStereo
                 (R7DeferredGraphHasMonoColor(proof)||sharedMrt)&&nativeStamp.NeedsPhysicalTicket()&&
                 nativeStamp.shape.Known();
             if(!sameOwner())return E_FAIL;
+            std::uint64_t nativeTicket=0;
             auto retireNative=[&](){
                 if(!sameOwner())return;
                 ExternalAtomicReplayEpoch=0;
                 auto* active=OutRunVR::DinoSidecar::ActiveNativeVehicleStockReplay;
                 if(nativeStamp.NeedsPhysicalTicket()&&active&&active==nativeStamp.replay&&
-                    active->key.Same(nativeStamp.key))active->failed=true;
+                    active->key.Same(nativeStamp.key)&&active->opened==nativeStamp.group&&
+                    active->physicalEntries==nativeStamp.entry&&active->physicalDepth==nativeStamp.depth){
+                    if(nativeTicket&&active->openRasterTicket==nativeTicket)active->openRasterTicket=0;
+                    active->failed=true;
+                }
             };
             if(!sameOwner())return E_FAIL;
             if(!stockRaster.Verify(device,sameOwner)){
@@ -3957,7 +3970,7 @@ namespace OutRunVRStereo
                 }
                 return E_FAIL;
             }
-            const auto nativeTicket=sharedNative?nativeStamp.ReservePhysical():0;
+            nativeTicket=sharedNative?nativeStamp.ReservePhysical():0;
             if(sharedNative&&!nativeTicket)retireNative();
             if(!sameOwner())return E_FAIL;
             if(!writerCurrent()){
@@ -5967,13 +5980,14 @@ namespace OutRunVRStereo
             };
             // After a verified raw Z detach, the outer owner's tracked Z
             // may still name the old INTZ. Only the same native receipt can
-            // extend that exact physically depthless graph.
+            // extend or re-clear that exact physically depthless graph.
             const auto prior=R7AuxiliaryFill;
-            const bool detachedDraw=!isClear&&prior.Current()&&prior.rawIndependentOwner==native.replay&&
+            const bool detachedGraphOwner=prior.Current()&&prior.awaitingUnbind&&prior.samplerIndependent&&
+                prior.independentSlots&&prior.rawIndependentOwner==native.replay&&
                 native.key.Same(prior.rawIndependentKey)&&!prior.independentDepth&&
                 !prior.independentReplacement&&prior.independentColors[0]==TrackedRenderTarget;
             R7IndependentStockRaster stock;
-            stock.Capture(device,sameOwner,true,detachedDraw,prior.independentColors[0],nullptr);
+            stock.Capture(device,sameOwner,true,detachedGraphOwner,prior.independentColors[0],nullptr);
             if(!sameOwner()){hr=E_FAIL;return true;}
             if(stock.CandidateEvidenceMissing())return false;
             auto decline=[&](){
@@ -5985,7 +5999,7 @@ namespace OutRunVRStereo
             const auto before=R7AuxiliaryContentSerial;
             if(!current(before))return decline();
             auto detachedGraph=[&](const R7AuxiliaryFillProof& p,std::uint64_t serial){
-                if(!detachedDraw||!current(serial)||!R7AuxiliaryCreationCovered||
+                if(!detachedGraphOwner||!current(serial)||!R7AuxiliaryCreationCovered||
                     !R7CandidateReadbackCovered||!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||
                     !p.Current()||p.independentReplacement||p.independentDepth||
                     p.rawIndependentOwner!=native.replay||!native.key.Same(p.rawIndependentKey))return false;
@@ -6000,17 +6014,21 @@ namespace OutRunVRStereo
                     stock.viewport.Width&&stock.viewport.Height&&stock.viewport.X<desc.Width&&
                     stock.viewport.Y<desc.Height&&stock.viewport.Width<=desc.Width-stock.viewport.X&&
                     stock.viewport.Height<=desc.Height-stock.viewport.Y&&
+                    (!isClear||(!stock.viewport.X&&!stock.viewport.Y&&stock.viewport.Width==desc.Width&&
+                        stock.viewport.Height==desc.Height&&!stock.scissor.left&&!stock.scissor.top&&
+                        static_cast<UINT>(stock.scissor.right)==desc.Width&&
+                        static_cast<UINT>(stock.scissor.bottom)==desc.Height))&&
                     stock.scissor.left>=0&&stock.scissor.top>=0&&
                     stock.scissor.right>stock.scissor.left&&stock.scissor.bottom>stock.scissor.top&&
                     static_cast<UINT>(stock.scissor.right)<=desc.Width&&
                     static_cast<UINT>(stock.scissor.bottom)<=desc.Height&&stock.Verify(device,sameOwner)&&current(serial);
             };
             auto graphMatches=[&](const R7AuxiliaryFillProof& p){
-                return detachedDraw?detachedGraph(p,p.serial):
+                return detachedGraphOwner?detachedGraph(p,p.serial):
                     R7SameIndependentMrt(p,R7CaptureIndependentMrt(device,true,true));
             };
-            auto proof=detachedDraw?prior:R7CaptureIndependentMrt(device,true,true);
-            if(!proof.Current()||!current(before)||(detachedDraw&&!graphMatches(proof)))return decline();
+            auto proof=detachedGraphOwner?prior:R7CaptureIndependentMrt(device,true,true);
+            if(!proof.Current()||!current(before)||(detachedGraphOwner&&!graphMatches(proof)))return decline();
             if(!isClear){
                 const auto previous=R7AuxiliaryFill;
                 if(!previous.Current()||!previous.awaitingUnbind||!previous.samplerIndependent||
@@ -6021,7 +6039,7 @@ namespace OutRunVRStereo
             }
             // This known depthless graph bypassed the fresh admission scan.
             // Forget any detached sampler credit for its actual output slots.
-            if(detachedDraw)for(UINT n=0;n<proof.independentSlots;++n)
+            if(detachedGraphOwner)for(UINT n=0;n<proof.independentSlots;++n)
                 if(proof.independentColors[n])R7ForgetSharedSurface(device,proof.independentColors[n]);
             // A bound Z attachment must be fully initialized and retained.
             // INTZ is accepted only by its tagged level-zero owner proof.
@@ -6069,6 +6087,8 @@ namespace OutRunVRStereo
             if(valid&&native.RecordShared(ticket)&&current(serial)){
                 proof.depth=depth;proof.depthFlags=depthFlags;proof.independentDepthTextureId=depthTextureId;
                 proof.rawIndependentOwner=native.replay;proof.rawIndependentKey=native.key;
+                // A new full Clear replaces any prior deferred clear-only seed.
+                proof.deferredClear=nullptr;proof.deferredGraphSlots=0;
                 proof.samplerIndependent=true;
                 // Bound receipt only. Existing verified normal RT/Z bind
                 // owners publish individual resources after physical detach.
@@ -6135,12 +6155,17 @@ namespace OutRunVRStereo
             // Candidate admission can be revoked independently of the stock
             // attachment restore obligation. Never inspect a newer Present.
             auto stockFrame=[&](){return owner()&&PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+            std::uint64_t nativeTicket=0;
             auto retire=[&](){
                 if(!stockFrame())return;
                 ExternalAtomicReplayEpoch=0;
                 auto* active=ActiveNativeVehicleStockReplay;
                 if(nativeStamp.NeedsPhysicalTicket()&&active&&active==nativeStamp.replay&&
-                    active->key.Same(nativeStamp.key))active->failed=true;
+                    active->key.Same(nativeStamp.key)&&active->opened==nativeStamp.group&&
+                    active->physicalEntries==nativeStamp.entry&&active->physicalDepth==nativeStamp.depth){
+                    if(nativeTicket&&active->openRasterTicket==nativeTicket)active->openRasterTicket=0;
+                    active->failed=true;
+                }
             };
             auto frameCurrent=[&](std::uint64_t serial){return transfer.Current()&&owner()&&writerCurrent()&&
                 nativeStamp.Allowed()&&transfer.Current()&&owner()&&writerCurrent()&&
@@ -6836,7 +6861,7 @@ namespace OutRunVRStereo
             // Hold one physical ticket across private raster, restoration,
             // stock raster and all lease publication/Release callbacks.
             const bool nativePhysical=nativeStamp.NeedsPhysicalTicket();
-            const auto nativeTicket=nativePhysical&&(!clear||nativeStamp.shape.Known())?
+            nativeTicket=nativePhysical&&(!clear||nativeStamp.shape.Known())?
                 nativeStamp.ReservePhysical():0;
             OutRunVR::DinoSidecar::NativeAuxiliaryInputGraph nativeInputs{};
             R7NativeStockSamplerIdentity stockIdentity;
