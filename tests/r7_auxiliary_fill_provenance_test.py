@@ -993,7 +993,7 @@ int main(){
  assert(StretchRectDest(&game,&aux,nullptr,&unknown,nullptr,0)==S_OK);
  assert(!ExternalAtomicReplayEpoch&&copies==11);++cases;
  // Real RTT copy -> private sampler substitution -> stock restoration.
- for(unsigned fault=0;fault<23;++fault){
+ for(unsigned fault=0;fault<28;++fault){
   reset();IDirect3DTexture9* rtt=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&rtt,nullptr)==S_OK);
   texture.usage=1;privateCreate=true;left.pixels=11;cl.pixels=21;
@@ -1023,20 +1023,83 @@ int main(){
   if(fault==20)privateTextures[0].level=&unknown;
   if(fault==21)texture.wrongDevice=true;
   if(fault==22)++privateCopies[0].desc.Width;
+  if(fault==23)game.onSet=[](){game.onSet=nullptr;++aux.textureId;};
+  if(fault==24)game.onSet=[](){game.onSet=nullptr;privateTextures[0].wrongDevice=true;};
+  if(fault==25)game.onSet=[](){game.onSet=nullptr;++ExternalAtomicCandidates.sceneCopies[0].serial;};
   // Serial changes caused by ordinary main-eye replay do not mutate the texture.
   R7InvalidateSealedContent();
   bool dirty=false;unsigned draws=0;
-  auto draw=[&](){++draws;assert(game.samples[0]==&privateTextures[0]&&game.samples[20]==&privateTextures[0]&&game.samples[4]==&material);return fault==12?E_FAIL:S_OK;};
+  auto draw=[&](){++draws;assert(game.samples[0]==&privateTextures[0]&&game.samples[20]==&privateTextures[0]&&game.samples[4]==&material);
+   if(fault==26)++aux.textureId;
+   if(fault==27)privateTextures[0].level=&unknown;
+   return fault==12?E_FAIL:S_OK;};
   game.rtGets=0;
   const auto hr=R7ExecuteSceneSamplerDraw(&game,fault==11?1u:0u,draw,dirty);
   // Duplicate pixel/vertex sampler bindings share one exact physical MRT scan.
   if(fault==0)assert(game.rtGets==3*ExternalAtomicCandidates.simultaneousTargets);
   assert(hr==((fault==0||fault==13||fault==15)?S_OK:E_FAIL));
-  assert(draws==unsigned(fault==0||fault==7||fault==12||fault==13||fault==15));
+  assert(draws==unsigned(fault==0||fault==7||fault==12||fault==13||fault==15||fault==26||fault==27));
   assert(dirty==(fault==7));
   assert(game.samples[0]==&texture&&game.samples[20]==&texture&&game.samples[4]==&material);
   assert(texture.refs==1&&privateTextures[0].refs==1&&material.refs==0&&!cube.refs&&!volume.refs);
   ++cases;
+ }
+ // A detached shared RTT must retain the exact published revision across
+ // a different sampler's physical substitution, including ordinary draws
+ // without a native input graph receipt.
+ for(unsigned fault=0;fault<5;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;game.rt[0]=TrackedRenderTarget=&aux;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{aux.pixels=11;return S_OK;})==S_OK);
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
+  TrackedRenderTarget=&left;
+  assert(R7SharedInputIdentity(&aux).Valid());
+  unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;privateCreate=true;
+  assert(StretchRectDest(&game,&left,nullptr,&unknown,nullptr,0)==S_OK);
+  game.samples[0]=&texture;game.samples[1]=&secondTexture;game.samples[20]=&texture;
+  if(fault==1)game.onSet=[](){game.onSet=nullptr;for(auto& e:ExternalAtomicCandidates.sharedSamples)if(e.surface==&aux)++e.revision;};
+  if(fault==2)game.onSet=[](){game.onSet=nullptr;texture.wrongDevice=true;};
+  if(fault==3)game.onSet=[](){game.onSet=nullptr;++aux.textureId;};
+  unsigned draws=0;bool dirty=false;
+  auto draw=[&](){++draws;assert(game.samples[0]==&texture&&game.samples[20]==&texture);
+   if(fault==4)ExternalAtomicCandidates.ClearSharedSamples();
+   return S_OK;};
+  assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty)==(fault?E_FAIL:S_OK)&&!dirty);
+  assert(draws==unsigned(!fault||fault==4)&&game.samples[0]==&texture&&game.samples[1]==&secondTexture&&game.samples[20]==&texture);
+  reset();++cases;
+ }
+ // The actual native stock sampler lease retains canonical content
+ // until the last stock callback, not merely the sampler pointer.
+ for(unsigned fault=0;fault<5;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;game.rt[0]=TrackedRenderTarget=&aux;
+  assert(R7ExecuteAuxiliaryClear(&game,0,nullptr,1,[]{aux.pixels=11;return S_OK;})==S_OK);
+  assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
+  TrackedRenderTarget=&left;
+  unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;privateCreate=true;
+  assert(StretchRectDest(&game,&left,nullptr,&unknown,nullptr,0)==S_OK);
+  game.samples[0]=&texture;game.samples[1]=&secondTexture;game.samples[20]=&texture;
+  game.samples[5]=&material;
+  R7NativeStockSamplerIdentity stock;bool dirty=false;
+  auto draw=[](){return S_OK;};
+  assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty,false,nullptr,nullptr,0,nullptr,&stock)==S_OK&&!dirty&&stock.Captured());
+  if(fault==1)for(auto& e:ExternalAtomicCandidates.sharedSamples)if(e.surface==&aux)++e.revision;
+  if(fault==2)++ExternalAtomicCandidates.sceneCopies[0].serial;
+  static unsigned mode;mode=fault;
+  if(fault>=3)onTextureFinalRelease=+[](IDirect3DBaseTexture9* p){
+   if(p!=&material)return;
+   onTextureFinalRelease=nullptr;
+   if(mode==3){for(auto& e:ExternalAtomicCandidates.sharedSamples)if(e.surface==&aux)++e.revision;}
+   else ++ExternalAtomicCandidates.sceneCopies[0].serial;
+  };
+  stock.Finish();
+  assert(!stock.Captured()&&!material.refs&&ExternalAtomicReplayEpoch==(fault?0:PresentEpoch));
+  assert(game.samples[0]==&texture&&game.samples[1]==&secondTexture&&game.samples[20]==&texture);
+  onTextureFinalRelease=nullptr;reset();++cases;
  }
  // Two independent RTTs preserve distinct eye pixels and parent leases.
  reset();IDirect3DTexture9* sceneTex=nullptr;
@@ -2653,6 +2716,10 @@ int main(){
    game.rtGets=0;
    assert(R7AuxiliaryRasterInputsIndependent(&game,inputs,&retainedInputs,true));
    assert(game.rtGets==ExternalAtomicCandidates.simultaneousTargets);
+   for(auto& e:ExternalAtomicCandidates.sharedSamples)if(e.surface==&aux)++e.revision;
+   assert(!R7AuxiliaryRasterInputsIndependent(&game,inputs,&retainedInputs,true));
+   for(auto& e:ExternalAtomicCandidates.sharedSamples)if(e.surface==&aux)--e.revision;
+   assert(R7AuxiliaryRasterInputsIndependent(&game,inputs,&retainedInputs,true));
    game.samples[20]=&thirdTexture;
    assert(!R7AuxiliaryRasterInputsIndependent(&game,inputs,&retainedInputs,true));
    game.samples[20]=&texture;retainedInputs.Release();
@@ -3277,7 +3344,7 @@ int main(){
  }
  // Mixed native compositor: both color and INTZ from one exact eye,
  // duplicate vertex input, late attachment alias, failed setter and Reset.
- for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<8;++fault){
+ for(unsigned eye=0;eye<2;++eye)for(unsigned fault=0;fault<11;++fault){
   reset();IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
@@ -3303,13 +3370,16 @@ int main(){
   if(fault==3)game.onSet=[](){if(game.sets==2)game.depth=&auxZ;};
   if(fault==4)game.failSet=2;
   if(fault==5)game.onSet=[](){if(game.sets==2)++ExternalAtomicCandidates.generation;};
+  if(fault==8)game.onSet=[](){game.onSet=nullptr;++auxZ.depthTextureId;};
+  if(fault==9)game.onSet=[](){game.onSet=nullptr;depthTexture.wrongDevice=true;};
   unsigned draws=0;
   auto consume=[&](){++draws;assert(game.samples[0]==e.mirrorTexture&&game.samples[1]==e.mirrorDepthTexture&&
       game.samples[20]==e.mirrorTexture&&e.mirror->pixels==31&&e.mirrorDepth->pixels==47);
       if(fault==6)game.rt[3]=&unknown;
+      if(fault==10)++auxZ.depthTextureId;
       return S_OK;};
   hr=R7ExecuteSceneSamplerDraw(&game,fault==7?1-eye:eye,consume,dirty);
-  assert(hr==(fault?E_FAIL:S_OK)&&draws==unsigned(!fault||fault==6));
+  assert(hr==(fault?E_FAIL:S_OK)&&draws==unsigned(!fault||fault==6||fault==10));
   assert(dirty==(fault==5));
   if(!fault){
    assert(game.rtGets==3*ExternalAtomicCandidates.simultaneousTargets);
