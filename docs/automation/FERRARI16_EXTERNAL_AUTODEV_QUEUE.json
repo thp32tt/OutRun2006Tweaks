@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 268,
-      "latest_material_sha": "1d85d8cf3f68e443471d76dbe028a6ebd613decb",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_18_CHANGED_REGION; EXACT_SHA_CI_PENDING",
-      "next_focus": "Extend A2/A3/A4 unresolved detached scene graph retirement to explicit StretchRect/ColorFill/UpdateSurface/readback and normal main Draw/Clear before any candidate capture; verify once with direct caller failure/stock-once coverage. Then implement raw INTZ reattachment after fully reconciled shadow or a fresh full depth/stencil seed across later independent outputs, and ordered HUD/glass consumption. Preserve detached historical depth versus bound current serial, exact native owner, v0.03, ABI and publication guard. Iteration 268 focused 18-case C++ mock passed; explicit write-fence followup was not executed."
+      "debug_cycles": 269,
+      "latest_material_sha": "2bdc73795f74026cd585db3aead5a02b577f88ba",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_36_CHANGED_REGION; R7_PENDING_RAW_SCENE_STOCK_BYPASS_PASS_16; R29_RAW_DEPTH_RECEIPT_PASS_1714; R22_RAW_FALLBACK_ENTRYPOINTS_PASS_480; EXACT_SHA_CI_PENDING",
+      "next_focus": "Continue A2/A3/A4 actual ordered vehicle graph: implement fresh full depth/stencil seed on later independently bound RT0/sparse MRT with distinct physical INTZ (including depth-only placeholder), then verified same-eye depth continuation or detached sampling in ordered shadow/passenger/dashboard/HUD/glass caller. Raw resume on original RT0, explicit writer retirement and actual RT0/Z late shadow adoption are implemented in iter269; do not repeat unchanged coverage. Preserve historical-vs-current depth serial, no sampler feedback, exact owner, no wrong-eye/DISCARD/shared-overwrite credit, v0.03, ABI, stock-once fallback and publication guard. HMD UNTESTED; exact-SHA integration remains required."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T18:43:00+09:00",
+  "last_updated_kst": "2026-12-03T19:13:36+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
