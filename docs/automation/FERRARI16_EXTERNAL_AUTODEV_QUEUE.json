@@ -683,10 +683,10 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 251,
-      "latest_material_sha": "c1f9aaa602eeb889fc5622d3453868db9799c2d8",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_138_FOCUSED; R7_AUXILIARY_FILL_PROVENANCE_PASS_140_AFFECTED_SUBSET; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_76_FOCUSED; EXACT_SHA_CI_UNCONFIRMED",
-      "next_focus": "A2/A3/A4: extend actual native mixed auxiliary graph to further shadow/passenger/HUD per-eye producer/consumer paths, prioritizing independent shared producer Clear after verified depth detachment and physically proven mixed raw/normal producer binds; preserve native ticket/COM lifetime and explicit main depth reconciliation. Audit remaining actual main Clear and per-eye offscreen failed reservation paths where exact ownership is established. DISCARD-Z fail-closed until full depth proof, final exact-SHA Windows/GPU/HMD/package gates retained."
+      "debug_cycles": 252,
+      "latest_material_sha": "f94a8b0366c0a92a852a8ca31e0e6c17ca66d675",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_154_FOCUSED; R7_AUXILIARY_FILL_PROVENANCE_PASS_22_TICKET; R7_AUXILIARY_FILL_PROVENANCE_PASS_140_AFFECTED_SUBSET; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_76_FOCUSED; EXACT_SHA_CI_IN_PROGRESS",
+      "next_focus": "A2/A3/A4: connect physically verified fresh/mixed raw and normal independent producer attachment binds (only exact native owner and creation/slot identity), and extend actual per-eye shadow/passenger/HUD copy/raster consumption with explicit depth ownership; audit copy/fill reservation lifetime and main Clear failure branches. Never promote private binds or DISCARD-Z without full reconstruction. Preserve v0.03, original fallback, ABI and final exact-SHA gates."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
@@ -898,6 +898,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 252,
+      "base_head": "2a9b81938d6323b7752189087db7cac276674266",
+      "source_material_sha": "f94a8b0366c0a92a852a8ca31e0e6c17ca66d675",
+      "source_commits": [
+        "f94a8b0366c0a92a852a8ca31e0e6c17ca66d675"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "0103f4b62b4a8f834f8b5c965b655d0a16f9f05d",
+        "tests/r7_auxiliary_fill_provenance_test.py": "3d61ab9b069292665a2964b97dd19bb78e4a2d14"
+      },
+      "focus": "A2/A3/A4 native depth-detached shared RTT re-clear and normal/per-eye raster failure reservation ownership",
+      "implementation": "Actual R7ExecuteRawCandidateVb -> R7TryRawIndependentRaster accepts full color Clear on same exact physically depthless initialized native MRT graph after verified raw Z detach, with stale or reconciled tracked Z. Requires full RT0 viewport/scissor and unchanged physical tagged graph, native owner/key, WVP and independent sampler proof; revokes output sampler credits, clears deferred seed and publishes only after actual detach. Actual R7ExecuteAuxiliaryRaster and R7TrySceneAuxiliaryRaster now abandon their own failed physical ticket only when native key/group/entry/depth still match; R7NativeAuxiliaryStamp::ReservePhysical cancels exact reservation if post-reserve Current fails. Stock HRESULT/single call, v0.03, ABI and activation guards unchanged.",
+      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 154 focused (16 new full-clear cases, stale/reconciled Z, coverage/alias/key/driver failure); 22 normal and per-eye ticket tests including direct pre-close assertions; 140 affected auxiliary subset; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 76 focused. Actual extracted C++17 mock D3D9, N100 targeted only after local GitHub DNS failure. No full Windows TU/GPU/HMD test.",
+      "ci": "Build 47013274463, HUD Inspector 47013274603, Exact SHA Isolated Test Package 47013274464, All-Car Sidecar Regression 47013274508 all in_progress at source push query. Existing CI unchanged. AI2 2959 +0 = 2959.",
+      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Fresh raw RT0/MRT attachment adoption outside already proven native graph, additional per-eye producer/consumer and copy ticket failures, DISCARD-Z reconstruction, real GPU 120fps, final exact-SHA Windows/package and HMD gates outstanding. HMD UNTESTED; no private assets published.",
+      "next_source_action": "A2/A3/A4: connect physically verified fresh/mixed raw and normal independent producer attachment binds (only exact native owner and creation/slot identity), and extend actual per-eye shadow/passenger/HUD copy/raster consumption with explicit depth ownership; audit copy/fill reservation lifetime and main Clear failure branches. Never promote private binds or DISCARD-Z without full reconstruction. Preserve v0.03, original fallback, ABI and final exact-SHA gates."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 251,
       "base_head": "2c35b39b3b9e01781567712345232ee182d1a691",
       "source_material_sha": "c1f9aaa602eeb889fc5622d3453868db9799c2d8",
@@ -915,25 +934,6 @@
       "ci": "[{\"name\":\"Ferrari16 All-Car Sidecar Regression\",\"id\":47009083841,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Ferrari16 EXT16-005 Exact SHA Isolated Test Package\",\"id\":47009083845,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"OutRun EXE HUD Inspector CI\",\"id\":47009083905,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Build\",\"id\":47009083847,\"status\":\"in_progress\",\"conclusion\":null}]; exact-SHA overall CI not confirmed; automatic workflows unchanged; score +0.",
       "remaining": "A2/A3/A4 IN_PROGRESS inactive. Further actual native per-eye composition, DISCARD-Z depth reconstruction, live GPU 120fps cost, full Windows exact-SHA CI/package and HMD outstanding. No private assets published.",
       "next_source_action": "A2/A3/A4: extend actual native mixed auxiliary graph to further shadow/passenger/HUD per-eye producer/consumer paths, prioritizing independent shared producer Clear after verified depth detachment and physically proven mixed raw/normal producer binds; preserve native ticket/COM lifetime and explicit main depth reconciliation. Audit remaining actual main Clear and per-eye offscreen failed reservation paths where exact ownership is established. DISCARD-Z fail-closed until full depth proof, final exact-SHA Windows/GPU/HMD/package gates retained."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 250,
-      "base_head": "5d3ef1b5a05541269b445dc0bc606a116a443b62",
-      "source_material_sha": "cf5273a317208505ec2a75b68f5dad65da74903f",
-      "source_commits": [
-        "cf5273a317208505ec2a75b68f5dad65da74903f"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "42878d84d4bfb6150a15cb0ce62b67bd21454b84",
-        "tests/r7_auxiliary_fill_provenance_test.py": "9edb650f5f74179371f2e254f7b3fc4ce181a285"
-      },
-      "focus": "A2/A3/A4 mixed raw/normal shared RTT native raster after verified Z detach and early physical RT0 switch with sparse MRTs still bound",
-      "implementation": "Actual R7ExecuteRawCandidateVb -> R7TryRawIndependentRaster extends exact depthless physical graph despite stale tracked INTZ only for same native receipt/key and current tagged MRT, viewport/scissor/WVP and independent sampler proof. Actual raw/normal SetRT owner permits early RT0 switch to proven live stock after Z detach, then raw/normal secondary detach and normal RT0 shadow handoff. Mixed terminal graph is detach-only; no raw raster or main Z restore credit while secondary MRTs remain. Final post-bind graph and COM checks before individual receipt; no-op does not publish. Failed raw physical reservation retires only exact own raster ticket and marks native failure. Existing stock draw once/HRESULT, private transfer/mesh/stage/reset and DISCARD-Z guards retained. No runtime activation or ABI change.",
-      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 108 focused (18 new mixed native gap/tail positive/negative cases, prior raw producer/detach coverage); R7_AUXILIARY_FILL_PROVENANCE_PASS 140 affected subset; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 76 focused. Actual extracted C++17 with mock D3D9; initial focused run exposed late secondary detach publication and abandoned ticket, fixed before final PASS. Local GitHub DNS unavailable; N100 only targeted compile/staging. No Windows TU, real GPU or HMD test.",
-      "ci": "Exact source push: All-Car Sidecar Regression 47005153709 queued; HUD Inspector 47005153735 queued; Exact SHA Isolated Test Package 47005153713 in_progress; Build 47005153702 in_progress. No exact-SHA success yet; automatic workflows unchanged; AI2 +0 (2959 remains).",
-      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Full actual native passenger/shadow/HUD coverage, DISCARD-Z reconstruction, actual GPU 120fps performance, final exact-SHA Windows/package/HMD gates outstanding. No private asset redistribution.",
-      "next_source_action": "A2/A3/A4: connect remaining normal/raw native independent producer transitions with physically reconciled RT/Z and MRT state; advance actual passenger/shadow/HUD sampler and per-eye depth/RTT composition only under exact native physical ownership. Audit mixed-bound raw main raster denial and retained non-discard main Z restoration; DISCARD-Z remains fail-closed pending complete depth reconstruction. Preserve original fallback, v0.03, ABI, atomic publication and final exact-SHA gates."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1363,6 +1363,26 @@
         "ci": "Exact source push: All-Car Sidecar Regression 47005153709 queued; HUD Inspector 47005153735 queued; Exact SHA Isolated Test Package 47005153713 in_progress; Build 47005153702 in_progress. No exact-SHA success yet; automatic workflows unchanged; AI2 +0 (2959 remains).",
         "remaining": "A2/A3/A4 IN_PROGRESS inactive. Full actual native passenger/shadow/HUD coverage, DISCARD-Z reconstruction, actual GPU 120fps performance, final exact-SHA Windows/package/HMD gates outstanding. No private asset redistribution.",
         "next_source_action": "A2/A3/A4: connect remaining normal/raw native independent producer transitions with physically reconciled RT/Z and MRT state; advance actual passenger/shadow/HUD sampler and per-eye depth/RTT composition only under exact native physical ownership. Audit mixed-bound raw main raster denial and retained non-discard main Z restoration; DISCARD-Z remains fail-closed pending complete depth reconstruction. Preserve original fallback, v0.03, ABI, atomic publication and final exact-SHA gates."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 251,
+        "base_head": "2c35b39b3b9e01781567712345232ee182d1a691",
+        "source_material_sha": "c1f9aaa602eeb889fc5622d3453868db9799c2d8",
+        "source_commits": [
+          "c1f9aaa602eeb889fc5622d3453868db9799c2d8"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "615d6e3dc77a7bb0f59a9a95d01a67f5ed083633",
+          "tests/r7_auxiliary_fill_provenance_test.py": "1c28b46a9f831bc0f67343ad0c0939ee954ceb15",
+          "tests/r7_external_vehicle_stage_transport_test.py": "0f67fe648267fab625725fce0963c96aee56e657"
+        },
+        "focus": "A2/A3/A4 actual mixed raw/normal native RTT takeover, bounded depthless raster, retained main depth and native passenger/HUD two-eye consumption",
+        "implementation": "R7RawIndependentHandoffEligible and R7TryRawIndependentDetach now connect normal SetRT0 early physical switch after exact Z reconciliation, normal secondary detach while old Z shadow remains and normal shadow takeover while secondary MRT is still attached. R7TryRawIndependentRaster accepts bounded partial viewport/scissor Draw on exactly owned fully initialized depthless RTT graph, with both reconciled and stale tracked Z, creation and WVP proofs; revokes old sampler credits for actual outputs. R7RetireMixedRawMainRaster blocks any candidate main replay on incomplete mixed terminal graph even if a secondary MRT was silently detached, stock once. R7Capture/RecordNativeStockOmission, R7CaptureNativeMainClear and actual raw/base failure branches retire matching reservations on failure, avoiding foreign owner/ticket deletion. Actual extracted physical two-eye main seed plus raw passenger/depthless HUD consumer uses detached RTTs with retained main Z or exact null depth, both eyes and failure cases. Existing activation, original fallback, v0.03 and ABI preserved.",
+        "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 138 focused including 30 new mixed native gap/tail and actual two-eye shared passenger/HUD cases; R7_AUXILIARY_FILL_PROVENANCE_PASS 140 affected subset; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 76 focused. Stage extraction initially duplicated new helper; fixed extraction boundary before PASS. Actual extracted C++17 mock D3D9, N100 focused compile only due local GitHub DNS failure. No full Windows/game GPU/HMD test.",
+        "ci": "[{\"name\":\"Ferrari16 All-Car Sidecar Regression\",\"id\":47009083841,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Ferrari16 EXT16-005 Exact SHA Isolated Test Package\",\"id\":47009083845,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"OutRun EXE HUD Inspector CI\",\"id\":47009083905,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Build\",\"id\":47009083847,\"status\":\"in_progress\",\"conclusion\":null}]; exact-SHA overall CI not confirmed; automatic workflows unchanged; score +0.",
+        "remaining": "A2/A3/A4 IN_PROGRESS inactive. Further actual native per-eye composition, DISCARD-Z depth reconstruction, live GPU 120fps cost, full Windows exact-SHA CI/package and HMD outstanding. No private assets published.",
+        "next_source_action": "A2/A3/A4: extend actual native mixed auxiliary graph to further shadow/passenger/HUD per-eye producer/consumer paths, prioritizing independent shared producer Clear after verified depth detachment and physically proven mixed raw/normal producer binds; preserve native ticket/COM lifetime and explicit main depth reconciliation. Audit remaining actual main Clear and per-eye offscreen failed reservation paths where exact ownership is established. DISCARD-Z fail-closed until full depth proof, final exact-SHA Windows/GPU/HMD/package gates retained."
       }
     ]
   },
