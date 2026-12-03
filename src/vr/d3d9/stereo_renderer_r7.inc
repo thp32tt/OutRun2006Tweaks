@@ -4843,7 +4843,7 @@ namespace OutRunVRStereo
                 if(proof.independentReplacement||!rtShadowExact||!zShadowExact||
                     (proof.independentDepth&&!proof.rawIndependentDepthAdopted))return false;
                 return (proof.rawIndependentRtShadow&&slot==0&&requested==proof.independentColors[0])||
-                    (proof.rawIndependentDepthShadowPending&&slot==4&&requested&&requested==proof.independentDepth);
+                    (proof.rawIndependentDepthShadowPending&&slot==4&&requested==proof.independentDepth);
             }
             const bool freshDepth=slot==4&&requested&&requested!=proof.independentDepth&&
                 ((!proof.independentDepth&&!TrackedDepthStencil)||
@@ -4946,15 +4946,19 @@ namespace OutRunVRStereo
                 TrackedDepthStencil==(zPending?proof.rawIndependentDepthShadow:proof.independentDepth);
             const bool reconcileRt=rtPending&&handoff&&!depthBind&&!slot&&
                 requested==primary&&rtShadowExact&&zShadowExact;
-            const bool reconcileZ=zPending&&handoff&&depthBind&&requested==old&&requested&&
+            const bool reconcileZ=zPending&&handoff&&depthBind&&requested==old&&
                 rtShadowExact&&zShadowExact;
             const bool replaceDepth=depthBind&&requested&&old&&requested!=old&&
                 proof.rawIndependentDepthAdopted&&old==TrackedDepthStencil;
             const bool freshDepth=depthBind&&requested&&!terminal&&!zPending&&rtShadowExact&&
                 ((!old&&!TrackedDepthStencil)||replaceDepth);
-            const bool cancelDepth=depthBind&&!requested&&old&&proof.rawIndependentDepthAdopted;
+            const bool cancelDepth=depthBind&&!requested&&old&&proof.rawIndependentDepthAdopted&&
+                !terminal&&rtShadowExact&&zShadowExact;
+            // A null physical Z can still have a non-null normal shadow.
+            // It is comparison-only until the outer owner reconciles it.
+            const bool detachedZShadow=zPending&&!proof.independentDepth&&zShadowExact;
             const bool freshPrimary=!depthBind&&!slot&&requested&&requested!=old&&!terminal&&!rtPending&&
-                rtShadowExact&&((!proof.independentDepth&&!zPending)||
+                rtShadowExact&&((!proof.independentDepth&&(!zPending||detachedZShadow))||
                  (proof.rawIndependentDepthAdopted&&proof.independentDepth&&zShadowExact))&&
                 requested!=pair.provenLiveColor[0]&&requested!=pair.provenLiveColor[1]&&
                 requested!=BackBuffer&&requested!=RightEyeSurface;
@@ -4962,7 +4966,7 @@ namespace OutRunVRStereo
             // graph. Any other raw/normal transition must retire it.
             if((rtPending||zPending)&&!reconcileRt&&!reconcileZ&&
                 !(rawStock&&rtShadowExact&&zShadowExact&&
-                  ((rtPending&&!zPending&&freshDepth)||(zPending&&!rtPending&&freshPrimary))))return false;
+                  ((rtPending&&!zPending&&freshDepth)||(zPending&&!rtPending&&freshPrimary)||cancelDepth)))return false;
             const bool retainedSecondary=!depthBind&&slot&&!terminal&&!rtPending&&!zPending&&
                 rtShadowExact&&zShadowExact&&proof.rawIndependentDepthAdopted&&proof.independentDepth;
             // Pending is a physical graph, not a pixel receipt. Secondary
@@ -5041,7 +5045,7 @@ namespace OutRunVRStereo
             const bool carryDepth=!depthBind&&proof.independentDepth&&proof.rawIndependentDepthAdopted&&
                 (freshPrimary||reconcileRt||retainedSecondary);
             auto depthExact=[&](std::uint64_t serial){
-                if(!freshDepth&&!reconcileZ&&!cancelDepth&&!carryDepth)return true;
+                if(!freshDepth&&!(reconcileZ&&old)&&!cancelDepth&&!carryDepth)return true;
                 auto* z=carryDepth?proof.independentDepth:freshDepth?requested:old;
                 if(!current(serial)||!z)return false;
                 for(const auto& c:pair.sceneCopies)
@@ -5211,6 +5215,14 @@ namespace OutRunVRStereo
                     proof.rawIndependentDepthShadow=rawStock?shadowZ:nullptr;
                     proof.rawIndependentDepthFormat=adoptedFormat;proof.independentDepthTextureId=depthId;
                     proof.samplerIndependent=false;proof.deferredClear=nullptr;proof.deferredGraphSlots=0;
+                }else if(cancelDepth&&rawStock){
+                    // The raw owner removed the retained Z, but cannot update
+                    // the normal tracked reference. Never dereference the
+                    // old shadow or carry its depth/stencil pixel receipt.
+                    // An untracked raw adoption cancelled back to null needs
+                    // no redundant reconciliation.
+                    proof.rawIndependentDepthShadowPending=shadowZ!=nullptr;
+                    proof.rawIndependentDepthShadow=shadowZ;
                 }else if(reconcileZ){proof.rawIndependentDepthShadowPending=false;proof.rawIndependentDepthShadow=nullptr;}
             }else if(reconcileRt){
                 proof.rawIndependentRtShadow=nullptr;
@@ -6217,12 +6229,15 @@ namespace OutRunVRStereo
             const bool adoptedDepthOwner=prior.rawIndependentDepthAdopted&&prior.independentDepth&&
                 (prior.rawIndependentDepthShadowPending?(rawStock&&shadowZ==prior.rawIndependentDepthShadow):
                     prior.independentDepth==shadowZ);
+            const bool detachedZOwner=rawStock&&prior.rawIndependentDepthShadowPending&&
+                !prior.independentDepth&&!prior.rawIndependentDepthAdopted&&prior.rawIndependentDepthShadow&&
+                shadowZ==prior.rawIndependentDepthShadow;
             const bool detachedGraphOwner=prior.Current()&&prior.awaitingUnbind&&(prior.samplerIndependent||isClear)&&
                 prior.independentSlots&&prior.rawIndependentOwner==native.replay&&
                 native.key.Same(prior.rawIndependentKey)&&(!prior.independentDepth||adoptedDepthOwner)&&
                 !prior.independentReplacement&&(prior.independentColors[0]==shadowRt||rawRtTransition)&&
                 (!prior.rawIndependentRtShadow||rawRtTransition)&&
-                (!prior.rawIndependentDepthShadowPending||adoptedDepthOwner);
+                (!prior.rawIndependentDepthShadowPending||adoptedDepthOwner||detachedZOwner);
             R7IndependentStockRaster stock;
             stock.Capture(device,sameOwner,true,detachedGraphOwner,prior.independentColors[0],prior.independentDepth);
             if(!sameOwner()){hr=E_FAIL;return true;}
@@ -8204,6 +8219,162 @@ namespace OutRunVRStereo
             return hr;
         }
 
+        // Scene-derived RTT fill is an eye-specific write, never a new
+        // shared mono receipt. Use only a uniquely initialized native eye.
+        bool R7TryNativeSceneAuxiliaryFill(IDirect3DDevice9* device,
+            IDirect3DSurface9* destination,const RECT* rect,const RECT& saved,D3DCOLOR color,
+            const R7NativeAuxiliaryStamp& stamp,R7ExplicitWriteWitness& witness,HRESULT& result) noexcept
+        {
+            using namespace OutRunVR::DinoSidecar;
+            auto& pair=ExternalAtomicCandidates;
+            if(!stamp.NeedsPhysicalTicket()||InternalStereoPass||!IsGameDevice(device)||
+                !ExternalAtomicReplayEpoch||ExternalAtomicReplayEpoch!=PresentEpoch||
+                R7SceneAuxiliarySource(destination)<0)return false;
+            const auto generation=pair.generation,epoch=PresentEpoch,boundary=R7CandidateBoundarySerial;
+            const auto before=R7AuxiliaryContentSerial,writer=OutRunVR::InternalWvp::Serial();
+            R7SceneTransferScope transfer(pair);
+            auto owner=[&](){return pair.device==device&&pair.generation==generation&&
+                PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
+            auto current=[&](std::uint64_t serial){return owner()&&transfer.Current()&&
+                ExternalAtomicReplayEpoch==epoch&&R7AuxiliaryContentSerial==serial&&
+                OutRunVR::InternalWvp::Serial()==writer&&!InternalStereoPass&&
+                !R7CandidateResetInFlight&&!R7VehicleStageInFlight&&!ActiveExternalStereoMesh&&
+                !FrameStereoIncomplete&&!FrameRightDrawFailed&&
+                !OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)&&
+                !ActiveOcclusionQueries.load(std::memory_order_acquire)&&
+                R7AuxiliaryCreationCovered&&R7CandidateReadbackCovered&&stamp.Allowed()&&
+                owner()&&transfer.Current()&&ExternalAtomicReplayEpoch==epoch&&R7AuxiliaryContentSerial==serial;};
+            auto rectCurrent=[&](){return !rect||(rect->left==saved.left&&rect->top==saved.top&&
+                rect->right==saved.right&&rect->bottom==saved.bottom);};
+            std::uint64_t ticket=0;
+            auto retire=[&](){
+                if(!owner())return;
+                for(auto& c:pair.sceneCopies)if(c.stock==destination){
+                    c.epoch=0;c.depthSerial=0;c.depthTextureEpoch=0;
+                }
+                pair.ClearSharedSamples();ExternalAtomicReplayEpoch=0;
+                auto* active=ActiveNativeVehicleStockReplay;
+                if(active&&active==stamp.replay&&active->key.Same(stamp.key)&&
+                    active->opened==stamp.group&&active->physicalEntries==stamp.entry&&active->physicalDepth==stamp.depth){
+                    if(ticket&&active->openRasterTicket==ticket)active->openRasterTicket=0;
+                    active->failed=true;
+                }
+            };
+            auto decline=[&](){
+                if(!owner()){result=E_FAIL;return true;}
+                retire();return false; // common owner executes stock once
+            };
+            if(!current(before)||!rectCurrent())return decline();
+            constexpr unsigned count=sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0]);
+            unsigned selected=count;
+            for(unsigned i=0;i<count;++i){
+                const auto& c=pair.sceneCopies[i];
+                if(c.stock==destination&&c.colorValid&&c.mirror&&c.id&&c.epoch==epoch&&
+                    c.boundary==boundary&&(c.stockTexture||c.serial==before)){
+                    if(selected!=count)return decline();
+                    selected=i;
+                }
+            }
+            if(selected==count)return decline();
+            const auto proof=pair.sceneCopies[selected];
+            auto exactLease=[&](std::uint64_t serial){
+                const auto& c=pair.sceneCopies[selected];
+                return current(serial)&&c.colorValid&&c.stock==destination&&c.stock==proof.stock&&
+                    c.mirror==proof.mirror&&c.stockTexture==proof.stockTexture&&c.mirrorTexture==proof.mirrorTexture&&
+                    c.id==proof.id&&c.epoch==proof.epoch&&c.boundary==proof.boundary&&c.serial==proof.serial&&
+                    c.stockDepth==proof.stockDepth&&c.mirrorDepth==proof.mirrorDepth&&
+                    c.stockDepthTexture==proof.stockDepthTexture&&c.mirrorDepthTexture==proof.mirrorDepthTexture&&
+                    c.depthSerial==proof.depthSerial&&c.depthTextureId==proof.depthTextureId&&
+                    c.depthTextureEpoch==proof.depthTextureEpoch;
+            };
+            auto parentExact=[&](IDirect3DSurface9* surface,IDirect3DTexture9* expected,std::uint64_t serial){
+                if(!exactLease(serial))return false;
+                IDirect3DDevice9* ownerDevice=nullptr;IDirect3DTexture9* parent=nullptr;IDirect3DSurface9* level=nullptr;
+                bool ok=false;
+                if(expected){
+                    ok=SUCCEEDED(surface->GetContainer(IID_IDirect3DTexture9,reinterpret_cast<void**>(&parent)))&&
+                        parent==expected&&exactLease(serial)&&parent->GetLevelCount()==1&&exactLease(serial)&&
+                        SUCCEEDED(parent->GetDevice(&ownerDevice))&&ownerDevice==device&&exactLease(serial)&&
+                        SUCCEEDED(parent->GetSurfaceLevel(0,&level))&&level==surface&&exactLease(serial);
+                }else ok=SUCCEEDED(surface->GetContainer(IID_IDirect3DDevice9,reinterpret_cast<void**>(&ownerDevice)))&&
+                    ownerDevice==device&&exactLease(serial);
+                ReleaseCom(level);ReleaseCom(parent);ReleaseCom(ownerDevice);
+                return ok&&exactLease(serial);
+            };
+            NativeAuxiliaryInputGraph inputs{};
+            NativeAuxiliaryAttachmentLayout layout{};
+            auto surfacesExact=[&](std::uint64_t serial,bool capture){
+                if(!exactLease(serial)||!proof.mirror||destination==proof.mirror||
+                    !R7AuxiliarySurfaceEligible(destination)||!R7AuxiliarySurfaceEligible(proof.mirror)||
+                    R7SceneAuxiliaryPrivateSurface(destination)||
+                    bool(proof.stockTexture)!=bool(proof.mirrorTexture)||
+                    (proof.stockTexture&&proof.stockTexture==proof.mirrorTexture))return false;
+                for(unsigned i=0;i<count;++i){
+                    const auto& c=pair.sceneCopies[i];
+                    if(destination==c.stockDepth||destination==c.mirrorDepth||
+                        proof.mirror==c.stock||proof.mirror==c.stockDepth||proof.mirror==c.mirrorDepth||
+                        (i!=selected&&(proof.mirror==c.mirror||(proof.mirrorTexture&&
+                         (proof.mirrorTexture==c.stockTexture||proof.mirrorTexture==c.mirrorTexture||
+                          proof.mirrorTexture==c.stockDepthTexture||proof.mirrorTexture==c.mirrorDepthTexture)))))return false;
+                }
+                D3DSURFACE_DESC a{},b{};
+                if(!R7SceneCopyProof(device,destination,proof.id,proof.stockTexture)||!exactLease(serial)||
+                    !parentExact(destination,proof.stockTexture,serial)||!parentExact(proof.mirror,proof.mirrorTexture,serial)||
+                    FAILED(destination->GetDesc(&a))||!exactLease(serial)||FAILED(proof.mirror->GetDesc(&b))||
+                    !exactLease(serial)||!a.Width||!a.Height||a.Usage!=D3DUSAGE_RENDERTARGET||
+                    a.Pool!=D3DPOOL_DEFAULT||a.MultiSampleType!=D3DMULTISAMPLE_NONE||a.MultiSampleQuality)return false;
+                const auto actual=NativeAuxiliaryAttachmentLayout::From(a);
+                if(!actual.Same(NativeAuxiliaryAttachmentLayout::From(b))||
+                    (!capture&&!actual.Same(layout))||
+                    (rect&&(saved.left<0||saved.top<0||saved.right<=saved.left||saved.bottom<=saved.top||
+                        static_cast<UINT>(saved.right)>a.Width||static_cast<UINT>(saved.bottom)>a.Height)))return false;
+                if(capture)layout=actual;
+                return R7AuxiliaryUnbound(device,destination,proof.mirror)&&exactLease(serial)&&
+                    witness.Check(destination)&&witness.depth!=proof.mirror&&exactLease(serial)&&rectCurrent();
+            };
+            if(!surfacesExact(before,true))return decline();
+            IDirect3DSurface9* stock=destination;stock->AddRef();
+            IDirect3DSurface9* mirror=nullptr;
+            if(exactLease(before)){mirror=proof.mirror;mirror->AddRef();}
+            auto release=[&](){ReleaseCom(mirror);ReleaseCom(stock);};
+            if(!mirror||!surfacesExact(before,false)){release();return decline();}
+            R7ForgetSharedSurface(device,destination);
+            if(!exactLease(before)){release();return decline();}
+            R7InvalidateSealedContent();
+            const auto serial=before+1;
+            if(surfacesExact(serial,false))ticket=stamp.ReservePhysical();
+            if(!ticket||!exactLease(serial)||!rectCurrent()){release();return decline();}
+            // One physical stock call; replay the frozen rectangle only
+            // while the exact scene lease and original physical state hold.
+            result=ColorFillHook.stdcall<HRESULT>(device,destination,rect,color);
+            // Even a failing stock/private HRESULT can leave driver state
+            // dirty. Do not short-circuit the physical restoration witness.
+            const bool stockSafe=witness.Check();
+            bool ok=stockSafe&&SUCCEEDED(result)&&surfacesExact(serial,false);
+            if(ok){
+                const auto isolated=ColorFillHook.stdcall<HRESULT>(device,mirror,rect?&saved:nullptr,color);
+                const bool isolatedSafe=witness.Check();
+                ok=isolatedSafe&&SUCCEEDED(isolated)&&surfacesExact(serial,false);
+            }
+            release();
+            const bool releaseSafe=witness.Check();
+            ok=ok&&releaseSafe&&surfacesExact(serial,false);
+            if(!ok){retire();return true;}
+            for(unsigned i=0;i<count;++i){
+                auto& c=pair.sceneCopies[i];
+                if(c.stock==destination){
+                    c.depthSerial=0;c.depthTextureEpoch=0;
+                    if(i==selected){c.epoch=epoch;c.serial=serial;}
+                    else c.epoch=0;
+                }else if(c.stock&&c.mirror&&c.epoch==epoch&&c.boundary==boundary&&c.serial==before)c.serial=serial;
+            }
+            inputs.captured=true;inputs.copyDestination=layout;
+            inputs.outputRoles[0]=NativeSceneCopyRole(selected);
+            if(!current(serial)||!stamp.CompletePhysical(ticket)||
+                !stamp.RecordEye(selected%2,NativeAuxiliaryRasterDomain::CopyToAuxiliary,3u,inputs))retire();
+            return true;
+        }
+
         HRESULT __stdcall ColorFillDest(IDirect3DDevice9* device,
             IDirect3DSurface9* destination,const RECT* rect,D3DCOLOR color)
         {
@@ -8218,6 +8389,10 @@ namespace OutRunVRStereo
             const auto fillWriter=OutRunVR::InternalWvp::Serial();
             R7ExplicitWriteWitness witness{device};witness.Check();
             auto sameOwner=[&](){return generation==ExternalAtomicCandidates.generation&&epoch==PresentEpoch&&boundary==R7CandidateBoundarySerial;};
+            if(!sameOwner())return E_FAIL;
+            HRESULT sceneResult=E_FAIL;
+            if(R7TryNativeSceneAuxiliaryFill(device,destination,rect,saved,color,nativeStamp,witness,sceneResult))
+                return sceneResult;
             if(!sameOwner())return E_FAIL;
             auto proof=rect?R7AuxiliaryFillProof{}:R7CaptureAuxiliaryFill(device,destination);
             if(!sameOwner())return E_FAIL;
