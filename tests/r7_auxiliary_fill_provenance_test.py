@@ -8131,12 +8131,16 @@ int main(){
  // A native ordered FIFO executes two distinct RT0 shadow producers and
  // their actual main-eye consumers, moving each eye's retired Z storage.
  // Pairing is based on the new logical producer role, not the old Z owner.
- for(unsigned tagged=0;tagged<2;++tagged)for(unsigned fault=0;fault<3;++fault){
+ for(unsigned tagged=0;tagged<2;++tagged)for(unsigned fault=0;fault<6;++fault){
   reset();useActualMainSeed=true;using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
   if(tagged)assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
   else{auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;}
+  if(fault>=3){
+   if(tagged){createSecondStockDepth=true;assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);createSecondStockDepth=false;}
+   else auxZ2.desc=auxZ.desc;
+  }
   privateCreate=true;unknown.textureParent=third.textureParent=fourth.textureParent=true;
   unknown.textureId=++R7AuxiliaryCreationId;third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
   secondTexture.level=&unknown;thirdTexture.level=&third;fourthTexture.level=&fourth;
@@ -8167,17 +8171,38 @@ int main(){
       currentCommand={RenderScope::WorldParticle,ProducerToken::CarBaseShadow};
       ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,0,1}});
       auto* rt=round?&fourth:&third;auto* sampler=round?&fourthTexture:&thirdTexture;
-      game.rt[0]=TrackedRenderTarget=rt;game.depth=TrackedDepthStencil=&auxZ;
+      game.rt[0]=TrackedRenderTarget=rt;game.depth=TrackedDepthStencil=round&&fault>=3?&auxZ2:&auxZ;
+      // Incompatible retired storage is not a new receipt; use a fresh Z.
+      if(round&&!eye&&fault==4)++privateZ[0].desc.Width;
       game.samples[0]=eye?&secondTexture:&texture;game.samples[1]=game.samples[20]=nullptr;
       const unsigned value=30+round*20+eye*10;
-      auto clear=[&](){game.rt[0]->pixels=value;game.depth->pixels=value+1;return S_OK;};
+      unsigned seedStock=0,seedPrivate=0;
+      auto clear=[&](){if(InternalStereoPass)++seedPrivate;else ++seedStock;game.rt[0]->pixels=value;game.depth->pixels=value+1;return S_OK;};
+      if(round&&!eye&&fault==5)game.onViewport=+[](){
+       if(!InternalStereoPass||game.depth!=&privateZ[0])return;
+       game.onViewport=nullptr;
+       // A stale allocation becoming a live receipt during bind cannot
+       // be overwritten by the previously selected storage transaction.
+       ExternalAtomicCandidates.sceneCopies[2].depthSerial=1;
+      };
       if(round&&!eye&&fault==1){if(tagged)privateDepthTextures[0].wrongDevice=true;else privateZ[0].containerFail=true;}
       const bool handled=R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,11,1.0f,1);
       if(round&&!eye&&fault==1){assert(!handled&&!dirty);replay.failed=true;break;}
       assert(handled&&!dirty&&hr==S_OK);
+      if(round&&!eye&&fault==5){
+       assert(seedStock==1&&!seedPrivate&&!ExternalAtomicReplayEpoch&&replay.failed);
+       assert(ExternalAtomicCandidates.sceneCopies[2].stockDepth==&auxZ&&
+           ExternalAtomicCandidates.sceneCopies[2].mirrorDepth==&privateZ[0]);
+       break;
+      }
+      assert(seedStock==1&&seedPrivate==1);
       auto& c=ExternalAtomicCandidates.sceneCopies[2+2*round+eye];
-      assert(c.stock==rt&&c.mirrorDepth==&privateZ[eye]&&(tagged?depthTextureAlloc:game.depthCreates)==eye+1u+round*(1u-eye));
-      if(round)assert(!ExternalAtomicCandidates.sceneCopies[2+eye].stockDepth);
+      const unsigned expectedIndex=!round?eye:(fault==4?2u+eye:(fault==3&&eye?2u:eye));
+      const unsigned expectedAlloc=!round?eye+1u:(fault==4?3u+eye:(fault==3?2u+eye:2u));
+      assert(c.stock==rt&&c.mirrorDepth==&privateZ[expectedIndex]&&(tagged?depthTextureAlloc:game.depthCreates)==expectedAlloc);
+      if(round&&fault<3)assert(!ExternalAtomicCandidates.sceneCopies[2+eye].stockDepth);
+      if(round&&fault==3&&!eye)assert(!ExternalAtomicCandidates.sceneCopies[2].stockDepth);
+      if(round&&fault>=3&&eye)assert(ExternalAtomicCandidates.sceneCopies[3].stockDepth==&auxZ);
       auto shadow=[&](){
        if(InternalStereoPass){++isolated;assert(game.depth==c.mirrorDepth&&game.rt[0]==c.mirror);}
        else ++stock;
@@ -8188,7 +8213,7 @@ int main(){
       assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
       TrackedRenderTarget=&left;TrackedDepthStencil=&ld;
       game.rt[0]=eye?&right:&left;game.depth=eye?&rd:&ld;
-      game.samples[0]=sampler;game.samples[1]=tagged?&depthTexture:nullptr;
+      game.samples[0]=sampler;game.samples[1]=tagged?(round&&fault>=3?&depthTexture2:&depthTexture):nullptr;
       game.samples[20]=round&&eye&&fault==2?nullptr:sampler;
       currentCommand={RenderScope::ScreenHud,ProducerToken::OutRunHudText};
       auto consume=[&](){
@@ -8207,8 +8232,8 @@ int main(){
     replay.Close(true);
    }
   }
-  assert(replay.Ready()==(!fault));
-  if(!fault)assert(stock==4&&isolated==4&&consumers==4&&replay.auxiliary[0]==6&&replay.auxiliary[1]==6);
+  assert(replay.Ready()==(!fault||fault==3||fault==4));
+  if(!fault||fault==3||fault==4)assert(stock==4&&isolated==4&&consumers==4&&replay.auxiliary[0]==6&&replay.auxiliary[1]==6);
   currentCommand={};game.depth=nullptr;TrackedDepthStencil=&ld;reset();++cases;
  }
  // Deferred INTZ clear graph: split color/Z/stencil, exact no-op binds,

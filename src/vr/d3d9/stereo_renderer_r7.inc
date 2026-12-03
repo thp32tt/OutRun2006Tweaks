@@ -9091,6 +9091,8 @@ namespace OutRunVRStereo
             // another already-proven color producer of the SAME eye. Never
             // clone depth pixels or use a stale/cross-eye/ambiguous lease.
             unsigned depthSource=selected;
+            bool recycledDepth=false;
+            auto recycledLease=pair.sceneCopies[0];
             if(captured&&stockDepth){
                 if(ambiguousDepth)captured=false;
                 else if(retainedDepth!=count){
@@ -9130,6 +9132,50 @@ namespace OutRunVRStereo
                 cleanup();return decline();
             }
             auto allocating=[&](){return frameCurrent(before);};
+            // A different stock Z may use the same retired private storage,
+            // but only for a full seed. A live detached receipt (even for an
+            // older raster serial) is NOT free storage. Prefer the existing
+            // same-stock lease and do not borrow from the opposite eye.
+            if(stockDepth&&seed&&depthSource==selected&&
+                (retainedDepth==count||retainedDepth%2!=selected%2)&&
+                pair.sceneCopies[selected].stockDepth!=stockDepth){
+                unsigned available=count;
+                for(unsigned j=selected%2;j<count&&allocating();j+=2){
+                    const auto lease=pair.sceneCopies[j];
+                    if(!lease.stockDepth||lease.stockDepth==stockDepth||!lease.mirrorDepth||
+                        !lease.stock||!lease.mirror||lease.boundary!=boundary||
+                        lease.depthSerial||lease.depthTextureEpoch||
+                        bool(lease.mirrorDepthTexture)!=bool(stockDepthTexture))continue;
+                    auto exact=[&](){const auto& live=pair.sceneCopies[j];
+                        return allocating()&&live.stock==lease.stock&&live.mirror==lease.mirror&&
+                            live.id==lease.id&&live.boundary==lease.boundary&&
+                            live.stockDepth==lease.stockDepth&&live.mirrorDepth==lease.mirrorDepth&&
+                            live.stockDepthTexture==lease.stockDepthTexture&&
+                            live.mirrorDepthTexture==lease.mirrorDepthTexture&&
+                            live.depthTextureId==lease.depthTextureId&&!live.depthSerial&&!live.depthTextureEpoch;};
+                    auto* held=lease.mirrorDepth;held->AddRef();
+                    const bool compatible=exact()&&
+                        R7SceneRasterEndpoint(device,held,lease.mirrorDepthTexture,depthDesc,exact);
+                    ReleaseCom(held);
+                    if(!exact()){retire();cleanup();return decline();}
+                    if(!compatible)continue;
+                    // Storage selection is deterministic. No content receipt
+                    // follows it; existing alias and unbound checks still run.
+                    available=j;recycledLease=lease;break;
+                }
+                if(available!=count){depthSource=available;recycledDepth=true;}
+                if(!allocating()){cleanup();return decline();}
+            }
+            auto recycledLeaseExact=[&](){
+                if(!recycledDepth)return true;
+                const auto& live=pair.sceneCopies[depthSource];
+                return live.stock==recycledLease.stock&&live.mirror==recycledLease.mirror&&
+                    live.id==recycledLease.id&&live.boundary==recycledLease.boundary&&
+                    live.stockDepth==recycledLease.stockDepth&&live.mirrorDepth==recycledLease.mirrorDepth&&
+                    live.stockDepthTexture==recycledLease.stockDepthTexture&&
+                    live.mirrorDepthTexture==recycledLease.mirrorDepthTexture&&
+                    live.depthTextureId==recycledLease.depthTextureId&&!live.depthSerial&&!live.depthTextureEpoch;
+            };
             if(fresh){
                 bool made=false;
                 if(allocating()){
@@ -9217,15 +9263,18 @@ namespace OutRunVRStereo
                 bool allocated=false;
                 const auto lease=pair.sceneCopies[depthSource];
                 auto exactDepth=[&](){const auto& live=pair.sceneCopies[depthSource];
-                    return allocating()&&live.stockDepth==lease.stockDepth&&live.mirrorDepth==lease.mirrorDepth&&
+                    return allocating()&&recycledLeaseExact()&&live.stockDepth==lease.stockDepth&&live.mirrorDepth==lease.mirrorDepth&&
                         live.stockDepthTexture==lease.stockDepthTexture&&live.mirrorDepthTexture==lease.mirrorDepthTexture&&
                         live.depthTextureId==lease.depthTextureId&&live.depthSerial==lease.depthSerial&&
                         live.depthTextureEpoch==lease.depthTextureEpoch;};
-                if(lease.stockDepth==stockDepth&&lease.mirrorDepth&&exactDepth()){
+                const bool retiredStorage=recycledDepth&&seed&&lease.stockDepth&&
+                    lease.stockDepth!=stockDepth&&!lease.depthSerial&&!lease.depthTextureEpoch&&
+                    lease.boundary==boundary&&bool(lease.mirrorDepthTexture)==bool(stockDepthTexture);
+                if((lease.stockDepth==stockDepth||retiredStorage)&&lease.mirrorDepth&&exactDepth()){
                     mirrorDepth=lease.mirrorDepth;mirrorDepth->AddRef();allocated=exactDepth();
                     if(stockDepthTexture&&allocated){
-                        allocated=lease.stockDepthTexture==stockDepthTexture&&lease.depthTextureId==depthTextureId&&
-                            lease.mirrorDepthTexture;
+                        allocated=(retiredStorage||(lease.stockDepthTexture==stockDepthTexture&&
+                            lease.depthTextureId==depthTextureId))&&lease.mirrorDepthTexture;
                         if(allocated){mirrorDepthTexture=lease.mirrorDepthTexture;mirrorDepthTexture->AddRef();}
                         allocated=allocated&&exactDepth();
                     }else if(lease.stockDepthTexture||lease.mirrorDepthTexture)allocated=false;
@@ -9274,10 +9323,10 @@ namespace OutRunVRStereo
                     actual.Usage==D3DUSAGE_DEPTHSTENCIL&&actual.Pool==D3DPOOL_DEFAULT&&
                     actual.MultiSampleType==depthDesc.MultiSampleType&&actual.MultiSampleQuality==depthDesc.MultiSampleQuality;
                 ReleaseCom(depthParent);ReleaseCom(depthOwner);
-                if(!valid||!allocating()||
+                if(!valid||!allocating()||!recycledLeaseExact()||
                     !(stockDepthTexture?R7DepthTextureUnbound(device,mirrorDepth,allocating):
                         R7AuxiliaryUnbound(device,mirrorDepth))||!allocating()||
-                    !verify(stock,stockDepth,allocating)||!allocating()){
+                    !verify(stock,stockDepth,allocating)||!allocating()||!recycledLeaseExact()){
                     cleanup();return decline();
                 }
             }
@@ -9343,14 +9392,14 @@ namespace OutRunVRStereo
             // callbacks. Check the physical depth endpoints again before
             // any private write, including a deferred initialization.
             auto privateOutputsExact=[&](auto valid){
-                if(!privateColorsExact(valid))return false;
+                if(!recycledLeaseExact()||!privateColorsExact(valid))return false;
                 if(stockDepth){
                     if(!depthIdentity()||!valid()||
                         !R7SceneRasterEndpoint(device,stockDepth,stockDepthTexture,depthDesc,valid)||
                         !R7SceneRasterEndpoint(device,mirrorDepth,mirrorDepthTexture,depthDesc,valid)||
                         !depthIdentity()||!valid())return false;
                 }else if(mirrorDepth||stockDepthTexture||mirrorDepthTexture)return false;
-                return valid();
+                return valid()&&recycledLeaseExact();
             };
             bool privateOk=false;
             if(current()&&wvpMatches(current)){
@@ -9563,7 +9612,7 @@ namespace OutRunVRStereo
                 if(owner()&&SUCCEEDED(result)&&privateOk&&extraProof&&current()&&verify(stock,stockDepth,current)&&
                     R7SceneCopyProof(device,stock,proof.id,proof.stockTexture)&&current()&&
                     (!stockDepth||(depthIdentity()&&current()))&&
-                    verify(stock,stockDepth,current)){
+                    verify(stock,stockDepth,current)&&recycledLeaseExact()){
                     auto& entry=pair.sceneCopies[selected];
                     if(fresh){
                         entry={stock,mirror,proof.id,epoch,boundary,serial,newStockTexture,newMirrorTexture};
