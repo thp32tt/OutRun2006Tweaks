@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 271,
-      "latest_material_sha": "977f6465366c1db5d291484009649920c87e81ae",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_15_CHANGED_REGION_ACTUAL_RAW_RT_Z_DISPATCH; EXACT_SHA_BUILD_PACKAGE_REGRESSION_QUEUED",
-      "next_focus": "A2/A3/A4 iter271: implemented raw distinct tagged INTZ binding before or after complete normal shadow adoption; frozen historical depth serial; sparse same-eye initialized MRT detach; fresh depth parent/tag/format and all sampler feedback checks through actual RT/Z hook shadow completion; real raw dispatcher full Z/stencil seed and draw continuation, detached old+new same-eye consumption, wrong-eye/partial/failed/unresolved fallback tested (15 focused cases). Next extend actual whole-vehicle ordered native FIFO shadow/passenger/dashboard/HUD/glass two-eye caller fixture to exercise this two-INTZ graph across both eyes with stage transport, native stock omission and atomic publication; implement any actual caller/lifetime gaps found, including depth-only fresh graph with no current detached anchor only if independently proven. No production activation. Preserve v0.03, ABI, DISCARD/alias/no feedback, stock-once and exact-SHA gates. HMD UNTESTED."
+      "debug_cycles": 272,
+      "latest_material_sha": "f8dfe7129c084079cb894c7a74321d7635932b6d",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_14_CHANGED_REGION_WHOLE_VEHICLE_DUAL_INTZ_FIXED_PBR; EXACT_SHA_PACKAGE_IN_PROGRESS_BUILD_REGRESSION_QUEUED",
+      "next_focus": "A2/A3/A4 iter272: exact opposite-eye physical INTZ reuse as binding-only full-reseed candidate, standalone RT0 identity across eyes, old-depth alias and late shadow checks; whole-vehicle fixed-function/PBR ordered native FIFO with real raw RT/Z and depth-only sparse MRT seed/draw, two detached INTZ samplers, passenger/dashboard/glass/HUD, native finish and actual staged transport+stock reserve publication exercised (14 focused mock cases). Right-eye tag change, feedback, late adoption and partial-clear retire pair; old left private pixels preserved and old physical depth receipts revoked. Next implement a separately proven first fresh raw depth-only graph before a detached anchor exists (tagged RT0/sparse MRT/Z, native owner and full Z/stencil initialization only) and connect normal/upper raw caller, or continue actual remaining ordered stage resource/lifetime gaps. No production activation. Preserve v0.03, ABI, stock-once fallback, exact-SHA gates; HMD UNTESTED."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T20:08:41+09:00",
+  "last_updated_kst": "2026-12-03T20:37:44+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
