@@ -124,9 +124,15 @@ bool R7NativeReceiptCurrent(OutRunVR::DinoSidecar::NativeVehicleStockReplay*,con
 // The offscreen transactions have their own actual-caller regression. This
 // fixture isolates the raw main-eye and independent fallback dispatch.
 bool R7RetireMixedRawMainRaster(IDirect3DDevice9*){return false;}
+bool pendingRawSceneDepth=false;
+bool R7RetirePendingRawSceneDepth(IDirect3DDevice9*);
 template<class Draw> bool R7TryRawIndependentRaster(IDirect3DDevice9*,Draw&,DWORD,bool,D3DCOLOR,float,DWORD,HRESULT&){return false;}
 bool R7RetirePendingRawIndependentGraph(IDirect3DDevice9*,bool=false){return false;}
 std::uint64_t ExternalAtomicReplayEpoch=0;
+bool R7RetirePendingRawSceneDepth(IDirect3DDevice9*){
+    if(!pendingRawSceneDepth)return false;
+    pendingRawSceneDepth=false;ExternalAtomicReplayEpoch=0;return true;
+}
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 OutRunVR::DepthClearReplayStamp LastMainDepthClearStamp{};
 DWORD writes = 0, expectedAtCall = 0;
@@ -510,6 +516,17 @@ int main() {
         disjointRaw=false;++auxCases;
     }
     assert(auxCases==4);
+    // The real offscreen handoff is tested by the scene harness. Here
+    // exercise the raw dispatcher: pending physical depth handoff must
+    // retire before any candidate getter or duplicate stock draw.
+    for(bool right:{false,true}){
+        game.rt=right?&rightColor:&leftColor;game.depth=nullptr;
+        game.rtGets=game.depthGets=0;
+        ExternalAtomicReplayEpoch=PresentEpoch=77;pendingRawSceneDepth=true;
+        unsigned stock=0;auto op=[&](){++stock;return -17;};
+        assert(R7ExecuteRawCandidateVb(&game,op)==-17&&stock==1);
+        assert(!pendingRawSceneDepth&&!ExternalAtomicReplayEpoch&&!game.rtGets&&!game.depthGets);
+    }
     // Actual raw caller selects the scene transaction and vetoes dirty stock.
     for(bool dirty:{false,true}){
         sceneRaw=true;sceneRawDirty=dirty;
