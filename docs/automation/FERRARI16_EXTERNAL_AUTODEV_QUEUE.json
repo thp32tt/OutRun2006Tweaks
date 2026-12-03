@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 254,
-      "latest_material_sha": "4f0faf39e37fdb078dd790dc3ef9e3f8cb9235bf",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_194_FOCUSED; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_79_FOCUSED; EXACT_SHA_CI_IN_PROGRESS",
-      "next_focus": "Extend native pending graph to fresh raw RT0 with tracked shadow reconciliation and/or occupied secondary replacement using exact old/new COM creation identity and no stale detached publication. Extend safe new non-discard Z only with full depth/stencil initialization and exact physical ownership; continue per-eye shadow/passenger/HUD production composition. Keep DISCARD-Z fail-closed, v0.03, fallback, ABI and final exact-SHA gates."
+      "debug_cycles": 255,
+      "latest_material_sha": "8adf5f1b57070cd78e5e9938e098ca982af57744",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_47_FINAL_FOCUSED; INTERMEDIATE_234_PASS; FINAL_COMBINED_TIMEOUT; EXACT_SHA_CI_IN_PROGRESS",
+      "next_focus": "Connect newly attached non-discard Z/INTZ in exact native depthless producer graph only with creation/device/size/format proof and full color + depth/stencil initialization; preserve raw/normal shadow reconciliation and no stale depth credit. Continue actual per-eye shadow/passenger/HUD composition and retained/new Z lifecycle; do not enable production or DISCARD-Z without full proof."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T11:30:00+09:00",
+  "last_updated_kst": "2026-12-03T12:00:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 255,
+      "base_head": "a4ea009e5a3df85f5d29956fa6121a894c86161c",
+      "source_material_sha": "8adf5f1b57070cd78e5e9938e098ca982af57744",
+      "source_commits": [
+        "8adf5f1b57070cd78e5e9938e098ca982af57744"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "bf3818067c254acbfb876f1caec407318045b6af",
+        "tests/r7_auxiliary_fill_provenance_test.py": "439e5b71a4e541d4525de4d868573c6280bc85ed"
+      },
+      "focus": "A2/A3/A4 native occupied secondary and fresh RT0 replacement, raw physical primary shadow handoff",
+      "implementation": "Actual SetRenderTargetDest -> R7TryRawIndependentDetach accepts exact creation-proven replacement of occupied MRT or primary RT0 on native depthless graph. New output requires full clear, old replaced output intentionally receives no detached pixel credit. Capture old dimensions before release; check exact new tag, uniqueness, device, geometry, WVP and physical graph before/after bind. Raw RT0 records comparison-only old normal shadow; raw clear/draw may proceed on exact verified graph, normal SetRT0 must reconcile exact new target before further binds. Unauthorized RT/Z binds while raw RT shadow outstanding retire candidate even after clear. Final normal main RT0 switch after new primary was adopted permits verified detach publication; both eye shared consumers exercised. New/changed physical proof fails closed; original HRESULT and one stock bind, v0.03, ABI, activation guards unchanged.",
+      "test": "Intermediate C++17 extracted mock D3D9 regression PASS 234 (40 added replacement cases plus 194 inherited). Final changed source focused PASS 47 (40 replacement cases + 7 shadow, raw draw, normal clear, unauthorized RT/Z, post-bind tag mutation cases). Final combined 241-case run timed out at 95 s; not claimed passed. N100 focused only because ChatGPT local GitHub DNS unavailable. No full Windows TU/GPU/HMD test.",
+      "ci": "Exact source push: HUD 47026721060, Build 47026721095, Package 47026721049, All-car 47026721117 in_progress. Automatic workflows unchanged. Scoreboard latest AI2 2964 +0 = 2964.",
+      "remaining": "A2/A3/A4 IN_PROGRESS inactive. New non-discard Z/INTZ attachment proof and complete full depth/stencil initialization, native per-eye composition breadth, DISCARD-Z reconstruction, physical GPU 120fps, final exact-SHA Windows/package/HMD outstanding. No private assets published.",
+      "next_source_action": "Connect newly attached non-discard Z/INTZ in exact native depthless producer graph only with creation/device/size/format proof and full color + depth/stencil initialization; preserve raw/normal shadow reconciliation and no stale depth credit. Continue actual per-eye shadow/passenger/HUD composition and retained/new Z lifecycle; do not enable production or DISCARD-Z without full proof."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 254,
       "base_head": "99a667f60a0c080c378bfec8ca695270de84f60f",
       "source_material_sha": "4f0faf39e37fdb078dd790dc3ef9e3f8cb9235bf",
@@ -911,26 +930,6 @@
       "ci": "Exact source push: package 47021252324, Build 47021252289, all-car regression 47021252386, HUD inspector 47021252337 all in_progress. Existing CI unchanged. AI2 2959 +0 = 2959.",
       "remaining": "A2/A3/A4 IN_PROGRESS inactive. Fresh raw RT0/occupied secondary replacement and new non-discard Z ownership remain unsupported; DISCARD-Z reconstruction, actual GPU 120fps, final exact-SHA Windows/package/HMD outstanding. No private assets published.",
       "next_source_action": "Extend native pending graph to fresh raw RT0 with tracked shadow reconciliation and/or occupied secondary replacement using exact old/new COM creation identity and no stale detached publication. Extend safe new non-discard Z only with full depth/stencil initialization and exact physical ownership; continue per-eye shadow/passenger/HUD production composition. Keep DISCARD-Z fail-closed, v0.03, fallback, ABI and final exact-SHA gates."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 253,
-      "base_head": "5a58ef7ee3e91d44464a2886dc37568dc3b898bb",
-      "source_material_sha": "1f229419ac7c0b968800c6f4fba8bbe42000c9cf",
-      "source_commits": [
-        "1f229419ac7c0b968800c6f4fba8bbe42000c9cf"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "0d1c8c61b5bd1f0d7080d9e1fd9ef079de42620d",
-        "tests/r7_auxiliary_fill_provenance_test.py": "f8b951efa24fa4c38f13b6334f3f26f5c96b1683",
-        "tests/r7_external_vehicle_stage_transport_test.py": "2b6bfb59ccc7ff3e44ed3c96333b449737bacbf1"
-      },
-      "focus": "A2/A3/A4 native mixed secondary MRT addition and actual raw/normal full Clear, shared consumer and native copy ticket recovery",
-      "implementation": "Actual R7 SetRenderTargetDest -> R7TryRawIndependentDetach now adopts a fresh tagged level-zero secondary RTT into an empty slot of exact native depthless graph, after device/size/creation/alias and physical RT/Z geometry/WVP checks. No pixel receipt until R7TryRawIndependentRaster verifies a full color Clear in raw or normal ClearDest; uninitialized graph rejects Draw/unsupported bind and retires candidate. New RTT credit only after verified physical detach; tested shared sampler consumption for both eyes after normal tracking reconciliation. Actual scene-derived StretchRect and explicit live-eye StretchRect/ColorFill owners now abandon their own failed reservation only if native key/group/entry/depth match. Existing stock call/HRESULT, v0.03, ABI and activation guards retained.",
-      "test": "Actual extracted C++17 mock D3D9: 174 focused raw/mixed cases including 20 fresh attachment cases and two-eye sampler consumption; 20 copy/fill ticket cases, 76 actual stage transport PASS at final source. Earlier during batch 140 affected auxiliary and 22 normal/offscreen ticket PASS before copy cleanup addition. N100 targeted compile only; normal ClearDest helper executed in auxiliary fixture, outer production caller compiled in stage fixture with stub. No full Windows TU/GPU/HMD test.",
-      "ci": "Exact source push: package 47017509131, Build 47017509012, all-car regression 47017508936, HUD inspector 47017509061 all in_progress; existing workflows unchanged. Score +0, previous confirmed AI2 2959.",
-      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Fresh raw RT0, replacing occupied secondary, multiple pending additions and new Z attachment ownership not implemented. DISCARD-Z reconstruction, actual GPU 120fps, final exact-SHA Windows/package/HMD outstanding. No private assets published.",
-      "next_source_action": "Extend proven native mixed producer graph from empty secondary addition to multiple pending outputs and/or fresh RT0 transition with complete creation identity and full-clear gate; cover normal depth shadow reconciliation and retained/new non-discard Z only with exact ownership. Audit main Clear early-return ticket cancellation; continue native shadow/passenger/HUD per-eye composition and safe fallback. Keep DISCARD-Z fail-closed, v0.03, ABI and final exact-SHA gates."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1415,6 +1414,25 @@
         "ci": "Exact source push: package 47021252324, Build 47021252289, all-car regression 47021252386, HUD inspector 47021252337 all in_progress. Existing CI unchanged. AI2 2959 +0 = 2959.",
         "remaining": "A2/A3/A4 IN_PROGRESS inactive. Fresh raw RT0/occupied secondary replacement and new non-discard Z ownership remain unsupported; DISCARD-Z reconstruction, actual GPU 120fps, final exact-SHA Windows/package/HMD outstanding. No private assets published.",
         "next_source_action": "Extend native pending graph to fresh raw RT0 with tracked shadow reconciliation and/or occupied secondary replacement using exact old/new COM creation identity and no stale detached publication. Extend safe new non-discard Z only with full depth/stencil initialization and exact physical ownership; continue per-eye shadow/passenger/HUD production composition. Keep DISCARD-Z fail-closed, v0.03, fallback, ABI and final exact-SHA gates."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 255,
+        "base_head": "a4ea009e5a3df85f5d29956fa6121a894c86161c",
+        "source_material_sha": "8adf5f1b57070cd78e5e9938e098ca982af57744",
+        "source_commits": [
+          "8adf5f1b57070cd78e5e9938e098ca982af57744"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "bf3818067c254acbfb876f1caec407318045b6af",
+          "tests/r7_auxiliary_fill_provenance_test.py": "439e5b71a4e541d4525de4d868573c6280bc85ed"
+        },
+        "focus": "A2/A3/A4 native occupied secondary and fresh RT0 replacement, raw physical primary shadow handoff",
+        "implementation": "Actual SetRenderTargetDest -> R7TryRawIndependentDetach accepts exact creation-proven replacement of occupied MRT or primary RT0 on native depthless graph. New output requires full clear, old replaced output intentionally receives no detached pixel credit. Capture old dimensions before release; check exact new tag, uniqueness, device, geometry, WVP and physical graph before/after bind. Raw RT0 records comparison-only old normal shadow; raw clear/draw may proceed on exact verified graph, normal SetRT0 must reconcile exact new target before further binds. Unauthorized RT/Z binds while raw RT shadow outstanding retire candidate even after clear. Final normal main RT0 switch after new primary was adopted permits verified detach publication; both eye shared consumers exercised. New/changed physical proof fails closed; original HRESULT and one stock bind, v0.03, ABI, activation guards unchanged.",
+        "test": "Intermediate C++17 extracted mock D3D9 regression PASS 234 (40 added replacement cases plus 194 inherited). Final changed source focused PASS 47 (40 replacement cases + 7 shadow, raw draw, normal clear, unauthorized RT/Z, post-bind tag mutation cases). Final combined 241-case run timed out at 95 s; not claimed passed. N100 focused only because ChatGPT local GitHub DNS unavailable. No full Windows TU/GPU/HMD test.",
+        "ci": "Exact source push: HUD 47026721060, Build 47026721095, Package 47026721049, All-car 47026721117 in_progress. Automatic workflows unchanged. Scoreboard latest AI2 2964 +0 = 2964.",
+        "remaining": "A2/A3/A4 IN_PROGRESS inactive. New non-discard Z/INTZ attachment proof and complete full depth/stencil initialization, native per-eye composition breadth, DISCARD-Z reconstruction, physical GPU 120fps, final exact-SHA Windows/package/HMD outstanding. No private assets published.",
+        "next_source_action": "Connect newly attached non-discard Z/INTZ in exact native depthless producer graph only with creation/device/size/format proof and full color + depth/stencil initialization; preserve raw/normal shadow reconciliation and no stale depth credit. Continue actual per-eye shadow/passenger/HUD composition and retained/new Z lifecycle; do not enable production or DISCARD-Z without full proof."
       }
     ]
   },
