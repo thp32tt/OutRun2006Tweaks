@@ -705,7 +705,7 @@ template<class Draw,class Deferred>HRESULT R7ExecuteAuxiliaryClear(IDirect3DDevi
 template<class Draw>bool R7TrySceneAuxiliaryRaster(IDirect3DDevice9*,Draw&,bool,HRESULT&,bool&,DWORD,bool,bool,bool,bool,D3DCOLOR,float,DWORD){return false;}
 R7CandidateSeedResult R7BeginExternalAtomicResourceTransaction(IDirect3DDevice9*,const D3DVIEWPORT9&,DWORD,D3DCOLOR,float,DWORD){assert(false);return R7CandidateSeedResult::Unavailable;}
 struct UpperClearHook{
- unsigned privateCalls=0,stockCalls=0;bool failPrivateRight=false,mutateStockRight=false,retireRight=false;
+ unsigned privateCalls=0,stockCalls=0;bool failPrivateRight=false,mutateStockRight=false,retireRight=false,dirtyPrivateLeft=false;
  RECT expected{};bool exactClip=true;
  template<class H>H stdcall(IDirect3DDevice9* d,DWORD,const D3DRECT*,DWORD flags,D3DCOLOR color,float,DWORD){
   assert(flags&&!(flags&~(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL)));
@@ -713,7 +713,9 @@ struct UpperClearHook{
   bool candidate=d->rt==ExternalAtomicCandidates.eyes[0].color||d->rt==ExternalAtomicCandidates.eyes[1].color;
   bool right=d->rt==RightEyeSurface||d->rt==ExternalAtomicCandidates.eyes[1].color;
   assert(d->rt&&(!exactClip||std::memcmp(&d->scissor,&expected,sizeof(expected))==0));
-  if(candidate){++privateCalls;if(right&&failPrivateRight)return E_FAIL;}else{++stockCalls;}
+  if(candidate){++privateCalls;if(right&&failPrivateRight)return E_FAIL;
+   if(!right&&dirtyPrivateLeft)d->clipSetFail=true;
+  }else{++stockCalls;}
   if(flags&D3DCLEAR_TARGET)d->rt->pixels=color;
   if(flags&(D3DCLEAR_ZBUFFER|D3DCLEAR_STENCIL))++d->depth->draws;
   if(!candidate&&right&&mutateStockRight)--d->scissor.right;
@@ -3048,7 +3050,7 @@ int main(){unsigned cases=0;
     // Actual top-level ClearDest with retained scene Z and physical
     // color/depth Clear: reset clip on both RT switches, preserve both
     // candidate/stock eyes, and reject no-op restore or reentrant retirement.
-    for(unsigned mode=0;mode<3;++mode)for(unsigned fault=0;fault<6;++fault){
+    for(unsigned mode=0;mode<3;++mode)for(unsigned fault=0;fault<7;++fault){
         Fixture f;NativeVehicleStockReplay receipt{};
         assert(BeginNativeVehicleReplacement(&f.d,f.input,receipt));
         receipt.model=2;receipt.orderedStage=receipt.opaqueStaged=receipt.glassStaged=true;
@@ -3061,6 +3063,7 @@ int main(){unsigned cases=0;
         ClearHook.failPrivateRight=fault==1;ClearHook.mutateStockRight=fault==2;ClearHook.retireRight=fault==3;
         if(fault==4)f.d.clipSetNoOp=true;
         if(fault==5)f.d.clipSetFail=true;
+        ClearHook.dirtyPrivateLeft=fault==6;
         // No-op/failing setters also affect seed restoration, so no
         // assumption about how many private calls escape in those cases.
         ScopedNativeVehicleStockReplay owner(receipt);
@@ -3069,6 +3072,8 @@ int main(){unsigned cases=0;
         if(fault==0){assert(hr==S_OK&&receipt.Ready()&&ClearHook.privateCalls==2&&ClearHook.stockCalls==2);
             assert(f.priv[0].pixels==37&&f.priv[1].pixels==37&&f.stock[0].pixels==37&&f.stock[1].pixels==37);}
         else{assert(!receipt.Ready()||!ExternalAtomicReplayEpoch||fault==3);}
+        if(fault!=3)assert(!receipt.openRasterTicket);
+        if(fault==6)assert(hr==E_FAIL&&ClearHook.privateCalls==1&&!ClearHook.stockCalls&&receipt.failed);
         if(fault<=2){assert(f.d.rt==&f.stock[0]&&f.d.depth==(mode?&f.stockZ[0]:nullptr)&&
             !std::memcmp(&f.d.scissor,&ClearHook.expected,sizeof(RECT)));
             if(fault==1)assert(hr==S_OK&&ClearHook.stockCalls==2&&!ExternalAtomicReplayEpoch);

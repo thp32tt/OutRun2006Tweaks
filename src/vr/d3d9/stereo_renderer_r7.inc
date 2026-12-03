@@ -4802,7 +4802,7 @@ namespace OutRunVRStereo
             const auto& pair=ExternalAtomicCandidates;
             const auto* active=ActiveNativeVehicleStockReplay;
             if(InternalStereoPass||!IsGameDevice(device)||pair.device!=device||
-                !proof.Current()||!proof.awaitingUnbind||!proof.samplerIndependent||
+                !proof.Current()||!proof.awaitingUnbind||
                 !proof.independentSlots||proof.independentSlots>4||!active||
                 active!=proof.rawIndependentOwner||!active->key.Same(proof.rawIndependentKey)||
                 pair.sceneTransferInFlight||R7CandidateResetInFlight||R7VehicleStageInFlight||
@@ -4815,6 +4815,16 @@ namespace OutRunVRStereo
                 !native.key.Same(proof.rawIndependentKey))return false;
             bool secondaryBound=false;
             for(UINT n=1;n<proof.independentSlots;++n)secondaryBound|=proof.independentColors[n]!=nullptr;
+            // Pending outputs have no pixel receipt. Only edit the depthless
+            // auxiliary graph or reconcile its physically detached Z; never
+            // switch to main or restore main Z until a full Clear succeeds.
+            if(!proof.samplerIndependent){
+                if(proof.independentReplacement||proof.independentDepth||
+                    TrackedRenderTarget!=proof.independentColors[0])return false;
+                if(slot>0&&slot<proof.independentSlots)
+                    return requested?!proof.independentColors[slot]:proof.independentColors[slot]!=nullptr;
+                return slot==4&&!requested&&TrackedDepthStencil;
+            }
             // Normal secondary detach may finish a physically owned raw
             // graph; the normal hook updates its own tracked MRT bit.
             if(slot>0&&slot<proof.independentSlots)
@@ -4862,7 +4872,7 @@ namespace OutRunVRStereo
             if((!rawStock&&!handoff)||!IsGameDevice(device)||pair.device!=device||
                 R7CandidateResetInFlight||R7VehicleStageInFlight||pair.sceneTransferInFlight||
                 ActiveExternalStereoMesh||FrameStereoIncomplete||FrameRightDrawFailed||
-                !proof.Current()||!proof.awaitingUnbind||!proof.samplerIndependent||
+                !proof.Current()||!proof.awaitingUnbind||
                 !proof.independentSlots||proof.independentSlots>4||
                 !active||active!=proof.rawIndependentOwner||!active->key.Same(proof.rawIndependentKey)||
                 active->openRasterTicket||OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)||
@@ -4876,6 +4886,12 @@ namespace OutRunVRStereo
             if(!primary)return false;
             auto* old=depthBind?proof.independentDepth:(slot?proof.independentColors[slot]:primary);
             const bool terminal=proof.independentReplacement!=nullptr;
+            const bool pending=!proof.samplerIndependent;
+            // A pending graph is still a binding witness. It can add or
+            // cancel secondary outputs, or reconcile null Z, but cannot
+            // hand off RT0, restore Z, or publish any detached color.
+            if(pending&&(terminal||proof.independentDepth||primary!=TrackedRenderTarget||
+                (depthBind?requested!=nullptr:(!slot||bool(requested)==bool(old)))))return false;
             if(terminal&&!depthBind&&!slot&&!handoff)return false;
             bool secondaryBound=false;
             for(UINT n=1;n<proof.independentSlots;++n)secondaryBound|=proof.independentColors[n]!=nullptr;
@@ -5049,9 +5065,11 @@ namespace OutRunVRStereo
                 }
             }else if(detachColor){
                 // No raw depth texture is ever published as a shared color.
-                R7AuxiliaryFillProof published{detachedId,epoch,generation,boundary,serial,false,true};
-                published.surface=old;
-                R7PublishSharedSamplerProof(published);
+                if(!pending){
+                    R7AuxiliaryFillProof published{detachedId,epoch,generation,boundary,serial,false,true};
+                    published.surface=old;
+                    R7PublishSharedSamplerProof(published);
+                }
                 proof.independentColors[slot]=nullptr;proof.independentIds[slot]=0;
                 if(!slot)proof.independentReplacement=requested;
             }
@@ -11648,27 +11666,41 @@ const auto deadline=GetTickCount64()+1;
             auto leftClearResult=R7CandidateSeedResult::Unavailable;
             if(ExternalAtomicReplayEpoch==PresentEpoch){
                 leftClearReceipt=R7CaptureNativeMainClear(device,flags,count==0&&!rects,color,z,stencil);
-                if(!clearCurrent()){retiredClear();return E_FAIL;}
+                if(!clearCurrent()){
+                    R7CompleteNativeMainClear(device,leftClearReceipt,0,R7CandidateSeedResult::Unavailable,E_FAIL);
+                    retiredClear();return E_FAIL;
+                }
                 leftClearResult=R7ReplayInactiveEye(device,0,TrackedRenderTarget,TrackedDepthStencil,clearCall,
                     false,!TrackedDepthStencil&&flags==D3DCLEAR_TARGET);
-                if(!clearCurrent()){retiredClear();return E_FAIL;}
+                if(!clearCurrent()){
+                    R7CompleteNativeMainClear(device,leftClearReceipt,0,R7CandidateSeedResult::Unavailable,E_FAIL);
+                    retiredClear();return E_FAIL;
+                }
                 if(leftClearResult!=R7CandidateSeedResult::Seeded)ExternalAtomicReplayEpoch=0;
                 if(leftClearResult==R7CandidateSeedResult::DirtyRestore){
+                    R7CompleteNativeMainClear(device,leftClearReceipt,0,R7CandidateSeedResult::Unavailable,E_FAIL);
                     RightDepthSynchronized=false;RightStencilSynchronized=false;
                     LastMainDepthClearStamp.Invalidate();
                     NoteRestoreFailure("external inactive LEFT clear");
                     return E_FAIL;
                 }
             }
-            if(!clearCurrent()){retiredClear();return E_FAIL;}
+            if(!clearCurrent()){
+                    R7CompleteNativeMainClear(device,leftClearReceipt,0,R7CandidateSeedResult::Unavailable,E_FAIL);
+                    retiredClear();return E_FAIL;
+                }
             const bool nativeClearClip=leftClearReceipt.ticket.owner!=nullptr;
             if(nativeClearClip&&(!R7VerifyNativeOuterRestore(device,TrackedRenderTarget,
                 TrackedDepthStencil,leftClearReceipt.viewport,clearGeneration,&leftClearReceipt.scissor)||
                 !clearCurrent())){
+                R7CompleteNativeMainClear(device,leftClearReceipt,0,R7CandidateSeedResult::Unavailable,E_FAIL);
                 retiredClear();return E_FAIL;
             }
             const HRESULT leftHr=clearCall();
-            if(!clearCurrent()){retiredClear();return leftHr;}
+            if(!clearCurrent()){
+                R7CompleteNativeMainClear(device,leftClearReceipt,0,R7CandidateSeedResult::Unavailable,E_FAIL);
+                retiredClear();return leftHr;
+            }
             R7CompleteNativeMainClear(device,leftClearReceipt,0,leftClearResult,leftHr);
             if(!clearCurrent()){retiredClear();return leftHr;}
             if(SUCCEEDED(leftHr))RecordFullMainDepthClear(device,count,rects,flags,z,stencil);
@@ -11733,7 +11765,10 @@ const auto deadline=GetTickCount64()+1;
                 }
                 if(!rightCurrent())rightHr=E_FAIL;
                 if(SUCCEEDED(rightHr)&&!candidateDirty)rightHr=clearCall();
-                if(!rightCurrent()){retiredClear();return E_FAIL;}
+                if(!rightCurrent()){
+                    R7CompleteNativeMainClear(device,rightClearReceipt,1,R7CandidateSeedResult::Unavailable,E_FAIL);
+                    retiredClear();return E_FAIL;
+                }
                 rightClearStockVerified=R7NativeMainClearStockState(device,rightClearReceipt,1,
                     rightClearResult,rightHr);
                 restoreOk=RestoreRightPassState(device,savedRt,savedDepth,savedViewport,nullptr,false,rightGeneration,clearFrame);
@@ -11744,7 +11779,10 @@ const auto deadline=GetTickCount64()+1;
                 }else if(restoreOk&&rightClearReceipt.ticket.owner)
                     restoreOk=R7VerifyNativeOuterRestore(device,savedRt,savedDepth,savedViewport,rightGeneration);
             }
-            if(!rightCurrent()){retiredClear();return E_FAIL;}
+            if(!rightCurrent()){
+                R7CompleteNativeMainClear(device,rightClearReceipt,1,R7CandidateSeedResult::Unavailable,E_FAIL);
+                retiredClear();return E_FAIL;
+            }
             R7CompleteNativeMainClear(device,rightClearReceipt,1,rightClearResult,
                 restoreOk&&!candidateDirty&&rightClearStockVerified?rightHr:E_FAIL,true);
             if(!rightCurrent()){retiredClear();return E_FAIL;}
