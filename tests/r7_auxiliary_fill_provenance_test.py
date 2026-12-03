@@ -329,7 +329,7 @@ struct R7AtomicCandidatePair{struct Eye{IDirect3DSurface9* color;IDirect3DSurfac
  Eye eyes[2]{{&cl,&czl},{&cr,&czr}};
  IDirect3DSurface9* provenLiveColor[2]{&left,&right},*provenLiveDepth[2]{&ld,&rd};
  struct SceneCopy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;std::uint64_t id=0,epoch=0,boundary=0,serial=0;IDirect3DTexture9* stockTexture=nullptr,*mirrorTexture=nullptr;IDirect3DSurface9* stockDepth=nullptr,*mirrorDepth=nullptr;std::uint64_t depthSerial=0;IDirect3DTexture9* stockDepthTexture=nullptr,*mirrorDepthTexture=nullptr;std::uint64_t depthTextureId=0,depthTextureEpoch=0;bool colorValid=true;} sceneCopies[8]{};
- struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0,revision=0;} sharedSamples[8]{};
+ struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0,revision=0;IDirect3DTexture9* parent=nullptr;D3DSURFACE_DESC descriptor{};} sharedSamples[8]{};
  void ClearSharedSamples(){for(auto& e:sharedSamples)e={};}bool sceneTransferInFlight=false;
  IDirect3DDevice9* device=&game;std::uint64_t generation=1;UINT simultaneousTargets=4;DWORD sceneSamplerMask=0x1fffff;
 } ExternalAtomicCandidates;
@@ -6857,7 +6857,7 @@ int main(){
  }
  // Same-entry distinct tagged Z replacement retains only initialized colors.
  // Both normal and raw+normal paths use the actual binding hooks.
- for(bool rawReplace:{false,true})for(unsigned fault=0;fault<15;++fault){
+ for(bool rawReplace:{false,true})for(unsigned fault=0;fault<19;++fault){
   reset();useActualMainSeed=true;using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
@@ -6927,7 +6927,7 @@ int main(){
        if(fault==14)thirdTexture.level=&fourth;
        return S_OK;};
       assert(R7TryNormalIndependentDepthDraw(&game,draw,hr)&&hr==S_OK&&draws==1);
-      if(fault==10||fault>=12)assert(!ExternalAtomicReplayEpoch&&!R7AuxiliaryFill.Current());
+      if(fault==10||(fault>=12&&fault<=14))assert(!ExternalAtomicReplayEpoch&&!R7AuxiliaryFill.Current());
       else{
        assert(R7AuxiliaryFill.Current()&&replay.sharedAuxiliary==3);
        if(fault==11){
@@ -6937,12 +6937,19 @@ int main(){
        }else{
         assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
         {InternalPassScope raw;assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);}
+        if(fault==15)fourth.desc.Width=799;
+        if(fault==16)fourthTexture.wrongDevice=true;
         assert(SetRenderTargetDest(&game,0,&left)==S_OK);
+        if(fault==15||fault==16){assert(!ExternalAtomicReplayEpoch&&!R7SharedInputIdentity(&fourth).Valid());}
+        else{
         assert(R7SharedInputIdentity(&fourth).Valid()&&R7SharedInputIdentity(&third).Valid()&&!R7SharedInputIdentity(&auxZ2).Valid());
         game.samples[0]=&fourthTexture;game.samples[20]=&thirdTexture;
         bool dirty=false;unsigned consumed=0;auto consume=[&](){++consumed;return S_OK;};
-        for(unsigned eye=0;eye<2;++eye)assert(R7ExecuteSceneSamplerDraw(&game,eye,consume,dirty)==S_OK&&!dirty);
-        assert(consumed==2);
+        if(fault==17)fourth.desc.Width=799;
+        if(fault==18)fourthTexture.wrongDevice=true;
+        for(unsigned eye=0;eye<2;++eye)assert(R7ExecuteSceneSamplerDraw(&game,eye,consume,dirty)==(fault>=17?E_FAIL:S_OK)&&!dirty);
+        assert(consumed==(fault>=17?0u:2u));
+        }
        }
       }
      }

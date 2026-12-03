@@ -1898,7 +1898,7 @@ namespace OutRunVRStereo
             // Bounded per-resource mono receipts. Identity is never dereferenced
             // without a fresh physical surface lease and creation-tag check.
             struct SharedSample {std::uint64_t id=0,epoch=0,boundary=0;
-                IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0,revision=0;} sharedSamples[8]{};
+                IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0,revision=0;IDirect3DTexture9* parent=nullptr;D3DSURFACE_DESC descriptor{};} sharedSamples[8]{};
             void ClearSharedSamples() noexcept {for(auto& e:sharedSamples)e={};}
             bool sceneTransferInFlight=false,liveProofInFlight=false;
             IDirect3DDevice9* device=nullptr; // non-owning; Reset retires pair
@@ -3108,6 +3108,11 @@ namespace OutRunVRStereo
             bool firstIndependentColorRetained=false; // initialized colors, new Z not yet seeded
             IDirect3DTexture9* firstIndependentDepthParent=nullptr; // comparison-only tagged parent witness
             unsigned firstIndependentGroup=0,firstIndependentEntry=0,firstIndependentDepth=0;
+            // Comparison-only output witnesses from the physical native raster.
+            IDirect3DTexture9* independentParents[4]{};
+            D3DSURFACE_DESC independentDescs[4]{};
+            IDirect3DTexture9* detachedParent=nullptr;
+            D3DSURFACE_DESC detachedDesc{};
             bool Current() const noexcept {
                 return id&&epoch&&epoch==PresentEpoch&&ExternalAtomicReplayEpoch==epoch&&
                     generation==ExternalAtomicCandidates.generation&&boundary==R7CandidateBoundarySerial&&
@@ -3154,13 +3159,13 @@ namespace OutRunVRStereo
                     if(entry.id==proof.id&&entry.surface==proof.surface&&
                         entry.epoch==proof.epoch&&entry.boundary==proof.boundary&&
                         entry.generation==proof.generation&&entry.revision)return;
-                    entry={proof.id,proof.epoch,proof.boundary,proof.surface,proof.generation,proof.serial};return;
+                    entry={proof.id,proof.epoch,proof.boundary,proof.surface,proof.generation,proof.serial,proof.detachedParent,proof.detachedDesc};return;
                 }
                 if(!empty&&(!entry.id||entry.epoch!=proof.epoch||entry.boundary!=proof.boundary||entry.generation!=proof.generation))empty=&entry;
             }
             // Capacity exhaustion is a conservative decline, not eviction
             // of another producer that may still be sampled this frame.
-            if(empty)*empty={proof.id,proof.epoch,proof.boundary,proof.surface,proof.generation,proof.serial};
+            if(empty)*empty={proof.id,proof.epoch,proof.boundary,proof.surface,proof.generation,proof.serial,proof.detachedParent,proof.detachedDesc};
         }
         OutRunVR::DinoSidecar::NativeSharedAuxiliaryInput R7SharedInputIdentity(
             IDirect3DSurface9* surface,std::uint64_t id=0) noexcept
@@ -5112,6 +5117,8 @@ namespace OutRunVRStereo
                     descs[n].MultiSampleType==D3DMULTISAMPLE_NONE&&!descs[n].MultiSampleQuality;
                 ReleaseCom(owner);ReleaseCom(actual);
                 for(UINT k=0;k<n;++k)if(parents[n]&&parents[n]==parents[k])ok=false;
+                if(graph.independentParents[n])ok=ok&&parents[n]==graph.independentParents[n]&&
+                    sameDesc(descs[n],graph.independentDescs[n]);
                 if(!capture)ok=ok&&parents[n]==completion.boundParents[n]&&sameDesc(descs[n],completion.boundDescs[n]);
                 ok=ok&&current();
             }
@@ -5382,17 +5389,27 @@ namespace OutRunVRStereo
             // subsequent getter. No stale pointer dereference after Release.
             IDirect3DSurface9* retained=nullptr;
             IDirect3DTexture9* detachedParent=nullptr; // exact identity, no dereference
+            D3DSURFACE_DESC detachedDesc{};
             const bool detachColor=!depthBind&&(!terminal||slot)&&old&&old!=requested;
             const auto detachedId=detachColor?proof.independentIds[slot]:0;
             if(detachColor){
                 retained=old;retained->AddRef();
                 std::uint64_t actualId=detachedId;
                 IDirect3DTexture9* parent=nullptr;
+                IDirect3DDevice9* owner=nullptr;
                 const bool exact=current(before)&&R7SceneTextureProof(retained,actualId,&parent)&&
-                    parent&&actualId==detachedId&&current(before);
+                    parent&&actualId==detachedId&&current(before)&&
+                    SUCCEEDED(parent->GetDevice(&owner))&&owner==device&&current(before)&&
+                    SUCCEEDED(retained->GetDesc(&detachedDesc))&&current(before)&&
+                    (!proof.independentParents[slot]||
+                     (parent==proof.independentParents[slot]&&R7AuxiliaryDescriptorSame(detachedDesc,proof.independentDescs[slot])));
                 detachedParent=parent;
-                ReleaseCom(parent);
-                if(!exact||!current(before)){ReleaseCom(retained);return decline();}
+                ReleaseCom(owner);ReleaseCom(parent);
+                D3DSURFACE_DESC after{};std::uint64_t tag=0;
+                if(!exact||!current(before)||!R7ReadAuxiliaryCreation(retained,tag)||tag!=detachedId||
+                    FAILED(retained->GetDesc(&after))||!R7AuxiliaryDescriptorSame(detachedDesc,after)||!current(before)){
+                    ReleaseCom(retained);return decline();
+                }
             }
             if(cancelDepth||replaceDepth){retained=old;retained->AddRef();}
             if(proof.independentDepth&&proof.depthFlags){
@@ -5442,6 +5459,7 @@ namespace OutRunVRStereo
             auto* expectedDepth=depthBind?requested:proof.independentDepth;
             if(addColor&&ok){
                 proof.independentColors[slot]=requested;proof.independentIds[slot]=addedId;
+                proof.independentParents[slot]=nullptr;proof.independentDescs[slot]={};
                 if(!slot){
                     proof.surface=requested;proof.id=addedId;
                     proof.rawIndependentRtShadow=rawStock?shadowRt:nullptr;
@@ -5456,9 +5474,15 @@ namespace OutRunVRStereo
             if(ok&&retained&&!cancelDepth&&!replaceDepth){
                 std::uint64_t id=detachedId;
                 IDirect3DTexture9* parent=nullptr;
+                IDirect3DDevice9* owner=nullptr;D3DSURFACE_DESC desc{};
                 ok=R7SceneTextureProof(retained,id,&parent)&&parent&&parent==detachedParent&&id==detachedId&&
+                    current(serial)&&SUCCEEDED(parent->GetDevice(&owner))&&owner==device&&current(serial)&&
+                    SUCCEEDED(retained->GetDesc(&desc))&&R7AuxiliaryDescriptorSame(desc,detachedDesc)&&
                     current(serial)&&R7AuxiliaryUnbound(device,retained)&&current(serial);
-                ReleaseCom(parent);
+                ReleaseCom(owner);ReleaseCom(parent);
+                std::uint64_t afterId=0;
+                ok=ok&&current(serial)&&R7ReadAuxiliaryCreation(retained,afterId)&&afterId==id&&
+                    SUCCEEDED(retained->GetDesc(&desc))&&R7AuxiliaryDescriptorSame(desc,detachedDesc)&&current(serial);
             }
             // The full MRT/Z graph above already proves detachment; the
             // color-only auxiliary eligibility test cannot validate Z.
@@ -5509,6 +5533,7 @@ namespace OutRunVRStereo
                 if(!pending){
                     R7AuxiliaryFillProof published{detachedId,epoch,generation,boundary,serial,false,true};
                     published.surface=old;
+                    published.detachedParent=detachedParent;published.detachedDesc=detachedDesc;
                     if(publication){
                         publication->device=device;publication->receipt=published;publication->native=native;
                         publication->shadowRt=slot?shadowRt:requested;publication->shadowZ=shadowZ;
@@ -5516,6 +5541,7 @@ namespace OutRunVRStereo
                     }else R7PublishSharedSamplerProof(published);
                 }
                 proof.independentColors[slot]=nullptr;proof.independentIds[slot]=0;
+                proof.independentParents[slot]=nullptr;proof.independentDescs[slot]={};
                 if(!slot)proof.independentReplacement=requested;
             }
             // Keep the remaining bound graph for the next raw detach.
@@ -5574,12 +5600,16 @@ namespace OutRunVRStereo
             if(!publication.held||publication.held!=publication.receipt.surface)return false;
             auto id=publication.receipt.id;
             IDirect3DTexture9* parent=nullptr;IDirect3DDevice9* parentDevice=nullptr;
+            D3DSURFACE_DESC desc{};
             const bool exact=R7SceneTextureProof(publication.held,id,&parent)&&parent&&parent==publication.parent&&
                 id==publication.receipt.id&&current()&&SUCCEEDED(parent->GetDevice(&parentDevice))&&
-                parentDevice==device&&current()&&R7AuxiliaryUnbound(device,publication.held)&&current();
+                parentDevice==device&&current()&&SUCCEEDED(publication.held->GetDesc(&desc))&&
+                R7AuxiliaryDescriptorSame(desc,publication.receipt.detachedDesc)&&
+                current()&&R7AuxiliaryUnbound(device,publication.held)&&current();
             ReleaseCom(parentDevice);ReleaseCom(parent);
             std::uint64_t afterId=0;
-            const bool tag=exact&&current()&&R7ReadAuxiliaryCreation(publication.held,afterId)&&afterId==id&&current();
+            const bool tag=exact&&current()&&R7ReadAuxiliaryCreation(publication.held,afterId)&&afterId==id&&
+                SUCCEEDED(publication.held->GetDesc(&desc))&&R7AuxiliaryDescriptorSame(desc,publication.receipt.detachedDesc)&&current();
             ReleaseCom(publication.held);
             if(!tag||!graphExact())return false;
             R7PublishSharedSamplerProof(publication.receipt);
@@ -5625,6 +5655,29 @@ namespace OutRunVRStereo
             std::uint64_t firstIndependentWriter=0;
             std::array<float,16> firstIndependentWvp{};
             bool freshStandaloneDepth=false; // creation-proven, never a sampler receipt
+            IDirect3DTexture9* retainedColorParents[4]{};
+            D3DSURFACE_DESC retainedColorDescs[4]{};
+            template<class Current>
+            bool RetainedColorsExact(IDirect3DDevice9* d,IDirect3DSurface9* const* expected,Current current) const noexcept {
+                if(!current()||slots>4)return false;
+                for(UINT n=0;n<slots;++n){
+                    if(!retainedColorParents[n]||expected[n]!=physicalColors[n])continue;
+                    IDirect3DSurface9* color=nullptr;IDirect3DTexture9* parent=nullptr;
+                    IDirect3DDevice9* owner=nullptr;D3DSURFACE_DESC desc{};
+                    auto id=physicalIds[n];
+                    bool ok=current()&&SUCCEEDED(d->GetRenderTarget(n,&color))&&color&&color==expected[n]&&
+                        current()&&R7SceneTextureProof(color,id,&parent)&&parent==retainedColorParents[n]&&
+                        id==physicalIds[n]&&current()&&SUCCEEDED(parent->GetDevice(&owner))&&owner==d&&
+                        current()&&SUCCEEDED(color->GetDesc(&desc))&&R7AuxiliaryDescriptorSame(desc,retainedColorDescs[n]);
+                    ReleaseCom(owner);ReleaseCom(parent);
+                    std::uint64_t after=0;
+                    ok=ok&&current()&&R7ReadAuxiliaryCreation(color,after)&&after==id&&
+                        SUCCEEDED(color->GetDesc(&desc))&&R7AuxiliaryDescriptorSame(desc,retainedColorDescs[n])&&current();
+                    ReleaseCom(color);
+                    if(!ok||!current())return false;
+                }
+                return current();
+            }
             bool FreshDepth() const noexcept {return freshDepthId||freshStandaloneDepth;}
             std::uint64_t firstColorId=0,firstColorSerial=0;
             bool SameFrame(IDirect3DDevice9* d) const noexcept {
@@ -5851,6 +5904,7 @@ namespace OutRunVRStereo
                             p.surface=initial.physicalColors[0];p.independentSlots=initial.slots;
                             for(UINT n=0;n<initial.slots;++n){
                                 p.independentColors[n]=initial.physicalColors[n];p.independentIds[n]=initial.physicalIds[n];
+                                p.independentParents[n]=initial.retainedColorParents[n];p.independentDescs[n]=initial.retainedColorDescs[n];
                             }
                             p.independentDepth=initial.physicalDepth;p.independentDepthTextureId=initial.freshDepthId;
                             p.rawIndependentDepthAdopted=initial.physicalDepth!=nullptr;
@@ -5896,7 +5950,8 @@ namespace OutRunVRStereo
                         active->physicalEntries==initial.entry&&active->physicalDepth==initial.depth&&
                         !active->openRasterTicket&&active->AuxiliaryOwner();
                 };
-                if(!current()||!R7VerifyAuxiliaryOutputGraph(device,initial.slots,initial.physicalColors,
+                if(!current()||!initial.RetainedColorsExact(device,initial.physicalColors,current)||
+                    !R7VerifyAuxiliaryOutputGraph(device,initial.slots,initial.physicalColors,
                     initial.physicalDepth,current)||
                     !R7FirstIndependentBindingExact(device,initial.slots,
                         initial.physicalColors,initial.physicalIds,initial.physicalDepth,initial.freshDepthId,
@@ -6250,6 +6305,8 @@ namespace OutRunVRStereo
                 for(UINT n=0;n<pending.slots;++n){
                     pending.physicalColors[n]=pending.shadowColors[n]=firstProof.independentColors[n];
                     pending.physicalIds[n]=firstProof.independentIds[n];
+                    pending.retainedColorParents[n]=firstProof.independentParents[n];
+                    pending.retainedColorDescs[n]=firstProof.independentDescs[n];
                 }
             }
             if(!pending.device&&(zBind||raw||directCompletion)&&requested&&!TrackedDepthStencil&&IsGameDevice(device)&&
@@ -6662,6 +6719,7 @@ namespace OutRunVRStereo
             if(!witness.captured||witness.slots!=pending.slots||
                 !R7VerifyAuxiliaryOutputGraph(device,pending.slots,old,pending.physicalDepth,initial)||
                 !graph(old,before,oldIds,!freshAfterReconcile)||!graph(next,before,nextIds,false)||
+                !pending.RetainedColorsExact(device,old,initial)||
                 !oldDepthExact(before)||!freshExact(before)||!anchorExact(initial,layout)||
                 !noDepthFeedback(before)||!witness.Verify(device,sameOwner)||!initial())return decline();
             struct RetainedAttachment {
@@ -6714,7 +6772,8 @@ namespace OutRunVRStereo
             // Release can invoke native code. Revalidate the surviving
             // creation identities and physical graph, not the dead output.
             if(!final()||(pending.firstIndependent&&
-                (!graph(next,serial,nextIds,true)||!freshExact(serial)||!anchorExact(final,after)))||
+                (!graph(next,serial,nextIds,true)||!freshExact(serial)||!anchorExact(final,after)||
+                 !pending.RetainedColorsExact(device,next,final)))||
                 !witness.Verify(device,sameOwner,true)||!final()){retire();return true;}
             // Last COM reads can reenter after the witness sampled geometry.
             // Only the same captured geometry and writer can carry content.
@@ -6756,6 +6815,9 @@ namespace OutRunVRStereo
             if(!updated.firstFresh&&!updated.historicalSerial)pair.sceneCopies[pending.sceneIndex].depthSerial=serial;
             if(!zBind){
                 if(updated.firstIndependent&&!slot&&requested!=old[slot])updated.firstIndependentPrimaryChanged=true;
+                if(requested!=old[slot]){
+                    updated.retainedColorParents[slot]=nullptr;updated.retainedColorDescs[slot]={};
+                }
                 updated.physicalColors[slot]=requested;updated.physicalIds[slot]=nextIds[slot];
                 if(!raw){updated.shadowColors[slot]=requested;if(!slot)updated.rt=requested;}
             }else{
@@ -7031,14 +7093,16 @@ namespace OutRunVRStereo
                     if(R7IndependentMrtMatches(device,proof,depth,index,requested,ownedTransfer)&&nativeStamp.Allowed()){
                         auto* previousSlot=index?detached:(detached?detached:proof.independentReplacement);
                         if(previousSlot!=requested){
-                            if(detached&&detachedId){
+                            if(detached&&detachedId&&!proof.independentParents[index]){
                                 R7AuxiliaryFillProof published{detachedId,epoch,generation,boundary,serial,false,true};
                                 published.surface=detached;
                                 // Consumer re-proves creation tag, exact parent
                                 // and physical unbinding before sampling/copy.
                                 R7PublishSharedSamplerProof(published);
                             }
+                            if(proof.independentParents[index])ExternalAtomicReplayEpoch=0;
                             proof.independentColors[index]=nullptr;proof.independentIds[index]=0;
+                            proof.independentParents[index]=nullptr;proof.independentDescs[index]={};
                             if(!index)proof.independentReplacement=requested;
                             proof.deferredClear=nullptr;proof.deferredFlags=0;proof.deferredGraphSlots=0;
                         }
@@ -7139,33 +7203,44 @@ namespace OutRunVRStereo
             if(!surface||!current()||R7SceneAuxiliarySource(surface)>=0||R7SceneAuxiliaryPrivateSurface(surface))return false;
             std::uint64_t id=0;
             if(!R7ReadAuxiliaryCreation(surface,id)||!current())return false;
+            IDirect3DTexture9* expectedParent=nullptr;D3DSURFACE_DESC expectedDesc{};
+            bool found=false;
+            for(const auto& entry:pair.sharedSamples)
+                if(entry.id==id&&entry.surface==surface&&entry.epoch==epoch&&entry.boundary==boundary&&entry.generation==generation){
+                    expectedParent=entry.parent;expectedDesc=entry.descriptor;found=true;break;
+                }
             auto registered=[&](){
                 for(const auto& entry:pair.sharedSamples)
-                    if(entry.id==id&&entry.surface==surface&&entry.epoch==epoch&&entry.boundary==boundary&&entry.generation==generation)return true;
+                    if(entry.id==id&&entry.surface==surface&&entry.epoch==epoch&&entry.boundary==boundary&&entry.generation==generation&&
+                        entry.parent==expectedParent&&(!expectedParent||R7AuxiliaryDescriptorSame(entry.descriptor,expectedDesc)))return true;
                 return false;
             };
-            if(!registered()||!current())return false;
+            if(!found||!registered()||!current())return false;
             const auto identity=R7SharedInputIdentity(surface,id);
             if(!identity.Valid()||!current())return false;
             // Persistent receipts extend only nonshared single-level RTTs;
             // standalone surfaces retain the original immediate-copy contract.
             IDirect3DTexture9* parent=nullptr;
             IDirect3DDevice9* owner=nullptr;
+            D3DSURFACE_DESC desc{};
             const bool textureOk=R7SceneSurfaceProof(device,surface,id,&parent)&&parent&&
-                (!texture||parent==texture)&&current()&&
-                SUCCEEDED(parent->GetDevice(&owner))&&owner==device&&current();
+                (!texture||parent==texture)&&(!expectedParent||parent==expectedParent)&&current()&&
+                SUCCEEDED(parent->GetDevice(&owner))&&owner==device&&current()&&
+                (!expectedParent||(SUCCEEDED(surface->GetDesc(&desc))&&R7AuxiliaryDescriptorSame(desc,expectedDesc)));
             ReleaseCom(owner);ReleaseCom(parent);
             if(!textureOk||!current())return false;
             std::uint64_t after=0;
             if(!R7AuxiliarySurfaceEligible(surface)||(!deferAttachments&&!R7AuxiliaryUnbound(device,surface))||
                 !current()||!R7ReadAuxiliaryCreation(surface,after)||after!=id||!current()||
-                !registered()||!identity.Same(R7SharedInputIdentity(surface,id)))return false;
+                !registered()||!identity.Same(R7SharedInputIdentity(surface,id))||
+                (expectedParent&&(FAILED(surface->GetDesc(&desc))||!R7AuxiliaryDescriptorSame(desc,expectedDesc)))||
+                !current()||!registered()||!identity.Same(R7SharedInputIdentity(surface,id)))return false;
             // One physical proof is enough for the explicit copy owner.
             // Return the exact stamp while still inside the validated
             // driver-call boundary; no second full MRT/parent walk.
             if(selected){
                 R7AuxiliaryFillProof proof{id,epoch,generation,boundary,serial,false,true};
-                proof.surface=surface;
+                proof.surface=surface;proof.detachedParent=expectedParent;proof.detachedDesc=expectedDesc;
                 if(!proof.Current())return false;
                 *selected=proof;
             }
@@ -8111,7 +8186,11 @@ namespace OutRunVRStereo
                         SUCCEEDED(rt->GetDesc(&desc))&&desc.Width&&desc.Height&&
                         desc.Usage==D3DUSAGE_RENDERTARGET&&desc.Pool==D3DPOOL_DEFAULT&&
                         desc.MultiSampleType==D3DMULTISAMPLE_NONE&&!desc.MultiSampleQuality&&current(serial);
-                    if(capture){outputParents[n]=parent;outputDescs[n]=desc;}
+                    if(capture){
+                        if(proof.independentParents[n]&&(!isClear||retainFirstDepth||firstDepthOnly))
+                            ok=ok&&parent==proof.independentParents[n]&&R7AuxiliaryDescriptorSame(desc,proof.independentDescs[n]);
+                        outputParents[n]=parent;outputDescs[n]=desc;
+                    }
                     else ok=ok&&parent==outputParents[n]&&R7AuxiliaryDescriptorSame(desc,outputDescs[n]);
                     for(UINT k=0;k<n;++k)if(parent&&parent==outputParents[k])ok=false;
                     ReleaseCom(owner);ReleaseCom(parent);
@@ -8199,6 +8278,9 @@ namespace OutRunVRStereo
             if(valid&&native.RecordShared(ticket)&&current(serial)){
                 proof.depth=depth;proof.depthFlags=depthFlags;proof.independentDepthTextureId=depthTextureId;
                 proof.rawIndependentOwner=native.replay;proof.rawIndependentKey=native.key;
+                for(UINT n=0;n<4;++n){
+                    proof.independentParents[n]=outputParents[n];proof.independentDescs[n]=outputDescs[n];
+                }
                 // A new full Clear replaces any prior deferred clear-only seed.
                 proof.deferredClear=nullptr;proof.deferredGraphSlots=0;
                 const bool seededRetainedColor=firstDepthOnly&&isClear&&proof.firstIndependentColorRetained&&
