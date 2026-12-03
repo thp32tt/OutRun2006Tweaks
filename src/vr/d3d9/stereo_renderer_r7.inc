@@ -9412,8 +9412,22 @@ namespace OutRunVRStereo
                     !sd.MultiSampleQuality&&!md.MultiSampleQuality;
                 const auto observed=Layout::From(sd);
                 ok=ok&&observed.Same(Layout::From(md))&&(!captured||layout.Same(observed));
+                // The caller or scene registry still owns both endpoint
+                // leases after these temporary refs are dropped. Recheck
+                // their creation/layout evidence before exposing the result.
                 ReleaseCom(b);ReleaseCom(a);
-                if(!ok||!current())return false;
+                tag=0;bytes=static_cast<DWORD>(sizeof(tag));
+                D3DSURFACE_DESC finalStock{},finalMirror{};
+                auto sameDesc=[](const D3DSURFACE_DESC& lhs,const D3DSURFACE_DESC& rhs){
+                    return lhs.Width==rhs.Width&&lhs.Height==rhs.Height&&lhs.Format==rhs.Format&&
+                        lhs.Usage==rhs.Usage&&lhs.Pool==rhs.Pool&&
+                        lhs.MultiSampleType==rhs.MultiSampleType&&lhs.MultiSampleQuality==rhs.MultiSampleQuality;
+                };
+                if(!ok||!current()||
+                    FAILED(stock->GetPrivateData(stockTexture?R7AuxiliaryTextureGuid:R7AuxiliaryCreationGuid,&tag,&bytes))||
+                    bytes!=sizeof(tag)||tag!=id||!current()||
+                    FAILED(stock->GetDesc(&finalStock))||!current()||!sameDesc(sd,finalStock)||
+                    FAILED(mirror->GetDesc(&finalMirror))||!current()||!sameDesc(md,finalMirror))return false;
                 if(!captured){layout=observed;captured=true;}
                 return true;
             }
@@ -9993,6 +10007,7 @@ namespace OutRunVRStereo
                 !witness.PreservesBoundDepth(destination))
                 return reject();
             const auto upstreamReceipt=pair.sceneCopies[upstream>=0?static_cast<unsigned>(upstream):0u];
+            auto upstreamSerial=upstreamReceipt.serial;
             R7SceneExplicitEndpoint upstreamEndpoint,destinationEndpoint;
             auto* const input=upstream>=0?upstreamReceipt.mirror:pair.eyes[srcEye].color;
             auto inputCurrent=[&](std::uint64_t serial){
@@ -10002,7 +10017,7 @@ namespace OutRunVRStereo
                 auto same=[&](){return current(serial)&&entry.colorValid&&entry.stock==source&&entry.mirror==input&&
                     entry.id==upstreamReceipt.id&&entry.stockTexture==upstreamReceipt.stockTexture&&
                     entry.mirrorTexture==upstreamReceipt.mirrorTexture&&entry.epoch==epoch&&entry.boundary==boundary&&
-                    (entry.stockTexture||entry.serial==before||entry.serial==serial);};
+                    entry.serial==upstreamSerial;};
                 return same()&&R7ExplicitSceneAliasesExact(static_cast<unsigned>(upstream),source,input,upstreamReceipt.id,
                     upstreamReceipt.stockTexture,upstreamReceipt.mirrorTexture)&&
                     upstreamEndpoint.Check(device,source,input,upstreamReceipt.id,upstreamReceipt.stockTexture,
@@ -10020,12 +10035,17 @@ namespace OutRunVRStereo
             }
             if(selected==copyCount)return reject(); // retain all tainted identities; never evict one
             const auto existing=pair.sceneCopies[selected];
+            auto expectedDestination=existing;
             auto destinationLeaseCurrent=[&](){
                 const auto& c=pair.sceneCopies[selected];
-                return owner()&&c.stock==existing.stock&&c.mirror==existing.mirror&&
-                    c.stockTexture==existing.stockTexture&&c.mirrorTexture==existing.mirrorTexture&&c.id==existing.id&&
-                    c.stockDepth==existing.stockDepth&&c.mirrorDepth==existing.mirrorDepth&&
-                    c.stockDepthTexture==existing.stockDepthTexture&&c.mirrorDepthTexture==existing.mirrorDepthTexture;
+                const auto& e=expectedDestination;
+                return owner()&&c.stock==e.stock&&c.mirror==e.mirror&&
+                    c.stockTexture==e.stockTexture&&c.mirrorTexture==e.mirrorTexture&&c.id==e.id&&
+                    c.epoch==e.epoch&&c.boundary==e.boundary&&c.serial==e.serial&&c.colorValid==e.colorValid&&
+                    c.stockDepth==e.stockDepth&&c.mirrorDepth==e.mirrorDepth&&
+                    c.stockDepthTexture==e.stockDepthTexture&&c.mirrorDepthTexture==e.mirrorDepthTexture&&
+                    c.depthSerial==e.depthSerial&&c.depthTextureId==e.depthTextureId&&
+                    c.depthTextureEpoch==e.depthTextureEpoch;
             };
             D3DSURFACE_DESC desc{},actual{};
             if(FAILED(destination->GetDesc(&desc))||!current(before)||!desc.Width||!desc.Height||
@@ -10133,8 +10153,13 @@ namespace OutRunVRStereo
                 ReleaseCom(mirrorTexture);ReleaseCom(stockTexture);
             };
             if(!owner()){releaseCopyLeases();result=E_FAIL;return true;}
+            // Only the deliberate retirement below may change the selected
+            // destination receipt. A callback cannot refresh an allocation
+            // and have a partial copy inherit its unproved old pixels or Z.
+            if(!destinationLeaseCurrent())retire();
             for(auto& entry:pair.sceneCopies)
                 if(entry.stock==destination)R7RetireSceneColorReceipt(entry);
+            if(expectedDestination.stock==destination)R7RetireSceneColorReceipt(expectedDestination);
             R7ForgetSharedSurface(device,destination);
             if(!owner()){releaseCopyLeases();result=E_FAIL;return true;}
             if(!current(before))retire();
@@ -10165,14 +10190,21 @@ namespace OutRunVRStereo
                     entry.id=proof.id;entry.epoch=epoch;entry.boundary=boundary;entry.serial=serial;entry.colorValid=true;
                     R7RetireSceneColorReceipt(entry,false);
                 }else retire();
-                if(current(serial))advanceOther(selected,serial);
+                if(current(serial)){
+                    advanceOther(selected,serial);
+                    if(upstream>=0&&upstreamSerial==before)upstreamSerial=serial;
+                }
             }else retire();
             const auto committed=pair.sceneCopies[selected];
             ReleaseCom(mirror);ReleaseCom(stockLease);ReleaseCom(mirrorTexture);ReleaseCom(stockTexture);
             auto published=[&](){const auto& c=pair.sceneCopies[selected];return current(serial)&&
                 c.stock==committed.stock&&c.mirror==committed.mirror&&c.id==committed.id&&
                 c.stockTexture==committed.stockTexture&&c.mirrorTexture==committed.mirrorTexture&&
-                c.epoch==epoch&&c.boundary==boundary&&c.serial==serial&&c.colorValid;};
+                c.epoch==epoch&&c.boundary==boundary&&c.serial==serial&&c.colorValid&&
+                c.stockDepth==committed.stockDepth&&c.mirrorDepth==committed.mirrorDepth&&
+                c.stockDepthTexture==committed.stockDepthTexture&&c.mirrorDepthTexture==committed.mirrorDepthTexture&&
+                c.depthSerial==committed.depthSerial&&c.depthTextureId==committed.depthTextureId&&
+                c.depthTextureEpoch==committed.depthTextureEpoch;};
             const bool finalDestination=published()&&R7ExplicitSceneAliasesExact(selected,committed.stock,committed.mirror,
                 committed.id,committed.stockTexture,committed.mirrorTexture)&&
                 destinationEndpoint.Check(device,committed.stock,committed.mirror,committed.id,
@@ -10183,7 +10215,7 @@ namespace OutRunVRStereo
                 pair.sceneCopies[selected].stock!=committed.stock||pair.sceneCopies[selected].mirror!=committed.mirror||
                 pair.sceneCopies[selected].stockTexture!=committed.stockTexture||pair.sceneCopies[selected].mirrorTexture!=committed.mirrorTexture||
                 pair.sceneCopies[selected].id!=committed.id||pair.sceneCopies[selected].epoch!=committed.epoch||
-                pair.sceneCopies[selected].serial!=committed.serial)retire();
+                pair.sceneCopies[selected].serial!=committed.serial||!published())retire();
             else complete(ticket,static_cast<unsigned>(srcEye),NativeAuxiliaryRasterDomain::CopyToAuxiliary,
                 upstream>=0?2u:1u,upstream,static_cast<int>(selected));
             return true;
@@ -10200,9 +10232,10 @@ namespace OutRunVRStereo
             const OutRunVR::DinoSidecar::NativeSharedAuxiliaryInput* sharedIdentity=nullptr,
             const R7AuxiliaryFillProof* sharedProof=nullptr) noexcept
         {
+            auto unchecked=[](){return true;};
             if(!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||
                 !IsGameDevice(device))
-                return write(source,destination);
+                return write(source,destination,unchecked);
             const auto writeGeneration=ExternalAtomicCandidates.generation;
             const auto writeEpoch=PresentEpoch,writeBoundary=R7CandidateBoundarySerial;
             const auto writer=OutRunVR::InternalWvp::Serial();
@@ -10221,7 +10254,7 @@ namespace OutRunVRStereo
             if(destination&&destination==TrackedDepthStencil)
                 LastMainDepthClearStamp.Invalidate();
             const bool active=ExternalAtomicReplayEpoch!=0&&ExternalAtomicReplayEpoch==PresentEpoch;
-            if(!active)return write(source,destination);
+            if(!active)return write(source,destination,unchecked);
             auto& pair=ExternalAtomicCandidates;
             auto eyeFor=[&](IDirect3DSurface9* s){
                 if(!s)return -1;
@@ -10239,7 +10272,7 @@ namespace OutRunVRStereo
                 if(!writeOwner())return E_FAIL;
                 if(!screenAllowed){
                     ExternalAtomicReplayEpoch=0;
-                    return write(source,destination);
+                    return write(source,destination,unchecked);
                 }
             }
             const auto writeSerial=R7AuxiliaryContentSerial;
@@ -10301,9 +10334,11 @@ namespace OutRunVRStereo
                 D3DSURFACE_DESC a{},b{};
                 if(!live||!isolated||!current()||FAILED(live->GetDesc(&a))||!current()||
                     FAILED(isolated->GetDesc(&b))||!current())return false;
-                captured=OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout::From(a);
-                return captured.width&&captured.height&&captured.Same(
-                    OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout::From(b));
+                const auto observed=OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout::From(a);
+                if(!observed.width||!observed.height||a.Usage!=b.Usage||a.Pool!=b.Pool||
+                    !observed.Same(OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout::From(b))||
+                    (captured.width&&!captured.Same(observed)))return false;
+                captured=observed;return current();
             };
             auto exactLeases=[&](){
                 return current()&&privateDestination&&liveMatches(dstEye,destination)&&
@@ -10324,16 +10359,23 @@ namespace OutRunVRStereo
                     privateSource=sharedInput?source:pair.eyes[srcEye].color;
                     if(privateSource)privateSource->AddRef();
                 }
-                captured=exactLeases()&&(!nativePhysical||
-                    (layout(destination,privateDestination,copyInputs.copyDestination)&&
-                    (fill||layout(source,privateSource,copyInputs.copySource))))&&exactLeases();
+                captured=exactLeases()&&layout(destination,privateDestination,copyInputs.copyDestination)&&
+                    (fill||layout(source,privateSource,copyInputs.copySource))&&exactLeases();
                 if(captured)copyInputs.captured=true;
             }
             auto exactSharedTag=[&](){
                 if(!sharedInput)return true;
                 if(!sharedProof||!current())return false;
                 auto retained=*sharedProof;++retained.serial;
-                return R7RevalidateAuxiliaryWrite(device,source,retained,true)&&current();
+                const bool identityOk=!sharedIdentity||!sharedIdentity->Valid()||
+                    sharedIdentity->Same(R7SharedInputIdentity(source,retained.id));
+                return identityOk&&R7RevalidateAuxiliaryWrite(device,source,retained,true)&&current()&&
+                    (!sharedIdentity||!sharedIdentity->Valid()||
+                    sharedIdentity->Same(R7SharedInputIdentity(source,retained.id)));
+            };
+            auto layoutsCurrent=[&](IDirect3DSurface9* src,IDirect3DSurface9* dst){
+                return current()&&layout(destination,dst,copyInputs.copyDestination)&&
+                    (fill||layout(source,src,copyInputs.copySource))&&current();
             };
             captured=captured&&exactSharedTag()&&witness.Check(sharedInput?source:nullptr)&&exactLeases();
             const auto token=physicalTicket=nativePhysical&&captured?nativeStamp.ReservePhysical():0;
@@ -10341,7 +10383,14 @@ namespace OutRunVRStereo
             if(!owner()){release();return E_FAIL;}
             // Preserve the original operation and HRESULT exactly once. The
             // private replay cannot change bindings, viewport or input state.
-            const HRESULT hr=write(source,destination);
+            // The physical callback checks endpoints BEFORE its existing
+            // stock graph witness. A descriptor getter can dispatch a bind
+            // callback, so checking layout after that witness is too late.
+            auto validateEndpoints=[&](){
+                return !captured||(exactLeases()&&layoutsCurrent(privateSource,privateDestination)&&
+                    exactLeases()&&exactSharedTag()&&exactLeases());
+            };
+            const HRESULT hr=write(source,destination,validateEndpoints);
             if(dstEye<0){
                 release();witness.Check();
                 // An outer copy/fill may physically overwrite a receipt
@@ -10361,7 +10410,7 @@ namespace OutRunVRStereo
                 return hr;
             }
             bool copied=captured&&(!nativePhysical||token)&&exactLeases()&&
-                SUCCEEDED(write(privateSource,privateDestination))&&exactLeases();
+                SUCCEEDED(write(privateSource,privateDestination,validateEndpoints))&&exactLeases();
             // Release can synchronously reenter Reset or another raster.
             // Complete either receipt only after all local ownership ends.
             // Keep comparison-only identities for the post-release proof.
@@ -10369,11 +10418,16 @@ namespace OutRunVRStereo
             auto* const submittedDestination=privateDestination;
             release();
             const bool releasedTag=exactSharedTag();
-            const bool releasedSafe=witness.Check(sharedInput?source:nullptr)&&releasedTag;
-            copied=copied&&releasedSafe&&current()&&liveMatches(dstEye,destination)&&
-                submittedDestination==pair.eyes[dstEye].color&&
-                (fill||(sharedInput?(sharedCurrent()&&submittedSource==source):
-                    (liveMatches(srcEye,source)&&submittedSource==pair.eyes[srcEye].color)));
+            auto submittedCurrent=[&](){
+                return current()&&liveMatches(dstEye,destination)&&submittedDestination==pair.eyes[dstEye].color&&
+                    (fill||(sharedInput?(sharedCurrent()&&submittedSource==source):
+                        (liveMatches(srcEye,source)&&submittedSource==pair.eyes[srcEye].color)));
+            };
+            const bool releasedLayout=copied&&submittedCurrent()&&layoutsCurrent(submittedSource,submittedDestination)&&submittedCurrent();
+            // The last driver-facing geometry/attachment proof comes
+            // after endpoint descriptor reads and the temporary releases.
+            const bool releasedSafe=witness.Check(sharedInput?source:nullptr);
+            copied=copied&&releasedTag&&releasedLayout&&releasedSafe&&submittedCurrent();
             if(!copied)retire();
             else if(nativePhysical&&(!nativeStamp.CompletePhysical(token)||
                 !nativeStamp.RecordEye(static_cast<unsigned>(dstEye),
@@ -10445,7 +10499,8 @@ namespace OutRunVRStereo
                 auto retained=proof;
                 ++retained.serial;
                 const bool identityOk=copyOwner()&&copyStamp.Allowed()&&
-                    (!copyStamp.NeedsPhysicalTicket()||sharedIdentity.Same(R7SharedInputIdentity(source,proof.id)))&&
+                    ((!copyStamp.NeedsPhysicalTicket()&&!sharedIdentity.Valid())||
+                        sharedIdentity.Same(R7SharedInputIdentity(source,proof.id)))&&
                     R7SceneAuxiliarySource(source)<0&&!R7SceneAuxiliaryPrivateSurface(source)&&
                     R7RevalidateAuxiliaryWrite(device,source,retained,liveDestination);
                 // Still detect a dirty graph if a concurrent source write
@@ -10455,7 +10510,7 @@ namespace OutRunVRStereo
             };
             bool physical=false,stockSourceVerified=false;
             const HRESULT hr=R7ExecuteAtomicSurfaceWrite(device,source,destination,false,
-                [&](IDirect3DSurface9* s,IDirect3DSurface9* d){
+                [&](IDirect3DSurface9* s,IDirect3DSurface9* d,auto validateEndpoints){
                     if(!physical){
                         if(!copyOwner())return E_FAIL;
                         physical=true;
@@ -10465,8 +10520,9 @@ namespace OutRunVRStereo
                         // Between the stock return and the private call the
                         // common owner performs only serial/lease/FIFO checks.
                         // Combine post-stock proof and pre-private admission.
-                        stockSourceVerified=rectOk&&(shared&&liveDestination?
-                            sharedCurrent():witness.Check());
+                        const bool endpointOk=validateEndpoints();
+                        const bool graphOk=shared&&liveDestination?sharedCurrent():witness.Check();
+                        stockSourceVerified=rectOk&&endpointOk&&graphOk;
                         if(!stockSourceVerified&&copyOwner())ExternalAtomicReplayEpoch=0;
                         return result;
                     }
@@ -10474,12 +10530,17 @@ namespace OutRunVRStereo
                         (!sharedCurrent()||!witness.Check())))return E_FAIL;
                     const auto result=StretchRectHook.stdcall<HRESULT>(device,s,sourceRect?&savedSource:nullptr,
                         d,destinationRect?&savedDestination:nullptr,filter);
-                    return rectsCurrent()&&sharedCurrent()&&((shared&&liveDestination)||witness.Check())?result:E_FAIL;
+                    const bool endpointOk=validateEndpoints();
+                    const bool sourceOk=sharedCurrent();
+                    const bool graphOk=(shared&&liveDestination)||witness.Check();
+                    return rectsCurrent()&&endpointOk&&sourceOk&&graphOk?result:E_FAIL;
                 },witness,shared?&R7AuxiliaryContentSerial:nullptr,true,shared?&sharedIdentity:nullptr,
                     shared?&proof:nullptr);
             // A successful copy to a live eye does not mutate the unbound
             // shared source. Allow the other eye to consume the same proof.
-            if(shared&&copyOwner()&&(liveDestination||witness.Check())&&copyOwner()&&OutRunVR::InternalWvp::Serial()==copyWriter&&copyStamp.Allowed()&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
+            if(shared&&copyOwner()&&(!sharedIdentity.Valid()||sharedIdentity.Same(R7SharedInputIdentity(source,proof.id)))&&
+                (liveDestination||witness.Check())&&copyOwner()&&OutRunVR::InternalWvp::Serial()==copyWriter&&
+                copyStamp.Allowed()&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
                 if(destination==BackBuffer||destination==RightEyeSurface){
                     ++proof.serial;if(proof.Current()){R7AuxiliaryFill=proof;R7PublishSharedSamplerProof(proof);}
                 }else if(propagated.id&&propagated.serial==proof.serial&&
@@ -10645,18 +10706,22 @@ namespace OutRunVRStereo
             auto rectCurrent=[&](){return !rect||(rect->left==saved.left&&rect->top==saved.top&&rect->right==saved.right&&rect->bottom==saved.bottom);};
             bool physical=false;
             const HRESULT hr=R7ExecuteAtomicSurfaceWrite(device,nullptr,destination,true,
-                [&](IDirect3DSurface9*,IDirect3DSurface9* d){
+                [&](IDirect3DSurface9*,IDirect3DSurface9* d,auto validateEndpoints){
                     if(!physical){
                         if(!sameOwner())return E_FAIL;
                         physical=true;
                         if(!rectCurrent()&&sameOwner())ExternalAtomicReplayEpoch=0;
                         const auto result=ColorFillHook.stdcall<HRESULT>(device,d,rect,color);
-                        if((!rectCurrent()||!witness.Check())&&sameOwner())ExternalAtomicReplayEpoch=0;
+                        const bool endpointOk=validateEndpoints();
+                        const bool graphOk=witness.Check();
+                        if((!rectCurrent()||!endpointOk||!graphOk)&&sameOwner())ExternalAtomicReplayEpoch=0;
                         return result;
                     }
                     if(!rectCurrent()||!witness.Check())return E_FAIL;
                     const auto result=ColorFillHook.stdcall<HRESULT>(device,d,rect?&saved:nullptr,color);
-                    return witness.Check()&&rectCurrent()?result:E_FAIL;
+                    const bool endpointOk=validateEndpoints();
+                    const bool graphOk=witness.Check();
+                    return endpointOk&&graphOk&&rectCurrent()?result:E_FAIL;
                 },witness);
             if(proof.id&&sameOwner()&&witness.Check()&&sameOwner()&&OutRunVR::InternalWvp::Serial()==fillWriter&&nativeStamp.Allowed()&&SUCCEEDED(hr)&&R7AuxiliaryContentSerial==proof.serial+1){
                 ++proof.serial;

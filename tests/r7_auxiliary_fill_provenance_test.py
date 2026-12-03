@@ -6088,8 +6088,8 @@ int main(){
  }
  // Explicit transfer endpoints: full destination crop/scale seed,
  // frozen source/private parent and device, followed by real native consumer.
- for(bool raw:{false,true})for(unsigned route=0;route<3;++route)for(unsigned fault=0;fault<13;++fault){
-  if(fault&&(route!=1||!raw)&&!(fault==1||fault==6||fault==9))continue;
+ for(bool raw:{false,true})for(unsigned route=0;route<3;++route)for(unsigned fault=0;fault<16;++fault){
+  if(fault&&(route!=1||!raw)&&!(fault==1||fault==6||fault==9||fault==13))continue;
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
@@ -6134,13 +6134,16 @@ int main(){
     if(bad&&fault==10){copyCallbackAt=copies+1;onCopy=+[](){mutateSurface->desc.Usage=D3DUSAGE_DEPTHSTENCIL;};}
     if(bad&&fault==11){copyCallbackAt=copies+2;onCopy=+[](){game.clip.right=7;copyFail=copies;};}
     if(bad&&fault==12){copyCallbackAt=copies+2;onCopy=+[](){privateTextures[privateAlloc-1].wrongDevice=true;};}
+    if(bad&&fault==13){copyCallbackAt=copies+1;onCopy=+[](){++ExternalAtomicCandidates.sceneCopies[1].serial;};}
+    if(bad&&fault==14){copyCallbackAt=copies+1;onCopy=+[](){++ExternalAtomicCandidates.sceneCopies[3].depthSerial;};}
+    if(bad&&fault==15){copyCallbackAt=copies+2;onCopy=+[](){++ExternalAtomicCandidates.sceneCopies[1].serial;};}
     const auto n=copies;
     // 0: scene -> live, 1: scene -> fresh RTT, 2: scene -> fresh RTT
     // with implicit full destination. All route through actual StretchRectDest.
     assert(StretchRectDest(&game,source,&crop,route?target:live,route==2?nullptr:&full,0)==S_OK);
     if(bad){
      assert(!ExternalAtomicReplayEpoch&&!replay.openRasterTicket);
-     assert(copies==n+((fault==7||fault==8||fault==11||fault==12)?2u:1u));
+     assert(copies==n+((fault==7||fault==8||fault==11||fault==12||fault==15)?2u:1u));
      if(fault==11)assert(FrameStereoIncomplete&&FrameRightDrawFailed);
      break;
     }
@@ -6170,6 +6173,37 @@ int main(){
   }
   if(!fault)assert(replay.Ready()&&consumed==2&&replay.auxiliary[0]==(route?4u:3u)&&replay.auxiliary[1]==replay.auxiliary[0]);
   currentCommand={};onCopy=onFill=nullptr;onSurfaceRelease=nullptr;reset();++cases;
+ }
+ // Reuse a previously seeded RTT allocation with a partial write.
+ // Preserve existing Z identity, and reject same-address receipt changes.
+ for(unsigned fault=0;fault<5;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;unknown.textureParent=true;unknown.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;secondTexture.usage=1;
+  cl.pixels=21;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  assert(StretchRectDest(&game,&aux,nullptr,&unknown,nullptr,0)==S_OK);
+  auto& entry=ExternalAtomicCandidates.sceneCopies[2];
+  auto* oldMirror=entry.mirror;auto* oldTexture=entry.mirrorTexture;
+  const auto alloc=privateAlloc;const auto n=copies;
+  RECT crop{0,0,400,300};
+  if(fault){copyCallbackAt=copies+(fault==4?2u:1u);}
+  if(fault==1)onCopy=+[](){++ExternalAtomicCandidates.sceneCopies[2].depthSerial;};
+  if(fault==2)onCopy=+[](){++ExternalAtomicCandidates.sceneCopies[0].serial;};
+  if(fault==3)onCopy=+[](){++ExternalAtomicCandidates.sceneCopies[2].serial;};
+  if(fault==4)onCopy=+[](){onSurfaceRelease=+[](IDirect3DSurface9* p){
+   if(p!=ExternalAtomicCandidates.sceneCopies[2].mirror)return;
+   onSurfaceRelease=nullptr;++unknown.textureId;
+  };};
+  assert(StretchRectDest(&game,&aux,&crop,&unknown,&crop,0)==S_OK);
+  assert(copies==n+((!fault||fault==4)?2u:1u)&&privateAlloc==alloc);
+  assert(bool(ExternalAtomicReplayEpoch)==!fault);
+  assert(entry.mirror==oldMirror&&entry.mirrorTexture==oldTexture);
+  if(!fault){game.samples[0]=&secondTexture;bool dirty=false;unsigned draws=0;
+   auto draw=[&](){++draws;assert(game.samples[0]==oldTexture);return S_OK;};
+   assert(R7ExecuteSceneSamplerDraw(&game,0,draw,dirty)==S_OK&&!dirty&&draws==1);}
+  onCopy=nullptr;onSurfaceRelease=nullptr;reset();++cases;
  }
  // Raw offscreen explicit writes preserve the bound same-eye MRT/Z
  // receipt and feed the actual native shadow and subsequent main consumer.
@@ -8927,6 +8961,29 @@ int main(){
   else assert(fills==startFills+1);
   if(fault==1||fault==2||fault==5||fault==6||fault==7||fault==10)assert(game.mesh.vc[256]==99.f);
   onSurfaceRelease=nullptr;onFill=onCopy=nullptr;reset();++cases;
+ }
+ // Direct shared RTT and live-eye color writes must not rebase a
+ // resource revision or physical layout after the original callback.
+ for(unsigned fault=0;fault<9;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
+  texture.usage=1;assert(ColorFillDest(&game,&aux,nullptr,41)==S_OK);
+  const auto identity=R7SharedInputIdentity(&aux);assert(identity.Valid());
+  if(fault)copyCallbackAt=fault==4||fault==5||fault>=7?2u:1u;
+  if(fault==1||fault==4)onCopy=+[](){for(auto& e:ExternalAtomicCandidates.sharedSamples)if(e.surface==&aux)++e.revision;};
+  if(fault==2||fault==5)onCopy=+[](){--cl.desc.Width;};
+  if(fault==3)onCopy=+[](){--cl.desc.Width;--left.desc.Width;};
+  if(fault==6||fault==7)onCopy=+[](){cl.onDesc=+[](){cl.onDesc=nullptr;game.rt[2]=&fourth;};};
+  if(fault==8)onCopy=+[](){onSurfaceRelease=+[](IDirect3DSurface9* surface){
+   if(surface!=&cl)return;
+   onSurfaceRelease=nullptr;cl.onDesc=+[](){cl.onDesc=nullptr;game.clip.right=7;};
+  };};
+  assert(StretchRectDest(&game,&aux,nullptr,&left,nullptr,0)==S_OK);
+  assert(copies==(!fault||fault==4||fault==5||fault>=7?2u:1u)&&bool(ExternalAtomicReplayEpoch)==!fault);
+  if(fault>=6)assert(FrameStereoIncomplete&&FrameRightDrawFailed);
+  onSurfaceRelease=nullptr;cl.onDesc=nullptr;
+  if(!fault)assert(cl.pixels==41&&identity.Same(R7SharedInputIdentity(&aux)));
+  cl.desc.Width=left.desc.Width=800;onCopy=nullptr;reset();++cases;
  }
  // Initial physical getter Release can retire Present before either hook
  // admits a new scene/copy proof. Never submit the old call to its successor.
