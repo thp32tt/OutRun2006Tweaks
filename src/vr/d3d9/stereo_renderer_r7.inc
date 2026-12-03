@@ -3882,6 +3882,20 @@ namespace OutRunVRStereo
                     SUCCEEDED(device->GetScissorRect(&scissor))&&stable()&&
                     slots==ExternalAtomicCandidates.simultaneousTargets;
             }
+            bool SameGeometry(const D3DVIEWPORT9& vp,const RECT& clip) const noexcept {
+                return vp.X==viewport.X&&vp.Y==viewport.Y&&vp.Width==viewport.Width&&
+                    vp.Height==viewport.Height&&vp.MinZ==viewport.MinZ&&vp.MaxZ==viewport.MaxZ&&
+                    clip.left==scissor.left&&clip.top==scissor.top&&clip.right==scissor.right&&clip.bottom==scissor.bottom;
+            }
+            template<class Current>
+            bool VerifyGeometryAfterCom(IDirect3DDevice9* device,Current current) const noexcept {
+                if(!captured||!current()||writer!=OutRunVR::InternalWvp::Serial())return false;
+                D3DVIEWPORT9 vp{};RECT clip{};std::array<float,16> actual{};
+                return SUCCEEDED(device->GetViewport(&vp))&&current()&&
+                    SUCCEEDED(device->GetScissorRect(&clip))&&current()&&SameGeometry(vp,clip)&&
+                    SUCCEEDED(device->GetVertexShaderConstantF(64,actual.data(),4))&&current()&&
+                    writer==OutRunVR::InternalWvp::Serial()&&std::memcmp(actual.data(),wvp.data(),sizeof(wvp))==0;
+            }
             // Unknown initial stock state permits legacy mono, not a candidate receipt.
             bool CandidateEvidenceMissing() const noexcept {return attempted&&!captured;}
             template<class Current>
@@ -5340,6 +5354,10 @@ namespace OutRunVRStereo
             bool firstIndependentColorRetained=false;
             bool firstIndependentInitialized=false; // exact non-writing bind, never a new pixel seed
             DWORD firstIndependentDepthFlags=0;
+            bool firstIndependentExactNoop=false,firstIndependentGeometryCaptured=false;
+            D3DVIEWPORT9 firstIndependentViewport{};RECT firstIndependentScissor{};
+            std::uint64_t firstIndependentWriter=0;
+            std::array<float,16> firstIndependentWvp{};
             bool freshStandaloneDepth=false; // creation-proven, never a sampler receipt
             bool FreshDepth() const noexcept {return freshDepthId||freshStandaloneDepth;}
             std::uint64_t firstColorId=0,firstColorSerial=0;
@@ -5577,6 +5595,8 @@ namespace OutRunVRStereo
                             p.firstIndependentColorRetained=initial.firstIndependentColorRetained;
                             if(initial.firstIndependentInitialized){
                                 p.rawFirstIndependent=false;p.samplerIndependent=true;
+                            }
+                            if(initial.firstIndependentInitialized||initial.firstIndependentDepthFlags){
                                 p.depth=initial.physicalDepth;p.depthFlags=initial.firstIndependentDepthFlags;
                             }
                             p.firstIndependentGroup=initial.group;
@@ -5596,8 +5616,10 @@ namespace OutRunVRStereo
             // depth surface. Do not publish a tagged first graph until its
             // exact creation/parent still survives that last stock read.
             template<class Current>
-            bool VerifyFirstTaggedAfterWitness(Current owner,std::uint64_t writer) noexcept {
-                if(!initial.firstIndependent||(!initial.freshDepthId&&!initial.firstIndependentInitialized))return true;
+            bool VerifyFirstTaggedAfterWitness(Current owner,const R7IndependentStockRaster& witness) noexcept {
+                if(!initial.firstIndependent||(!initial.freshDepthId&&!initial.firstIndependentInitialized&&
+                    !initial.firstIndependentColorRetained&&!initial.firstIndependentDepthFlags))return true;
+                const auto writer=witness.writer;
                 auto& pair=ExternalAtomicCandidates;
                 R7SceneTransferScope reservation(pair);
                 auto current=[&](){
@@ -5611,13 +5633,30 @@ namespace OutRunVRStereo
                 };
                 if(!current()||!R7VerifyAuxiliaryOutputGraph(device,initial.slots,initial.physicalColors,
                     initial.physicalDepth,current)||
-                    (initial.firstIndependentInitialized&&!R7FirstIndependentBindingExact(device,initial.slots,
+                    ((initial.firstIndependentInitialized||initial.firstIndependentColorRetained||
+                      initial.firstIndependentDepthFlags)&&!R7FirstIndependentBindingExact(device,initial.slots,
                         initial.physicalColors,initial.physicalIds,initial.physicalDepth,initial.freshDepthId,
                         initial.freshDepthParent,current))||
                     (initial.freshDepthId&&!R7FirstTaggedDepthExact(device,initial.physicalDepth,
                         initial.freshDepthId,initial.freshDepthParent,current)))return false;
-                if(!initial.freshDepthId)return current()&&R7VerifyAuxiliaryOutputGraph(device,initial.slots,
-                    initial.physicalColors,initial.physicalDepth,current)&&current();
+                if(!initial.freshDepthId){
+                    if(initial.physicalDepth){
+                        R7AuxiliaryFillProof binding{initial.physicalIds[0],initial.epoch,initial.generation,
+                            initial.boundary,initial.serial+1,true,false};
+                        binding.surface=initial.physicalColors[0];
+                        D3DSURFACE_DESC depth{},color{};
+                        if(!initial.freshStandaloneDepth||!current()||
+                            !R7AuxiliaryDepthIdentity(device,binding,initial.physicalDepth,depth)||!current()||
+                            depth.Format!=initial.freshDepthFormat||
+                            FAILED(binding.surface->GetDesc(&color))||!current()||
+                            depth.Width!=color.Width||depth.Height!=color.Height||
+                            depth.MultiSampleType!=color.MultiSampleType||depth.MultiSampleQuality!=color.MultiSampleQuality)return false;
+                        std::uint64_t retained=1;
+                        if(!R7ReadDepthRetention(initial.physicalDepth,retained)||retained||!current())return false;
+                    }
+                    return R7VerifyAuxiliaryOutputGraph(device,initial.slots,initial.physicalColors,
+                        initial.physicalDepth,current)&&witness.VerifyGeometryAfterCom(device,current);
+                }
                 // Late parent release may introduce sampler feedback.
                 for(DWORD k=0;k<21;++k){
                     IDirect3DBaseTexture9* sampled=nullptr;
@@ -5627,7 +5666,7 @@ namespace OutRunVRStereo
                     if(!ok||!current())return false;
                 }
                 return R7VerifyAuxiliaryOutputGraph(device,initial.slots,initial.physicalColors,
-                    initial.physicalDepth,current)&&current();
+                    initial.physicalDepth,current)&&witness.VerifyGeometryAfterCom(device,current);
             }
             ~R7RawSceneShadowCompletion(){
                 if(!initial.device||!initial.SameFrame(device))return;
@@ -5826,6 +5865,29 @@ namespace OutRunVRStereo
                     (p.depth==p.independentDepth&&(p.depthFlags&D3DCLEAR_ZBUFFER)))&&
                 (slot==4?requested==p.independentDepth:slot<p.independentSlots&&requested==p.independentColors[slot]);
         }
+        // Partial initialization is not a full color/depth receipt. Carry
+        // either retained color awaiting a new Z seed or initialized Z with
+        // no color credit, but only across an exact same-output no-op.
+        bool R7FirstIndependentPartialNoop(UINT slot,IDirect3DSurface9* requested) noexcept
+        {
+            const auto& p=R7AuxiliaryFill;
+            return p.Current()&&p.firstIndependentOrigin&&p.rawFirstIndependent&&!p.samplerIndependent&&
+                p.awaitingUnbind&&p.independentDepth&&p.independentSlots&&p.independentSlots<=4&&
+                !p.independentReplacement&&!p.rawIndependentRtShadow&&!p.rawIndependentDepthShadowPending&&
+                (p.firstIndependentColorRetained?(!p.depth&&!p.depthFlags):
+                    (p.depth==p.independentDepth&&(p.depthFlags&D3DCLEAR_ZBUFFER)))&&
+                (slot==4?requested==p.independentDepth:slot<p.independentSlots&&requested==p.independentColors[slot]);
+        }
+        // A depth-only seed can outlive a non-writing color replacement:
+        // neither the old nor the new color has a pixel receipt. Restrict
+        // this extension to the exact tagged Z parent and creation.
+        bool R7FirstIndependentDepthOnlyColorChange(UINT slot,IDirect3DSurface9* requested) noexcept
+        {
+            const auto& p=R7AuxiliaryFill;
+            return slot<4&&slot<p.independentSlots&&requested!=p.independentColors[slot]&&
+                (slot||requested)&&!p.firstIndependentColorRetained&&p.independentDepthTextureId&&
+                p.firstIndependentDepthParent&&R7FirstIndependentPartialNoop(4,p.independentDepth);
+        }
         // A depthless initialized first graph retains only its color.
         // Detaching a tagged Z revokes its old depth/stencil seed; attaching
         // a tagged Z requires a fresh full depth clear, even for the same
@@ -5884,6 +5946,8 @@ namespace OutRunVRStereo
             const auto firstProof=R7AuxiliaryFill;
             const bool replaceSeeded=R7FirstIndependentTaggedReplacement(slot,requested);
             const bool seededNoop=R7FirstIndependentSeededNoop(slot,requested);
+            const bool partialNoop=R7FirstIndependentPartialNoop(slot,requested);
+            const bool depthOnlyColorChange=R7FirstIndependentDepthOnlyColorChange(slot,requested);
             const bool seededDepthTransition=R7FirstIndependentSeededDepthTransition(slot,requested);
             const bool detachSeeded=seededDepthTransition&&!requested;
             const bool attachSeeded=seededDepthTransition&&requested;
@@ -5897,7 +5961,7 @@ namespace OutRunVRStereo
                 native.replay==firstProof.rawIndependentOwner&&native.key.Same(firstProof.rawIndependentKey)&&
                 native.group==firstProof.firstIndependentGroup&&native.entry==firstProof.firstIndependentEntry&&
                 native.depth==firstProof.firstIndependentDepth&&native.NeedsPhysicalTicket()&&native.Allowed()&&
-                (seededNoop||(zBind?(!raw||requested!=firstProof.independentDepth):
+                (seededNoop||partialNoop||(zBind?(!raw||requested!=firstProof.independentDepth):
                     slot<firstProof.independentSlots&&(!raw||requested!=firstProof.independentColors[slot])))){
                 reopened=true;
                 pending={device,TrackedRenderTarget,nullptr,pair.generation,PresentEpoch,R7CandidateBoundarySerial,
@@ -5906,7 +5970,8 @@ namespace OutRunVRStereo
                 pending.firstIndependentPrimaryChanged=firstProof.rawIndependentPrimaryReplaced;
                 pending.firstIndependentColorRetained=replaceSeeded||attachSeeded||firstProof.firstIndependentColorRetained;
                 pending.firstIndependentInitialized=seededNoop;
-                pending.firstIndependentDepthFlags=seededNoop?firstProof.depthFlags:0;
+                pending.firstIndependentDepthFlags=(seededNoop||partialNoop||depthOnlyColorChange)?firstProof.depthFlags:0;
+                pending.firstIndependentExactNoop=seededNoop||partialNoop;
                 pending.slots=firstProof.independentSlots;
                 pending.shadowDepth=pending.physicalDepth=firstProof.independentDepth;
                 pending.freshDepthId=firstProof.independentDepthTextureId;
@@ -6073,13 +6138,17 @@ namespace OutRunVRStereo
             // While a raw seeded no-op awaits the normal shadow, only the
             // same exact attachment graph can be reconciled. Never carry
             // initialized content through a different physical output.
-            const bool initializedNoop=pending.firstIndependentInitialized&&
+            const bool initializedNoop=(pending.firstIndependentInitialized||pending.firstIndependentExactNoop)&&
                 (zBind?requested==pending.physicalDepth:requested==pending.physicalColors[slot]);
-            if(pending.firstIndependentInitialized&&!initializedNoop)return false;
+            if((pending.firstIndependentInitialized||pending.firstIndependentExactNoop)&&!initializedNoop)return false;
             const bool firstDepthChange=(raw||direct)&&zBind&&pending.firstIndependent&&pending.FreshDepth()&&
                 pending.physicalDepth&&requested!=pending.physicalDepth;
             const bool freshAttach=(raw||direct)&&zBind&&(!pending.physicalDepth||firstDepthChange)&&requested&&requested!=pending.stockDepth;
-            const bool freshAdopt=(depthReconcile||direct||initializedNoop)&&(pending.FreshDepth()||pending.firstIndependent)&&requested==pending.physicalDepth;
+            const bool continuingDepthOnly=pending.firstIndependent&&!pending.firstIndependentInitialized&&
+                pending.firstIndependentDepthFlags&&pending.freshDepthId&&pending.freshDepthParent&&
+                !pending.firstIndependentColorRetained;
+            const bool freshAdopt=(depthReconcile||direct||initializedNoop||continuingDepthOnly)&&
+                (pending.FreshDepth()||pending.firstIndependent)&&requested==pending.physicalDepth;
             if(zBind&&requested&&!reattach&&!freshAttach&&!freshAdopt)return false;
             if(raw&&zBind&&!requested&&!firstDepthChange&&!initializedNoop)return false;
             // A first graph still owns no pixels after its Z is attached.
@@ -6297,6 +6366,10 @@ namespace OutRunVRStereo
                 if(!zBind)next[slot]=requested;
                 if(pending.firstIndependent&&!zBind&&next[slot]==old[slot])return false;
             }
+            if(pending.firstIndependentGeometryCaptured&&(!witness.captured||
+                !witness.SameGeometry(pending.firstIndependentViewport,pending.firstIndependentScissor)||
+                witness.writer!=pending.firstIndependentWriter||
+                std::memcmp(witness.wvp.data(),pending.firstIndependentWvp.data(),sizeof(witness.wvp))!=0))return decline();
             std::uint64_t oldIds[4]{pending.physicalIds[0],pending.physicalIds[1],pending.physicalIds[2],pending.physicalIds[3]},nextIds[4]{};
             NativeAuxiliaryAttachmentLayout layout{};
             auto anchorExact=[&](auto valid,NativeAuxiliaryAttachmentLayout& out){
@@ -6350,11 +6423,7 @@ namespace OutRunVRStereo
                 // D3D9 resets viewport on RT0 bind even for the same
                 // pointer. Do not carry an initialized graph if that
                 // changes captured geometry; stock succeeded normally.
-                if(initializedNoop&&(vp.X!=witness.viewport.X||vp.Y!=witness.viewport.Y||
-                    vp.Width!=witness.viewport.Width||vp.Height!=witness.viewport.Height||
-                    vp.MinZ!=witness.viewport.MinZ||vp.MaxZ!=witness.viewport.MaxZ||
-                    clip.left!=witness.scissor.left||clip.top!=witness.scissor.top||
-                    clip.right!=witness.scissor.right||clip.bottom!=witness.scissor.bottom)){retire();return true;}
+                if((initializedNoop||continuingDepthOnly)&&!witness.SameGeometry(vp,clip)){retire();return true;}
                 witness.viewport=vp;witness.scissor=clip;
             }
             NativeAuxiliaryAttachmentLayout after{};
@@ -6370,12 +6439,36 @@ namespace OutRunVRStereo
             if(!final()||(pending.firstIndependent&&
                 (!graph(next,serial,nextIds,true)||!freshExact(serial)||!anchorExact(final,after)))||
                 !witness.Verify(device,sameOwner,true)||!final()){retire();return true;}
+            // Last COM reads can reenter after the witness sampled geometry.
+            // Only the same captured geometry and writer can carry content.
+            if((pending.firstIndependentExactNoop||pending.firstIndependentInitialized||
+                pending.firstIndependentColorRetained||pending.firstIndependentDepthFlags||detachSeeded)&&
+                !witness.VerifyGeometryAfterCom(device,final)){retire();return true;}
             auto updated=pending;updated.serial=serial;updated.extended=true;
             if(reopened&&detachSeeded){
                 updated.firstIndependentInitialized=true;
                 updated.firstIndependentDepthFlags=0;
             }
-            if((!zBind&&requested!=old[slot])||(zBind&&!requested))updated.firstIndependentColorRetained=false;
+            if((!zBind&&requested!=old[slot])||(zBind&&requested!=pending.physicalDepth)){
+                if(zBind||!continuingDepthOnly){
+                    updated.firstIndependentDepthFlags=0;
+                    updated.firstIndependentGeometryCaptured=false;
+                }
+                if(!zBind||!requested)updated.firstIndependentColorRetained=false;
+            }
+            // The raw-to-normal handoff must also preserve the geometry
+            // and writer for a retained-color or detached-depth transition,
+            // not just a same-pointer bind. A binding-only graph carries none.
+            if((updated.firstIndependentExactNoop||updated.firstIndependentInitialized||
+                updated.firstIndependentColorRetained||updated.firstIndependentDepthFlags)&&
+                !updated.firstIndependentGeometryCaptured){
+                updated.firstIndependentGeometryCaptured=true;
+                updated.firstIndependentViewport=witness.viewport;updated.firstIndependentScissor=witness.scissor;
+                updated.firstIndependentWriter=witness.writer;updated.firstIndependentWvp=witness.wvp;
+            }
+            if(!updated.firstIndependentExactNoop&&!updated.firstIndependentInitialized&&
+                !updated.firstIndependentColorRetained&&!updated.firstIndependentDepthFlags)
+                updated.firstIndependentGeometryCaptured=false;
             if(freshAfterReconcile)
                 for(UINT n=0;n<updated.slots;++n)updated.physicalIds[n]=oldIds[n];
             if(freshAttach||firstDepthChange){
@@ -14038,7 +14131,7 @@ const auto deadline=GetTickCount64()+1;
                 }
                 const bool fresh=completion.VerifyFreshDepth(sameOwner);
                 const bool verified=witness.Verify(device,sameOwner,true);
-                const bool finalDepth=fresh&&verified&&completion.VerifyFirstTaggedAfterWitness(sameOwner,witness.writer);
+                const bool finalDepth=fresh&&verified&&completion.VerifyFirstTaggedAfterWitness(sameOwner,witness);
                 completion.adopted=completion.initial.device&&finalDepth&&witness.captured&&sameOwner()&&
                     (!index?TrackedRenderTarget==surface:AuxRenderTargetActive[index-1]==(surface!=nullptr));
             }
@@ -14161,7 +14254,7 @@ const auto deadline=GetTickCount64()+1;
                 if(candidateActive&&sameOwner()){
                     const bool fresh=completion.VerifyFreshDepth(sameOwner);
                     const bool verified=witness.Verify(device,sameOwner,true);
-                    const bool finalDepth=fresh&&verified&&completion.VerifyFirstTaggedAfterWitness(sameOwner,witness.writer);
+                    const bool finalDepth=fresh&&verified&&completion.VerifyFirstTaggedAfterWitness(sameOwner,witness);
                     completion.adopted=completion.initial.device&&finalDepth&&witness.captured&&sameOwner()&&TrackedDepthStencil==surface;
                 }
             }
