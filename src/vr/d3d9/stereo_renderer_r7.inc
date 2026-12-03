@@ -3094,8 +3094,9 @@ namespace OutRunVRStereo
             IDirect3DSurface9* rawIndependentRtShadow=nullptr;
             bool rawIndependentPrimaryReplaced=false;
             bool rawIndependentDepthAdopted=false;
-            bool rawIndependentDepthShadowPending=false; // previous tracked Z was null
+            bool rawIndependentDepthShadowPending=false;
             D3DFORMAT rawIndependentDepthFormat{};
+            IDirect3DSurface9* rawIndependentDepthShadow=nullptr; // comparison only, previous tracked Z
             bool Current() const noexcept {
                 return id&&epoch&&epoch==PresentEpoch&&ExternalAtomicReplayEpoch==epoch&&
                     generation==ExternalAtomicCandidates.generation&&boundary==R7CandidateBoundarySerial&&
@@ -3739,7 +3740,8 @@ namespace OutRunVRStereo
         bool R7VerifyAuxiliaryOutputGraph(IDirect3DDevice9* device,UINT slots,
             IDirect3DSurface9* const* colors,IDirect3DSurface9* depth,Current&& current) noexcept;
         bool R7CaptureAuxiliaryDepthClear(IDirect3DDevice9* device,const R7AuxiliaryFillProof& proof,
-            DWORD flags,IDirect3DSurface9*& identity,bool allowTexture=false,std::uint64_t* textureId=nullptr) noexcept
+            DWORD flags,IDirect3DSurface9*& identity,bool allowTexture=false,std::uint64_t* textureId=nullptr,
+            bool fullCoverage=true) noexcept
         {
             identity=nullptr;if(textureId)*textureId=0;
             std::uint64_t tag=0;
@@ -3754,10 +3756,14 @@ namespace OutRunVRStereo
                 desc.MultiSampleType==color.MultiSampleType&&desc.MultiSampleQuality==color.MultiSampleQuality&&
                 (!(FormatHasStencil(desc.Format)||R7IsSampleableDepthFormat(desc.Format))||(flags&D3DCLEAR_STENCIL))&&
                 SUCCEEDED(device->GetViewport(&vp))&&proof.Current()&&
-                !vp.X&&!vp.Y&&vp.Width==desc.Width&&vp.Height==desc.Height&&
+                vp.Width&&vp.Height&&vp.X<desc.Width&&vp.Y<desc.Height&&
+                vp.Width<=desc.Width-vp.X&&vp.Height<=desc.Height-vp.Y&&
                 SUCCEEDED(device->GetScissorRect(&clip))&&proof.Current()&&
-                !clip.left&&!clip.top&&clip.right>0&&clip.bottom>0&&
-                static_cast<UINT>(clip.right)==desc.Width&&static_cast<UINT>(clip.bottom)==desc.Height;
+                clip.left>=0&&clip.top>=0&&clip.right>clip.left&&clip.bottom>clip.top&&
+                static_cast<UINT>(clip.right)<=desc.Width&&static_cast<UINT>(clip.bottom)<=desc.Height&&
+                (!fullCoverage||(!vp.X&&!vp.Y&&vp.Width==desc.Width&&vp.Height==desc.Height&&
+                    !clip.left&&!clip.top&&static_cast<UINT>(clip.right)==desc.Width&&
+                    static_cast<UINT>(clip.bottom)==desc.Height));
             auto* exact=depth;ReleaseCom(depth);ReleaseCom(rt);
             if(!ok||!proof.Current())return false;
             const UINT slots=ExternalAtomicCandidates.simultaneousTargets;
@@ -4830,9 +4836,11 @@ namespace OutRunVRStereo
                     TrackedRenderTarget==proof.rawIndependentRtShadow&&!proof.independentDepth&&
                     !proof.independentReplacement;
             if(proof.rawIndependentDepthShadowPending)
-                return slot==4&&requested==proof.independentDepth&&requested&&!TrackedDepthStencil&&
+                return slot==4&&requested==proof.independentDepth&&requested&&TrackedDepthStencil==proof.rawIndependentDepthShadow&&
                     !proof.independentReplacement&&TrackedRenderTarget==proof.independentColors[0];
-            const bool freshDepth=slot==4&&requested&&!proof.independentDepth&&!TrackedDepthStencil&&
+            const bool freshDepth=slot==4&&requested&&requested!=proof.independentDepth&&
+                ((!proof.independentDepth&&!TrackedDepthStencil)||
+                 (proof.rawIndependentDepthAdopted&&proof.independentDepth==TrackedDepthStencil))&&
                 !proof.independentReplacement&&TrackedRenderTarget==proof.independentColors[0];
             const bool detachAdoptedDepth=slot==4&&!requested&&proof.rawIndependentDepthAdopted&&
                 proof.independentDepth&&proof.independentDepth==TrackedDepthStencil;
@@ -4920,10 +4928,12 @@ namespace OutRunVRStereo
                 requested==primary&&TrackedRenderTarget==proof.rawIndependentRtShadow;
             if(proof.rawIndependentRtShadow&&!reconcileRt)return false;
             const bool reconcileZ=proof.rawIndependentDepthShadowPending&&handoff&&depthBind&&
-                requested==old&&requested&&!TrackedDepthStencil;
+                requested==old&&requested&&TrackedDepthStencil==proof.rawIndependentDepthShadow;
             if(proof.rawIndependentDepthShadowPending&&!reconcileZ)return false;
-            const bool freshDepth=depthBind&&requested&&!old&&!terminal&&!TrackedDepthStencil&&
-                primary==TrackedRenderTarget;
+            const bool replaceDepth=depthBind&&requested&&old&&requested!=old&&
+                proof.rawIndependentDepthAdopted&&old==TrackedDepthStencil;
+            const bool freshDepth=depthBind&&requested&&!terminal&&primary==TrackedRenderTarget&&
+                ((!old&&!TrackedDepthStencil)||replaceDepth);
             const bool cancelDepth=depthBind&&!requested&&old&&proof.rawIndependentDepthAdopted;
             const bool freshPrimary=!depthBind&&!slot&&requested&&requested!=old&&!terminal&&
                 !proof.independentDepth&&primary==TrackedRenderTarget&&
@@ -4937,8 +4947,8 @@ namespace OutRunVRStereo
             if(terminal&&!depthBind&&!slot&&!handoff)return false;
             bool secondaryBound=false;
             for(UINT n=1;n<proof.independentSlots;++n)secondaryBound|=proof.independentColors[n]!=nullptr;
-            // A depth transition may only remove Z or keep the exact same
-            // attachment. In particular, a live/private Z never inherits
+            // A depth transition may remove Z, keep the same attachment, or
+            // adopt a newly proven retained Z on the same native graph. In particular, a live/private Z never inherits
             // the old initialized INTZ/stencil receipt.
             const bool restoreMainZ=depthBind&&terminal&&!secondaryBound&&!old&&requested&&
                 ((primary==pair.provenLiveColor[0]&&requested==pair.provenLiveDepth[0])||
@@ -5012,12 +5022,19 @@ namespace OutRunVRStereo
                     SUCCEEDED(primary->GetDesc(&color))&&current(serial)&&desc.Width&&desc.Height&&
                     desc.Width==color.Width&&desc.Height==color.Height&&
                     desc.MultiSampleType==color.MultiSampleType&&desc.MultiSampleQuality==color.MultiSampleQuality&&
-                    (freshDepth?(!depthCaptured||(id==depthId&&desc.Format==adoptedFormat)):
+                    (freshDepth?((!replaceDepth||!id||id!=proof.independentDepthTextureId)&&
+                        (!depthCaptured||(id==depthId&&desc.Format==adoptedFormat))):
                         (id==proof.independentDepthTextureId&&desc.Format==proof.rawIndependentDepthFormat));
                 if(id)for(UINT n=0;n<proof.independentSlots;++n)
                     if(id==proof.independentIds[n])return false;
                 if(exact&&freshDepth){depthCaptured=true;depthId=id;adoptedFormat=desc.Format;}
                 return exact&&current(serial);
+            };
+            auto replacedDepthExact=[&](std::uint64_t serial){
+                if(!replaceDepth)return true;
+                D3DSURFACE_DESC desc{};std::uint64_t id=0;
+                return current(serial)&&R7AuxiliaryDepthIdentity(device,proof,old,desc,true,&id)&&
+                    id==proof.independentDepthTextureId&&desc.Format==proof.rawIndependentDepthFormat&&current(serial);
             };
             const auto replacedId=addColor?proof.independentIds[slot]:0;
             D3DSURFACE_DESC baseDesc{};
@@ -5047,7 +5064,7 @@ namespace OutRunVRStereo
                 ReleaseCom(owner);ReleaseCom(parent);
                 return exact&&current(serial);
             };
-            if(!addedExact(before)||!depthExact(before)){
+            if(!addedExact(before)||!depthExact(before)||!replacedDepthExact(before)){
                 // Provenance getters can reenter and change stock RT/Z.
                 // Do not fall through to another physical bind on a dirty
                 // or successor graph, even when the new texture is invalid.
@@ -5070,15 +5087,16 @@ namespace OutRunVRStereo
                 ReleaseCom(parent);
                 if(!exact||!current(before)){ReleaseCom(retained);return decline();}
             }
-            if(cancelDepth){retained=old;retained->AddRef();}
+            if(cancelDepth||replaceDepth){retained=old;retained->AddRef();}
             if(proof.independentDepth&&proof.depthFlags){
                 IDirect3DSurface9* depth=nullptr;std::uint64_t id=0;
-                if(!R7CaptureAuxiliaryDepthClear(device,proof,proof.depthFlags,depth,true,&id)||
+                if(!R7CaptureAuxiliaryDepthClear(device,proof,proof.depthFlags,depth,true,&id,false)||
                     depth!=proof.independentDepth||id!=proof.independentDepthTextureId||!current(before)){
                     ReleaseCom(retained);return decline();
                 }
             }
-            if(!witness.Verify(device,sameOwner)||!current(before)){
+            if(!witness.Verify(device,sameOwner)||!current(before)||!replacedDepthExact(before)||
+                !depthExact(before)||!witness.Verify(device,sameOwner)||!current(before)){
                 ReleaseCom(retained);return decline();
             }
             if(addColor){
@@ -5127,7 +5145,7 @@ namespace OutRunVRStereo
             }
             if(ok)ok=addedExact(serial)&&depthExact(serial)&&R7IndependentMrtMatches(device,proof,expectedDepth,depthBind?4:slot,
                 depthBind?nullptr:requested,true,rawStock)&&current(serial);
-            if(ok&&retained&&!cancelDepth){
+            if(ok&&retained&&!cancelDepth&&!replaceDepth){
                 std::uint64_t id=detachedId;
                 IDirect3DTexture9* parent=nullptr;
                 ok=R7SceneTextureProof(retained,id,&parent)&&parent&&id==detachedId&&
@@ -5137,6 +5155,7 @@ namespace OutRunVRStereo
             // The full MRT/Z graph above already proves detachment; the
             // color-only auxiliary eligibility test cannot validate Z.
             if(ok&&cancelDepth)ok=current(serial)&&depthExact(serial);
+            if(ok&&replaceDepth)ok=replacedDepthExact(serial);
             ReleaseCom(retained);
             // A final COM release can reenter even after a failed bind.
             // Never certify dirty stock state; a successor frame is not ours.
@@ -5152,14 +5171,15 @@ namespace OutRunVRStereo
                 if(old!=requested){
                     proof.depth=nullptr;proof.depthFlags=0;proof.independentDepthTextureId=0;
                     proof.rawIndependentDepthAdopted=false;proof.rawIndependentDepthShadowPending=false;
-                    proof.rawIndependentDepthFormat={};
+                    proof.rawIndependentDepthFormat={};proof.rawIndependentDepthShadow=nullptr;
                 }
                 if(freshDepth){
                     proof.rawIndependentDepthAdopted=true;
                     proof.rawIndependentDepthShadowPending=rawStock;
+                    proof.rawIndependentDepthShadow=rawStock?shadowZ:nullptr;
                     proof.rawIndependentDepthFormat=adoptedFormat;proof.independentDepthTextureId=depthId;
                     proof.samplerIndependent=false;proof.deferredClear=nullptr;proof.deferredGraphSlots=0;
-                }else if(reconcileZ)proof.rawIndependentDepthShadowPending=false;
+                }else if(reconcileZ){proof.rawIndependentDepthShadowPending=false;proof.rawIndependentDepthShadow=nullptr;}
             }else if(reconcileRt){
                 proof.rawIndependentRtShadow=nullptr;
             }else if(detachColor&&!addColor){
@@ -6162,7 +6182,8 @@ namespace OutRunVRStereo
             // may still name the old INTZ. Only the same native receipt can
             // extend or re-clear that exact physically depthless graph.
             const bool adoptedDepthOwner=prior.rawIndependentDepthAdopted&&prior.independentDepth&&
-                (prior.rawIndependentDepthShadowPending?(rawStock&&!shadowZ):prior.independentDepth==shadowZ);
+                (prior.rawIndependentDepthShadowPending?(rawStock&&shadowZ==prior.rawIndependentDepthShadow):
+                    prior.independentDepth==shadowZ);
             const bool detachedGraphOwner=prior.Current()&&prior.awaitingUnbind&&(prior.samplerIndependent||isClear)&&
                 prior.independentSlots&&prior.rawIndependentOwner==native.replay&&
                 native.key.Same(prior.rawIndependentKey)&&(!prior.independentDepth||adoptedDepthOwner)&&
@@ -6235,7 +6256,7 @@ namespace OutRunVRStereo
                     id==prior.independentDepthTextureId&&desc.Format==prior.rawIndependentDepthFormat&&current(serial);
             };
             if(proof.independentDepth){
-                if(!adoptedDepthExact(before)||!R7CaptureAuxiliaryDepthClear(device,proof,depthFlags,depth,true,&depthTextureId)||
+                if(!adoptedDepthExact(before)||!R7CaptureAuxiliaryDepthClear(device,proof,depthFlags,depth,true,&depthTextureId,isClear)||
                     depth!=proof.independentDepth||!current(before)||
                     (!isClear&&(depth!=proof.depth||depthTextureId!=proof.independentDepthTextureId)))return decline();
             }else if(depthFlags)return decline();
@@ -6260,7 +6281,7 @@ namespace OutRunVRStereo
                 graphMatches(proof)&&current(serial);
             if(valid&&depth){
                 IDirect3DSurface9* after=nullptr;std::uint64_t afterId=0;
-                valid=R7CaptureAuxiliaryDepthClear(device,proof,depthFlags,after,true,&afterId)&&
+                valid=R7CaptureAuxiliaryDepthClear(device,proof,depthFlags,after,true,&afterId,isClear)&&
                     after==depth&&afterId==depthTextureId&&current(serial);
             }
             valid=valid&&R7AuxiliaryRasterInputsIndependent(device,proof,&inputs,true);
@@ -6269,7 +6290,7 @@ namespace OutRunVRStereo
                 stock.Verify(device,sameOwner,true)&&current(serial);
             if(valid&&depth){
                 IDirect3DSurface9* finalDepth=nullptr;std::uint64_t finalId=0;
-                valid=R7CaptureAuxiliaryDepthClear(device,proof,depthFlags,finalDepth,true,&finalId)&&
+                valid=R7CaptureAuxiliaryDepthClear(device,proof,depthFlags,finalDepth,true,&finalId,isClear)&&
                     finalDepth==depth&&finalId==depthTextureId&&adoptedDepthExact(serial)&&stock.Verify(device,sameOwner,true)&&current(serial);
             }
             if(valid&&native.RecordShared(ticket)&&current(serial)){
