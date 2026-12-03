@@ -9740,14 +9740,15 @@ int main(){
   if(fault==11)assert(orderedRaw==5&&game.meshApplies==1);
   game.onAttachmentBind=nullptr;orderedSilentWvpAt=0;R7StagedVehicle={};R7NativeCompletedVehicle={};reset();++cases;
  }
- for(bool usePbr:{false,true})for(unsigned fault=0;fault<64;++fault){
+ for(bool usePbr:{false,true})for(unsigned fault=0;fault<68;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   // A new fixture frame must not inherit the previous sealed copy serial.
   R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;
-  const bool twoIntz=fault>=40;
-  const unsigned transportMode=twoIntz?(fault==42?1u:0u):fault>=25?fault-18:fault>=15&&fault<=20?fault-14:0;
+  const bool standaloneScene=fault>=64;
+  const bool twoIntz=fault>=40&&!standaloneScene;
+  const unsigned transportMode=standaloneScene?0:twoIntz?(fault==42?1u:0u):fault>=25?fault-18:fault>=15&&fault<=20?fault-14:0;
   const unsigned drawFault=fault>=15?0:fault;
-  const bool depthFault=fault>=43&&fault<=46;
+  const bool depthFault=(fault>=43&&fault<=46)||fault>=65;
   const unsigned finishFault=fault>=22&&fault<=24?fault-21:0;
   orderedPbr=usePbr;GlobalGpu().Init(usePbr);GlobalDashboardGpu().Init(usePbr);
   game.mesh.freq={3,4};game.mesh.sample[0][D3DSAMP_MINFILTER]=99;
@@ -9791,7 +9792,8 @@ int main(){
   };
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);
-  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  if(standaloneScene){depthTagged=true;auxZ.desc.Usage=auxZ2.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=auxZ2.desc.Format=D3DFMT_D24S8;}
+  else assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
   if(twoIntz){
    createSecondStockDepth=true;
    assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK&&out==&depthTexture2);
@@ -9892,7 +9894,7 @@ int main(){
    // Exercise a real native shared producer before either eye has
    // scene color. Its outputs are consumed by both private eyes, then
    // overwritten by the later eye-specific graph without stale credit.
-   if(fault==40||fault>=47){
+   if(!standaloneScene&&(fault==40||fault>=47)){
     const bool standalone=fault>=47&&fault<=49;
     auto* sharedZ=standalone?&firstSharedZ:&auxZ2;
     if(standalone){sharedZ->desc.Usage=D3DUSAGE_DEPTHSTENCIL;sharedZ->desc.Format=fault==48?D3DFMT_D16:D3DFMT_D24S8;depthTagged=true;}
@@ -10057,7 +10059,34 @@ int main(){
      assert(SetRenderTargetDest(&game,0,&third)==S_OK);
      assert(!R7RawSceneDepthPending.device&&ExternalAtomicReplayEpoch);
     }else{
-     game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=&auxZ;
+     game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;
+     if(standaloneScene){
+      game.depth=TrackedDepthStencil=nullptr;AuxRenderTargetActive[1]=true;
+      game.samples[0]=eye?&secondTexture:&texture;
+      auto* newZ=eye?&auxZ2:&auxZ;
+      // The first eye has a new color graph. The second eye's original
+      // RT0/MRT contain the preceding eye's output until its full clear.
+      // Do not admit that graph as a fresh raw color-domain binding.
+      if(!eye){
+       const auto binds=game.depthBinds;
+       if(fault==65)depthTagged=false; // unproved DISCARD/retention
+       {InternalPassScope raw;assert(SetDepthStencilSurfaceDest(&game,newZ)==S_OK);}
+       assert(game.depthBinds==binds+1&&game.depth==newZ);
+       if(fault!=65){
+        assert(R7RawSceneDepthPending.freshStandaloneDepth&&ExternalAtomicReplayEpoch);
+        if(fault==66)onShadowReplace=+[](){depthTagged=false;};
+       }
+       assert(SetDepthStencilSurfaceDest(&game,newZ)==S_OK);
+       if(fault==65||fault==66){
+        assert(!ExternalAtomicReplayEpoch&&replay.failed&&!R7RawSceneDepthPending.device);
+        assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
+        assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);
+        assert(SetRenderTargetDest(&game,0,&left)==S_OK);
+        restoreMain();break;
+       }
+       assert(!R7RawSceneDepthPending.device&&TrackedDepthStencil==newZ&&ExternalAtomicReplayEpoch);
+      }else game.depth=TrackedDepthStencil=newZ;
+     }else game.depth=TrackedDepthStencil=&auxZ;
     }
     game.samples[0]=eye?&secondTexture:&texture;
     auto clear=[](){game.rt[0]->pixels=31;game.rt[2]->pixels=41;game.depth->pixels=51;return S_OK;};
@@ -10065,7 +10094,7 @@ int main(){
     else assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true,false,false,true,0,1.0f,0)&&!dirty&&hr==S_OK);
     auto& primary=ExternalAtomicCandidates.sceneCopies[2+eye];
     auto& secondary=ExternalAtomicCandidates.sceneCopies[4+eye];
-    assert(primary.depthTextureEpoch==PresentEpoch&&secondary.colorValid);
+    assert((standaloneScene?(!primary.depthTextureEpoch&&primary.depthSerial&&primary.stockDepth==(eye?&auxZ2:&auxZ)):primary.depthTextureEpoch==PresentEpoch)&&secondary.colorValid);
     ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Indexed,{4,0,0,12,0,1}});
     auto shadow=[&](){
      if(game.rt[0]==primary.mirror){++mirrored;assert(game.rt[2]==secondary.mirror&&game.depth==primary.mirrorDepth);}
@@ -10157,12 +10186,33 @@ int main(){
      game.colorMask=stockBefore.colorMask;game.mesh.raster[D3DRS_COLORWRITEENABLE2]=stockBefore.p.raster[D3DRS_COLORWRITEENABLE2];
      game.samples[0]=&thirdTexture;game.samples[1]=&depthTexture;game.samples[2]=&fourthTexture;game.samples[3]=&depthTexture2;game.samples[20]=&thirdTexture;
     }else{
-    assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
-    TrackedDepthStencil=nullptr;
+    if(standaloneScene){
+     auto* oldZ=eye?&auxZ2:&auxZ;
+     auto* privateZ=primary.mirrorDepth;
+     for(auto& sample:game.samples)sample=nullptr;
+     const auto binds=game.depthBinds;
+     if(fault==67)depthTagged=false;
+     {InternalPassScope raw;assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);}
+     assert(game.depthBinds==binds+1&&game.depth==nullptr);
+     if(fault==67){
+      assert(!ExternalAtomicReplayEpoch&&replay.failed&&!R7RawSceneDepthPending.device);
+      assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
+      assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);
+      assert(SetRenderTargetDest(&game,0,&left)==S_OK);
+      restoreMain();break;
+     }
+     assert(R7RawSceneDepthPending.device&&primary.depthSerial);
+     assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
+     assert(!R7RawSceneDepthPending.device&&!TrackedDepthStencil&&ExternalAtomicReplayEpoch&&
+       !primary.depthSerial&&!primary.depthTextureEpoch&&primary.stockDepth==oldZ&&primary.mirrorDepth==privateZ);
+    }else{
+     assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
+     TrackedDepthStencil=nullptr;
+    }
     assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
     assert(R7ExecuteAuxiliaryTargetBind(&game,0,[&](){game.rt[0]=source;return S_OK;},source,true)==S_OK);
     TrackedRenderTarget=source;
-    game.samples[0]=&thirdTexture;game.samples[1]=&depthTexture;game.samples[2]=&fourthTexture;game.samples[20]=&thirdTexture;
+    game.samples[0]=&thirdTexture;game.samples[1]=standaloneScene?nullptr:&depthTexture;game.samples[2]=&fourthTexture;game.samples[20]=&thirdTexture;
     auto nextClear=[](){game.rt[0]->pixels=61;return S_OK;};
     assert(R7TrySceneAuxiliaryRaster(&game,nextClear,true,hr,dirty,1,true,false,false,true,61)&&!dirty&&hr==S_OK);
     assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
@@ -10170,12 +10220,12 @@ int main(){
     }
     if(eye&&drawFault==2)game.samples[2]=nullptr;
     if(eye&&drawFault==3)game.failSet=game.sets+1;
-    const auto colorRefs=primary.mirrorTexture->refs,depthRefs=primary.mirrorDepthTexture->refs;
+    const auto colorRefs=primary.mirrorTexture->refs,depthRefs=standaloneScene?0:primary.mirrorDepthTexture->refs;
     auto consume=[&](){
      ++consumers;assert(game.samples[0]==primary.mirrorTexture&&game.samples[1]==primary.mirrorDepthTexture);
      assert(game.samples[20]==primary.mirrorTexture&&game.rt[0]==ExternalAtomicCandidates.eyes[eye].color);
      // Two color slots share ONE retained proof, depth has its own.
-     assert(primary.mirrorTexture->refs==colorRefs+1&&primary.mirrorDepthTexture->refs==depthRefs+1);
+     assert(primary.mirrorTexture->refs==colorRefs+1&&(standaloneScene||primary.mirrorDepthTexture->refs==depthRefs+1));
      assert(primary.mirrorDepth->pixels==52);
      if(twoIntz){const auto& d=ExternalAtomicCandidates.sceneCopies[6+eye];
       assert(game.samples[3]==d.mirrorDepthTexture&&d.mirrorDepth->pixels==72);}
@@ -10183,10 +10233,10 @@ int main(){
     };
     R7NativeOmissionTicket ticket{};
     const auto result=R7ReplayInactiveDraw(&game,eye,live,eye?&rd:&ld,consume,false,false,true,&ticket);
-    assert(primary.mirrorTexture->refs==colorRefs&&primary.mirrorDepthTexture->refs==depthRefs);
+    assert(primary.mirrorTexture->refs==colorRefs&&(standaloneScene||primary.mirrorDepthTexture->refs==depthRefs));
     if(eye&&drawFault==3){assert(result!=R7CandidateSeedResult::Seeded&&!ExternalAtomicReplayEpoch);break;}
     assert(result==R7CandidateSeedResult::Seeded);
-    assert(game.samples[0]==&thirdTexture&&game.samples[1]==&depthTexture);
+    assert(game.samples[0]==&thirdTexture&&game.samples[1]==(standaloneScene?nullptr:&depthTexture));
     R7CompleteNativeStockOmission(ticket,eye,S_OK);
     restoreMain();
     if(!ExternalAtomicReplayEpoch)break;

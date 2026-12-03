@@ -5883,7 +5883,7 @@ namespace OutRunVRStereo
                         initial.boundary,initial.serial+1,true,false};
                     binding.surface=initial.physicalColors[0];
                     D3DSURFACE_DESC color{};
-                    ok=initial.firstIndependent&&!id&&!initial.freshDepthParent&&current()&&
+                    ok=!id&&!initial.freshDepthParent&&current()&&
                         R7AuxiliaryDepthIdentity(device,binding,initial.physicalDepth,desc)&&current()&&
                         desc.Format==initial.freshDepthFormat&&SUCCEEDED(binding.surface->GetDesc(&color))&&current()&&
                         desc.Width==color.Width&&desc.Height==color.Height&&
@@ -5893,8 +5893,13 @@ namespace OutRunVRStereo
                 // eye allocation without touching the fresh tag itself.
                 // Recheck the alias contract before acknowledging the bind.
                 constexpr unsigned count=sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0]);
-                for(unsigned j=0;initial.freshDepthId&&j<count&&ok;++j){
+                for(unsigned j=0;initial.FreshDepth()&&j<count&&ok;++j){
                     const auto& c=pair.sceneCopies[j];
+                    if(initial.freshStandaloneDepth){
+                        ok=initial.physicalDepth!=c.stock&&initial.physicalDepth!=c.mirror&&
+                            initial.physicalDepth!=c.mirrorDepth&&initial.physicalDepth!=c.stockDepth;
+                        continue;
+                    }
                     ok=initial.physicalDepth!=c.stock&&initial.physicalDepth!=c.mirror&&
                         initial.physicalDepth!=c.mirrorDepth&&parent!=c.stockTexture&&parent!=c.mirrorTexture&&
                         parent!=c.mirrorDepthTexture&&
@@ -5973,7 +5978,7 @@ namespace OutRunVRStereo
             // must survive those reads before the next native Clear.
             template<class Current>
             bool VerifyFirstTaggedAfterWitness(Current owner,const R7IndependentStockRaster& witness) noexcept {
-                if(!initial.firstIndependent)return true;
+                if(!initial.firstIndependent&&!initial.freshStandaloneDepth)return true;
                 const auto writer=witness.writer;
                 auto& pair=ExternalAtomicCandidates;
                 R7SceneTransferScope reservation(pair);
@@ -5989,9 +5994,9 @@ namespace OutRunVRStereo
                 if(!current()||!initial.RetainedColorsExact(device,initial.physicalColors,current)||
                     !R7VerifyAuxiliaryOutputGraph(device,initial.slots,initial.physicalColors,
                     initial.physicalDepth,current)||
-                    !R7FirstIndependentBindingExact(device,initial.slots,
+                    (initial.firstIndependent&&!R7FirstIndependentBindingExact(device,initial.slots,
                         initial.physicalColors,initial.physicalIds,initial.physicalDepth,initial.freshDepthId,
-                        initial.freshDepthParent,current)||
+                        initial.freshDepthParent,current))||
                     (initial.freshDepthId&&!R7FirstTaggedDepthExact(device,initial.physicalDepth,
                         initial.freshDepthId,initial.freshDepthParent,current)))return false;
                 if(!initial.freshDepthId){
@@ -6008,6 +6013,17 @@ namespace OutRunVRStereo
                             depth.MultiSampleType!=color.MultiSampleType||depth.MultiSampleQuality!=color.MultiSampleQuality)return false;
                         std::uint64_t retained=1;
                         if(!R7ReadDepthRetention(initial.physicalDepth,retained)||retained||!current())return false;
+                        if(!initial.firstIndependent){
+                            constexpr unsigned count=sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0]);
+                            for(unsigned j=0;j<count;++j){
+                                const auto& c=pair.sceneCopies[j];
+                                if(initial.physicalDepth==c.stock||initial.physicalDepth==c.mirror||
+                                    initial.physicalDepth==c.stockDepth||initial.physicalDepth==c.mirrorDepth)return false;
+                            }
+                            if(!initial.firstFresh||initial.sceneIndex>=count||
+                                R7FirstRawSceneColorDomain(device,initial.slots,initial.physicalColors,
+                                    initial.physicalColors,initial.sceneIndex,current)!=initial.sceneIndex)return false;
+                        }
                     }
                     return R7VerifyAuxiliaryOutputGraph(device,initial.slots,initial.physicalColors,
                         initial.physicalDepth,current)&&witness.VerifyGeometryAfterCom(device,current);
@@ -6045,6 +6061,13 @@ namespace OutRunVRStereo
         template<class Copy,class Current>
         bool R7SceneRetainedDepthProof(IDirect3DDevice9*,const Copy&,Current,
             OutRunVR::DinoSidecar::NativeAuxiliaryAttachmentLayout&) noexcept;
+        template<class Copy>
+        bool R7SceneDepthLeaseKind(const Copy& c,std::uint64_t epoch) noexcept
+        {
+            return c.stockDepth&&c.mirrorDepth&&
+                (c.stockDepthTexture?(c.mirrorDepthTexture&&c.depthTextureId&&c.depthTextureEpoch==epoch):
+                    (!c.mirrorDepthTexture&&!c.depthTextureId&&!c.depthTextureEpoch));
+        }
         template<class Bind>
         bool R7TryRawSceneDepthDetach(IDirect3DDevice9* device,IDirect3DSurface9* requested,Bind& bind,
             HRESULT& hr,R7IndependentStockRaster* externalWitness=nullptr) noexcept
@@ -6105,14 +6128,15 @@ namespace OutRunVRStereo
             const bool rawNoop=raw&&requested&&requested==stockDepth;
             if((requested&&!rawNoop)||ambiguous||ownerIndex==count||rtIndex==count||ownerIndex%2!=rtIndex%2||
                 (handoff&&R7RawSceneDepthPending.sceneIndex!=ownerIndex)||
-                !current(before)||!pair.sceneCopies[ownerIndex].stockDepthTexture)return decline();
+                !current(before)||!R7SceneDepthLeaseKind(pair.sceneCopies[ownerIndex],epoch))return decline();
             const auto lease=pair.sceneCopies[ownerIndex];
             auto exact=[&](std::uint64_t serial){const auto& c=pair.sceneCopies[ownerIndex];
                 return current(serial)&&c.stock==lease.stock&&c.mirror==lease.mirror&&c.id==lease.id&&
                     c.epoch==epoch&&c.boundary==boundary&&c.depthSerial==before&&
                     c.stockDepth==stockDepth&&c.mirrorDepth==lease.mirrorDepth&&
                     c.stockDepthTexture==lease.stockDepthTexture&&c.mirrorDepthTexture==lease.mirrorDepthTexture&&
-                    c.depthTextureId==lease.depthTextureId&&c.depthTextureEpoch==epoch;};
+                    c.depthTextureId==lease.depthTextureId&&c.depthTextureEpoch==lease.depthTextureEpoch&&
+                    R7SceneDepthLeaseKind(c,epoch);};
             R7IndependentStockRaster localWitness;
             auto& witness=externalWitness?*externalWitness:localWitness;
             witness.Capture(device,sameOwner,true,true,rt,raw?stockDepth:nullptr);
@@ -6187,7 +6211,10 @@ namespace OutRunVRStereo
                     pending.physicalIds[n]=ids[n];
                     if(n&&witness.colors[n])pending.extended=true;
                 }
-            }else R7RawSceneDepthPending={};
+            }else{
+                R7RawSceneDepthPending={};
+                if(!requested&&!lease.stockDepthTexture)pair.sceneCopies[ownerIndex].depthSerial=0;
+            }
             return true;
         }
         bool R7RawSceneTargetHandoffEligible(IDirect3DDevice9* device,UINT slot,
@@ -6543,7 +6570,8 @@ namespace OutRunVRStereo
                         (c.depthSerial==(pending.historicalSerial?pending.historicalSerial:before)&&
                         c.stockDepth==pending.stockDepth&&c.mirrorDepth==lease.mirrorDepth&&
                         c.stockDepthTexture==lease.stockDepthTexture&&c.mirrorDepthTexture==lease.mirrorDepthTexture&&
-                        c.depthTextureId==lease.depthTextureId&&c.depthTextureEpoch==pending.epoch))));
+                        c.depthTextureId==lease.depthTextureId&&c.depthTextureEpoch==lease.depthTextureEpoch&&
+                        R7SceneDepthLeaseKind(c,pending.epoch)))));
             };
             auto retire=[&](){
                 if(!sameOwner())return;
@@ -6676,7 +6704,7 @@ namespace OutRunVRStereo
                 std::uint64_t actualId=freshId;
                 bool standalone=false;
                 bool identity=!freshStandalone&&R7DepthTextureStockProof(device,freshZ,actualId,&parent,z)&&parent&&current(serial);
-                if(!identity&&pending.firstIndependent&&(!freshCaptured||freshStandalone)){
+                if(!identity&&(!freshCaptured||freshStandalone)){
                     ReleaseCom(parent);actualId=0;
                     R7AuxiliaryFillProof binding{1,pending.epoch,pending.generation,pending.boundary,serial,true,false};
                     binding.surface=next[0];
@@ -6688,7 +6716,7 @@ namespace OutRunVRStereo
                 // Z is binding-only; it must never inherit depth flags.
                 bool ok=identity&&(!(firstDepthChange||freshAttach)||!requested||
                     (!pending.firstIndependentColorRetained||(!standalone&&actualId&&parent)||
-                     (pending.firstIndependent&&standalone&&!actualId&&!parent)))&&
+                     (standalone&&!actualId&&!parent)))&&
                     (!firstDepthChange||!actualId||actualId!=pending.freshDepthId)&&
                     (!firstDepthChange||!parent||parent!=pending.freshDepthParent)&&
                     (!freshCaptured||(standalone==freshStandalone&&actualId==freshId&&
@@ -6696,7 +6724,7 @@ namespace OutRunVRStereo
                     (!firstRawColor||matchesDepth(old[0]));
                 for(unsigned j=0;j<count&&ok;++j){
                     const auto& c=pair.sceneCopies[j];
-                    ok=standalone?pending.firstIndependent&&freshZ!=c.stockDepth:
+                    ok=standalone?freshZ!=c.stockDepth:
                         (parent!=c.stockTexture&&parent!=c.mirrorTexture&&parent!=c.mirrorDepthTexture&&
                         (freshZ==c.stockDepth?(parent==c.stockDepthTexture&&actualId==c.depthTextureId):
                             parent!=c.stockDepthTexture));
@@ -6865,6 +6893,11 @@ namespace OutRunVRStereo
             // Raw cancellation can make all pointers equal again, but only
             // the normal owner may issue the entry-scoped binding witness.
             R7RawSceneDepthPending=(unresolved||(raw&&updated.firstIndependent))?updated:R7RawSceneDepthHandoff{};
+            if(!unresolved&&!updated.firstFresh&&!updated.physicalDepth&&!lease.stockDepthTexture){
+                // Non-sampleable Z cannot become a detached input. Keep the
+                // allocation for a later full seed, not its old contents.
+                pair.sceneCopies[pending.sceneIndex].depthSerial=0;
+            }
             if(direct){
                 // The physical result is prospective until the ordinary
                 // hook's COM shadow handoff and final witness succeed.
