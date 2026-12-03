@@ -8037,6 +8037,53 @@ int main(){
   assert(!auxZ.refs&&!privateZ[0].refs&&!privateZ[1].refs&&!depthTexture.refs&&
      !privateDepthTextures[0].refs&&!privateDepthTextures[1].refs&&!api.refs);++cases;
  }
+ // Alternating real eye producers with different RT0s share only retired
+ // same-eye Z storage. The new color+depth receipt needs a full Z/stencil seed.
+ for(unsigned fault=0;fault<4;++fault){
+  reset();IDirect3DTexture9* out=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  privateCreate=true;unknown.textureParent=third.textureParent=fourth.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;third.textureId=++R7AuxiliaryCreationId;fourth.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;thirdTexture.level=&third;fourthTexture.level=&fourth;
+  secondTexture.usage=thirdTexture.usage=fourthTexture.usage=1;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  assert(StretchRectDest(&game,&right,nullptr,&unknown,nullptr,0)==S_OK);
+  game.rt[0]=TrackedRenderTarget=&third;game.depth=TrackedDepthStencil=&auxZ;
+  game.samples[0]=&texture;
+  bool dirty=false;HRESULT hr=E_FAIL;unsigned value=10,draws=0;
+  auto clear=[&](){++draws;game.rt[0]->pixels=value;game.depth->pixels=value+1;return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true)&&!dirty&&draws==2);
+  auto& a=ExternalAtomicCandidates.sceneCopies[2];auto& b=ExternalAtomicCandidates.sceneCopies[3];
+  auto* retained=a.mirrorDepthTexture;
+  assert(retained==&privateDepthTextures[0]);
+  game.samples[0]=&secondTexture;value=20;draws=0;
+  assert(R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,7,true)&&!dirty&&draws==2);
+  assert(depthTextureAlloc==2&&!a.depthSerial&&!a.depthTextureEpoch&&b.depthTextureEpoch==PresentEpoch);
+  game.rt[0]=TrackedRenderTarget=&fourth;game.samples[0]=&texture;value=30;draws=0;
+  if(fault==1)retained->wrongDevice=true;
+  if(fault==2)retained->level=&privateZ[1];
+  const bool handled=R7TrySceneAuxiliaryRaster(&game,clear,true,hr,dirty,fault==3?3u:7u,true);
+  if(!handled)assert(clear()==S_OK);
+  assert(!dirty&&depthTextureAlloc==2);
+  auto& c=ExternalAtomicCandidates.sceneCopies[4];
+  if(!fault){
+   assert(handled&&hr==S_OK&&draws==2&&c.stock==&fourth&&c.mirrorDepthTexture==retained&&
+       !a.stockDepth&&!a.mirrorDepthTexture&&!b.depthTextureEpoch&&c.depthTextureEpoch==PresentEpoch&&
+       privateZ[0].pixels==31);
+   assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
+   TrackedDepthStencil=nullptr;
+   assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
+   TrackedRenderTarget=&left;game.samples[0]=&fourthTexture;game.samples[1]=&depthTexture;
+   unsigned sampled=0;auto consume=[&](){++sampled;assert(game.samples[0]==c.mirrorTexture&&
+       game.samples[1]==retained&&c.mirror->pixels==30&&privateZ[0].pixels==31);return S_OK;};
+   assert(R7ExecuteSceneSamplerDraw(&game,0,consume,dirty)==S_OK&&!dirty&&sampled==1);
+   assert(R7ExecuteSceneSamplerDraw(&game,1,consume,dirty)==E_FAIL&&!dirty&&sampled==1);
+  }else assert(draws==1&&!c.stock&&!c.depthTextureEpoch&&a.mirrorDepthTexture==retained);
+  game.depth=nullptr;TrackedDepthStencil=&ld;reset();
+  assert(!auxZ.refs&&!privateZ[0].refs&&!privateZ[1].refs&&!depthTexture.refs&&
+     !privateDepthTextures[0].refs&&!privateDepthTextures[1].refs);++cases;
+ }
  // Deferred INTZ clear graph: split color/Z/stencil, exact no-op binds,
  // physical parent identity, actual private replay and downstream depth sampler.
  for(unsigned fault=0;fault<12;++fault){
@@ -10080,6 +10127,41 @@ int main(){
   assert(!event.refs&&!reserveEvent.refs&&!output[0].refs&&!output[1].refs&&!reserveOutput[0].refs&&!reserveOutput[1].refs);
   transportFault=0;onCopy=nullptr;DirectTransportSlots={};
   R7StagedVehicle={};R7NativeCompletedVehicle={};currentCommand={};reset();++cases;
+ }
+ // Reuse the actual sparse MRT producer without allocating new surfaces.
+ // Corrupt either retained endpoint before replay or from the stock draw.
+ for(unsigned endpoint=0;endpoint<2;++endpoint)for(unsigned fault=0;fault<5;++fault){
+  reset();IDirect3DTexture9* first=nullptr;
+  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
+  texture.usage=1;privateCreate=true;
+  assert(StretchRectDest(&game,&left,nullptr,&aux,nullptr,0)==S_OK);
+  unknown.textureParent=third.textureParent=true;
+  unknown.textureId=++R7AuxiliaryCreationId;third.textureId=++R7AuxiliaryCreationId;
+  secondTexture.level=&unknown;thirdTexture.level=&third;secondTexture.usage=thirdTexture.usage=1;
+  game.rt[0]=TrackedRenderTarget=&unknown;game.rt[1]=&third;game.samples[0]=&texture;
+  bool dirty=false;HRESULT hr=E_FAIL;unsigned draws=0;
+  auto seed=[&](){++draws;return S_OK;};
+  assert(R7TrySceneAuxiliaryRaster(&game,seed,true,hr,dirty,1,true)&&!dirty&&draws==2);
+  auto& c=ExternalAtomicCandidates.sceneCopies[endpoint?4:2];
+  assert(c.stock==(endpoint?&third:&unknown)&&c.mirrorTexture);
+  auto* parent=c.mirrorTexture;auto* surface=c.mirror;
+  const auto allocations=privateAlloc;
+  if(fault==1)parent->wrongDevice=true;
+  if(fault==2)parent->level=&aux;
+  if(fault==3)parent->count=2;
+  draws=0;
+  auto draw=[&](){++draws;if(fault==4&&!InternalStereoPass)++surface->desc.Format;return S_OK;};
+  const bool handled=R7TrySceneAuxiliaryRaster(&game,draw,false,hr,dirty);
+  if(!handled)assert(draw()==S_OK);
+  assert(!dirty&&privateAlloc==allocations&&game.rt[0]==&unknown&&game.rt[1]==&third);
+  assert(draws==(fault>=1&&fault<=3?1u:2u));
+  assert((ExternalAtomicReplayEpoch==PresentEpoch)==(fault==0));
+  if(!fault){
+   game.rt[0]=TrackedRenderTarget=&left;game.rt[1]=nullptr;game.samples[0]=endpoint?&thirdTexture:&secondTexture;
+   unsigned sampled=0;auto consumer=[&](){++sampled;assert(game.samples[0]==parent);return S_OK;};
+   assert(R7ExecuteSceneSamplerDraw(&game,0,consumer,dirty)==S_OK&&!dirty&&sampled==1);
+  }
+  reset();++cases;
  }
  // Actual retained MRT owner: a reset inside the first private AddRef
  // may not acquire the following borrowed texture references or replay.
