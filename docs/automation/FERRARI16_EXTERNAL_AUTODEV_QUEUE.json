@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 266,
-      "latest_material_sha": "c73b042deb0dcfb2cfb96f0c498362640c770577",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_24; EXACT_SHA_CI_PENDING",
-      "next_focus": "Continue actual A2/A3/A4 ordered vehicle auxiliary graph: implement a verified per-eye detached depth producer/consumer path for distinct physical INTZ textures across the later HUD/glass tail, plus exact raw binding/shadow reconciliation only where the real caller establishes attachment ownership. Preserve rejection of reused overwritten stock Z, DISCARD-Z, wrong-eye/missing Clear, v0.03, ABI, stock fallback and production publication guard. Avoid repeated iteration 266 tests absent new dependency."
+      "debug_cycles": 267,
+      "latest_material_sha": "dc6ab40a68f4bad139a8ba4a60e87520c4ae5aec",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_113; R29_RAW_DEPTH_RECEIPT_PASS_1714; EXACT_SHA_CI_QUEUED",
+      "next_focus": "Continue A2/A3/A4 actual ordered vehicle producer graph: implement exact scene-derived raw RT0/sparse-MRT transition after raw INTZ detach, with tracked RT0/Z reconciliation, lifetime and fail-closed incomplete graph; then safe reattachment/reuse of the detached INTZ only on proven non-writing binds or an explicit full depth/stencil seed. Keep independent depth/color receipts, reject overwritten shared Z, DISCARD, wrong-eye and native-owner mismatch. No guard/ABI changes. No repeat of iteration 267 tests absent new dependency."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T17:43:14+09:00",
+  "last_updated_kst": "2026-12-03T18:16:26+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,26 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 267,
+      "base_head": "ce6b34c73872047d110da71c20b1a7cdde906fec",
+      "source_material_sha": "dc6ab40a68f4bad139a8ba4a60e87520c4ae5aec",
+      "source_commits": [
+        "dc6ab40a68f4bad139a8ba4a60e87520c4ae5aec"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "c76905e30459723d7d10d15cca44ef5adb7a6ba5",
+        "tests/r7_auxiliary_fill_provenance_test.py": "f5d8f00883d614bf81e5273d42b0d43929ddcfab",
+        "tests/r29_raw_depth_receipt_test.py": "ffd15b70f6f9608edb50f1baa6469c486c53a88c"
+      },
+      "focus": "A2/A3/A4 detached distinct per-eye INTZ receipts through color overwrite, native HUD/glass tail and exact raw Z reconciliation",
+      "implementation": "Production R7RetireSceneColorReceipt preserves only independently published detached INTZ epoch/historical Z serial across proven color-only raster, MRT output, StretchRect, ColorFill and opposite-eye stock color overwrite; no credit to invalid color or stale bound Z. R7SceneDepthReceiptAliasesExact rejects ambiguous active stock depth receipts across eyes/roles, physical/private color/depth alias and mismatched stale parent IDs. R7SceneDepthSamplerProof and canonical sampler graph compare live receipt identity; independent depth epoch permits the same-eye detached texture even when color epoch retired. Shared physical Z overwrite still retires all affected depth texture receipts. Actual R7TryRawSceneDepthDetach / R7RawSceneDepthPending and SetDepthStencilSurfaceDest exact native same-pointer/no-op or null detach and normal null reconciliation, physical graph/WVP/layout/owner rechecks before and after bind, no raw shadow credit. Intervening raster/RT0 bind, failed/false-success bind, stale serial, changed parent, sparse MRT or wrong request retires candidate and stock executes once. Existing raw independent graph retains priority. Real ordered PBR/fixed-function body/dashboard/glass stage with distinct physical stock INTZ per eye, actual raw auxiliary producer, normal RT0/depth bind dispatch, passenger and later HUD samples exact private INTZ. No ABI, publication guard or v0.03 changes.",
+      "test": "Final targeted extracted C++17 D3D9 mock R7_AUXILIARY_FILL_PROVENANCE_PASS 113 (42 newly added: 28 distinct detached INTZ routes and negative cases, 12 raw depth detach/no-op/handoff cases, 2 actual ordered whole-vehicle stage variants; 71 directly affected previous INTZ and raw binding regressions). R29 changed raw dispatch fixture PASS: R7_RAW_CAPTURE_GENERATION 96, R7_UNMIRRORED_RASTER 1920, R29_RAW_DEPTH_RECEIPT 1714, R22_RAW_FALLBACK_ENTRYPOINTS 480 plus 2 pending-handoff dispatch cases. N100 focused compilation only; no Windows full build/GPU/HMD claims.",
+      "ci": "Exact source SHA package workflow 47074304556 queued at initial lookup; other workflows not yet listed. Existing automatic CI unchanged; no exact-SHA PASS claimed. AI2 SSOT 2964 +0 =2964.",
+      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Raw scene RT0/sparse MRT handoff remains unsupported until exact normal Z reconciliation; distinct detached depth can be sampled but cannot authorize bound reuse after unrelated writes. Shared physical INTZ overwrite remains fail-closed. Actual GPU performance, full Windows/package/HMD and production backend gate remain. No private assets published.",
+      "next_source_action": "Continue A2/A3/A4 actual ordered vehicle producer graph: implement exact scene-derived raw RT0/sparse-MRT transition after raw INTZ detach, with tracked RT0/Z reconciliation, lifetime and fail-closed incomplete graph; then safe reattachment/reuse of the detached INTZ only on proven non-writing binds or an explicit full depth/stencil seed. Keep independent depth/color receipts, reject overwritten shared Z, DISCARD, wrong-eye and native-owner mismatch. No guard/ABI changes. No repeat of iteration 267 tests absent new dependency."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 266,
       "base_head": "16df00dfd48d7663af62dc5255aab260b46f4f90",
       "source_material_sha": "c73b042deb0dcfb2cfb96f0c498362640c770577",
@@ -914,28 +934,6 @@
       "ci": "Exact source push workflow runs not yet listed on initial query; existing automatic CI unchanged; no exact-SHA PASS claimed. AI2 SSOT 2964 +0 =2964.",
       "remaining": "A2/A3/A4 IN_PROGRESS inactive. Separate physical per-eye retained INTZ across later HUD/glass tail, further raw binding reconciliation, DISCARD-Z reconstruction, actual GPU performance, full exact-SHA Windows/package and HMD gates remain. No private assets published.",
       "next_source_action": "Continue actual A2/A3/A4 ordered vehicle auxiliary graph: implement a verified per-eye detached depth producer/consumer path for distinct physical INTZ textures across the later HUD/glass tail, plus exact raw binding/shadow reconciliation only where the real caller establishes attachment ownership. Preserve rejection of reused overwritten stock Z, DISCARD-Z, wrong-eye/missing Clear, v0.03, ABI, stock fallback and production publication guard. Avoid repeated iteration 266 tests absent new dependency."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 265,
-      "base_head": "f9de5cd2d8ff28da7e6a18b08e8e34ea729bbb16",
-      "source_material_sha": "13e8b50cd97b07dfbd4632caa942653fcd9adddd",
-      "source_commits": [
-        "ec29e0b96e0bf57ad9d742c954f361f9f82cce22",
-        "13e8b50cd97b07dfbd4632caa942653fcd9adddd"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "9edd4493a171698a75df0497b8c360fd372d48ff",
-        "src/vr/game/external_car_native_stock_replay.hpp": "4ec5c20d0f2637c249e3ee8f1c463a0c73b53e0f",
-        "tests/r29_raw_depth_receipt_test.py": "53ee2a29c26a0d2ec6bc00f07c0959283e0f5c1d",
-        "tests/r7_auxiliary_fill_provenance_test.py": "8163ce0ab096f55da5944ac3bbef5a02a35b9fd6"
-      },
-      "focus": "A2/A3/A4 raw depth-only RT0 explicit transfer, whole-vehicle stage dependency, R29 CI fixture repair",
-      "implementation": "Actual R7ExplicitWriteWitness permits only a unique same-eye depth-owned RT0 placeholder, no secondary MRT, physical zero color write mask, exact parent/device/layout and retained Z. StretchRectDest/ColorFillDest preserve depth while unrelated detached RTT writes execute; invalid color cannot become copy/sampler source; native FIFO records boundColorValidMask. Full depth-only reseed retires opposite-eye invalid same-stock placeholder without invalidating valid color. Reused endpoint proof reads type-specific stock creation tag once and removes redundant parent/level walk. Actual ordered whole-vehicle PBR and fixed-function mesh/body/dashboard/glass stage, passenger and HUD consumers exercised. R29 test migrated to current raw Clear arguments and main replay dependencies; all original boundary/fallback cases retained. No publication or ABI guard relaxation.",
-      "test": "Focused extracted C++17 mock R7_AUXILIARY_FILL_PROVENANCE_PASS 16 (14 standalone/texture placeholder positive and negative cases, 2 actual ordered PBR/fixed-function stage cases). First material commit R7_RAW_CAPTURE_GENERATION_PASS 96, R7_UNMIRRORED_RASTER_PASS 1920, R29_RAW_DEPTH_RECEIPT_PASS 1714, R22_RAW_FALLBACK_ENTRYPOINTS_PASS 480; second commit changes endpoint proof and auxiliary stage regression only. N100 targeted compile due local GitHub DNS unavailable; full Windows TU and actual GPU/HMD not tested.",
-      "ci": "Final source exact SHA push: HUD Inspector 47065283998, All-Car 47065284174, Build 47065284066, EXT16-005 package 47065284064 all in_progress at initial query. Existing workflows unchanged. AI2 confirmed 2964 +0 =2964.",
-      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Depth-only single RT0 context only; subsequent INTZ consumer/owner-transfer combinations, DISCARD-Z reconstruction, actual GPU performance and HMD, full exact-SHA Windows/package remain. No measured hardware frame time. No private assets published.",
-      "next_source_action": "Continue actual A2/A3/A4 ordered producer graph: connect proven depth-only retained INTZ/Z through subsequent native sampler consumers and verified RT0 owner transfer, including explicit-write endpoint final receipt lifetime and fail-closed unproven/discard depth. Profile remaining repeated driver reads only on changed paths. No repeat of iteration 265 tests absent new dependency; keep stock fallback and publication guard."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1656,6 +1654,26 @@
         "ci": "Exact source push workflow runs not yet listed on initial query; existing automatic CI unchanged; no exact-SHA PASS claimed. AI2 SSOT 2964 +0 =2964.",
         "remaining": "A2/A3/A4 IN_PROGRESS inactive. Separate physical per-eye retained INTZ across later HUD/glass tail, further raw binding reconciliation, DISCARD-Z reconstruction, actual GPU performance, full exact-SHA Windows/package and HMD gates remain. No private assets published.",
         "next_source_action": "Continue actual A2/A3/A4 ordered vehicle auxiliary graph: implement a verified per-eye detached depth producer/consumer path for distinct physical INTZ textures across the later HUD/glass tail, plus exact raw binding/shadow reconciliation only where the real caller establishes attachment ownership. Preserve rejection of reused overwritten stock Z, DISCARD-Z, wrong-eye/missing Clear, v0.03, ABI, stock fallback and production publication guard. Avoid repeated iteration 266 tests absent new dependency."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 267,
+        "base_head": "ce6b34c73872047d110da71c20b1a7cdde906fec",
+        "source_material_sha": "dc6ab40a68f4bad139a8ba4a60e87520c4ae5aec",
+        "source_commits": [
+          "dc6ab40a68f4bad139a8ba4a60e87520c4ae5aec"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "c76905e30459723d7d10d15cca44ef5adb7a6ba5",
+          "tests/r7_auxiliary_fill_provenance_test.py": "f5d8f00883d614bf81e5273d42b0d43929ddcfab",
+          "tests/r29_raw_depth_receipt_test.py": "ffd15b70f6f9608edb50f1baa6469c486c53a88c"
+        },
+        "focus": "A2/A3/A4 detached distinct per-eye INTZ receipts through color overwrite, native HUD/glass tail and exact raw Z reconciliation",
+        "implementation": "Production R7RetireSceneColorReceipt preserves only independently published detached INTZ epoch/historical Z serial across proven color-only raster, MRT output, StretchRect, ColorFill and opposite-eye stock color overwrite; no credit to invalid color or stale bound Z. R7SceneDepthReceiptAliasesExact rejects ambiguous active stock depth receipts across eyes/roles, physical/private color/depth alias and mismatched stale parent IDs. R7SceneDepthSamplerProof and canonical sampler graph compare live receipt identity; independent depth epoch permits the same-eye detached texture even when color epoch retired. Shared physical Z overwrite still retires all affected depth texture receipts. Actual R7TryRawSceneDepthDetach / R7RawSceneDepthPending and SetDepthStencilSurfaceDest exact native same-pointer/no-op or null detach and normal null reconciliation, physical graph/WVP/layout/owner rechecks before and after bind, no raw shadow credit. Intervening raster/RT0 bind, failed/false-success bind, stale serial, changed parent, sparse MRT or wrong request retires candidate and stock executes once. Existing raw independent graph retains priority. Real ordered PBR/fixed-function body/dashboard/glass stage with distinct physical stock INTZ per eye, actual raw auxiliary producer, normal RT0/depth bind dispatch, passenger and later HUD samples exact private INTZ. No ABI, publication guard or v0.03 changes.",
+        "test": "Final targeted extracted C++17 D3D9 mock R7_AUXILIARY_FILL_PROVENANCE_PASS 113 (42 newly added: 28 distinct detached INTZ routes and negative cases, 12 raw depth detach/no-op/handoff cases, 2 actual ordered whole-vehicle stage variants; 71 directly affected previous INTZ and raw binding regressions). R29 changed raw dispatch fixture PASS: R7_RAW_CAPTURE_GENERATION 96, R7_UNMIRRORED_RASTER 1920, R29_RAW_DEPTH_RECEIPT 1714, R22_RAW_FALLBACK_ENTRYPOINTS 480 plus 2 pending-handoff dispatch cases. N100 focused compilation only; no Windows full build/GPU/HMD claims.",
+        "ci": "Exact source SHA package workflow 47074304556 queued at initial lookup; other workflows not yet listed. Existing automatic CI unchanged; no exact-SHA PASS claimed. AI2 SSOT 2964 +0 =2964.",
+        "remaining": "A2/A3/A4 IN_PROGRESS inactive. Raw scene RT0/sparse MRT handoff remains unsupported until exact normal Z reconciliation; distinct detached depth can be sampled but cannot authorize bound reuse after unrelated writes. Shared physical INTZ overwrite remains fail-closed. Actual GPU performance, full Windows/package/HMD and production backend gate remain. No private assets published.",
+        "next_source_action": "Continue A2/A3/A4 actual ordered vehicle producer graph: implement exact scene-derived raw RT0/sparse-MRT transition after raw INTZ detach, with tracked RT0/Z reconciliation, lifetime and fail-closed incomplete graph; then safe reattachment/reuse of the detached INTZ only on proven non-writing binds or an explicit full depth/stencil seed. Keep independent depth/color receipts, reject overwritten shared Z, DISCARD, wrong-eye and native-owner mismatch. No guard/ABI changes. No repeat of iteration 267 tests absent new dependency."
       }
     ]
   },
