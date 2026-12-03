@@ -7514,7 +7514,12 @@ namespace OutRunVRStereo
                     return ok&&current();
                 };
                 D3DSURFACE_DESC sd{},md{};
-                bool ok=b&&current()&&R7SceneCopyProof(device,a,id,stockTexture)&&current()&&
+                // The exact parent walk below also proves the stock creation owner.
+                // Read its type-specific tag once instead of repeating that COM walk.
+                std::uint64_t tag=0;DWORD bytes=static_cast<DWORD>(sizeof(tag));
+                bool ok=b&&current()&&(!stockTexture||R7AuxiliaryTextureCovered)&&
+                    SUCCEEDED(a->GetPrivateData(stockTexture?R7AuxiliaryTextureGuid:R7AuxiliaryCreationGuid,&tag,&bytes))&&
+                    bytes==sizeof(tag)&&tag==id&&current()&&
                     parentExact(a,stockTexture)&&parentExact(b,mirrorTexture)&&
                     SUCCEEDED(a->GetDesc(&sd))&&current()&&SUCCEEDED(b->GetDesc(&md))&&current()&&
                     sd.Width&&sd.Height&&sd.Usage==D3DUSAGE_RENDERTARGET&&md.Usage==sd.Usage&&

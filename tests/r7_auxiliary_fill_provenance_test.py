@@ -7069,8 +7069,8 @@ int main(){
  // The overlay's far and near glass straddle the body's glass. Verify the
  // actual raw DIP owner, Z write policy, restoration and pair rejection.
  for(bool pbr:{false,true})for(bool split:{false,true})for(unsigned layout=0;layout<3;++layout)
- for(unsigned fault=0;fault<(layout?1u:8u);++fault)for(bool rawCopy:{false,true})for(bool offscreenCopy:{false,true}){
-  if((rawCopy&&(!split||fault||layout))||(offscreenCopy&&!rawCopy))continue;
+ for(unsigned fault=0;fault<(layout?1u:8u);++fault)for(bool rawCopy:{false,true})for(bool offscreenCopy:{false,true})for(bool depthOnlyCopy:{false,true}){
+  if((rawCopy&&(!split||fault||layout))||(offscreenCopy&&!rawCopy)||(depthOnlyCopy&&!offscreenCopy))continue;
   reset();using namespace OutRunVR::DinoSidecar;
   orderedOverlayGlass=true;orderedGlassLayout=layout;orderedPbr=pbr;
   GlobalGpu().Init(pbr);GlobalDashboardGpu().Init(pbr);
@@ -7140,14 +7140,18 @@ int main(){
        if(offscreenCopy){
         game.rt[0]=live;game.depth=eye?&rd:&ld;
         {InternalPassScope guard;assert(StretchRectDest(&game,live,nullptr,rt,nullptr,0)==S_OK);}
-        game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=&fourth;game.depth=TrackedDepthStencil=&auxZ;
+        game.rt[0]=TrackedRenderTarget=&third;game.rt[2]=depthOnlyCopy?nullptr:&fourth;game.depth=TrackedDepthStencil=&auxZ;
+        if(depthOnlyCopy)game.colorMask=0;
         game.samples[0]=sample;unsigned clears=0;
-        auto clear=[&](){++clears;game.rt[0]->pixels=11;game.rt[2]->pixels=22;game.depth->pixels=33;return S_OK;};
+        auto clear=[&](){++clears;if(!depthOnlyCopy){game.rt[0]->pixels=11;game.rt[2]->pixels=22;}game.depth->pixels=33;return S_OK;};
         {
          InternalPassScope guard;
-         assert(R7ExecuteRawCandidateVb(&game,clear,false,false,7,true,0,1.f,0)==S_OK&&clears==2);
+         assert(R7ExecuteRawCandidateVb(&game,clear,false,false,depthOnlyCopy?6u:7u,true,0,1.f,0)==S_OK&&clears==2);
          RECT crop{0,0,400,300},full{0,0,800,600};
-         assert(StretchRectDest(&game,&fourth,&crop,rt,&full,0)==S_OK);
+         if(depthOnlyCopy){
+          assert(StretchRectDest(&game,rt,&crop,&fourth,&full,0)==S_OK);
+          assert(!ExternalAtomicCandidates.sceneCopies[2+eye].colorValid);
+         }else assert(StretchRectDest(&game,&fourth,&crop,rt,&full,0)==S_OK);
          RECT region{0,0,100,100};
          assert(ColorFillDest(&game,rt,&region,77)==S_OK&&ExternalAtomicReplayEpoch==PresentEpoch);
         }
@@ -7155,7 +7159,8 @@ int main(){
         game.samples[0]=nullptr;
         assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
         TrackedDepthStencil=nullptr;
-        assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
+        if(!depthOnlyCopy)assert(R7ExecuteAuxiliaryTargetBind(&game,2,[]{game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
+        game.colorMask=15;
         assert(R7ExecuteAuxiliaryTargetBind(&game,0,[]{game.rt[0]=&left;return S_OK;},&left,true)==S_OK);
         game.rt[0]=live;TrackedRenderTarget=&left;game.depth=eye?&rd:&ld;TrackedDepthStencil=&ld;
        }else if(rawCopy){
