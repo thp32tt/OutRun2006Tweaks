@@ -7245,9 +7245,9 @@ namespace OutRunVRStereo
 
         // A retained allocation is storage, not a physical output receipt.
         // The caller holds the surface and checks its owner around each COM
-        // operation. Use the same endpoint proof for RT0 and sparse MRTs.
+        // operation. Use the same endpoint proof for RT0, sparse MRTs and Z.
         template<class Current>
-        bool R7SceneRasterColorEndpoint(IDirect3DDevice9* device,IDirect3DSurface9* surface,
+        bool R7SceneRasterEndpoint(IDirect3DDevice9* device,IDirect3DSurface9* surface,
             IDirect3DTexture9* expected,const D3DSURFACE_DESC& frozen,Current current) noexcept
         {
             if(!surface||!current())return false;
@@ -7263,7 +7263,10 @@ namespace OutRunVRStereo
             const bool ok=identity&&current()&&SUCCEEDED(surface->GetDesc(&actual))&&current()&&
                 R7AuxiliaryDescriptorSame(actual,frozen);
             ReleaseCom(level);ReleaseCom(owner);ReleaseCom(parent);
-            return ok&&current();
+            // Release can dispatch a descriptor change without changing
+            // the render-thread content serial. Do not write on that proof.
+            return ok&&current()&&SUCCEEDED(surface->GetDesc(&actual))&&
+                R7AuxiliaryDescriptorSame(actual,frozen)&&current();
         }
 
         bool R7SharedSurfaceCurrent(IDirect3DDevice9* device,IDirect3DSurface9* surface,
@@ -9023,10 +9026,9 @@ namespace OutRunVRStereo
                         parent==stockDepthTexture;
                     ReleaseCom(parent);
                 }else exact=R7AuxiliaryDepthIdentity(device,depthProof,stockDepth,z);
-                return exact&&depthProof.Current()&&
+                return exact&&depthProof.Current()&&R7AuxiliaryDescriptorSame(z,depthDesc)&&
                     z.Width==desc.Width&&z.Height==desc.Height&&
-                    z.MultiSampleType==desc.MultiSampleType&&z.MultiSampleQuality==desc.MultiSampleQuality&&
-                    z.Format==depthDesc.Format;
+                    z.MultiSampleType==desc.MultiSampleType&&z.MultiSampleQuality==desc.MultiSampleQuality;
             };
             auto wvpMatches=[&](auto valid){
                 std::array<float,16> actual{};
@@ -9152,7 +9154,7 @@ namespace OutRunVRStereo
                         (newStockTexture!=c.stockTexture||((fullColor||fullDepthOnly)&&j%2!=selected%2&&
                             c.stock==stock&&c.id==proof.id&&c.boundary==boundary))));
                 }
-                const bool valid=distinct&&R7SceneRasterColorEndpoint(device,mirror,newMirrorTexture,desc,allocating);
+                const bool valid=distinct&&R7SceneRasterEndpoint(device,mirror,newMirrorTexture,desc,allocating);
                 if(!valid)retire();
                 if(!valid||!allocating()||!R7AuxiliaryUnbound(device,mirror)||!allocating()||
                     !verify(stock,stockDepth,allocating)||!allocating()){
@@ -9162,7 +9164,7 @@ namespace OutRunVRStereo
             // A reused primary allocation is not a proof of its current
             // physical parent or format. Revalidate before any reseed.
             if(!fresh){
-                const bool valid=R7SceneRasterColorEndpoint(device,mirror,proof.mirrorTexture,desc,allocating);
+                const bool valid=R7SceneRasterEndpoint(device,mirror,proof.mirrorTexture,desc,allocating);
                 if(!valid||!allocating()){retire();cleanup();return decline();}
             }
             // Prove all retained same-stock aliases, even when stale: a
@@ -9206,7 +9208,7 @@ namespace OutRunVRStereo
                     distinct=o.mirror!=outputs[n].stock&&o.mirror!=outputs[n].mirror&&
                         o.mirrorTexture!=outputs[n].stockTexture&&o.mirrorTexture!=outputs[n].mirrorTexture&&
                         o.stockTexture!=outputs[n].mirrorTexture;
-                const bool valid=distinct&&R7SceneRasterColorEndpoint(device,o.mirror,o.mirrorTexture,o.desc,allocating);
+                const bool valid=distinct&&R7SceneRasterEndpoint(device,o.mirror,o.mirrorTexture,o.desc,allocating);
                 if(!valid)retire();
                 if(!valid||!allocating()||!R7AuxiliaryUnbound(device,o.mirror)||!allocating()||
                     !verify(stock,stockDepth,allocating)){cleanup();return decline();}
@@ -9321,13 +9323,33 @@ namespace OutRunVRStereo
             IDirect3DSurface9* submittedDepth=nullptr;
             IDirect3DTexture9* submittedDepthTexture=nullptr;
             auto privateColorsExact=[&](auto valid){
-                if(!R7SceneRasterColorEndpoint(device,stock,proof.stockTexture,desc,valid)||
-                    !R7SceneRasterColorEndpoint(device,mirror,fresh?newMirrorTexture:proof.mirrorTexture,desc,valid))return false;
+                auto outputExact=[&](IDirect3DSurface9* original,IDirect3DSurface9* isolated,
+                    std::uint64_t id,IDirect3DTexture9* originalParent,IDirect3DTexture9* isolatedParent,
+                    const D3DSURFACE_DESC& frozen){
+                    std::uint64_t tag=0;
+                    return valid()&&R7SceneRasterEndpoint(device,original,originalParent,frozen,valid)&&
+                        R7SceneRasterEndpoint(device,isolated,isolatedParent,frozen,valid)&&
+                        R7ReadAuxiliaryCreation(original,tag)&&tag==id&&valid();
+                };
+                if(!outputExact(stock,mirror,proof.id,proof.stockTexture,
+                    fresh?newMirrorTexture:proof.mirrorTexture,desc))return false;
                 for(UINT slot=1;slot<slots;++slot){
                     const auto& o=outputs[slot];
-                    if(o.stock&&(!R7SceneRasterColorEndpoint(device,o.stock,o.stockTexture,o.desc,valid)||
-                        !R7SceneRasterColorEndpoint(device,o.mirror,o.mirrorTexture,o.desc,valid)))return false;
+                    if(o.stock&&!outputExact(o.stock,o.mirror,o.id,o.stockTexture,o.mirrorTexture,o.desc))return false;
                 }
+                return valid();
+            };
+            // The allocation proof preceded RT/MRT/Z binds and sampler/UP
+            // callbacks. Check the physical depth endpoints again before
+            // any private write, including a deferred initialization.
+            auto privateOutputsExact=[&](auto valid){
+                if(!privateColorsExact(valid))return false;
+                if(stockDepth){
+                    if(!depthIdentity()||!valid()||
+                        !R7SceneRasterEndpoint(device,stockDepth,stockDepthTexture,depthDesc,valid)||
+                        !R7SceneRasterEndpoint(device,mirrorDepth,mirrorDepthTexture,depthDesc,valid)||
+                        !depthIdentity()||!valid())return false;
+                }else if(mirrorDepth||stockDepthTexture||mirrorDepthTexture)return false;
                 return valid();
             };
             bool privateOk=false;
@@ -9398,9 +9420,10 @@ namespace OutRunVRStereo
                     // Only the private attachments receive the deferred
                     // Clear. The original stock Clear already ran once.
                     const bool initialized=(!delayed&&!deferredDepthSeed)||
-                        (SUCCEEDED(deferred.deferredClear(device,delayed?deferred.deferredFlags:deferredDepthFlags,
+                        (privateOutputsExact(current)&&verify(mirror,mirrorDepth,current)&&wvpMatches(current)&&
+                         SUCCEEDED(deferred.deferredClear(device,delayed?deferred.deferredFlags:deferredDepthFlags,
                             deferred.deferredColor,deferred.deferredZ,deferred.deferredStencil))&&
-                         current()&&verify(mirror,mirrorDepth,current));
+                         privateOutputsExact(current)&&verify(mirror,mirrorDepth,current)&&wvpMatches(current));
                     if(initialized&&(!depthOnly||clear||zeroColorWrites(current))){
                         // Sampler/UP getters and setters run AFTER initial RT/Z
                         // verification. A detached source proof does not prove
@@ -9408,7 +9431,7 @@ namespace OutRunVRStereo
                         // immediately before the physical private raster.
                         auto verifyOutputs=[&](){
                             return (!depthOnly||clear||zeroColorWrites(current))&&
-                                privateColorsExact(current)&&verify(mirror,mirrorDepth,current)&&wvpMatches(current);
+                                privateOutputsExact(current)&&verify(mirror,mirrorDepth,current)&&wvpMatches(current);
                         };
                         auto guardedDraw=[&](){return verifyOutputs()?draw():E_FAIL;};
                         auto sampledDraw=[&](){
@@ -9419,7 +9442,7 @@ namespace OutRunVRStereo
                                 &verifyOutputs);};
                         const HRESULT hr=clear?guardedDraw():R7SceneAuxiliaryInputDraw(device,sampledDraw,
                             up,indexedUp,inputDirty,current);
-                        privateOk=SUCCEEDED(hr)&&!inputDirty&&current()&&verify(mirror,mirrorDepth,current)&&wvpMatches(current)&&
+                        privateOk=SUCCEEDED(hr)&&!inputDirty&&privateOutputsExact(current)&&verify(mirror,mirrorDepth,current)&&wvpMatches(current)&&
                             (!depthOnly||clear||zeroColorWrites(current));
                     }
                 }
@@ -9532,7 +9555,7 @@ namespace OutRunVRStereo
                 }
                 result=draw();
                 stockIdentity.Finish();
-                bool extraProof=current()&&privateColorsExact(current)&&wvpMatches(current)&&(!depthOnly||clear||zeroColorWrites(current));
+                bool extraProof=current()&&privateOutputsExact(current)&&wvpMatches(current)&&(!depthOnly||clear||zeroColorWrites(current));
                 for(UINT slot=1;extraProof&&slot<slots;++slot){
                     auto& o=outputs[slot];
                     if(o.stock)extraProof=R7SceneCopyProof(device,o.stock,o.id,o.stockTexture)&&current();
@@ -9613,8 +9636,8 @@ namespace OutRunVRStereo
                     if(exact()){heldMirror=c.mirror;heldMirror->AddRef();}
                     const bool ok=heldMirror&&exact()&&
                         R7SceneCopyProof(device,heldStock,c.id,c.stockTexture)&&exact()&&
-                        R7SceneRasterColorEndpoint(device,heldStock,c.stockTexture,frozen,exact)&&
-                        R7SceneRasterColorEndpoint(device,heldMirror,c.mirrorTexture,frozen,exact);
+                        R7SceneRasterEndpoint(device,heldStock,c.stockTexture,frozen,exact)&&
+                        R7SceneRasterEndpoint(device,heldMirror,c.mirrorTexture,frozen,exact);
                     ReleaseCom(heldMirror);ReleaseCom(heldStock);
                     return ok&&exact();
                 };
