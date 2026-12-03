@@ -4947,10 +4947,13 @@ namespace OutRunVRStereo
                     return requested!=proof.independentColors[slot];
                 return freshPrimary||(slot==4&&!requested&&TrackedDepthStencil);
             }
-            // Normal secondary detach may finish a physically owned raw
-            // graph; the normal hook updates its own tracked MRT bit.
+            // A reconciled depthless native graph has the same exact
+            // owner for normal and raw detaches. Use the retained physical
+            // transaction, not generic offscreen admission, for both.
+            const bool reconciledDepthless=!proof.independentDepth&&!TrackedDepthStencil&&
+                rtShadowExact&&zShadowExact;
             if(slot>0&&slot<proof.independentSlots)
-                return (!requested&&(proof.independentReplacement||
+                return (!requested&&((reconciledDepthless&&proof.independentColors[slot])||proof.independentReplacement||
                     (!proof.independentDepth&&TrackedDepthStencil&&proof.independentColors[slot])))||
                     (requested&&requested!=proof.independentColors[slot]&&!proof.independentReplacement&&
                      !proof.independentDepth&&TrackedRenderTarget==proof.independentColors[0]);
@@ -4966,9 +4969,7 @@ namespace OutRunVRStereo
                 // Normal SetRT0 can be the actual early physical switch,
                 // not merely a no-op following a raw SetRT0. Keep the
                 // mixed graph until every secondary output has detached.
-                return (secondaryBound||proof.rawIndependentPrimaryReplaced)&&
-                    !proof.independentDepth&&!TrackedDepthStencil&&
-                    TrackedRenderTarget==proof.independentColors[0];
+                return reconciledDepthless&&TrackedRenderTarget==proof.independentColors[0];
             }
             if(slot!=4)return false;
             // Normal Z can reconcile a raw detached null Z, or restore the
@@ -5272,7 +5273,8 @@ namespace OutRunVRStereo
                 (cancelDepth||depthExact(serial))&&
                 R7IndependentMrtMatches(device,proof,expectedDepth,depthBind?4:slot,
                     depthBind?nullptr:requested,true,rawStock)&&current(serial)&&
-                witness.Verify(device,sameOwner,true)&&current(serial);
+                witness.Verify(device,sameOwner,true)&&current(serial)&&
+                witness.VerifyGeometryAfterCom(device,[&](){return current(serial);});
             if(!ok){retire();return true;}
             if(depthBind){
                 proof.independentDepth=requested;
@@ -5879,14 +5881,17 @@ namespace OutRunVRStereo
                 (slot==4?requested==p.independentDepth:slot<p.independentSlots&&requested==p.independentColors[slot]);
         }
         // A depth-only seed can outlive a non-writing color replacement:
-        // neither the old nor the new color has a pixel receipt. Restrict
-        // this extension to the exact tagged Z parent and creation.
+        // neither the old nor the new color has a pixel receipt. The
+        // exact tagged Z or still-bound, non-discard standalone depth
+        // must survive the physical bind and normal shadow reconciliation.
         bool R7FirstIndependentDepthOnlyColorChange(UINT slot,IDirect3DSurface9* requested) noexcept
         {
             const auto& p=R7AuxiliaryFill;
             return slot<4&&slot<p.independentSlots&&requested!=p.independentColors[slot]&&
-                (slot||requested)&&!p.firstIndependentColorRetained&&p.independentDepthTextureId&&
-                p.firstIndependentDepthParent&&R7FirstIndependentPartialNoop(4,p.independentDepth);
+                (slot||requested)&&!p.firstIndependentColorRetained&&p.rawIndependentDepthAdopted&&
+                p.independentDepth==TrackedDepthStencil&&
+                (p.independentDepthTextureId? p.firstIndependentDepthParent!=nullptr:
+                    p.firstIndependentDepthParent==nullptr)&&R7FirstIndependentPartialNoop(4,p.independentDepth);
         }
         // A depthless initialized first graph retains only its color.
         // Detaching a tagged Z revokes its old depth/stencil seed; attaching
@@ -6145,7 +6150,10 @@ namespace OutRunVRStereo
                 pending.physicalDepth&&requested!=pending.physicalDepth;
             const bool freshAttach=(raw||direct)&&zBind&&(!pending.physicalDepth||firstDepthChange)&&requested&&requested!=pending.stockDepth;
             const bool continuingDepthOnly=pending.firstIndependent&&!pending.firstIndependentInitialized&&
-                pending.firstIndependentDepthFlags&&pending.freshDepthId&&pending.freshDepthParent&&
+                pending.firstIndependentDepthFlags&&pending.physicalDepth&&
+                ((pending.freshDepthId&&pending.freshDepthParent)||
+                 (pending.freshStandaloneDepth&&!pending.freshDepthId&&!pending.freshDepthParent&&
+                    pending.physicalDepth==pending.shadowDepth))&&
                 !pending.firstIndependentColorRetained;
             const bool freshAdopt=(depthReconcile||direct||initializedNoop||continuingDepthOnly)&&
                 (pending.FreshDepth()||pending.firstIndependent)&&requested==pending.physicalDepth;

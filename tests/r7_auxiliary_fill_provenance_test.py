@@ -6507,14 +6507,16 @@ int main(){
   game.onAttachmentBind=nullptr;currentCommand={};TrackedDepthStencil=&ld;reset();
   assert(!depthTexture.refs&&!depthTexture2.refs&&!auxZ.refs&&!auxZ2.refs);++cases;
  }
- // A real RT replacement/detach while only tagged Z is initialized
- // carries that exact Z, but grants neither old nor new color a receipt.
- for(bool rawBind:{false,true})for(unsigned slot:{0u,1u,2u})for(unsigned fault=0;fault<7;++fault){
+ // A real RT replacement/detach while only Z is initialized carries
+ // the exact tagged or non-discard standalone Z, never a color receipt.
+ for(bool standalone:{false,true})for(bool rawBind:{false,true})for(unsigned slot:{0u,1u,2u})for(unsigned fault=0;fault<10;++fault){
   if(fault==5&&!rawBind)continue;
+  if(standalone&&fault>=7)continue;
   reset();useActualMainSeed=true;using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   IDirect3DTexture9* out=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&out,nullptr)==S_OK);texture.usage=1;
-  assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
+  if(standalone){auxZ.desc.Usage=D3DUSAGE_DEPTHSTENCIL;auxZ.desc.Format=D3DFMT_D24S8;depthTagged=true;}
+  else assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,D3DUSAGE_DEPTHSTENCIL,R7SampleableDepthFormat,0,&out,nullptr)==S_OK);
   for(auto* rt:{&unknown,&third,&fourth}){rt->textureParent=true;rt->textureId=++R7AuxiliaryCreationId;}
   secondTexture.level=&unknown;thirdTexture.level=&third;fourthTexture.level=&fourth;
   secondTexture.usage=thirdTexture.usage=fourthTexture.usage=1;
@@ -6533,8 +6535,12 @@ int main(){
    assert(R7AuxiliaryFill.Current()&&!R7AuxiliaryFill.samplerIndependent&&R7AuxiliaryFill.depthFlags==6);
    auto* rt=slot==2?nullptr:&unknown;
    auto bind=[&](){return SetRenderTargetDest(&game,slot,rt);};
-   if(fault==1)game.onAttachmentBind=+[](unsigned,IDirect3DSurface9*){game.onAttachmentBind=nullptr;++auxZ.depthTextureId;};
-   if(fault==2)game.samples[20]=&depthTexture;
+   if(fault==1)game.onAttachmentBind=+[](unsigned,IDirect3DSurface9*){
+    game.onAttachmentBind=nullptr;if(depthTagged)depthTagged=false;else ++auxZ.depthTextureId;};
+   if(fault==2){
+    if(standalone)game.onAttachmentBind=+[](unsigned,IDirect3DSurface9*){game.onAttachmentBind=nullptr;auxZ.desc.Format=D3DFMT_D16;};
+    else game.samples[20]=&depthTexture;
+   }
    if(fault==3){if(slot!=2)unknown.desc.Width=799;else third.desc.Width=799;}
    if(fault==4){if(slot==0){game.vp.Width=400;game.clip.right=400;}
     else game.onAttachmentBind=+[](unsigned,IDirect3DSurface9*){game.onAttachmentBind=nullptr;game.vp.Width=400;};}
@@ -6559,18 +6565,35 @@ int main(){
      assert(clears==2&&R7AuxiliaryFill.Current()&&R7AuxiliaryFill.samplerIndependent&&
       R7AuxiliaryFill.depth==&auxZ&&auxZ.pixels==71);
      assert(R7TryNormalIndependentDepthDraw(&game,draw,hr)&&hr==S_OK&&draws==1&&R7AuxiliaryFill.Current());
+     if(!standalone){
      assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
-     {InternalPassScope raw;
+     if(fault>=7){
+      const unsigned detachSlot=slot==2?0:2;
+      auto* requested=detachSlot?nullptr:&left;
+      const auto before=game.binds;
+      if(fault==7)game.failBind=before+1;
+      if(fault==8)game.skipBind=before+1;
+      if(fault==9)game.onAttachmentBind=+[](unsigned,IDirect3DSurface9*){
+       game.onAttachmentBind=nullptr;game.NativeWvp();};
+      assert(SetRenderTargetDest(&game,detachSlot,requested)==(fault==7?E_FAIL:S_OK));
+      assert(game.binds==before+1&&!ExternalAtomicReplayEpoch&&replay.failed);
+      assert(!R7SharedInputIdentity(&fourth).Valid()&&!R7SharedInputIdentity(&third).Valid());
+     }else{
+     auto detachMrt=[&](){
       if(slot==1)assert(SetRenderTargetDest(&game,1,nullptr)==S_OK);
-      if(slot!=2)assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);}
+      if(slot!=2)assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);
+     };
+     if(rawBind){InternalPassScope raw;detachMrt();}else detachMrt();
      assert(SetRenderTargetDest(&game,0,&left)==S_OK);
      auto* primary=slot==0?&unknown:&fourth;
      assert(R7SharedInputIdentity(primary).Valid()&&!R7SharedInputIdentity(&auxZ).Valid());
+     if(slot!=2)assert(R7SharedInputIdentity(&third).Valid());
      game.samples[0]=slot==0?&secondTexture:&fourthTexture;
      if(slot==1){assert(R7SharedInputIdentity(&unknown).Valid());game.samples[20]=&secondTexture;}
      unsigned consumed=0;bool dirty=false;auto consume=[&](){++consumed;return S_OK;};
      for(unsigned eye=0;eye<2;++eye)assert(R7ExecuteSceneSamplerDraw(&game,eye,consume,dirty)==S_OK&&!dirty);
      assert(consumed==2);
+     }}
     }
    }
   }
