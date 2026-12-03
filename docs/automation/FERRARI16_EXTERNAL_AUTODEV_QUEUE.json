@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 248,
-      "latest_material_sha": "1accb60bec539c4968c4ebb28c1eb38099a166d3",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_121_FOCUSED; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_74_FOCUSED; EXACT_SHA_CI_IN_PROGRESS",
-      "next_focus": "A2/A3/A4: connect native raw RT/Z detachment/lifetime to the newly proven bound shared producer, only with explicit physical stock owner, requested-slot/creation identity, and post-bind actual graph/viewport/WVP evidence; current verified normal bind/consumer route remains. Never treat private InternalStereoPass binding as stock or publish on alias/failed/no-op bind. Continue DISCARD-Z fail-closed and final exact-SHA gates."
+      "debug_cycles": 249,
+      "latest_material_sha": "ae75edea3710b1393be5a997cd964a127a723913",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_171_FOCUSED; R7_AUXILIARY_FILL_PROVENANCE_PASS_140_AFFECTED_SUBSET; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS_76_FOCUSED; EXACT_SHA_CI_IN_PROGRESS",
+      "next_focus": "A2/A3/A4: implement remaining actual mixed raw/normal independent producer transitions, prioritizing a physically proven raw draw after Z detachment and early RT0 switch with secondary MRTs still bound; require explicit active native owner, exact attachment/creation identity and tracked-state reconciliation or fail closed. Advance native shadow/passenger/HUD integration only where the actual resource owner can be proved. Keep private binds, DISCARD-Z, v0.03, original fallback and final exact-SHA gates protected."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-03T08:45:01+09:00",
+  "last_updated_kst": "2026-12-03T09:17:28+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,27 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 249,
+      "base_head": "c2a7677dc00c7ae378219217d3d093a664de3211",
+      "source_material_sha": "ae75edea3710b1393be5a997cd964a127a723913",
+      "source_commits": [
+        "ae75edea3710b1393be5a997cd964a127a723913"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "5a4ed4863e9a4814eca1fdb45fb3a56593f3898f",
+        "src/vr/d3d9/stereo_renderer.cpp": "806d5d6bd8e043b95f6033a48c132e37ab380476",
+        "tests/r7_auxiliary_fill_provenance_test.py": "9ba0cf97363b1b38c018b81b9e7848401d89ece8",
+        "tests/r7_external_vehicle_stage_transport_test.py": "a912edcab9e0bd995a20734ad61e4fcb91b1a1ee"
+      },
+      "focus": "A2/A3/A4 actual raw native shared MRT/Z detach, retained main Z restore and R7/R9 stock-tracked handoff",
+      "implementation": "R7TryRawIndependentDetach binds exact native raw producer owner/key to the physical sparse output graph, retains the detached color COM reference through tag/unbind/readback and final Release, publishes per-RTT shared receipts only after physical detach, clears retained INTZ/stencil identity on Z detach, permits terminal RT0 switch after secondary/Z detachment to proven live color and exact retained main Z restoration. Actual R7 SetRT/SetZ and replacing R9 SetZ callbacks now route raw and normal tracked handoff, preserve stock call once, preserve raw shadows and let normal hook update tracked references only on successful actual bind. Physical graph/viewport/WVP rechecked on success, failure, and release; failed/reentrant owner retires candidate, never touches successor. Normal auxiliary raster recognizes exact retained INTZ creation tag and full stencil seed; unsupported/private routes are not promoted. Guard remains inactive.",
+      "test": "N100 lightweight extracted C++17: R7_AUXILIARY_FILL_PROVENANCE_PASS 171 focused raw/normal producer/detach/handoff cases including 50 new cases; separate affected auxiliary regression subset 140 PASS; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 76 focused including actual R7/R9 callback routing with mocked D3D9, actual R7 SetRT hook in auxiliary fixture. No full Windows TU/live GPU/HMD execution.",
+      "ci": "[{\"name\":\"Ferrari16 All-Car Sidecar Regression\",\"id\":47002007829,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Ferrari16 EXT16-005 Exact SHA Isolated Test Package\",\"id\":47002007869,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Build\",\"id\":47002007906,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"OutRun EXE HUD Inspector CI\",\"id\":47002007905,\"status\":\"in_progress\",\"conclusion\":null}]; exact SHA overall CI not confirmed; existing automatic workflows unchanged; score +0.",
+      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Early RT0 switch with other MRTs still attached, raw draw continuation after physical Z detach before tracked reconciliation, unknown/new Z and arbitrary output binds remain unsupported; DISCARD-Z reconstruction and live Windows/GPU/package/HMD acceptance outstanding. Physical game callback sequence not confirmed by mocks. v0.03 and fallback unchanged; HMD UNTESTED.",
+      "next_source_action": "A2/A3/A4: implement remaining actual mixed raw/normal independent producer transitions, prioritizing a physically proven raw draw after Z detachment and early RT0 switch with secondary MRTs still bound; require explicit active native owner, exact attachment/creation identity and tracked-state reconciliation or fail closed. Advance native shadow/passenger/HUD integration only where the actual resource owner can be proved. Keep private binds, DISCARD-Z, v0.03, original fallback and final exact-SHA gates protected."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 248,
       "base_head": "85a53db77bc93bc164891329698bb085a7a7669e",
       "source_material_sha": "1accb60bec539c4968c4ebb28c1eb38099a166d3",
@@ -915,25 +936,6 @@
       "ci": "[{\"name\":\"OutRun EXE HUD Inspector CI\",\"id\":46997346263,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Ferrari16 All-Car Sidecar Regression\",\"id\":46997346255,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Ferrari16 EXT16-005 Exact SHA Isolated Test Package\",\"id\":46997346294,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Build\",\"id\":46997346280,\"status\":\"in_progress\",\"conclusion\":null}]; exact SHA overall CI not confirmed; automatic workflows unchanged; score +0.",
       "remaining": "A2/A3/A4 IN_PROGRESS inactive. Raw internal RT/Z bind tracking and detached proof still unsupported, DISCARD-Z reconstruction, native real game/GPU performance, final exact-SHA Windows/package/HMD outstanding. v0.03 and original fallback protected; HMD UNTESTED.",
       "next_source_action": "A2/A3/A4: connect native raw RT/Z detachment/lifetime to the newly proven bound shared producer, only with explicit physical stock owner, requested-slot/creation identity, and post-bind actual graph/viewport/WVP evidence; current verified normal bind/consumer route remains. Never treat private InternalStereoPass binding as stock or publish on alias/failed/no-op bind. Continue DISCARD-Z fail-closed and final exact-SHA gates."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 247,
-      "base_head": "e62e2bd4e46867f9c3f26517ebc8bc5cc9a13da1",
-      "source_material_sha": "ec35c18fc91e4f244d4882685cc170defe0a60e6",
-      "source_commits": [
-        "ec35c18fc91e4f244d4882685cc170defe0a60e6"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "be5720c745d50521fde44d69e9065117a3320e96",
-        "tests/r7_auxiliary_fill_provenance_test.py": "b2c848174a1142fd538f8802fb4db6655f9fd85b"
-      },
-      "focus": "A2/A3/A4 native raw fresh per-eye RTT and exact deferred sparse MRT/INTZ initialization",
-      "implementation": "R7TrySceneAuxiliaryRaster now admits a fresh raw stock producer only for exact full Clear or current exact deferred graph; same-eye sampler or retained depth evidence, native physical ticket, tagged attachments and actual MRT/Z/viewport/scissor proofs still required. R7CaptureDeferredClearGraph/R7DeferredGraphMatches carry explicit rawStock ownership only in reserved transfer with native leaf, no explicit bind or reset/stage/mesh. Actual R7ExecuteRawCandidateVb callers now seed first full color/Z/stencil Clear, promote earlier split Clear into raw Draw, or combine prior Z/stencil with raw full color Clear. Existing private-only deferred initialization, stock-once submission, resource lifetime, rollback, native FIFO and downstream shadow/HUD consumers retained. No global InternalStereoPass bypass or runtime activation. Fixture disjoint stub corrected to reject internal pass as production does.",
-      "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 81 focused actual raw/normal gap/tail sparse MRT INTZ initial/repeated Clear, deferred draw and split depth/color seed, negative coverage/identity/depth/alias/restore cases; existing affected auxiliary regression 140 PASS (separate selected subset, not full suite). N100 focused C++17 extracted source compile only; Windows/GPU/HMD untested.",
-      "ci": "[{\"name\":\"Ferrari16 EXT16-005 Exact SHA Isolated Test Package\",\"id\":46991672329,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Build\",\"id\":46991672388,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"OutRun EXE HUD Inspector CI\",\"id\":46991672418,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Ferrari16 All-Car Sidecar Regression\",\"id\":46991672383,\"status\":\"in_progress\",\"conclusion\":null}]; exact SHA overall CI not confirmed.",
-      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Raw independent shared producer with no proven scene source or retained depth still unsupported; actual internal stock binding ownership and independent initialization need separate evidence. DISCARD-Z reconstruction, real game/GPU cost and final exact-SHA Windows/HMD/package verification outstanding.",
-      "next_source_action": "A2/A3/A4: implement actual raw independent shared full-clear producer with no scene input, only if exact native shared physical receipt, tagged sparse graph/depth, independent sampler and safe detachment/readback can be established. Otherwise advance real native auxiliary bind/lifetime restoration dependency. Preserve private-transfer/mesh/stage exclusions, DISCARD-Z fail-closed, v0.03 and final exact-SHA gates."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1303,6 +1305,26 @@
         "ci": "[{\"name\":\"Ferrari16 EXT16-005 Exact SHA Isolated Test Package\",\"id\":46991672329,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Build\",\"id\":46991672388,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"OutRun EXE HUD Inspector CI\",\"id\":46991672418,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Ferrari16 All-Car Sidecar Regression\",\"id\":46991672383,\"status\":\"in_progress\",\"conclusion\":null}]; exact SHA overall CI not confirmed.",
         "remaining": "A2/A3/A4 IN_PROGRESS inactive. Raw independent shared producer with no proven scene source or retained depth still unsupported; actual internal stock binding ownership and independent initialization need separate evidence. DISCARD-Z reconstruction, real game/GPU cost and final exact-SHA Windows/HMD/package verification outstanding.",
         "next_source_action": "A2/A3/A4: implement actual raw independent shared full-clear producer with no scene input, only if exact native shared physical receipt, tagged sparse graph/depth, independent sampler and safe detachment/readback can be established. Otherwise advance real native auxiliary bind/lifetime restoration dependency. Preserve private-transfer/mesh/stage exclusions, DISCARD-Z fail-closed, v0.03 and final exact-SHA gates."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 248,
+        "base_head": "85a53db77bc93bc164891329698bb085a7a7669e",
+        "source_material_sha": "1accb60bec539c4968c4ebb28c1eb38099a166d3",
+        "source_commits": [
+          "1accb60bec539c4968c4ebb28c1eb38099a166d3"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "9245e77b3364a1880a647e8e30e01bf2d4d96464",
+          "tests/r7_auxiliary_fill_provenance_test.py": "5d13fa2c341a78acd1354e0a0a823fc59d87aad0",
+          "tests/r7_external_vehicle_stage_transport_test.py": "9aafb86659511ea949fa32a938fc8efa3cfbfee6"
+        },
+        "focus": "A2/A3/A4 actual raw native independent shared RTT Clear/Draw, tagged sparse MRT/INTZ, normal detach and shared sampler consumer",
+        "implementation": "R7ExecuteRawCandidateVb now calls R7TryRawIndependentRaster after per-eye admission declines. Exact native physical single-use ticket, reserved transfer, independent inputs, full tagged RTT graph, complete retained Z/stencil including INTZ tag, stock geometry/WVP and post-call/COM release checks permit single physical shared Clear and uninterrupted Draw; no inferred eye. Normal verified RT bind publishes detached individual receipts, consumed by actual scene sampler. Zero-flag raw Clear cannot inherit a Draw shape; unknown draw avoids additional scan. Guard remains inactive, raw internal binds are not promoted, private/mesh/stage/Reset and DISCARD-Z excluded.",
+        "test": "R7_AUXILIARY_FILL_PROVENANCE_PASS 121 focused actual extracted C++17 gap/tail raw and normal producer/consumer cases including 40 new independent scenarios; R7_ACTUAL_ISOLATED_STAGE_TRANSPORT_PASS 74 focused. Updated obsolete no-scene-input negative only after actual independent shared receipt proved; stage fixture extraction excludes the independently tested helper. N100 lightweight targeted compile; no full Windows TU, live GPU or HMD test.",
+        "ci": "[{\"name\":\"OutRun EXE HUD Inspector CI\",\"id\":46997346263,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Ferrari16 All-Car Sidecar Regression\",\"id\":46997346255,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Ferrari16 EXT16-005 Exact SHA Isolated Test Package\",\"id\":46997346294,\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"Build\",\"id\":46997346280,\"status\":\"in_progress\",\"conclusion\":null}]; exact SHA overall CI not confirmed; automatic workflows unchanged; score +0.",
+        "remaining": "A2/A3/A4 IN_PROGRESS inactive. Raw internal RT/Z bind tracking and detached proof still unsupported, DISCARD-Z reconstruction, native real game/GPU performance, final exact-SHA Windows/package/HMD outstanding. v0.03 and original fallback protected; HMD UNTESTED.",
+        "next_source_action": "A2/A3/A4: connect native raw RT/Z detachment/lifetime to the newly proven bound shared producer, only with explicit physical stock owner, requested-slot/creation identity, and post-bind actual graph/viewport/WVP evidence; current verified normal bind/consumer route remains. Never treat private InternalStereoPass binding as stock or publish on alias/failed/no-op bind. Continue DISCARD-Z fail-closed and final exact-SHA gates."
       }
     ]
   },
