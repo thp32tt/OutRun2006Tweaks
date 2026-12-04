@@ -3532,12 +3532,23 @@ def check_r30_pre_draw_accounting(xyz, shader):
     if 'R29OwnerUndoStereoDrawCount();' in shader:
         raise SystemExit('R30 shader: pre-GPU rollback must not undo a non-existent Draw')
     failed_upload = shader[shader.index('if (!leftWvpOk)'):]
+    dirty_rollback = failed_upload[failed_upload.index('if (!restored)'):]
+    require_order(dirty_rollback, 'R30 failed physical rollback cannot decline',
+                  'if (!restored)', 'R29OwnerMarkRightDrawFailed();',
+                  'R29OwnerArmMonoSafety();', 'return R30ScreenDrawAttempt::Handled(E_FAIL);')
     require_order(failed_upload, 'R30 left c64 upload failure returns without draw accounting',
-                  'if (!leftWvpOk)', 'if (!restored)',
-                  'return R30ScreenDrawAttempt::Handled(E_FAIL);',
+                  'if (!leftWvpOk)',
+                  'restored=restored&&outer.VerifyStockGraph(',
+                  'if(!outer.Current())return R30ScreenDrawAttempt::Handled(E_FAIL);',
+                  'if (!restored)',
+                  '// A failed rollback owns this result even without a DIP.',
                   'return R30ScreenDrawAttempt::Declined();',
                   'R29OwnerNoteStereoDrawWithoutMonoBackup();',
                   'const HRESULT leftHr = actualDraw();')
+    require_order(dirty_rollback, 'R30 restored setup must retain original source',
+                  'return R30ScreenDrawAttempt::Handled(E_FAIL);',
+                  'if(!sourceMatches())return abandonLeftSetup();',
+                  'return R30ScreenDrawAttempt::Declined();')
     require_order(xyz, 'R30 physical rank and result proofs precede accounting',
                   'if (exactStage && !R30CaptureStagePhysicalSource(stageBefore))',
                   'if (exactGoal && !R30CaptureGoalPhysicalSource(goalBefore))',
@@ -3585,10 +3596,13 @@ for desc, mutant_xyz, mutant_shader in (
     ('missing shader depth generation', xyz_body,
      screen_body.replace('R29OwnerNoteMainDepthContentWrite();', '', 1)),
     ('dirty shader rollback incorrectly permits lower draw', xyz_body,
-     screen_body[:screen_body.index('if (!leftWvpOk)')] +
-     screen_body[screen_body.index('if (!leftWvpOk)'):].replace(
+     screen_body[:screen_body.index('if (!restored)', screen_body.index('if (!leftWvpOk)'))] +
+     screen_body[screen_body.index('if (!restored)', screen_body.index('if (!leftWvpOk)')):].replace(
          'return R30ScreenDrawAttempt::Handled(E_FAIL);',
          'return R30ScreenDrawAttempt::Declined();', 1)),
+    ('clean rollback loses source ownership proof', xyz_body,
+     screen_body.replace('if(!sourceMatches())return abandonLeftSetup();\n                return R30ScreenDrawAttempt::Declined();',
+                         'return R30ScreenDrawAttempt::Declined();', 1)),
     ('spurious native pre-draw undo', xyz_body,
      screen_body.replace('const HRESULT leftHr = actualDraw();',
                          'R29OwnerUndoStereoDrawCount();\n'

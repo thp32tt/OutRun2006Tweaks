@@ -8630,6 +8630,7 @@ namespace OutRunVRStereo
                     // A failed rollback owns this result even without a DIP.
                     return R30ScreenDrawAttempt::Handled(E_FAIL);
                 }
+                if(!sourceMatches())return abandonLeftSetup();
                 return R30ScreenDrawAttempt::Declined();
             }
 

@@ -9683,12 +9683,13 @@ namespace OutRunVRStereo
                             return (!depthOnly||clear||zeroColorWrites(current))&&
                                 privateOutputsExact(current)&&verify(mirror,mirrorDepth,current)&&wvpMatches(current);
                         };
+                        using VerifyOutputs = decltype(verifyOutputs);
                         auto guardedDraw=[&](){return verifyOutputs()?draw():E_FAIL;};
                         auto sampledDraw=[&](){
                             return R7ExecuteSceneSamplerDraw(device,selected%2,guardedDraw,
                                 inputDirty,true,proof.stockTexture,forbiddenOutputs,slots-1,
                                 nativePhysical?&nativeInputs:nullptr,&stockIdentity,
-                                [](void* p){return (*static_cast<decltype(verifyOutputs)*>(p))();},
+                                [](void* p){return (*static_cast<VerifyOutputs*>(p))();},
                                 &verifyOutputs);};
                         const HRESULT hr=clear?guardedDraw():R7SceneAuxiliaryInputDraw(device,sampledDraw,
                             up,indexedUp,inputDirty,current);
@@ -13273,11 +13274,12 @@ const auto deadline=GetTickCount64()+1;
                         !std::memcmp(&actualVp,&vp,sizeof(vp))&&
                         !std::memcmp(&actualClip,&clip,sizeof(clip))&&attachments();
                 };
+                using VerifyOutputs = decltype(verifyOutputs);
                 auto guardedDraw=[&](){return verifyOutputs()&&sameWriter()?drawCall():E_FAIL;};
                 auto sampledDraw=[&](){return allowStockOnly?
                     R7ExecuteSceneSamplerDraw(device,eye,guardedDraw,inputRestoreFailed,false,nullptr,nullptr,0,
                         omission.auxiliary?&omission.inputs:nullptr,
-                        stockIdentity,[](void* p){return (*static_cast<decltype(verifyOutputs)*>(p))();},
+                        stockIdentity,[](void* p){return (*static_cast<VerifyOutputs*>(p))();},
                         &verifyOutputs):guardedDraw();};
                 // Same physical stream/index restoration contract as the
                 // offscreen RTT path, including verification after a
