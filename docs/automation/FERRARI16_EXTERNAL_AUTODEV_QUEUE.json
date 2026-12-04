@@ -5,8 +5,7 @@
   "target_branch": "automation/ferrari16-external-20261123",
   "controller_branch": "chat-controller-downloads",
   "cadence_kst_minutes": [
-    0,
-    30
+    0
   ],
   "one_owner_slot": "A",
   "max_unchanged_dispatches": 3,
@@ -2004,7 +2003,7 @@
       "Deliver isolated x86 DLL + x64 host, F50 opt-in launcher, runtime diagnostics, exact-SHA required CI and verified package; private asset instructions and rollback.",
       "No guard bypass, no stable overwrite, no fabricated HMD pass."
     ],
-    "handoff": "Persist source commits during work; merge queue updates against latest HEAD and preserve development_batch_policy, all previous evidence and next_focus. Never replace the queue with a reduced schema."
+    "handoff": "Persist source commits during work; merge queue updates against latest HEAD and preserve development_batch_policy, all previous evidence and next_focus. Never replace the queue with a reduced schema. Preserve cadence_kst_minutes=[0] and schedule_policy; do not restore half-hour dispatch."
   },
   "f50_playable_first": {
     "revision": "20261204-F50-PLAYABLE-FIRST",
@@ -2025,5 +2024,19 @@
       "No guard bypass, no stable overwrite, no fabricated HMD pass."
     ],
     "stop_rule": "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA."
+  },
+  "schedule_policy": {
+    "revision": "20261204-HOURLY-SEPARATE-PROJECTS",
+    "regular_start_minutes": [
+      0
+    ],
+    "owner_slot": "A",
+    "daytona_separate_slot": "B",
+    "daytona_regular_start_minutes": [
+      30
+    ],
+    "same_batch_followups_max": 3,
+    "followups_within_minutes": 20,
+    "rule": "OutRun begins one regular batch per hour at :00; no :30 regular dispatch. Preserve this schedule and F50-only playable-first scope on every queue write. Existing early-completion continuations belong to same batch."
   }
 }
