@@ -6536,8 +6536,8 @@ namespace OutRunVRStereo
                 OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire)||
                 ActiveOcclusionQueries.load(std::memory_order_acquire))return false;
             if(pending.sceneIndex>=count&&!pending.firstIndependent)return false;
-            // This exceptional route is only a non-writing Z handoff,
-            // not permission to change RT0/MRT or seed any pixels.
+            // Retained-output transitions are binding-only. Color changes
+            // are permitted only by the separately proven depthless path.
             if(pending.retainedEyeOutputs&&!zBind&&!pending.switchingEyeOutputs)return false;
             if(pending.switchingEyeOutputs&&(zBind||pending.physicalDepth||pending.shadowDepth))return false;
             const auto lease=pair.sceneCopies[pending.firstIndependent?0:pending.sceneIndex];
@@ -6819,14 +6819,14 @@ namespace OutRunVRStereo
             std::uint64_t oldIds[4]{pending.physicalIds[0],pending.physicalIds[1],pending.physicalIds[2],pending.physicalIds[3]},nextIds[4]{};
             IDirect3DTexture9* outputParents[4]{};D3DSURFACE_DESC outputDescs[4]{};
             NativeAuxiliaryAttachmentLayout layout{};
-            auto anchorExact=[&](auto valid,NativeAuxiliaryAttachmentLayout& out){
+            auto anchorExact=[&](auto valid,NativeAuxiliaryAttachmentLayout& out,bool survivingOnly=false){
                 if(!pending.firstFresh)return R7SceneRetainedDepthProof(device,pair.sceneCopies[pending.sceneIndex],valid,out);
                 if(pending.firstIndependent)return valid()&&
                     (R7AuxiliaryContentSerial!=before||R7FirstIndependentBindingExact(device,pending.slots,old,oldIds,
                         pending.physicalDepth,pending.freshDepthId,pending.freshDepthParent,valid))&&
                     R7FirstIndependentBindingExact(device,pending.slots,next,nextIds,
                         freshZ,freshId,freshParent,valid);
-                return valid()&&R7FirstRawSceneColorDomain(device,pending.slots,old,next,
+                return valid()&&R7FirstRawSceneColorDomain(device,pending.slots,survivingOnly&&pending.switchingEyeOutputs?next:old,next,
                     pending.sceneIndex,valid,pending.retainedEyeOutputs,pending.switchingEyeOutputs)==pending.sceneIndex&&valid();
             };
             auto initial=[&](){return current(before);};
@@ -6887,7 +6887,7 @@ namespace OutRunVRStereo
             // Release can invoke native code. Revalidate the surviving
             // creation identities and physical graph, not the dead output.
             if(!final()||((pending.firstIndependent||pending.retainedEyeOutputs)&&
-                (!graph(next,serial,nextIds,true)||!retainedOutputExact(next,nextIds,serial,outputParents,outputDescs,false)||!freshExact(serial)||!anchorExact(final,after)||
+                (!graph(next,serial,nextIds,true)||!retainedOutputExact(next,nextIds,serial,outputParents,outputDescs,false)||!freshExact(serial)||!anchorExact(final,after,true)||
                  !pending.RetainedColorsExact(device,next,final)))||
                 !witness.Verify(device,sameOwner,true)||!final()){retire();return true;}
             // Last COM reads can reenter after the witness sampled geometry.
@@ -7745,6 +7745,57 @@ namespace OutRunVRStereo
                 eye=j%2;selected=j;return current();
             };
             unsigned boundEye=2;
+            // New texture-backed RTs are allowed only in the depthless
+            // switching mode. Capture their creation identities, parent
+            // and full descriptor, but never credit uninitialized pixels.
+            struct FreshOutput {
+                IDirect3DSurface9* surface=nullptr;
+                IDirect3DTexture9* parent=nullptr;
+                std::uint64_t id=0;
+                D3DSURFACE_DESC desc{};
+            } fresh[8]{};
+            unsigned freshCount=0;
+            struct FreshOutputLease {
+                IDirect3DSurface9* held[8]{};
+                ~FreshOutputLease(){for(auto& surface:held)ReleaseCom(surface);}
+            } freshLease;
+            auto freshExact=[&](IDirect3DSurface9* rt,bool capture){
+                if(!rt||!current())return false;
+                unsigned index=freshCount;
+                for(unsigned i=0;i<freshCount;++i)if(fresh[i].surface==rt){index=i;break;}
+                if(index==freshCount&&(!capture||freshCount>=8))return false;
+                if(index==freshCount){
+                    if(freshLease.held[index])return false;
+                    rt->AddRef();freshLease.held[index]=rt;
+                    if(!current())return false;
+                }
+                for(unsigned e=0;e<2;++e)
+                    if(rt==pair.eyes[e].color||rt==pair.eyes[e].depth||
+                        rt==pair.provenLiveColor[e]||rt==pair.provenLiveDepth[e])return false;
+                IDirect3DTexture9* parent=nullptr;IDirect3DDevice9* owner=nullptr;
+                std::uint64_t id=0;D3DSURFACE_DESC desc{};
+                bool ok=R7SceneTextureProof(rt,id,&parent)&&parent&&id&&current()&&
+                    SUCCEEDED(parent->GetDevice(&owner))&&owner==device&&current()&&
+                    SUCCEEDED(rt->GetDesc(&desc))&&current()&&desc.Width&&desc.Height&&
+                    desc.Usage==D3DUSAGE_RENDERTARGET&&desc.Pool==D3DPOOL_DEFAULT&&
+                    desc.MultiSampleType==D3DMULTISAMPLE_NONE&&!desc.MultiSampleQuality;
+                for(unsigned j=0;j<count&&ok;++j){
+                    const auto& c=pair.sceneCopies[j];
+                    if(rt==c.stock||rt==c.mirror||rt==c.stockDepth||rt==c.mirrorDepth||
+                        parent==c.stockTexture||parent==c.mirrorTexture||
+                        parent==c.stockDepthTexture||parent==c.mirrorDepthTexture||
+                        id==c.id||id==c.depthTextureId)ok=false;
+                }
+                for(unsigned i=0;i<freshCount&&ok;++i)if(i!=index&&
+                    (parent==fresh[i].parent||id==fresh[i].id))ok=false;
+                if(index<freshCount)ok=ok&&parent==fresh[index].parent&&id==fresh[index].id&&
+                    R7AuxiliaryDescriptorSame(desc,fresh[index].desc);
+                if(ok&&index==freshCount)fresh[freshCount++]={rt,parent,id,desc};
+                ReleaseCom(owner);ReleaseCom(parent);
+                std::uint64_t tag=0;
+                return ok&&current()&&R7ReadAuxiliaryCreation(rt,tag)&&tag==id&&current()&&
+                    SUCCEEDED(rt->GetDesc(&desc))&&R7AuxiliaryDescriptorSame(desc,fresh[index].desc)&&current();
+            };
             // A bound current MRT is ownership evidence, but no texture may
             // simultaneously feed either the old or prospective output graph.
             for(UINT n=0;n<slots;++n)for(auto* rt:{before[n],after[n]}){
@@ -7758,18 +7809,23 @@ namespace OutRunVRStereo
                     match=j;
                 }
                 if(previousOutputs){
-                    // Every occupied slot must be an initialized output
-                    // of one eye. Unknown/mixed outputs cannot enter
-                    // this narrow binding-only transition.
-                    if(match==count||(boundEye<2&&boundEye!=match%2)||
-                        !provePhysical(match,false))return count;
-                    boundEye=match%2;
+                    // Initialized outputs must identify one eye. Only
+                    // the depthless switching mode also accepts exact new
+                    // texture outputs with no scene or sampler credit.
+                    if(match==count){
+                        if(!switchingOutputs||!freshExact(rt,true))return count;
+                    }else{
+                        if((boundEye<2&&boundEye!=match%2)||!provePhysical(match,false))return count;
+                        boundEye=match%2;
+                    }
                 }else if(match!=count&&!prove(match,false))return count;
             }
             for(DWORD k=0;k<21;++k){
                 IDirect3DBaseTexture9* texture=nullptr;
                 bool ok=current()&&SUCCEEDED(device->GetTexture(k<16?k:D3DDMAPSAMPLER+k-16,&texture))&&current();
                 unsigned match=count;
+                if(ok&&texture)for(unsigned i=0;i<freshCount;++i)
+                    if(texture==fresh[i].parent){ok=false;break;}
                 if(ok&&texture)for(unsigned j=0;j<count;++j){
                     const auto& c=pair.sceneCopies[j];
                     if(texture==c.mirrorTexture||texture==c.mirrorDepthTexture||texture==c.stockDepthTexture){ok=false;break;}
@@ -7781,7 +7837,8 @@ namespace OutRunVRStereo
                 ReleaseCom(texture);
                 if(!ok||!current())return count;
             }
-            if(previousOutputs&&(eye>=2||boundEye>=2))return count;
+            if(previousOutputs&&(eye>=2||(!switchingOutputs&&boundEye>=2)))return count;
+            for(unsigned i=0;i<freshCount;++i)if(!freshExact(fresh[i].surface,false))return count;
             if(eye==2){
                 if((available[0]==count)==(available[1]==count))return count;
                 selected=available[0]!=count?available[0]:available[1];
@@ -7790,7 +7847,9 @@ namespace OutRunVRStereo
                 if(!live(preferred)||(eye<2&&preferred%2!=eye)||preferred%2!=selected%2)return count;
                 selected=preferred;
             }
-            return prove(selected,false)&&current()?selected:count;
+            const bool selectedExact=prove(selected,false)&&current();
+            for(auto& surface:freshLease.held)ReleaseCom(surface);
+            return selectedExact&&current()?selected:count;
         }
         // Run only within the private eye attachment transaction. Capture
         // actual samplers (including vertex/displacement slots), not shadows
