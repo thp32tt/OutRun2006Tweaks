@@ -683,10 +683,10 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 296,
-      "latest_material_sha": "172700708545eec23120eec637ee30cb315b7d98",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_68_FOCUSED_ORDERED_STANDALONE_RAW_Z; EXACT_SHA_CI_IN_PROGRESS",
-      "next_focus": "Extend R7TryRawSceneDepthDetach and R7TryRawSceneDetachedGraphBind to prove non-discard standalone bound depth lease and retire its contents on completed detach, retaining only storage, never detached sampler credit. Extend first scene-derived raw graph fresh standalone attachment and normal shadow completion physical retention/descriptor/alias checks through final witness. Integrated actual extracted whole-vehicle ordered PBR and fixed-function mesh stage, sparse MRT shadow producer, distinct per-eye standalone stock depth, real raw/normal first-eye Z attach and both-eye detach, color consumer, passenger, glass and HUD phases, stock restoration, two-eye staged transport/reserve and descriptor publication. Second eye with prior eye's live stock MRT is not admitted as a fresh raw graph: fixture uses its already-bound stock graph and full clear. Guard remains inactive. NEXT: Advance actual native ordered vehicle gap/tail graph across alternate-eye raw RT0/MRT/Z transitions with prior eye live color receipts: preserve old data until verified full seed, no binding-only color/depth credit, validate actual normal adoption and fallback. Integrate cross-stock retired Z reuse with real ordered PBR/fixed pipeline where ownership permits. Isolate combined mock order dependency without weakening existing tests; full exact-SHA gates before integration/publication. Preserve ABI/v0.03, stock-once fallback and inactive runtime guard."
+      "debug_cycles": 297,
+      "latest_material_sha": "ea4b318af006f8042c82e858a59b1960737e99b2",
+      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_80_FOCUSED_RETAINED_MRT_STANDALONE_Z; EXACT_SHA_CI_IN_PROGRESS",
+      "next_focus": "R7FirstRawSceneColorDomain and R7TryRawSceneDetachedGraphBind now support strictly binding-only standalone non-discard Z transitions while an exact initialized one-eye RT0/MRT graph remains attached. Detached physically proven scene sampler must identify intended eye; every retained output is proven separately, unknown/mixed outputs and feedback rejected. Special route only for verified standalone Z, no RT changes or new content receipt on bind; shadow completion revalidates same graph. Existing actual full-depth seed transaction then reuses retired same-eye private Z allocation across different stock depth, with unchanged MRT color contents. Ordered PBR/fixed whole-vehicle extracted production fixture exercises alternate-eye raw/normal Z attach, same-eye replacement and full depth/stencil reseed, original depth detach, shadow/color consumer, passenger/glass/HUD phases and staged transport; incomplete depth/stencil seed, missing sampler, feedback and shadow retention mutation fail closed. NEXT: Advance real native raw RT0/MRT output switching and subsequent full seed with independent proven eye domain; retain old color/depth until exact initialization, extend same-eye reuse only for verified compatible lifetimes. Isolate full mock suite order dependence without weakening tests; integrate actual PBR/fixed stage/restore and optimize redundant COM checks only with equivalent proof. Maintain v0.03/ABI, stock-once fallback, inactive guards, final exact-SHA gates, HMD UNTESTED."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
@@ -898,6 +898,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 297,
+      "base_head": "6c9712c6d3acb9011f5507bed1f248922434514e",
+      "source_material_sha": "ea4b318af006f8042c82e858a59b1960737e99b2",
+      "source_commits": [
+        "ea4b318af006f8042c82e858a59b1960737e99b2"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "1b2cf6243eb9e93170e8a13818be364ecce1fb99",
+        "tests/r7_auxiliary_fill_provenance_test.py": "855ffbf9b6b482dc13c7e14d4374b72ec4b95697"
+      },
+      "focus": "A2/A3/A4 retained initialized same/other-eye MRT during standalone non-discard Z raw/normal handoff and cross-stock reseed",
+      "implementation": "R7FirstRawSceneColorDomain and R7TryRawSceneDetachedGraphBind now support strictly binding-only standalone non-discard Z transitions while an exact initialized one-eye RT0/MRT graph remains attached. Detached physically proven scene sampler must identify intended eye; every retained output is proven separately, unknown/mixed outputs and feedback rejected. Special route only for verified standalone Z, no RT changes or new content receipt on bind; shadow completion revalidates same graph. Existing actual full-depth seed transaction then reuses retired same-eye private Z allocation across different stock depth, with unchanged MRT color contents. Ordered PBR/fixed whole-vehicle extracted production fixture exercises alternate-eye raw/normal Z attach, same-eye replacement and full depth/stencil reseed, original depth detach, shadow/color consumer, passenger/glass/HUD phases and staged transport; incomplete depth/stencil seed, missing sampler, feedback and shadow retention mutation fail closed.",
+      "test": "Final focused C++17 extracted production mock PASS 80 (12 new cases across PBR/fixed modes, 68 related cases). Intermediate 28/32 runs not separately credited. Full regression ordering issue from prior batch not yet isolated; focused slice intentionally orders existing sparse MRT tests before ordered vehicle tests. N100 limited to test staging/compile; GitHub source commit. No actual GPU/HMD verification.",
+      "ci": "Source exact SHA push: Build 47233855921 IN_PROGRESS; all-car regression 47233855906 IN_PROGRESS; exact package 47233855876 IN_PROGRESS; HUD inspector 47233855837 IN_PROGRESS. AI2 scoreboard verified 2964 +0=2964.",
+      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Actual game GPU/HMD and whole-suite exact-SHA gates remain. New raw bind path limited to standalone non-discard Z with unchanged initialized MRT; mixed/unknown graph and tagged INTZ route remain under old strict policy. Combined mock order dependency remains unresolved.",
+      "next_source_action": "Advance real native raw RT0/MRT output switching and subsequent full seed with independent proven eye domain; retain old color/depth until exact initialization, extend same-eye reuse only for verified compatible lifetimes. Isolate full mock suite order dependence without weakening tests; integrate actual PBR/fixed stage/restore and optimize redundant COM checks only with equivalent proof. Maintain v0.03/ABI, stock-once fallback, inactive guards, final exact-SHA gates, HMD UNTESTED."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 296,
       "base_head": "0fbe6c4b5ef7b6399d06f026f39fa282465c2fa5",
       "source_material_sha": "172700708545eec23120eec637ee30cb315b7d98",
@@ -914,25 +933,6 @@
       "ci": "Source exact SHA push lookup: Build 47229989162 IN_PROGRESS, package 47229989289 IN_PROGRESS; regression/HUD not listed at lookup, status unverified. AI2 scoreboard confirmed 2964 +0=2964.",
       "remaining": "A2/A3/A4 IN_PROGRESS inactive. Full actual game caller sequence, alternate-eye raw attach where prior color receipts still live, production GPU resource cost and full regression/Windows/package/HMD gates remain. Standalone depth never sampled; independent detached INTZ remains fail-closed. No private assets published.",
       "next_source_action": "Advance actual native ordered vehicle gap/tail graph across alternate-eye raw RT0/MRT/Z transitions with prior eye live color receipts: preserve old data until verified full seed, no binding-only color/depth credit, validate actual normal adoption and fallback. Integrate cross-stock retired Z reuse with real ordered PBR/fixed pipeline where ownership permits. Isolate combined mock order dependency without weakening existing tests; full exact-SHA gates before integration/publication. Preserve ABI/v0.03, stock-once fallback and inactive runtime guard."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 295,
-      "base_head": "4dd157ab37586a980b9b47d338ef7e5731f4ba81",
-      "source_material_sha": "dc0137ba631caf31f92bd4d8c0ff6cac2afb22de",
-      "source_commits": [
-        "dc0137ba631caf31f92bd4d8c0ff6cac2afb22de"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "ff39c03757775b0142557723f8bfe3f4581d19c0",
-        "tests/r7_auxiliary_fill_provenance_test.py": "8c70b701c8b3979bc1b8bf2b8465297dcc5da047"
-      },
-      "focus": "A2/A3/A4 retired same-eye private depth storage recycling across different stock Z and actual ordered shadow/HUD producers",
-      "implementation": "Actual R7TrySceneAuxiliaryRaster extends same-stock depth storage transfer to distinct stock Z: a full verified depth/stencil seed may reuse an exact same-eye retired private Z allocation with matching device, parent, level and complete descriptor, no live depth or detached INTZ receipt, and no cross-eye borrowing. Freeze the retired lease before allocating color/MRT resources; revalidate it through allocation, physical binding, deferred/private seed, both rasters and publication. Compatible retired storage moves only on successful publication; incompatible layout allocates fresh storage; a lease that becomes live before a private write retires the candidate, restores stock and runs stock once. Actual native ordered two-RTT producer/main-eye HUD consumer mock now alternates distinct stock Z in both INTZ and standalone modes, verifies the former live opposite-eye Z is retained and compatible retired Z is transferred; actual selected storage and allocation counts checked. No runtime guard relaxation or independent detached INTZ publication.",
-      "test": "Final focused extracted C++17 -Wall -Wextra -Werror mock: R7_AUXILIARY_FILL_PROVENANCE_PASS 91, exit 0. Six new cases over prior 85: tagged/standalone cross-stock transfer, incompatible retired layout fresh allocation, and late retirement-lease mutation before private seed. Intermediate 89 not double counted. GitHub source and commit; N100 limited focused compilation/staging. No real GPU/HMD or full PBR/fixed ordered mesh-stage claim.",
-      "ci": "Exact source SHA push: Ferrari16 All-Car Sidecar Regression 47224908075 IN_PROGRESS, Build 47224908099 IN_PROGRESS, package 47224908236 IN_PROGRESS, HUD inspector 47224908119 QUEUED. AI2 scoreboard verified 2964 +0=2964.",
-      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Full production native gap/tail passenger/glass and PBR/fixed ordered mesh integration with sparse MRT plus alternating distinct Z remains; GPU cost not measured. Exact Windows/package CI not yet complete, HMD UNTESTED. No private assets published.",
-      "next_source_action": "Integrate actual PBR/fixed native vehicle gap/tail and shadow/passenger/HUD/glass consumers with alternating distinct stock RT0/Z and sparse MRT within bounded sceneCopy capacity; prioritize actual caller and lifetime/restore over more isolated proof-only variants. Extend reuse only where live receipt/alias and full-seed rules hold. Investigate real main-eye sampler/depth admission dependencies as needed; avoid redundant COM queries only with equivalent final physical identity proof. Keep independent detached INTZ fail-closed, stock-once fallback, ABI/v0.03/real depth and final exact-SHA Windows/package/HMD gates."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1920,6 +1920,25 @@
         "ci": "Exact source SHA push: Ferrari16 All-Car Sidecar Regression 47224908075 IN_PROGRESS, Build 47224908099 IN_PROGRESS, package 47224908236 IN_PROGRESS, HUD inspector 47224908119 QUEUED. AI2 scoreboard verified 2964 +0=2964.",
         "remaining": "A2/A3/A4 IN_PROGRESS inactive. Full production native gap/tail passenger/glass and PBR/fixed ordered mesh integration with sparse MRT plus alternating distinct Z remains; GPU cost not measured. Exact Windows/package CI not yet complete, HMD UNTESTED. No private assets published.",
         "next_source_action": "Integrate actual PBR/fixed native vehicle gap/tail and shadow/passenger/HUD/glass consumers with alternating distinct stock RT0/Z and sparse MRT within bounded sceneCopy capacity; prioritize actual caller and lifetime/restore over more isolated proof-only variants. Extend reuse only where live receipt/alias and full-seed rules hold. Investigate real main-eye sampler/depth admission dependencies as needed; avoid redundant COM queries only with equivalent final physical identity proof. Keep independent detached INTZ fail-closed, stock-once fallback, ABI/v0.03/real depth and final exact-SHA Windows/package/HMD gates."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 296,
+        "base_head": "0fbe6c4b5ef7b6399d06f026f39fa282465c2fa5",
+        "source_material_sha": "172700708545eec23120eec637ee30cb315b7d98",
+        "source_commits": [
+          "172700708545eec23120eec637ee30cb315b7d98"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "d7d62ae3da6f822393a6bf9031222c56d225635a",
+          "tests/r7_auxiliary_fill_provenance_test.py": "2b3978923bf5eac18f0d2b2599c544340702407d"
+        },
+        "focus": "A2/A3/A4 actual ordered PBR/fixed whole-vehicle stage with sparse MRT and standalone non-discard depth raw/normal bind reconciliation",
+        "implementation": "Extend R7TryRawSceneDepthDetach and R7TryRawSceneDetachedGraphBind to prove non-discard standalone bound depth lease and retire its contents on completed detach, retaining only storage, never detached sampler credit. Extend first scene-derived raw graph fresh standalone attachment and normal shadow completion physical retention/descriptor/alias checks through final witness. Integrated actual extracted whole-vehicle ordered PBR and fixed-function mesh stage, sparse MRT shadow producer, distinct per-eye standalone stock depth, real raw/normal first-eye Z attach and both-eye detach, color consumer, passenger, glass and HUD phases, stock restoration, two-eye staged transport/reserve and descriptor publication. Second eye with prior eye's live stock MRT is not admitted as a fresh raw graph: fixture uses its already-bound stock graph and full clear. Guard remains inactive.",
+        "test": "Final focused extracted C++17 -Wall -Wextra -Werror PASS 68 (8 new positive/negative ordered stage cases and 60 related existing cases). No duplicate case credit. Initial two-eye fresh raw binding attempt correctly declined for prior eye live MRT. An intermediate combined mock slice with sparse MRT tests after ordered stage failed; final focused slice orders existing sparse MRT tests before ordered stage and passes; full-suite ordering issue remains to isolate, no full-suite PASS claimed. N100 only focused compile/staging; GitHub commit. No real D3D9 GPU/HMD verification.",
+        "ci": "Source exact SHA push lookup: Build 47229989162 IN_PROGRESS, package 47229989289 IN_PROGRESS; regression/HUD not listed at lookup, status unverified. AI2 scoreboard confirmed 2964 +0=2964.",
+        "remaining": "A2/A3/A4 IN_PROGRESS inactive. Full actual game caller sequence, alternate-eye raw attach where prior color receipts still live, production GPU resource cost and full regression/Windows/package/HMD gates remain. Standalone depth never sampled; independent detached INTZ remains fail-closed. No private assets published.",
+        "next_source_action": "Advance actual native ordered vehicle gap/tail graph across alternate-eye raw RT0/MRT/Z transitions with prior eye live color receipts: preserve old data until verified full seed, no binding-only color/depth credit, validate actual normal adoption and fallback. Integrate cross-stock retired Z reuse with real ordered PBR/fixed pipeline where ownership permits. Isolate combined mock order dependency without weakening existing tests; full exact-SHA gates before integration/publication. Preserve ABI/v0.03, stock-once fallback and inactive runtime guard."
       }
     ]
   },
