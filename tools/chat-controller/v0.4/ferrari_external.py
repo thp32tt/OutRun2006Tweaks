@@ -57,6 +57,10 @@ def choose_continuous_debug_work(queue: dict, expected_repo: str, expected_branc
         return None
     if queue.get("repository") != expected_repo or queue.get("target_branch") != expected_branch:
         raise ValueError("continuous debugging scope mismatch")
+    if (queue.get("f50_playable_first") or {}).get("enabled") is True:
+        current = next((w for w in queue.get("work", []) if w.get("id") == queue.get("active_work_id")), None)
+        if current and current.get("status") == "WAITING_USER_HMD":
+            return None
     debug_id = policy.get("work_id")
     if not isinstance(debug_id, str) or not re.fullmatch(r"EXT16-[0-9]{3}", debug_id):
         raise ValueError("invalid continuous debug work ID")
@@ -88,6 +92,17 @@ def make_external_prompt(work: dict, queue: dict, source_sha: str, continuation:
                          debug_iteration: int = 0, debug_focus: str = "") -> str:
     task_id = work["id"]
     continuous = work.get("continuous_debug") is True
+    f50_policy = queue.get("f50_playable_first") or {}
+    if feature_batch_enabled(work, queue) and f50_policy.get("enabled") is True:
+        return "\n".join([
+            f"[자동개발 F50 실플레이 우선] TASK_ID={task_id}, MODE=FEATURE_BATCH, CONTINUATION={int(continuation)}, ITERATION={debug_iteration}",
+            f"GitHub SSOT={queue['repository']}@{queue['target_branch']}; BASE_HEAD={source_sha}. 최신 HEAD와 {EXTERNAL_QUEUE_PATH}의 f50_playable_first 최우선 정책을 먼저 읽어라.",
+            "F50 한 대의 실제 게임 실행 가능한 렌더링 경로와 독립 테스트 패키지만 개발. A5 우선, A1~A4는 직접 차단 의존성만. 120fps 및 모든 성능 최적화, 다른 15종 확대/자산 작업 제외.",
+            "현재 실제 차단 CI 원인을 수정하고 F50 native caller, 양안 stage, pair publication, 원본 fallback, 실행 런처와 exact-SHA 패키지까지 연결하라. 반복 모의검증 및 무관한 예외 경로 확장 금지.",
+            "기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 보호. 통합 증거 없이 guard 해제 금지. HMD UNTESTED, 사설 원본 공개 금지. 기존 CI 유지.",
+            "실행 가능한 F50 패키지 확보 전 ACTIVE 유지. 패키지 검증 및 제공 후 WAITING_USER_HMD, 사용자 피드백 전 다른 개발로 전환 금지. 큐 및 기존 근거 보존. 실제 실행 한계만 BATCH_STOP=BLOCKED.",
+            "짧은 인수: SOURCE_SHA, F50 실행 경로 구현, 직접 차단 결함, 변경 테스트/CI/패키지, NEXT_SOURCE_ACTION. 중복 점수 금지.",
+        ])
     if feature_batch_enabled(work, queue):
         # Operator's implementation-first contract takes precedence over
         # the old generic "find one defect + test it" diagnostic template.
@@ -200,7 +215,11 @@ async def continue_feature_batch(context, pages: dict, q: dict, state: dict,
             or response_fingerprint(await g("last_assistant_text")(page)) != digest):
         return False
     n = int(state.get("batch_followups") or 0) + 1
-    prompt = (
+    if (queue.get("f50_playable_first") or {}).get("enabled") is True:
+        prompt = make_external_prompt(work, queue, "LATEST", True, debug_focus="F50_PLAYABLE_FIRST")
+        prompt += f"\n같은 기능 묶음 FOLLOWUP={n}/3: 직전 실제 변경부터 F50 실행 차단 부분만 계속 구현하라."
+    else:
+        prompt = (
         f"[기능개발 연속작업] TASK_ID=EXT16-011, MODE=FEATURE_BATCH, FOLLOWUP={n}/3. "
         f"GitHub SSOT={repo}@{branch}; 최신 HEAD와 직전 실제 소스 변경만 확인. "
         "이전 응답이 일찍 끝났으므로 같은 개발 회차를 이어간다. "
