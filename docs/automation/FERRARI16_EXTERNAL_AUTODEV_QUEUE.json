@@ -659,7 +659,7 @@
     {
       "id": "EXT16-011",
       "priority": 0,
-      "title": "LONG FEATURE BATCH: A2 actual whole-vehicle stereo + dependent A3/A4 features; production implementation target 20+ minutes",
+      "title": "F50 PLAYABLE FIRST — actual native game rendering and isolated executable package",
       "stage": "source_fix",
       "status": "ACTIVE",
       "continuous_debug": true,
@@ -675,10 +675,13 @@
         "EXT16-010"
       ],
       "acceptance": [
-        "Follow development_batch_policy and atomic_stereo_plan; immediately implement actual A2 production path, dependent callers, resource ownership and next A3/A4 subfeature. A1 only direct dependencies.",
-        "Aim for 20+ minutes of substantive implementation if available, not sleep or repeated checks. Continue after first patch/compile/commit, switch to next independent production feature if blocked. Prioritize independent RTT/MRT, depth auxiliary paths, ordered shadow/passenger/dashboard/glass/HUD composition and GPU resource reuse where unfinished.",
-        "85% implementation; one focused changed-area test at feature boundary; existing automatic CI stays on. Never repeatedly inspect unchanged SHA or wait for unrelated CI. Final exact-SHA integration/packaging gates remain.",
-        "Maintain stock fallback, v0.03, ABI, stereo atomicity, depth and all safety/admission guards. No HMD pass. Persist source commits and concise handoff, preserve entire queue and development_batch_policy on every write. EXT16-011 ACTIVE."
+        "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED.",
+        "Fix latest exact-SHA regression/HUD failures blocking F50 package; inspect failures once and correct actual causes.",
+        "Trace and implement actual F50 selection -> native player caller -> stereo stage -> pair publication -> reversible original fallback.",
+        "Connect F50 body/cockpit/dashboard/glass/passenger/shadow/HUD/depth only where required for driving. Preserve non-F50 stock behavior.",
+        "Deliver isolated x86 DLL + x64 host, F50 opt-in launcher, runtime diagnostics, exact-SHA required CI and verified package; private asset instructions and rollback.",
+        "No guard bypass, no stable overwrite, no fabricated HMD pass.",
+        "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA."
       ],
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
@@ -686,12 +689,12 @@
       "debug_cycles": 299,
       "latest_material_sha": "60d04acd702df35d376332fba2d80745e2633231",
       "latest_static_ci": "INTERMEDIATE_R7_AUXILIARY_FILL_PROVENANCE_PASS_22; FINAL_CORRECTED_REGRESSION_UNVERIFIED_RUNNER_ERROR; EXACT_SHA_CI_IN_PROGRESS",
-      "next_focus": "First obtain changed-area final exact source regression outcome (N100 runner returned internal errors after final test assertion correction; CI already running). Resolve any actual final failure, then advance production normal-only fresh scene RT/Z binding and subsequent native ordered stages with exact depth/RTT lifetime and stock fallback; keep independent detached INTZ fail-closed. Isolate complete mock ordering dependency without weakening existing tests and profile redundant COM queries only with equivalent physical proof. Maintain ABI/v0.03, inactive guard, final exact-SHA Windows/package and HMD gates."
+      "next_focus": "Fix latest blocking exact-SHA regression/HUD failures; complete F50 native caller/stereo publication and runnable launcher/package. No unrelated variants or optimization."
     }
   ],
-  "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
+  "completion_rule": "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
-  "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
+  "priority_rule": "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
   "last_updated_kst": "2026-12-04T10:26:45+09:00",
   "post_static_hmd_work_id": "EXT16-006",
@@ -732,10 +735,10 @@
     "stay_active_without_material_commit": true,
     "preserve_completed_and_blocked_evidence": true,
     "physical_hmd_qa_separate": "EXT16-006",
-    "scope": "Only Ferrari16 external 3D model, DX9Ex stereo/PBR/normal maps/materials, engine draw parity and safe packaging",
-    "completion_rule": "Keep EXT16-011 ACTIVE and active_work_id EXT16-011 until operator explicitly disables recurring debug; material CI does not complete physical Quest3 QA",
+    "scope": "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED.",
+    "completion_rule": "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA.",
     "focus_rotation": [
-      "A2 whole-vehicle isolated stereo feature batch, including real caller and state restore; A1 only direct blocking dependencies. Continue A3/A4 inactive implementation where feasible; see development_batch_policy."
+      "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED."
     ],
     "no_fake_modifications": true,
     "no_duplicate_ai_points": true,
@@ -761,8 +764,8 @@
   },
   "atomic_stereo_plan": {
     "revision": "20261126-P0-BATCH-IMPLEMENTATION",
-    "operator_request": "Prioritize cohesive implementation over repeated verification and single tiny fixes. Develop A2/A3/A4 against existing inactive A1 backend now; preserve fail-closed runtime admission.",
-    "active_milestone": "A4",
+    "operator_request": "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED.",
+    "active_milestone": "A5",
     "milestones": [
       {
         "id": "A1",
@@ -854,7 +857,8 @@
         "id": "A6",
         "status": "PENDING",
         "deliverable": "After one-car renderer executable route exists, expand to all 16 using shared backend; installed-only eligibility, PBR maps/UV/tangent, wheels/floor, instruments/alpha, exact model rights.",
-        "gate": "Per-car source and converted SHA, actual materials, no low quality promotion; regression and isolated package; user headset QA separate."
+        "gate": "Per-car source and converted SHA, actual materials, no low quality promotion; regression and isolated package; user headset QA separate.",
+        "deferred_by_operator": "20261204-F50-PLAYABLE-FIRST"
       }
     ],
     "previous_policy": {
@@ -880,10 +884,13 @@
       ]
     },
     "execution_contract": [
-      "Follow development_batch_policy and atomic_stereo_plan; immediately implement actual A2 production path, dependent callers, resource ownership and next A3/A4 subfeature. A1 only direct dependencies.",
-      "Aim for 20+ minutes of substantive implementation if available, not sleep or repeated checks. Continue after first patch/compile/commit, switch to next independent production feature if blocked. Prioritize independent RTT/MRT, depth auxiliary paths, ordered shadow/passenger/dashboard/glass/HUD composition and GPU resource reuse where unfinished.",
-      "85% implementation; one focused changed-area test at feature boundary; existing automatic CI stays on. Never repeatedly inspect unchanged SHA or wait for unrelated CI. Final exact-SHA integration/packaging gates remain.",
-      "Maintain stock fallback, v0.03, ABI, stereo atomicity, depth and all safety/admission guards. No HMD pass. Persist source commits and concise handoff, preserve entire queue and development_batch_policy on every write. EXT16-011 ACTIVE."
+      "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED.",
+      "Fix latest exact-SHA regression/HUD failures blocking F50 package; inspect failures once and correct actual causes.",
+      "Trace and implement actual F50 selection -> native player caller -> stereo stage -> pair publication -> reversible original fallback.",
+      "Connect F50 body/cockpit/dashboard/glass/passenger/shadow/HUD/depth only where required for driving. Preserve non-F50 stock behavior.",
+      "Deliver isolated x86 DLL + x64 host, F50 opt-in launcher, runtime diagnostics, exact-SHA required CI and verified package; private asset instructions and rollback.",
+      "No guard bypass, no stable overwrite, no fabricated HMD pass.",
+      "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA."
     ],
     "unrelated_validation_deferred_until": "A1-A4 feature integration; full real asset verification and final packaging after one-car renderer route exists",
     "implementation_frontier": {
@@ -894,7 +901,7 @@
         "A3",
         "A4"
       ],
-      "note": "Continue real P0-P3 feature batches using operator_priority_completion; P0 native pair and auxiliary ownership, P1 vehicle dashboards and glass, P2 real asset recovery, P3 lossless batching and frame pacing. No validation-only dispatch. User requests continue through P3."
+      "note": "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED."
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
@@ -935,13 +942,12 @@
       "remaining": "A2/A3/A4 IN_PROGRESS inactive; full real game GPU/HMD validation, whole regression and exact Windows/package gates pending. Additional COM reads not profiled. Independent detached INTZ unchanged fail-closed; no private assets published.",
       "next_source_action": "Advance native fresh RTT/standalone Z ordered stages to more actual game call sequences, independent RT0/MRT plus tagged INTZ only with exact ownership and no detached credit. Resolve full mock ordering dependency without weakening prior assertions; exercise full exact-SHA Windows/package and regressions before integration. Reduce candidate COM overhead only with equivalent lifetime and physical endpoint proof; retain ABI/v0.03, stock-once fallback and inactive runtime guard."
     },
-    "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
+    "first_action": "Read latest HEAD and f50_playable_first; inspect actual blocking regression/HUD failures, then complete F50 native path and executable package.",
     "batch_rules": [
-      "One dispatch is a FEATURE BATCH, not one bug or one function. Implement the main data/control flow AND its directly dependent callers/resource lifetime/fallback. Follow through to next unimplemented substep in the SAME response; do not finish after first small patch, first green test, or first commit.",
-      "If A1 is sufficiently usable as a development dependency, start A2/A3 against the actual inactive resource interface NOW. A1 stays IN_PROGRESS until its own gate passes. Do not require A1 exhaustive edge-case audit or final CI to START A2/A3. No activation/publication to live game until integration admission is actually proved.",
-      "For a genuine architectural blocker, implement the next independent productive dependency of A2/A3/A4 (inactive/opt-in code) rather than spend a whole dispatch on another A1 guard. If one approach stalls, change architecture or component immediately.",
-      "No mandatory line-count quota or fake changes; if no safe production implementation can be made, record concrete blocking call/contract, then work on independent next feature before ending.",
-      "Existing rights, v0.03 isolation, real two-eye transaction, correct original fallback, and HMD truthfulness remain mandatory. Do not change false to true as substitute for backend."
+      "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED.",
+      "Only direct F50 blockers and actual caller/fallback. No speculative variants or performance work.",
+      "Focused test per cohesive change; exact final gates; no repeated successful SHA verification.",
+      "Preserve historical evidence and fail-closed guards."
     ],
     "verification_rules": [
       "Do not re-run all 16 OVC/GLB/DDS/material audits or full package/preflight at the start of every renderer development cycle. Only inspect asset data needed to develop the current feature.",
@@ -949,42 +955,41 @@
       "Keep existing GitHub Actions push triggers and required final gates. Batch related changes into one coherent push when practical. Do not synchronously wait for four workflows or run full local 16-car validation after each small edit. Review CI failures on latest relevant source at next dispatch, and run full exact-SHA integration gate at milestone A1-A4 integration / test package / final promotion. Do not suppress failures, skip required gates, or certify unverified runtime.",
       "No broad source-string-only tests, huge new exhaustive mocks or workflow pin churn as the primary work. Prefer compact executable tests of actual changed owner and one integration regression; expand only when directly needed to reproduce a defect."
     ],
-    "end_condition": "End only after cohesive production feature slice plus caller integration, or actual execution limit / concrete unavoidable blocker after trying a different productive substep. Record one short handoff: implemented function/path, remaining wiring, SHA, targeted test, CI status and next actual code change. No waiting for CI, no full-scoreboard scan or report padding as development work.",
+    "end_condition": "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA.",
     "milestones_implementation_order": [
-      "A1 remaining direct prerequisite for A2 only",
-      "A2 whole-vehicle isolated production stage",
-      "A3 inactive-pair commit/presentation selection",
-      "A4 native body-only callback and actual external selection",
-      "A5 one-car F50 isolated package and instrumentation",
-      "A6 installed 16-car expansion and materials"
+      "A5 F50 playable package first; A1-A4 only direct blockers",
+      "A6 deferred until separate user instruction"
     ],
     "operator_priority_completion": {
-      "revision": "20261127-P0-P3-UNTIL-DONE",
+      "revision": "20261204-F50-PLAYABLE-FIRST",
       "stop_before_all_priorities_complete": false,
-      "dispatch_policy": "Implement actual production code/assets first; continue next independent actionable dependency in the same dispatch. No repeated CI-only or audit-only dispatch while implementation remains. Existing controller :00/:30 cadence remains.",
+      "dispatch_policy": "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED.",
       "priorities": [
         {
           "id": "P0",
           "status": "IN_PROGRESS",
-          "acceptance": "Actual isolated stereo pair, stock fallback, native model ownership and safe publication; A1-A5 integrated and tested."
+          "acceptance": "F50 actual safe native caller, stereo pair/fallback and isolated executable package."
         },
         {
           "id": "P1",
-          "status": "IN_PROGRESS",
-          "acceptance": "All 16 installed vehicle paths, glass/depth/animated dashboard, preserve native passengers/shadows/HUD, no absent model shown."
+          "status": "DEFERRED",
+          "acceptance": "All 16 installed vehicle paths, glass/depth/animated dashboard, preserve native passengers/shadows/HUD, no absent model shown.",
+          "deferred_reason": "Other cars/unrelated assets deferred; essential F50 rendering is part of P0."
         },
         {
           "id": "P2",
-          "status": "IN_PROGRESS",
-          "acceptance": "Restore 328 exact private candidate, repair F40 UV using real source, complete functional normal/ORM materials and exact-variant rights/quality checks; do not substitute invented data."
+          "status": "DEFERRED",
+          "acceptance": "Restore 328 exact private candidate, repair F40 UV using real source, complete functional normal/ORM materials and exact-variant rights/quality checks; do not substitute invented data.",
+          "deferred_reason": "Other cars/unrelated assets deferred; essential F50 rendering is part of P0."
         },
         {
           "id": "P3",
-          "status": "IN_PROGRESS",
-          "acceptance": "Eliminate redundant raster/state/resource work without loss of geometry or quality; Quest 3 VDXR measured target 120fps / 8.33ms, no unmeasured performance PASS."
+          "status": "DEFERRED",
+          "acceptance": "Eliminate redundant raster/state/resource work without loss of geometry or quality; Quest 3 VDXR measured target 120fps / 8.33ms, no unmeasured performance PASS.",
+          "deferred_reason": "User excluded 120fps and performance optimization."
         }
       ],
-      "when_hardware_or_asset_blocked": "Continue other implementation work and prepare exact-SHA test package. Keep hardware-dependent acceptance WAITING_USER_HMD; never falsely mark P3 done. No repetitive validation-only cycles.",
+      "when_hardware_or_asset_blocked": "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA.",
       "latest_code_batch": "2026-11-28: disjoint MRT exact CI success (84e4dacf); per-Present isolated stage retry (d6658bd9), native queue omission ticket (8ffe1b6d), same-seed body/dashboard admission and independent failure attribution. Do not redo completed source changes; continue remaining work and check new exact SHA CI."
     },
     "feature_batch_history": [
@@ -1985,19 +1990,40 @@
   "development_batch_policy": {
     "enabled": true,
     "work_id": "EXT16-011",
-    "revision": "20261202-LONG-FEATURE-BATCH",
+    "revision": "20261204-F50-PLAYABLE-FIRST",
     "target_implementation_minutes": 20,
     "implementation_budget_percent": 85,
     "stop_conditions": [
-      "Integrated production feature batch and dependent callers complete; then continue the next unfinished production feature if execution budget remains.",
-      "Genuine tool/time/input limitation, documented specifically; no fabricated change or timing.",
-      "No first test/first commit/CI-only completion."
+      "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA.",
+      "Genuine execution limit with concrete blocker; no fake work or first tiny test/commit termination."
     ],
     "required_progress": [
-      "Implement production feature and actual caller",
-      "Integrate resource lifetime, depth/RTT, ordered dashboard/glass/shadow/HUD composition or fallback as applicable",
-      "Advance next independent production feature; then focused compile/regression once"
+      "Fix latest exact-SHA regression/HUD failures blocking F50 package; inspect failures once and correct actual causes.",
+      "Trace and implement actual F50 selection -> native player caller -> stereo stage -> pair publication -> reversible original fallback.",
+      "Connect F50 body/cockpit/dashboard/glass/passenger/shadow/HUD/depth only where required for driving. Preserve non-F50 stock behavior.",
+      "Deliver isolated x86 DLL + x64 host, F50 opt-in launcher, runtime diagnostics, exact-SHA required CI and verified package; private asset instructions and rollback.",
+      "No guard bypass, no stable overwrite, no fabricated HMD pass."
     ],
     "handoff": "Persist source commits during work; merge queue updates against latest HEAD and preserve development_batch_policy, all previous evidence and next_focus. Never replace the queue with a reduced schema."
+  },
+  "f50_playable_first": {
+    "revision": "20261204-F50-PLAYABLE-FIRST",
+    "enabled": true,
+    "scope": "F50_ONLY",
+    "precedence": "Latest explicit user scope supersedes older all-16/P0-P3/performance and generic controller wording; preserve historical evidence.",
+    "primary_goal": "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED.",
+    "excluded": [
+      "120fps and performance optimization",
+      "A6 and other 15 cars, unrelated asset research",
+      "Speculative edge-case/micro proof work not directly blocking F50 play"
+    ],
+    "required": [
+      "Fix latest exact-SHA regression/HUD failures blocking F50 package; inspect failures once and correct actual causes.",
+      "Trace and implement actual F50 selection -> native player caller -> stereo stage -> pair publication -> reversible original fallback.",
+      "Connect F50 body/cockpit/dashboard/glass/passenger/shadow/HUD/depth only where required for driving. Preserve non-F50 stock behavior.",
+      "Deliver isolated x86 DLL + x64 host, F50 opt-in launcher, runtime diagnostics, exact-SHA required CI and verified package; private asset instructions and rollback.",
+      "No guard bypass, no stable overwrite, no fabricated HMD pass."
+    ],
+    "stop_rule": "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA."
   }
 }
