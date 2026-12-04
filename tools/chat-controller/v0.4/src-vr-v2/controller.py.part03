@@ -32,6 +32,14 @@ class StatusHandler(BaseHTTPRequestHandler):
         legacy_schedule = ("Ferrari16 external :00/:30 KST (independent A slot)" if EXTERNAL_MODEL_AUTODEV_ENABLED
                            else "ignored while QUEUE_MODE=true" if QUEUE_MODE
                            else f"active: minute {SCHEDULE_MINUTES} KST")
+        if globals().get("DAYTONA_AUTODEV_ENABLED"):
+            execution += " + Daytona PCVR B / KST :15 and :45"
+        daytona = q.get("daytona_pcvr_B") or {}
+        daytona_label = (
+            f"{runtime.get('daytona_status')}; task={daytona.get('task_id')}; last sent={daytona.get('last_sent_at')}; "
+            f"HEAD={daytona.get('last_git_head')}; followups={daytona.get('followups', 0)}"
+            if globals().get("DAYTONA_AUTODEV_ENABLED") else "disabled"
+        )
         body = f"""<!doctype html><html><head><meta charset='utf-8'><title>OutRun Chat Controller</title>
 <style>body{{font-family:sans-serif;max-width:1000px;margin:40px auto;padding:0 20px}}pre{{background:#f5f5f5;padding:16px;overflow:auto}}.ok{{font-weight:700}}</style></head><body>
 <h1>OutRun Chat Controller</h1>
@@ -43,6 +51,7 @@ class StatusHandler(BaseHTTPRequestHandler):
 <p><b>Status:</b> {html.escape(str(runtime.get('status')))}</p>
 <p><b>Last action:</b> {html.escape(str(runtime.get('last_action')))}</p>
 <p><b>External Ferrari A:</b> {html.escape('enabled; last task=' + str((q.get('ferrari_external_simple_A') or {}).get('last_task_id')) + ', last sent=' + str((q.get('ferrari_external_simple_A') or {}).get('last_sent_at')) if EXTERNAL_MODEL_AUTODEV_ENABLED else 'disabled')}</p>
+<p><b>Daytona PCVR B:</b> {html.escape(daytona_label)}</p>
 <p><b>Queue:</b> poll {QUEUE_CHECK_SECONDS}s / response stable {QUEUE_STABLE_SECONDS}s / no-response grace {QUEUE_RESULT_GRACE_SECONDS}s / GitHub discovery {GITHUB_POLL_SECONDS}s / exact run {GITHUB_BOUND_RUN_POLL_SECONDS}s / missing-run timeout {WAIT_ACTIONS_NO_RUN_TIMEOUT_SECONDS}s / max attempts {MAX_TASK_ATTEMPTS}</p>
 <p><b>Conversation rollover:</b> {html.escape(str(CONVERSATION_ROLLOVER_ENABLED))} / max {MAX_CHAT_ROLLOVERS_PER_TASK} per task / rollover does not increment attempt</p>
 <p><b>Watchdog:</b> {html.escape(str(WATCHDOG_ENABLED))} / recovery-only in queue mode / idle {WATCHDOG_STALL_MINUTES}m / busy-stall {WATCHDOG_BUSY_STALL_MINUTES}m / force-stop {html.escape(str(WATCHDOG_FORCE_STOP_STALLED))}</p>
@@ -4340,6 +4349,30 @@ async def conversion_parallel_cycle(context: BrowserContext, pages: dict[str, Pa
     """Develop native DX11 with independent C (UW2 or DX9Ex); freeze DXVK."""
     now = datetime.now(TZ)
     q = load_queue_state()
+    if globals().get("DAYTONA_AUTODEV_ENABLED"):
+        # Only the two independent workers. Retain old queue history untouched.
+        from app.daytona_pcvr import daytona_cycle
+        try:
+            await car_model_simple_cycle(context, pages, q, datetime.now(TZ), slot_name="A")
+        except Exception as exc:
+            if fatal_browser_disconnect(exc):
+                raise
+            log.warning("Ferrari A deferred: %s", type(exc).__name__)
+            write_runtime(status="car_model_simple_cycle_error", last_action=str(exc)[:200])
+        ext = q.get("ferrari_external_simple_A") or {}
+        write_runtime(external_model_controller_heartbeat_at=datetime.now(TZ).isoformat(),
+                      external_model_last_task_id=ext.get("last_task_id"),
+                      external_model_last_sent_at=ext.get("last_sent_at"))
+        try:
+            q = load_queue_state()
+            await daytona_cycle(context, pages, q, datetime.now(TZ), globals())
+        except Exception as exc:
+            if fatal_browser_disconnect(exc):
+                raise
+            log.warning("Daytona B deferred: %s", type(exc).__name__)
+            write_runtime(daytona_status="cycle_error", daytona_last_error=str(exc)[:200])
+        write_runtime(daytona_controller_heartbeat_at=datetime.now(TZ).isoformat())
+        return
     reconcile_legacy_conversion_blocked(q)
     q = load_queue_state()
     active_by_lane = q.setdefault("active_by_lane", {})
@@ -5178,7 +5211,10 @@ def container_memory_percent() -> Optional[float]:
 
 def _seconds_until_next_schedule(now: datetime) -> Optional[float]:
     waits = []
-    for minute in SCHEDULE_MINUTES:
+    schedule = set(SCHEDULE_MINUTES)
+    if globals().get("DAYTONA_AUTODEV_ENABLED"):
+        schedule.update((0, 15, 30, 45))
+    for minute in schedule:
         candidate = now.replace(minute=minute, second=0, microsecond=0)
         if candidate <= now:
             candidate += timedelta(hours=1)

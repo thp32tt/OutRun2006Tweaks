@@ -49,7 +49,9 @@ class HeadlessModeTests(unittest.TestCase):
         self.assertEqual(subprocess.check_output(["bash", "-c", shell], text=True), "")
 
     def test_compose_preserves_login_and_queue_volumes_and_single_slot(self):
-        self.assertIn('VR_BROWSER_MODE: "${VR_BROWSER_MODE:-headless}"', COMPOSE)
+        self.assertIn('VR_BROWSER_MODE: "${VR_BROWSER_MODE:-gui}"', COMPOSE)
+        self.assertIn('CHAT_SLOTS = 2', PART0)
+        self.assertIn('DAYTONA_AUTODEV_ENABLED', PART0)
         self.assertIn('CHAT_SLOTS: "1"', COMPOSE)
         self.assertIn("outrun_chat_vr_data:/data", COMPOSE)
         self.assertIn("outrun_chat_vr_logs:/logs", COMPOSE)

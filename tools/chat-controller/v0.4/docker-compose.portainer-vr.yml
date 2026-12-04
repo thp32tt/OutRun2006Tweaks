@@ -45,6 +45,10 @@ services:
       DX9EX_REVIEW_ONLY: "true"
       UW2_WEB_PORT_ENABLED: "false"
       # Model2 VR C belongs to its OWN ChatGPT project, never OutRun's.
+      # Daytona uses new B state, queue and daytona-pcvr branch. Old C stays off.
+      DAYTONA_AUTODEV_ENABLED: "${DAYTONA_AUTODEV_ENABLED:-true}"
+      # Optional dedicated Daytona project HOME; blank reuses configured Model2 HOME only.
+      DAYTONA_PROJECT_URL: "${DAYTONA_PROJECT_URL:-}"
       MODEL2_AUTODEV_ENABLED: "false"
       MODEL2_GITHUB_REPO: "thp32tt/Model2VR-tools"
       MODEL2_TARGET_BRANCH: "main"
@@ -59,8 +63,8 @@ services:
       MODEL2_HARD_NEW_CHAT_SECONDS: "3600"
       CONVERSION_ONLY_SLOT: ""
       QUEUE_CHECK_SECONDS: "15"
-      # Headless Chromium engine by default; GUI is an explicit login/maintenance mode.
-      VR_BROWSER_MODE: "${VR_BROWSER_MODE:-headless}"
+      # GUI is the known-working authenticated browser mode on this server.
+      VR_BROWSER_MODE: "${VR_BROWSER_MODE:-gui}"
       TAB_HEALTH_CHECK_SECONDS: "30"
       TAB_HEALTH_PROBE_TIMEOUT_SECONDS: "6"
       TAB_HEALTH_FAILURE_THRESHOLD: "3"
@@ -92,7 +96,7 @@ services:
       # Legacy DX11 dispatch remains disabled; geometry A at :00/:30 and C at :15/:45.
       SCHEDULE_MINUTES: "30"
       # Model2 disabled. Keep historical Model2 settings for a future explicit opt-in only.
-      # DX11/DX9Ex/DXVK remain disabled; geometry A/C use separate per-slot state and chats.
+      # Base count remains 1; Daytona-enabled controller expands to A+B only.
       CHAT_SLOTS: "1"
       # Recover a frozen scheduler independently of the HTTP /status healthcheck.
       VR_RUNTIME_WATCHDOG_CHECK_SECONDS: "30"

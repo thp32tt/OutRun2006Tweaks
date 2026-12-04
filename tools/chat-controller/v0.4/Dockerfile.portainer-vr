@@ -14,7 +14,8 @@ RUN python -m pip install --upgrade pip --index-url https://pypi.org/simple && p
 
 RUN mkdir -p /opt/outrun/app /opt/outrun/prompts /tmp/controller-parts && touch /opt/outrun/app/__init__.py
 COPY ferrari_external.py /opt/outrun/app/ferrari_external.py
-RUN python -m py_compile /opt/outrun/app/ferrari_external.py
+COPY daytona_pcvr.py /opt/outrun/app/daytona_pcvr.py
+RUN python -m py_compile /opt/outrun/app/ferrari_external.py /opt/outrun/app/daytona_pcvr.py
 
 # Keep VR on the proven Controller v2 TASK_ID/event queue even when localization evolves.
 COPY src-vr-v2/controller.py.part* /tmp/controller-parts/

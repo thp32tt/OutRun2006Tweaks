@@ -102,6 +102,18 @@ MODEL2_SCOPE_READY = bool(
 )
 if MODEL2_AUTODEV_ENABLED and UW2_WEB_PORT_ENABLED:
     raise ValueError("MODEL2_AUTODEV_ENABLED and UW2_WEB_PORT_ENABLED are mutually exclusive")
+# Independent Daytona PCVR B, never the legacy Model2 C worker.
+DAYTONA_AUTODEV_ENABLED = (CONTROLLER_MODE == "conversion" and
+    os.getenv("DAYTONA_AUTODEV_ENABLED", "false").lower() == "true")
+DAYTONA_PROJECT_URL = (os.getenv("DAYTONA_PROJECT_URL", "").strip() or MODEL2_PROJECT_URL)
+DAYTONA_PROJECT_ID = _project_id_from_url(DAYTONA_PROJECT_URL)
+_daytona_url = urllib.parse.urlparse(DAYTONA_PROJECT_URL)
+DAYTONA_SCOPE_READY = bool(
+    DAYTONA_PROJECT_ID and DAYTONA_PROJECT_ID != CONFIGURED_PROJECT_ID
+    and _daytona_url.scheme == "https" and _daytona_url.netloc.lower() == "chatgpt.com"
+    and re.fullmatch(r"/g/" + re.escape(DAYTONA_PROJECT_ID) + r"(?:-[^/]+)?/project/?", _daytona_url.path)
+    and not _daytona_url.query and not _daytona_url.fragment
+)
 # DXVK remains frozen independently of the C lane.
 CONVERSION_DX9EX_ENABLED = os.getenv("CONVERSION_DX9EX_ENABLED", "true").lower() == "true"
 if CAR_MODEL_C_AUTODEV_ENABLED and CONVERSION_DX9EX_ENABLED:
@@ -184,6 +196,14 @@ if DX9EX_SCHEDULE_EVERY_HOURS < 1 or DX9EX_SCHEDULE_EVERY_HOURS > 24 or 24 % DX9
 VR_SCHEDULED_DISPATCH_ENABLED = (CONTROLLER_MODE == "conversion" and
     os.getenv("VR_SCHEDULED_DISPATCH_ENABLED", "false").lower() == "true")
 CHAT_SLOTS = 3 if CONTROLLER_MODE == "localization" else max(1, int(os.getenv("CHAT_SLOTS", "6")))
+if DAYTONA_AUTODEV_ENABLED:
+    if (not EXTERNAL_MODEL_AUTODEV_ENABLED or not CAR_MODEL_AUTODEV_ENABLED
+            or MODEL2_AUTODEV_ENABLED or UW2_WEB_PORT_ENABLED or CAR_MODEL_C_AUTODEV_ENABLED
+            or CONVERSION_DX11_ENABLED or CONVERSION_DXVK_ENABLED or CONVERSION_DX9EX_ENABLED
+            or CONVERSION_ONLY_SLOT or VR_CONTINUOUS_30M_ENABLED or VR_SCHEDULED_DISPATCH_ENABLED
+            or not CONVERSION_PARALLEL or not QUEUE_MODE):
+        raise ValueError("Daytona B requires the isolated Ferrari A + Daytona B queue mode")
+    CHAT_SLOTS = 2
 ROLLOVER_HOUR = int(os.getenv("CHAT_DAY_ROLLOVER_HOUR", "2"))
 STATUS_PORT = int(os.getenv("STATUS_PORT", "8787"))
 VR_BROWSER_MODE = os.getenv("VR_BROWSER_MODE", "gui").strip().lower()
@@ -381,6 +401,11 @@ runtime = {
     "uw2_web_port_enabled": UW2_WEB_PORT_ENABLED,
     "uw2_github_repo": UW2_GITHUB_REPO if UW2_WEB_PORT_ENABLED else None,
     "uw2_target_branch": UW2_TARGET_BRANCH if UW2_WEB_PORT_ENABLED else None,
+    "daytona_autodev_enabled": DAYTONA_AUTODEV_ENABLED,
+    "daytona_project_ready": DAYTONA_SCOPE_READY,
+    "daytona_target_branch": "daytona-pcvr" if DAYTONA_AUTODEV_ENABLED else None,
+    "daytona_schedule_minutes": [15, 45] if DAYTONA_AUTODEV_ENABLED else [],
+    "daytona_status": "starting" if DAYTONA_AUTODEV_ENABLED else "disabled",
     "model2_autodev_enabled": MODEL2_AUTODEV_ENABLED,
     "model2_github_repo": MODEL2_GITHUB_REPO if MODEL2_AUTODEV_ENABLED else None,
     "model2_target_branch": MODEL2_TARGET_BRANCH if MODEL2_AUTODEV_ENABLED else None,

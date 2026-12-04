@@ -456,6 +456,8 @@ async def send_message(page: Page, message: str, *, slot_name: Optional[str] = N
         expected_id = (MODEL2_PROJECT_ID if (
             MODEL2_AUTODEV_ENABLED and CONTROLLER_MODE == "conversion"
             and slot_name == "C") else CONFIGURED_PROJECT_ID)
+        if globals().get("DAYTONA_AUTODEV_ENABLED") and slot_name == "B":
+            expected_id = DAYTONA_PROJECT_ID
         log.error("blocked prompt send outside slot project slot=%s url=%s expected_project_id=%s",
                   slot_name, page.url, expected_id)
         write_runtime(
@@ -541,14 +543,28 @@ def is_configured_project_url(url: Optional[str]) -> bool:
 
 
 def slot_project_home(slot_name: Optional[str] = None) -> str:
-    """Never navigate C into the OutRun project in Model 2 mode."""
+    """Never navigate a separately owned Daytona B or Model2 C into OutRun."""
+    if globals().get("DAYTONA_AUTODEV_ENABLED") and slot_name == "B":
+        return DAYTONA_PROJECT_URL if DAYTONA_SCOPE_READY else "about:blank"
     if CONTROLLER_MODE == "conversion" and MODEL2_AUTODEV_ENABLED and slot_name == "C":
         return MODEL2_PROJECT_URL if MODEL2_SCOPE_READY else "about:blank"
     return BASE_URL
 
 
 def is_slot_project_url(url: Optional[str], slot_name: Optional[str] = None) -> bool:
-    """Strict distinct-project ownership; A/B use OutRun, Model2 C its own ID."""
+    """Strict distinct-project ownership for Daytona B and legacy Model2 C."""
+    if globals().get("DAYTONA_AUTODEV_ENABLED") and slot_name == "B":
+        if not DAYTONA_SCOPE_READY or not url:
+            return False
+        try:
+            parsed = urllib.parse.urlparse(url)
+        except Exception:
+            return False
+        if parsed.scheme != "https" or parsed.netloc.lower() != "chatgpt.com":
+            return False
+        prefix = f"/g/{DAYTONA_PROJECT_ID}"
+        return (parsed.path == prefix or parsed.path.startswith(prefix + "/")
+                or parsed.path.startswith(prefix + "-"))
     if CONTROLLER_MODE == "conversion" and MODEL2_AUTODEV_ENABLED and slot_name == "C":
         if not MODEL2_SCOPE_READY or not url:
             return False
