@@ -79,7 +79,7 @@ class ScheduledDispatchTests(unittest.TestCase):
         yml = (ROOT / "docker-compose.portainer-vr.yml").read_text(encoding="utf-8")
         for snippet in ('VR_SCHEDULED_DISPATCH_ENABLED: "false"',
                         'SCHEDULE_MINUTES: "30"',
-                        'CAR_MODEL_SCHEDULE_MINUTES: "0,30"',
+                        'CAR_MODEL_SCHEDULE_MINUTES: "0"',
                         'CAR_MODEL_C_AUTODEV_ENABLED: "false"',
                         'CAR_MODEL_C_SCHEDULE_MINUTES: "15,45"',
                         'MODEL2_SCHEDULE_MINUTES: "0,30"',
