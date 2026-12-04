@@ -154,6 +154,7 @@ class ExternalModelCycleTests(unittest.IsolatedAsyncioTestCase):
         # Hourly production mode: same queue can be migrated without sending at :30.
         host["CAR_MODEL_SCHEDULE_MINUTES"] = [0]
         queue["cadence_kst_minutes"] = [0]
+        head = "c" * 40  # genuine source progress clears the intentional hold
         before = sends.await_count
         self.assertFalse(await _module.external_model_cycle(None, {}, q,
             now + timedelta(minutes=210), host))
