@@ -9740,7 +9740,7 @@ int main(){
   if(fault==11)assert(orderedRaw==5&&game.meshApplies==1);
   game.onAttachmentBind=nullptr;orderedSilentWvpAt=0;R7StagedVehicle={};R7NativeCompletedVehicle={};reset();++cases;
  }
- for(bool usePbr:{false,true})for(unsigned fault=0;fault<68;++fault){
+ for(bool usePbr:{false,true})for(unsigned fault=0;fault<74;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   // A new fixture frame must not inherit the previous sealed copy serial.
   R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;
@@ -9748,7 +9748,7 @@ int main(){
   const bool twoIntz=fault>=40&&!standaloneScene;
   const unsigned transportMode=standaloneScene?0:twoIntz?(fault==42?1u:0u):fault>=25?fault-18:fault>=15&&fault<=20?fault-14:0;
   const unsigned drawFault=fault>=15?0:fault;
-  const bool depthFault=(fault>=43&&fault<=46)||fault>=65;
+  const bool depthFault=(fault>=43&&fault<=46)||(fault>=65&&fault<=67)||(fault>=69&&fault<=71)||fault==73;
   const unsigned finishFault=fault>=22&&fault<=24?fault-21:0;
   orderedPbr=usePbr;GlobalGpu().Init(usePbr);GlobalDashboardGpu().Init(usePbr);
   game.mesh.freq={3,4};game.mesh.sample[0][D3DSAMP_MINFILTER]=99;
@@ -10064,20 +10064,26 @@ int main(){
       game.depth=TrackedDepthStencil=nullptr;AuxRenderTargetActive[1]=true;
       game.samples[0]=eye?&secondTexture:&texture;
       auto* newZ=eye?&auxZ2:&auxZ;
-      // The first eye has a new color graph. The second eye's original
-      // RT0/MRT contain the preceding eye's output until its full clear.
-      // Do not admit that graph as a fresh raw color-domain binding.
-      if(!eye){
+      // The new Z bind must not overwrite the previous eye's still
+      // live color graph. Only a detached current-eye sampler may
+      // identify the second eye before its full seed.
+      if(!eye||fault>=68){
        const auto binds=game.depthBinds;
        if(fault==65)depthTagged=false; // unproved DISCARD/retention
+       if(eye&&fault==69)game.samples[20]=&thirdTexture;
+       if(eye&&fault==70)game.samples[0]=nullptr;
+       const auto& prior=ExternalAtomicCandidates.sceneCopies[2];
+       const auto& priorMrt=ExternalAtomicCandidates.sceneCopies[4];
+       const auto priorSerial=prior.serial,priorMrtSerial=priorMrt.serial;
        {InternalPassScope raw;assert(SetDepthStencilSurfaceDest(&game,newZ)==S_OK);}
        assert(game.depthBinds==binds+1&&game.depth==newZ);
-       if(fault!=65){
+       if(fault!=65&&!(eye&&(fault==69||fault==70))){
         assert(R7RawSceneDepthPending.freshStandaloneDepth&&ExternalAtomicReplayEpoch);
-        if(fault==66)onShadowReplace=+[](){depthTagged=false;};
+        assert(R7RawSceneDepthPending.retainedEyeOutputs==bool(eye));
+        if(fault==66||(eye&&fault==71))onShadowReplace=+[](){depthTagged=false;};
        }
        assert(SetDepthStencilSurfaceDest(&game,newZ)==S_OK);
-       if(fault==65||fault==66){
+       if(fault==65||fault==66||(eye&&fault>=69&&fault<=71)){
         assert(!ExternalAtomicReplayEpoch&&replay.failed&&!R7RawSceneDepthPending.device);
         assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
         assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);
@@ -10085,6 +10091,9 @@ int main(){
         restoreMain();break;
        }
        assert(!R7RawSceneDepthPending.device&&TrackedDepthStencil==newZ&&ExternalAtomicReplayEpoch);
+       if(eye)assert(prior.colorValid&&priorMrt.colorValid&&prior.epoch==PresentEpoch&&
+          priorMrt.epoch==PresentEpoch&&prior.serial==priorSerial&&priorMrt.serial==priorMrtSerial&&
+          prior.mirror->pixels==32&&priorMrt.mirror->pixels==42);
       }else game.depth=TrackedDepthStencil=newZ;
      }else game.depth=TrackedDepthStencil=&auxZ;
     }
@@ -10205,6 +10214,39 @@ int main(){
      assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
      assert(!R7RawSceneDepthPending.device&&!TrackedDepthStencil&&ExternalAtomicReplayEpoch&&
        !primary.depthSerial&&!primary.depthTextureEpoch&&primary.stockDepth==oldZ&&primary.mirrorDepth==privateZ);
+     if(fault>=72){
+      // Same-eye full depth reseed across a different stock surface.
+      // Both color receipts and the original private Z allocation survive.
+      auto* replacement=eye?&auxZ:&firstSharedZ;
+      replacement->desc=oldZ->desc;
+      game.samples[0]=eye?&secondTexture:&texture;
+      AuxRenderTargetActive[1]=true;
+      const auto allocs=game.depthCreates;
+      const auto colorPixels=primary.mirror->pixels,mrtPixels=secondary.mirror->pixels;
+      {InternalPassScope raw;assert(SetDepthStencilSurfaceDest(&game,replacement)==S_OK);}
+      assert(R7RawSceneDepthPending.retainedEyeOutputs&&R7RawSceneDepthPending.freshStandaloneDepth);
+      assert(SetDepthStencilSurfaceDest(&game,replacement)==S_OK);
+      assert(!R7RawSceneDepthPending.device&&ExternalAtomicReplayEpoch&&
+          !primary.depthSerial&&primary.stockDepth==oldZ&&primary.mirrorDepth==privateZ);
+      unsigned clearCalls=0;
+      auto reseed=[&](){++clearCalls;game.depth->pixels=52;return S_OK;};
+      if(fault==73){
+       {InternalPassScope raw;assert(R7ExecuteRawCandidateVb(&game,reseed,false,false,2,true)==S_OK);}
+       assert(clearCalls==1&&!ExternalAtomicReplayEpoch);
+       assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
+       assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);
+       assert(SetRenderTargetDest(&game,0,&left)==S_OK);
+       restoreMain();break;
+      }
+      assert(R7TrySceneAuxiliaryRaster(&game,reseed,true,hr,dirty,6,true,false,false,true,0,1.0f,0)&&!dirty&&hr==S_OK);
+      assert(clearCalls==2&&game.depthCreates==allocs&&primary.stockDepth==replacement&&
+          primary.mirrorDepth==privateZ&&primary.depthSerial&&primary.mirrorDepth->pixels==52&&
+          primary.mirror->pixels==colorPixels&&secondary.mirror->pixels==mrtPixels);
+      for(auto& sample:game.samples)sample=nullptr;
+      {InternalPassScope raw;assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);}
+      assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
+      assert(!R7RawSceneDepthPending.device&&!primary.depthSerial&&ExternalAtomicReplayEpoch);
+     }
     }else{
      assert(R7ExecuteAuxiliaryDepthBind(&game,nullptr,true,[]{game.depth=nullptr;return S_OK;})==S_OK);
      TrackedDepthStencil=nullptr;
