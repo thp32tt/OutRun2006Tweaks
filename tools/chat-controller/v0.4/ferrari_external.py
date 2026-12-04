@@ -24,7 +24,7 @@ def choose_external_work(queue: dict, expected_repo: str, expected_branch: str) 
         raise ValueError("unsupported external-model queue schema")
     if queue.get("repository") != expected_repo or queue.get("target_branch") != expected_branch:
         raise ValueError("external-model queue repository/branch mismatch")
-    if queue.get("one_owner_slot") != "A" or queue.get("cadence_kst_minutes") != [0, 30]:
+    if queue.get("one_owner_slot") != "A" or queue.get("cadence_kst_minutes") not in ([0], [0, 30]):
         raise ValueError("external-model queue ownership/schedule mismatch")
     work = queue.get("work")
     if not isinstance(work, list) or not work:
@@ -50,7 +50,7 @@ def choose_continuous_debug_work(queue: dict, expected_repo: str, expected_branc
     """When fixed work runs out, keep investigating independent, known open defects.
 
     This does not mark blocked/completed work as passed, nor auto-pass HMD QA.
-    The same task ID is reused across 30-minute diagnostic dispatches.
+    The same task ID is reused across scheduled diagnostic dispatches.
     """
     policy = queue.get("continuous_debug_policy") or {}
     if policy.get("enabled") is not True:
@@ -98,7 +98,7 @@ def make_external_prompt(work: dict, queue: dict, source_sha: str, continuation:
             f"[자동개발 F50 실플레이 우선] TASK_ID={task_id}, MODE=FEATURE_BATCH, CONTINUATION={int(continuation)}, ITERATION={debug_iteration}",
             f"GitHub SSOT={queue['repository']}@{queue['target_branch']}; BASE_HEAD={source_sha}. 최신 HEAD와 {EXTERNAL_QUEUE_PATH}의 f50_playable_first 최우선 정책을 먼저 읽어라.",
             "F50 한 대의 실제 게임 실행 가능한 렌더링 경로와 독립 테스트 패키지만 개발. A5 우선, A1~A4는 직접 차단 의존성만. 120fps 및 모든 성능 최적화, 다른 15종 확대/자산 작업 제외.",
-            "현재 실제 차단 CI 원인을 수정하고 F50 native caller, 양안 stage, pair publication, 원본 fallback, 실행 런처와 exact-SHA 패키지까지 연결하라. 반복 모의검증 및 무관한 예외 경로 확장 금지.",
+            "실제 개발 20분 이상 목표, 구현 85%. F50 native caller, 양안 stage, pair publication, 원본 fallback, 실행 런처와 exact-SHA 패키지까지 연결하라. 직접 차단 CI만 수정. 첫 패치/테스트/커밋 종료, 반복 모의검증 및 무관한 예외 경로 확장 금지.",
             "기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 보호. 통합 증거 없이 guard 해제 금지. HMD UNTESTED, 사설 원본 공개 금지. 기존 CI 유지.",
             "실행 가능한 F50 패키지 확보 전 ACTIVE 유지. 패키지 검증 및 제공 후 WAITING_USER_HMD, 사용자 피드백 전 다른 개발로 전환 금지. 큐 및 기존 근거 보존. 실제 실행 한계만 BATCH_STOP=BLOCKED.",
             "짧은 인수: SOURCE_SHA, F50 실행 경로 구현, 직접 차단 결함, 변경 테스트/CI/패키지, NEXT_SOURCE_ACTION. 중복 점수 금지.",
@@ -122,7 +122,7 @@ def make_external_prompt(work: dict, queue: dict, source_sha: str, continuation:
         f"CONTINUOUS_DEBUG=1, DEBUG_ITERATION={debug_iteration}, ROTATING_FOCUS={debug_focus}",
         "영구 디버깅 큐: 기존 BLOCKED/COMPLETE_STATIC 근거를 보존하고 동일 EXT16-011 ID로 계속 추적한다. 원인을 못 찾았거나 이번 회차 코드 커밋이 없어도 작업을 종료/차단/완료로 바꾸지 마.",
         "이번 회차에는 ROTATING_FOCUS를 우선해 콜 그래프, 실패 경로, 예외, VR 렌더 상태, 16대 PBR 경계조건을 추적하라. 수정 가능한 실제 결함이면 소스+양성/음성 테스트 커밋; 결함이 입증되지 않으면 코드 변경을 꾸미지 말고 다른 경로를 조사하고 관찰 증거 및 다음 가설을 남겨라.",
-        "00/30분 실행은 독립된 진단 회차다. 중복 검토/반복 보고를 신규 성과로 가산하지 말고, 사용자 Quest3 실기 통과·16대 개인 모델 실물을 자동으로 인증하지 마.",
+        "각 정규 실행은 독립된 진단 회차다. 중복 검토/반복 보고를 신규 성과로 가산하지 말고, 사용자 Quest3 실기 통과·16대 개인 모델 실물을 자동으로 인증하지 마.",
         "이 작업 항목은 정적 CI 통과, 미발견, 자료 미확보, WAIT_INPUT만으로 영구 종료하지 않는다. 큐의 EXT16-011은 ACTIVE 유지, active_work_id도 EXT16-011 유지. 불가한 단일 가설은 기록 후 다음 회차로 넘긴다.",
     ] if continuous else [])
     return "\n".join([
@@ -163,7 +163,10 @@ async def continue_feature_batch(context, pages: dict, q: dict, state: dict,
         return False
     if int(state.get("batch_followups") or 0) >= 3:
         return False
-    # Leave at least five minutes before the next normal half-hour window.
+    # Hourly A batches own the first half hour; leave five minutes before B.
+    hourly = host.get("CAR_MODEL_SCHEDULE_MINUTES", [0, 30]) == [0]
+    if hourly and now.minute >= 25:
+        return False
     if (now.minute % 30) * 60 + now.second >= 1500:
         return False
     page = pages.get(SLOT)
@@ -193,7 +196,7 @@ async def continue_feature_batch(context, pages: dict, q: dict, state: dict,
     observed = g("_parse_iso")(state.get("batch_response_observed_at"))
     if not observed or (now - observed).total_seconds() < 30:
         return False
-    if re.search(r"(?m)^\\s*BATCH_STOP=BLOCKED\\b", reply):
+    if re.search(r"(?m)^\s*BATCH_STOP=BLOCKED\b", reply):
         return False
     # Re-read actual queue only once a continuation is eligible.
     repo = g("CAR_MODEL_GITHUB_REPO")
@@ -251,7 +254,7 @@ async def continue_feature_batch(context, pages: dict, q: dict, state: dict,
 
 
 async def external_model_cycle(context, pages: dict, q: dict, now: datetime, host: dict) -> bool:
-    """Schedule one owner at :00/:30 KST; state persists in /data queue JSON."""
+    """Schedule A at :00 KST (legacy half-hour mode supported for older configs)."""
     g = host.__getitem__
     if not (g("AUTO_SEND") and g("CAR_MODEL_AUTODEV_ENABLED") and g("EXTERNAL_MODEL_AUTODEV_ENABLED")):
         return False
@@ -272,9 +275,12 @@ async def external_model_cycle(context, pages: dict, q: dict, now: datetime, hos
         g("save_registry")(reg)
         g("save_queue_state")(q)
 
-    # Recover the current half-hour window after a restart or a slow browser
-    # operation instead of requiring a poll during the exact boundary minute.
-    window = now.replace(minute=(now.minute // 30) * 30, second=0, microsecond=0).isoformat()
+    # Production hourly mode: A owns :00 through :24 only; never start at :30.
+    hourly = host.get("CAR_MODEL_SCHEDULE_MINUTES", [0, 30]) == [0]
+    if hourly and now.minute >= 25:
+        return False
+    window = now.replace(minute=0 if hourly else (now.minute // 30) * 30,
+                         second=0, microsecond=0).isoformat()
     if state.get("last_sent_window") != window:
         state["pending_window"] = window
     pending = state.get("pending_window")
@@ -286,13 +292,12 @@ async def external_model_cycle(context, pages: dict, q: dict, now: datetime, hos
         state.pop("pending_window", None)
         g("save_queue_state")(q)
         return False
-    if not 0 <= (now - pending_dt).total_seconds() < 1800:
+    if not 0 <= (now - pending_dt).total_seconds() < (1500 if hourly else 1800):
         state.pop("pending_window", None)
         g("save_queue_state")(q)
         return False
 
     last = g("_parse_iso")(state.get("last_sent_at"))
-    # Distinct :00 and :30 windows, even if the previous browser send was delayed.
     # Keep a minimum safety gap for rate-limit and accidental clock overlap.
     if last and (now - last).total_seconds() < 600:
         return False
@@ -331,7 +336,7 @@ async def external_model_cycle(context, pages: dict, q: dict, now: datetime, hos
         g("save_queue_state")(q)
     max_repeat = int(queue.get("max_unchanged_dispatches", 3))
     # Continuous diagnostics must not stop just because no new commit was found.
-    # Every 30-minute window is a new hypothesis, NOT a fake material success.
+    # Every scheduled window is a new implementation opportunity, NOT a fake success.
     if not work.get("continuous_debug") and int(state.get("same_progress_dispatches") or 0) >= max(1, min(max_repeat, 3)):
         g("write_runtime")(status="external_model_waiting_for_progress",
             last_action=f"{work['id']} no new GitHub HEAD after {max_repeat} sends; retry only after material progress")
@@ -386,7 +391,7 @@ async def external_model_cycle(context, pages: dict, q: dict, now: datetime, hos
         g("write_runtime")(status="external_model_send_retry", last_action=f"send outcome={outcome}")
         return False
     # Use this dispatch cycle's aware KST instant for durable send accounting.
-    # It makes :00/:30 rollover and dedup tests deterministic.
+    # It makes rollover and dedup tests deterministic.
     at = now
     if not slot.url:
         new_url = await g("wait_for_chat_url")(page, timeout_sec=8, slot_name=SLOT)
@@ -420,7 +425,7 @@ async def external_model_cycle(context, pages: dict, q: dict, now: datetime, hos
     state["same_progress_dispatches"] = int(state.get("same_progress_dispatches") or 0) + 1
     g("save_queue_state")(q)
     g("write_runtime")(status="external_model_continuous_debug" if work.get("continuous_debug") else "external_model_running",
-        last_action=f"{work['id']} debug cycle={debug_iteration} focus={debug_focus[:100]} Github HEAD={head[:12]}" if work.get("continuous_debug") else f"{work['id']} dispatched KST :00/:30; Github HEAD={head[:12]}",
+        last_action=f"{work['id']} debug cycle={debug_iteration} focus={debug_focus[:100]} Github HEAD={head[:12]}" if work.get("continuous_debug") else f"{work['id']} dispatched KST {pending}; Github HEAD={head[:12]}",
         external_model_task_id=work["id"], external_model_git_head=head,
         external_model_dispatches_without_progress=state["same_progress_dispatches"])
     return True

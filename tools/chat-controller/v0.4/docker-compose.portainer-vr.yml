@@ -32,10 +32,10 @@ services:
       EXTERNAL_MODEL_AUTODEV_ENABLED: "true"
       CAR_MODEL_GITHUB_REPO: "thp32tt/OutRun2006Tweaks"
       CAR_MODEL_TARGET_BRANCH: "automation/ferrari16-external-20261123"
-      CAR_MODEL_SCHEDULE_MINUTES: "0,30"
+      CAR_MODEL_SCHEDULE_MINUTES: "0"
       CAR_MODEL_C_AUTODEV_ENABLED: "false"
       CAR_MODEL_C_SCHEDULE_MINUTES: "15,45"
-      CAR_MODEL_CONTINUE_MIN_SECONDS: "1800"
+      CAR_MODEL_CONTINUE_MIN_SECONDS: "3600"
       CAR_MODEL_RESPONSE_STABLE_SECONDS: "30"
       CAR_MODEL_HARD_NEW_CHAT_SECONDS: "3600"
       DXVK_FROZEN: "true"
@@ -93,7 +93,7 @@ services:
       PRODUCTION_COUNTER_MODE: "lane"
       GITHUB_REPO: "thp32tt/OutRun2006Tweaks"
       GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
-      # Legacy DX11 dispatch remains disabled; geometry A at :00/:30 and C at :15/:45.
+      # Two independent hourly batches: Ferrari A :00, Daytona B :30.
       SCHEDULE_MINUTES: "30"
       # Model2 disabled. Keep historical Model2 settings for a future explicit opt-in only.
       # Base count remains 1; Daytona-enabled controller expands to A+B only.

@@ -531,11 +531,11 @@ class VRV2DX9ExTests(unittest.TestCase):
         self.assertIn('if not verified:', body)
         self.assertIn('active["terminal_verification"] = reason', body)
 
-    def test_vr_compose_pins_v2_and_single_headless_slot(self):
+    def test_vr_compose_pins_v2_and_gui_base_slot(self):
         compose = (ROOT / 'docker-compose.portainer-vr.yml').read_text()
         self.assertIn('dockerfile: Dockerfile.portainer-vr', compose)
         self.assertIn('CHAT_SLOTS: "1"', compose)
-        self.assertIn('VR_BROWSER_MODE: "${VR_BROWSER_MODE:-headless}"', compose)
+        self.assertIn('VR_BROWSER_MODE: "${VR_BROWSER_MODE:-gui}"', compose)
         self.assertIn('RECYCLE_ENABLED: "true"', compose)
         self.assertIn('RECYCLE_INTERVAL_MINUTES: "180"', compose)
         self.assertIn('RECYCLE_MEMORY_PERCENT: "70"', compose)
@@ -550,7 +550,7 @@ class VRV2DX9ExTests(unittest.TestCase):
         self.assertIn('CAR_MODEL_AUTODEV_ENABLED: "true"', compose)
         self.assertIn('CAR_MODEL_C_AUTODEV_ENABLED: "false"', compose)
         self.assertIn('EXTERNAL_MODEL_AUTODEV_ENABLED: "true"', compose)
-        self.assertIn('CAR_MODEL_SCHEDULE_MINUTES: "0,30"', compose)
+        self.assertIn('CAR_MODEL_SCHEDULE_MINUTES: "0"', compose)
         self.assertIn('CAR_MODEL_C_SCHEDULE_MINUTES: "15,45"', compose)
         self.assertIn('async def car_model_simple_cycle(', SOURCE)
         self.assertIn('slot_name: str = "A"', SOURCE)

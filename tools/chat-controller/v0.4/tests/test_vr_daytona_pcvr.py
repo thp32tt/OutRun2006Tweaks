@@ -20,7 +20,7 @@ spec.loader.exec_module(m)
 def fixture():
     return {"schema_version": 1, "repository": m.REPO, "target_branch": m.BRANCH,
             "owner_slot": "B", "enabled": True, "active_work_id": m.TASK,
-            "cadence_kst_minutes": [15, 45], "milestones": [{"status": "IN_PROGRESS"}]}
+            "cadence_kst_minutes": [30], "milestones": [{"status": "IN_PROGRESS"}]}
 
 
 class ScopeTests(unittest.TestCase):
@@ -31,7 +31,7 @@ class ScopeTests(unittest.TestCase):
                      ("active_work_id", "MODEL2-001"), ("repository", "thp32tt/OutRun2006Tweaks")]:
             self.assertFalse(m.admitted(dict(q, **{k: v})))
         p = m.prompt_for("a"*40, 1, 0)
-        for term in ("daytona-pcvr", "DaytonaVR.exe", "MAME 0.289", "MOZA R3",
+        for term in ("daytona-pcvr", "DaytonaVR.exe", "MAME 0.289", "MOZA R3", "Sega Rally Windows", "Vulkan", "포팅 우선",
                      "20분 이상", "FFB", "BATCH_STOP=BLOCKED"):
             self.assertIn(term, p)
         self.assertNotIn("Model2VR-tools@main", p)
@@ -60,13 +60,13 @@ class ScopeTests(unittest.TestCase):
         compose = (ROOT / "docker-compose.portainer-vr.yml").read_text()
         self.assertIn('MODEL2_AUTODEV_ENABLED: "false"', compose)
         self.assertIn('DAYTONA_AUTODEV_ENABLED:', compose)
-        self.assertIn('CAR_MODEL_SCHEDULE_MINUTES: "0,30"', compose)
+        self.assertIn('CAR_MODEL_SCHEDULE_MINUTES: "0"', compose)
         self.assertIn("await daytona_cycle", ast.unparse(nodes["conversion_parallel_cycle"]))
 
 
 class CycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_two_independent_windows_stable_followups_and_busy_guard(self):
-        now = datetime(2026, 12, 4, 10, 15, tzinfo=timezone(timedelta(hours=9)))
+        now = datetime(2026, 12, 4, 10, 30, tzinfo=timezone(timedelta(hours=9)))
         q = {"ferrari_external_simple_A": {"last_task_id": "EXT16-011"}, "model2_simple": {"old": True}}
         old = SimpleNamespace(name="A", url="out")
         b = SimpleNamespace(name="B", url="old-dxvk", runs=0)
@@ -106,11 +106,12 @@ class CycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await run(345))
         self.assertFalse(await run(346))
         host["detect_busy"].return_value = True
-        self.assertFalse(await run(1800))
+        self.assertFalse(await run(3600))
         host["detect_busy"].return_value = False
-        self.assertTrue(await run(1815))
+        self.assertFalse(await run(1815))  # :00 is A only
         self.assertTrue(await run(3615))
-        self.assertEqual(host["hard_replace_slot_page"].await_count, 1)
+        self.assertTrue(await run(7215))
+        self.assertEqual(host["hard_replace_slot_page"].await_count, 2)
         self.assertEqual(host["replace_with_fresh_slot_page"].await_count, 1)
         self.assertEqual(q["daytona_pcvr_B"]["iteration"], 3)
         self.assertEqual(old.url, "out")
@@ -118,13 +119,13 @@ class CycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(q["model2_simple"], {"old": True})
         self.assertTrue(all(c.kwargs["slot_name"] == "B" for c in host["send_message"].await_args_list))
         host["DAYTONA_SCOPE_READY"] = False
-        self.assertFalse(await run(5400))
+        self.assertFalse(await run(10800))
         self.assertEqual(host["send_message"].await_count, 4)
 
     def test_windows(self):
         n = datetime(2026, 12, 4, 10, 0, tzinfo=timezone(timedelta(hours=9)))
-        self.assertEqual(m.window_for(n).strftime("%H:%M"), "09:45")
-        self.assertEqual(m.window_for(n + timedelta(minutes=15)).strftime("%H:%M"), "10:15")
+        self.assertEqual(m.window_for(n).strftime("%H:%M"), "09:30")
+        self.assertEqual(m.window_for(n + timedelta(minutes=30)).strftime("%H:%M"), "10:30")
 
 
 if __name__ == "__main__":

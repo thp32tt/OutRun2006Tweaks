@@ -20,7 +20,7 @@ class StatusHandler(BaseHTTPRequestHandler):
         reg = load_registry(now)
         q = load_queue_state()
         execution = (
-            f"Ferrari16 external A / KST :00 and :30 (poll {QUEUE_CHECK_SECONDS}s; GitHub SSOT)"
+            f"Ferrari16 external A / KST {CAR_MODEL_SCHEDULE_MINUTES} (poll {QUEUE_CHECK_SECONDS}s; GitHub SSOT)"
             if EXTERNAL_MODEL_AUTODEV_ENABLED else (
                 f"QUEUE / localization A+B producers -> C QA barrier (check every {QUEUE_CHECK_SECONDS}s)"
                 if CONTROLLER_MODE == "localization" and LOCALIZATION_PARALLEL
@@ -29,11 +29,11 @@ class StatusHandler(BaseHTTPRequestHandler):
             if QUEUE_MODE else
             f"SCHEDULE / minute {SCHEDULE_MINUTES} KST"
         )
-        legacy_schedule = ("Ferrari16 external :00/:30 KST (independent A slot)" if EXTERNAL_MODEL_AUTODEV_ENABLED
+        legacy_schedule = (f"Ferrari16 external {CAR_MODEL_SCHEDULE_MINUTES} KST (independent A slot)" if EXTERNAL_MODEL_AUTODEV_ENABLED
                            else "ignored while QUEUE_MODE=true" if QUEUE_MODE
                            else f"active: minute {SCHEDULE_MINUTES} KST")
         if globals().get("DAYTONA_AUTODEV_ENABLED"):
-            execution += " + Daytona PCVR B / KST :15 and :45"
+            execution += " + Daytona PCVR B / KST :30"
         daytona = q.get("daytona_pcvr_B") or {}
         daytona_label = (
             f"{runtime.get('daytona_status')}; task={daytona.get('task_id')}; last sent={daytona.get('last_sent_at')}; "
@@ -5213,7 +5213,7 @@ def _seconds_until_next_schedule(now: datetime) -> Optional[float]:
     waits = []
     schedule = set(SCHEDULE_MINUTES)
     if globals().get("DAYTONA_AUTODEV_ENABLED"):
-        schedule.update((0, 15, 30, 45))
+        schedule.update((0, 30))
     for minute in schedule:
         candidate = now.replace(minute=minute, second=0, microsecond=0)
         if candidate <= now:

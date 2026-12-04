@@ -178,8 +178,10 @@ MODEL2_RESPONSE_STABLE_SECONDS = max(15, int(os.getenv("MODEL2_RESPONSE_STABLE_S
 MODEL2_HARD_NEW_CHAT_SECONDS = max(3600, int(os.getenv("MODEL2_HARD_NEW_CHAT_SECONDS", "3600")))
 CAR_MODEL_SCHEDULE_MINUTES = sorted({int(x.strip()) for x in os.getenv("CAR_MODEL_SCHEDULE_MINUTES", "0,30").split(",") if x.strip()})
 CAR_MODEL_C_SCHEDULE_MINUTES = sorted({int(x.strip()) for x in os.getenv("CAR_MODEL_C_SCHEDULE_MINUTES", "15,45").split(",") if x.strip()})
-if CAR_MODEL_AUTODEV_ENABLED and CAR_MODEL_SCHEDULE_MINUTES != [0, 30]:
-    raise ValueError("Ferrari cockpit A requires exactly :00/:30 schedule")
+if CAR_MODEL_AUTODEV_ENABLED:
+    valid_car_schedule = ([0], [0, 30]) if EXTERNAL_MODEL_AUTODEV_ENABLED else ([0, 30],)
+    if CAR_MODEL_SCHEDULE_MINUTES not in valid_car_schedule:
+        raise ValueError("Ferrari A schedule invalid")
 if CAR_MODEL_C_AUTODEV_ENABLED and CAR_MODEL_C_SCHEDULE_MINUTES != [15, 45]:
     raise ValueError("Ferrari cockpit C requires exactly :15/:45 schedule")
 if CAR_MODEL_AUTODEV_ENABLED and CAR_MODEL_C_AUTODEV_ENABLED and set(CAR_MODEL_SCHEDULE_MINUTES) & set(CAR_MODEL_C_SCHEDULE_MINUTES):
@@ -201,7 +203,7 @@ if DAYTONA_AUTODEV_ENABLED:
             or MODEL2_AUTODEV_ENABLED or UW2_WEB_PORT_ENABLED or CAR_MODEL_C_AUTODEV_ENABLED
             or CONVERSION_DX11_ENABLED or CONVERSION_DXVK_ENABLED or CONVERSION_DX9EX_ENABLED
             or CONVERSION_ONLY_SLOT or VR_CONTINUOUS_30M_ENABLED or VR_SCHEDULED_DISPATCH_ENABLED
-            or not CONVERSION_PARALLEL or not QUEUE_MODE):
+            or not CONVERSION_PARALLEL or not QUEUE_MODE or CAR_MODEL_SCHEDULE_MINUTES != [0]):
         raise ValueError("Daytona B requires the isolated Ferrari A + Daytona B queue mode")
     CHAT_SLOTS = 2
 ROLLOVER_HOUR = int(os.getenv("CHAT_DAY_ROLLOVER_HOUR", "2"))
@@ -404,7 +406,7 @@ runtime = {
     "daytona_autodev_enabled": DAYTONA_AUTODEV_ENABLED,
     "daytona_project_ready": DAYTONA_SCOPE_READY,
     "daytona_target_branch": "daytona-pcvr" if DAYTONA_AUTODEV_ENABLED else None,
-    "daytona_schedule_minutes": [15, 45] if DAYTONA_AUTODEV_ENABLED else [],
+    "daytona_schedule_minutes": [30] if DAYTONA_AUTODEV_ENABLED else [],
     "daytona_status": "starting" if DAYTONA_AUTODEV_ENABLED else "disabled",
     "model2_autodev_enabled": MODEL2_AUTODEV_ENABLED,
     "model2_github_repo": MODEL2_GITHUB_REPO if MODEL2_AUTODEV_ENABLED else None,

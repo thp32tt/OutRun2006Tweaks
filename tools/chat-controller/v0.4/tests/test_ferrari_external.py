@@ -151,6 +151,17 @@ class ExternalModelCycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await _module.external_model_cycle(None, {}, q,
             now + timedelta(minutes=180), host))
         self.assertEqual(sends.await_count, 6)
+        # Hourly production mode: same queue can be migrated without sending at :30.
+        host["CAR_MODEL_SCHEDULE_MINUTES"] = [0]
+        queue["cadence_kst_minutes"] = [0]
+        before = sends.await_count
+        self.assertFalse(await _module.external_model_cycle(None, {}, q,
+            now + timedelta(minutes=210), host))
+        self.assertTrue(await _module.external_model_cycle(None, {}, q,
+            now + timedelta(minutes=240), host))
+        self.assertFalse(await _module.external_model_cycle(None, {}, q,
+            now + timedelta(minutes=270), host))
+        self.assertEqual(sends.await_count, before + 1)
 
 
 
