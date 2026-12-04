@@ -5662,7 +5662,7 @@ namespace OutRunVRStereo
         // Define the selector after the complete scene sampler proof.
         template<class Current>
         unsigned R7FirstRawSceneColorDomain(IDirect3DDevice9*,UINT,
-            IDirect3DSurface9* const*,IDirect3DSurface9* const*,unsigned,Current,bool=false) noexcept;
+            IDirect3DSurface9* const*,IDirect3DSurface9* const*,unsigned,Current,bool=false,bool=false) noexcept;
         struct R7RawSceneDepthHandoff {
             IDirect3DDevice9* device=nullptr;
             IDirect3DSurface9* rt=nullptr,*stockDepth=nullptr; // comparison only
@@ -5692,6 +5692,7 @@ namespace OutRunVRStereo
             std::array<float,16> firstIndependentWvp{};
             bool freshStandaloneDepth=false; // creation-proven, never a sampler receipt
             bool retainedEyeOutputs=false; // bind only: initialized colors retain their old receipts
+            bool switchingEyeOutputs=false; // depthless physical RT change, never pixel credit
             IDirect3DTexture9* retainedColorParents[4]{};
             D3DSURFACE_DESC retainedColorDescs[4]{};
             template<class Current>
@@ -5970,7 +5971,7 @@ namespace OutRunVRStereo
                     const auto& c=pair.sceneCopies[initial.sceneIndex];
                     ok=c.id==initial.firstColorId&&c.serial==initial.firstColorSerial&&
                         R7FirstRawSceneColorDomain(device,initial.slots,initial.physicalColors,
-                            initial.physicalColors,initial.sceneIndex,current,initial.retainedEyeOutputs)==initial.sceneIndex;
+                            initial.physicalColors,initial.sceneIndex,current,initial.retainedEyeOutputs,initial.switchingEyeOutputs)==initial.sceneIndex;
                 }
                 return ok&&current();
             }
@@ -5979,7 +5980,7 @@ namespace OutRunVRStereo
             // must survive those reads before the next native Clear.
             template<class Current>
             bool VerifyFirstTaggedAfterWitness(Current owner,const R7IndependentStockRaster& witness) noexcept {
-                if(!initial.firstIndependent&&!initial.freshStandaloneDepth)return true;
+                if(!initial.firstIndependent&&!initial.freshStandaloneDepth&&!initial.switchingEyeOutputs)return true;
                 const auto writer=witness.writer;
                 auto& pair=ExternalAtomicCandidates;
                 R7SceneTransferScope reservation(pair);
@@ -6000,6 +6001,11 @@ namespace OutRunVRStereo
                         initial.freshDepthParent,current))||
                     (initial.freshDepthId&&!R7FirstTaggedDepthExact(device,initial.physicalDepth,
                         initial.freshDepthId,initial.freshDepthParent,current)))return false;
+                if(initial.switchingEyeOutputs){
+                    if(initial.physicalDepth||!initial.firstFresh||initial.sceneIndex>=sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0])||
+                        R7FirstRawSceneColorDomain(device,initial.slots,initial.physicalColors,initial.physicalColors,
+                            initial.sceneIndex,current,true,true)!=initial.sceneIndex)return false;
+                }
                 if(!initial.freshDepthId){
                     if(initial.physicalDepth){
                         R7AuxiliaryFillProof binding{initial.physicalIds[0],initial.epoch,initial.generation,
@@ -6373,7 +6379,7 @@ namespace OutRunVRStereo
                     pending.retainedColorDescs[n]=firstProof.independentDescs[n];
                 }
             }
-            if(!pending.device&&(zBind||raw||directCompletion)&&requested&&!TrackedDepthStencil&&IsGameDevice(device)&&
+            if(!pending.device&&(zBind||raw||directCompletion)&&(requested||(!zBind&&slot))&&!TrackedDepthStencil&&IsGameDevice(device)&&
                 pair.device==device&&PresentEpoch&&ExternalAtomicReplayEpoch==PresentEpoch&&
                 !pair.sceneTransferInFlight&&!R7CandidateResetInFlight&&!R7VehicleStageInFlight&&
                 !ActiveExternalStereoMesh&&!FrameStereoIncomplete&&!FrameRightDrawFailed&&
@@ -6479,8 +6485,9 @@ namespace OutRunVRStereo
                     D3DSURFACE_DESC standaloneDesc{};
                     const bool standaloneRequest=exact&&zBind&&requested&&valid()&&
                         R7AuxiliaryDepthIdentity(device,standaloneBinding,requested,standaloneDesc)&&valid();
-                    unsigned selected=standaloneRequest?R7FirstRawSceneColorDomain(device,capture.slots,
-                        capture.colors,prospective,count,valid,true):count;
+                    const bool colorSwitch=exact&&!zBind&&valid()&&capture.colors[slot]!=requested;
+                    unsigned selected=(standaloneRequest||colorSwitch)?R7FirstRawSceneColorDomain(device,capture.slots,
+                        capture.colors,prospective,count,valid,true,colorSwitch):count;
                     const bool previousOutputs=selected!=count;
                     if(exact&&!previousOutputs&&valid())selected=R7FirstRawSceneColorDomain(device,capture.slots,
                         capture.colors,prospective,count,valid);
@@ -6501,6 +6508,7 @@ namespace OutRunVRStereo
                     pending.slots=pair.simultaneousTargets;pending.extended=true;pending.firstFresh=true;
                     pending.firstColorId=c.id;pending.firstColorSerial=c.serial;
                     pending.retainedEyeOutputs=previousOutputs;
+                    pending.switchingEyeOutputs=previousOutputs&&colorSwitch;
                     pending.physicalColors[0]=pending.shadowColors[0]=rt;
                     freshAfterReconcile=true;
                 }else if((raw||directCompletion)&&!anyScene&&!R7AuxiliaryFill.Current()&&TrackedRenderTarget&&!TargetIsBackBuffer()&&
@@ -6530,7 +6538,8 @@ namespace OutRunVRStereo
             if(pending.sceneIndex>=count&&!pending.firstIndependent)return false;
             // This exceptional route is only a non-writing Z handoff,
             // not permission to change RT0/MRT or seed any pixels.
-            if(pending.retainedEyeOutputs&&!zBind)return false;
+            if(pending.retainedEyeOutputs&&!zBind&&!pending.switchingEyeOutputs)return false;
+            if(pending.switchingEyeOutputs&&(zBind||pending.physicalDepth||pending.shadowDepth))return false;
             const auto lease=pair.sceneCopies[pending.firstIndependent?0:pending.sceneIndex];
             if(!native.NeedsPhysicalTicket()||!native.Allowed()||native.replay!=pending.replay||
                 native.replay->openRasterTicket||!native.replay->AuxiliaryOwner())return false;
@@ -6682,6 +6691,23 @@ namespace OutRunVRStereo
             auto freshFormat=firstDepthChange?D3DFORMAT{}:pending.freshDepthFormat;
             bool freshStandalone=!firstDepthChange&&pending.freshStandaloneDepth;
             bool freshCaptured=!firstDepthChange&&pending.FreshDepth();
+            auto retainedOutputExact=[&](IDirect3DSurface9* const* colors,const std::uint64_t* ids,
+                std::uint64_t serial,IDirect3DTexture9* (&parents)[4],D3DSURFACE_DESC (&descs)[4],bool capture){
+                if(!pending.retainedEyeOutputs)return true;
+                for(UINT n=0;n<pending.slots;++n){
+                    if(!colors[n]){if(capture){parents[n]=nullptr;descs[n]={};}continue;}
+                    auto id=ids[n];IDirect3DTexture9* p=nullptr;IDirect3DDevice9* d=nullptr;D3DSURFACE_DESC desc{};
+                    bool ok=current(serial)&&id&&R7SceneTextureProof(colors[n],id,&p)&&p&&id==ids[n]&&current(serial)&&
+                        SUCCEEDED(p->GetDevice(&d))&&d==device&&current(serial)&&SUCCEEDED(colors[n]->GetDesc(&desc))&&current(serial)&&
+                        (capture|| (p==parents[n]&&R7AuxiliaryDescriptorSame(desc,descs[n])));
+                    if(ok&&capture){parents[n]=p;descs[n]=desc;}
+                    ReleaseCom(d);ReleaseCom(p);
+                    std::uint64_t afterId=0;
+                    if(!ok||!current(serial)||!R7ReadAuxiliaryCreation(colors[n],afterId)||afterId!=id||
+                        FAILED(colors[n]->GetDesc(&desc))||!R7AuxiliaryDescriptorSame(desc,descs[n])||!current(serial))return false;
+                }
+                return current(serial);
+            };
             auto oldDepthExact=[&](std::uint64_t serial){
                 if(!firstDepthChange)return true;
                 R7AuxiliaryFillProof binding{pending.physicalIds[0],pending.epoch,pending.generation,
@@ -6791,6 +6817,7 @@ namespace OutRunVRStereo
                 witness.writer!=pending.firstIndependentWriter||
                 std::memcmp(witness.wvp.data(),pending.firstIndependentWvp.data(),sizeof(witness.wvp))!=0))return decline();
             std::uint64_t oldIds[4]{pending.physicalIds[0],pending.physicalIds[1],pending.physicalIds[2],pending.physicalIds[3]},nextIds[4]{};
+            IDirect3DTexture9* outputParents[4]{};D3DSURFACE_DESC outputDescs[4]{};
             NativeAuxiliaryAttachmentLayout layout{};
             auto anchorExact=[&](auto valid,NativeAuxiliaryAttachmentLayout& out){
                 if(!pending.firstFresh)return R7SceneRetainedDepthProof(device,pair.sceneCopies[pending.sceneIndex],valid,out);
@@ -6800,13 +6827,14 @@ namespace OutRunVRStereo
                     R7FirstIndependentBindingExact(device,pending.slots,next,nextIds,
                         freshZ,freshId,freshParent,valid);
                 return valid()&&R7FirstRawSceneColorDomain(device,pending.slots,old,next,
-                    pending.sceneIndex,valid,pending.retainedEyeOutputs)==pending.sceneIndex&&valid();
+                    pending.sceneIndex,valid,pending.retainedEyeOutputs,pending.switchingEyeOutputs)==pending.sceneIndex&&valid();
             };
             auto initial=[&](){return current(before);};
             if(!witness.captured||witness.slots!=pending.slots||
                 !R7VerifyAuxiliaryOutputGraph(device,pending.slots,old,pending.physicalDepth,initial)||
                 !graph(old,before,oldIds,!freshAfterReconcile)||!graph(next,before,nextIds,false)||
                 !pending.RetainedColorsExact(device,old,initial)||
+                !retainedOutputExact(next,nextIds,before,outputParents,outputDescs,true)||
                 !oldDepthExact(before)||!freshExact(before)||!anchorExact(initial,layout)||
                 !noDepthFeedback(before)||!witness.Verify(device,sameOwner)||!initial())return decline();
             struct RetainedAttachment {
@@ -6816,7 +6844,7 @@ namespace OutRunVRStereo
             // The raw shadow may no longer own a previously replaced RT0,
             // sparse MRT or Z. Hold its physical reference until all
             // pre/post bind checks finish; release before final certification.
-            if(pending.firstIndependent){
+            if(pending.firstIndependent||pending.switchingEyeOutputs){
                 auto* displaced=zBind?pending.physicalDepth:old[slot];
                 if(displaced&&displaced!=requested)retained.surface=displaced;
             }else if(firstRawColor&&!slot&&old[0]!=next[0])retained.surface=old[0];
@@ -6849,7 +6877,7 @@ namespace OutRunVRStereo
             }
             NativeAuxiliaryAttachmentLayout after{};
             auto final=[&](){return current(serial);};
-            if(!graph(next,serial,nextIds,true)||!freshExact(serial)||
+            if(!graph(next,serial,nextIds,true)||!retainedOutputExact(next,nextIds,serial,outputParents,outputDescs,false)||!freshExact(serial)||
                 (detachSeeded&&!oldDepthExact(serial))||!anchorExact(final,after)||
                 (!pending.firstFresh&&!layout.Same(after))||!noDepthFeedback(serial)||!witness.Verify(device,sameOwner,true)||!final()){
                 retire();return true;
@@ -6858,8 +6886,8 @@ namespace OutRunVRStereo
             ReleaseCom(retained.surface);
             // Release can invoke native code. Revalidate the surviving
             // creation identities and physical graph, not the dead output.
-            if(!final()||(pending.firstIndependent&&
-                (!graph(next,serial,nextIds,true)||!freshExact(serial)||!anchorExact(final,after)||
+            if(!final()||((pending.firstIndependent||pending.retainedEyeOutputs)&&
+                (!graph(next,serial,nextIds,true)||!retainedOutputExact(next,nextIds,serial,outputParents,outputDescs,false)||!freshExact(serial)||!anchorExact(final,after)||
                  !pending.RetainedColorsExact(device,next,final)))||
                 !witness.Verify(device,sameOwner,true)||!final()){retire();return true;}
             // Last COM reads can reenter after the witness sampled geometry.
@@ -6910,6 +6938,9 @@ namespace OutRunVRStereo
             }else{
                 updated.physicalDepth=requested;
                 if(!raw)updated.shadowDepth=requested;
+            }
+            if(updated.retainedEyeOutputs)for(UINT n=0;n<updated.slots;++n){
+                updated.retainedColorParents[n]=outputParents[n];updated.retainedColorDescs[n]=outputDescs[n];
             }
             bool unresolved=updated.shadowDepth!=updated.physicalDepth;
             for(UINT n=0;n<updated.slots;++n)unresolved|=updated.physicalColors[n]!=updated.shadowColors[n];
@@ -7071,7 +7102,7 @@ namespace OutRunVRStereo
                 (R7AuxiliaryFill.rawFirstIndependent||R7FirstIndependentSeededNoop(index,requested))&&
                 R7TryRawSceneDetachedGraphBind(device,index,requested,bind,raw,externalWitness))return raw;
             if(verifyRequest&&index<4&&R7TryRawIndependentDetach(device,index,requested,bind,raw,externalWitness))return raw;
-            if(verifyRequest&&index<4&&requested&&InternalStereoPass&&!TrackedDepthStencil&&
+            if(verifyRequest&&index<4&&(requested||index)&&InternalStereoPass&&!TrackedDepthStencil&&
                 R7TryRawSceneDetachedGraphBind(device,index,requested,bind,raw,externalWitness))return raw;
             R7RetirePendingRawIndependentGraph(device);
             auto& pair=ExternalAtomicCandidates;
@@ -7676,12 +7707,13 @@ namespace OutRunVRStereo
         template<class Current>
         unsigned R7FirstRawSceneColorDomain(IDirect3DDevice9* device,UINT slots,
             IDirect3DSurface9* const* before,IDirect3DSurface9* const* after,
-            unsigned preferred,Current current,bool previousOutputs) noexcept
+            unsigned preferred,Current current,bool previousOutputs,bool switchingOutputs) noexcept
         {
             auto& pair=ExternalAtomicCandidates;
             constexpr unsigned count=sizeof(pair.sceneCopies)/sizeof(pair.sceneCopies[0]);
             if(!slots||slots>4||!current()||slots!=pair.simultaneousTargets)return count;
-            if(previousOutputs)for(UINT n=0;n<slots;++n)if(before[n]!=after[n])return count;
+            if(switchingOutputs&&!previousOutputs)return count;
+            if(previousOutputs&&!switchingOutputs)for(UINT n=0;n<slots;++n)if(before[n]!=after[n])return count;
             auto live=[&](unsigned j){
                 const auto& c=pair.sceneCopies[j];
                 return c.stock&&c.mirror&&c.stockTexture&&c.mirrorTexture&&c.colorValid&&c.id&&

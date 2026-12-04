@@ -9740,7 +9740,7 @@ int main(){
   if(fault==11)assert(orderedRaw==5&&game.meshApplies==1);
   game.onAttachmentBind=nullptr;orderedSilentWvpAt=0;R7StagedVehicle={};R7NativeCompletedVehicle={};reset();++cases;
  }
- for(bool usePbr:{false,true})for(unsigned fault=0;fault<74;++fault){
+ for(bool usePbr:{false,true})for(unsigned fault=0;fault<77;++fault){
   reset();using namespace OutRunVR::DinoSidecar;using namespace OutRunVR::GameSemantic;
   // A new fixture frame must not inherit the previous sealed copy serial.
   R7SubmittedRasterEpoch=R7SubmittedRasterSerial=0;
@@ -9748,7 +9748,7 @@ int main(){
   const bool twoIntz=fault>=40&&!standaloneScene;
   const unsigned transportMode=standaloneScene?0:twoIntz?(fault==42?1u:0u):fault>=25?fault-18:fault>=15&&fault<=20?fault-14:0;
   const unsigned drawFault=fault>=15?0:fault;
-  const bool depthFault=(fault>=43&&fault<=46)||(fault>=65&&fault<=67)||(fault>=69&&fault<=71)||fault==73;
+  const bool depthFault=(fault>=43&&fault<=46)||(fault>=65&&fault<=67)||(fault>=69&&fault<=71)||fault==73||fault==75||fault==76;
   const unsigned finishFault=fault>=22&&fault<=24?fault-21:0;
   orderedPbr=usePbr;GlobalGpu().Init(usePbr);GlobalDashboardGpu().Init(usePbr);
   game.mesh.freq={3,4};game.mesh.sample[0][D3DSAMP_MINFILTER]=99;
@@ -10064,6 +10064,41 @@ int main(){
       game.depth=TrackedDepthStencil=nullptr;AuxRenderTargetActive[1]=true;
       game.samples[0]=eye?&secondTexture:&texture;
       auto* newZ=eye?&auxZ2:&auxZ;
+      if(eye&&fault>=74){
+       // Real raw/normal depthless RT graph switches; an old output
+       // remains live until a later verified full clear, never on bind.
+       const auto& old0=ExternalAtomicCandidates.sceneCopies[2];
+       const auto& old2=ExternalAtomicCandidates.sceneCopies[4];
+       const auto s0=old0.serial,s2=old2.serial;
+       if(fault==75)game.samples[20]=&fourthTexture;
+       {InternalPassScope raw;assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);}
+       if(fault!=75)assert(R7RawSceneDepthPending.switchingEyeOutputs&&ExternalAtomicReplayEpoch);
+       assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);
+       if(fault==75){
+        assert(!ExternalAtomicReplayEpoch&&replay.failed&&!R7RawSceneDepthPending.device);
+        game.samples[20]=nullptr;
+        assert(SetRenderTargetDest(&game,0,&left)==S_OK);
+        restoreMain();break;
+       }
+       assert(!R7RawSceneDepthPending.device&&ExternalAtomicReplayEpoch&&!game.rt[2]);
+       {InternalPassScope raw;assert(SetRenderTargetDest(&game,0,&fourth)==S_OK);}
+       assert(R7RawSceneDepthPending.switchingEyeOutputs&&ExternalAtomicReplayEpoch);
+       if(fault==76)onShadowReplace=+[](){++fourth.textureId;};
+       assert(SetRenderTargetDest(&game,0,&fourth)==S_OK);
+       if(fault==76){
+        assert(!ExternalAtomicReplayEpoch&&replay.failed&&!R7RawSceneDepthPending.device);
+        assert(SetRenderTargetDest(&game,0,&left)==S_OK);
+        restoreMain();break;
+       }
+       {InternalPassScope raw;assert(SetRenderTargetDest(&game,0,&third)==S_OK);}
+       assert(R7RawSceneDepthPending.switchingEyeOutputs&&ExternalAtomicReplayEpoch);
+       assert(SetRenderTargetDest(&game,0,&third)==S_OK);
+       {InternalPassScope raw;assert(SetRenderTargetDest(&game,2,&fourth)==S_OK);}
+       assert(R7RawSceneDepthPending.switchingEyeOutputs&&ExternalAtomicReplayEpoch);
+       assert(SetRenderTargetDest(&game,2,&fourth)==S_OK);
+       assert(!R7RawSceneDepthPending.device&&ExternalAtomicReplayEpoch&&old0.colorValid&&old2.colorValid&&
+        old0.serial==s0&&old2.serial==s2&&old0.mirror->pixels==32&&old2.mirror->pixels==42);
+      }
       // The new Z bind must not overwrite the previous eye's still
       // live color graph. Only a detached current-eye sampler may
       // identify the second eye before its full seed.
