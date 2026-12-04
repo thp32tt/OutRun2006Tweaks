@@ -683,17 +683,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 298,
-      "latest_material_sha": "bf755b1287dce8331500806126a8da9883fe4813",
-      "latest_static_ci": "R7_AUXILIARY_FILL_PROVENANCE_PASS_38_FOCUSED_NATIVE_FRESH_RTT_SWITCH; EXACT_SHA_CI_UNVERIFIED",
-      "next_focus": "Advance native fresh RTT/standalone Z ordered stages to more actual game call sequences, independent RT0/MRT plus tagged INTZ only with exact ownership and no detached credit. Resolve full mock ordering dependency without weakening prior assertions; exercise full exact-SHA Windows/package and regressions before integration. Reduce candidate COM overhead only with equivalent lifetime and physical endpoint proof; retain ABI/v0.03, stock-once fallback and inactive runtime guard."
+      "debug_cycles": 299,
+      "latest_material_sha": "60d04acd702df35d376332fba2d80745e2633231",
+      "latest_static_ci": "INTERMEDIATE_R7_AUXILIARY_FILL_PROVENANCE_PASS_22; FINAL_CORRECTED_REGRESSION_UNVERIFIED_RUNNER_ERROR; EXACT_SHA_CI_IN_PROGRESS",
+      "next_focus": "First obtain changed-area final exact source regression outcome (N100 runner returned internal errors after final test assertion correction; CI already running). Resolve any actual final failure, then advance production normal-only fresh scene RT/Z binding and subsequent native ordered stages with exact depth/RTT lifetime and stock fallback; keep independent detached INTZ fail-closed. Isolate complete mock ordering dependency without weakening existing tests and profile redundant COM queries only with equivalent physical proof. Maintain ABI/v0.03, inactive guard, final exact-SHA Windows/package and HMD gates."
     }
   ],
   "completion_rule": "Mark work item COMPLETE_STATIC only with material source/artifact evidence and passing appropriate CI. Advance active_work_id to next queued actionable task in the same GitHub commit. Use WAITING_USER_HMD for untestable headset acceptance; never claim all 16 visually complete without proof.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "P0 implementation-first feature batches. A2/A3/A4 inactive production development may proceed with A1 IN_PROGRESS; no repeated full model verification before integration; no live activation until real gates.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-04T09:42:56+09:00",
+  "last_updated_kst": "2026-12-04T10:26:45+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -898,6 +898,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 299,
+      "base_head": "661f1d6869c1822204a79181638ed94456799252",
+      "source_material_sha": "60d04acd702df35d376332fba2d80745e2633231",
+      "source_commits": [
+        "60d04acd702df35d376332fba2d80745e2633231"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "76cf6aea0adf2eacf2f0091f9a1660a16cfe1eb0",
+        "tests/r7_auxiliary_fill_provenance_test.py": "f2cc45120ea5ed2351e11ae9d7d9c2952cbb0efe"
+      },
+      "focus": "A2/A3/A4 ordered native fresh tagged INTZ/standalone Z plus RT0/MRT combined raw binding, normal adoption and full seed",
+      "implementation": "Extend R7TryRawSceneDetachedGraphBind and R7RawSceneShadowCompletion to carry fresh tagged INTZ or non-discard standalone Z within exact binding-only RT0/MRT switching transaction, including Z-first and MRT-first raw sequences and out-of-order normal adoption. Require detached current-eye color sampler proof, reject registered/aliased Z and feedback, freeze complete depth descriptor, check surviving color parent/tag/descriptor and depth identity through physical and normal shadow completion. No depth or color pixel credit until full clear; incomplete seed delegates stock once. Extracted production PBR/fixed whole-vehicle fixture exercises independent same-kind tagged per-eye Z and new RTTs, actual shadow/main consumer/passenger/glass/HUD/transport, mutations, feedback and incomplete seed. Guard remains inactive.",
+      "test": "Intermediate focused actual extracted C++17 regression PASS 22 (10 new and 12 related). Mixed standalone/INTZ mock layout rejected by existing native pair contract; fixture now uses matching tagged depth type in both eyes. Final integrated slice compiled and ran to new partial-clear case: confirmed stock once, epoch zero and no deferred proof; test originally incorrectly required immediate native replay.failed before ticket, corrected to assert epoch revocation/no deferred credit and retain unavailable finish assertions. Subsequent N100 runner internal errors prevented confirmation of corrected final test; final source exact-SHA regression NOT PASS yet. Full mock ordering issue remains. N100 limited to staging and focused tests; GitHub source commit.",
+      "ci": "Exact source SHA push Build 47244257471 IN_PROGRESS; all-car regression 47244257472 QUEUED; package 47244257570 IN_PROGRESS; HUD 47244257559 QUEUED. AI2 scoreboard verified 2964 +0=2964.",
+      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Corrected final test outcome unverified; exact Windows/package/full regression and actual GPU/HMD gates pending. No private assets published, no guard relaxation. COM overhead unprofiled.",
+      "next_source_action": "First obtain changed-area final exact source regression outcome (N100 runner returned internal errors after final test assertion correction; CI already running). Resolve any actual final failure, then advance production normal-only fresh scene RT/Z binding and subsequent native ordered stages with exact depth/RTT lifetime and stock fallback; keep independent detached INTZ fail-closed. Isolate complete mock ordering dependency without weakening existing tests and profile redundant COM queries only with equivalent physical proof. Maintain ABI/v0.03, inactive guard, final exact-SHA Windows/package and HMD gates."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 298,
       "base_head": "7540dec70ddb69afdd191edb854fe9157e51108f",
       "source_material_sha": "bf755b1287dce8331500806126a8da9883fe4813",
@@ -915,25 +934,6 @@
       "ci": "Exact final source SHA push workflow query returned no runs at lookup; pending/unverified (not PASS). AI2 scoreboard 2964 +0=2964.",
       "remaining": "A2/A3/A4 IN_PROGRESS inactive; full real game GPU/HMD validation, whole regression and exact Windows/package gates pending. Additional COM reads not profiled. Independent detached INTZ unchanged fail-closed; no private assets published.",
       "next_source_action": "Advance native fresh RTT/standalone Z ordered stages to more actual game call sequences, independent RT0/MRT plus tagged INTZ only with exact ownership and no detached credit. Resolve full mock ordering dependency without weakening prior assertions; exercise full exact-SHA Windows/package and regressions before integration. Reduce candidate COM overhead only with equivalent lifetime and physical endpoint proof; retain ABI/v0.03, stock-once fallback and inactive runtime guard."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 297,
-      "base_head": "6c9712c6d3acb9011f5507bed1f248922434514e",
-      "source_material_sha": "ea4b318af006f8042c82e858a59b1960737e99b2",
-      "source_commits": [
-        "ea4b318af006f8042c82e858a59b1960737e99b2"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "1b2cf6243eb9e93170e8a13818be364ecce1fb99",
-        "tests/r7_auxiliary_fill_provenance_test.py": "855ffbf9b6b482dc13c7e14d4374b72ec4b95697"
-      },
-      "focus": "A2/A3/A4 retained initialized same/other-eye MRT during standalone non-discard Z raw/normal handoff and cross-stock reseed",
-      "implementation": "R7FirstRawSceneColorDomain and R7TryRawSceneDetachedGraphBind now support strictly binding-only standalone non-discard Z transitions while an exact initialized one-eye RT0/MRT graph remains attached. Detached physically proven scene sampler must identify intended eye; every retained output is proven separately, unknown/mixed outputs and feedback rejected. Special route only for verified standalone Z, no RT changes or new content receipt on bind; shadow completion revalidates same graph. Existing actual full-depth seed transaction then reuses retired same-eye private Z allocation across different stock depth, with unchanged MRT color contents. Ordered PBR/fixed whole-vehicle extracted production fixture exercises alternate-eye raw/normal Z attach, same-eye replacement and full depth/stencil reseed, original depth detach, shadow/color consumer, passenger/glass/HUD phases and staged transport; incomplete depth/stencil seed, missing sampler, feedback and shadow retention mutation fail closed.",
-      "test": "Final focused C++17 extracted production mock PASS 80 (12 new cases across PBR/fixed modes, 68 related cases). Intermediate 28/32 runs not separately credited. Full regression ordering issue from prior batch not yet isolated; focused slice intentionally orders existing sparse MRT tests before ordered vehicle tests. N100 limited to test staging/compile; GitHub source commit. No actual GPU/HMD verification.",
-      "ci": "Source exact SHA push: Build 47233855921 IN_PROGRESS; all-car regression 47233855906 IN_PROGRESS; exact package 47233855876 IN_PROGRESS; HUD inspector 47233855837 IN_PROGRESS. AI2 scoreboard verified 2964 +0=2964.",
-      "remaining": "A2/A3/A4 IN_PROGRESS inactive. Actual game GPU/HMD and whole-suite exact-SHA gates remain. New raw bind path limited to standalone non-discard Z with unchanged initialized MRT; mixed/unknown graph and tagged INTZ route remain under old strict policy. Combined mock order dependency remains unresolved.",
-      "next_source_action": "Advance real native raw RT0/MRT output switching and subsequent full seed with independent proven eye domain; retain old color/depth until exact initialization, extend same-eye reuse only for verified compatible lifetimes. Isolate full mock suite order dependence without weakening tests; integrate actual PBR/fixed stage/restore and optimize redundant COM checks only with equivalent proof. Maintain v0.03/ABI, stock-once fallback, inactive guards, final exact-SHA gates, HMD UNTESTED."
     },
     "first_action": "Read latest HEAD and last handoff, then open the actual production code for the next feature batch; no whole-repo review or repeated exact-SHA validation first.",
     "batch_rules": [
@@ -1959,6 +1959,26 @@
         "ci": "Source exact SHA push: Build 47233855921 IN_PROGRESS; all-car regression 47233855906 IN_PROGRESS; exact package 47233855876 IN_PROGRESS; HUD inspector 47233855837 IN_PROGRESS. AI2 scoreboard verified 2964 +0=2964.",
         "remaining": "A2/A3/A4 IN_PROGRESS inactive. Actual game GPU/HMD and whole-suite exact-SHA gates remain. New raw bind path limited to standalone non-discard Z with unchanged initialized MRT; mixed/unknown graph and tagged INTZ route remain under old strict policy. Combined mock order dependency remains unresolved.",
         "next_source_action": "Advance real native raw RT0/MRT output switching and subsequent full seed with independent proven eye domain; retain old color/depth until exact initialization, extend same-eye reuse only for verified compatible lifetimes. Isolate full mock suite order dependence without weakening tests; integrate actual PBR/fixed stage/restore and optimize redundant COM checks only with equivalent proof. Maintain v0.03/ABI, stock-once fallback, inactive guards, final exact-SHA gates, HMD UNTESTED."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 298,
+        "base_head": "7540dec70ddb69afdd191edb854fe9157e51108f",
+        "source_material_sha": "bf755b1287dce8331500806126a8da9883fe4813",
+        "source_commits": [
+          "d2e084a349df09f5cd3067b5c106685df6645ec7",
+          "bf755b1287dce8331500806126a8da9883fe4813"
+        ],
+        "source_blob_sha1": {
+          "src/vr/d3d9/stereo_renderer_r7.inc": "db252f2b6ba6fca0c159b4132dbdad187dc1031d",
+          "tests/r7_auxiliary_fill_provenance_test.py": "70461b01839c4141be716ee5e5d80c574aa4df6c"
+        },
+        "focus": "A2/A3/A4 depthless native retained/fresh RT0 and sparse MRT switching, shadow reconciliation, COM lifetime and subsequent whole-vehicle seed",
+        "implementation": "R7TryRawSceneDetachedGraphBind and actual R7ExecuteAuxiliaryTargetBind accept depthless raw RT0/MRT changes with explicit detached scene sampler eye proof; permit known retained and new exact tagged texture outputs only, no bind-time pixel credit. Preserve old receipts until full color/depth initialization. Capture output parent/device/tag/descriptor; revalidate across physical binds, raw-to-normal shadow adoption and final witness. Hold displaced and fresh output COM refs during proof; after release validate only surviving graph. Ordered extracted PBR/fixed native vehicle tests exercise sparse MRT detach/rebind, RT0 exchange, two previously unseen stock RTTs, multiple raw transitions before shadow reconciliation, standalone Z, full seed, shadow consumer, passenger/glass/HUD, restoration and staged transport; feedback and mutated tag fail closed.",
+        "test": "Final focused extracted C++17 -Wall -Wextra -Werror R7_AUXILIARY_FILL_PROVENANCE_PASS 38, exit 0; 14 new cases (7 per PBR/fixed mode), 24 related cases. Intermediate PASS 30 and 24 overlap, not added. GitHub base blob SHA and both new blobs verified; local DNS unavailable, N100 restricted to source staging/patch and focused test. Full combined mock order dependency not resolved; no live GPU/HMD claim.",
+        "ci": "Exact final source SHA push workflow query returned no runs at lookup; pending/unverified (not PASS). AI2 scoreboard 2964 +0=2964.",
+        "remaining": "A2/A3/A4 IN_PROGRESS inactive; full real game GPU/HMD validation, whole regression and exact Windows/package gates pending. Additional COM reads not profiled. Independent detached INTZ unchanged fail-closed; no private assets published.",
+        "next_source_action": "Advance native fresh RTT/standalone Z ordered stages to more actual game call sequences, independent RT0/MRT plus tagged INTZ only with exact ownership and no detached credit. Resolve full mock ordering dependency without weakening prior assertions; exercise full exact-SHA Windows/package and regressions before integration. Reduce candidate COM overhead only with equivalent lifetime and physical endpoint proof; retain ABI/v0.03, stock-once fallback and inactive runtime guard."
       }
     ]
   },
