@@ -60,6 +60,7 @@ class ScopeTests(unittest.TestCase):
         compose = (ROOT / "docker-compose.portainer-vr.yml").read_text()
         self.assertIn('MODEL2_AUTODEV_ENABLED: "false"', compose)
         self.assertIn('DAYTONA_AUTODEV_ENABLED:', compose)
+        self.assertIn('DAYTONA_PROJECT_URL: "${MODEL2_PROJECT_URL:-}"', compose)
         self.assertIn('CAR_MODEL_SCHEDULE_MINUTES: "0"', compose)
         self.assertIn("await daytona_cycle", ast.unparse(nodes["conversion_parallel_cycle"]))
 

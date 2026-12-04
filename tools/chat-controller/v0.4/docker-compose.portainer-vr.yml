@@ -47,8 +47,8 @@ services:
       # Model2 VR C belongs to its OWN ChatGPT project, never OutRun's.
       # Daytona uses new B state, queue and daytona-pcvr branch. Old C stays off.
       DAYTONA_AUTODEV_ENABLED: "${DAYTONA_AUTODEV_ENABLED:-true}"
-      # Optional dedicated Daytona project HOME; blank reuses configured Model2 HOME only.
-      DAYTONA_PROJECT_URL: "${DAYTONA_PROJECT_URL:-}"
+      # Operator: Daytona B uses the existing Model2 project HOME, never old chats.
+      DAYTONA_PROJECT_URL: "${MODEL2_PROJECT_URL:-}"
       MODEL2_AUTODEV_ENABLED: "false"
       MODEL2_GITHUB_REPO: "thp32tt/Model2VR-tools"
       MODEL2_TARGET_BRANCH: "main"
