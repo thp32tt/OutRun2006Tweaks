@@ -685,17 +685,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 301,
-      "latest_material_sha": "c7acf9d820e50aba50be9866a4d5193f73416825",
-      "latest_static_ci": "R7_DISJOINT_OFFSCREEN_PASS; LAUNCHER_12_PASS_3_WINDOWS_SKIP; EXACT_SHA_CI_PENDING",
-      "next_focus": "Read the new material SHA CI outcomes once (regression, Windows build, exact package and required HUD). Fix only direct F50 blockers. Existing actual native caller -> isolated eye stage -> pair publication/stock reserve remains guarded; use real production evidence to resolve any remaining admission failure, then verify ZIP and private F50 asset installation instructions. No guard bypass, no performance/other cars. ACTIVE until verified package delivered; HMD UNTESTED."
+      "debug_cycles": 302,
+      "latest_material_sha": "8f10bc93195e87158a21fe0569cde8d51d0c362f",
+      "latest_static_ci": "ITER301_REGRESSION_FAIL_RETAINED_Z; ITER302_CLEAN_ALLOCATION_DECLINE_SOURCE_COMMITTED; EXACT_SHA_CI_IN_PROGRESS",
+      "next_focus": "Read exact 8f10bc93195e87158a21fe0569cde8d51d0c362f required CI results once; resolve remaining direct F50 regression (especially retained-Z deferred Clear) or Windows/HUD blocker. Verify isolated exact-SHA package contents, installer/rollback and private F50 inputs before delivery. Keep existing OnNativeRaceModel -> native isolated stage -> pair publication or stock reserve guards; do not enable without production evidence. ACTIVE until verified package is provided, then WAITING_USER_HMD. No performance or other cars."
     }
   ],
   "completion_rule": "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-05T16:33:27+09:00",
+  "last_updated_kst": "2026-12-05T17:16:50+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -850,7 +850,8 @@
         "deliverable": "Produce isolated one-car executable package (F50 known good source), exact SHA Windows x86 DLL+x64 host, runtime trace of external selected/committed/fallback plus both-eye captures and frame timing instrumentation.",
         "gate": "No stable release overwrite; explicit Quest3 WAITING_USER_HMD; physical pass only user. Continue software diagnostics without pretending hardware success.",
         "implementation_state": "F50_PBR_TEST_LAUNCH_AND_RUNTIME_DIAGNOSTICS",
-        "evidence": "Existing isolated installer/rollback ZIP reused; PBR-TRACE now canonical ID 2 only (alias 17), exact private asset paths in README. Production logs admission reason, stock/stage CPU elapsed, candidate/stock pair event queued, and shared-frame publication only after published slot and exact frame/pose correlation. No private assets bundled; headset captures/FPS require user. Exact new SHA CI pending. Private N100 existing F50 package paths checked without uploading: game-root F50_External_Test.ovc SHA256 52cd180f8743ae9fd7e7e4e68a39aca49ec943e29c1cf7bc0d39239cb7b66799 OVC3 CRC PASS 20 groups/218664 triangles/9 normal/0 ORM, and ExternalCars/Dashboard/car_id_02.ovc SHA256 325a0d4be35b57f03d23dc2379a3a611ebb6264f2c2ba28584791ddb11aa495a OVC4 CRC PASS 9 groups/68 triangles/both needles/gears 0..6. Not full PBR quality. Canonical F50 body absent in this existing package. Add actual fixed-name missing-only legacy fallback for F50 aliases 2/17, matching read-only verifier and one-car --car-id filter, material GPU counts to native stage log. Prior A4 exact SHA multicar and Windows Build succeeded; A5 diagnostics SHA 601e6e18 multicar succeeded, package pending; new exact CI pending."
+        "evidence": "Existing isolated installer/rollback ZIP reused; PBR-TRACE now canonical ID 2 only (alias 17), exact private asset paths in README. Production logs admission reason, stock/stage CPU elapsed, candidate/stock pair event queued, and shared-frame publication only after published slot and exact frame/pose correlation. No private assets bundled; headset captures/FPS require user. Exact new SHA CI pending. Private N100 existing F50 package paths checked without uploading: game-root F50_External_Test.ovc SHA256 52cd180f8743ae9fd7e7e4e68a39aca49ec943e29c1cf7bc0d39239cb7b66799 OVC3 CRC PASS 20 groups/218664 triangles/9 normal/0 ORM, and ExternalCars/Dashboard/car_id_02.ovc SHA256 325a0d4be35b57f03d23dc2379a3a611ebb6264f2c2ba28584791ddb11aa495a OVC4 CRC PASS 9 groups/68 triangles/both needles/gears 0..6. Not full PBR quality. Canonical F50 body absent in this existing package. Add actual fixed-name missing-only legacy fallback for F50 aliases 2/17, matching read-only verifier and one-car --car-id filter, material GPU counts to native stage log. Prior A4 exact SHA multicar and Windows Build succeeded; A5 diagnostics SHA 601e6e18 multicar succeeded, package pending; new exact CI pending.",
+        "iteration302_evidence": "8f10bc93195e87158a21fe0569cde8d51d0c362f: actual R7 clean private RTT allocation decline permits existing deferred retained-Z full-color Clear only with intact frame/physical stock witness, no returned COM object, same-eye Z, and no raw/other route. Regression fixture 44 retained plus 4 direct negatives. Exact required CI running; not a live-game or package pass."
       },
       {
         "id": "A6",
@@ -904,6 +905,25 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 302,
+      "base_head": "70a64ca3acb07a451306770452bb9095a5cf07ae",
+      "source_material_sha": "8f10bc93195e87158a21fe0569cde8d51d0c362f",
+      "source_commits": [
+        "8f10bc93195e87158a21fe0569cde8d51d0c362f"
+      ],
+      "source_blob_sha1": {
+        "src/vr/d3d9/stereo_renderer_r7.inc": "95a66129b8fc63560dffb7ade353a28f05bacd8c",
+        "tests/r7_auxiliary_fill_provenance_test.py": "98d16749cfbd6b8a16025a2ab03b29c6f1af0812"
+      },
+      "focus": "F50_PLAYABLE_FIRST A5 direct production retained-Z deferred Clear gate",
+      "implementation": "Diagnosed exact iter301 auxiliary regression at retained-Z deferred Clear. Actual R7TrySceneAuxiliaryRaster fresh private RTT allocation previously unconditionally retired the candidate on a failed allocation, blocking the existing normal full color-only R7TryDeferredRetainedColorClear route. Distinguish allocation HRESULT from successful-but-invalid object. Only a failed call with no returned COM object, same-eye retained Z, normal full color-only Clear and current frame may cleanly decline after temporary releases and the existing physical stock graph/WVP witness; deferred owner independently re-proves the graph and seeds private color on later raster. Any returned object on failure, mutation, raw or other route retains fail-closed retirement. No native admission, pair publication, ABI or v0.03 guard changes.",
+      "test": "Existing retained-Z deferred Clear fixture now models null output on clean allocation failure; retains all 44 original cases and adds 4 negatives across standalone and INTZ (failed return with object, serial mutation). Before patch, exact CI 47494622792 failed at deferredDepthOwner assertion; R7_DISJOINT_OFFSCREEN_PASS preceding. Local GitHub DNS unavailable; N100 limited focused unmodified probe hit 95s compile limit, no test pass claimed. New full regression on GitHub running; source and test diff readback verified.",
+      "ci": "Iter301 source c7acf9d820e50aba50be9866a4d5193f73416825 Build 47494622833 SUCCESS, package 47494622795 SUCCESS artifact 15922072276 digest sha256:0b7626e27757791513ef6e968abb7322aa5f64e10a746813b9bb83f53128d473, regression 47494622792 FAILURE; artifact NOT approved, HUD not listed. Iter302 source exact regression 47498226788, Build 47498226815, package 47498226821, HUD 47498226861 IN_PROGRESS. AI2 latest confirmed 2978 +0=2978.",
+      "remaining": "New full exact CI and package verification pending. No actual F50 game GPU/HMD proof; no delivery or WAITING_USER_HMD transition. Private assets not published; no other-car/performance work. User 20-minute implementation target not met in this turn.",
+      "next_source_action": "Read exact 8f10bc93195e87158a21fe0569cde8d51d0c362f required CI results once; resolve remaining direct F50 regression (especially retained-Z deferred Clear) or Windows/HUD blocker. Verify isolated exact-SHA package contents, installer/rollback and private F50 inputs before delivery. Keep existing OnNativeRaceModel -> native isolated stage -> pair publication or stock reserve guards; do not enable without production evidence. ACTIVE until verified package is provided, then WAITING_USER_HMD. No performance or other cars."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 301,
       "base_head": "b787b90eaba9cc717a9f63a2bf48d24b2f4016c8",
       "source_material_sha": "c7acf9d820e50aba50be9866a4d5193f73416825",
@@ -923,27 +943,6 @@
       "ci": "Previous material 26d963fc Build 47247566114, HUD 47247566093, package 47247566047 SUCCESS; regression 47247566157 FAILURE at obsolete disjoint fixture; old artifact 15795151136 not qualified for delivery. New exact material regression 47494622792, Build 47494622833, package 47494622795 IN_PROGRESS; HUD not observed yet. AI2 scoreboard 2977 +0=2977; pending full gates.",
       "remaining": "No verified F50 playable ZIP delivered. Current material exact CI incomplete, physical game stage/publication and HMD UNTESTED. Launch preflight checks presence only, OVC validation stays runtime. ACTIVE. No production rendering changes, private assets, ABI/v0.03 changes or performance work.",
       "next_source_action": "Read the new material SHA CI outcomes once (regression, Windows build, exact package and required HUD). Fix only direct F50 blockers. Existing actual native caller -> isolated eye stage -> pair publication/stock reserve remains guarded; use real production evidence to resolve any remaining admission failure, then verify ZIP and private F50 asset installation instructions. No guard bypass, no performance/other cars. ACTIVE until verified package delivered; HMD UNTESTED."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 300,
-      "base_head": "7566cf5f1973a0ed070e29b83a5c1c22f059093f",
-      "source_material_sha": "26d963fc31e81feb28e7ecc68c8a6162d2a60684",
-      "source_commits": [
-        "26d963fc31e81feb28e7ecc68c8a6162d2a60684"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "d14cffca9c53640d406ed5b8baaf6e7cfd5bf8e7",
-        "tests/r29_raw_depth_receipt_test.py": "dca0f5ae87263717e91dc1dbf2446ebba56fca08",
-        "tools/verify_vr_visual_composition_p0.py": "0ad71062166935d0f50a4c7f33d65baafe69d399",
-        "src/vr/d3d9/stereo_renderer_r30.cpp": "a56462071a03816517c13872abc1954ae03167d4"
-      },
-      "focus": "F50_PLAYABLE_FIRST A5 direct executable package blockers",
-      "implementation": "Fix nested closure type for actual R7 private scene sampler/output graph callbacks at both main eye and auxiliary draw sites, addressing MSVC C2528/C2064/C2672. Extract real output graph verifier into raw regression and account for final attachment reread. R30 left WVP rollback rechecks original physical source before lower stock decline; dirty/retired rollback remains handled fail-closed. HUD verifier distinguishes early retired-current veto from dirty rollback and rejects omitted clean rollback ownership proof.",
-      "test": "Actual extracted R29/R7 C++17 raw/depth regression PASS (96 generation, 16 pending stock bypass, 1920 unmirrored, 1714 raw depth, 480 R22); full P0 HUD static contract PASS including mutation checks. Full auxiliary regression timed out at 145s on N100; final exact Windows build unverified. Local GitHub DNS unavailable; GitHub source and commit, N100 isolated archive and changed-area tests only.",
-      "ci": "Prior source 60d04acd four CI failures diagnosed once. New exact source SHA regression 47247566157 QUEUED, package 47247566047 IN_PROGRESS, HUD 47247566093 IN_PROGRESS, Build 47247566114 IN_PROGRESS. AI2 scoreboard latest 2967 +0=2967; no separate achievement credit pending full gates.",
-      "remaining": "F50 actual production stage admission and two-eye publication/stock fallback not proved in real game; full auxiliary regression and exact Windows/package CI pending, no runnable ZIP or HMD PASS. No runtime guard or v0.03/ABI changes. No performance or other-car work.",
-      "next_source_action": "Read only new source exact CI failures; fix any remaining full auxiliary mock ordering failure without weakening production checks. Then trace F50 actual native caller through admission, complete body/cockpit/depth and pair publication or stock fallback; only direct blockers. Verify isolated x86 DLL+x64 host F50 opt-in package with exact gates; HMD UNTESTED."
     },
     "first_action": "Read latest HEAD and f50_playable_first; inspect actual blocking regression/HUD failures, then complete F50 native path and executable package.",
     "batch_rules": [
@@ -2027,6 +2026,28 @@
         "ci": "Prior source 60d04acd four CI failures diagnosed once. New exact source SHA regression 47247566157 QUEUED, package 47247566047 IN_PROGRESS, HUD 47247566093 IN_PROGRESS, Build 47247566114 IN_PROGRESS. AI2 scoreboard latest 2967 +0=2967; no separate achievement credit pending full gates.",
         "remaining": "F50 actual production stage admission and two-eye publication/stock fallback not proved in real game; full auxiliary regression and exact Windows/package CI pending, no runnable ZIP or HMD PASS. No runtime guard or v0.03/ABI changes. No performance or other-car work.",
         "next_source_action": "Read only new source exact CI failures; fix any remaining full auxiliary mock ordering failure without weakening production checks. Then trace F50 actual native caller through admission, complete body/cockpit/depth and pair publication or stock fallback; only direct blockers. Verify isolated x86 DLL+x64 host F50 opt-in package with exact gates; HMD UNTESTED."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 301,
+        "base_head": "b787b90eaba9cc717a9f63a2bf48d24b2f4016c8",
+        "source_material_sha": "c7acf9d820e50aba50be9866a4d5193f73416825",
+        "source_commits": [
+          "cbe25cfc75f743b0dbe349ca1476f52b2c035f7e",
+          "6d4439c3484beeacf05379eb3d44c430074c2a0f",
+          "c7acf9d820e50aba50be9866a4d5193f73416825"
+        ],
+        "source_blob_sha1": {
+          "tests/r7_disjoint_offscreen_raster_test.py": "037d2c467280af9f30b9abf37f8f6121dde56297",
+          "tools/ferrari16/RUN-FERRARI16-V003-PBR-TRACE.cmd": "3b41d46f95187d1b14988c7080910867405477dd",
+          "tests/ferrari16_launcher_isolation_test.py": "19bf089869ab9b623de45022f49d1eb491039d10"
+        },
+        "focus": "F50_PLAYABLE_FIRST A5 direct required regression and isolated launch blockers",
+        "implementation": "Rebase obsolete R7 disjoint admission test on current full auxiliary production extraction with actual native admission, current depth/readback hooks and original negative/fault matrix. F50-only VR launcher refuses missing isolated x86 DLL, x64 OpenXR host, or both canonical and legacy private F50 body before any process startup; 2D and other launchers unchanged. Trace existing production OnNativeRaceModel -> BeginNativeVehicleReplacement -> ordered isolated stage -> FinishNativeVehicleReplacement -> R7PublishAtomicPairOrStock; no new rendering implementation or live guard relaxation.",
+        "test": "Actual C++17 production extraction R7_DISJOINT_OFFSCREEN_PASS (-Wall -Wextra -Werror); launcher Python suite 12 PASS, 3 Windows-only SKIP (including new actual CMD private-file preflight). GitHub source and N100 limited scratch tests due local GitHub DNS failure. No real D3D device or game/HMD.",
+        "ci": "Previous material 26d963fc Build 47247566114, HUD 47247566093, package 47247566047 SUCCESS; regression 47247566157 FAILURE at obsolete disjoint fixture; old artifact 15795151136 not qualified for delivery. New exact material regression 47494622792, Build 47494622833, package 47494622795 IN_PROGRESS; HUD not observed yet. AI2 scoreboard 2977 +0=2977; pending full gates.",
+        "remaining": "No verified F50 playable ZIP delivered. Current material exact CI incomplete, physical game stage/publication and HMD UNTESTED. Launch preflight checks presence only, OVC validation stays runtime. ACTIVE. No production rendering changes, private assets, ABI/v0.03 changes or performance work.",
+        "next_source_action": "Read the new material SHA CI outcomes once (regression, Windows build, exact package and required HUD). Fix only direct F50 blockers. Existing actual native caller -> isolated eye stage -> pair publication/stock reserve remains guarded; use real production evidence to resolve any remaining admission failure, then verify ZIP and private F50 asset installation instructions. No guard bypass, no performance/other cars. ACTIVE until verified package delivered; HMD UNTESTED."
       }
     ]
   },
