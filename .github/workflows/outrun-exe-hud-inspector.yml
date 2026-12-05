@@ -32,6 +32,7 @@ on:
       - 'src/vr/d3d9/stereo_renderer_r29.cpp'
       - 'src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp'
       - 'src/vr/d3d9/stereo_renderer_r7.inc'
+      - 'tests/r7_auxiliary_fill_provenance_test.py' # Required exact-SHA F50 retained-depth/stock fallback regression.
       - 'src/vr/game/outrun_renderer.cpp'
       - 'src/vr/settings.cpp'
       - 'src/vr/game/render_semantics.hpp'
@@ -94,6 +95,7 @@ on:
       - 'src/vr/d3d9/stereo_renderer_r29.cpp'
       - 'src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp'
       - 'src/vr/d3d9/stereo_renderer_r7.inc'
+      - 'tests/r7_auxiliary_fill_provenance_test.py' # Required exact-SHA F50 retained-depth/stock fallback regression.
       - 'src/vr/game/outrun_renderer.cpp'
       - 'src/vr/settings.cpp'
       - 'src/vr/game/render_semantics.hpp'
