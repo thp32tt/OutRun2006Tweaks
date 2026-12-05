@@ -4120,9 +4120,19 @@ int main(){
    if(!fault||fault==7){
     assert(R7AuxiliaryFill.Current()&&R7AuxiliaryFill.samplerIndependent&&R7AuxiliaryFill.independentSlots==4);
     assert(!R7SharedInputIdentity(&aux).Valid());
-    if(!fault)assert(R7ExecuteAuxiliaryTargetBind(&game,2,[&](){game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
-    assert(R7ExecuteAuxiliaryTargetBind(&game,0,[&](){game.rt[0]=TrackedRenderTarget=&left;return S_OK;},&left,true)==S_OK);
-    TrackedRenderTarget=&left;
+    // Exercise the production normal hook: the raw owner retains the old
+    // tracked RT until the physical SetRT completes and the outer hook
+    // adopts its shadow. Updating TrackedRenderTarget inside the physical
+    // callback is a dirty graph, not a valid normal handoff.
+    const auto beforeBinds=game.binds;
+    if(!fault){
+     assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);
+     assert(game.binds==beforeBinds+1&&game.rt[2]==nullptr&&TrackedRenderTarget==&aux);
+     assert(R7SharedInputIdentity(&third).Valid()&&!R7SharedInputIdentity(&aux).Valid());
+    }
+    assert(SetRenderTargetDest(&game,0,&left)==S_OK);
+    assert(game.binds==beforeBinds+1+unsigned(!fault)&&game.rt[0]==&left&&TrackedRenderTarget==&left);
+    assert(ExternalAtomicReplayEpoch==PresentEpoch&&!replay.failed&&!ExternalAtomicCandidates.sceneTransferInFlight);
     assert(R7SharedInputIdentity(&aux).Valid()&&(fault==7||R7SharedInputIdentity(&third).Valid()));
    }else assert(!ExternalAtomicReplayEpoch&&!R7AuxiliaryFill.Current());
   }
