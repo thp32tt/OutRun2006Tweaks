@@ -685,17 +685,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 303,
-      "latest_material_sha": "50e61653f2f72f3448601f9306ab7d536d64195b",
-      "latest_static_ci": "ITER302_BUILD_HUD_PACKAGE_PASS_REGRESSION_FAIL_DIRTY_CLEAR_EXPECTATION; ITER303_EXACT_FOUR_GATES_IN_PROGRESS",
-      "next_focus": "Read final exact 50e61653f2f72f3448601f9306ab7d536d64195b regression/Build/HUD/package outcomes once. If a regression fails, inspect the first actual assertion and distinguish dirty graph from clean stock decline; never weaken production safety or repeat unchanged SHA tests. If all pass, inspect exact isolated ZIP, manifest, launcher/rollback and private F50 input instructions, then deliver only if verified and set WAITING_USER_HMD. Otherwise ACTIVE. No performance or other cars."
+      "debug_cycles": 304,
+      "latest_material_sha": "2ce1eea02a670fe68ae8b5570713ccc377a9a152",
+      "latest_static_ci": "ITER303_BUILD_HUD_PACKAGE_PASS_REGRESSION_FAIL_RAW_NORMAL_RT_IDENTITY; ITER304_EXACT_FOUR_GATES_PENDING",
+      "next_focus": "Read final exact 2ce1eea02a670fe68ae8b5570713ccc377a9a152 regression/Build/HUD/package outcomes once. If regression fails, inspect first actual assertion, especially any remaining raw/native normal RT handoff versus premature tracked-shadow mutations; use actual hook and keep guards. If all pass, verify isolated ZIP, manifest, launcher/rollback, private F50 inputs and provide package before WAITING_USER_HMD. Otherwise ACTIVE; no other cars/performance."
     }
   ],
   "completion_rule": "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-06T01:09:31+09:00",
+  "last_updated_kst": "2026-12-06T02:00:00+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -906,6 +906,24 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 304,
+      "base_head": "7bf4c51467cd2121d020bb36bd65c03efcf82bf7",
+      "source_material_sha": "2ce1eea02a670fe68ae8b5570713ccc377a9a152",
+      "source_commits": [
+        "2ce1eea02a670fe68ae8b5570713ccc377a9a152"
+      ],
+      "source_blob_sha1": {
+        "tests/r7_auxiliary_fill_provenance_test.py": "c88fe66173e4f9adfd2ec6767a908ecbb6a75806"
+      },
+      "focus": "F50_PLAYABLE_FIRST A5 exact regression: raw independent Clear to normal RT handoff",
+      "implementation": "Direct blocking regression fixture corrected to exercise real SetRenderTargetDest instead of assigning TrackedRenderTarget during the physical bind callback. Actual R7 raw handoff expects stable previous tracked RT through physical verification, then outer hook adopts shadow and finalizes publication. Preserve original eight fault cases and original final assertion; assert intermediate detached MRT receipt, single physical bind per slot, normal RT0 shadow adoption, active replay and no dirty/failed transfer. No production behavior, launcher, ABI, pair guard or v0.03 changes; fix hypothesis requires exact CI.",
+      "test": "Iter303 multicar job 145736965587 first failure generated test.cpp:17380 shared input identities; prior whole-vehicle/native replay/disjoint and HLSL passed. New commit diff readback confirmed; no local execution (GitHub DNS unavailable), no N100 load or repeated unchanged SHA tests.",
+      "ci": "Iter303 exact 50e61653f2f72f3448601f9306ab7d536d64195b regression 47540340915 FAILURE, Build 47540340943 SUCCESS, HUD 47540340901 SUCCESS, package 47540340859 SUCCESS not delivery approved. Iter304 exact regression 47545462470 queued, Build 47545462499 in progress, HUD 47545462423 queued, package 47545462567 queued. AI2 scoreboard confirmed 2984 +0=2984.",
+      "remaining": "No new verified playable package, no real GPU/game/HMD proof. ACTIVE. Production F50 native caller/stage/pair publication/fallback unchanged and guarded. 20-minute implementation target not met; direct regression fixture only; no performance, other-car or private assets changes.",
+      "next_source_action": "Read final exact 2ce1eea02a670fe68ae8b5570713ccc377a9a152 regression/Build/HUD/package outcomes once. If regression fails, inspect first actual assertion, especially any remaining raw/native normal RT handoff versus premature tracked-shadow mutations; use actual hook and keep guards. If all pass, verify isolated ZIP, manifest, launcher/rollback, private F50 inputs and provide package before WAITING_USER_HMD. Otherwise ACTIVE; no other cars/performance."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 303,
       "base_head": "83cd1a8c8724fc34d42f00839a86b1c122f3bf2a",
       "source_material_sha": "50e61653f2f72f3448601f9306ab7d536d64195b",
@@ -923,25 +941,6 @@
       "ci": "Iter302 source 8f10bc93195e87158a21fe0569cde8d51d0c362f: regression 47498226788 FAILURE, Build 47498226815 SUCCESS, HUD 47498226861 SUCCESS, package 47498226821 SUCCESS artifact 15924121164 sha256:fbe7cc2ac4a3bbe3fac18c78c1211c93ccd35a3950dbb3228c5423faed20dde2 NOT approved. Final exact source regression 47540340915, Build 47540340943, HUD 47540340901, package 47540340859 IN_PROGRESS. AI2 scoreboard read 2984 +0=2984.",
       "remaining": "Final regression/Windows/HUD/package gates incomplete, no actual F50 GPU/HMD or verified delivered ZIP. Existing native caller/stage/pair publication remains guarded. 20-minute implementation target not met, test/CI-only direct blocker correction; no new rendering feature claimed. No N100 use, private assets or other-car/performance work.",
       "next_source_action": "Read final exact 50e61653f2f72f3448601f9306ab7d536d64195b regression/Build/HUD/package outcomes once. If a regression fails, inspect the first actual assertion and distinguish dirty graph from clean stock decline; never weaken production safety or repeat unchanged SHA tests. If all pass, inspect exact isolated ZIP, manifest, launcher/rollback and private F50 input instructions, then deliver only if verified and set WAITING_USER_HMD. Otherwise ACTIVE. No performance or other cars."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 302,
-      "base_head": "70a64ca3acb07a451306770452bb9095a5cf07ae",
-      "source_material_sha": "8f10bc93195e87158a21fe0569cde8d51d0c362f",
-      "source_commits": [
-        "8f10bc93195e87158a21fe0569cde8d51d0c362f"
-      ],
-      "source_blob_sha1": {
-        "src/vr/d3d9/stereo_renderer_r7.inc": "95a66129b8fc63560dffb7ade353a28f05bacd8c",
-        "tests/r7_auxiliary_fill_provenance_test.py": "98d16749cfbd6b8a16025a2ab03b29c6f1af0812"
-      },
-      "focus": "F50_PLAYABLE_FIRST A5 direct production retained-Z deferred Clear gate",
-      "implementation": "Diagnosed exact iter301 auxiliary regression at retained-Z deferred Clear. Actual R7TrySceneAuxiliaryRaster fresh private RTT allocation previously unconditionally retired the candidate on a failed allocation, blocking the existing normal full color-only R7TryDeferredRetainedColorClear route. Distinguish allocation HRESULT from successful-but-invalid object. Only a failed call with no returned COM object, same-eye retained Z, normal full color-only Clear and current frame may cleanly decline after temporary releases and the existing physical stock graph/WVP witness; deferred owner independently re-proves the graph and seeds private color on later raster. Any returned object on failure, mutation, raw or other route retains fail-closed retirement. No native admission, pair publication, ABI or v0.03 guard changes.",
-      "test": "Existing retained-Z deferred Clear fixture now models null output on clean allocation failure; retains all 44 original cases and adds 4 negatives across standalone and INTZ (failed return with object, serial mutation). Before patch, exact CI 47494622792 failed at deferredDepthOwner assertion; R7_DISJOINT_OFFSCREEN_PASS preceding. Local GitHub DNS unavailable; N100 limited focused unmodified probe hit 95s compile limit, no test pass claimed. New full regression on GitHub running; source and test diff readback verified.",
-      "ci": "Iter301 source c7acf9d820e50aba50be9866a4d5193f73416825 Build 47494622833 SUCCESS, package 47494622795 SUCCESS artifact 15922072276 digest sha256:0b7626e27757791513ef6e968abb7322aa5f64e10a746813b9bb83f53128d473, regression 47494622792 FAILURE; artifact NOT approved, HUD not listed. Iter302 source exact regression 47498226788, Build 47498226815, package 47498226821, HUD 47498226861 IN_PROGRESS. AI2 latest confirmed 2978 +0=2978.",
-      "remaining": "New full exact CI and package verification pending. No actual F50 game GPU/HMD proof; no delivery or WAITING_USER_HMD transition. Private assets not published; no other-car/performance work. User 20-minute implementation target not met in this turn.",
-      "next_source_action": "Read exact 8f10bc93195e87158a21fe0569cde8d51d0c362f required CI results once; resolve remaining direct F50 regression (especially retained-Z deferred Clear) or Windows/HUD blocker. Verify isolated exact-SHA package contents, installer/rollback and private F50 inputs before delivery. Keep existing OnNativeRaceModel -> native isolated stage -> pair publication or stock reserve guards; do not enable without production evidence. ACTIVE until verified package is provided, then WAITING_USER_HMD. No performance or other cars."
     },
     "first_action": "Read latest HEAD and f50_playable_first; inspect actual blocking regression/HUD failures, then complete F50 native path and executable package.",
     "batch_rules": [
@@ -2066,6 +2065,26 @@
         "ci": "Iter301 source c7acf9d820e50aba50be9866a4d5193f73416825 Build 47494622833 SUCCESS, package 47494622795 SUCCESS artifact 15922072276 digest sha256:0b7626e27757791513ef6e968abb7322aa5f64e10a746813b9bb83f53128d473, regression 47494622792 FAILURE; artifact NOT approved, HUD not listed. Iter302 source exact regression 47498226788, Build 47498226815, package 47498226821, HUD 47498226861 IN_PROGRESS. AI2 latest confirmed 2978 +0=2978.",
         "remaining": "New full exact CI and package verification pending. No actual F50 game GPU/HMD proof; no delivery or WAITING_USER_HMD transition. Private assets not published; no other-car/performance work. User 20-minute implementation target not met in this turn.",
         "next_source_action": "Read exact 8f10bc93195e87158a21fe0569cde8d51d0c362f required CI results once; resolve remaining direct F50 regression (especially retained-Z deferred Clear) or Windows/HUD blocker. Verify isolated exact-SHA package contents, installer/rollback and private F50 inputs before delivery. Keep existing OnNativeRaceModel -> native isolated stage -> pair publication or stock reserve guards; do not enable without production evidence. ACTIVE until verified package is provided, then WAITING_USER_HMD. No performance or other cars."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 303,
+        "base_head": "83cd1a8c8724fc34d42f00839a86b1c122f3bf2a",
+        "source_material_sha": "50e61653f2f72f3448601f9306ab7d536d64195b",
+        "source_commits": [
+          "04eac37b20039958a0ae12eb41ed3323dd163ed9",
+          "50e61653f2f72f3448601f9306ab7d536d64195b"
+        ],
+        "source_blob_sha1": {
+          "tests/r7_auxiliary_fill_provenance_test.py": "5f9a518c643d9c9a809ee25c66fbfb9c9651c732",
+          ".github/workflows/outrun-exe-hud-inspector.yml": "3148a7ccce170a3a46f0a5873b962c3239abf18e"
+        },
+        "focus": "F50_PLAYABLE_FIRST A5 direct retained-Z stock fallback regression and exact HUD trigger",
+        "implementation": "Retained-Z post-stock-Clear fixture now distinguishes failed Clear/serial mutation (clean candidate revocation) from silent MRT attachment mutation (dirty frame, both frame flags set, depth/stencil sync lost). All three still require one stock Clear, no private Clear or new candidate, invalidated depth/fill proof. Production R7IndependentStockRaster::Verify and deferred caller already enforce this; no production behavior, native caller, stage, publication or guard changes. Added exact test path to HUD push/PR filters; no skipped or relaxed checks.",
+        "test": "Iter302 regression failed at generated test.cpp:15016 obsolete !dirty assertion in fault 5..7 branch; preceding disjoint/whole-vehicle/native stock regressions and HLSL succeeded. Source comparison identifies fault 7 as expected dirty by production physical output witness; final test and workflow diff/blob readback verified. Local GitHub DNS unavailable; no local executable test or HMD pass. Final exact CI running.",
+        "ci": "Iter302 source 8f10bc93195e87158a21fe0569cde8d51d0c362f: regression 47498226788 FAILURE, Build 47498226815 SUCCESS, HUD 47498226861 SUCCESS, package 47498226821 SUCCESS artifact 15924121164 sha256:fbe7cc2ac4a3bbe3fac18c78c1211c93ccd35a3950dbb3228c5423faed20dde2 NOT approved. Final exact source regression 47540340915, Build 47540340943, HUD 47540340901, package 47540340859 IN_PROGRESS. AI2 scoreboard read 2984 +0=2984.",
+        "remaining": "Final regression/Windows/HUD/package gates incomplete, no actual F50 GPU/HMD or verified delivered ZIP. Existing native caller/stage/pair publication remains guarded. 20-minute implementation target not met, test/CI-only direct blocker correction; no new rendering feature claimed. No N100 use, private assets or other-car/performance work.",
+        "next_source_action": "Read final exact 50e61653f2f72f3448601f9306ab7d536d64195b regression/Build/HUD/package outcomes once. If a regression fails, inspect the first actual assertion and distinguish dirty graph from clean stock decline; never weaken production safety or repeat unchanged SHA tests. If all pass, inspect exact isolated ZIP, manifest, launcher/rollback and private F50 input instructions, then deliver only if verified and set WAITING_USER_HMD. Otherwise ACTIVE. No performance or other cars."
       }
     ]
   },
