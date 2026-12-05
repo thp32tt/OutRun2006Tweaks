@@ -9379,15 +9379,34 @@ namespace OutRunVRStereo
             };
             if(fresh){
                 bool made=false;
+                HRESULT creationHr=S_OK;
                 if(allocating()){
                     R7AuxiliaryCreationScope scope;
-                    if(standalone)made=SUCCEEDED(CandidateAuxCreateHook.stdcall<HRESULT>(device,desc.Width,desc.Height,
-                        desc.Format,desc.MultiSampleType,desc.MultiSampleQuality,FALSE,&mirror,nullptr))&&mirror&&allocating();
-                    else made=SUCCEEDED(CandidateAuxTextureCreateHook.stdcall<HRESULT>(device,desc.Width,desc.Height,
-                        1u,D3DUSAGE_RENDERTARGET,desc.Format,D3DPOOL_DEFAULT,&newMirrorTexture,nullptr))&&
-                        newMirrorTexture&&newMirrorTexture!=newStockTexture&&allocating()&&
-                        newMirrorTexture->GetLevelCount()==1&&allocating()&&
-                        SUCCEEDED(newMirrorTexture->GetSurfaceLevel(0,&mirror))&&mirror&&allocating();
+                    if(standalone){
+                        creationHr=CandidateAuxCreateHook.stdcall<HRESULT>(device,desc.Width,desc.Height,
+                            desc.Format,desc.MultiSampleType,desc.MultiSampleQuality,FALSE,&mirror,nullptr);
+                        made=SUCCEEDED(creationHr)&&mirror&&allocating();
+                    }else{
+                        creationHr=CandidateAuxTextureCreateHook.stdcall<HRESULT>(device,desc.Width,desc.Height,
+                            1u,D3DUSAGE_RENDERTARGET,desc.Format,D3DPOOL_DEFAULT,&newMirrorTexture,nullptr);
+                        made=SUCCEEDED(creationHr)&&newMirrorTexture&&newMirrorTexture!=newStockTexture&&allocating()&&
+                            newMirrorTexture->GetLevelCount()==1&&allocating()&&
+                            SUCCEEDED(newMirrorTexture->GetSurfaceLevel(0,&mirror))&&mirror&&allocating();
+                    }
+                }
+                // A clean allocation failure did not write any candidate pixels.
+                // Only the normal full color-only Clear with an existing same-eye
+                // Z lease may decline into R7TryDeferredRetainedColorClear.
+                // The latter re-proves the complete graph before any stock Clear
+                // and seeds the private color on the first eligible raster.
+                // A returned object on failure, changed owner/serial, or any
+                // other route still retires through the original fail-closed path.
+                if(FAILED(creationHr)&&!mirror&&!newMirrorTexture&&!rawStock&&!delayed&&
+                    clear&&fullClear&&clearFlags==D3DCLEAR_TARGET&&retainedDepth<count&&
+                    retainedDepth%2==selected%2&&depthSource==retainedDepth&&allocating()){
+                    cleanup();
+                    if(!allocating())retire();
+                    return decline();
                 }
                 bool distinct=made&&mirror!=stock&&mirror!=stockDepth;
                 for(unsigned eye=0;eye<2&&distinct;++eye)

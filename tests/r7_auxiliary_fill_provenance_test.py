@@ -352,6 +352,7 @@ struct RtHook{explicit operator bool()const{return true;}template<class H>H stdc
 struct DsHook{explicit operator bool()const{return true;}template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* z){++d->depthBinds;d->depth=z;if(d->onAttachmentBind)d->onAttachmentBind(4,z);return d->depthBinds==d->failDepthBind?E_FAIL:S_OK;}} SetDepthStencilSurfaceHook;
 unsigned creates=0,copies=0,fills=0,composes=0,copyFail=0,copyReentry=0;
 bool createFail=false,fillFail=false,fillReentry=false,delegateBase=false,privateCreate=false;unsigned privateAlloc=0,depthTextureAlloc=0;bool createSecondStockDepth=false;
+bool cleanPrivateAllocationFailure=false;
 void R7InvalidateSealedContent() noexcept;
 void RevokeDepthClearReplayBeforeLeftDraw(IDirect3DDevice9* d,bool=false){if(IsGameDevice(d))R7InvalidateSealedContent();}
 HRESULT __stdcall R7AuxiliaryCreateDest(IDirect3DDevice9*,UINT,UINT,D3DFORMAT,D3DMULTISAMPLE_TYPE,DWORD,BOOL,IDirect3DSurface9**,HANDLE*);
@@ -372,6 +373,7 @@ struct TextureCreateHook{
  template<class H> H stdcall(IDirect3DDevice9* d,UINT w,UINT h,UINT,DWORD usage,D3DFORMAT f,D3DPOOL,IDirect3DTexture9** out,HANDLE*){
   ++creates;
   if(privateCreate&&onPrivateTextureCreate)onPrivateTextureCreate();
+  if(privateCreate&&createFail&&cleanPrivateAllocationFailure){if(out)*out=nullptr;return E_FAIL;}
   if(usage==D3DUSAGE_DEPTHSTENCIL&&f==0x5a544e49u){
    if(privateCreate&&createFail)return E_FAIL;
    auto* tex=privateCreate?&privateDepthTextures[depthTextureAlloc]:createSecondStockDepth?&depthTexture2:&depthTexture;
@@ -669,7 +671,7 @@ void reset(){
  game.failStreamGet=game.failIndexGet=game.failStreamSet=game.failIndexSet=game.skipStreamSet=game.skipIndexSet=false;
  onVbFinalRelease=onIbFinalRelease=nullptr;
  game.onViewport=nullptr;game.onScissorRead=nullptr;game.onAttachmentBind=nullptr;game.vp={};game.clip={};game.binds=game.failBind=game.skipBind=game.viewportSets=game.failViewport=0;OcclusionQueryTrackingUnavailable=false;ActiveOcclusionQueries=0;
- copyCallbackAt=fillCallbackAt=0;onCopy=onFill=nullptr;creates=copies=fills=composes=copyFail=copyReentry=0;createFail=fillFail=fillReentry=delegateBase=false;
+ copyCallbackAt=fillCallbackAt=0;onCopy=onFill=nullptr;creates=copies=fills=composes=copyFail=copyReentry=0;createFail=fillFail=fillReentry=delegateBase=false;cleanPrivateAllocationFailure=false;
  cl.pixels=cr.pixels=left.pixels=right.pixels=0;
 }
 void create(){
@@ -1691,8 +1693,8 @@ int main(){
  }
  // After an immediate private allocation decline, a deferred full
  // stock color Clear keeps the old depth lease and seeds on first raster.
- for(unsigned iteration=0;iteration<44;++iteration){
-  const unsigned fault=iteration%22;const bool intz=iteration>=22;
+ for(unsigned iteration=0;iteration<48;++iteration){
+  const unsigned fault=iteration%24;const bool intz=iteration>=24;
   reset();IDirect3DTexture9* first=nullptr;
   assert(R7AuxiliaryTextureCreateDest(&game,800,600,1,1,1,0,&first,nullptr)==S_OK);
   texture.usage=1;
@@ -1734,9 +1736,18 @@ int main(){
    if(fault==7)game.rt[1]=&fourth;
    return fault==5?E_FAIL:S_OK;
   };
-  createFail=true;
+  createFail=true;cleanPrivateAllocationFailure=fault!=22;
+  if(fault==23)onPrivateTextureCreate=+[](){++R7AuxiliaryContentSerial;};
   assert(!R7TrySceneAuxiliaryRaster(&game,stockClear,true,hr,dirty,1,true)&&!dirty&&!stockClears);
-  createFail=false;
+  createFail=cleanPrivateAllocationFailure=false;onPrivateTextureCreate=nullptr;
+  if(fault>=22){
+   // A failed call returning a texture or changing the frame is not clean.
+   assert(!ExternalAtomicReplayEpoch&&!b.stock&&!privateClears);
+   assert(!R7TryDeferredRetainedColorClear(&game,0,nullptr,1,stockClear,hr,dirty,seed,50,1.f,0));
+   assert(!stockClears);
+   TrackedDepthStencil=&ld;reset();assert(!auxZ.refs&&!privateZ[0].refs&&!depthTexture.refs&&!privateDepthTextures[0].refs);++cases;continue;
+  }
+  assert(ExternalAtomicReplayEpoch==PresentEpoch&&a.depthSerial==R7AuxiliaryContentSerial);
   if(fault==1)R7InvalidateSealedContent();
   if(fault==2)unknown.textureId=0;
   if(fault==3)game.vp.Width=700;
