@@ -55,6 +55,20 @@ call :CHECK_HOST
 if errorlevel 89 exit /b 89
 if errorlevel 88 exit /b 88
 if errorlevel 1 exit /b 89
+rem F50 private playable preflight: never start the host or game on missing inputs.
+rem The runtime still validates OVC contents and applies its stock fallback.
+if not exist "%~dp0dinput8.dll" (
+ echo [EXT16] Isolated x86 DLL missing.
+ exit /b 87
+)
+if not exist "%~dp0outrun-vr-host.exe" (
+ echo [EXT16] Isolated x64 VR host missing.
+ exit /b 87
+)
+if not exist "%~dp0ExternalCars\car_id_02.ovc" if not exist "%~dp0F50_External_Test.ovc" (
+ echo [EXT16] Private F50 body missing. Supply canonical or legacy OVC in this test copy.
+ exit /b 87
+)
 set "OUTRUN_VR_LAUNCH=1"
 set "OUTRUN_VR_FORCE_DISABLED=0"
 set "OUTRUN_VR_R23_PIXEL_PROBE=0"
