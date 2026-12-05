@@ -1759,7 +1759,18 @@ int main(){
   if((fault>=1&&fault<=4)||(fault>=11&&fault<=13)){
    assert(!handled&&!dirty&&!stockClears&&!privateClears&&!b.stock);
   }else if(fault>=5&&fault<=7){
-   assert(handled&&!dirty&&stockClears==1&&!ExternalAtomicReplayEpoch&&!b.stock&&!privateClears);
+   // A failed stock Clear or content serial change revokes the candidate
+   // without inventing a restore failure. A silent physical MRT change
+   // during that same stock call is instead a dirty graph: the caller must
+   // retire the frame, never repeat the already executed stock Clear.
+   assert(handled&&stockClears==1&&!ExternalAtomicReplayEpoch&&!b.stock&&!privateClears);
+   assert(!R7AuxiliaryFill.Current()&&a.depthSerial!=R7AuxiliaryContentSerial);
+   if(fault==7){
+    assert(dirty&&hr==S_OK&&FrameStereoIncomplete&&FrameRightDrawFailed);
+    assert(!RightDepthSynchronized&&!RightStencilSynchronized&&game.rt[1]==&fourth);
+   }else{
+    assert(!dirty&&hr==(fault==5?E_FAIL:S_OK));
+   }
   }else{
    assert(handled&&!dirty&&hr==S_OK&&stockClears==1&&!privateClears&&
      R7AuxiliaryFill.Current()&&R7AuxiliaryFill.deferredDepthOwner==1&&a.depthSerial==R7AuxiliaryContentSerial);
