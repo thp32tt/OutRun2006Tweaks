@@ -305,6 +305,42 @@ class LauncherIsolationTest(unittest.TestCase):
         self.assertIn("-VR.ExternalFerrariNativeCallbackReplacement=true", vr)
         self.assertIn("OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST=1", vr)
 
+    def test_f50_private_inputs_before_any_vr_launch(self):
+        source = (ROOT / "RUN-FERRARI16-V003-PBR-TRACE.cmd").read_text(encoding="utf-8")
+        flat, vr = source.split(":MODE_VR\n", 1)
+        block = vr.split("rem F50 private playable preflight:", 1)[1].split(
+            'set "OUTRUN_VR_LAUNCH=1"', 1)[0]
+        for name in ("dinput8.dll", "outrun-vr-host.exe",
+                     r"ExternalCars\car_id_02.ovc", "F50_External_Test.ovc"):
+            self.assertIn('"%~dp0' + name + '"', block)
+            self.assertNotIn('if not exist "%~dp0' + name + '"', flat)
+        self.assertEqual(block.count("exit /b 87"), 3)
+        self.assertNotIn("Start-Process", block)
+        self.assertLess(vr.index(block), vr.index("Start-Process"))
+
+    @unittest.skipUnless(os.name == "nt", "actual F50 CMD preflight requires Windows")
+    def test_native_f50_private_input_preflight(self):
+        source = (ROOT / "RUN-FERRARI16-V003-PBR-TRACE.cmd").read_text(encoding="utf-8")
+        vr = source.split(":MODE_VR\n", 1)[1]
+        block = vr[vr.index('if not exist "%~dp0dinput8.dll"'):vr.index(
+            'set "OUTRUN_VR_LAUNCH=1"')]
+        dll, host = "dinput8.dll", "outrun-vr-host.exe"
+        canonical, legacy = "ExternalCars/car_id_02.ovc", "F50_External_Test.ovc"
+        for files, expected in (((), 87), ((host, canonical), 87),
+                ((dll, canonical), 87), ((dll, host), 87),
+                ((dll, host, canonical), 0), ((dll, host, legacy), 0)):
+            with self.subTest(files=files), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                for name in files:
+                    file = root / name
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.touch()
+                fixture = root / "preflight.cmd"
+                fixture.write_text("@echo off\n" + block + "exit /b 0\n", encoding="ascii")
+                result = subprocess.run(["cmd.exe", "/d", "/c", fixture.name],
+                    cwd=root, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, expected)
+
     def test_matched_all_car_gpu_trace_pair(self):
         for name, scene, enabled in (
             ("RUN-FERRARI16-V003-ALL-CARS-PBR-TRACE.cmd", "FERRARI16_PBR_ON", True),
