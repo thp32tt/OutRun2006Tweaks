@@ -3931,7 +3931,14 @@ int main(){unsigned cases=0;
     // readback must not authorize an unproven retained main null Z.
     {Fixture f;assert(f.NativeStage()==IsolatedStageResult::Complete);
      f.d.mutateDepthRead=true;assert(SetDepthStencilSurfaceDestR9(&f.d,nullptr)==S_OK);
-     assert(!ExternalAtomicReplayEpoch&&!TrackedDepthStencil&&!f.Transfer().handled);++cases;}
+     assert(!ExternalAtomicReplayEpoch&&!TrackedDepthStencil);
+     // Every depth read still mutates the content serial. The stock witness
+     // cannot establish a stable physical graph either: do not fall through
+     // to the legacy transport or issue a producer EVENT.
+     const auto transfer=f.Transfer();
+     assert(transfer.handled&&FAILED(transfer.hr)&&transfer.copyFailed&&
+         !copyCalls&&!fenceCalls&&FrameRightDrawFailed&&FrameStereoIncomplete);
+     ++cases;}
     // Native FIFO must reject a depthless versus depth-bound mismatch.
     {NativeAuxiliaryInputGraph a{},b{};a.captured=b.captured=true;
      a.mainDepthAbsent=true;assert(!a.Same(b));b.mainDepthAbsent=true;assert(a.Same(b));++cases;}
