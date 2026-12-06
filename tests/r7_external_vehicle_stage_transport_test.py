@@ -1058,8 +1058,15 @@ struct Fixture {
         input.publishCurrent=[](const ExternalVehicleStageInput&) noexcept {return publishValid;};
     }
     IsolatedStageResult Stage(){
+        // This stage-only fixture synthesizes the native completion receipt
+        // for transport tests. Pin the same pre-stage attachment witness
+        // used by native admission; never fabricate a successor witness.
+        const IsolatedVehicleKey key{ExternalAtomicCandidates.generation,R7CandidateBoundarySerial,
+            PresentEpoch,input.nativeFrame,input.pose,input.player};
+        const auto witness=R7VehicleStagePairWitness::Capture(&d,key);
         const auto r=StageExternalVehiclePair(&d,input);
         R7NativeCompletedVehicle=(r==IsolatedStageResult::Complete&&allowPublication)?R7StagedVehicle:IsolatedVehicleKey{};
+        if(R7NativeCompletedVehicle.Same(key))R7NativeOrderedPair=witness;
         R7NativePublicationInput=input;
         R7NativePublicationRaster=NativeVehicleStageRaster::Capture(input);
         return r;
@@ -2155,8 +2162,9 @@ int main(){unsigned cases=0;
             if(slot==1){d->onRtRead=nullptr;ExternalAtomicCandidates.simultaneousTargets=1;}
         };
         unsigned rasters=0;
-        InternalPassScope guard;
-        const auto result=R7SeedInactivePair(ExternalAtomicCandidates,&f.d,&f.stock[0],&f.stockZ[0],
+        const auto result=[&](){
+            InternalPassScope guard;
+            return R7SeedInactivePair(ExternalAtomicCandidates,&f.d,&f.stock[0],&f.stockZ[0],
             [&](IDirect3DSurface9* s){return SetRenderTargetHook.stdcall<HRESULT>(&f.d,0u,s);},
             [&](IDirect3DSurface9* s){return SetDepthStencilSurfaceHook.stdcall<HRESULT>(&f.d,s);},
             [&](){++rasters;
@@ -2164,6 +2172,7 @@ int main(){unsigned cases=0;
                 if(fault==5)f.stock[0].onZeroRelease=+[](){ExternalAtomicCandidates.simultaneousTargets=1;};
                 return S_OK;
             },0,1,false,false,true);
+        }();
         assert(result==(fault?R7CandidateSeedResult::DirtyRestore:R7CandidateSeedResult::Seeded));
         assert(rasters==unsigned(!fault||fault>=4));
         if(fault>=1&&fault<=3)assert(!f.d.rtWrites&&!f.d.depthWrites);
@@ -2786,7 +2795,7 @@ int main(){unsigned cases=0;
             return mutation!=2;
         };
         const auto result=f.OrderedNativeStage(33);
-        assert(once&&result==(fault?IsolatedStageResult::Unavailable:IsolatedStageResult::Complete));
+        assert(once&&result==(fault?IsolatedStageResult::DirtyRestore:IsolatedStageResult::Complete));
         assert(rawCalls==(fault?(phase?8u:0u):10u));
         assert(f.stock[0].draws==3&&f.stock[1].draws==3);
         if(fault){assert(restoreErrors==1&&!ExternalAtomicReplayEpoch&&!f.Transfer().handled&&!copyCalls);}
@@ -3703,7 +3712,13 @@ int main(){unsigned cases=0;
         if(fault==1||fault==2){
             assert(!ExternalAtomicReplayEpoch&&!TrackedDepthStencil);
             assert(owner?RightEyeDepth==&f.stockZ[1]:!RightEyeDepth);
-            assert(!f.Transfer().handled);++cases;continue;
+            // A failed/no-op depth bind leaves the stock physical graph
+            // unproved. Transfer must fail closed rather than allow legacy
+            // stock copy to proceed against an unknown attachment.
+            const auto transfer=f.Transfer();
+            assert(transfer.handled&&FAILED(transfer.hr)&&transfer.copyFailed&&
+                !copyCalls&&!fenceCalls&&FrameRightDrawFailed&&FrameStereoIncomplete);
+            ++cases;continue;
         }
         assert(!TrackedDepthStencil&&!f.d.depth&&!R7EffectiveRightEyeDepth()&&RightEyeDepth==&f.stockZ[1]);
         assert(RightDepthSynchronized==oldSync&&RightStencilSynchronized==oldStencil);
