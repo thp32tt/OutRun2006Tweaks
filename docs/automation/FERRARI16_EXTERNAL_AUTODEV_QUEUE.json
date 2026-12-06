@@ -685,17 +685,17 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 307,
-      "latest_material_sha": "fa2ffab590ac05b1b63b5e8533e0af41a123b375",
-      "latest_static_ci": "ITER307_FOCUSED_PHYSICAL_COPY_UPLOAD_DEPTH_RESET_PASS; EXACT_FOUR_GATES_PENDING",
-      "next_focus": "Read exact fa2ffab590ac05b1b63b5e8533e0af41a123b375 regression 47659317280, Build 47659317317, HUD 47659317382, package 47659317303. If any fails, correct the first actual F50 package blocker only. If all four pass, verify exact ZIP manifest/binary hashes, F50-only launcher and isolated install/rollback, confirm private F50 body/glass and combined dashboard inputs; deliver before WAITING_USER_HMD. Keep native admission, physical depth/WVP, atomic pair and stock fallback guards; no other cars or performance."
+      "debug_cycles": 309,
+      "latest_material_sha": "723b9b5617eeaf25ca37ebbb42fc0e3598ec194d",
+      "latest_static_ci": "ITER309_STAGE_TRANSPORT_COMPILE_FIX_COMMITTED_EXACT_FOUR_GATES_PENDING",
+      "next_focus": "Read exact 723b9b5617eeaf25ca37ebbb42fc0e3598ec194d regression 47670710532, Build 47670710558, HUD 47670710602, package 47670710544 once. If any fails correct the first actual F50 executable package blocker; do not bypass production checks or suppress regression cases. If all pass, verify exact ZIP manifest and binary hashes, F50-only launcher/rollback and private F50 body/glass and combined dashboard inputs; deliver before WAITING_USER_HMD. Keep native admission, physical depth/WVP, atomic pair and stock fallback guards. No other cars/performance."
     }
   ],
   "completion_rule": "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA.",
   "rights": "Do not fetch paid or gated assets without permission; no unauthorized redistribution of third-party binaries. Public GitHub contains only patches, scripts, manifests and permissible small evidence; private assets remain outside.",
   "priority_rule": "F50_PLAYABLE_FIRST — F50 한 대 실제 게임 실행 가능한 렌더링 경로 및 독립 테스트 ZIP 완성만 집중. 120fps/성능 최적화 및 다른 15종 확대·자산 작업 제외. A5 최우선, A1~A4는 F50 실행 직접 차단 결함만. 기존 v0.03/ABI/양안 원자성/실제 깊이/stock fallback 및 exact-SHA 필수 CI 보호. HMD UNTESTED.",
   "no_progress_rule": "Continuous EXT16-011 never halts because of unchanged SHA; work on next distinct implementation dependency, no fake changes or repeated verification.",
-  "last_updated_kst": "2026-12-06T23:14:00+09:00",
+  "last_updated_kst": "2026-12-07T01:04:12+09:00",
   "post_static_hmd_work_id": "EXT16-006",
   "recovery_policy": {
     "reason": "2026-11-24 01:08 KST queue prematurely reached HMD-only EXT16-006 while EXT16-001/002/004 remained BLOCKED with independent actionable software defects",
@@ -906,6 +906,26 @@
     },
     "latest_feature_batch": {
       "task_id": "EXT16-011",
+      "iteration": 309,
+      "base_head": "2f4d024f10a2ca49040a0fed2210f6b20e8f1978",
+      "source_material_sha": "723b9b5617eeaf25ca37ebbb42fc0e3598ec194d",
+      "source_commits": [
+        "142dfeb24b821bfed72e46eb716d347fbb2df9f5",
+        "723b9b5617eeaf25ca37ebbb42fc0e3598ec194d"
+      ],
+      "source_blob_sha1": {
+        "tests/r7_external_vehicle_stage_transport_test.py": "0c6e653ecbd0fa971ffe7fe92b38e1ddd9920a8d",
+        ".github/workflows/outrun-exe-hud-inspector.yml": "a419806353a4ce486b7e6e216fde6c3e3fb67bce"
+      },
+      "focus": "F50_PLAYABLE_FIRST A5 direct exact-SHA stage transport regression compile blocker",
+      "implementation": "Align narrow transport fixture with current native auxiliary graph interface; extract real R7SceneTransferScope and retain actual R7IndependentStockRaster/depth hook/transport. Add explicitly inactive receipt boundary doubles (assert unexpected publication/ownership, no invented auxiliary pixels); actual auxiliary owner remains independently exercised by required auxiliary regression. Add native stage transport test path to both HUD exact-SHA push/PR triggers. No production renderer, launcher, ABI, guard, asset or performance changes.",
+      "test": "Iter307 exact regression multicar 146112952100: actual auxiliary 3797, depth bootstrap, explicit surface write 25625, update surface 12802, initial graph 2699 and other preceding tests passed; compile stopped at missing R7NormalNativeColorPublication, R7RetirePendingRawSceneDepth and related graph handoff types/helpers. HLSL passed. New test/CI diff readback verified; local git DNS failure, no N100 load, no new executable test pass claimed.",
+      "ci": "Iter307 fa2ffab590ac05b1b63b5e8533e0af41a123b375 regression 47659317280 FAILURE, Build 47659317317 SUCCESS, HUD 47659317382 SUCCESS, package 47659317303 SUCCESS not approved. Iter309 exact final regression 47670710532, Build 47670710558, package 47670710544 IN_PROGRESS, HUD 47670710602 QUEUED at observation. AI2 scoreboard 2999 +0=2999.",
+      "remaining": "ACTIVE; HMD UNTESTED; no new complete four-gate evidence, no verified delivered ZIP or fresh private F50 input proof. Actual GPU/game path unverified. Direct test/CI-only repair; 20-minute and 85% implementation targets not attained. No production stage or publication feature claimed.",
+      "next_source_action": "Read exact 723b9b5617eeaf25ca37ebbb42fc0e3598ec194d regression 47670710532, Build 47670710558, HUD 47670710602, package 47670710544 once. If any fails correct the first actual F50 executable package blocker; do not bypass production checks or suppress regression cases. If all pass, verify exact ZIP manifest and binary hashes, F50-only launcher/rollback and private F50 body/glass and combined dashboard inputs; deliver before WAITING_USER_HMD. Keep native admission, physical depth/WVP, atomic pair and stock fallback guards. No other cars/performance."
+    },
+    "previous_feature_batch": {
+      "task_id": "EXT16-011",
       "iteration": 307,
       "base_head": "41b08bc4708f2c620205f651c2787c2412487e7f",
       "source_material_sha": "fa2ffab590ac05b1b63b5e8533e0af41a123b375",
@@ -921,25 +941,6 @@
       "ci": "Iter307 exact regression 47659317280 (HLSL and first multicar step PASS, remaining pending), Build 47659317317, HUD 47659317382, package 47659317303 all in progress on last read. AI2 current scoreboard 2997 +0=2997; no new score.",
       "remaining": "ACTIVE; HMD UNTESTED; no full exact four-gate pass or verified delivered ZIP, no fresh private input proof or physical gameplay evidence. Test-only direct blocker repair; 20-minute / 85% implementation targets not attained. No runtime guard removed.",
       "next_source_action": "Read exact fa2ffab590ac05b1b63b5e8533e0af41a123b375 regression 47659317280, Build 47659317317, HUD 47659317382, package 47659317303. If any fails, correct the first actual F50 package blocker only. If all four pass, verify exact ZIP manifest/binary hashes, F50-only launcher and isolated install/rollback, confirm private F50 body/glass and combined dashboard inputs; deliver before WAITING_USER_HMD. Keep native admission, physical depth/WVP, atomic pair and stock fallback guards; no other cars or performance."
-    },
-    "previous_feature_batch": {
-      "task_id": "EXT16-011",
-      "iteration": 306,
-      "base_head": "7e7ed35524ebacfde0f86b061651d73ebba1cb45",
-      "source_material_sha": "f71f19e3a42e26d97cfe7144054c49014498e7f6",
-      "source_commits": [
-        "f71f19e3a42e26d97cfe7144054c49014498e7f6"
-      ],
-      "source_blob_sha1": {
-        "tests/r7_stereo_init_preflight_test.py": "3850192dc780acc48107d5147443d74a93d800d3",
-        ".github/workflows/outrun-exe-hud-inspector.yml": "a7aa3a14e2546268bdc6b70b266cd98242efa48d"
-      },
-      "focus": "F50_PLAYABLE_FIRST A5 exact-SHA package blocker: R7 initial physical eye attachment graph regression",
-      "implementation": "Previous regression passed depth bootstrap but stopped at stale initial CaptureStereoInitState string. Match actual preflight/retirement/private allocation/graph verification/atomic commit ordering; compile real CaptureStereoInitState and R7InitializeRightAttachments + R7VerifyInitialEyeGraph. Preserve capture generation/retry cases; adapt RIGHT attachment tests for real scissor, depthless and sparse MRT graph, physical private clear, restore, per-driver HRESULT and generation/Present/boundary/core-retirement fault, false-success bind/restore. Add HUD push/PR path for exact-SHA gate. No production renderer, caller, ABI, pair guard, launcher or private asset change.",
-      "test": "Iter305 exact regression 47628774819 failed multicar 146016215605 at r7_stereo_init_preflight_test.py:12 ValueError; prior raw/auxiliary 3797/depth bootstrap passes and HLSL PASS. Minimal focused N100 C++17 exact GitHub production-function extraction PASS capture 13 + fresh retry, RIGHT transaction 2699; local container GitHub DNS unavailable. Unchanged middle test suite not rerun on N100; full GitHub CI required.",
-      "ci": "Final iter306 exact f71f19e3a42e26d97cfe7144054c49014498e7f6: Build 47631231711 SUCCESS, HUD 47631231486 SUCCESS, package 47631231516 SUCCESS, regression 47631231487 FAILURE (multicar 146024005000 stale D3DVIEWPORT9 fixture lacks MinZ/MaxZ; HLSL PASS). Package not approved.",
-      "remaining": "No final exact-SHA four-gate pass, verified delivered ZIP, private F50 proof or physical game/HMD test. ACTIVE, HMD UNTESTED. Existing guarded native caller/stage/pair/fallback unchanged; direct CI-only repair, 20-minute and 85% implementation targets not attained. Do not score again or promote prior artifact.",
-      "next_source_action": "Read exact f71f19e3a42e26d97cfe7144054c49014498e7f6 regression 47631231487, Build 47631231711, HUD 47631231486, package 47631231516 once. If regression fails, correct the first actual F50 package blocker only; keep the physical graph readback/retained Z, native WVP, ABI, pair publication and stock fallback guards. If all four pass, verify exact ZIP manifest and binary hashes, F50-only launcher, isolated install/rollback, and private F50 body/glass and combined dashboard inputs; deliver before WAITING_USER_HMD. Until then ACTIVE; no other cars/performance."
     },
     "first_action": "Read latest HEAD and f50_playable_first; inspect actual blocking regression/HUD failures, then complete F50 native path and executable package.",
     "batch_rules": [
@@ -2144,6 +2145,24 @@
         "ci": "Final iter306 exact f71f19e3a42e26d97cfe7144054c49014498e7f6: Build 47631231711 SUCCESS, HUD 47631231486 SUCCESS, package 47631231516 SUCCESS, regression 47631231487 FAILURE (multicar 146024005000 stale D3DVIEWPORT9 fixture lacks MinZ/MaxZ; HLSL PASS). Package not approved.",
         "remaining": "No final exact-SHA four-gate pass, verified delivered ZIP, private F50 proof or physical game/HMD test. ACTIVE, HMD UNTESTED. Existing guarded native caller/stage/pair/fallback unchanged; direct CI-only repair, 20-minute and 85% implementation targets not attained. Do not score again or promote prior artifact.",
         "next_source_action": "Read exact f71f19e3a42e26d97cfe7144054c49014498e7f6 regression 47631231487, Build 47631231711, HUD 47631231486, package 47631231516 once. If regression fails, correct the first actual F50 package blocker only; keep the physical graph readback/retained Z, native WVP, ABI, pair publication and stock fallback guards. If all four pass, verify exact ZIP manifest and binary hashes, F50-only launcher, isolated install/rollback, and private F50 body/glass and combined dashboard inputs; deliver before WAITING_USER_HMD. Until then ACTIVE; no other cars/performance."
+      },
+      {
+        "task_id": "EXT16-011",
+        "iteration": 307,
+        "base_head": "41b08bc4708f2c620205f651c2787c2412487e7f",
+        "source_material_sha": "fa2ffab590ac05b1b63b5e8533e0af41a123b375",
+        "source_commits": [
+          "fa2ffab590ac05b1b63b5e8533e0af41a123b375"
+        ],
+        "source_blob_sha1": {
+          "tests/r7_stereo_init_preflight_test.py": "ecc25002d5d722e1ca943513fc943a65188f5a95"
+        },
+        "focus": "F50_PLAYABLE_FIRST A5: direct exact-SHA regression blocker",
+        "implementation": "Repair stale regression fixtures against current production R7 functions: real viewport depth fields, WVP serial guard, guarded physical copy signature and actual witness Check, live physical RT/Z/scissor/WVP getters, exact leases, owner/generation/Present/boundary revocation semantics, actual retention discard/retain tags and live-proof in-flight state. Preserve case matrices; assertions 503 -> 520. Re-read existing F50 selection ID2/17 -> native ordered opaque/glass stage -> pair publication with stock reserve -> isolated PBR launcher and package instructions. No new production renderer/launcher/asset changes or guard weakening.",
+        "test": "Focused exact GitHub production-function extraction compiled and ran on N100 (local container GitHub DNS unavailable; no full N100 build). Inactive pair PASS; explicit surface write 25625 PASS; update surface 12802 PASS; depth retention 1408 + seed/replay/malformed PASS; PresentEx 2048, ResetEx 8192, swapchain 2176, direct reset core 512, R9 1024, R13 64, R22 192, R33 64, R32 64, UP generation restore 193 PASS. Unchanged earlier capture/right transaction previously verified; full CI still required.",
+        "ci": "Iter307 exact regression 47659317280 (HLSL and first multicar step PASS, remaining pending), Build 47659317317, HUD 47659317382, package 47659317303 all in progress on last read. AI2 current scoreboard 2997 +0=2997; no new score.",
+        "remaining": "ACTIVE; HMD UNTESTED; no full exact four-gate pass or verified delivered ZIP, no fresh private input proof or physical gameplay evidence. Test-only direct blocker repair; 20-minute / 85% implementation targets not attained. No runtime guard removed.",
+        "next_source_action": "Read exact fa2ffab590ac05b1b63b5e8533e0af41a123b375 regression 47659317280, Build 47659317317, HUD 47659317382, package 47659317303. If any fails, correct the first actual F50 package blocker only. If all four pass, verify exact ZIP manifest/binary hashes, F50-only launcher and isolated install/rollback, confirm private F50 body/glass and combined dashboard inputs; deliver before WAITING_USER_HMD. Keep native admission, physical depth/WVP, atomic pair and stock fallback guards; no other cars or performance."
       }
     ]
   },
