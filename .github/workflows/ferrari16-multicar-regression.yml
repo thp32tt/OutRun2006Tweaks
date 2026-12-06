@@ -503,22 +503,27 @@ jobs:
           git fetch --depth=1 origin 2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7
           test -z "$(git diff --name-only 2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7 HEAD -- vrhost src/vr/game/quest_cockpit_v2_runtime.hpp src/vr/game/quest_cockpit_v2_native_frame.hpp Start-OutRun.cmd)"
 
-      - name: Restrict stereo changes to reviewed R7 R30 R33, exact R9 R22 R23 R29 and typed R32 bridge
+      - name: Restrict stereo changes to reviewed native F50 owner paths and exact typed bridges
         shell: bash
         run: |
           set -euo pipefail
           changed="$(git diff --name-only 2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7 HEAD -- src/vr/d3d9)"
-          if grep -Ev '^src/vr/d3d9/(stereo_renderer(\.cpp|_r(7\.inc|13\.cpp|22\.cpp|23\.cpp|29\.cpp|30\.cpp|30_r26_safe\.cpp|32\.cpp|33\.cpp))|r30_particle_(dual_eye_ring|upload_policy)\.hpp|depth_clear_replay_stamp\.hpp)$' <<< "$changed" | grep -q .; then
+          if grep -Ev '^src/vr/d3d9/(stereo_renderer(\.cpp|_r(7\.inc|13\.cpp|22\.cpp|23\.cpp|29\.cpp|30\.cpp|30_r26_safe\.cpp|31\.cpp|32\.cpp|33\.cpp))|internal_wvp_write\.hpp|r30_particle_(dual_eye_ring|upload_policy)\.hpp|depth_clear_replay_stamp\.hpp)$' <<< "$changed" | grep -q .; then
             echo "$changed"
             exit 1
           fi
-          # Iter71 R9/R23 baseline integration: allow only the exact reviewed blobs.
-          test "$(git hash-object src/vr/d3d9/stereo_renderer.cpp)" = b33922b68924bd2433d9dba062ef5dd1a2268586
+          # Exact prior native F50 changes: R9 tracked Z handoff/pair publication (iter249),
+          # R31 WVP cache ownership (iter227), one-shot physical WVP writer (iter226).
+          # Keep the allowlist closed and byte-pin both newly listed paths.
+          test "$(git hash-object src/vr/d3d9/stereo_renderer_r31.cpp)" = ec065f53faceed0002df27d7f5e1602c16669ddd
+          test "$(git hash-object src/vr/d3d9/internal_wvp_write.hpp)" = 9a58bb15d65d215adfb912eea083a5b7c17c07e0
+          # Iter71 R22/R23 baseline integration: retain exact unchanged blobs.
+          test "$(git hash-object src/vr/d3d9/stereo_renderer.cpp)" = 806d5d6bd8e043b95f6033a48c132e37ab380476
           test "$(git hash-object src/vr/d3d9/stereo_renderer_r22.cpp)" = 3941c90c7d49a3b3b1c377970b93540fa3b18ed4
           test "$(git hash-object src/vr/d3d9/stereo_renderer_r23.cpp)" = cfdeee7950b47432797784003371dd5230967b71
           # A4: exact reviewed R30-safe raw candidate integration, including HUD/UP.
-          # Iter193: pin the captured physical-frame owner across both eyes.
-          test "$(git hash-object src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp)" = be2251c9792a711ce19e0babd7ee9da0958d2d45
+          # Retain exact captured frame owner and subsequent native outer clip capture/restore (6804d109).
+          test "$(git hash-object src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp)" = 0d653459472914ca7d5aa0c23737f180753448f9
           # Only these exact reviewed R30 transaction helper blobs are allowed.
           # Further byte changes fail closed; the R32 bridge guard remains.
           test "$(git hash-object src/vr/d3d9/r30_particle_dual_eye_ring.hpp)" = 55832210c09cff2c4940d7a06745b15f09284243
@@ -546,8 +551,9 @@ jobs:
           # Iter88: exact reviewed R13 reset notification scope and pose-latch retirement, including
           # the prior clear receipt and automatic-depth invalidation changes.
           # Iter142: exact reviewed per-slot GPU-completion ACK reader and
-          # overlay install/retire wiring. All other R13 bytes stay pinned.
-          assert subprocess.check_output(['git','hash-object',r13path]).strip() == b'5516019a335bd0cf797568e1957642a0ae88a1d5', 'Unreviewed R13 change'
+          # overlay install/retire wiring; iter238 also binds each ACK/EVENT to its producer receipt.
+          # All other R13 bytes stay pinned.
+          assert subprocess.check_output(['git','hash-object',r13path]).strip() == b'1421863ef6c69ca1a0af1a2352338ee6a890c84e', 'Unreviewed R13 change'
           # R29 raw wrappers bypass R7 ExecuteStereoDraw. Permit exactly
           # four calls to its existing LEFT receipt revocation helper.
           r29path = 'src/vr/d3d9/stereo_renderer_r29.cpp'
@@ -579,8 +585,8 @@ jobs:
               before, after = before.replace(b'\n',nl29), after.replace(b'\n',nl29)
               assert expected29.count(before) == 1
               expected29 = expected29.replace(before,after,1)
-          # A3 batch: pin the exact reviewed R29 direct-ring transfer integration.
-          assert subprocess.check_output(['git','hash-object',r29path]).strip() == b'5c58b2199dedaae59ad351caf902719492be9d1b', 'Unreviewed R29 change'
+          # Pin exact R29 direct-ring, WVP/stock restore and slot receipt ownership through iter239.
+          assert subprocess.check_output(['git','hash-object',r29path]).strip() == b'6e871b18af5772f53909dd9bba71a76d5b214435', 'Unreviewed R29 change'
           paths = {
               'src/vr/d3d9/stereo_renderer_r32.cpp': ('R32Review', False),
               'src/vr/core/r32_review_api.hpp': ('R32Review', True),
@@ -620,8 +626,8 @@ jobs:
               expected = expected_bridge(old, prefix, header)
               actual = Path(path).read_bytes()
               if path.endswith('stereo_renderer_r32.cpp'):
-                  # Iter87 + reviewed R29/R32 scope restore integration (Iter193).
-                  assert subprocess.check_output(['git','hash-object',path]).strip() == b'2a6ac3d86f708d7af615ea88f8ec3e550f4cc135', 'Unreviewed R32 lifecycle change'
+                  # Pin R32 scope restore + WVP writer, clip, device and ACK ownership through iter239.
+                  assert subprocess.check_output(['git','hash-object',path]).strip() == b'063ee0a13544208beee7fdfd4118fab78ea91869', 'Unreviewed R32 lifecycle change'
               elif path.endswith('r30_support_api.hpp'):
                   # Iter112: exact typed generation stamp and owner submission bridge.
                   assert subprocess.check_output(['git','hash-object',path]).strip() == b'a49baf80f8e6dddaf2c19c50045290d04a7acdc6', 'Unreviewed R30 submission bridge'
@@ -638,7 +644,7 @@ jobs:
                   expected = expected.replace(before, b'bool skipSavedViewportRestore, const R29OwnerEyeScope& scope) noexcept;', 1)
                   assert actual == expected, 'Unreviewed baseline bridge change: ' + path
                   assert actual + b'\n// unauthorized change\n' != expected
-          assert subprocess.check_output(['git','hash-object','src/vr/core/r29_owner_api.hpp']).strip() == b'f48ea8ef096d76fcf258aeb29b83a993a62e6e7d', 'Unreviewed R29 submission API'
+          assert subprocess.check_output(['git','hash-object','src/vr/core/r29_owner_api.hpp']).strip() == b'a4567a9c7760cc116110066d96124fd8b0b7ca13', 'Unreviewed R29 submission API'
           print('EXACT_R32_TYPED_BRIDGE_ONLY_PASS')
           PY
 
