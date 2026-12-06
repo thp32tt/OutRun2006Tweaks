@@ -35,6 +35,7 @@ on:
       - 'tests/r7_auxiliary_fill_provenance_test.py' # Required exact-SHA F50 retained-depth/stock fallback regression.
       - 'tests/r7_depth_bootstrap_restore_test.py' # Required exact-SHA F50 depth/stock restoration regression.
       - 'tests/r7_stereo_init_preflight_test.py' # Required exact-SHA F50 initial eye graph restoration regression.
+      - 'tests/r7_external_vehicle_stage_transport_test.py' # Required exact-SHA F50 native stage/transport regression.
       - 'src/vr/game/outrun_renderer.cpp'
       - 'src/vr/settings.cpp'
       - 'src/vr/game/render_semantics.hpp'
@@ -100,6 +101,7 @@ on:
       - 'tests/r7_auxiliary_fill_provenance_test.py' # Required exact-SHA F50 retained-depth/stock fallback regression.
       - 'tests/r7_depth_bootstrap_restore_test.py' # Required exact-SHA F50 depth/stock restoration regression.
       - 'tests/r7_stereo_init_preflight_test.py' # Required exact-SHA F50 initial eye graph restoration regression.
+      - 'tests/r7_external_vehicle_stage_transport_test.py' # Required exact-SHA F50 native stage/transport regression.
       - 'src/vr/game/outrun_renderer.cpp'
       - 'src/vr/settings.cpp'
       - 'src/vr/game/render_semantics.hpp'
