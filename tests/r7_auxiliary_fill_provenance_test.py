@@ -4178,11 +4178,40 @@ int main(){
     const bool positive=!fault||(!depthMode&&(fault==5||fault==6));
     if(positive){
      assert(R7AuxiliaryFill.Current()&&replay.sharedAuxiliary==2&&!replay.openRasterTicket);
-     assert(R7ExecuteAuxiliaryTargetBind(&game,2,[&](){game.rt[2]=nullptr;return S_OK;},nullptr,true)==S_OK);
-     assert(R7ExecuteAuxiliaryTargetBind(&game,0,[&](){game.rt[0]=TrackedRenderTarget=&left;return S_OK;},&left,true)==S_OK);
+     const auto beforeRt=game.binds,beforeZ=game.depthBinds;
+     if(depthMode){
+      // A raw native INTZ producer cannot use the depthless normal
+      // handoff while its original Z is still bound. The raw owner
+      // detaches Z/MRT, restores main RT/Z, then the actual normal hooks
+      // adopt the physical graph without changing shadows prematurely.
+      {
+       InternalPassScope upper;
+       assert(SetDepthStencilSurfaceDest(&game,nullptr)==S_OK);
+       assert(!game.depth&&TrackedDepthStencil==&auxZ&&R7AuxiliaryFill.Current());
+       assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);
+       assert(R7SharedInputIdentity(&third).Valid()&&!R7SharedInputIdentity(&aux).Valid());
+       assert(SetRenderTargetDest(&game,0,&left)==S_OK);
+       assert(SetDepthStencilSurfaceDest(&game,&ld)==S_OK);
+      }
+      assert(game.rt[0]==&left&&game.depth==&ld&&TrackedRenderTarget==&aux&&TrackedDepthStencil==&auxZ);
+      assert(R7SharedInputIdentity(&aux).Valid()&&R7SharedInputIdentity(&third).Valid());
+      assert(SetRenderTargetDest(&game,0,&left)==S_OK);
+      assert(SetDepthStencilSurfaceDest(&game,&ld)==S_OK);
+      assert(game.binds==beforeRt+3&&game.depthBinds==beforeZ+3);
+     }else{
+      assert(SetRenderTargetDest(&game,2,nullptr)==S_OK);
+      assert(R7SharedInputIdentity(&third).Valid()&&!R7SharedInputIdentity(&aux).Valid());
+      assert(SetRenderTargetDest(&game,0,&left)==S_OK);
+      assert(SetDepthStencilSurfaceDest(&game,&ld)==S_OK);
+      assert(game.binds==beforeRt+2&&game.depthBinds==beforeZ+1);
+     }
+     assert(game.rt[0]==TrackedRenderTarget&&TrackedRenderTarget==&left&&
+         game.depth==TrackedDepthStencil&&TrackedDepthStencil==&ld&&!game.rt[2]);
+     assert(ExternalAtomicReplayEpoch==PresentEpoch&&!replay.failed&&!ExternalAtomicCandidates.sceneTransferInFlight);
      assert(R7SharedInputIdentity(&aux).Valid()&&R7SharedInputIdentity(&third).Valid());
+     assert(!R7SharedInputIdentity(&auxZ).Valid());
      assert(R7SharedSamplerTextureCurrent(&game,&texture));
-     game.samples[0]=&texture;game.depth=TrackedDepthStencil=&ld;
+     game.samples[0]=&texture;
      bool dirty=false;unsigned consumed=0;
      auto consume=[&](){++consumed;assert(game.samples[0]==&texture);return S_OK;};
      assert(R7ExecuteSceneSamplerDraw(&game,0,consume,dirty)==S_OK&&!dirty&&consumed==1);
