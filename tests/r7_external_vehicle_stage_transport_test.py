@@ -66,6 +66,8 @@ right_depth_allocate=r7[a:r7.index("bool InitializeAuxRenderTargetState(",a)]
 a=r7.index("HRESULT __stdcall SetDepthStencilSurfaceDest(")
 depth_bind=r7[a:r7.index("HRESULT __stdcall QueryIssueDest(",a)].replace("__stdcall ","")
 independent_witness=r7[r7.index("        struct R7IndependentStockRaster {"):r7.index("        template<class Draw>\n        HRESULT R7ExecuteAuxiliaryRaster")]
+a=r7.index("        struct R7SceneTransferScope {")
+scene_transfer_scope=r7[a:r7.index("        // The deferred graph is independent",a)]
 r9=(root/"src/vr/d3d9/stereo_renderer.cpp").read_text()
 a=r9.index("HRESULT __stdcall SetDepthStencilSurfaceDestR9(")
 r9_depth_bind=r9[a:r9.index("HRESULT __stdcall SetRenderTargetDestR9(",a)].replace("__stdcall ","")
@@ -497,6 +499,42 @@ struct R7SceneBindingProof {
 };
 unsigned rawAuxDepthCalls=0;
 struct R7IndependentStockRaster;
+// The transport fixture has no auxiliary creation tags or detached INTZ
+// receipt. Keep its existing physical main-eye witness and depth hook real.
+// The exact auxiliary graph, normal first bind, Clear and publication owners
+// are exercised in r7_auxiliary_fill_provenance_test.py (required CI).
+// These inactive-boundary doubles must never manufacture a publication.
+struct R7NormalNativeColorPublication {
+    bool armed=false;
+    ~R7NormalNativeColorPublication(){assert(!armed);}
+};
+struct R7RawSceneDepthHandoff {IDirect3DDevice9* device=nullptr;} R7RawSceneDepthPending{};
+struct R7RawSceneShadowCompletion {
+    IDirect3DDevice9* device;
+    R7RawSceneDepthHandoff initial{};
+    bool adopted=false;
+    template<class Current>bool VerifyFreshDepth(Current owner) noexcept {
+        assert(!initial.device);return owner();
+    }
+    template<class Current>bool VerifyFirstTaggedAfterWitness(Current owner,const R7IndependentStockRaster&) noexcept {
+        assert(!initial.device);return owner();
+    }
+    ~R7RawSceneShadowCompletion(){assert(!initial.device&&!adopted);}
+};
+bool R7RawSceneDepthHandoffEligible(IDirect3DDevice9*,IDirect3DSurface9*) noexcept {
+    assert(!R7RawSceneDepthPending.device);return false;
+}
+bool R7RetirePendingRawSceneDepth(IDirect3DDevice9*) noexcept {
+    assert(!R7RawSceneDepthPending.device);return false;
+}
+bool R7FirstNormalIndependentBindCandidate(IDirect3DDevice9*,UINT,IDirect3DSurface9*) noexcept {return false;}
+template<class Bind>bool R7TryRawSceneDetachedGraphBind(IDirect3DDevice9*,UINT,IDirect3DSurface9*,Bind&,HRESULT&,
+    R7IndependentStockRaster*,R7RawSceneDepthHandoff*) noexcept {assert(false);return false;}
+template<class Current>bool R7FinishNormalNativeColorPublication(IDirect3DDevice9*,R7NormalNativeColorPublication&,
+    const R7IndependentStockRaster&,Current) noexcept {assert(false);return false;}
+template<class Raster>bool R7TryNormalFirstIndependentRaster(IDirect3DDevice9*,Raster&,HRESULT&,bool,DWORD,bool,D3DCOLOR,float,DWORD) noexcept {
+    assert(!R7RawSceneDepthPending.device);return false;
+}
 // Raw independent handoff is exercised in the auxiliary producer fixture.
 bool R7RawIndependentHandoffEligible(IDirect3DDevice9*,UINT,IDirect3DSurface9*) noexcept{return false;}
 template<class Bind>HRESULT R7ExecuteAuxiliaryDepthBind(IDirect3DDevice9*,IDirect3DSurface9* requested,bool,Bind&& bind,R7IndependentStockRaster* witness=nullptr);
@@ -4503,7 +4541,7 @@ D3DMATRIX R30SupportProjectionFromFov(const D3DMATRIX& m,const OutRunVR::SharedF
 D3DMATRIX R30SupportMultiplyMatrix(const D3DMATRIX& a,const D3DMATRIX& b){return MultiplyMatrix(a,b);}
 D3DMATRIX R30SupportTransposeMatrix(const D3DMATRIX& m){D3DMATRIX t{};for(unsigned i=0;i<4;++i)for(unsigned j=0;j<4;++j)t.m[i][j]=m.m[j][i];return t;}
 '''
-    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+independent_witness+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+ring_release+right_depth_allocate+depth_bind_support+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+clear_support+upper_clear+upper_support+r31_fixture+r31_fields+r31_build+upper_guard+upper_callback+upper_r33+rank_capture+upper_r30+upper_f11+upper_shader_r30+upper_shader_r33+stock_wait+stock_completion+cases)
+    cpp.write_text(stub+types+gpu_stub+seed+seal+revoke+native_predicate+graph_verify+scene_transfer_scope+independent_witness+native_replay_eye+actual_up+native_omit+wvp_restore+right_restore+owner_decl+owner_impl+split_stream+safe_raw+stock_copy+transfer+resolve+completion+publisher+ring_release+right_depth_allocate+depth_bind_support+depth_bind+r9_depth_bind+actual_publish+select+stage+native_api+r13_resolve+r29_poll+r29_copy+r32_support+r22_restore_support+r22_capture+r22_restore+r32_restore_support+r32_restore+r32_resolve+clear_support+upper_clear+upper_support+r31_fixture+r31_fields+r31_build+upper_guard+upper_callback+upper_r33+rank_capture+upper_r30+upper_f11+upper_shader_r30+upper_shader_r33+stock_wait+stock_completion+cases)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror","-pedantic","-I",str(root),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
