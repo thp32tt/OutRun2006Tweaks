@@ -164,7 +164,7 @@ constexpr unsigned D3DVS_VERSION(unsigned a,unsigned b){return (a<<8)|b;}
 using DWORD=unsigned;
 struct D3DCAPS9 {UINT NumSimultaneousRTs=1;DWORD DevCaps2=3,VertexShaderVersion=D3DVS_VERSION(3,0);};
 struct D3DSURFACE_DESC {UINT Width=0,Height=0,Format=0,MultiSampleType=0,MultiSampleQuality=0;};
-struct D3DVIEWPORT9 {UINT X=0,Y=0,Width=0,Height=0;};
+struct D3DVIEWPORT9 {UINT X=0,Y=0,Width=0,Height=0;float MinZ=0.0f,MaxZ=1.0f;};
 struct RECT {int left=0,top=0,right=1920,bottom=1080;};
 struct IDirect3DSurface9 {
     D3DSURFACE_DESC desc{};
@@ -653,7 +653,7 @@ assert "ExecuteStereoDraw(device,call,true,true,true);" in iup
 assert "R7ExecuteRawCandidateVb(device,call,true);" in up
 assert "R7ExecuteRawCandidateVb(device,call,true,true);" in iup
 assert "InternalStereoPass&&!OutRunVR::DinoSidecar::ActiveExternalStereoMesh" in up and "InternalStereoPass&&!OutRunVR::DinoSidecar::ActiveExternalStereoMesh" in iup
-assert "[&](){return drawCall();},eye,1,false,omitRaster,true," in source
+assert "[&](){return writerCurrent()?drawCall():E_FAIL;},eye,1,false,omitRaster,true," in source
 assert "if(changed&&TargetIsBackBuffer()&&!resumed)ExternalAtomicReplayEpoch=0;" in source
 assert "if(changed&&!resumed&&StereoResourcesReady&&TargetIsBackBuffer())" in source
 assert "ExternalAtomicReplayEpoch=0;" in clear
@@ -666,7 +666,8 @@ sem=Path("src/vr/game/render_semantics.hpp").read_text()
 cmd=sem[sem.index("    struct PhysicalDrawCommand final"):sem.index("    // An ambiguous screen draw")]
 native_header=Path("src/vr/game/external_car_native_stock_replay.hpp").read_text()
 transaction=Path("src/vr/game/external_car_isolated_transaction.hpp").read_text()
-native_types=transaction.replace('#pragma once','')+native_header.replace('#pragma once','').replace('#include "external_car_isolated_transaction.hpp"','')
+native_types=transaction.replace('#pragma once','')+'\n'+native_header.replace('#pragma once','').replace('#include "external_car_isolated_transaction.hpp"','')+'\n'
+wvp=Path("src/vr/d3d9/internal_wvp_write.hpp").read_text().replace('#pragma once','')+'\n'
 semantic=r'''namespace OutRunVR::GameSemantic {
  enum class RenderScope : std::uint8_t { None,SceneEffect,SkyGlow,WorldParticle,WorldBillboard,ProjectedWorldMarker2D,ProjectedScreenEffect2D,ReflectionCube,ScreenOverlay2D,ScreenHud,WorldSky };
  enum class ProducerToken : std::uint8_t { None,CarBaseShadow,OutRunHudText,RankMarkerSprani,LensFlareCentre };
@@ -685,22 +686,41 @@ native_stamp=source[source.index("bool R7NativeNonBodyCommand("):source.index("b
 copy_stub=r'''
 #include <cassert>
 #include <atomic>
+#include <array>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
-using HRESULT=int;
-constexpr HRESULT S_OK=0,E_FAIL=-1;
+using HRESULT=int;using UINT=unsigned;
+constexpr HRESULT S_OK=0,E_FAIL=-1,D3DERR_NOTFOUND=-2;
+constexpr unsigned D3DCLEAR_TARGET=1,D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4;
 bool FAILED(HRESULT h){return h<0;}
-struct IDirect3DDevice9{};struct IDirect3DSurface9{};
-IDirect3DDevice9 game,other;
+bool SUCCEEDED(HRESULT h){return h>=0;}
+struct D3DSURFACE_DESC{UINT Width=800,Height=600,Format=1,MultiSampleType=0,MultiSampleQuality=0,Usage=1,Pool=0;};
+struct D3DVIEWPORT9{UINT X=0,Y=0,Width=800,Height=600;float MinZ=0,MaxZ=1;};
+struct RECT{int left=0,top=0,right=800,bottom=600;};
+struct IDirect3DSurface9{
+    unsigned refs=0;
+    void AddRef(){++refs;}
+    void Release(){assert(refs);--refs;}
+    HRESULT GetDesc(D3DSURFACE_DESC* d){*d={};return S_OK;}
+};
+template<class T>void ReleaseCom(T*& p){if(p){p->Release();p=nullptr;}}
 IDirect3DSurface9 left,right,ld,rd,cl,cr,czl,czr,unknown;
+struct IDirect3DDevice9{
+    HRESULT GetRenderTarget(UINT slot,IDirect3DSurface9** out){assert(slot==0);*out=&left;(*out)->AddRef();return S_OK;}
+    HRESULT GetDepthStencilSurface(IDirect3DSurface9** out){*out=&ld;(*out)->AddRef();return S_OK;}
+    HRESULT GetViewport(D3DVIEWPORT9* v){*v={};return S_OK;}
+    HRESULT GetScissorRect(RECT* r){*r={};return S_OK;}
+    HRESULT GetVertexShaderConstantF(UINT first,float* out,UINT count){assert(first==64&&count==4);for(unsigned i=0;i<16;++i)out[i]=0;return S_OK;}
+} game,other;
 auto* BackBuffer=&left;auto* RightEyeSurface=&right;
-auto* TrackedDepthStencil=&ld;auto* RightEyeDepth=&rd;
-struct Pair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
+auto* TrackedRenderTarget=&left;auto* TrackedDepthStencil=&ld;auto* RightEyeDepth=&rd;
+struct R7AtomicCandidatePair{struct Eye{IDirect3DSurface9* color;IDirect3DSurface9* depth;};
     Eye eyes[2]{{&cl,&czl},{&cr,&czr}};IDirect3DDevice9* device=&game;
-    std::uint64_t generation=1;
+    std::uint64_t generation=1;UINT simultaneousTargets=1;
     IDirect3DSurface9* provenLiveColor[2]{&left,&right};
     IDirect3DSurface9* provenLiveDepth[2]{&ld,&rd};
-    struct Copy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DSurface9* stockDepth=nullptr,*mirrorDepth=nullptr;} sceneCopies[8]{};
+    struct SceneCopy{IDirect3DSurface9* stock=nullptr,*mirror=nullptr;IDirect3DSurface9* stockDepth=nullptr,*mirrorDepth=nullptr;} sceneCopies[8]{};
     struct SharedSample{std::uint64_t id=0,epoch=0,boundary=0;IDirect3DSurface9* surface=nullptr;std::uint64_t generation=0;} sharedSamples[8]{};
  void ClearSharedSamples(){for(auto& e:sharedSamples)e={};}
 } ExternalAtomicCandidates;
@@ -710,9 +730,20 @@ std::uint64_t ExternalAtomicReplayEpoch=9,PresentEpoch=9,R7CandidateBoundarySeri
 std::uint64_t FrameStereoPoseSequence=7;bool R7CandidateReadbackCovered=true;
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 bool FrameStereoIncomplete=false,FrameRightDrawFailed=false;
+bool InternalStereoPass=false,RightDepthSynchronized=true,RightStencilSynchronized=true;
 bool IsGameDevice(IDirect3DDevice9* d){return d==&game;}
 void R7ForgetSharedSurface(IDirect3DDevice9*,IDirect3DSurface9*) noexcept{}
+// The old endpoint matrix has no shared or offscreen source. Do not certify
+// those paths here; the real auxiliary provenance suite exercises them.
+bool R7AuxiliarySurfaceEligible(IDirect3DSurface9*) noexcept{assert(false);return false;}
+struct R7AuxiliaryFillProof{std::uint64_t id=0,serial=0;};
+bool R7RevalidateAuxiliaryWrite(IDirect3DDevice9*,IDirect3DSurface9*,const R7AuxiliaryFillProof&,bool) noexcept{assert(false);return false;}
+bool R7RetirePendingRawSceneDepth(IDirect3DDevice9*) noexcept{return false;} // no pending raw scene in this fixture
 '''
+# Compile the actual main graph Check, not the old unguarded copy signature.
+# Offscreen-specific methods are exercised by r7_auxiliary_fill_provenance_test.py.
+witness_start=source.index("struct R7ExplicitWriteWitness {")
+copy_witness=source[witness_start:source.index("bool OffscreenLeasesCurrent(",witness_start)]+"};\n"
 copy_cases=r'''
 int main(){
     IDirect3DSurface9* surfaces[]{nullptr,&left,&right,&ld,&rd,&cl,&cr,&czl,&czr,&unknown};
@@ -734,14 +765,16 @@ int main(){
         const bool liveFail=mask&32,replayFail=mask&64;
         const bool mirror=active&&eye&&known&&!(mask&24)&&!liveFail;
         unsigned calls=0;
-        auto write=[&](IDirect3DSurface9* a,IDirect3DSurface9* b){
-            ++calls;
+        auto write=[&](IDirect3DSurface9* a,IDirect3DSurface9* b,auto validate){
+            assert(validate());++calls;
             if(calls==1){assert(a==s&&b==d);return liveFail?E_FAIL:S_OK;}
             assert(mirror&&calls==2&&b==(di==1?&cl:&cr));
             assert(a==(mode?nullptr:(si==1?&cl:&cr)));
             return replayFail?E_FAIL:S_OK;
         };
-        const auto hr=R7ExecuteAtomicSurfaceWrite(device,s,d,mode!=0,write);
+        R7ExplicitWriteWitness witness{device};assert(witness.Check());
+        const auto hr=R7ExecuteAtomicSurfaceWrite(device,s,d,mode!=0,write,witness);
+        assert(!left.refs&&!right.refs&&!ld.refs&&!rd.refs&&!cl.refs&&!cr.refs&&!czl.refs&&!czr.refs&&!unknown.refs);
         assert(hr==(liveFail?E_FAIL:S_OK)&&calls==1u+unsigned(mirror));
         const bool escapingRead=!mode&&si>=1&&si<=8&&!eye;
         const bool invalid=active&&(protectedWrite||escapingRead||(eye&&(!mirror||replayFail)));
@@ -753,9 +786,12 @@ int main(){
     StereoBaseCallbacksArmed=true;FrameStereoIncomplete=FrameRightDrawFailed=false;
     ExternalAtomicReplayEpoch=9;ExternalAtomicCandidates.device=&other;
     unsigned calls=0;
+    R7ExplicitWriteWitness wrongOwner{&game};assert(wrongOwner.Check());
     assert(R7ExecuteAtomicSurfaceWrite(&game,nullptr,&left,true,
-        [&](auto*,auto*){++calls;return S_OK;})==S_OK);
-    assert(calls==1&&ExternalAtomicReplayEpoch==0);
+        [&](auto*,auto*,auto){++calls;return S_OK;},wrongOwner)==E_FAIL);
+    // Incoherent candidate ownership is not a verified stock destination.
+    // Do not touch the other device's receipt or issue a stale physical write.
+    assert(calls==0&&ExternalAtomicReplayEpoch==9);
     // A successful physical call may retire or replace the pair before
     // returning, even if a new receipt uses the same numeric epoch.
     unsigned interruptions=0;
@@ -768,8 +804,8 @@ int main(){
         BackBuffer=&left;RightEyeSurface=&right;
         PresentEpoch=ExternalAtomicReplayEpoch=9;
         calls=0;
-        auto write=[&](IDirect3DSurface9* a,IDirect3DSurface9* b){
-            ++calls;
+        auto write=[&](IDirect3DSurface9* a,IDirect3DSurface9* b,auto validate){
+            assert(validate());++calls;
             if(calls==1){assert(a==(fill?nullptr:&left)&&b==&right);}
             else{assert(a==(fill?nullptr:&cl)&&b==&cr);}
             if(calls==phase){
@@ -784,10 +820,12 @@ int main(){
             }
             return S_OK;
         };
-        assert(R7ExecuteAtomicSurfaceWrite(&game,fill?nullptr:&left,&right,fill,write)==S_OK);
+        R7ExplicitWriteWitness witness{&game};assert(witness.Check());
+        assert(R7ExecuteAtomicSurfaceWrite(&game,fill?nullptr:&left,&right,fill,write,witness)==S_OK);
         const bool relevant=!(fill&&mode==5);
         assert(calls==(phase==1&&relevant?1u:2u));
-        assert(ExternalAtomicReplayEpoch==(relevant?0u:9u));
+        assert(ExternalAtomicReplayEpoch==(mode<=2?PresentEpoch:(relevant?0u:9u)));
+        assert(!left.refs&&!right.refs&&!cl.refs&&!cr.refs&&!ld.refs);
         ++interruptions;
     }
     assert(interruptions==24);
@@ -804,8 +842,8 @@ assert "FrameStereoMetadata={};ExternalAtomicReplayEpoch=0;if(++PresentEpoch" in
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"explicit_surface.cpp"
     exe=Path(temp)/"explicit_surface"
-    cpp.write_text(native_types+semantic+copy_stub+seal+native_stamp+source[source.index("int R7SceneAuxiliarySource("):source.index("bool R7SceneStandaloneProof(",source.index("int R7SceneAuxiliarySource("))]+r"""OutRunVR::DinoSidecar::NativeSharedAuxiliaryInput R7SharedInputIdentity(IDirect3DSurface9*) noexcept{return {};}
-"""+copy_owner+copy_cases)
+    cpp.write_text(native_types+wvp+semantic+copy_stub+seal+native_stamp+source[source.index("int R7SceneAuxiliarySource("):source.index("bool R7SceneStandaloneProof(",source.index("int R7SceneAuxiliarySource("))]+r"""OutRunVR::DinoSidecar::NativeSharedAuxiliaryInput R7SharedInputIdentity(IDirect3DSurface9*,std::uint64_t=0) noexcept{assert(false);return {};}
+"""+copy_witness+copy_owner+copy_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
@@ -817,8 +855,8 @@ assert upload_owner.count("UpdateSurfaceHook.stdcall<HRESULT>")==1
 assert upload_owner.index("const HRESULT hr=UpdateSurfaceHook.stdcall<HRESULT>") < upload_owner.index("return hr;")
 upload_stub=r'''
 #define __stdcall
-struct RECT{int token;};struct POINT{int token;};
-const RECT rect{123};const POINT point{456};
+struct POINT{int token;};
+const RECT rect{123,1,800,600};const POINT point{456};
 IDirect3DDevice9* expectedDevice=nullptr;
 IDirect3DSurface9 *expectedSource=nullptr,*expectedDestination=nullptr;
 const RECT* expectedRect=nullptr;const POINT* expectedPoint=nullptr;
@@ -981,14 +1019,14 @@ IDirect3DSurface9 *TrackedDepthStencil=&left,*RightEyeDepth=&right,
 IDirect3DSurface9* R7EffectiveRightEyeDepth() noexcept{return TrackedDepthStencil?RightEyeDepth:nullptr;}
 bool R7NativeOrderedMainScreenAllowed(bool=false,bool=false){return true;}
 struct RECT{};
-struct Pair{
+struct R7AtomicCandidatePair{
     struct Desc{D3DFORMAT Format=3;}depthDesc;
     IDirect3DSurface9* provenLiveColor[2]{};
     IDirect3DSurface9* provenLiveDepth[2]{};
     struct Eye{IDirect3DSurface9 *color=nullptr,*depth=nullptr;};
     Eye provenLiveLeases[2]{};
     std::uint64_t generation=1;
-    unsigned allocations=0,resets=0;bool allow=true,sceneTransferInFlight=false;
+    unsigned allocations=0,resets=0;bool allow=true,sceneTransferInFlight=false,liveProofInFlight=false;
     unsigned sharedClears=0;void ClearSharedSamples(){++sharedClears;}
     void (*onEnsure)()=nullptr;
     template<class LiveCurrent>
@@ -996,7 +1034,7 @@ struct Pair{
         IDirect3DSurface9*,IDirect3DSurface9*,const D3DVIEWPORT9&,LiveCurrent current){
         assert(current());++allocations;if(onEnsure)onEnsure();return allow&&current();
     }
-    void Reset(){++resets;++generation;sceneTransferInFlight=false;provenLiveColor[0]=provenLiveColor[1]=nullptr;provenLiveDepth[0]=provenLiveDepth[1]=nullptr;
+    void Reset(){++resets;++generation;sceneTransferInFlight=liveProofInFlight=false;provenLiveColor[0]=provenLiveColor[1]=nullptr;provenLiveDepth[0]=provenLiveDepth[1]=nullptr;
         for(auto& e:provenLiveLeases){ReleaseCom(e.depth);ReleaseCom(e.color);}}
     // CAPTURE_LIVE_PROOF
 } ExternalAtomicCandidates;
@@ -1017,7 +1055,7 @@ unsigned rasterCalls=0;
 unsigned interruptRaster=0;
 R7CandidateSeedResult seedResult=R7CandidateSeedResult::Seeded;
 template<class C,class D,class R>R7CandidateSeedResult R7SeedInactivePair(
-    Pair&,IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,C,D,R raster,
+    R7AtomicCandidatePair&,IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,C,D,R raster,
     unsigned=0,unsigned=2,bool=true,bool omit=false,bool=false,HRESULT(*)(IDirect3DDevice9*,UINT) noexcept=nullptr,
     const D3DVIEWPORT9* =nullptr,const RECT* =nullptr,bool=false){
     ++rasterCalls;if(seedResult==R7CandidateSeedResult::Seeded&&!omit)raster();
@@ -1069,6 +1107,7 @@ int main(){
         d.nullDepth=mask&128;d.depth.writeFail=mask&256;
         R7CaptureFreshAutomaticDepth(&d);
         assert(R7DepthRetentionProven(&d.depth)==(mask==0));
+        assert(R7DepthDiscardProven(&d.depth)==(mask==32));
         assert(d.chain.refs==0&&d.depth.refs==0);
         R7ForgetAutomaticDepthProof();
         assert(!R7DepthRetentionProven(&d.depth));++cases;
@@ -1086,7 +1125,9 @@ int main(){
         const auto writes=d.depth.writes;
         R7RevalidateRetainedAutomaticDepth(&d,previous);
         assert(R7DepthRetentionProven(&d.depth)==(mask==0));
-        assert(d.depth.writes==writes+unsigned((mask&~32u)==0));
+        // Discard is now explicitly tagged, never certified as retained.
+        assert(d.depth.writes==writes+unsigned((mask&~(32u|4u))==0));
+        assert(R7DepthDiscardProven(&d.depth)==(mask==4));
         assert(!d.chain.refs&&!d.depth.refs);++cases;
     }
     {IDirect3DDevice9 d;d.interruptDepth=true;
@@ -1105,6 +1146,7 @@ int main(){
             (mask&64)?nullptr:&out,nullptr);
         assert(hr==createHr&&creates==1);
         assert(R7DepthRetentionProven(&surface)==(mask==0));
+        assert(R7DepthDiscardProven(&surface)==(mask==32));
         R7ForgetAutomaticDepthProof();
         assert(R7DepthRetentionProven(&surface)==(mask==0));++cases;
     }
@@ -1124,6 +1166,7 @@ int main(){
         assert(R7DepthCreationNesting==0);
         const bool expected=(mask&~128u)==0;
         assert(R7DepthRetentionProven(&surface)==expected);
+        assert(R7DepthDiscardProven(&surface)==((mask&~128u)==32));
         assert(surface.writes<=1);R7ForgetAutomaticDepthProof();
         assert(R7DepthRetentionProven(&surface)==expected);++cases;
     }
@@ -1314,7 +1357,7 @@ assert "if(!CreateDepthRetentionExHook&&(exQuery!=E_NOINTERFACE||ex))\n         
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"depth_retention.cpp"
     exe=Path(temp)/"depth_retention"
-    cpp.write_text("#include <initializer_list>\n"+retention_stub+retention+entry_stub+seal+entry+retention_cases)
+    cpp.write_text("#include <initializer_list>\n"+wvp+retention_stub+retention+entry_stub+seal+entry+retention_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
