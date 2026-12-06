@@ -276,7 +276,7 @@ unsigned coverageCalls=0, poisons=0, candidateCalls=0;
 std::uint64_t R7SubmittedRasterEpoch=0,R7SubmittedRasterSerial=0,R7AuxiliaryContentSerial=0;
 unsigned internalClearCalls=0;
 DWORD internalClearFlags=0;
-template<class Call> HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9*,Call&& call,bool up,bool indexed,DWORD flags,bool=false,DWORD=0){
+template<class Call> HRESULT R7ExecuteRawCandidateVb(IDirect3DDevice9*,Call&& call,bool up,bool indexed,DWORD flags,bool=false,DWORD=0,float=1.f,DWORD=0,bool=false){
     assert(!up&&!indexed);++internalClearCalls;internalClearFlags=flags;
     return call();
 }
@@ -284,9 +284,17 @@ bool R7CandidateDisjointOffscreenRaster(IDirect3DDevice9*) noexcept {return fals
 namespace OutRunVR::DinoSidecar { void* ActiveNativeVehicleStockReplay=nullptr; }
 // Native main Clear receipt behavior is compiled with real R7 raw/stage
 // owners in r7_external_vehicle_stage_transport_test.py.
-struct R7NativeMainClearReceipt { struct { void* owner=nullptr; } ticket; };
-bool R7VerifyNativeOuterRestore(IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,const D3DVIEWPORT9&,std::uint64_t){return true;}
-R7NativeMainClearReceipt R7CaptureNativeMainClear(IDirect3DDevice9*,DWORD,bool,DWORD){return {};}
+struct RECT { long left=0,top=0,right=0,bottom=0; };
+struct R7NativeMainClearReceipt { struct { void* owner=nullptr; } ticket; D3DVIEWPORT9 viewport{}; RECT scissor{}; };
+bool R7VerifyNativeOuterRestore(IDirect3DDevice9*,IDirect3DSurface9*,IDirect3DSurface9*,const D3DVIEWPORT9&,std::uint64_t,const RECT* clip=nullptr){assert(!clip);return true;}
+R7NativeMainClearReceipt R7CaptureNativeMainClear(IDirect3DDevice9*,DWORD,bool,DWORD,float,DWORD){return {};}
+bool R7ApplyNativeEyeClip(IDirect3DDevice9*,bool,const RECT&,IDirect3DSurface9*,IDirect3DSurface9*,const D3DVIEWPORT9&,std::uint64_t,std::pair<std::uint64_t,std::uint64_t>){assert(false && "native clip is covered by the vehicle stage transport test");return false;}
+// This probe exercises non-native main Clear. The actual raw native
+// independent and pending graph paths run in the auxiliary provenance suite.
+bool R7RetirePendingRawSceneDepth(IDirect3DDevice9*){return false;}
+bool R7RetirePendingRawIndependentGraph(IDirect3DDevice9*,bool){return false;}
+template<class Clear> bool R7TryNormalFirstIndependentRaster(IDirect3DDevice9*,Clear&,HRESULT&,bool,DWORD,bool,DWORD,float,DWORD){return false;}
+template<class Clear> bool R7TryRawIndependentRaster(IDirect3DDevice9*,Clear&,DWORD,bool,DWORD,float,DWORD,HRESULT&,bool){return false;}
 bool R7NativeMainClearStockState(IDirect3DDevice9*,const R7NativeMainClearReceipt&,unsigned,R7CandidateSeedResult,HRESULT){return true;}
 void R7CompleteNativeMainClear(IDirect3DDevice9*,R7NativeMainClearReceipt,unsigned,R7CandidateSeedResult,HRESULT,bool=false){}
 bool nativeClearAllowed=true;
