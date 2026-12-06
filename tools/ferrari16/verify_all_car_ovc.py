@@ -366,7 +366,10 @@ def select_model(game_root: Path, car_id: int) -> Path:
 
 
 def audit(game_root: Path, require_pbr_maps: bool = False,
-          only_car: int | None = None) -> list[dict]:
+          only_car: int | None = None,
+          require_native_f50_playable: bool = False) -> list[dict]:
+    if require_native_f50_playable and only_car != 2:
+        raise ValueError("native F50 input gate requires canonical car ID 2")
     results = []
     for car_id, name in CARS:
         if only_car is not None and car_id != only_car:
@@ -430,6 +433,24 @@ def audit(game_root: Path, require_pbr_maps: bool = False,
                                                             set(od.get("dashboard_needles", []))),
                         "dashboard_gear_coverage": sorted(set(details.get("dashboard_gears", [])) |
                                                           set(od.get("dashboard_gears", [])))})
+    if require_native_f50_playable:
+        row = results[0]
+        if row["status"] == "PASS":
+            body = row["body"]
+            missing = []
+            if not body["glass_triangles"]:
+                missing.append("tagged body glass")
+            if not body["opaque_triangles"]:
+                missing.append("opaque body")
+            if not {1, 2}.issubset(row["dashboard_needle_coverage"]):
+                missing.append("speed/RPM needles")
+            gears = sorted(set(range(7)) - set(row["dashboard_gear_coverage"]))
+            if gears:
+                missing.append("gear bindings " + str(gears))
+            if missing:
+                row["status"] = "FAIL"
+                body["reason"] = "F50 native input: " + "; ".join(missing)
+        row["native_f50_static_input_pass"] = row["status"] == "PASS"
     return results
 
 
@@ -799,6 +820,45 @@ def self_test() -> None:
             assert str(error) == "PBR factor bounds", str(error)
         else:
             raise AssertionError("Below-0.04f PBR roughness was accepted")
+    # Real parsed OVCs exercise the native-only gate, independently of HQ maps.
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        body = root / "ExternalCars/car_id_02.ovc"
+        overlay = root / "ExternalCars/Dashboard/car_id_02.ovc"
+        overlay.parent.mkdir(parents=True)
+        def fixture(names, bindings=()):
+            meshes = b"".join(struct.pack("<HHIII", len(n), 0, 3, 3, 4)
+                              + n + verts + struct.pack("<3I", 0, 1, 2)
+                              for n in names)
+            data = (meshes + struct.pack("<I", len(dds)) + dds
+                    + b"OVCPBR3!" + struct.pack("<3fII", .5, 0., 1., 0, 0)
+                    + b"OVCDASH4" + struct.pack("<I", len(bindings)))
+            for index, (kind, gear) in enumerate(bindings):
+                data += struct.pack("<4I10f", index, kind, gear, 0,
+                                    0., 0., 0., 1., 0., 0., 0., 320., -1., 1.)
+            return b"OVRCABH4" + struct.pack("<7I", 4, len(names), 1,
+                       3*len(names), len(names), len(data),
+                       zlib.crc32(data) & 0xffffffff) + data
+        bindings = [(1, 0), (2, 0)] + [(3, g) for g in range(7)]
+        dash_names = [f"EXT_DASH_{i}".encode() for i in range(len(bindings))]
+        def passed():
+            return audit(root, only_car=2, require_native_f50_playable=True)[0]["status"] == "PASS"
+        body.write_bytes(fixture([b"EXT_OPAQUE_00"]))
+        overlay.write_bytes(fixture(dash_names, bindings))
+        assert not passed()
+        body.write_bytes(fixture([b"EXT_OPAQUE_00", b"EXT_GLASS_00"]))
+        assert passed()
+        assert not audit(root, only_car=2, require_pbr_maps=True,
+                         require_native_f50_playable=True)[0]["native_f50_static_input_pass"]
+        overlay.write_bytes(fixture(dash_names[:-1], bindings[:-1]))
+        assert not passed()
+        overlay.unlink()
+        assert not passed()
+        body.write_bytes(fixture(dash_names + [b"EXT_GLASS_00"], bindings))
+        assert passed()
+        (root / "F50_External_Test.ovc").write_bytes(body.read_bytes())
+        body.write_bytes(b"bad canonical")
+        assert not passed()
     # Runtime V1 requires 128x128, 8 mips, DXT1 and the known 72-byte
     # legacy tail; simply checking the 11136-byte container is insufficient.
     legacy_dds = bytearray(11136)
@@ -830,12 +890,17 @@ def main() -> int:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--require-pbr-maps", action="store_true",
                         help="require PBR coverage for installed bodies and dashboard overlays")
+    parser.add_argument("--require-native-f50-playable", action="store_true",
+                        help="F50-only static opaque/glass/needle/gear 0-6 input gate; not a runtime pass")
     args = parser.parse_args()
+    if args.require_native_f50_playable and args.car_id != 2:
+        parser.error("--require-native-f50-playable requires --car-id 2")
     if args.self_test:
         self_test()
         return 0
     rows = audit(args.game_root, require_pbr_maps=args.require_pbr_maps,
-                 only_car=args.car_id)
+                 only_car=args.car_id,
+                 require_native_f50_playable=args.require_native_f50_playable)
     for row in rows:
         print(f"{row['id']:02d} {row['car']:<19} {row['status']:<7} "
               f"{row['selected_asset']:<16} overlay={row['dashboard_overlay']}")
@@ -851,6 +916,9 @@ def main() -> int:
               for status in ("PASS", "MISSING", "FAIL")}
     print("FERRARI16_STATIC_PREFLIGHT", counts,
           "Quest3/physical stereo/fps: NOT_TESTED")
+    if args.require_native_f50_playable:
+        print("F50_NATIVE_STATIC_INPUT_" + ("PASS" if counts["PASS"] == 1 else "FAIL"),
+              "HMD_UNTESTED; full PBR quality requires --require-pbr-maps")
     if args.json_out:
         args.json_out.write_text(json.dumps({"cars": rows, "counts": counts},
                                            indent=2, ensure_ascii=False),

@@ -35,6 +35,11 @@ on:
       - 'tests/r7_auxiliary_fill_provenance_test.py' # Required exact-SHA F50 retained-depth/stock fallback regression.
       - 'tests/r7_depth_bootstrap_restore_test.py' # Required exact-SHA F50 depth/stock restoration regression.
       - 'tests/r7_stereo_init_preflight_test.py' # Required exact-SHA F50 initial eye graph restoration regression.
+      - 'tools/ferrari16/**' # Exact-SHA isolated F50 package and preflight.
+      - 'tests/ferrari16_package_integrity_test.py'
+      - 'tests/ferrari16_launcher_isolation_test.py'
+      - '.github/workflows/ferrari16-multicar-regression.yml'
+      - '.github/workflows/ferrari16-exact-sha-test-package.yml'
       - 'tests/r7_external_vehicle_stage_transport_test.py' # Required exact-SHA F50 native stage/transport regression.
       - 'src/vr/game/outrun_renderer.cpp'
       - 'src/vr/settings.cpp'
@@ -101,6 +106,11 @@ on:
       - 'tests/r7_auxiliary_fill_provenance_test.py' # Required exact-SHA F50 retained-depth/stock fallback regression.
       - 'tests/r7_depth_bootstrap_restore_test.py' # Required exact-SHA F50 depth/stock restoration regression.
       - 'tests/r7_stereo_init_preflight_test.py' # Required exact-SHA F50 initial eye graph restoration regression.
+      - 'tools/ferrari16/**' # Exact-SHA isolated F50 package and preflight.
+      - 'tests/ferrari16_package_integrity_test.py'
+      - 'tests/ferrari16_launcher_isolation_test.py'
+      - '.github/workflows/ferrari16-multicar-regression.yml'
+      - '.github/workflows/ferrari16-exact-sha-test-package.yml'
       - 'tests/r7_external_vehicle_stage_transport_test.py' # Required exact-SHA F50 native stage/transport regression.
       - 'src/vr/game/outrun_renderer.cpp'
       - 'src/vr/settings.cpp'

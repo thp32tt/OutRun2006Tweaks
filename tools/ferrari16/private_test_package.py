@@ -27,7 +27,9 @@ SCRIPTS = (
 LICENSES = ("COPYING.GPL3", "THIRD_PARTY_NOTICES.md")
 SOURCE_SHA_RE = re.compile(r"[a-f0-9]{40}\Z")
 PAYLOAD = ("PAYLOAD/dinput8.dll", "PAYLOAD/outrun-vr-host.exe")
-STATIC_FILES = tuple(f"LAUNCHERS/{name}" for name in LAUNCHERS) + SCRIPTS + LICENSES
+PREFLIGHT = ("verify_all_car_ovc.py", "pbr_material_gate.py")
+STATIC_FILES = (tuple(f"LAUNCHERS/{name}" for name in LAUNCHERS) + SCRIPTS + LICENSES
+                + tuple(f"PREFLIGHT/{name}" for name in PREFLIGHT))
 README = """Ferrari16 EXT16-005 - ISOLATED TEST COPY ONLY
 DO NOT place this ZIP directly into the working v0.03 release.
 Contains a same-source Windows x86 game DLL and x64 OpenXR host, no game EXE,
@@ -40,14 +42,13 @@ no original PMT and no third-party GLB/OVC/DDS models.
    Privately supply ExternalCars/car_id_02.ovc or keep your existing
    F50_External_Test.ovc at game root (only used if canonical is missing).
    Also supply ExternalCars/Dashboard/car_id_02.ovc if required.
-   Both speed/RPM and current gear
-   must be covered. Tuned F50 ID 17 uses the same canonical files.
-   The F50-only launcher keeps other cars stock. For all 16, supply each
-   verified canonical car_id_XX.ovc and matching dashboard if required.
-   Use RUN-FERRARI16-V003-ALL-CARS-PBR-TRACE.cmd and
-   RUN-FERRARI16-V003-MODEL-OFF-TRACE.cmd for matched PBR/stock timing traces.
-   Both enable nonblocking GPU timestamp diagnostics; GPU span is measured
-   from first draw to pre-Present, not the full OpenXR/transport frame.
+   Use a body with opaque geometry and tagged glass, plus speed/RPM and gear
+   bindings 0-6 across the body and optional dashboard. ID 17 uses the same files.
+   Before launching, run from the extracted package (Python 3.10+):
+   py -3 PREFLIGHT/verify_all_car_ovc.py --game-root "<test path>" --car-id 2 --require-native-f50-playable
+   Require F50_NATIVE_STATIC_INPUT_PASS. This does not certify full PBR maps;
+   --require-pbr-maps remains a separate strict gate. Runtime guards still apply.
+   The F50-only launcher keeps other cars stock.
    Compare identical track/car/camera/refresh and capture both headset eyes.
    Do not interpret source CI or a queued candidate as a physical pass.
    Look for ATOMIC F50 FALLBACK, ATOMIC NATIVE F50 (CPU time), and
@@ -70,6 +71,8 @@ def source_items(root, dll, host):
               PAYLOAD[1]: Path(host).read_bytes()}
     for name in LAUNCHERS:
         result[f"LAUNCHERS/{name}"] = (root / "tools/ferrari16" / name).read_bytes()
+    for name in PREFLIGHT:
+        result[f"PREFLIGHT/{name}"] = (root / "tools/ferrari16" / name).read_bytes()
     for name in SCRIPTS:
         result[name] = (root / "tools/ferrari16" / name).read_bytes()
     for name in LICENSES:

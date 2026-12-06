@@ -94,6 +94,7 @@ $expectedPackageFiles=@(
     'LAUNCHERS/RUN-FERRARI16-V003-MODEL-OFF-TRACE.cmd',
     'PREPARE-FERRARI16-ISOLATED.ps1','INSTALL-FERRARI16-ISOLATED.ps1',
     'RESTORE-FERRARI16-ISOLATED.ps1','COLLECT-FERRARI16-LOGS.ps1',
+    'PREFLIGHT/verify_all_car_ovc.py','PREFLIGHT/pbr_material_gate.py',
     'COPYING.GPL3','THIRD_PARTY_NOTICES.md','README_FIRST_KO.txt'
 )
 if($qa.ContentSha256 -isnot [pscustomobject]){

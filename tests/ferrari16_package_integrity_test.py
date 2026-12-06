@@ -60,7 +60,7 @@ class PackageIntegrityTests(unittest.TestCase):
         self.path = Path(self.tmp.name)
         root = self.path / "root"
         (root / "tools/ferrari16").mkdir(parents=True)
-        for name in pkg.LAUNCHERS + pkg.SCRIPTS:
+        for name in pkg.LAUNCHERS + pkg.SCRIPTS + pkg.PREFLIGHT:
             (root / "tools/ferrari16" / name).write_text("fixture\n")
         for name in pkg.LICENSES:
             (root / name).write_text("license\n")
@@ -84,6 +84,15 @@ class PackageIntegrityTests(unittest.TestCase):
         self.assertEqual(qa["RuntimeValidation"], "UNTESTED")
         self.assertFalse(qa["Real16ModelAssetsValidated"])
         self.assertTrue(self.zip_path.with_suffix(".zip.sha256").exists())
+
+    def test_preflight_in_manifest_and_tamper_rejected(self):
+        qa = pkg.verify_package(self.zip_path, SHA)
+        for name in pkg.PREFLIGHT:
+            self.assertIn("PREFLIGHT/" + name, qa["ContentSha256"])
+        self.rewrite(lambda entries: entries.__setitem__(
+            "PREFLIGHT/verify_all_car_ovc.py", b"tampered"))
+        with self.assertRaisesRegex(ValueError, "SHA256"):
+            pkg.verify_package(self.zip_path, SHA)
 
     def test_negative_wrong_source_sha(self):
         with self.assertRaises(ValueError):
