@@ -659,8 +659,8 @@
       "id": "EXT16-011",
       "priority": 0,
       "title": "F50 PLAYABLE FIRST — actual native game rendering and isolated executable package",
-      "stage": "source_fix",
-      "status": "ACTIVE",
+      "stage": "hmd_qa",
+      "status": "WAITING_USER_HMD",
       "continuous_debug": true,
       "runtime_validation": "UNTESTED",
       "recovery_of": [
@@ -685,10 +685,23 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 313,
+      "debug_cycles": 314,
       "latest_material_sha": "0b30994ed02ff7e81230d4ce9eb846c55593440e",
-      "latest_static_ci": "ITER313_F50_NATIVE_INPUT_PREFLIGHT_AND_EXACT_SCOPE_GUARD_COMMITTED; ACTUAL_PRIVATE_F50_INPUT_PASS; OVC_SELFTEST_PASS; PACKAGE_12_PASS; EXACT_SCOPE_SUBSET_PASS_MUTATION_REJECTED; FINAL_EXACT_FOUR_GATES_PENDING",
-      "next_focus": "ITER313: exact 99afcea9 regression failed stale native source assertions; Build/HUD/package passed. 006e6f59 corrected 15 stale assertions against actual code; full production-source static block passed, then exact regression 47695309012 failed old changed-path/hash guard. 1c9fda5f adds F50-only native static input gate (opaque+tagged glass, both needles, gear 0-6), packages verifier/dependency with exact hash allowlist, and triggers HUD on Ferrari16 package changes; local parser self-test and ZIP integrity 12 passed. Existing private F50 v3 body (6026 glass / 212638 opaque triangles) + v4 dashboard (needles 1/2, gears 0-6) verified and copied to private N100 folder ext16_iter313_f50_private_inputs with SHA256 manifest; new CLI gate PASS, normal maps 9/ORM 0, strict HQ PBR NOT PASS, gear 7 absent, no redistribution. 0b30994e reconciles only exact reviewed prior R9/R13/R29/R30-safe/R31/R32/WVP ownership blobs; old scope allowlist remains closed, exact subset guard and byte mutation rejection passed. Native render code unchanged this iteration; no guard bypass. NEXT: read final material 0b30994ed02ff7e81230d4ce9eb846c55593440e exact Build 47696538732, HUD 47696538788, regression 47696538746, package 47696538631 once. All were pending at handoff. If all pass, verify actual ZIP manifest, PE x86/x64, checksum, rollback, F50 launcher and private staged inputs; deliver before WAITING_USER_HMD. If fail, fix direct blocker only. ACTIVE, HMD UNTESTED; AI2 3003 +0=3003; implementation 85% and 20-minute targets not attained. No other cars/performance, no stable overwrite."
+      "latest_static_ci": "ITER314_EXACT_FOUR_GATES_PASS; DOWNLOADED_ZIP_SHA256_MANIFEST_17_PE_X86_X64_PASS; WINDOWS_SYNTHETIC_INSTALL_ROLLBACK_PASS; PRIVATE_INPUT_SHA256_MATCH; DELIVERED_FOR_HMD_UNTESTED",
+      "next_focus": "WAITING_USER_HMD: exact 0b30994e four required gates success; downloaded artifact verified outer/inner checksum, 17 manifest hashes and SHA256SUMS, x86 DLL/x64 host PE, F50-only opt-in launcher, synthetic PS5.1 install/rollback. Delivered inner ZIP to user in ITER314; private body/dashboard existing staged inputs hash-match prior native static preflight. No physical gameplay/HMD or strict HQ PBR pass; normal maps 9/ORM 0, gear 7 absent. Do not dispatch any development before user HMD feedback. NEXT_SOURCE_ACTION: user isolated v0.03 MODEL-OFF baseline then F50 PBR-TRACE, collect actual both-eye and stock fallback logs. No production source changes in ITER314; 20-minute/85% implementation targets not met because package achieved stop rule.",
+      "iter314_delivery": {
+        "source_sha": "0b30994ed02ff7e81230d4ce9eb846c55593440e",
+        "build_run": 47696538732,
+        "hud_run": 47696538788,
+        "regression_run": 47696538746,
+        "package_run": 47696538631,
+        "artifact_id": 16006409775,
+        "artifact_sha256": "de6d3dd6e623da8c2cf4f2ce924d9eb218f9f266f6af7f84028fefbd9ba24267",
+        "inner_zip_sha256": "8db5691e549d0638116511ae5fd81f50dac2e72d927eae2d75ab336ba885db12",
+        "private_inputs": "Prior native static input gate PASS; both staged private OVC bytes hash-match manifest; not redistributed",
+        "runtime_validation": "UNTESTED",
+        "previous_handoff": "ITER313: exact 99afcea9 regression failed stale native source assertions; Build/HUD/package passed. 006e6f59 corrected 15 stale assertions against actual code; full production-source static block passed, then exact regression 47695309012 failed old changed-path/hash guard. 1c9fda5f adds F50-only native static input gate (opaque+tagged glass, both needles, gear 0-6), packages verifier/dependency with exact hash allowlist, and triggers HUD on Ferrari16 package changes; local parser self-test and ZIP integrity 12 passed. Existing private F50 v3 body (6026 glass / 212638 opaque triangles) + v4 dashboard (needles 1/2, gears 0-6) verified and copied to private N100 folder ext16_iter313_f50_private_inputs with SHA256 manifest; new CLI gate PASS, normal maps 9/ORM 0, strict HQ PBR NOT PASS, gear 7 absent, no redistribution. 0b30994e reconciles only exact reviewed prior R9/R13/R29/R30-safe/R31/R32/WVP ownership blobs; old scope allowlist remains closed, exact subset guard and byte mutation rejection passed. Native render code unchanged this iteration; no guard bypass. NEXT: read final material 0b30994ed02ff7e81230d4ce9eb846c55593440e exact Build 47696538732, HUD 47696538788, regression 47696538746, package 47696538631 once. All were pending at handoff. If all pass, verify actual ZIP manifest, PE x86/x64, checksum, rollback, F50 launcher and private staged inputs; deliver before WAITING_USER_HMD. If fail, fix direct blocker only. ACTIVE, HMD UNTESTED; AI2 3003 +0=3003; implementation 85% and 20-minute targets not attained. No other cars/performance, no stable overwrite."
+      }
     }
   ],
   "completion_rule": "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA.",
@@ -714,12 +727,13 @@
     "resume_work_id": "EXT16-007"
   },
   "last_transition": {
-    "task_id": "EXT16-008",
-    "result": "BLOCKED",
-    "material_sha": "539edd39f8b7fd937fe95e975c764e34029a28ed",
-    "next_work_id": "EXT16-009",
+    "task_id": "EXT16-011",
+    "result": "WAITING_USER_HMD",
+    "material_sha": "0b30994ed02ff7e81230d4ce9eb846c55593440e",
+    "next_work_id": "EXT16-011",
     "runtime_validation": "UNTESTED",
-    "renderer": "ORIGINAL_STOCK_PRESERVED"
+    "renderer": "ORIGINAL_STOCK_FALLBACK_GUARDED",
+    "artifact_id": 16006409775
   },
   "continuous_debug_policy": {
     "enabled": true,
