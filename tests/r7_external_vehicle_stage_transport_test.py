@@ -4579,20 +4579,35 @@ for required in ("SetTransform(D3DTS_WORLD,&world)", "SetTransform(D3DTS_VIEW,&v
 assert "if(SUCCEEDED(hr)&&!configureMeshPipeline())hr=E_FAIL;" in pipeline
 a=gpu.index("          if(pass==1u&&between){")
 interleave=gpu[a:gpu.index("          for(unsigned order=",a)]
+a=gpu.index("        std::array<float,16> stockWvp{};")
+interleave_wvp=gpu[a:gpu.index("        if(isolated&&(!current()||",a)]
 interleave_stub=r'''
+#include <array>
 #include <cassert>
+#include <cstring>
 #include <iostream>
 using HRESULT=int;constexpr int S_OK=0,E_FAIL=-1;bool SUCCEEDED(int x){return x>=0;}
 struct Between {void* context;bool (*draw)(void*,bool&);};
 struct TextureCache {bool valid=true;void Invalidate(){valid=false;}};
-struct Input {int fault,calls=0,setup=0;bool live=true;int world=99;};
-int main(){unsigned cases=0;for(int fault=0;fault<6;++fault){
+struct Input {int fault,calls=0,setup=0;bool live=true;int world=99;
+ std::array<float,16> wvp{};
+ HRESULT GetVertexShaderConstantF(unsigned start,float* out,unsigned count){
+  assert(start==64&&count==4);std::memcpy(out,wvp.data(),sizeof(wvp));return S_OK;}
+};
+int main(){unsigned cases=0;for(int fault=0;fault<8;++fault){
  Input in{fault};int world=7,lastWorld=42;unsigned MaxMaterials=512,lastMaterial=3;
  bool passBound=true,interleaveDirty=false,interleaveFailed=false,configuredGlass=false,lastGlass=false,isolated=true;TextureCache textureBinding;HRESULT hr=S_OK;
  auto current=[&](){return in.live;};
+ auto restorable=current;
+ auto writerCurrent=[](){return true;}; // native writer changes exercised by whole-mesh probe below
+ auto* device=&in;
+''' + interleave_wvp + r'''
+ assert(SUCCEEDED(device->GetVertexShaderConstantF(64,stockWvp.data(),4)));
+ if(fault==6)in.wvp[0]=77.f;
  Between b{&in,[](void* ctx,bool& dirty){auto& i=*static_cast<Input*>(ctx);++i.calls;i.world=99;
   if(i.fault==2)dirty=true;
   if(i.fault==3)i.live=false;
+  if(i.fault==7)i.wvp[0]=77.f;
   return i.fault!=1;}};
  auto* between=&b;
  auto configureMeshPipeline=[&](){++in.setup;if(in.fault==4)return false;in.world=world;
@@ -4604,8 +4619,8 @@ int main(){unsigned cases=0;for(int fault=0;fault<6;++fault){
 interleave_end=r'''
  ++glass;
  }
- assert(in.calls==1);assert(in.setup==int(fault==0||fault>=4));
- assert(glass==unsigned(fault==0));assert(interleaveFailed==(fault>=1&&fault<=3));
+ assert(in.calls==int(fault!=6));assert(in.setup==int(fault==0||fault==4||fault==5));
+ assert(glass==unsigned(fault==0));assert(interleaveFailed==((fault>=1&&fault<=3)||fault>=6));
  assert(interleaveDirty==(fault==2));
  if(!fault){assert(lastWorld==world&&in.world==world&&lastMaterial==MaxMaterials&&passBound&&configuredGlass&&lastGlass&&!textureBinding.valid&&hr==S_OK);}
  else assert(hr==E_FAIL);
