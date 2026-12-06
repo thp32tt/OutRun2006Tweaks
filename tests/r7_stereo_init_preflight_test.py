@@ -9,14 +9,18 @@ end = source.index("bool EnsureStereoResources(", start)
 capture = source[start:end]
 init = source[end:source.index("void NoteRestoreFailure(", end)]
 # Failed preflight must precede retirement, allocation and any state mutation.
-guard = init.index("if (!CaptureStereoInitState(")
-assert guard < init.index("ReleaseStereoResources();") < init.index("device->CreateRenderTarget(")
-assert init.index("currentDepth,desc,savedViewport,retired))") < init.index("ReleaseStereoResources();")
-assert init.index("if(captureRetired)*captureRetired=true;") < init.index("ReleaseStereoResources();")
+guard = init.index("if(!CaptureStereoInitState(")
+retirement = init.index("ReleaseStereoResources();")
+allocate = init.index("if(!R7AllocateInitialStereoResources(")
+verify = init.index("!R7VerifyInitialEyeGraph(")
+assert guard < init.index("if(captureRetired)*captureRetired=retired||!before();") < verify < retirement < allocate
+assert init.index("FAILED(device->GetScissorRect(") < retirement
+assert init.index("FAILED(device->GetDeviceCaps(") < retirement
+assert init.index("R7DepthRetentionProven(p.stockZ)") < retirement
 assert "EnsureStereoResources(device,&bootstrapRestoreFailed)" in source
 assert "if(captureRetired)return E_FAIL;" in source
-assert "TrackedRenderTarget=currentRt;" in init
-assert "TrackedDepthStencil=currentDepth;" in init
+assert "TrackedRenderTarget=p.stockRt;p.stockRt=nullptr;" in init
+assert "TrackedDepthStencil=p.stockZ;p.stockZ=nullptr;" in init
 assert "GetViewport(" not in init
 assert "ReplaceSurfaceRef(TrackedRenderTarget,BackBuffer)" not in init
 
@@ -25,9 +29,12 @@ stub = r'''
 #include <cstdint>
 #include <iostream>
 #include <initializer_list>
-std::uint64_t generation=1;
+#include <utility>
+std::uint64_t generation=1,R7CoreRetirementSerial=0;
+unsigned R7CoreReleaseDepth=0;
 unsigned calls=0,retireAt=0,releaseRetireAt=0,releases=0;
 std::uint64_t R7EyeStateGeneration(){return generation;}
+std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame(){return {1,0};}
 void step(){if(++calls==retireAt)++generation;}
 using HRESULT = int;
 constexpr HRESULT D3DERR_NOTFOUND=-2, E_FAIL=-1, S_OK=0;
@@ -2207,80 +2214,141 @@ with tempfile.TemporaryDirectory() as temp:
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
-# Iter106: actual initial RIGHT bind/clear and shared restore transaction.
-init_tx_begin=source.index("bool R7InitializeRightAttachments(")
-init_tx=source[init_tx_begin:source.index("// Capture real LEFT attachments",init_tx_begin)]
-restore_begin=source.index("bool RestoreRightPassState(")
-restore_tx=source[restore_begin:source.index("bool TryBootstrapRightDepthFromRecentClear(",restore_begin)]
-assert "R7InitializeRightAttachments(device,RightEyeSurface,RightEyeDepth," in init
-assert init.index("if(!R7InitializeRightAttachments(") < init.index("if(dirty)") < init.index("StereoResourcesReady=true")
-assert "if(R7EyeStateGeneration()==generation)ReleaseStereoResources();" in init
-assert "NoteRestoreFailure(\"R7 initial RIGHT attachment transaction\");" in init
+# Iter306: compile the current RIGHT attachment transaction and graph verifier.
+# The prior Iter106 harness assumed three unverified restores and no MRT/scissor.
+init_tx_begin=source.index("template<class Current>\n        bool R7VerifyInitialEyeGraph(")
+init_tx=source[init_tx_begin:source.index("// Every reference belongs",init_tx_begin)]
+assert "R7InitializeRightAttachments(device,p.right,p.rightZ,p.stockRt,p.stockZ," in init
+assert init.index("if(!R7InitializeRightAttachments(") < init.index("return fail(dirty);") < init.index("StereoResourcesReady=true")
+assert init.index("R7VerifyInitialEyeGraph(device,caps.NumSimultaneousRTs,") < init.index("ReleaseStereoResources();")
+assert init.rindex("R7VerifyInitialEyeGraph(") < init.index("BackBuffer=p.back;") < init.index("StereoResourcesReady=true")
+assert "NoteRestoreFailure(\"R7 stereo initialization transaction\");" in init
+assert "if(captureRetired)*captureRetired=dirty||!clean;" in init
 init_tx_stub=r'''
 #include <cassert>
 #include <cstdint>
+#include <cstring>
+#include <initializer_list>
 #include <iostream>
-using HRESULT=int;using DWORD=unsigned;
-constexpr HRESULT S_OK=0,E_FAIL=-1;
+#include <utility>
+using HRESULT=int;using DWORD=unsigned;using UINT=unsigned;using LONG=int;
+constexpr HRESULT S_OK=0,E_FAIL=-1,D3DERR_NOTFOUND=-2;
 constexpr DWORD D3DCLEAR_TARGET=1,D3DCLEAR_ZBUFFER=2,D3DCLEAR_STENCIL=4;
 #define D3DCOLOR_XRGB(r,g,b) 0u
 bool SUCCEEDED(HRESULT hr){return hr>=0;} bool FAILED(HRESULT hr){return hr<0;}
-std::uint64_t generation=1;
+std::uint64_t generation=1,initEpoch=1,initBoundary=0,R7CoreRetirementSerial=0;
+unsigned R7CoreReleaseDepth=0,retireMode=0,scope=0;
+unsigned calls=0,failAt=0,retireAt=0,clearAt=0,clears=0,restoreAt=0;
+DWORD flagsSeen=0;
 std::uint64_t R7EyeStateGeneration(){return generation;}
-std::uint64_t initEpoch=1,initBoundary=0;unsigned initRetireMode=0;
 std::pair<std::uint64_t,std::uint64_t> R7EyeStateFrame(){return {initEpoch,initBoundary};}
-struct D3DRECT{};struct D3DVIEWPORT9{unsigned Width;};struct D3DSURFACE_DESC{unsigned Format;};
-unsigned calls=0,failAt=0,retireAt=0,scope=0,clearCount=0,flagsSeen=0,restoreMask=0;
-HRESULT step(){assert(scope);++calls;if(calls==retireAt){if(!initRetireMode)++generation;else if(initRetireMode==1)++initEpoch;else ++initBoundary;}return calls==failAt?E_FAIL:S_OK;}
-struct IDirect3DSurface9{unsigned format=1;HRESULT GetDesc(D3DSURFACE_DESC* d){auto hr=step();d->Format=format;return hr;}};
+HRESULT step(){
+ ++calls;
+ if(calls==retireAt){if(retireMode==0)++generation;else if(retireMode==1)++initEpoch;else if(retireMode==2)++initBoundary;else ++R7CoreRetirementSerial;}
+ return calls==failAt?E_FAIL:S_OK;
+}
+struct D3DRECT{};struct D3DVIEWPORT9{UINT X,Y,Width,Height;};
+struct RECT{LONG left,top,right,bottom;};struct D3DSURFACE_DESC{unsigned Format;};
+struct IDirect3DSurface9{
+ unsigned format=1,refs=0;
+ HRESULT GetDesc(D3DSURFACE_DESC* d){assert(scope);d->Format=format;return step();}
+ void Release(){assert(refs);--refs;}
+};
+template<class T>void ReleaseCom(T*& p){if(p){p->Release();p=nullptr;}}
 struct IDirect3DDevice9{
- IDirect3DSurface9 *rt=nullptr,*depth=nullptr,*savedRt=nullptr,*savedDepth=nullptr;
- D3DVIEWPORT9 view{800};
- HRESULT SetDepthStencilSurface(IDirect3DSurface9* s){if(s==savedDepth)restoreMask|=2;auto hr=step();if(SUCCEEDED(hr))depth=s;return hr;}
- HRESULT SetViewport(const D3DVIEWPORT9* v){if(v->Width==800)restoreMask|=4;auto hr=step();if(SUCCEEDED(hr))view=*v;return hr;}
+ IDirect3DSurface9 left,z,right,rz,aux;
+ IDirect3DSurface9* rt[4]{&left,nullptr,nullptr,nullptr};
+ IDirect3DSurface9* depth=&z;
+ D3DVIEWPORT9 saved{0,0,800,600},full{0,0,1920,1080},view=saved;
+ RECT clip{4,5,790,590},scissor=clip;
+ bool hasDepth=true,hasMrt=false,lieRight=false,lieRestore=false;
+ UINT slots=1;
+ void setup(bool d,bool m,bool stencil){
+  hasDepth=d;hasMrt=m;slots=m?3u:1u;rt[2]=m?&aux:nullptr;depth=d?&z:nullptr;rz.format=stencil?1:2;
+ }
+ HRESULT get(IDirect3DSurface9* s,IDirect3DSurface9** out){
+  *out=s;if(s)++s->refs;auto hr=step();return FAILED(hr)?hr:s?S_OK:D3DERR_NOTFOUND;
+ }
+ HRESULT GetRenderTarget(UINT n,IDirect3DSurface9** out){assert(n<slots);return get(rt[n],out);}
+ HRESULT GetDepthStencilSurface(IDirect3DSurface9** out){return get(depth,out);}
+ HRESULT GetViewport(D3DVIEWPORT9* v){*v=view;return step();}
+ HRESULT GetScissorRect(RECT* v){*v=scissor;return step();}
+ HRESULT SetDepthStencilSurface(IDirect3DSurface9* s){
+  assert(scope);if(clears&&!s&&!restoreAt)restoreAt=calls+1;
+  auto hr=step();if(SUCCEEDED(hr))depth=s;return hr;
+ }
+ HRESULT SetViewport(const D3DVIEWPORT9* v){assert(scope);auto hr=step();if(SUCCEEDED(hr))view=*v;return hr;}
+ HRESULT SetScissorRect(const RECT* v){assert(scope);auto hr=step();if(SUCCEEDED(hr))scissor=*v;return hr;}
+ HRESULT setRT(UINT n,IDirect3DSurface9* s){
+  assert(scope&&n<slots);auto hr=step();if(FAILED(hr))return hr;
+  if(n==0&&((s==&right&&lieRight)||(s==&left&&lieRestore)))return S_OK;
+  rt[n]=s;if(n==0){view={0,0,1,1};scissor={0,0,1,1};}return hr;
+ }
+ HRESULT clear(DWORD flags){
+  assert(scope&&rt[0]==&right&&!rt[1]&&!rt[2]&&!rt[3]);
+  assert(depth==(hasDepth?&rz:nullptr));
+  assert(!std::memcmp(&view,&full,sizeof(full)));
+  const RECT expected{0,0,1920,1080};assert(!std::memcmp(&scissor,&expected,sizeof(expected)));
+  ++clears;flagsSeen=flags;clearAt=calls+1;return step();
+ }
+ bool restored()const{
+  return rt[0]==&left&&!rt[1]&&rt[2]==(hasMrt?&aux:nullptr)&&!rt[3]&&
+   depth==(hasDepth?&z:nullptr)&&!std::memcmp(&view,&saved,sizeof(saved))&&
+   !std::memcmp(&scissor,&clip,sizeof(clip));
+ }
+ void noLeaks()const{assert(!left.refs&&!right.refs&&!z.refs&&!rz.refs&&!aux.refs);}
 };
 struct InternalPassScope{InternalPassScope(){++scope;}~InternalPassScope(){--scope;}};
 bool FormatHasStencil(unsigned f){return f==1;}
-struct RtHook{template<class H>H stdcall(IDirect3DDevice9* d,unsigned,IDirect3DSurface9* s){if(s==d->savedRt)restoreMask|=1;auto hr=step();if(SUCCEEDED(hr))d->rt=s;return hr;}} SetRenderTargetHook;
+struct RtHook{template<class H>H stdcall(IDirect3DDevice9* d,UINT n,IDirect3DSurface9* s){return d->setRT(n,s);}} SetRenderTargetHook;
 struct DsHook{bool enabled=true;explicit operator bool()const{return enabled;}template<class H>H stdcall(IDirect3DDevice9* d,IDirect3DSurface9* s){return d->SetDepthStencilSurface(s);}} SetDepthStencilSurfaceHook;
-struct ClHook{template<class H>H stdcall(IDirect3DDevice9*,unsigned,const D3DRECT*,DWORD flags,DWORD,float,unsigned){++clearCount;flagsSeen=flags;return step();}} ClearHook;
-struct Candidate{std::uint64_t& generation;} ExternalAtomicCandidates{generation};
-bool RestoreWvpOneRegisterAtATime(IDirect3DDevice9*,const float*){assert(false);return false;}
+struct ClHook{template<class H>H stdcall(IDirect3DDevice9* d,unsigned,const D3DRECT*,DWORD flags,DWORD,float,unsigned){return d->clear(flags);}} ClearHook;
 '''
 init_tx_cases=r'''
+void reset(){
+ generation=initEpoch=1;initBoundary=R7CoreRetirementSerial=0;
+ calls=failAt=retireAt=clearAt=clears=restoreAt=scope=retireMode=R7CoreReleaseDepth=flagsSeen=0;
+}
+bool run(IDirect3DDevice9& d,bool& dirty){
+ IDirect3DSurface9* secondary[4]{nullptr,nullptr,d.hasMrt?&d.aux:nullptr,nullptr};
+ auto ok=R7InitializeRightAttachments(&d,&d.right,d.hasDepth?&d.rz:nullptr,
+  &d.left,d.hasDepth?&d.z:nullptr,d.full,d.saved,1,dirty,d.slots,d.clip,secondary);
+ assert(!scope);d.noLeaks();if(!dirty)assert(d.restored());return ok;
+}
 int main(){
  unsigned cases=0;
- for(bool depth:{false,true})for(bool stencil:{false,true})for(bool hook:{false,true}){
-  const unsigned clearAt=depth?5:4,total=clearAt+3;
-  for(unsigned phase=0;phase<=total;++phase)for(unsigned mode=0;mode<3;++mode){
-   IDirect3DSurface9 left,z,right,rz;rz.format=stencil?1:2;
-   IDirect3DDevice9 d;d.rt=d.savedRt=&left;d.depth=d.savedDepth=&z;
-   generation=1;calls=clearCount=flagsSeen=restoreMask=0;failAt=mode==1||mode==2?phase:0;retireAt=mode==0||mode==2?phase:0;SetDepthStencilSurfaceHook.enabled=hook;
-   bool dirty=false;const bool ok=R7InitializeRightAttachments(&d,&right,depth?&rz:nullptr,&left,&z,{1920},{800},1,dirty);
-   const bool fault=phase!=0;const bool retired=fault&&mode!=1;
-   assert(ok==!fault);assert(dirty==(retired||(fault&&phase>clearAt)));
-   if(retired)assert(calls==phase);else if(fault&&phase<=clearAt)assert(calls==phase+3);else assert(calls==total);
-   if(!dirty){assert(d.rt==&left&&d.depth==&z&&d.view.Width==800&&restoreMask==7);}
-   if(!retired)assert(restoreMask==7);
-   assert(clearCount==unsigned(!fault||phase>=clearAt));
-   if(clearCount)assert(flagsSeen==(D3DCLEAR_TARGET|(depth?D3DCLEAR_ZBUFFER:0u)|(depth&&stencil?D3DCLEAR_STENCIL:0u)));
-   assert(scope==0);++cases;
+ for(bool depth:{false,true})for(bool mrt:{false,true})for(bool stencil:{false,true})for(bool hook:{false,true}){
+  reset();IDirect3DDevice9 baseline;baseline.setup(depth,mrt,stencil);SetDepthStencilSurfaceHook.enabled=hook;
+  bool dirty=false;assert(run(baseline,dirty)&&!dirty&&clears==1);
+  assert(flagsSeen==(D3DCLEAR_TARGET|(depth?D3DCLEAR_ZBUFFER:0u)|(depth&&stencil?D3DCLEAR_STENCIL:0u)));
+  const unsigned total=calls,firstClear=clearAt,firstRestore=restoreAt;
+  ++cases;
+  // Every actual driver operation must either reject, recover the stock
+  // graph, or report dirty; it must never clear stock color/depth.
+  for(unsigned phase=1;phase<=total;++phase){
+   reset();IDirect3DDevice9 d;d.setup(depth,mrt,stencil);failAt=phase;dirty=false;
+   assert(!run(d,dirty));assert(clears==unsigned(phase>=firstClear));
+   if(phase>=firstRestore)assert(dirty);
+   ++cases;
+   for(unsigned mode=0;mode<4;++mode){
+    reset();IDirect3DDevice9 retired;retired.setup(depth,mrt,stencil);retireAt=phase;retireMode=mode;dirty=false;
+    assert(!run(retired,dirty)&&dirty&&calls==phase);
+    assert(clears==unsigned(phase>=firstClear));++cases;
+   }
   }
  }
- for(initRetireMode=1;initRetireMode<=2;++initRetireMode)for(unsigned phase=1;phase<=8;++phase){
-  IDirect3DSurface9 left,z,right,rz;IDirect3DDevice9 d;d.rt=d.savedRt=&left;d.depth=d.savedDepth=&z;
-  generation=1;calls=clearCount=flagsSeen=restoreMask=0;failAt=0;retireAt=phase;bool dirty=false;
-  assert(!R7InitializeRightAttachments(&d,&right,&rz,&left,&z,{1920},{800},1,dirty)&&dirty&&calls==phase);
-  assert(generation==1&&scope==0);++cases;
- }
- initRetireMode=0;
- bool dirty=false;IDirect3DDevice9 d;calls=0;generation=2;assert(!R7InitializeRightAttachments(&d,nullptr,nullptr,nullptr,nullptr,{1920},{800},1,dirty)&&dirty&&!calls);
- std::cout<<"R7_INIT_ATTACHMENT_TRANSACTION_PASS "<<cases+1<<'\n';
+ reset();IDirect3DDevice9 falseBind;falseBind.setup(true,true,true);falseBind.lieRight=true;
+ bool dirty=false;assert(!run(falseBind,dirty)&&!dirty&&!clears);++cases;
+ reset();IDirect3DDevice9 falseRestore;falseRestore.setup(true,true,true);falseRestore.lieRestore=true;
+ assert(!run(falseRestore,dirty)&&dirty&&clears==1);++cases;
+ reset();IDirect3DDevice9 retired;generation=2;
+ assert(!run(retired,dirty)&&dirty&&!calls);++cases;
+ std::cout<<"R7_INIT_ATTACHMENT_TRANSACTION_PASS "<<cases<<'\n';
 }
 '''
 with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"init_attachment_transaction.cpp"
     exe=Path(temp)/"init_attachment_transaction"
-    cpp.write_text(init_tx_stub+restore_tx+init_tx+init_tx_cases)
+    cpp.write_text(init_tx_stub+init_tx+init_tx_cases)
     subprocess.run(["g++","-std=c++17","-Wall","-Wextra","-Werror","-pedantic",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
