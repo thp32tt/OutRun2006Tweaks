@@ -35,6 +35,7 @@ for call in owners:
     assert "ExternalAtomicCandidates.generation == rightGeneration" in section
     assert "R7EyeStateFrame()==rightFrame" in section
 prefix = r'''
+#include "internal_wvp_write.hpp"
 #include "depth_clear_replay_stamp.hpp"
 #include <cassert>
 #include <cstdint>
@@ -689,6 +690,7 @@ assert "if(!leftCurrent()){retiredLeft();return leftHr;}" in owner
 assert owner.index("if(!leftCurrent()){retiredLeft();return leftHr;}") < owner.index("const auto rightGeneration=leftGeneration;")
 assert owner.index("R7ReplayInactiveDraw(device,0") < owner.index("if(!leftCurrent())return retiredLeft();",owner.index("R7ReplayInactiveDraw(device,0")) < owner.index("if(replay==R7CandidateSeedResult::DirtyRestore)")
 prefix = r'''
+#include "internal_wvp_write.hpp"
 #include <cassert>
 #include <cstdint>
 #include <iostream>
@@ -808,6 +810,7 @@ with tempfile.TemporaryDirectory() as directory:
     p = Path(directory)
     (p/"probe.cpp").write_text(prefix+body+suffix)
     subprocess.run(["g++","-std=c++17","-O2","-Wall","-Wextra","-Werror",
+                    "-I",str(root / "src/vr/d3d9"),
                     str(p/"probe.cpp"),"-o",str(p/"probe")],check=True)
     subprocess.run([str(p/"probe")],check=True)
 
