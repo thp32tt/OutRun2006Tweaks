@@ -5180,7 +5180,8 @@ with tempfile.TemporaryDirectory() as temp:
     names=sorted(set(re.findall(r"\bD3D(?:RS_|TS_|ZB_|CMP_|BLENDOP_|BLEND_|COLORWRITEENABLE_|VBF_|FILL_|CULL_|SAMP_|TADDRESS_|TEXF_|TSS_|TA_|TOP_|TTFF_)\w+",capture)))
     enums="enum : unsigned { "+",".join(f"{name}={i+1}" for i,name in enumerate(names))+" };"
     cpp=Path(temp)/"capture_prefix.cpp";exe=Path(temp)/"capture_prefix"
-    cpp.write_text(r'''#include "external_car_pbr_constants.hpp"
+    cpp.write_text(r'''#include "../d3d9/internal_wvp_write.hpp"
+#include "external_car_pbr_constants.hpp"
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -5197,7 +5198,7 @@ using D3DSAMPLERSTATETYPE=unsigned;
 using D3DTEXTURESTAGESTATETYPE=unsigned;
 constexpr DWORD FALSE=0,TRUE=1;
 ''' + enums + r'''
-bool SUCCEEDED(int hr){return hr>=0;}
+bool SUCCEEDED(int hr){return hr>=0;}bool FAILED(int hr){return hr<0;}
 struct D3DMATRIX {float m[4][4]{};};
 bool ExternalCarPbrNormalMatrix(const float*,float*){return true;}
 struct Resource {unsigned refs=0;void Release(){assert(refs);--refs;}};
@@ -5213,6 +5214,8 @@ struct Device {
  std::array<unsigned,1200> value{};
  std::array<D3DMATRIX,128> matrices{};
  std::array<float,60> vs{};
+ std::array<float,16> nativeWvp{};
+ unsigned wvpReads=0;
  std::array<float,8> ps{};
  std::array<bool,1200> seen{};
  bool capturing=true,rasterLive=true,restoreLive=true,cross=false,crossed=false;
@@ -5290,6 +5293,8 @@ struct Device {
  int SetVertexDeclaration(Resource* p){assert(seen[10]);value[10]=0;return set(9,7,p);}
  int SetFVF(DWORD v){assert(seen[9]);return scalarSet(10,v);}
  int GetVertexShaderConstantF(unsigned start,float* out,unsigned count){
+  if(start==64){assert(count==4&&restoreLive);++wvpReads;
+   std::memcpy(out,nativeWvp.data(),sizeof(nativeWvp));return 0;}
   assert(!start&&count==15);std::memcpy(out,vs.data(),sizeof(float)*vs.size());return step(11);
  }
  int GetPixelShaderConstantF(unsigned start,float* out,unsigned count){
@@ -5324,6 +5329,8 @@ struct GpuDrawResult {struct {bool stateMayBeDirty=false,stateRestored=false;} r
 GpuDrawResult runCapture(Device* device,bool pbrReady_,bool applyFault=false){
  GpuDrawResult result{};
  const bool isolated=true;
+ const auto originalWriter=OutRunVR::InternalWvp::Serial();
+ auto writerCurrent=[&](){return !isolated||originalWriter==OutRunVR::InternalWvp::Serial();};
  auto current=[&](){return device->rasterLive&&device->restoreLive;};
  auto restorable=[&](){return device->restoreLive;};
  D3DMATRIX world{},view{},projection{};
@@ -5332,7 +5339,7 @@ GpuDrawResult runCapture(Device* device,bool pbrReady_,bool applyFault=false){
  (void)expectRaster;(void)expectWorldConstants;
  device->capturing=false;
  if(applyFault){device->corrupt(0);device->corrupt(7);}
- result.receipt.stateRestored=restoreWholeStockState();
+ result.receipt.stateRestored=restoreWholeStockState()&&verifyStockWvp();
  result.receipt.stateMayBeDirty=!result.receipt.stateRestored;
  return result;
 }
@@ -5353,7 +5360,7 @@ int main(){
     for(unsigned id=0;id<d.seen.size();++id)
      if(d.seen[id]&&!(id==9&&d.failedId==10))assert(d.exact(id));
     if(d.failedId==10)assert(!d.exact(9));
-   }else assert(!d.writes&&d.reads==last);
+   }else assert(!d.writes&&d.reads==last&&d.wvpReads==2);
    ++cases;
   }
   // Loss of raster permission without loss of restoration still repairs
