@@ -685,10 +685,10 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 310,
-      "latest_material_sha": "3f286292d0fa45845d57b2724517775c3d4bf410",
-      "latest_static_ci": "ITER310_F50_STAGE_TRANSPORT_REGRESSION_FIX_COMMITTED; EXACT_FOUR_GATES_PENDING; FOCUSED_O0_ADVANCED_TO_DEPTH_BIND_CASE; FINAL_FULL_SUITE_UNVERIFIED",
-      "next_focus": "Read exact 3f286292d0fa45845d57b2724517775c3d4bf410 push runs once (regression, Build, HUD, package; package 47677322971). ITER309 three gates passed; regression failed fixture scope. ITER310 fixed scoped InternalPassScope, DirtyRestore expectation, stage-only immutable attachment witness, and fail-closed unknown stock depth expectation. No production guard or test cases removed. Focused O0 advanced through the first three fixes to the depth-bind rejection; fourth assertion pending exact CI. If failure persists, correct only actual F50 package blocker; no unrelated exception expansion. If all four pass verify exact ZIP manifest/binary hashes, F50-only launcher/rollback and private F50 body/glass and combined dashboard inputs; deliver before WAITING_USER_HMD. HMD UNTESTED."
+      "debug_cycles": 311,
+      "latest_material_sha": "d3046d181b1e97c0fae0b619cfc5f71787fc140f",
+      "latest_static_ci": "ITER311_F50_REENTRANT_DEPTH_READBACK_FAIL_CLOSED_REGRESSION_FIX_COMMITTED; EXACT_FOUR_GATES_PENDING",
+      "next_focus": "Read exact d3046d181b1e97c0fae0b619cfc5f71787fc140f regression 47682846529, Build 47682846531, HUD 47682846616, package 47682846534 once. ITER310 exact regression 47677322875 failed after previous repairs at repeated reentrant depth readback; Build 47677322888/HUD 47677322899/package 47677322971 succeeded (artifact 16000015916 not approved). ITER311 aligns retained regression case with actual R7AtomicStockWitness graph serial check: handled failure, zero copy/fence, both stereo failure flags; no production guard or test case removed. Source blob add44aa959963e405303b3b7d0d754e545d0afce. Local GitHub DNS failure; no new executable pass, no production feature claim; implementation target not met. AI2 scoreboard 3001 +0=3001. If regression fails correct only actual F50 executable package blocker; if all four pass verify exact ZIP manifest/binary hashes, F50-only launcher/rollback and private F50 body/glass and combined dashboard inputs; deliver before WAITING_USER_HMD. Until then ACTIVE, HMD UNTESTED. No other cars/performance."
     }
   ],
   "completion_rule": "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA.",
