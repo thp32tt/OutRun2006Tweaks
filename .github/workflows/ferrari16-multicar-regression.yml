@@ -93,7 +93,18 @@ jobs:
           assert 'transformSamplesByCar[id]++' in source
           # Gear coverage must reach BOTH receipt count and real mesh draw,
           # only after the body is certified complete, never stock fallback.
-          assert gpu.count('DashboardOverlayMeshVisible(binding,dashboard,embeddedNeedleMask,embeddedGearMask)') == 2
+          # All five real visibility decisions: merged plan collection, merged run validation,
+          # receipt count, legacy glass ordering and physical draw. Preserve per-path proof.
+          import re
+          visible=r'DashboardOverlayMeshVisible\(binding,dashboard,\s*embeddedNeedleMask,embeddedGearMask\)'
+          assert len(re.findall(visible,gpu))==5
+          collect=gpu[gpu.index('bool CollectIsolatedGlass('):gpu.index('GpuDrawResult DrawNativeScene(')]
+          assert re.search(visible,collect) and collect.index('DashboardOverlayMeshVisible(')<collect.index('output[count++]')
+          visible_draw=gpu[gpu.index('GpuDrawResult DrawNativeScene('):gpu.index('inline GpuOwner& GlobalGpu()')]
+          assert len(re.findall(visible,visible_draw))==4
+          assert visible_draw.index('DashboardOverlayMeshVisible(')<visible_draw.index('result.receipt.expectedMeshes=glassCount;')
+          assert visible_draw.index('DashboardOverlayMeshVisible(',visible_draw.index('result.receipt.expectedMeshes=glassCount;'))<visible_draw.index('++result.receipt.expectedMeshes;')
+          assert visible_draw.rindex('DashboardOverlayMeshVisible(')<visible_draw.index('hr=isolated->draw(')
           assert 'DashboardGearMask(cpu_.dashboardBindings.data(),' in gpu
           overlay=source[source.index('if(route==OutRunVR::DinoSidecar::OriginalCarRoute::ExternalComplete &&'):source.index('if(Settings::VRTelemetry || Settings::VRExternalFerrariDiag)')]
           assert 'GlobalGpu().EmbeddedGearMask()' in overlay
@@ -118,9 +129,14 @@ jobs:
           assert 'R7NativeCompletedVehicle.Same(key)' in r7
           assert '*pendingOmission=omission;' in r7
           assert 'R7CompleteNativeStockOmission(pendingOmission,' in r7
-          assert 'R7CompleteNativeStockOmission(leftOmission,0,leftHr);' in r7
-          assert 'R7CompleteNativeStockOmission(rightOmission,1,restoreOk&&rightDrawAttempted?rightHr:E_FAIL);' in r7
-          assert 'replay->physicalEntries!=ticket.entry' in r7 and 'replay!=ticket.owner' in r7
+          assert 'R7CompleteNativeStockOmission(leftOmission,0,leftStockVerified?leftHr:E_FAIL);' in r7
+          assert r7.index('leftStockVerified=')<r7.index('R7CompleteNativeStockOmission(leftOmission,0,leftStockVerified?leftHr:E_FAIL);')
+          assert 'R7CompleteNativeStockOmission(rightOmission,1,\n                    restoreOk&&rightDrawAttempted&&rightStockVerified?rightHr:E_FAIL);' in r7
+          assert r7.index('rightStockVerified=')<r7.index('R7CompleteNativeStockOmission(rightOmission,1,')
+          omission=r7[r7.index('void R7RecordNativeStockOmission('):r7.index('void R7CompleteNativeStockOmission(')]
+          assert 'replay!=ticket.owner' in omission and 'replay->physicalEntries==ticket.entry' in omission
+          assert 'replay->opened==ticket.group' in omission and 'ticket.serial==R7AuxiliaryContentSerial' in omission
+          assert 'replay->failed=true;' in omission
           safe=Path('src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp').read_text()
           assert safe.count('return R30SafeCandidateRaw(device,') == 17
           assert 'return R7ExecuteRawCandidateVb(device,draw,up,indexedUp);' in safe
@@ -150,7 +166,7 @@ jobs:
           assert '0x0C,0x5E,0xC3' in abi
           assert 'D3DRS_CLIPPING,TRUE' in gpu
           assert 'D3DRS_CLIPPLANEENABLE,0u' in gpu
-          assert 'if(!MeshInDrawPass(m.glass,pass))continue;' in gpu
+          assert 'if(!MeshInDrawPass(m.glass,pass)){\n                if(isolated){hr=E_FAIL;break;}\n                continue;' in gpu
           assert 'ScopedExternalStereoMeshReceipt eyeScope(physical)' in gpu
           assert 'physical.Complete()' in gpu
           assert 'ExternalEyeFailureName(' in source
@@ -218,7 +234,12 @@ jobs:
           screen=mid_dispatch[mid_dispatch.index('R30ScreenDrawAttempt R30TryScreenSpaceFovDraw('):mid_dispatch.index('HRESULT __stdcall DrawPrimitiveDestR30(')]
           assert 'return E_NOTIMPL;' not in screen
           assert 'return leftHr;' not in screen
-          assert screen.count('R30ScreenDrawAttempt::AfterDraw(leftHr,') == 5
+          # Preserve all five completed-draw paths and require the new retired-owner
+          # paths to return a handled failure, not replay LEFT.
+          assert screen.count('R30ScreenDrawAttempt::AfterDraw(leftHr, restored,')==4
+          assert screen.count('R30ScreenDrawAttempt::AfterDraw(leftHr, restoreOk,')==1
+          assert screen.count('R30ScreenDrawAttempt::AfterDraw(leftHr,false,static_cast<HRESULT>(E_FAIL))')==18
+          assert screen.count('R30ScreenDrawAttempt::AfterDraw(leftHr,')==23
           assert 'R30ScreenDrawAttempt::Handled(E_FAIL)' in screen
           assert 'if (attempt.handled)' in screen
           assert 'return attempt.hr;' in screen
@@ -226,12 +247,14 @@ jobs:
           native=gpu[gpu.index('GpuDrawResult DrawNativeScene('):gpu.index('inline GpuOwner& GlobalGpu()')]
           route=native.index('!ConfigureExternalTextureRouting(')
           assert native.index('saved->Capture()') < route < native.index('if(SUCCEEDED(hr))for(unsigned pass=phase==IsolatedMeshPass::GlassOnly?1u:0u;')
-          assert route < native.index('D3DTSS_RESULTARG,D3DTA_CURRENT') < native.index('D3DRS_WRAP0,D3DRS_WRAP1,D3DRS_WRAP2') < native.index('D3DTSS_COLOROP,D3DTOP_SELECTARG1')
+          assert route < native.index('D3DTSS_RESULTARG,D3DTA_CURRENT',route) < native.index('D3DRS_WRAP0,D3DRS_WRAP1,D3DRS_WRAP2',route) < native.index('D3DTSS_COLOROP,D3DTOP_SELECTARG1',route)
           assert 'SetRenderState(states[coordinate],0u)' in native
           assert native.index('device->DrawIndexedPrimitive(') < native.index('saved->Apply()')
           glass_sort=native[native.index('std::array<GlassDepthItem,MaxGroups>'):native.index('SortGlassBackToFront(')]
           assert 'AnimatedWorld(world,binding,dashboard)' in glass_sort
-          assert 'm.glassCenter,&meshWorld.m[0][0],&view.m[0][0],' in glass_sort
+          assert 'm.glassCenter,&meshWorld.m[0][0],\n                    &view.m[0][0],projection._34)' in glass_sort
+          assert 'mesh.glassCenter,&meshWorld.m[0][0],&view.m[0][0],projection._34)' in glass_sort
+          assert 'if(depth!=item.viewZ)return result;' in glass_sort
           assert 'ComputeIndexedMeshBounds(mesh,bounds)' in gpu
           assert 'ComputeIndexedMeshBounds(m,bounds)' in gpu
           assert 'lowest=(std::min)(lowest,bounds.low[1]);' in gpu
@@ -239,7 +262,7 @@ jobs:
           assert 'projection._34' in glass_sort
           assert 'DashboardOverlayMeshVisible(' in glass_sort
           assert '!RuntimeExternalCarAtomicStageReady())return result;' in native
-          raster_setup=native[native.index('HRESULT hr=S_OK;'):native.index('std::array<GlassDepthItem,MaxGroups>')]
+          raster_setup=native[native.index('HRESULT hr=(!isolated||'):native.index('if(SUCCEEDED(hr))for(unsigned pass=phase==IsolatedMeshPass::GlassOnly?1u:0u;')]
           assert '!ConfigureExternalRasterCoverage(' in raster_setup
           # A successful DIP receipt is not sufficient if stream 0 retained
           # an instancing count. Normalize both stream dividers before FVF.
@@ -251,7 +274,9 @@ jobs:
           # wired to the actual R7 private attachment transaction and transport.
           assert 'if(!isolated){if(phase!=IsolatedMeshPass::All||!RuntimeExternalCarAtomicStageReady())return result;}' in native
           assert native.index('if(isolated) {', native.index('SortGlassBackToFront(')) < native.index('ExternalStereoMeshReceipt physical{};')
-          assert 'isolated->draw(isolated->context,m.vertexCount,m.indexCount/3)' in native
+          assert 'isolated->draw(isolated->context,m.vertexCount,m.indexCount/3,&verifyMaterial,' in native
+          assert 'return (*static_cast<decltype(verifyMaterial)*>(context))();' in native
+          assert 'if(SUCCEEDED(hr)&&current())++result.receipt.submittedMeshes;' in native
           assert 'StageWholeIsolatedVehicle(current,' in r7
           stage=r7[r7.index('IsolatedStageResult StageExternalVehiclePair('):r7.index('const char* NativeVehicleReplacementBlockReason()')]
           admission=r7[r7.index('bool R7PrepareVehicleEyeTransforms('):r7.index('IsolatedStageResult StageExternalVehiclePair(')]
@@ -271,8 +296,9 @@ jobs:
           assert 'body.AllowIsolatedCandidateSeed(PresentEpoch)' in seed_ready
           assert 'dash.AllowIsolatedCandidateSeed(PresentEpoch)' in seed_ready
           assert 'return bodyAllowed&&(bodyComplete||dashAllowed);' in seed_ready
-          assert 'if(isolated&&current())isolatedRetry_.OnCleanStageFailure();' in gpu
-          assert 'if(stateOk&&!interleaveFailed&&!result.isolatedEyeComplete&&current())' in gpu
+          assert 'const bool exact=recovered&&verifyStockWvp();' in native
+          assert 'if(exact&&current())isolatedRetry_.OnCleanStageFailure();' in native
+          assert 'if(stateOk&&!interleaveFailed&&!result.isolatedEyeComplete&&rasterCurrent)' in native
           assert 'IsolatedCandidateSeedAdmitted(epoch)' in admission
           interleave=stage.index('const IsolatedMeshInterleave between')
           assert stage.index('dash.DrawNativeScene(') < interleave < stage.index('body.DrawNativeScene(',interleave)
@@ -301,8 +327,9 @@ jobs:
           assert 'TransferIsolatedPair(ownerCurrent,candidateCurrent,' in r7
           assert 'R7TransferStagedVehicle(' in r13
           assert 'R7TransferStagedVehicle(' in Path('src/vr/d3d9/stereo_renderer_r29.cpp').read_text()
-          assert 'const auto m=meshes_[pass?glassOrder[order].index:order];' in native
-          assert 'const auto& m=meshes_[pass?glassOrder[order].index:order];' not in native
+          assert 'const unsigned index=pass?glassOrder[order].index:(isolated?opaqueOrder[order]:order);' in native
+          assert native.index('if(index>=meshes_.size()){hr=E_FAIL;break;}')<native.index('const auto m=meshes_[index];')
+          assert 'const auto& m=meshes_[index];' not in native
           assert 'FAILED(device->SetIndices(m.ib)) || !current()' in native
           assert 'if(!current()){hr=E_FAIL;break;}\n            lastMaterial=m.material;' in native
           assert 'D3DMATRIX lastWorld=world;' in native
@@ -341,9 +368,9 @@ jobs:
           assert sprite_owner.index('ExactR84FixedFnSpritePreflight(') < sprite_owner.index('R29OwnerStableStereoBase(device)') < sprite_owner.index('device->GetVertexShader(')
           assert sprite_owner.count('R29OwnerStableStereoBase(device)') == 1
           assert sprite_owner.index('leftRouteEntered = true;') < sprite_owner.index('device->SetTransform(') < sprite_owner.index('return rawDraw();')
-          assert sprite_owner.index('&originalProjection));') < sprite_owner.index('hr, leftRouteEntered, restored')
+          assert sprite_owner.index('&originalProjection))&&projectionOuter.Current();') < sprite_owner.index('std::memcmp(&actual,&originalProjection,sizeof(actual))==0') < sprite_owner.index('hr, leftRouteEntered, restored')
           f11_owner = mid_dispatch[mid_dispatch.index('Attempt<HRESULT> R30TryExternalImGuiIndexed('):mid_dispatch.index('bool R30XyzrhwHasProjectedDepthSignature(')]
-          assert f11_owner.index('if (!setEye(0))') < f11_owner.index('const HRESULT leftHr = rawDraw();')
+          assert f11_owner.index('if (!setEye(0)||!verifyOverlay(eyeProjection[0],eyeScissors[0],savedRt,savedDepth))') < f11_owner.index('const HRESULT leftHr = rawDraw();')
           assert 'return E_NOTIMPL;' not in f11_owner
           assert 'return Attempt::AfterDraw(leftHr, restored,' in f11_owner
           assert 'return Attempt::AfterDraw(leftHr, restoreOk,' in f11_owner
