@@ -685,10 +685,10 @@
       "do_not_autoclose": true,
       "do_not_mark_complete_static": true,
       "last_seen_hmd_stage": "EXT16-006 WAITING_USER_HMD",
-      "debug_cycles": 309,
-      "latest_material_sha": "723b9b5617eeaf25ca37ebbb42fc0e3598ec194d",
-      "latest_static_ci": "ITER309_STAGE_TRANSPORT_COMPILE_FIX_COMMITTED_EXACT_FOUR_GATES_PENDING",
-      "next_focus": "Read exact 723b9b5617eeaf25ca37ebbb42fc0e3598ec194d regression 47670710532, Build 47670710558, HUD 47670710602, package 47670710544 once. If any fails correct the first actual F50 executable package blocker; do not bypass production checks or suppress regression cases. If all pass, verify exact ZIP manifest and binary hashes, F50-only launcher/rollback and private F50 body/glass and combined dashboard inputs; deliver before WAITING_USER_HMD. Keep native admission, physical depth/WVP, atomic pair and stock fallback guards. No other cars/performance."
+      "debug_cycles": 310,
+      "latest_material_sha": "3f286292d0fa45845d57b2724517775c3d4bf410",
+      "latest_static_ci": "ITER310_F50_STAGE_TRANSPORT_REGRESSION_FIX_COMMITTED; EXACT_FOUR_GATES_PENDING; FOCUSED_O0_ADVANCED_TO_DEPTH_BIND_CASE; FINAL_FULL_SUITE_UNVERIFIED",
+      "next_focus": "Read exact 3f286292d0fa45845d57b2724517775c3d4bf410 push runs once (regression, Build, HUD, package; package 47677322971). ITER309 three gates passed; regression failed fixture scope. ITER310 fixed scoped InternalPassScope, DirtyRestore expectation, stage-only immutable attachment witness, and fail-closed unknown stock depth expectation. No production guard or test cases removed. Focused O0 advanced through the first three fixes to the depth-bind rejection; fourth assertion pending exact CI. If failure persists, correct only actual F50 package blocker; no unrelated exception expansion. If all four pass verify exact ZIP manifest/binary hashes, F50-only launcher/rollback and private F50 body/glass and combined dashboard inputs; deliver before WAITING_USER_HMD. HMD UNTESTED."
     }
   ],
   "completion_rule": "When F50 executable test package is verified and available, set EXT16-011 WAITING_USER_HMD and do not dispatch unrelated work until user feedback. Until then ACTIVE. No automatic completion of physical QA.",
