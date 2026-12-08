@@ -1,4 +1,75 @@
-# OutRun2006Tweaks Wheel FFB v0.1
+# OutRun 2006 VR — OpenXR & Wheel Force Feedback
+
+**Experience SEGA's classic arcade racer in PCVR, from the driver's seat.**
+
+An unofficial community mod for **OutRun 2006: Coast 2 Coast (Windows PC)**, adding native OpenXR cockpit VR and modern racing-wheel input with DirectInput force feedback. Based on [emoose/OutRun2006Tweaks](https://github.com/emoose/OutRun2006Tweaks).
+
+[**Download VR v0.03 Beta**](https://github.com/thp32tt/OutRun2006Tweaks/releases/tag/v0.03) · [Wheel FFB v0.2 (2D)](https://github.com/thp32tt/OutRun2006Tweaks/releases/tag/v0.2) · [All releases](https://github.com/thp32tt/OutRun2006Tweaks/releases) · [Report an issue](https://github.com/thp32tt/OutRun2006Tweaks/issues)
+
+[English VR guide](#vr-english) | [한국어 VR 안내](#vr-korean) | [Wheel FFB documentation](#wheel-ffb-v01-legacy-guide)
+
+<a id="vr-english"></a>
+## PCVR — v0.03 Beta
+
+### Features
+
+- Native OpenXR stereoscopic cockpit rendering with head tracking.
+- Original-game vehicle rendering, adjustable seat position, and recentering.
+- Optional cockpit passenger visibility, with settings saved between sessions.
+- Native racing-wheel force feedback and multi-device input for wheels, pedals and shifters.
+- Separate VR launcher and normal 2D + FFB launch.
+- Physically tested on Meta Quest 3; Virtual Desktop / VDXR and MOZA R3 are the primary development setup. Other headset and wheel combinations need community testing.
+
+### Download and play
+
+1. Install your own copy of the original Windows PC game and back up the game folder and saves.
+2. [Download OutRun2_VR_v0.03_Beta_Cockpit.zip](https://github.com/thp32tt/OutRun2006Tweaks/releases/download/v0.03/OutRun2_VR_v0.03_Beta_Cockpit.zip).
+3. Extract it into the game folder containing `OR2006C2C.EXE`.
+4. Connect your headset to the PC and ensure an OpenXR runtime is available.
+5. Run `Start-OutRun-VR.cmd` for VR. Launching `OR2006C2C.EXE` directly starts normal 2D + FFB.
+6. Look straight ahead and press **F12** to recenter. Use **F11 → Settings → VR** to adjust your cockpit view and passenger options.
+
+Read the [v0.03 release notes](https://github.com/thp32tt/OutRun2006Tweaks/releases/tag/v0.03) for details. This is beta software, not a standalone game.
+
+### Development and feedback
+
+High-refresh-rate rendering and additional vehicle/cockpit support are ongoing development goals, not features guaranteed by the public beta. Performance and compatibility vary by PC, headset and runtime.
+
+If you try the mod, please [share feedback or report a bug](https://github.com/thp32tt/OutRun2006Tweaks/issues) with your headset, OpenXR runtime, GPU, wheel, mod version and steps to reproduce. Include relevant logs if available, after removing personal information.
+
+If you enjoy the project, consider starring the repository and sharing gameplay footage or your setup.
+
+<a id="vr-korean"></a>
+## 한국어 — PCVR v0.03 베타
+
+아웃런 2006: Coast 2 Coast PC판에서 실제 운전석 시점의 VR 주행과 레이싱 휠 포스피드백을 즐길 수 있도록 개발 중인 비공식 커뮤니티 모드입니다.
+
+- 네이티브 OpenXR 양안 입체 렌더링 및 헤드 트래킹
+- 원본 차량 운전석, 좌석 위치 조절 및 시점 재정렬
+- 동승자 표시/제거 옵션과 설정 저장
+- 레이싱 휠 네이티브 DirectInput FFB 및 멀티 디바이스 입력
+- VR과 일반 2D + FFB 선택 실행
+- Quest 3 실기 검증, Virtual Desktop / VDXR 및 MOZA R3 중심 개발
+
+**[VR v0.03 Beta 다운로드](https://github.com/thp32tt/OutRun2006Tweaks/releases/tag/v0.03)** · [2D 휠 FFB v0.2](https://github.com/thp32tt/OutRun2006Tweaks/releases/tag/v0.2)
+
+### 설치 및 실행
+
+1. 원본 PC 게임을 준비하고 게임 폴더 및 세이브를 백업합니다.
+2. [VR ZIP 다운로드](https://github.com/thp32tt/OutRun2006Tweaks/releases/download/v0.03/OutRun2_VR_v0.03_Beta_Cockpit.zip) 후 `OR2006C2C.EXE`가 있는 게임 폴더에 압축 해제합니다.
+3. PC와 VR 헤드셋을 연결하고 OpenXR 런타임을 준비합니다.
+4. `Start-OutRun-VR.cmd`를 실행하면 VR, `OR2006C2C.EXE`를 직접 실행하면 일반 2D + FFB로 동작합니다.
+5. 정면을 보고 **F12**로 시점을 재정렬하고, **F11 → Settings → VR**에서 좌석 위치와 동승자를 설정합니다.
+
+고주사율 렌더링 최적화와 추가 차량/콕핏 지원은 개발 중이며, 공개 베타에서 모든 장비의 호환성이나 성능을 보장하지 않습니다. 다른 헤드셋·휠 사용자분의 [테스트 및 피드백](https://github.com/thp32tt/OutRun2006Tweaks/issues)을 환영합니다.
+
+이 프로젝트는 SEGA, MOZA 또는 원본 OutRun2006Tweaks의 공식 릴리즈가 아닙니다. 원본 PC 게임이 필요합니다.
+
+---
+
+## Wheel FFB v0.1 legacy guide
+
+The original wheel-only documentation is retained below. For the newer standalone 2D wheel package, see [Wheel FFB v0.2 release notes](https://github.com/thp32tt/OutRun2006Tweaks/releases/tag/v0.2). The installation instructions below apply to v0.1, not the VR beta.
 
 [English](#english) | [한국어](#한국어)
 
