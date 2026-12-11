@@ -106,22 +106,42 @@ class VerifiedSlotTest(unittest.TestCase):
         self.assertNotEqual(self.check('--require-pbr-maps').returncode,0)
         self.body.unlink();self.assertNotEqual(self.check().returncode,0)
 
+    def selector_source(self):
+        return (self.game/CMD).read_text().split('rem BEGIN verified slot selector\n',1)[1].split(
+            'rem END verified slot selector',1)[0]
+
+    def test_refusal_exits_outside_cmd_for_body(self):
+        source=self.selector_source()
+        # Fail-closed control flow may not rely on EXIT from a nested compound FOR command.
+        loop=source.split('for %%S in ',1)[1].split('\n)\n',1)[0].split('\n',1)[1]
+        self.assertNotIn('exit ',loop.lower())
+        self.assertEqual(source.count('\nexit /b 87\n'),1)
+
     @unittest.skipUnless(os.name=='nt','real CMD')
     def test_native_cmd_selector(self):
-        s=(self.game/CMD).read_text(); guard=s.split('rem BEGIN verified slot selector\n')[1].split('rem END verified slot selector')[0]
         tmp=self.game/'selector.cmd'
-        tmp.write_text('@echo off\nsetlocal\n'+guard+'echo %EXT16_SELECTION_ARG%\n',encoding='ascii')
+        tmp.write_text('@echo off\nsetlocal DisableDelayedExpansion\n'+self.selector_source()+
+            'echo WOULD_LAUNCH %EXT16_SELECTION_ARG%\nexit /b 0\n',encoding='ascii')
         prefix='OUTRUN_EXT16_SLOT_'
-        cases=[({prefix+str(i):'1'},'one-slot',str(i)) for i in [*range(15),28]]
-        cases += [({prefix+'17':'1'},'one-slot',None),({},'one-slot',None),
-                  ({prefix+'2':'1',prefix+'5':'1'},'one-slot',None),
-                  ({prefix+'5':'1'},'ordinary','-1'),
-                  ({'OUTRUN_EXT16_REQUEST_SLOT':'"5" (old & invalid)',prefix+'5':'1'},'one-slot',None)]
-        for flags,mode,expected in cases:
-            env={k:v for k,v in os.environ.items() if not k.upper().startswith('OUTRUN_EXT16_')}
-            env.update(flags)
-            r=subprocess.run(['cmd.exe','/d','/c',tmp.name,'vr',mode],cwd=self.game,env=env,capture_output=True,text=True,timeout=7)
-            if expected is None:self.assertNotEqual(r.returncode,0)
-            else:self.assertEqual((r.returncode,r.stdout.strip()),(0,'-VR.ExternalFerrariTestCarId='+expected))
+        cases=[(f'canonical-{i}',{prefix+str(i):'1'},'one-slot',str(i)) for i in [*range(15),28]]
+        cases += [
+            ('noncanonical',{prefix+'17':'1'},'one-slot',None),
+            ('absent',{},'one-slot',None),
+            ('ambiguous',{prefix+'2':'1',prefix+'5':'1'},'one-slot',None),
+            ('default-stays-all',{prefix+'5':'1'},'ordinary','-1'),
+            ('legacy-only',{'OUTRUN_EXT16_REQUEST_SLOT':'5'},'one-slot',None),
+            ('quoted-legacy-overrides-valid-flag',
+                {'OUTRUN_EXT16_REQUEST_SLOT':'"5" (old & invalid)',prefix+'5':'1'},'one-slot',None),
+            ('flag-value-is-never-interpolated',{prefix+'5':'"28" (not a slot & unusable)'},'one-slot','5'),
+        ]
+        for label,flags,mode,expected in cases:
+            with self.subTest(case=label):
+                env={k:v for k,v in os.environ.items() if not k.upper().startswith(('OUTRUN_EXT16_','EXT16_'))}
+                env.update(flags)
+                r=subprocess.run(['cmd.exe','/d','/v:off','/c',tmp.name,'vr',mode],cwd=self.game,
+                    env=env,capture_output=True,text=True,timeout=7)
+                output=(r.returncode,r.stdout.strip(),r.stderr.strip())
+                wanted=(87,'','') if expected is None else (0,'WOULD_LAUNCH -VR.ExternalFerrariTestCarId='+expected,'')
+                self.assertEqual(output,wanted)
 
 if __name__=='__main__':unittest.main(verbosity=2)

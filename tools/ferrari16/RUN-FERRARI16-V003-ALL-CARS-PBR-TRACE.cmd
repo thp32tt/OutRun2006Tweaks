@@ -61,14 +61,19 @@ set "EXT16_SELECTION_ARG=-VR.ExternalFerrariTestCarId=-1"
 if /i not "%~2"=="one-slot" goto EXT16_SLOT_SELECTED
 rem Values are never expanded into IF, SET or a command; only a fixed slot name is consumed.
 rem Reject an old/free-form selector and reject missing/ambiguous one-slot requests.
-if defined OUTRUN_EXT16_REQUEST_SLOT exit /b 87
+if defined OUTRUN_EXT16_REQUEST_SLOT goto EXT16_SLOT_REJECTED
 set "EXT16_ONE_FOUND="
+set "EXT16_MULTIPLE_SLOTS="
 for %%S in (0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 28) do if defined OUTRUN_EXT16_SLOT_%%S (
- if defined EXT16_ONE_FOUND exit /b 87
+ if defined EXT16_ONE_FOUND set "EXT16_MULTIPLE_SLOTS=1"
  set "EXT16_ONE_FOUND=1"
  set "EXT16_SELECTION_ARG=-VR.ExternalFerrariTestCarId=%%S"
 )
-if not defined EXT16_ONE_FOUND exit /b 87
+if defined EXT16_MULTIPLE_SLOTS goto EXT16_SLOT_REJECTED
+if not defined EXT16_ONE_FOUND goto EXT16_SLOT_REJECTED
+goto EXT16_SLOT_SELECTED
+:EXT16_SLOT_REJECTED
+exit /b 87
 :EXT16_SLOT_SELECTED
 rem END verified slot selector
 set "OUTRUN_VR_LAUNCH=1"
