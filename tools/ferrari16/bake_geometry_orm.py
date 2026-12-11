@@ -80,12 +80,14 @@ def ao_at(p,n,occupied,cell):
             if (math.floor(px+dx*step),math.floor(py+dy*step),math.floor(pz+dz*step)) in occupied:
                 hits+=1;break
     return round(255*(1-.55*hits/6))
-def dds(ao):
-    w,h=ao.size; n=max(w,h).bit_length()
+def dds_header(w,h):
+    n=max(w,h).bit_length()
     # DDS_HEADER with uncompressed A8R8G8B8; full mip chain.
     header=[124,0x2100f,h,w,w*4,0,n]+[0]*11+[32,0x41,0,32,0x00ff0000,0x0000ff00,0x000000ff,0xff000000]+[0x401008,0,0,0,0]
     assert len(header)==31
-    out=bytearray(b"DDS "+struct.pack("<31I",*header))
+    return b"DDS "+struct.pack("<31I",*header)
+def dds(ao):
+    out=bytearray(dds_header(*ao.size))
     while True:
         neutral=Image.new("L",ao.size,255)
         rgba=Image.merge("RGBA",(ao,neutral,neutral,neutral))
@@ -162,7 +164,7 @@ def bake(data,size=128):
         assert data[a:b]==result[x:y]
         if m:assert data[b:c]==result[y:z]
     return result,{"generated":len(report),"existing":len(records)-len(missing),"missing_after":len(missing)-len(report),"skipped_uv_triangles":skipped,"materials":report,"geometry_voxels":len(occupied)}
-def verify_existing(source, output):
+def verify_existing(source, output, requested_size):
     _,a,old,end_a=parse(source); _,b,new,end_b=parse(output)
     if source[:28]!=output[:28] or source[36:a]!=output[36:b] or source[end_a:]!=output[end_b:] or len(old)!=len(new):
         raise ValueError("existing output geometry/albedo/tail mismatch")
@@ -176,8 +178,12 @@ def verify_existing(source, output):
         if packed[:4]!=b"DDS " or u32(packed,84)!=0 or u32(packed,88)!=32:
             raise ValueError("existing output unexpected DDS")
         width,height=u32(packed,16),u32(packed,12)
-        if width!=height or width not in (64,128,256) or u32(packed,28)!=width.bit_length():
-            raise ValueError("existing output mip shape")
+        if width!=requested_size or height!=requested_size:
+            raise ValueError("existing ORM size differs from requested bake; choose a new output directory")
+        # The writer emits one canonical BGRA 2D DDS layout. Recomputed
+        # container CRCs do not prove the channel masks put AO in red.
+        if packed[:128]!=dds_header(width,height):
+            raise ValueError("existing output unexpected DDS header")
         expected=128;dim=width
         while dim:
             expected+=dim*dim*4;dim//=2
@@ -202,7 +208,7 @@ def main():
         source=paths[0].read_bytes();target=args.out/("car_id_%02d.ovc"%id)
         if target.exists():
             if not args.resume:raise ValueError("output already exists")
-            output=target.read_bytes();report=verify_existing(source,output)
+            output=target.read_bytes();report=verify_existing(source,output,args.size)
         else:
             output,report=bake(source,args.size)
             temp=target.with_suffix(".ovc.part")

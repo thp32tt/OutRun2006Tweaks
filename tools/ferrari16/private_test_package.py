@@ -27,7 +27,7 @@ SCRIPTS = (
 LICENSES = ("COPYING.GPL3", "THIRD_PARTY_NOTICES.md")
 SOURCE_SHA_RE = re.compile(r"[a-f0-9]{40}\Z")
 PAYLOAD = ("PAYLOAD/dinput8.dll", "PAYLOAD/outrun-vr-host.exe")
-PREFLIGHT = ("verify_all_car_ovc.py", "pbr_material_gate.py")
+PREFLIGHT = ("verify_all_car_ovc.py", "pbr_material_gate.py", "run_verified_car.py")
 STATIC_FILES = (tuple(f"LAUNCHERS/{name}" for name in LAUNCHERS) + SCRIPTS + LICENSES
                 + tuple(f"PREFLIGHT/{name}" for name in PREFLIGHT))
 README = """Ferrari16 EXT16-005 - ISOLATED TEST COPY ONLY
@@ -48,7 +48,16 @@ no original PMT and no third-party GLB/OVC/DDS models.
    py -3 PREFLIGHT/verify_all_car_ovc.py --game-root "<test path>" --car-id 2 --require-native-f50-playable
    Require F50_NATIVE_STATIC_INPUT_PASS. This does not certify full PBR maps;
    --require-pbr-maps remains a separate strict gate. Runtime guards still apply.
-   The F50-only launcher keeps other cars stock.
+   The old F50-only launcher checks path presence only; it cannot confirm the dashboard.
+   Recommended: test one accepted car without enabling other installed slots.
+   From the extracted ZIP (Windows, Python 3.10+; trusted asset digests from your own manifest):
+   py -3 PREFLIGHT/run_verified_car.py --game-root "<test path>" --car-id 2 --body-sha256 <body SHA256> --dashboard-sha256 <dashboard SHA256>
+   This is a read-only check. Add --launch to start that exact slot (2=F50; aliases select the same car).
+   Use your chosen canonical ID 0-14 or 28. Omit --dashboard-sha256 only when no overlay is installed.
+   Existing F50 body without embedded gauges needs its matching private dashboard; unverified inputs never launch.
+   Optional --require-pbr-maps enables strict material checks. A digest does not prove variant, license,
+   stereo or visual quality. Do not edit models while the game is running. No private assets are shipped.
+   The old F50-only launcher and verified one-slot mode both keep other cars stock.
    Compare identical track/car/camera/refresh and capture both headset eyes.
    Do not interpret source CI or a queued candidate as a physical pass.
    Look for ATOMIC F50 FALLBACK, ATOMIC NATIVE F50 (CPU time), and

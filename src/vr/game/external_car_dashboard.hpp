@@ -132,6 +132,19 @@ constexpr bool DashboardCoverageComplete(unsigned needles,unsigned gears,
         (needles&DashboardBothNeedles)==DashboardBothNeedles &&
         (gears&(1u<<telemetry.gear))!=0u;
 }
+// A stock-only warmup can see a permanent dashboard failure before the
+// first private scene can be seeded. Never mistake an in-progress upload
+// for a bad install or require optional overlays when the body is sufficient.
+inline const char* DashboardSeedBlockReason(const DashboardTelemetry& sample,
+    bool bodyReady,unsigned bodyNeedles,unsigned bodyGears,bool overlayReady,
+    bool overlayFailed,unsigned overlayNeedles,unsigned overlayGears) noexcept {
+    if(!bodyReady)return nullptr;
+    if(!sample.valid || sample.gear>7u)return "DASHBOARD_TELEMETRY_INVALID";
+    if(DashboardCoverageComplete(bodyNeedles,bodyGears,sample))return nullptr;
+    if(!overlayReady)return overlayFailed?"DASHBOARD_SIDECAR_FAILED":nullptr;
+    return DashboardCoverageComplete(bodyNeedles|overlayNeedles,
+        bodyGears|overlayGears,sample)?nullptr:"DASHBOARD_COVERAGE_MISSING";
+}
 inline bool DashboardOverlayMeshVisible(
     const DashboardBinding* binding,const DashboardTelemetry& telemetry,
     unsigned embeddedMask,unsigned embeddedGearMask=0u) noexcept

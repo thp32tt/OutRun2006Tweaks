@@ -1,5 +1,6 @@
 #include "../src/vr/game/external_car_dashboard.hpp"
 #include <cassert>
+#include <string>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -82,6 +83,26 @@ int main() {
     assert(!DashboardOverlayMeshVisible(&gear,wrongGear,DashboardBothNeedles));
     DashboardTelemetry invalidTelemetry{};
     assert(!DashboardOverlayMeshVisible(&gear,invalidTelemetry,0u));
+
+    // Bootstrap must distinguish a terminal install error, a valid but
+    // incomplete dashboard, and a real seed delay after resources are ready.
+    // Its result describes stock fallback only, never permits publication.
+    const auto gear6=SanitizeDashboardTelemetry(60.f,4000u,6u);
+    const auto gear7=SanitizeDashboardTelemetry(60.f,4000u,7u);
+    const auto reason=[&](const DashboardTelemetry& sample,bool bodyReady,bool overlayReady,bool overlayFailed,
+                          unsigned bodyNeedles,unsigned bodyGears,unsigned extraNeedles,unsigned extraGears){
+        const char* r=DashboardSeedBlockReason(sample,bodyReady,bodyNeedles,bodyGears,
+            overlayReady,overlayFailed,extraNeedles,extraGears);
+        return std::string(r?r:"NONE");
+    };
+    assert(reason(gear6,false,false,true,0,0,0,0)=="NONE"); // awaiting body
+    assert(reason(gear6,true,false,true,0,0,0,0)=="DASHBOARD_SIDECAR_FAILED");
+    assert(reason(gear6,true,false,false,0,0,3,127)=="NONE"); // GPU still uploading
+    assert(reason(gear6,true,true,false,0,0,3,127)=="NONE"); // covered by overlay
+    assert(reason(gear7,true,true,false,0,0,3,127)=="DASHBOARD_COVERAGE_MISSING");
+    assert(reason(gear6,true,true,false,1,127,0,127)=="DASHBOARD_COVERAGE_MISSING");
+    assert(reason(gear6,true,false,true,3,127,0,0)=="NONE"); // embedded gauges sufficient
+    assert(reason(DashboardTelemetry{},true,true,false,3,255,3,255)=="DASHBOARD_TELEMETRY_INVALID");
 
     // Body and overlay may both contain gear digits. Coverage is per gear:
     // prevent duplicate draws only for the same digit, never lose a digit

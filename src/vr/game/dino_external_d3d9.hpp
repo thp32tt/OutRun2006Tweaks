@@ -358,8 +358,6 @@ class GpuOwner final {
             const bool usePbr=GetEnvironmentVariableW(
                 L"OUTRUN_VR_F50_PBR_TEST",pbrFlag,4)==1 &&
                 pbrFlag[0]==L'1' && pbrFlag[1]==L'\0';
-            constexpr wchar_t stableSuffix[]=L"F50_External_Test.ovc";
-            constexpr wchar_t pbrSuffix[]=L"F50_External_Test_PBR.ovc";
             if(selectedSlot_==FerrariModelSlot::Gto288)
             suffix=L"ExternalCars\\288gto.ovc";
         else if(selectedSlot_==FerrariModelSlot::F40)
@@ -392,7 +390,7 @@ class GpuOwner final {
                         suffix=legacy;
                 }
             } else
-                suffix=usePbr?pbrSuffix:stableSuffix;
+                suffix=ExplicitLegacyF50BodySuffix(usePbr);
         }
         if(std::wcslen(path)+std::wcslen(suffix)+1>MAX_PATH)return false;
         return wcscat_s(path,MAX_PATH,suffix)==0;

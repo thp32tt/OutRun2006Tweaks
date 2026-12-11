@@ -216,6 +216,24 @@ def scene_meshes(doc: dict) -> list:
     scene = scenes[scene_index]
     require(isinstance(scene, dict) and isinstance(scene.get("nodes"), list)
             and scene["nodes"], "GLB scene roots missing")
+    # OVC stores static positions/normals and dashboard bindings, not a
+    # skeleton or GLB morph animation. Raw POSITION counts/material parity
+    # cannot establish geometry if a selected instance deforms it.
+    animated_weights = set()
+    animations = doc.get("animations", [])
+    require(isinstance(animations, list), "GLB animations array")
+    for anim in animations:
+        require(isinstance(anim, dict) and isinstance(anim.get("channels"), list),
+                "GLB animation channels")
+        for channel in anim["channels"]:
+            require(isinstance(channel, dict) and isinstance(channel.get("target"), dict),
+                    "GLB animation channel target")
+            target = channel["target"]
+            if target.get("path") == "weights":
+                target_node = target.get("node")
+                require(type(target_node) is int and 0 <= target_node < len(nodes),
+                        "GLB animation node reference")
+                animated_weights.add(target_node)
     pending = list(scene["nodes"])
     visited = set()
     mesh_ids = set()
@@ -237,6 +255,28 @@ def scene_meshes(doc: dict) -> list:
             require(mid not in mesh_ids, "GLB mesh instancing requires flattening")
             require("EXT_mesh_gpu_instancing" not in node.get("extensions", {}),
                     "GLB GPU mesh instancing requires flattening")
+            require("skin" not in node, "GLB scene skin requires baking")
+            mesh = meshes[mid]
+            require(isinstance(mesh, dict) and isinstance(mesh.get("primitives"), list),
+                    "GLB mesh primitives")
+            primitives = mesh["primitives"]
+            require(all(isinstance(p, dict) and isinstance(p.get("targets", []), list)
+                        for p in primitives), "GLB primitive morph targets")
+            target_counts = {len(p.get("targets", [])) for p in primitives}
+            require(len(target_counts) <= 1, "GLB inconsistent morph target counts")
+            ntargets = next(iter(target_counts), 0)
+            for owner in (mesh, node):
+                if "weights" in owner:
+                    values = owner["weights"]
+                    require(isinstance(values, list) and len(values) == ntargets and
+                            all(type(v) in (float, int) and math.isfinite(v) for v in values),
+                            "GLB invalid morph weights")
+            weights = node.get("weights", mesh.get("weights", ()))
+            # A static zero-weight target does not change the chosen mesh;
+            # a nonzero default, node override, or animated weight needs
+            # an explicitly baked evidence source for this static gate.
+            require(not any(weights) and not (ntargets and idx in animated_weights),
+                    "GLB active morph targets require baking")
             mesh_ids.add(mid)
     require(len(mesh_ids) == len(meshes), "GLB unreferenced mesh in selected scene")
     return meshes

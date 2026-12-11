@@ -36,7 +36,7 @@ R7:(
 HOOK:("PlayerCallbackHook.ccall<void>(player);",
 "static_assert(!OutRunVR::DinoSidecar::MaySkipRetailPlayerWrapper());"),
 FENCE:("inline constexpr bool RuntimeExternalCarAtomicStageReady() noexcept {\n    return false;",),
-EYE:("separationSq>separationSqMin","cameraCentre(leftView)-cameraCentre(rightView)"),
+EYE:("separationSq>separationSqMin","ExternalAffineEyeCentre(leftView,leftCentre)","ExternalAffineEyeCentre(rightView,rightCentre)","leftCentre[axis]-rightCentre[axis]"),
 }
 def canonical_text(data):
  # Windows Git checkout may write CRLF; Git object bytes are LF.
@@ -79,8 +79,9 @@ def test_negative():
  reject("vrhost/src/runtime/menu_projection_pair.hpp",b"baseline",b"modified")
  reject(HOOK,b"PlayerCallbackHook.ccall<void>(player);",b"// skipped")
  reject(FENCE,b"return false;",b"return true;")
- reject(EYE,b"cameraCentre(leftView)-cameraCentre(rightView)",b"leftProjection[8]!=rightProjection[8]")
- print("EXT16_010_PARITY_NEGATIVE_12_PASS")
+ reject(EYE,b"leftCentre[axis]-rightCentre[axis]",b"leftProjection[8]!=rightProjection[8]")
+ reject(EYE,b"ExternalAffineEyeCentre(rightView,rightCentre)",b"ExternalAffineEyeCentre(leftView,rightCentre)")
+ print("EXT16_010_PARITY_NEGATIVE_13_PASS")
 if __name__=="__main__":
  import argparse
  a=argparse.ArgumentParser()

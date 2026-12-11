@@ -23,6 +23,10 @@ constexpr bool MatchesFerrariSelection(unsigned char observedId,
 constexpr bool IsFerrari16CanonicalCarId(unsigned char carId) noexcept {
     return carId<=14u || carId==28u;
 }
+// The chosen filename is used after the selection scope exits.
+constexpr const wchar_t* ExplicitLegacyF50BodySuffix(bool usePbr) noexcept {
+    return usePbr ? L"F50_External_Test_PBR.ovc" : L"F50_External_Test.ovc";
+}
 // Backwards compatibility for older private F50/288 GTO/F40 packages. Prefer a
 // canonical car_id_XX.ovc when present; only use these fixed legacy names if
 // the canonical file is missing. Never derive a path from untrusted input.
@@ -31,7 +35,7 @@ constexpr const wchar_t* LegacyFerrariCarSuffix(
 {
     switch(CanonicalFerrariExternalCarId(observedId)) {
     // The actual previously distributed F50 body is at game root.
-    case 2u: return L"F50_External_Test.ovc";
+    case 2u: return ExplicitLegacyF50BodySuffix(false);
     case 7u: return L"ExternalCars\\288gto.ovc";
     case 11u: return L"ExternalCars\\f40.ovc";
     default: return nullptr;

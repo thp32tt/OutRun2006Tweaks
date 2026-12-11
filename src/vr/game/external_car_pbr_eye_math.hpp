@@ -4,9 +4,8 @@
 #include <cmath>
 
 namespace OutRunVR::DinoSidecar {
-inline bool ExternalPbrEyeConstants(const float* view,float ormPresent,
-                                   float* output) noexcept {
-    if(!view || !output || !std::isfinite(ormPresent))return false;
+inline bool ExternalAffineEyeCentre(const float* view,double (&eye)[3]) noexcept {
+    if(!view)return false;
     for(unsigned i=0;i<16u;++i)
         if(!std::isfinite(view[i]))return false;
     // Native camera composition can contain scale or nonorthogonal
@@ -28,8 +27,19 @@ inline bool ExternalPbrEyeConstants(const float* view,float ormPresent,
     const double pos[3]{-(x*cof[0]+y*cof[1]+z*cof[2])/det,
                         -(x*cof[3]+y*cof[4]+z*cof[5])/det,
                         -(x*cof[6]+y*cof[7]+z*cof[8])/det};
-    const float eye[3]{static_cast<float>(pos[0]),static_cast<float>(pos[1]),
-                       static_cast<float>(pos[2])};
+    for(unsigned axis=0;axis<3;++axis)
+        if(!std::isfinite(pos[axis]))return false;
+    for(unsigned axis=0;axis<3;++axis)eye[axis]=pos[axis];
+    return true;
+}
+
+inline bool ExternalPbrEyeConstants(const float* view,float ormPresent,
+                                   float* output) noexcept {
+    double centre[3];
+    if(!output || !std::isfinite(ormPresent) ||
+       !ExternalAffineEyeCentre(view,centre))return false;
+    const float eye[3]{static_cast<float>(centre[0]),static_cast<float>(centre[1]),
+                       static_cast<float>(centre[2])};
     if(!std::isfinite(eye[0]) || !std::isfinite(eye[1]) ||
        !std::isfinite(eye[2]))return false;
     output[0]=eye[0];

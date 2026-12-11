@@ -4,6 +4,8 @@
 #include "../src/vr/game/external_car_selection.hpp"
 using namespace OutRunVR::DinoSidecar;
 int main() {
+    assert(std::wcscmp(ExplicitLegacyF50BodySuffix(false),L"F50_External_Test.ovc")==0);
+    assert(std::wcscmp(ExplicitLegacyF50BodySuffix(true),L"F50_External_Test_PBR.ovc")==0);
     for (int requested=0; requested<30; ++requested) {
         for (int observed=0; observed<30; ++observed) {
             const bool expected=CanonicalFerrariExternalCarId(

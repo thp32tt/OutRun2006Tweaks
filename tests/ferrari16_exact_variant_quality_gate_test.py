@@ -111,6 +111,40 @@ def glb(path: Path, *, triangles: int = 1, width: int = 2,
     elif defect == "scene-duplicate-instance":
         doc["nodes"].append({"mesh": 0})
         doc["scenes"][0]["nodes"].append(1)
+    elif defect == "scene-skinned":
+        doc["skins"] = [{"joints": [1]}]
+        doc["nodes"].append({"translation": [0., 2., 0.]})
+        doc["scenes"][0]["nodes"].append(1)
+        doc["nodes"][0]["skin"] = 0
+        for role, data, ty in (
+                ("JOINTS_0", bytes(4*count), 5121),
+                ("WEIGHTS_0", struct.pack("<" + str(4*count) + "f", *([1., 0., 0., 0.]*count)), 5126)):
+            accessors.append({"bufferView": append(data), "componentType": ty,
+                              "type": "VEC4", "count": count})
+            primitive["attributes"][role] = len(accessors) - 1
+        doc["buffers"][0]["byteLength"] = len(raw)
+    elif defect in ("mesh-morph", "node-morph", "animated-morph", "zero-morph", "override-zero-morph"):
+        delta = append(struct.pack("<9f", *([0., 2., 0.] * 3)))
+        accessors.append({"bufferView": delta, "componentType": 5126,
+                          "type": "VEC3", "count": count})
+        primitive["targets"] = [{"POSITION": len(accessors) - 1}]
+        if defect == "animated-morph":
+            times = append(struct.pack("<2f", 0., 1.))
+            weights = append(struct.pack("<2f", 0., 1.))
+            accessors.extend({"bufferView": v, "componentType": 5126, "type": "SCALAR",
+                              "count": 2} for v in (times, weights))
+            doc["animations"] = [{"samplers": [{"input": len(accessors)-2,
+                                                 "output": len(accessors)-1}],
+                                   "channels": [{"sampler": 0,
+                                                 "target": {"node": 0, "path": "weights"}}]}]
+        elif defect == "mesh-morph":
+            doc["meshes"][0]["weights"] = [1.]
+        elif defect == "override-zero-morph":
+            doc["meshes"][0]["weights"] = [1.]
+            doc["nodes"][0]["weights"] = [0.]
+        elif defect == "node-morph":
+            doc["nodes"][0]["weights"] = [1.]
+        doc["buffers"][0]["byteLength"] = len(raw)
     elif defect == "scene-cycle":
         doc["nodes"][0]["children"] = [0]
     elif defect == "scene-bad-node":
@@ -312,7 +346,7 @@ def main() -> None:
             candidate["converted_glb"] = hashed(converted)
             assert validate_one(candidate, root)["status"] == "PASS_STATIC_SOURCE_ONLY"
             # Definition inventory cannot stand in for the selected scene.
-            for defect in ("scene-nested", "scene-single-implicit"):
+            for defect in ("scene-nested", "scene-single-implicit", "zero-morph", "override-zero-morph"):
                 glb(converted, defect=defect)
                 candidate["converted_glb"] = hashed(converted)
                 assert validate_one(candidate, root)["status"] == "PASS_STATIC_SOURCE_ONLY"
@@ -326,6 +360,10 @@ def main() -> None:
                 ("scene-ambiguous", "default scene ambiguous"),
                 ("scene-missing", "scene mesh provenance missing"),
                 ("scene-gpu-instance", "GPU mesh instancing requires flattening"),
+                ("scene-skinned", "skin requires baking"),
+                ("mesh-morph", "morph targets require baking"),
+                ("node-morph", "morph targets require baking"),
+                ("animated-morph", "morph targets require baking"),
             ):
                 for target, key in ((source, "source_glb"), (converted, "converted_glb")):
                     glb(source)

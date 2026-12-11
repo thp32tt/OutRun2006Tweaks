@@ -314,8 +314,10 @@ def inspect(path: Path, dashboard_overlay: bool = False) -> dict:
         # use the runtime's wider -10..10 meter mesh envelope.
         require(-10.0 <= min_y <= 10.0, "dashboard overlay bounds")
     else:
-        require(-1.20 <= min_y <= 0.25 and
-                max(0., 0.035 - min_y) <= 1.25,
+        # Match ComputeExternalFloorLift(0.f, modelMinY) including binary32
+        # literal rounding and subtraction, without relaxing either bound.
+        require(f32(-1.20) <= min_y <= 0.25 and
+                max(0., f32(f32(0.035) - min_y)) <= 1.25,
                 "runtime floor placement cannot accept this vehicle")
     uncovered = uncovered_pbr_materials(
         version, opaque_materials, normal_materials, orm_materials,
@@ -498,6 +500,23 @@ def self_test() -> None:
         path.write_bytes(header + payload)
         assert inspect(path)["triangles"] == 1
         assert inspect(path)["zero_normal_vertices"] == 0
+        # The native minimum is the actual binary32 -1.20f, not the
+        # closer-to-zero Python literal. Exercise exact neighbors with
+        # independent CRC-valid indexed fixtures (0xbf99999a is -1.20f).
+        for y_bits, accepted in ((0xbf999999, True), (0xbf99999a, True),
+                                 (0xbf99999b, False)):
+            placed = bytearray(payload)
+            struct.pack_into("<I", placed, 16 + len(name) + 4, y_bits)
+            floor_case = b"OVRCABH4" + struct.pack(
+                "<7I", 4, 1, 1, 3, 1, len(placed), zlib.crc32(placed) & 0xffffffff)
+            path.write_bytes(floor_case + placed)
+            try:
+                inspect(path)
+            except OvcError as exc:
+                assert not accepted and str(exc) == "runtime floor placement cannot accept this vehicle", (y_bits, exc)
+            else:
+                assert accepted, y_bits
+        path.write_bytes(header + payload)
         # CRC-valid unused vertex must not change the drawable floor.
         # Referencing it instead must still enforce the same envelope.
         for car_id, _ in CARS:

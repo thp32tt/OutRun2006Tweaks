@@ -56,6 +56,21 @@ call :CHECK_HOST
 if errorlevel 89 exit /b 89
 if errorlevel 88 exit /b 88
 if errorlevel 1 exit /b 89
+rem BEGIN verified slot selector
+set "EXT16_SELECTION_ARG=-VR.ExternalFerrariTestCarId=-1"
+if /i not "%~2"=="one-slot" goto EXT16_SLOT_SELECTED
+rem Values are never expanded into IF, SET or a command; only a fixed slot name is consumed.
+rem Reject an old/free-form selector and reject missing/ambiguous one-slot requests.
+if defined OUTRUN_EXT16_REQUEST_SLOT exit /b 87
+set "EXT16_ONE_FOUND="
+for %%S in (0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 28) do if defined OUTRUN_EXT16_SLOT_%%S (
+ if defined EXT16_ONE_FOUND exit /b 87
+ set "EXT16_ONE_FOUND=1"
+ set "EXT16_SELECTION_ARG=-VR.ExternalFerrariTestCarId=%%S"
+)
+if not defined EXT16_ONE_FOUND exit /b 87
+:EXT16_SLOT_SELECTED
+rem END verified slot selector
 set "OUTRUN_VR_LAUNCH=1"
 set "OUTRUN_VR_FORCE_DISABLED=0"
 set "OUTRUN_VR_R23_PIXEL_PROBE=0"
@@ -142,7 +157,7 @@ start "" "%~dp0OR2006C2C.exe" ^
  -HudInspector=false ^
  -VR.FileLogging=true ^
  -VR.ExternalFerrariTest=true ^
- -VR.ExternalFerrariTestCarId=-1 ^
+ %EXT16_SELECTION_ARG% ^
  -VR.F50ExternalModel=false ^
  -VR.ExternalFerrariNativeCallbackReplacement=true ^
  -VR.F50ExternalStabilize=false ^

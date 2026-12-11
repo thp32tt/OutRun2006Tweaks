@@ -1384,14 +1384,15 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
                 (Settings::VRF50ExternalModel&&IsF50RetailCarId(player->car_id_10)))){
             original(player,model,variant);return;
         }
-        auto fallback=[&](const char* reason){
+        const auto fallbackCarId=static_cast<unsigned>(player->car_id_10);
+        auto fallback=[&](const char* reason,const char* detail="NONE"){
             if(Settings::VRExternalFerrariDiag){
                 static thread_local const char* previous=nullptr;
                 static thread_local unsigned repeat=0;
                 if(previous!=reason){previous=reason;repeat=0;}
                 if(repeat++<8u||repeat%180u==0u)
-                    spdlog::info("VR EXTERNAL ATOMIC F50 FALLBACK: model={} car={} reason={}",
-                        model,static_cast<unsigned>(player->car_id_10),reason);
+                    spdlog::info("VR EXTERNAL ATOMIC F50 FALLBACK: model={} car={} reason={} detail={}",
+                        model,fallbackCarId,reason,detail);
             }
             original(player,model,variant);
         };
@@ -1430,6 +1431,8 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
                         PbrExternalStereoProbeActive(),
                         Settings::VRExternalFerrariNativeCallbackReplacement.get())){
                     const auto slot=legacy?FerrariModelSlot::F50:FerrariModelSlot::GenericId;
+                    const auto sample=SanitizeDashboardTelemetry(
+                        player->field_1F8,player->dword20C,player->cur_gear_208);
                     auto& body=GlobalGpu();
                     if(body.SelectSidecar(slot,carId))GlobalF50PoseFilter().Reset();
                     if(body.SelectionMatches(slot,carId)){
@@ -1446,6 +1449,25 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
                             (body.DashboardNeedleCoverage()!=DashboardBothNeedles||
                              (body.DashboardGearCoverage()&0xffu)!=0xffu))
                             dash.EnsureResources(device);
+                        if(Settings::VRExternalFerrariDiag&&body.SelectionMatches(slot,carId)){
+                            if(std::strcmp(body.PreparationName(),"FAILED")==0){
+                                fallback("BODY_SIDECAR_FAILED",body.LastLoadFailureName());return;
+                            }
+                            const bool overlaySelected=dash.SelectionMatches(FerrariModelSlot::GenericId,carId);
+                            const char* block=DashboardSeedBlockReason(sample,
+                                body.ReadyForCandidateSeed(device,slot,carId),body.DashboardNeedleCoverage(),
+                                body.DashboardGearCoverage(),dash.ReadyForCandidateSeed(device,FerrariModelSlot::GenericId,carId),
+                                overlaySelected&&std::strcmp(dash.PreparationName(),"FAILED")==0,
+                                dash.DashboardNeedleCoverage(),dash.DashboardGearCoverage());
+                            if(block){
+                                const char* detail=overlaySelected?dash.LastLoadFailureName():"NONE";
+                                if(std::strcmp(block,"DASHBOARD_COVERAGE_MISSING")==0)
+                                    detail=((body.DashboardNeedleCoverage()|dash.DashboardNeedleCoverage())&
+                                        DashboardBothNeedles)!=DashboardBothNeedles?
+                                        "MISSING_SPEED_OR_RPM_BINDING":"MISSING_CURRENT_GEAR_BINDING";
+                                fallback(block,detail);return;
+                            }
+                        }
                     }
                 }
             }

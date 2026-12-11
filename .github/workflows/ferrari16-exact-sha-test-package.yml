@@ -1,7 +1,7 @@
 name: Ferrari16 EXT16-005 Exact SHA Isolated Test Package
 on:
   push:
-    branches: [automation/ferrari16-external-20261123]
+    branches: [automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +23,8 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Package tamper gate failed'}
           python tests/ferrari16_launcher_isolation_test.py
           if($LASTEXITCODE -ne 0){throw 'Tamper tests failed'}
+          python tests/ferrari16_verified_slot_test.py
+          if($LASTEXITCODE -ne 0){throw 'Verified single-slot package launch preflight failed'}
           python tools/ferrari16/v003_parity_gate.py --self-test
           if($LASTEXITCODE -ne 0){throw 'v0.03 parity gate failed'}
       - name: Windows PowerShell 5.1 syntax gates

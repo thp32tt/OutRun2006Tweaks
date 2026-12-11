@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "task_id": "EXT16-011",
+  "lane": "manual_isolated_candidate",
+  "attempt": "ASTRA-20261211",
+  "target_branch": "vr-ferrari16-astra-completion-20261211",
+  "base_head": "4493df5bab22874491774be1621f03cc254cf6bb",
+  "protected_refs": {
+    "ferrari16_scheduled_branch": "automation/ferrari16-external-20261123",
+    "official_v003_source_sha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+    "last_delivered_f50_source_sha": "0b30994ed02ff7e81230d4ce9eb846c55593440e"
+  },
+  "requested_scope": [
+    "Automate safe slot-by-slot integration of external vehicle models in the existing opt-in native replacement route.",
+    "Independently review the delivered F50 source from command line to native paired publication and stock fallback."
+  ],
+  "changed_behavior": [
+    "Exact prepared-copy EXE, package-runtime digests, and trusted selected body/dashboard digests before opt-in single-slot launch; existing F50 and all-car diagnostic modes remain separate.",
+    "Active R7 pre-omission stereo owner now shares affine camera-centre math with the shader binding and requires two genuinely separated views and non-collapsed clip-space depth.",
+    "Active player leaf reports failed or incomplete body/dashboard prerequisites during stock-only warmup; does not change the stock fallback or unrelated selection.",
+    "Legacy F50 stable/PBR filenames have static-storage lifetime through path append.",
+    "Offline floor accepts the same binary32 boundary as native code; ORM resume refuses dimension/layout mismatches; exact-variant quality review rejects unknown skinned or active morph deformation instead of claiming a static conversion match."
+  ],
+  "static_input_evidence": {
+    "f50_private_body_and_dashboard": "Rehashed existing authorized private objects; both match the prior F50 manifest. Not bundled or republished.",
+    "f50_strict_hq_pbr": "NOT_PASS: 9 normal maps and zero ORM maps in the staged body. Structural glass tags do not prove observable transparency.",
+    "f50_dashboard": "Prior static asset checks verify both gauge needles and gears 0 through 6. Gear 7 is absent; not claimed as a physical F50 regression.",
+    "private_16_slot_readiness": "Archived 16-slot hash evidence is not a current release manifest. No verified current 16-car strict-HQ inputs/rights manifest."
+  },
+  "ci": {
+    "required_exact_sha": ["Build", "OutRun EXE HUD Inspector CI", "Ferrari16 All-Car Sidecar Regression", "Ferrari16 EXT16-005 Exact SHA Isolated Test Package"],
+    "status_at_source_commit": "PENDING_EXACT_SHA",
+    "runtime_validation": "UNTESTED"
+  },
+  "next_executable_action": "Verify the four workflows and read back exact-SHA Windows x86/x64 artifact. In a separate game copy, compare MODEL-OFF with verified F50 ID 2; test both eyes, windscreen, gauge/gear state, paired shared-frame publication, then check a missing-dashboard stock fallback. Do not promote v0.03 or count unverified private variants."
+}
