@@ -1,0 +1,19 @@
+{
+  "taskId": "QUEST-V003-FIELD-HOTFIX-20261211",
+  "sourceMode": "CHAT_DIRECT",
+  "branch": "vr-quest-cockpit-v2-v0.03-hotfix-20261211",
+  "baseSha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+  "lane": "QuestCockpitV2 public beta isolated candidate (R26+HUD)",
+  "attempt": 1,
+  "checkpoint": "C2_IMPLEMENT_AND_C3_STATIC",
+  "status": "SOURCE_CANDIDATE_NEED_EXACT_CI",
+  "runtimeValidation": "UNTESTED",
+  "issues": [
+    "QUEST-V003-SKY-TRANSITION-FLICKER-20261211",
+    "QUEST-V003-MENU-REWEAR-REANCHOR-20261211",
+    "QUEST-V003-LOADING-CRASH-20261211"
+  ],
+  "nextAction": "Verify exact source SHA in core smoke, Windows Build and VR GitHub General Test Build; inspect overlay artifact. Then matching HMD test and actual crash dump if repeated.",
+  "releaseMerged": false,
+  "scoreDelta": 0
+}

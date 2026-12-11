@@ -46,6 +46,7 @@
 #include "runtime/theater_capture_reuse.hpp"
 #include "runtime/menu_projection_slice_copy.hpp"
 #include "runtime/menu_content_aspect.hpp"
+#include "runtime/recenter_generation.hpp"
 #include "runtime/cadence_presented_wait.hpp"
 #include "runtime/cadence_schedule.hpp"
 #include "vr/ipc/cadence_v1.hpp"
@@ -3773,29 +3774,48 @@ int main(int argc, char** argv)
                 : 0.0;
             lastXrWaitReturnQpc = we;
 
-            if (pendingReferenceSpaceChange &&
-                (pendingReferenceSpaceChangeTime == 0 || fs.predictedDisplayTime >= pendingReferenceSpaceChangeTime))
+            bool spatialCachesInvalidatedThisFrame = false;
+            const auto invalidateSpatialCaches = [&]()
             {
                 shared.ReferenceSpaceChanged(); compositor.ReferenceSpaceChanged(); viewHistory.Clear();
                 matchedStereoValid = false; cachedProjectionValid = false;
                 cachedProjectionRenderedMs = 0;
                 cachedMenuProjectionValid = false;
+                cachedMenuSourceFovValid = false;
                 awaitingFirstGameplayStereo = false;
                 menuProjectionAnchorValid = false;
                 refreshMenuAnchorAfterLocate = true;
                 OutRunVrR23VerifiedBundle::Invalidate();
                 OutRunVR::SharedRenderFrameState rf{};
                 lastProcessedStereoFrame = renderFrames.Read(rf) ? rf.frameId : shared.ReadStereoMeta().frame;
+                spatialCachesInvalidatedThisFrame = true;
+            };
+            if (pendingReferenceSpaceChange &&
+                (pendingReferenceSpaceChangeTime == 0 || fs.predictedDisplayTime >= pendingReferenceSpaceChangeTime))
+            {
+                invalidateSpatialCaches();
                 pendingReferenceSpaceChange = false; pendingReferenceSpaceChangeTime = 0;
             }
 
             XrFrameBeginInfo bi{ XR_TYPE_FRAME_BEGIN_INFO };
             CheckXr(xrBeginFrame(session, &bi), "xrBeginFrame");
-            // F10/focus recenter is an application-space operation, not merely
-            // cache invalidation. Apply it before every pose/view locate so the
-            // current frame and all submitted layer spaces share one origin.
-            OutRunVrR26RecenterHardening::ApplyPendingApplicationRecenter(
-                session, viewSpace, localSpace, fs.predictedDisplayTime);
+            // A failed automatic/explicit recenter stays pending. The one-shot
+            // synthetic event may have already been consumed and a theater
+            // anchor rebuilt in the OLD LOCAL. Invalidate at actual generation
+            // commit as well; do not submit an old-coordinate quad in new LOCAL.
+            // For the immediate-success case the event already did the work.
+            OutRunVrRecenterGeneration::ApplyAndInvalidate(
+                spatialCachesInvalidatedThisFrame,
+                [] {
+                    return OutRunVrR26RecenterHardening::ApplicationSpaceGeneration.load(
+                        std::memory_order_acquire);
+                },
+                [&] {
+                    return OutRunVrR26RecenterHardening::ApplyPendingApplicationRecenter(
+                        session, viewSpace, localSpace, fs.predictedDisplayTime,
+                        state == XR_SESSION_STATE_FOCUSED && fs.shouldRender == XR_TRUE);
+                },
+                invalidateSpatialCaches);
             XrSpaceLocation head{ XR_TYPE_SPACE_LOCATION };
             CheckXr(xrLocateSpace(viewSpace, localSpace, fs.predictedDisplayTime, &head), "xrLocateSpace");
             std::array<XrView, 2> views{}; for (auto& v : views) v = { XR_TYPE_VIEW };

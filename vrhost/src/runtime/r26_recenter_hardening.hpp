@@ -12,6 +12,7 @@
 
 #include <openxr/openxr.h>
 #include "vr/ipc/recenter_request.hpp"
+#include "recenter_generation.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -209,7 +210,8 @@ namespace OutRunVrR26RecenterHardening
     // making the current headset pose the application's new origin. Keeping the
     // original base LOCAL alive also makes repeated recenter requests stable.
     inline bool ApplyPendingApplicationRecenter(XrSession session,
-        XrSpace viewSpace, XrSpace& localSpace, XrTime displayTime) noexcept
+        XrSpace viewSpace, XrSpace& localSpace, XrTime displayTime,
+        bool automaticFocusVisible = true) noexcept
     {
         if (!PendingApplicationRecenter.load(std::memory_order_acquire))
             return true;
@@ -244,6 +246,14 @@ namespace OutRunVrR26RecenterHardening
             }
         }
 
+        // Re-read sources after possibly dropping an obsolete game request.
+        const std::uint32_t remainingSources =
+            PendingApplicationRecenterSources.load(std::memory_order_acquire);
+        const bool automaticFocusOnly =
+            (remainingSources & ApplicationRecenterSourceFocus) != 0 &&
+            (remainingSources & ApplicationRecenterSourceGame) == 0;
+        if (automaticFocusOnly && !automaticFocusVisible)
+            return false;
         const XrSpace base = OutRunVrFinalTest::BaseLocalSpace != XR_NULL_HANDLE
             ? OutRunVrFinalTest::BaseLocalSpace : localSpace;
         if (session == XR_NULL_HANDLE || viewSpace == XR_NULL_HANDLE ||
@@ -256,7 +266,11 @@ namespace OutRunVrR26RecenterHardening
         constexpr XrSpaceLocationFlags need =
             XR_SPACE_LOCATION_ORIENTATION_VALID_BIT |
             XR_SPACE_LOCATION_POSITION_VALID_BIT;
-        if ((location.locationFlags & need) != need)
+        if ((location.locationFlags & need) != need ||
+            !OutRunVrRecenterGeneration::FocusPoseReady(
+                automaticFocusOnly, automaticFocusVisible,
+                (location.locationFlags & XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT) != 0,
+                (location.locationFlags & XR_SPACE_LOCATION_POSITION_TRACKED_BIT) != 0))
             return false;
 
         XrReferenceSpaceCreateInfo create{ XR_TYPE_REFERENCE_SPACE_CREATE_INFO };

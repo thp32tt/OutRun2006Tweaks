@@ -46,6 +46,12 @@ on:
       - 'QuestCockpitV2-GlassControl.ps1'
       - 'RUN-QUEST-COCKPIT-V2-GLASS.cmd'
       - 'src/hooks_graphics.cpp'
+      - 'src/vr/game/quest_cockpit_v2_sky_transition.hpp'
+      - 'vrhost/src/main_r23.cpp'
+      - 'vrhost/src/runtime/r26_recenter_hardening.hpp'
+      - 'vrhost/src/runtime/recenter_generation.hpp'
+      - 'tools/tests/quest_cockpit_v003_hotfix_smoke.cpp'
+      - 'tools/verify_quest_cockpit_v003_hotfix.py'
       - 'src/dllmain.cpp'
       - 'src/hooks_exceptions.cpp'
       - 'tools/verify_quest_cockpit_crash_recovery.py'
@@ -68,6 +74,12 @@ jobs:
           ref: ${{ github.sha }}
       - name: Guard startup and crash-capture failure paths
         run: python3 tools/verify_quest_cockpit_crash_recovery.py
+      - name: Verify v0.03 delayed recenter, sky overlap and crash-evidence guards
+        run: |
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic \
+            tools/tests/quest_cockpit_v003_hotfix_smoke.cpp -o /tmp/quest-v003-hotfix
+          /tmp/quest-v003-hotfix
+          python3 tools/verify_quest_cockpit_v003_hotfix.py
       - name: Verify cockpit seat persistence and reset controls
         run: python3 tools/verify_quest_cockpit_persistence.py
       - name: Build QuestCockpitV2 frame and matrix regression tests
@@ -219,8 +231,10 @@ jobs:
           assert 'MaybeLogCockpitSkyProbe(stereoRequested,composedStereo,' in r7
           assert 'VRQuestCockpitV2SkyProbe' in settings
           assert 'mutation=0 probePreStartSuppression=1' in hook
-          assert 'ScopedQuestStartSkySingleLayer' in hook
-          assert '*Game::current_mode!=STATE_START' in hook
+          assert 'ScopedQuestTransitionSkySingleLayer' in hook
+          assert 'QuestSkyTransition::EligiblePhase(state)' in hook
+          assert 'QuestSkyTransition::SuppressOutgoing(' in hook
+          assert 'QuestCockpitGlassLive::Memory(work,0x120u,true)' in hook
           assert 'std::memcpy(base_+0xc8,&zero,sizeof(zero));' in hook
           assert 'std::memcpy(base_+0xcc,&zero,sizeof(zero));' in hook
           assert 'std::memcpy(base_+0xc8,&oldC8_,sizeof(oldC8_));' in hook

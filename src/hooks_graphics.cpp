@@ -15,6 +15,7 @@
 #include "vr/game/quest_cockpit_v2_passenger_event.hpp"
 #include "vr/game/quest_cockpit_v2_visibility.hpp"
 #include "vr/game/quest_cockpit_v2_native_frame.hpp"
+#include "vr/game/quest_cockpit_v2_sky_transition.hpp"
 #include "vr/game/quest_cockpit_v2_glass_hook.hpp"
 #include "vr/game/reflection_frame_budget.hpp"
 #include "vr/game/car_base_shadow_stereo.hpp"
@@ -1261,7 +1262,10 @@ class VrOriginalRaceSkyOwner final : public Hook
                !Game::current_mode)
                 return;
             const auto state=*Game::current_mode;
-            if(state!=STATE_START && state!=STATE_GAME)return;
+            if(!OutRunVR::QuestSkyTransition::EligiblePhase(
+                    static_cast<std::uint32_t>(state)) ||
+               !QuestCockpitGlassLive::Memory(work,0x120u))
+                return;
 
             const auto* base=reinterpret_cast<const std::uint8_t*>(work);
             std::uint32_t f38=0,f3c=0,fc8=0,fcc=0;
@@ -1331,23 +1335,31 @@ class VrOriginalRaceSkyOwner final : public Hook
             const ScopedQuestSkyTransitionProbe&)=delete;
     };
 
-    // Field validation on 2026-11-20 narrowed the remaining flicker to
-    // STATE_START only. The original 4521C0 intentionally draws old+new sky
-    // records during its cross-fade. Mid/slow STATE_GAME is now correct and
-    // must remain untouched. In START only, once the destination layer is
-    // genuinely drawable, suppress the outgoing layer for this synchronous
-    // display call and restore both flag words byte-for-byte afterwards.
-    class ScopedQuestStartSkySingleLayer final
+    // The original 4521C0 owns both of the 0x90-byte sky records. The old
+    // START-only mitigation missed the same overlap during a course change
+    // in GAME/WARP/RESTART and the finish transition. Limit the single-layer
+    // candidate to proven two-record overlap at this exact source, not all
+    // world/alpha draws. Do not mutate PC 2D, single-layer steady gameplay,
+    // incoming alpha or the persistent native transition/step state.
+    static_assert(STATE_START==0x0d && STATE_WARP==0x0e &&
+                  STATE_RESTART==0x0f && STATE_GAME==0x10 &&
+                  STATE_GOAL==0x13 && STATE_TIMEUP==0x14 &&
+                  STATE_LINK_TIMEUP==0x15, "original sky phase ABI");
+    class ScopedQuestTransitionSkySingleLayer final
     {
         std::uint8_t* base_=nullptr;
         std::uint32_t oldC8_=0,oldCC_=0;
         bool active_=false;
     public:
-        explicit ScopedQuestStartSkySingleLayer(void* work) noexcept
+        explicit ScopedQuestTransitionSkySingleLayer(void* work) noexcept
         {
-            if(!work || !Settings::VREnabled ||
+            if(!work || !Settings::VREnabled || !Settings::VRStereo ||
                !Settings::VRQuestCockpitV2Enabled ||
-               !Game::current_mode || *Game::current_mode!=STATE_START)
+               !Game::current_mode)
+                return;
+            const auto state=static_cast<std::uint32_t>(*Game::current_mode);
+            if(!OutRunVR::QuestSkyTransition::EligiblePhase(state) ||
+               !QuestCockpitGlassLive::Memory(work,0x120u,true))
                 return;
             auto* base=reinterpret_cast<std::uint8_t*>(work);
             std::uint32_t f38=0,f3c=0,fc8=0,fcc=0;
@@ -1367,18 +1379,13 @@ class VrOriginalRaceSkyOwner final : public Hook
             std::memcpy(&o0,base+0x90,sizeof(o0));
             std::memcpy(&o1,base+0x94,sizeof(o1));
             std::memcpy(&o2,base+0x98,sizeof(o2));
-            if(!std::isfinite(a30)||!std::isfinite(a34)||
-               !std::isfinite(ac0)||!std::isfinite(ac4))return;
-            constexpr std::uint32_t None=0xffffffffu;
-            const bool newLayerDraw=
-                (f38!=0u && a30>0.100000001f &&
-                    (n0!=None || n1!=None)) ||
-                (f3c!=0u && a34>0.100000001f && n2!=None);
-            const bool oldLayerDraw=
-                (fc8!=0u && ac0>0.100000001f &&
-                    (o0!=None || o1!=None)) ||
-                (fcc!=0u && ac4>0.100000001f && o2!=None);
-            if(!newLayerDraw || !oldLayerDraw)return;
+            const OutRunVR::QuestSkyTransition::Record incoming{
+                f38,f3c,a30,a34,n0,n1,n2};
+            const OutRunVR::QuestSkyTransition::Record outgoing{
+                fc8,fcc,ac0,ac4,o0,o1,o2};
+            if(!OutRunVR::QuestSkyTransition::SuppressOutgoing(
+                    true,state,incoming,outgoing))
+                return;
             base_=base;
             oldC8_=fc8;
             oldCC_=fcc;
@@ -1391,22 +1398,22 @@ class VrOriginalRaceSkyOwner final : public Hook
                 const auto count=++samples;
                 if(count<=24u || count%180u==0u)
                     spdlog::info(
-                        "VR SKY START SINGLE LAYER: count={} "
+                        "VR SKY TRANSITION SINGLE LAYER: count={} "
                         "oldFlags=0x{:X}/0x{:X} restoredAfterCall=1 "
-                        "state=START scope=4521C0",
-                        count,oldC8_,oldCC_);
+                        "state={} scope=4521C0",
+                        count,oldC8_,oldCC_,state);
             }
         }
-        ~ScopedQuestStartSkySingleLayer() noexcept
+        ~ScopedQuestTransitionSkySingleLayer() noexcept
         {
             if(!active_||!base_)return;
             std::memcpy(base_+0xc8,&oldC8_,sizeof(oldC8_));
             std::memcpy(base_+0xcc,&oldCC_,sizeof(oldCC_));
         }
-        ScopedQuestStartSkySingleLayer(
-            const ScopedQuestStartSkySingleLayer&)=delete;
-        ScopedQuestStartSkySingleLayer& operator=(
-            const ScopedQuestStartSkySingleLayer&)=delete;
+        ScopedQuestTransitionSkySingleLayer(
+            const ScopedQuestTransitionSkySingleLayer&)=delete;
+        ScopedQuestTransitionSkySingleLayer& operator=(
+            const ScopedQuestTransitionSkySingleLayer&)=delete;
     };
 
     static void __cdecl RaceSkyObjectQueueDest(
@@ -1456,7 +1463,7 @@ class VrOriginalRaceSkyOwner final : public Hook
                     EffectiveScope()==RenderScope::WorldSky);
         }
         ScopedQuestSkyTransitionProbe transitionProbe(work);
-        ScopedQuestStartSkySingleLayer startSingleLayer(work);
+        ScopedQuestTransitionSkySingleLayer transitionSingleLayer(work);
         RaceSkyDisplayHook.ccall<void>(work);
     }
 

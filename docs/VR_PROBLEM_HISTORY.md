@@ -1,3 +1,13 @@
+# 2026-12-11 QuestCockpitV2 v0.03 public feedback / isolated hotfix
+
+TASK_ID=QUEST-V003-FIELD-HOTFIX-20261211. Isolated candidate from v0.03 release SHA `2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7`; do not merge/tag/public release before HMD acceptance. See [acceptance and rollback](automation/QUEST_V003_HOTFIX_TEST_20261211.md).
+
+- QUEST-V003-MENU-REWEAR-REANCHOR-20261211: confirmed conditional stale LOCAL quad pose after delayed application recenter; invalidate spatial caches on actual generation commit. Automatic focus waits for visible tracked HMD pose; explicit recenter path is preserved.
+- QUEST-V003-SKY-TRANSITION-FLICKER-20261211: overlap-only extension of existing START mitigation to exact race/course/finish phases; no alpha or native persistent state changes, bounded memory admission. Optical cause/acceptance UNTESTED.
+- QUEST-V003-LOADING-CRASH-20261211: one user report, no dump or reproduction. Harden optional diagnostic file capture against exceptions; actual loading crash remains UNKNOWN.
+
+No changes to protected public release, 2D route, input/FFB, DX11, DXVK, ordinary sky basis, or cockpit camera math. Source candidate needs exact CI and HMD validation; no runtime fix claim.
+
 # 2026-10-26 F11 raster regression reopened from uploaded log
 
 Fresh user regression and 00:04 session show XR target 2496x2688 while F11 uses client viewport 1337x1440. `VR-F11-OVERLAY-DIPLOPIA-001` keeps historical 2026-10-09 acceptance; current candidate adds full-eye raster/scissor and exact source viewport restore. Actual-function red/green tests pass; HMD UNTESTED. Prior B9200 warning-only interpretation is corrected: entry wrapper installed, actual hit evidence absent. See [log follow-through](automation/reviews/LOG_FOLLOWTHROUGH_20261026.md); rival/+TIME/final graph/flare optics remain unresolved.

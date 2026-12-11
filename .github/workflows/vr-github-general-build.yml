@@ -583,6 +583,46 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Prepare v0.03 isolated hotfix overlay ZIP (no game EXE)
+        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211'
+        shell: pwsh
+        run: |
+          $overlay='build-general/v003-hotfix'
+          New-Item -ItemType Directory -Force $overlay | Out-Null
+          $backend='build-general/package/backends/d3d9'
+          foreach($name in @('dinput8.dll','outrun-vr-host.exe')){
+            $source=Join-Path $backend $name
+            if(!(Test-Path -LiteralPath $source)){throw "missing hotfix component $name"}
+            Copy-Item -LiteralPath $source -Destination $overlay -Force
+          }
+          Copy-Item -LiteralPath 'docs/automation/QUEST_V003_HOTFIX_TEST_20261211.md' -Destination (Join-Path $overlay 'HOTFIX_TEST.md')
+          $env:GITHUB_SHA | Set-Content (Join-Path $overlay 'SOURCE_SHA.txt') -Encoding ascii
+          foreach($name in @('dinput8.dll','outrun-vr-host.exe')){
+            $hash=(Get-FileHash -LiteralPath (Join-Path $overlay $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $name" | Add-Content (Join-Path $overlay 'SHA256SUMS.txt') -Encoding ascii
+          }
+          $zip='build-general/OutRun2_VR_v0.03_Hotfix_Candidate.zip'
+          Compress-Archive -Path "$overlay/*" -DestinationPath $zip -Force
+          Add-Type -AssemblyName System.IO.Compression
+          $archive=[IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+          try {
+            $names=@($archive.Entries | ForEach-Object {$_.FullName})
+            foreach($name in @('dinput8.dll','outrun-vr-host.exe','HOTFIX_TEST.md','SOURCE_SHA.txt','SHA256SUMS.txt')){
+              if($name -notin $names){throw "missing hotfix ZIP entry $name"}
+            }
+            if($names.Count -ne 5){throw 'unexpected hotfix ZIP entry'}
+          } finally { $archive.Dispose() }
+          "V003_HOTFIX_ZIP=$zip" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Upload isolated v0.03 hotfix overlay ZIP
+        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211'
+        uses: actions/upload-artifact@v4
+        with:
+          name: OutRun2-VR-v0.03-HOTFIX-CANDIDATE-${{ github.sha }}
+          path: ${{ env.V003_HOTFIX_ZIP }}
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Prepare v0.03 public cockpit release ZIP
         if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-release' || github.ref_name == 'vr-quest-cockpit-v2-final-test-20261120'
         shell: pwsh

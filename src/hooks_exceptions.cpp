@@ -232,32 +232,40 @@ LONG WINAPI CustomUnhandledExceptionFilter(LPEXCEPTION_POINTERS ExceptionInfo)
           // files is still open, so an optional add failure must never suppress
           // the primary dump/log archive.
           auto add_optional_vr_file = [&zip_archive](const char* archive_name,
-              const std::filesystem::path& source)
+              const std::filesystem::path& source) noexcept
           {
-            if (!std::filesystem::exists(source) ||
-                !std::filesystem::is_regular_file(source))
-              return;
-            const std::wstring wide = source.wstring();
-            mz_zip_writer_add_file(&zip_archive, archive_name, wide.c_str(),
-              nullptr, 0, 3);
+            // This runs inside an exception filter. An inaccessible optional
+            // file, path conversion or allocation error must not interrupt
+            // finalization of the already-added dump and primary crash log.
+            try
+            {
+              std::error_code optionalError;
+              if (!std::filesystem::is_regular_file(source, optionalError) ||
+                  optionalError)
+                return;
+              const std::wstring wide = source.wstring();
+              mz_zip_writer_add_file(&zip_archive, archive_name, wide.c_str(),
+                nullptr, 0, 3);
+            }
+            catch (...) {}
           };
 
-          const std::filesystem::path game_dir = Module::ExePath.parent_path();
-          add_optional_vr_file("vr/OutRun2006Tweaks-hudtrace.csv",
-            game_dir / "OutRun2006Tweaks-hudtrace.csv");
-          add_optional_vr_file("vr/OutRun2006Tweaks-xstmap.csv",
-            game_dir / "OutRun2006Tweaks-xstmap.csv");
-          add_optional_vr_file("vr/CURRENT_VR_SESSION.json",
-            game_dir / "CURRENT_VR_SESSION.json");
-          add_optional_vr_file("vr/ACTIVE_VR_BACKEND.txt",
-            game_dir / "ACTIVE_VR_BACKEND.txt");
-          add_optional_vr_file("vr/BUILD_INPUTS.json",
-            game_dir / "BUILD_INPUTS.json");
-          add_optional_vr_file("crash_signature.json",
-            crash_signature_filename);
-
+          // Construct every filesystem::path (including implicit conversions)
+          // inside the guard, before opening optional diagnostics.
           try
           {
+            add_optional_vr_file("crash_signature.json", crash_signature_filename);
+            const std::filesystem::path game_dir = Module::ExePath.parent_path();
+            add_optional_vr_file("vr/OutRun2006Tweaks-hudtrace.csv",
+              game_dir / "OutRun2006Tweaks-hudtrace.csv");
+            add_optional_vr_file("vr/OutRun2006Tweaks-xstmap.csv",
+              game_dir / "OutRun2006Tweaks-xstmap.csv");
+            add_optional_vr_file("vr/CURRENT_VR_SESSION.json",
+              game_dir / "CURRENT_VR_SESSION.json");
+            add_optional_vr_file("vr/ACTIVE_VR_BACKEND.txt",
+              game_dir / "ACTIVE_VR_BACKEND.txt");
+            add_optional_vr_file("vr/BUILD_INPUTS.json",
+              game_dir / "BUILD_INPUTS.json");
             for (const auto& entry :
                 std::filesystem::directory_iterator(game_dir))
             {

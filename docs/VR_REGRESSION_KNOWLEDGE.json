@@ -986,6 +986,79 @@
           "Confirm menu options/rival/selection DDS, lens five discs, current mono restart unaltered; +TIME remains separately unresolved"
         ]
       }
+    },
+    {
+      "key": "QUEST-V003-SKY-TRANSITION-FLICKER-20261211",
+      "title": "Course start/end sky flicker in QuestCockpitV2 v0.03",
+      "status": "SOURCE_CANDIDATE_NEED_EXACT_CI_AND_HMD",
+      "lastObservedKst": "2026-12-11",
+      "sourceSha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+      "evidenceLevel": "USER_REPORTED_BUILD_SHA_UNCONFIRMED; STATIC_CANDIDATE",
+      "rootCause": {
+        "status": "BOUNDED_HYPOTHESIS",
+        "summary": "Exact original 4521C0 old/new records overlap; v0.03 single-layer mitigation only admits START. Field report encompasses each course start/end; exact failing draw not observed."
+      },
+      "riskPaths": [
+        "src/hooks_graphics.cpp",
+        "src/vr/game/quest_cockpit_v2_sky_transition.hpp",
+        "src/vr/d3d9/stereo_renderer_r7.inc"
+      ],
+      "verifier": {
+        "static": [
+          "C++ smoke tests valid overlap and all phase values",
+          "source exact scope, bounded readable/writable memory, flags restored and 2D excluded"
+        ],
+        "runtime": [
+          "first start, game checkpoints, GOAL/TIMEUP: no flicker or dark/pop regression; maintain steady world stereo"
+        ]
+      },
+      "nextAction": "Exact hosted build and matching diagnostic HMD test; do not promote until observed."
+    },
+    {
+      "key": "QUEST-V003-MENU-REWEAR-REANCHOR-20261211",
+      "title": "Menu quad off-center after headset rewear; gameplay camera normal",
+      "status": "SOURCE_CANDIDATE_NEED_EXACT_CI_AND_HMD",
+      "lastObservedKst": "2026-12-11",
+      "sourceSha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+      "evidenceLevel": "USER_REPORTED_BUILD_SHA_UNCONFIRMED; CONFIRMED_STATIC_RETRY_PATH",
+      "rootCause": {
+        "status": "CONFIRMED_STATIC_CONDITIONAL",
+        "summary": "One-shot synthetic event already invalidated caches; failed xrCreateReferenceSpace/locate can allow old LOCAL menu anchor rebuild; successful deferred retry increments ApplicationSpaceGeneration without another event. LIVE menu quad consumes stale theaterAnchor."
+      },
+      "riskPaths": [
+        "vrhost/src/main_r23.cpp",
+        "vrhost/src/runtime/r26_recenter_hardening.hpp",
+        "vrhost/src/runtime/recenter_generation.hpp",
+        "vrhost/src/main.cpp"
+      ],
+      "verifier": {
+        "static": [
+          "real production generation callback invalidates only when changed and no earlier same-frame invalidation",
+          "automatic focus requires visible tracked pose; explicit game recenter unchanged"
+        ],
+        "runtime": [
+          "repeated headset removal/rewear, overlay focus return, F12 in menus, race camera unaffected"
+        ]
+      },
+      "nextAction": "Exact hosted build and matching HMD test."
+    },
+    {
+      "key": "QUEST-V003-LOADING-CRASH-20261211",
+      "title": "One reported loading crash; root cause unknown",
+      "status": "OPEN_MISSING_RUNTIME_EVIDENCE",
+      "lastObservedKst": "2026-12-11",
+      "sourceSha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+      "evidenceLevel": "USER_REPORTED_SINGLE_EVENT",
+      "rootCause": {
+        "status": "UNKNOWN",
+        "summary": "No crash dump or reproducible context; independently harden optional file enumeration during crash ZIP. Do not equate this with crash resolution."
+      },
+      "riskPaths": [
+        "src/hooks_exceptions.cpp",
+        "src/hooks_graphics.cpp"
+      ],
+      "relatedPriorTask": "QUEST-COCKPIT-CRASH-RECOVERY-20261114-E8558AEA",
+      "nextAction": "Obtain CrashDumps ZIP/signature and actual crash context; keep original crash evidence mandatory."
     }
   ],
   "userRuntimeVerifiedBaseline": {
