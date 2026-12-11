@@ -6,8 +6,7 @@
   "candidateParent": "218741fc7cfc20466060ffa968328f73badaf53f",
   "inheritedBuildVerifiedMaterial": "d215bf78d1b2376891b603c306c23750f7a2a624",
   "lane": "QuestCockpitV2 public beta isolated candidate (R26+HUD)",
-  "checkpoint": "C4_COMMIT",
-  "materialIdentity": "The commit containing this record; confirm Actions results using its exact SHA.",
+  "checkpoint": "C6_STATE",
   "runtimeValidation": "UNTESTED",
   "releaseMerged": false,
   "scope": [
@@ -16,5 +15,33 @@
     "Preserve scissor in the independent right-eye XYZRHW/R62 pass and restore the caller rectangle.",
     "Keep unmatched stage sky object slots and prevent post-HUD SkyGlow snapshot retries."
   ],
-  "nextAction": "Confirm core smoke and Windows build/overlay artifacts for the exact material commit; run the paired Quest 3/VDXR visual and OpenXR tests in QUEST_V003_HOTFIX_TEST_20261211.md before accepting the sky fix or promoting any release."
+  "nextAction": "Use the verified paired overlay for the Quest 3/VDXR acceptance plan; compare first-stage, checkpoint and goal, HUD clipping and OpenXR stop behavior. Do not promote public v0.03 until accepted.",
+  "status": "BUILD_VERIFIED_TEST_CANDIDATE_NEED_HMD",
+  "resultSha": "59725c8198346a1dcd2166a5b1f653c720cc5fd7",
+  "validation": {
+    "automationValidation": "PASS_EXACT_SHA",
+    "runs": {
+      "core": 48725057451,
+      "windowsOverlay": 48725057533,
+      "generalWin32": 48725057595,
+      "hud": 48725057426
+    },
+    "local": [
+      "508 HUD transaction scenarios",
+      "11 OpenXR mock scenarios",
+      "native sky-slot smoke and bilateral SkyGlow cutoff",
+      "adjacent passenger, launcher and final submission contracts"
+    ],
+    "runtimeValidation": "UNTESTED"
+  },
+  "artifact": {
+    "runId": 48725057533,
+    "id": 16491743777,
+    "outerSha256": "cf1a5afea638702bbb9262704c8adbf72d2674cd30d733649eb8fa58398fe5e5",
+    "innerSha256": "5ff3a763d16f8d0316278cb76a49324410d98ea82b2dcb8eff5b973db85b4666",
+    "innerBytes": 3003787,
+    "sourceSha": "59725c8198346a1dcd2166a5b1f653c720cc5fd7",
+    "dinput8Sha256": "1b3c79015eb218c70be9c56957b620dd21ea82d7d269eceb6098c718a85c4f0d",
+    "vrhostSha256": "9552d98ad5448c039f05c1fd9c5ac925d929bb55f3d70a2caa13996865e0a1a1"
+  }
 }
