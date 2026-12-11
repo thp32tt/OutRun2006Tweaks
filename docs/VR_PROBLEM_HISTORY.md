@@ -6,7 +6,7 @@ TASK_ID=QUEST-V003-FIELD-HOTFIX-20261211. Isolated candidate from v0.03 release 
 - QUEST-V003-SKY-TRANSITION-FLICKER-20261211: same-group overlap extension of START mitigation to exact race/course/finish phases; suppress lower-alpha matching component only, preserve unmatched groups; no alpha or native persistent state changes, bounded memory admission. Optical cause/acceptance UNTESTED.
 - QUEST-V003-LOADING-CRASH-20261211: one user report, no dump or reproduction. Harden optional diagnostic file capture against exceptions; actual loading crash remains UNKNOWN.
 
-No changes to protected public release, 2D route, input/FFB, DX11, DXVK, ordinary sky basis, or cockpit camera math. Source candidate needs exact CI and HMD validation; no runtime fix claim.
+No changes to protected public release, 2D route, input/FFB, DX11, DXVK, ordinary sky basis, or cockpit camera math. Final source `d215bf78d1b2376891b603c306c23750f7a2a624` passed isolated core 48692406723, general Windows DLL/host/package 48692406659, Windows Build 48692406671, HUD Inspector 48692406690. Artifact 16477777741, inner ZIP SHA256 7a1b315fd1dc651d0bee22d70c569f26797a668386d1d1eedb40805bee686fa0 independently verified. HMD acceptance remains UNTESTED; no runtime fix claim.
 
 # 2026-10-26 F11 raster regression reopened from uploaded log
 

@@ -5,21 +5,72 @@
   "baseSha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
   "lane": "QuestCockpitV2 public beta isolated candidate (R26+HUD)",
   "attempt": 2,
-  "checkpoint": "C2_IMPLEMENT_AND_C3_STATIC",
-  "status": "SOURCE_CANDIDATE_NEED_EXACT_CI",
+  "checkpoint": "C6_STATE",
+  "status": "BUILD_VERIFIED_TEST_CANDIDATE_NEED_HMD",
   "runtimeValidation": "UNTESTED",
   "issues": [
     "QUEST-V003-SKY-TRANSITION-FLICKER-20261211",
     "QUEST-V003-MENU-REWEAR-REANCHOR-20261211",
     "QUEST-V003-LOADING-CRASH-20261211"
   ],
-  "nextAction": "Run exact final gates for strengthened same-group sky policy and updated passenger verifier; inspect overlay artifact. Then HMD test and actual crash dump if repeated.",
+  "nextAction": "Install paired overlay from exact artifact, Quest3/VDXR and other runtimes: repeated headset removal/re-wear and F12, route checkpoints and GOAL/TIMEUP, preserve steady gameplay/2D/FFB; obtain loading crash dump if repeated. Keep public v0.03 untouched until user acceptance.",
   "releaseMerged": false,
-  "scoreDelta": 0,
+  "scoreDelta": 1,
   "priorCandidateSha": "c531527ceac6ff4f8ea421f100a081a0c68fdc0a",
   "priorCI": {
     "core": 48691969799,
     "general": 48691969709,
     "failed": "Existing passenger static verifier required old START-only class; migrated assertions and retained existing protected checks."
-  }
+  },
+  "resultSha": "d215bf78d1b2376891b603c306c23750f7a2a624",
+  "latestVerifiedSourceHead": "d215bf78d1b2376891b603c306c23750f7a2a624",
+  "validation": {
+    "automationValidation": "PASS_EXACT_SHA",
+    "runs": {
+      "core": {
+        "id": 48692406723,
+        "conclusion": "success"
+      },
+      "general": {
+        "id": 48692406659,
+        "conclusion": "success"
+      },
+      "build": {
+        "id": 48692406671,
+        "conclusion": "success"
+      },
+      "hud": {
+        "id": 48692406690,
+        "conclusion": "success"
+      }
+    },
+    "local": [
+      "C++17 generation/focus and 37-state sky policy smoke PASS",
+      "production wiring PASS",
+      "independent extracted actual sky RAII with boundary fakes PASS",
+      "3 deliberate mutations rejected",
+      "passenger 10/10 PASS",
+      "YAML/JSON PASS"
+    ],
+    "runtimeValidation": "UNTESTED"
+  },
+  "artifact": {
+    "runId": 48692406659,
+    "id": 16477777741,
+    "outerZipSha256": "3b749d1cb8b44167f01291108a236fbc11fc3ae98131e73b9a9c71d631c57f2f",
+    "innerZipSha256": "7a1b315fd1dc651d0bee22d70c569f26797a668386d1d1eedb40805bee686fa0",
+    "innerBytes": 3002448,
+    "sourceSha": "d215bf78d1b2376891b603c306c23750f7a2a624",
+    "dinput8_sha256": "a9786661a35eed3312f4310372b9c7cc239b51e7001483ba8e6d0d1513192ad4",
+    "vrhost_sha256": "6ca18a3d8a37bbb7a889bec15969fc82cc4e97db02c9fc37ee651eff9b7ba4eb",
+    "verified": [
+      "downloaded GitHub outer SHA matches reported artifact digest",
+      "unpacked only 5 expected entries, source exact, x86 DLL/x64 host and binary SHA256SUMS PASS"
+    ]
+  },
+  "scorePrevious": 3097,
+  "scoreCumulative": 3098,
+  "scoreboardCommit": "f3b0d092321402eb58cb18acccb2c9105aa39ffe",
+  "regressionLedgerIssueComment": 7606827220,
+  "productionLedgerIssueComment": 7606826776
 }

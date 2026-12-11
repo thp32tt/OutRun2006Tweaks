@@ -990,7 +990,7 @@
     {
       "key": "QUEST-V003-SKY-TRANSITION-FLICKER-20261211",
       "title": "Course start/end sky flicker in QuestCockpitV2 v0.03",
-      "status": "SOURCE_CANDIDATE_NEED_EXACT_CI_AND_HMD",
+      "status": "BUILD_VERIFIED_NEED_HMD_TEST",
       "lastObservedKst": "2026-12-11",
       "sourceSha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
       "evidenceLevel": "USER_REPORTED_BUILD_SHA_UNCONFIRMED; STATIC_CANDIDATE",
@@ -1013,12 +1013,21 @@
           "first start, game checkpoints, GOAL/TIMEUP: no flicker or dark/pop regression; maintain steady world stereo"
         ]
       },
-      "nextAction": "Exact hosted build and matching diagnostic HMD test; do not promote until observed."
+      "nextAction": "Exact hosted build and matching diagnostic HMD test; do not promote until observed.",
+      "sourceCandidateSha": "d215bf78d1b2376891b603c306c23750f7a2a624",
+      "exactValidationRuns": {
+        "core": 48692406723,
+        "general": 48692406659,
+        "build": 48692406671,
+        "hud": 48692406690
+      },
+      "runtimeValidation": "UNTESTED",
+      "artifactId": 16477777741
     },
     {
       "key": "QUEST-V003-MENU-REWEAR-REANCHOR-20261211",
       "title": "Menu quad off-center after headset rewear; gameplay camera normal",
-      "status": "SOURCE_CANDIDATE_NEED_EXACT_CI_AND_HMD",
+      "status": "BUILD_VERIFIED_NEED_HMD_TEST",
       "lastObservedKst": "2026-12-11",
       "sourceSha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
       "evidenceLevel": "USER_REPORTED_BUILD_SHA_UNCONFIRMED; CONFIRMED_STATIC_RETRY_PATH",
@@ -1041,7 +1050,16 @@
           "repeated headset removal/rewear, overlay focus return, F12 in menus, race camera unaffected"
         ]
       },
-      "nextAction": "Exact hosted build and matching HMD test."
+      "nextAction": "Exact hosted build and matching HMD test.",
+      "sourceCandidateSha": "d215bf78d1b2376891b603c306c23750f7a2a624",
+      "exactValidationRuns": {
+        "core": 48692406723,
+        "general": 48692406659,
+        "build": 48692406671,
+        "hud": 48692406690
+      },
+      "runtimeValidation": "UNTESTED",
+      "artifactId": 16477777741
     },
     {
       "key": "QUEST-V003-LOADING-CRASH-20261211",
@@ -1059,7 +1077,17 @@
         "src/hooks_graphics.cpp"
       ],
       "relatedPriorTask": "QUEST-COCKPIT-CRASH-RECOVERY-20261114-E8558AEA",
-      "nextAction": "Obtain CrashDumps ZIP/signature and actual crash context; keep original crash evidence mandatory."
+      "nextAction": "Obtain CrashDumps ZIP/signature and actual crash context; keep original crash evidence mandatory.",
+      "sourceCandidateSha": "d215bf78d1b2376891b603c306c23750f7a2a624",
+      "exactValidationRuns": {
+        "core": 48692406723,
+        "general": 48692406659,
+        "build": 48692406671,
+        "hud": 48692406690
+      },
+      "runtimeValidation": "UNTESTED",
+      "artifactId": 16477777741,
+      "evidenceHardeningStatus": "BUILD_VERIFIED; CRASH_ROOT_CAUSE_UNKNOWN"
     }
   ],
   "userRuntimeVerifiedBaseline": {
