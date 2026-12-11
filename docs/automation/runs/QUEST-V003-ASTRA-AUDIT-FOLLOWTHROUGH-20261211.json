@@ -1,0 +1,48 @@
+{
+  "taskId": "QUEST-V003-ASTRA-AUDIT-FOLLOWTHROUGH-20261211",
+  "sourceMode": "CHAT_DIRECT",
+  "branch": "vr-quest-cockpit-v2-crashfix-20261211",
+  "baseCheckpoint": "810c23a8a0d568f91f5f7ad696a36a2358136079",
+  "auditedMaterial": "fda0c58e2d239c6726586e257ae7ba34fdbb97f0",
+  "baseReleaseSha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+  "resultSha": "a8f2930b6a47aae1bad848053a1d649de17831a1",
+  "resultTree": "71656058876436714ace18ff673c3aa0544341a4",
+  "lane": "QuestCockpitV2 isolated R26+HUD DX9Ex",
+  "releaseMerged": false,
+  "runtimeValidation": "UNTESTED",
+  "scope": [
+    "Producer GPU completion before DirectGPU disclosure; preserve physical slot descriptors under pressure and use exact epoch-safe consumer receipts.",
+    "Bind cached projection and fallback to authoritative released pixels; no partial-eye or qualified-loss false success.",
+    "D3D9 partial-install forwarding, retained originals, exception-safe rollback, foreign COM buffer shadow isolation.",
+    "Split manual and automatic recenter ownership, requeue at terminal failure, and invalidate desktop-dependent fallback on stale window/output.",
+    "Restore shader HUD scissor and veto optional half-composited SkyGlow publication.",
+    "Crash evidence retention, FLAC optional OOM, DirectInput forwarding failure, canonical EXE source binding."
+  ],
+  "validation": {
+    "runtimeValidation": "UNTESTED",
+    "local": "Exact integrated tree: all 18 core shell steps plus 14 targeted guards and strict 116-contract canonical EXE check; additional source-derived fault injection red against audit material and green on patch.",
+    "runs": {
+      "isolatedCore": 48755710959,
+      "windowsBuild": 48755710992,
+      "hudInspector": 48755710953,
+      "windowsOverlay": 48755711003
+    },
+    "excludedLanes": "R84 comparison baseline checker remains separately out of scope; dedicated R26 ACK protocol does not rely on legacy scalar.",
+    "automationValidation": "PASS_EXACT_SHA"
+  },
+  "nextAction": "Test this precise paired ZIP on Quest 3 with VDXR, first using the previously affected load/car/course, then HUD, SkyGlow, rewear/F10 and projection recovery. Public v0.03 remains untouched.",
+  "checkpoint": "C6_STATE",
+  "status": "BUILD_VERIFIED_TEST_CANDIDATE_NEED_HMD",
+  "artifact": {
+    "runId": 48755711003,
+    "id": 16506317141,
+    "sourceSha": "a8f2930b6a47aae1bad848053a1d649de17831a1",
+    "outerSha256": "cb35f5c7ab4ed91a215746645c451cc1cfc5548661ce58965c729e9da6353138",
+    "innerSha256": "f2bb961cca0b66a0fd3ec5031de544bcefc42f6eb8ac283babe7ee49e1702f4f",
+    "innerBytes": 3005630,
+    "binaries": {
+      "dinput8.dll": "584f8c8be624d79691534fe79ad5696dbdd29a211b0adf494f8cf6c21625cdae",
+      "outrun-vr-host.exe": "c306dd4ec1cf0dc8ab343057c04845373946cf4fd7a7684442a93e0df99bc1f8"
+    }
+  }
+}
