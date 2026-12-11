@@ -56,6 +56,23 @@ on:
       - 'tools/verify_vr_r30_eye_completion_accounting.py'
       - 'tools/test_r26_skyglow_cutoff.py'
       - 'tools/verify_v003_xr_lifecycle.py'
+      - 'tools/verify_r26_live_direct_ownership.py'
+      - 'tools/tests/r26_live_direct_ownership.cpp'
+      - 'tools/verify_quest_projection_pixels.py'
+      - 'tools/tests/primary_projection_pixels_smoke.cpp'
+      - 'tools/verify_v003_partial_install_isolation.py'
+      - 'tools/verify_v003_hook_fault_injection.py'
+      - 'tools/verify_v003_xr_edges_mock.py'
+      - 'tools/tests/v003_dxgi_edges_mock.cpp.in'
+      - 'tools/test_r26_shader_hud_scissor.py'
+      - 'tools/test_r26_skyglow_transaction.py'
+      - 'tools/verify_loading_evidence_failures.py'
+      - 'tools/tests/loading_crash.cpp.in'
+      - 'tools/tests/loading_flac.cpp.in'
+      - 'tools/tests/loading_proxy.cpp.in'
+      - 'src/vr/d3d9/published_hook_lifetime.hpp'
+      - 'vrhost/src/runtime/primary_projection_pixels.hpp'
+      - 'src/Proxy.cpp'
       - 'tools/verify_v003_d3d9_crash_hardening.py'
       - 'tools/verify_startup_loading_crash_guards.py'
       - 'tools/verify_v003_primary_host_recovery.py'
@@ -110,6 +127,16 @@ jobs:
           /tmp/v003-terminal-recovery
           c++ -std=c++20 -O2 -DNDEBUG -Wall -Wextra -Werror vrhost/tests/test_direct_ring_skip_ack.cpp -o /tmp/v003-direct-ring-crash
           /tmp/v003-direct-ring-crash
+      - name: Exercise active v0.03 audit failure paths
+        run: |
+          python3 tools/verify_r26_live_direct_ownership.py
+          python3 tools/verify_quest_projection_pixels.py
+          python3 tools/verify_v003_partial_install_isolation.py
+          python3 tools/verify_v003_hook_fault_injection.py
+          python3 tools/verify_v003_xr_edges_mock.py
+          python3 tools/test_r26_shader_hud_scissor.py
+          python3 tools/test_r26_skyglow_transaction.py
+          python3 tools/verify_loading_evidence_failures.py
           python3 tools/verify_vr_recenter_contract.py
       - name: Verify cockpit seat persistence and reset controls
         run: python3 tools/verify_quest_cockpit_persistence.py

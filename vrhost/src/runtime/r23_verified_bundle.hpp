@@ -6,6 +6,7 @@
 
 #include "sbs_capture_override.hpp"
 #include "vr_shared.hpp"
+#include "primary_projection_pixels.hpp"
 
 namespace OutRunVrR23VerifiedBundle
 {
@@ -29,6 +30,7 @@ namespace OutRunVrR23VerifiedBundle
         std::int64_t presentQpc{};
         std::int64_t sourceCaptureQpc{};
         std::uint64_t publishedAtMs{};
+        std::uint64_t projectionRelease{};
         SourceKind kind{ SourceKind::None };
     };
 
@@ -38,6 +40,7 @@ namespace OutRunVrR23VerifiedBundle
     inline std::atomic<std::int64_t> PresentQpc{ 0 };
     inline std::atomic<std::int64_t> SourceCaptureQpc{ 0 };
     inline std::atomic<std::uint64_t> PublishedAtMs{ 0 };
+    inline std::atomic<std::uint64_t> ProjectionRelease{ 0 };
     inline std::atomic<std::uint32_t> Kind{ static_cast<std::uint32_t>(SourceKind::None) };
     inline std::atomic<std::uint32_t> PublishSequence{ 0 };
 
@@ -50,6 +53,7 @@ namespace OutRunVrR23VerifiedBundle
         PoseSequence.store(0, std::memory_order_relaxed);
         PresentQpc.store(0, std::memory_order_relaxed);
         SourceCaptureQpc.store(0, std::memory_order_relaxed);
+        ProjectionRelease.store(0, std::memory_order_relaxed);
         PublishedAtMs.store(0, std::memory_order_relaxed);
         PublishSequence.fetch_add(1, std::memory_order_release);
     }
@@ -68,6 +72,8 @@ namespace OutRunVrR23VerifiedBundle
         PoseSequence.store(frame.sourcePoseSequence, std::memory_order_relaxed);
         PresentQpc.store(frame.presentQpc, std::memory_order_relaxed);
         SourceCaptureQpc.store(sourceCaptureQpc, std::memory_order_relaxed);
+        ProjectionRelease.store(OutRunVrPrimaryProjection::Pixels<XrSwapchain>.serial,
+            std::memory_order_relaxed);
         PublishedAtMs.store(GetTickCount64(), std::memory_order_relaxed);
         Kind.store(static_cast<std::uint32_t>(kind), std::memory_order_relaxed);
         PublishSequence.fetch_add(1, std::memory_order_release);
@@ -86,6 +92,7 @@ namespace OutRunVrR23VerifiedBundle
             s.poseSequence = PoseSequence.load(std::memory_order_relaxed);
             s.presentQpc = PresentQpc.load(std::memory_order_relaxed);
             s.sourceCaptureQpc = SourceCaptureQpc.load(std::memory_order_relaxed);
+            s.projectionRelease = ProjectionRelease.load(std::memory_order_relaxed);
             s.publishedAtMs = PublishedAtMs.load(std::memory_order_relaxed);
             s.kind = static_cast<SourceKind>(Kind.load(std::memory_order_relaxed));
 

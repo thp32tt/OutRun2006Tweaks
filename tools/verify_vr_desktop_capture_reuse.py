@@ -23,13 +23,15 @@ def verify(source: str, header: str) -> None:
     copy = capture.index("c.context_->CopyResource(c.source_, texture);")
     assert first < decision < qi < copy
 
+    assert "if (noFirstPixels || OutRunVrDesktopCaptureReuse::CanSkipUnchangedPointerFrame(" in capture
+    assert "const bool noFirstPixels = !c.haveFrame_" in capture
     gate = capture[decision:qi]
     for token in (
         "outputUnchanged, c.haveFrame_, c.sourceSrv_ != nullptr,",
         "fi.AccumulatedFrames, fi.LastPresentTime.QuadPart",
         "resource->Release();",
         "c.duplication_->ReleaseFrame();",
-        "status.available = true;",
+        "status.available = !noFirstPixels;",
         "status.fresh = false;",
         "status.accumulatedFrames = 0;",
         "return status;",
@@ -46,7 +48,7 @@ def verify(source: str, header: str) -> None:
         "// Pointer-only DXGI events", 1)[0]
     for token in ("if (resource)", "resource->Release();",
                   "if (SUCCEEDED(hr))", "c.duplication_->ReleaseFrame();",
-                  "hr == DXGI_ERROR_ACCESS_LOST", "hr == DXGI_ERROR_INVALID_CALL",
+                  "c.TerminalCaptureFailure(hr)", "c.RevokeCapturePixels();",
                   "invalidateCaptureTransaction();"):
         assert token in bad_acquire
     assert "const HRESULT releaseHr = c.duplication_->ReleaseFrame();" in gate
@@ -81,8 +83,8 @@ mutations = (
     (source.replace("c.sourceSrv_ != nullptr,", "true,", 1), header),
     (source.replace("resource->Release();\n            const HRESULT releaseHr = c.duplication_->ReleaseFrame();",
                     "const HRESULT releaseHr = c.duplication_->ReleaseFrame();", 1), header),
-    (source.replace("hr == DXGI_ERROR_ACCESS_LOST ||\n                     hr == DXGI_ERROR_INVALID_CALL",
-                    "hr == DXGI_ERROR_ACCESS_LOST", 1), header),
+    (source.replace("c.TerminalCaptureFailure(hr)",
+                    "false", 1), header),
     (source.replace("if (SUCCEEDED(hr))\n            {", "if (false)\n            {", 1), header),
     (source.replace("if (FAILED(releaseHr))", "if (false)", 1), header),
     (source.replace("if (FAILED(releaseHr))", "if (true)", 1), header),

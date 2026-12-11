@@ -143,6 +143,14 @@ namespace OutRunVrR24BlackScreenGuard
         const auto projection = FindProjection(endInfo);
         if (!projection.header || projection.count != 1)
             return false;
+        const auto* layer = reinterpret_cast<const XrCompositionLayerProjection*>(projection.header);
+        if (layer->viewCount != 2 || !layer->views ||
+            layer->views[0].subImage.imageArrayIndex != 0 ||
+            layer->views[1].subImage.imageArrayIndex != 1 ||
+            !OutRunVrPrimaryProjection::Pixels<XrSwapchain>.Matches(
+                snapshot.projectionRelease, layer->views[0].subImage.swapchain,
+                layer->views[1].subImage.swapchain))
+            return false;
         const XrCompositionLayerBaseHeader* oneLayer = projection.header;
         XrFrameEndInfo single = *endInfo;
         single.layerCount = 1;
@@ -279,6 +287,7 @@ namespace OutRunVrR24BlackScreenGuard
         if (!ok || !released)
             return false;
 
+        Projection.visibleCacheOwned = true;
         ProjectionCommittedGeneration = OutRunVrSbsCaptureOverride::Projection.generation;
         projection = *incoming;
         for (int eye = 0; eye < 2; ++eye)
@@ -402,6 +411,7 @@ namespace OutRunVrR24BlackScreenGuard
             return false;
 
         TheaterCommittedGeneration = OutRunVrSbsCaptureOverride::Theater.generation;
+        OutRunVrSbsCaptureOverride::Theater.visibleCacheOwned = true;
         TheaterCommittedDirectRun = DirectRunIdentityFor(latest);
         if (!TheaterCommittedDirectRun.Valid())
             return false;
@@ -426,7 +436,8 @@ namespace OutRunVrR24BlackScreenGuard
         if (Projection.handle != XR_NULL_HANDLE && Projection.width &&
             Projection.height && Projection.generation != 0 &&
             Projection.committedGeneration == Projection.generation &&
-            ProjectionCommittedGeneration == Projection.generation &&
+            (!Projection.capturedPixelGeneration || CapturePixelsCurrent(Projection.capturedPixelGeneration)) &&
+            ProjectionCommittedGeneration == Projection.generation && Projection.visibleCacheOwned &&
             DirectCacheRunMatchesLatest(ProjectionCommittedRun))
         {
             BuildViewQuad(Projection.handle, Projection.width, Projection.height, 0, quad);
@@ -435,7 +446,8 @@ namespace OutRunVrR24BlackScreenGuard
         if (Theater.handle != XR_NULL_HANDLE && Theater.width && Theater.height &&
             Theater.generation != 0 &&
             Theater.committedGeneration == Theater.generation &&
-            TheaterCommittedGeneration == Theater.generation &&
+            (!Theater.capturedPixelGeneration || CapturePixelsCurrent(Theater.capturedPixelGeneration)) &&
+            TheaterCommittedGeneration == Theater.generation && Theater.visibleCacheOwned &&
             (!TheaterCommittedDirectRun.Valid() ||
                 DirectCacheRunMatchesLatest(TheaterCommittedDirectRun)))
         {
@@ -471,6 +483,7 @@ namespace OutRunVrR24BlackScreenGuard
             return false;
 
         TheaterCommittedGeneration = OutRunVrSbsCaptureOverride::Theater.generation;
+        OutRunVrSbsCaptureOverride::Theater.visibleCacheOwned = true;
         TheaterCommittedDirectRun = {};
         BuildViewQuad(Theater.handle, Theater.width, Theater.height, 0, quad);
         return true;
@@ -496,6 +509,7 @@ namespace OutRunVrR24BlackScreenGuard
         if (live)
         {
             TheaterCommittedGeneration = OutRunVrSbsCaptureOverride::Theater.generation;
+            OutRunVrSbsCaptureOverride::Theater.visibleCacheOwned = true;
             TheaterCommittedDirectRun = {};
         }
 

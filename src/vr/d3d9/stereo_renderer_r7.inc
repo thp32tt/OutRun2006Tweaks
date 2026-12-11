@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include "published_hook_lifetime.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -1304,7 +1305,8 @@ namespace OutRunVRStereo
 			const HRESULT hr = SetRenderStateHook.stdcall<HRESULT>(
 				device, state, value);
 			const auto index = static_cast<std::size_t>(state);
-			if (SUCCEEDED(hr) && !InternalStereoPass && IsGameDevice(device) &&
+			if (StereoBaseCallbacksArmed.load(std::memory_order_acquire) &&
+				SUCCEEDED(hr) && !InternalStereoPass && IsGameDevice(device) &&
 				index < TrackedRenderStateValue.size())
 			{
 				TrackedRenderStateValue[index] = value;
@@ -1713,6 +1715,23 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
 			return true;
 		}
 
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+		bool ResolveDirectTransportR13(IDirect3DDevice9* device, std::uint32_t frameId);
+		bool R26SelectFrameDescriptor(std::uint32_t frameId, bool direct, bool inFlight,
+			std::uint32_t& index) noexcept;
+#endif
+		bool ResolvePresentDirectTransport(IDirect3DDevice9* device, std::uint32_t frameId)
+		{
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+			// The shipped R26 path must never fall through to the generation-less
+			// R7 scalar ACK (including the window before R13 hooks are ready).
+			return ResolveDirectTransportR13(device, frameId);
+#else
+			// Keep the comparison renderers' own transport detours, including R32.
+			return ResolveDirectTransport(device, frameId);
+#endif
+		}
+
 		bool DirectTransportFrameReadyAfterPresent(std::uint32_t frameId)
 		{
 			if(!frameId||ActiveDirectTransportSlot>=DirectTransportSlots.size())return false;
@@ -1774,7 +1793,21 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			IDirect3DSurface9*savedRt=TrackedRenderTarget,*savedDepth=TrackedDepthStencil;HRESULT clearHr=E_FAIL;bool restoreOk=true;{InternalPassScope guard;if(SUCCEEDED(SetRenderTargetHook.stdcall<HRESULT>(device,0u,RightEyeSurface))&&SUCCEEDED(SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,RightEyeDepth))&&SUCCEEDED(device->SetViewport(&savedViewport)))clearHr=ClearHook.stdcall<HRESULT>(device,0u,static_cast<const D3DRECT*>(nullptr),replayFlags,0,LastMainDepthClearZ,LastMainDepthClearStencil);restoreOk=RestoreRightPassState(device,savedRt,savedDepth,savedViewport,nullptr,false);}if(FAILED(clearHr)||!restoreOk)return false;
 			if(replayFlags&D3DCLEAR_ZBUFFER)RightDepthSynchronized=true;if(replayFlags&D3DCLEAR_STENCIL)RightStencilSynchronized=true;++DepthBootstrapSuccesses;if(!FirstDepthBootstrapLogged){FirstDepthBootstrapLogged=true;spdlog::info("VR stereo: bootstrapped right-eye depth from same-Present full main clear flags=0x{:x} epoch={}",static_cast<unsigned>(replayFlags),PresentEpoch);}return true;
 		}
-		std::uint32_t NextStereoFrameId(){if(++StereoFrameCounter==0)++StereoFrameCounter;return StereoFrameCounter;}
+		std::uint32_t NextStereoFrameId()
+		{
+			if (++StereoFrameCounter == 0)
+			{
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+				// A completed frame ID may still be present in the ACK mapping.
+				// Retire old descriptors and allocate a new resource generation
+				// before any ID can repeat, never recycle a consumer-owned texture.
+				if (DirectTransportResourcesReady)
+					ReleaseDirectTransportSlots();
+#endif
+				++StereoFrameCounter;
+			}
+			return StereoFrameCounter;
+		}
 
 		void PublishStereoState(std::uint32_t state,bool worldStereo,std::uint32_t poseSequence,std::uint32_t frameId)
 		{
@@ -1829,7 +1862,14 @@ if(WaitForEventQuery(slot.fence,1,0u))
 
 		void PublishRenderFrame(std::uint32_t state,std::uint32_t frameId,std::uint32_t sourcePoseSequence,std::int64_t presentQpc,OutRunVR::StereoFailureReason failureReason,const OutRunVRRenderer::LatchedStereoFrame* stereo,bool presentInFlight=false,bool directTransport=false)
 		{
-			if(!EnsureRenderFrameState())return;const std::uint32_t slotIndex=frameId?(frameId-1u)%OutRunVR::RenderFrameRingSize:(RenderFrameRing->latestSlot+1u)%OutRunVR::RenderFrameRingSize;auto&frame=RenderFrameRing->slots[slotIndex];LONG seq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));if((seq&1)==0)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));MemoryBarrier();frame.magic=OutRunVR::RenderFrameMagic;frame.protocolVersion=OutRunVR::RenderFrameProtocolVersion;frame.structSize=sizeof(frame);frame.clientPid=GetCurrentProcessId();frame.state=state;frame.frameId=frameId;frame.sourcePoseSequence=sourcePoseSequence;frame.presentationMode=GameplayActive()?OutRunVR::PresentationGameplay:OutRunVR::PresentationTheater;frame.flags=presentInFlight?OutRunVR::RenderFramePresentInFlight:0;frame.failureReason=static_cast<std::uint32_t>(failureReason);const bool directSizedFrame=directTransport&&DirectTransportResourcesReady&&DirectTransportWidth&&DirectTransportHeight;frame.backbufferWidth=directSizedFrame?DirectTransportWidth:BackBufferDesc.Width;frame.backbufferHeight=directSizedFrame?DirectTransportHeight:BackBufferDesc.Height;frame.presentQpc=presentQpc;std::memset(frame.eye,0,sizeof(frame.eye));std::memset(frame.reserved,0,sizeof(frame.reserved));frame.reserved[OutRunVR::RenderFrameRunGenerationIndex]=RenderFrameRunGeneration;WriteGameBuildTag(frame);WriteGameMirrorClientRect(frame);frame.reserved[OutRunVR::RenderFrameCadenceRequestIndex]=OutRunVRRenderer::GetActiveCadenceRequestId();if(OutRunVR::Pacing::Enabled()&&!presentInFlight&&frameId){LARGE_INTEGER published{};QueryPerformanceCounter(&published);OutRunVR::Pacing::StampPublished(frame,published.QuadPart,false);}if(directTransport&&DirectTransportResourcesReady&&ActiveDirectTransportSlot<DirectTransportSlots.size()){const auto&transport=DirectTransportSlots[ActiveDirectTransportSlot];if(transport.leftHandle&&transport.rightHandle&&transport.frameId==frameId){frame.flags|=OutRunVR::RenderFrameDirectGpuTransport;frame.reserved[OutRunVR::RenderFrameDirectLeftHandleIndex]=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.leftHandle));frame.reserved[OutRunVR::RenderFrameDirectRightHandleIndex]=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.rightHandle));frame.reserved[OutRunVR::RenderFrameDirectWidthIndex]=DirectTransportWidth;frame.reserved[OutRunVR::RenderFrameDirectHeightIndex]=DirectTransportHeight;frame.reserved[OutRunVR::RenderFrameDirectFormatIndex]=static_cast<std::uint32_t>(DirectTransportFormat);frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex]=DirectTransportGeneration;frame.reserved[OutRunVR::RenderFrameDirectSlotIndex]=ActiveDirectTransportSlot;}}if(!presentInFlight&&state==OutRunVR::StereoSbsActive&&stereo&&stereo->valid&&frameId){const std::uint32_t transportFlag=frame.flags&OutRunVR::RenderFrameDirectGpuTransport;frame.flags=transportFlag|OutRunVR::RenderFrameStereoComplete|OutRunVR::RenderFrameWorldStereo|OutRunVR::RenderFrameDrawDuplicated|OutRunVR::RenderFrameEffectivePoseValid;for(int eye=0;eye<2;++eye){std::memcpy(frame.eye[eye].orientation,stereo->effectiveEyeOrientation[eye],sizeof(frame.eye[eye].orientation));std::memcpy(frame.eye[eye].position,stereo->effectiveEyePosition[eye],sizeof(frame.eye[eye].position));frame.eye[eye].fov=stereo->eyeFov[eye];}}MemoryBarrier();seq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));if(seq&1)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));LONG ringSeq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));if((ringSeq&1)==0)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));MemoryBarrier();RenderFrameRing->clientPid=GetCurrentProcessId();RenderFrameRing->latestSlot=slotIndex;MemoryBarrier();ringSeq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));if(ringSeq&1)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));
+			if (!EnsureRenderFrameState()) return;
+			std::uint32_t slotIndex = frameId ? (frameId - 1u) % OutRunVR::RenderFrameRingSize :
+				(RenderFrameRing->latestSlot + 1u) % OutRunVR::RenderFrameRingSize;
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+			if (!R26SelectFrameDescriptor(frameId, directTransport, presentInFlight, slotIndex))
+				return;
+#endif
+			auto&frame=RenderFrameRing->slots[slotIndex];LONG seq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));if((seq&1)==0)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));MemoryBarrier();frame.magic=OutRunVR::RenderFrameMagic;frame.protocolVersion=OutRunVR::RenderFrameProtocolVersion;frame.structSize=sizeof(frame);frame.clientPid=GetCurrentProcessId();frame.state=state;frame.frameId=frameId;frame.sourcePoseSequence=sourcePoseSequence;frame.presentationMode=GameplayActive()?OutRunVR::PresentationGameplay:OutRunVR::PresentationTheater;frame.flags=presentInFlight?OutRunVR::RenderFramePresentInFlight:0;frame.failureReason=static_cast<std::uint32_t>(failureReason);const bool directSizedFrame=directTransport&&DirectTransportResourcesReady&&DirectTransportWidth&&DirectTransportHeight;frame.backbufferWidth=directSizedFrame?DirectTransportWidth:BackBufferDesc.Width;frame.backbufferHeight=directSizedFrame?DirectTransportHeight:BackBufferDesc.Height;frame.presentQpc=presentQpc;std::memset(frame.eye,0,sizeof(frame.eye));std::memset(frame.reserved,0,sizeof(frame.reserved));frame.reserved[OutRunVR::RenderFrameRunGenerationIndex]=RenderFrameRunGeneration;WriteGameBuildTag(frame);WriteGameMirrorClientRect(frame);frame.reserved[OutRunVR::RenderFrameCadenceRequestIndex]=OutRunVRRenderer::GetActiveCadenceRequestId();if(OutRunVR::Pacing::Enabled()&&!presentInFlight&&frameId){LARGE_INTEGER published{};QueryPerformanceCounter(&published);OutRunVR::Pacing::StampPublished(frame,published.QuadPart,false);}if(directTransport&&DirectTransportResourcesReady&&ActiveDirectTransportSlot<DirectTransportSlots.size()){const auto&transport=DirectTransportSlots[ActiveDirectTransportSlot];if(transport.leftHandle&&transport.rightHandle&&transport.frameId==frameId){frame.flags|=OutRunVR::RenderFrameDirectGpuTransport;frame.reserved[OutRunVR::RenderFrameDirectLeftHandleIndex]=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.leftHandle));frame.reserved[OutRunVR::RenderFrameDirectRightHandleIndex]=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(transport.rightHandle));frame.reserved[OutRunVR::RenderFrameDirectWidthIndex]=DirectTransportWidth;frame.reserved[OutRunVR::RenderFrameDirectHeightIndex]=DirectTransportHeight;frame.reserved[OutRunVR::RenderFrameDirectFormatIndex]=static_cast<std::uint32_t>(DirectTransportFormat);frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex]=DirectTransportGeneration;frame.reserved[OutRunVR::RenderFrameDirectSlotIndex]=ActiveDirectTransportSlot;}}if(!presentInFlight&&state==OutRunVR::StereoSbsActive&&stereo&&stereo->valid&&frameId){const std::uint32_t transportFlag=frame.flags&OutRunVR::RenderFrameDirectGpuTransport;frame.flags=transportFlag|OutRunVR::RenderFrameStereoComplete|OutRunVR::RenderFrameWorldStereo|OutRunVR::RenderFrameDrawDuplicated|OutRunVR::RenderFrameEffectivePoseValid;for(int eye=0;eye<2;++eye){std::memcpy(frame.eye[eye].orientation,stereo->effectiveEyeOrientation[eye],sizeof(frame.eye[eye].orientation));std::memcpy(frame.eye[eye].position,stereo->effectiveEyePosition[eye],sizeof(frame.eye[eye].position));frame.eye[eye].fov=stereo->eyeFov[eye];}}MemoryBarrier();seq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));if(seq&1)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&frame.sequence));LONG ringSeq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));if((ringSeq&1)==0)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));MemoryBarrier();RenderFrameRing->clientPid=GetCurrentProcessId();RenderFrameRing->latestSlot=slotIndex;MemoryBarrier();ringSeq=InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));if(ringSeq&1)InterlockedIncrement(reinterpret_cast<volatile LONG*>(&RenderFrameRing->publishSequence));
 		}
 
 		struct ScreenVertex{float x,y,z,rhw;float u,v;};
@@ -2278,11 +2318,11 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			if(!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||!IsGameDevice(device)||InternalStereoPass)return ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);if(StereoWanted()&&!TargetIsBackBuffer()){const HRESULT hr=ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);return hr;}const bool candidate=StereoWanted()&&TargetIsBackBuffer();bool duplicate=candidate;if(duplicate&&AnyAuxRenderTargetActive()){PoisonFrame(OutRunVR::StereoFailureMrtActive);duplicate=false;}if(duplicate&&!EnsureStereoResources(device)){PoisonFrame(OutRunVR::StereoFailureResourceUnavailable);duplicate=false;}const HRESULT leftHr=ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);if(SUCCEEDED(leftHr))RecordFullMainDepthClear(device,count,rects,flags,z,stencil);if(!duplicate||FAILED(leftHr)){if(candidate&&FAILED(leftHr))PoisonFrame(OutRunVR::StereoFailureClearFailed);if(SUCCEEDED(leftHr)&&candidate){if((flags&D3DCLEAR_ZBUFFER)!=0)RightDepthSynchronized=false;if((flags&D3DCLEAR_STENCIL)!=0&&SurfaceHasStencil(TrackedDepthStencil))RightStencilSynchronized=false;}return leftHr;}D3DVIEWPORT9 savedViewport{};if(FAILED(device->GetViewport(&savedViewport))){if((flags&D3DCLEAR_ZBUFFER)!=0)RightDepthSynchronized=false;if((flags&D3DCLEAR_STENCIL)!=0&&SurfaceHasStencil(TrackedDepthStencil))RightStencilSynchronized=false;PoisonFrame(OutRunVR::StereoFailureViewportUnavailable);return leftHr;}IDirect3DSurface9*savedRt=TrackedRenderTarget,*savedDepth=TrackedDepthStencil;HRESULT rightHr=D3D_OK;bool restoreOk=true;{InternalPassScope guard;rightHr=SetRenderTargetHook.stdcall<HRESULT>(device,0u,RightEyeSurface);if(SUCCEEDED(rightHr))rightHr=SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,RightEyeDepth);if(SUCCEEDED(rightHr))rightHr=device->SetViewport(&savedViewport);if(SUCCEEDED(rightHr))rightHr=ClearHook.stdcall<HRESULT>(device,count,rects,flags,color,z,stencil);restoreOk=RestoreRightPassState(device,savedRt,savedDepth,savedViewport,nullptr,false);}if(FAILED(rightHr)){FrameRightDrawFailed=true;if((flags&D3DCLEAR_ZBUFFER)!=0)RightDepthSynchronized=false;if((flags&D3DCLEAR_STENCIL)!=0&&SurfaceHasStencil(TrackedDepthStencil))RightStencilSynchronized=false;PoisonFrame(OutRunVR::StereoFailureClearFailed);}else if(ClearCoversStereoBackbuffer(device,count,rects)){if((flags&D3DCLEAR_ZBUFFER)!=0)RightDepthSynchronized=true;if((flags&D3DCLEAR_STENCIL)!=0&&SurfaceHasStencil(TrackedDepthStencil))RightStencilSynchronized=true;}if(!restoreOk){if((flags&D3DCLEAR_ZBUFFER)!=0)RightDepthSynchronized=false;if((flags&D3DCLEAR_STENCIL)!=0&&SurfaceHasStencil(TrackedDepthStencil))RightStencilSynchronized=false;NoteRestoreFailure("right-eye clear");}return leftHr;
 		}
 
-		HRESULT __stdcall SetRenderTargetDest(IDirect3DDevice9*device,DWORD index,IDirect3DSurface9*surface){const HRESULT hr=SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr)){if(index==0)ReplaceSurfaceRef(TrackedRenderTarget,surface);else if(index>=1&&index<=3)AuxRenderTargetActive[index-1]=surface!=nullptr;}return hr;}
+		HRESULT __stdcall SetRenderTargetDest(IDirect3DDevice9*device,DWORD index,IDirect3DSurface9*surface){const HRESULT hr=SetRenderTargetHook.stdcall<HRESULT>(device,index,surface);if(StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr)){if(index==0)ReplaceSurfaceRef(TrackedRenderTarget,surface);else if(index>=1&&index<=3)AuxRenderTargetActive[index-1]=surface!=nullptr;}return hr;}
 		HRESULT __stdcall SetDepthStencilSurfaceDest(IDirect3DDevice9*device,IDirect3DSurface9*surface)
 		{
 			const HRESULT hr=SetDepthStencilSurfaceHook.stdcall<HRESULT>(device,surface);
-			if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr))
+			if(StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr))
 			{
 				const bool changed=TrackedDepthStencil!=surface;
 				if(changed) TrackedStencilFormatKnown=false;
@@ -2333,9 +2373,43 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			return hr;
 		}
 
-		HRESULT __stdcall QueryIssueDest(IDirect3DQuery9*query,DWORD issueFlags){const HRESULT hr=QueryIssueHook.stdcall<HRESULT>(query,issueFlags);if(FAILED(hr)||!query||query->GetType()!=D3DQUERYTYPE_OCCLUSION)return hr;IDirect3DDevice9*queryDevice=nullptr;if(FAILED(query->GetDevice(&queryDevice))||!queryDevice)return hr;const bool gameQuery=IsGameDevice(queryDevice);queryDevice->Release();if(!gameQuery)return hr;if((issueFlags&D3DISSUE_BEGIN)!=0){ActiveOcclusionQueries.fetch_add(1,std::memory_order_acq_rel);++OcclusionQueryBegins;}if((issueFlags&D3DISSUE_END)!=0){int current=ActiveOcclusionQueries.load(std::memory_order_acquire);while(current>0&&!ActiveOcclusionQueries.compare_exchange_weak(current,current-1,std::memory_order_acq_rel,std::memory_order_acquire)){}++OcclusionQueryEnds;}return hr;}
-		HRESULT __stdcall CreateQueryDest(IDirect3DDevice9*device,D3DQUERYTYPE type,IDirect3DQuery9**query){const HRESULT hr=CreateQueryHook.stdcall<HRESULT>(device,type,query);if(!IsGameDevice(device)||FAILED(hr)||type!=D3DQUERYTYPE_OCCLUSION||!query||!*query)return hr;++OcclusionQueriesCreated;if(!QueryIssueHook){void**queryVtable=*reinterpret_cast<void***>(*query);if(queryVtable)QueryIssueHook=safetyhook::create_inline(queryVtable[QueryIssueVtableIndex],QueryIssueDest);if(QueryIssueHook){OcclusionQueryTrackingUnavailable.store(false,std::memory_order_release);spdlog::info("VR stereo: occlusion-query Issue hook armed; active query draws remain single-eye without invalidating stereo frames");}else{OcclusionQueryTrackingUnavailable.store(true,std::memory_order_release);spdlog::error("VR stereo: failed to hook IDirect3DQuery9::Issue; stereo duplication disabled fail-closed for query safety");}}return hr;}
-		HRESULT __stdcall SetVertexShaderDest(IDirect3DDevice9*device,IDirect3DVertexShader9*shader){const HRESULT hr=SetVertexShaderHook.stdcall<HRESULT>(device,shader);if(!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr)){const std::uintptr_t next=reinterpret_cast<std::uintptr_t>(shader),previous=CurrentVertexShaderIdentity.load(std::memory_order_acquire);if(next!=previous){CurrentVertexShaderIdentity.store(next,std::memory_order_release);std::uint64_t serial=VertexShaderSerial.fetch_add(1,std::memory_order_acq_rel)+1;if(serial==0)VertexShaderSerial.fetch_add(1,std::memory_order_acq_rel);}}return hr;}
+		HRESULT __stdcall QueryIssueDest(IDirect3DQuery9*query,DWORD issueFlags){const HRESULT hr=QueryIssueHook.stdcall<HRESULT>(query,issueFlags);if(!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||FAILED(hr)||!query||query->GetType()!=D3DQUERYTYPE_OCCLUSION)return hr;IDirect3DDevice9*queryDevice=nullptr;if(FAILED(query->GetDevice(&queryDevice))||!queryDevice)return hr;const bool gameQuery=IsGameDevice(queryDevice);queryDevice->Release();if(!gameQuery)return hr;if((issueFlags&D3DISSUE_BEGIN)!=0){ActiveOcclusionQueries.fetch_add(1,std::memory_order_acq_rel);++OcclusionQueryBegins;}if((issueFlags&D3DISSUE_END)!=0){int current=ActiveOcclusionQueries.load(std::memory_order_acquire);while(current>0&&!ActiveOcclusionQueries.compare_exchange_weak(current,current-1,std::memory_order_acq_rel,std::memory_order_acquire)){}++OcclusionQueryEnds;}return hr;}
+		void EnsureOcclusionQueryHook(IDirect3DQuery9* query) noexcept try
+		{
+			static std::mutex installMutex;
+			std::lock_guard<std::mutex> lock(installMutex);
+			void** vtable = *reinterpret_cast<void***>(query);
+			if (QueryIssueHook)
+			{
+				if (!vtable || QueryIssueHook.target() != vtable[QueryIssueVtableIndex])
+					OcclusionQueryTrackingUnavailable.store(true, std::memory_order_release);
+				return;
+			}
+			if (vtable)
+				QueryIssueHook = safetyhook::create_inline(vtable[QueryIssueVtableIndex],
+					QueryIssueDest, safetyhook::InlineHook::StartDisabled);
+			const bool installed = QueryIssueHook && QueryIssueHook.enable().has_value();
+			OcclusionQueryTrackingUnavailable.store(!installed, std::memory_order_release);
+		}
+		catch (...)
+		{
+			OcclusionQueryTrackingUnavailable.store(true, std::memory_order_release);
+		}
+
+		HRESULT __stdcall CreateQueryDest(IDirect3DDevice9* device, D3DQUERYTYPE type,
+			IDirect3DQuery9** query)
+		{
+			const HRESULT hr = CreateQueryHook.stdcall<HRESULT>(device, type, query);
+			if (StereoBaseCallbacksArmed.load(std::memory_order_acquire) && IsGameDevice(device) &&
+				SUCCEEDED(hr) && type == D3DQUERYTYPE_OCCLUSION && query && *query)
+			{
+				++OcclusionQueriesCreated;
+				EnsureOcclusionQueryHook(*query);
+			}
+			return hr;
+		}
+
+		HRESULT __stdcall SetVertexShaderDest(IDirect3DDevice9*device,IDirect3DVertexShader9*shader){const HRESULT hr=SetVertexShaderHook.stdcall<HRESULT>(device,shader);if(StereoBaseCallbacksArmed.load(std::memory_order_acquire)&&!InternalStereoPass&&IsGameDevice(device)&&SUCCEEDED(hr)){const std::uintptr_t next=reinterpret_cast<std::uintptr_t>(shader),previous=CurrentVertexShaderIdentity.load(std::memory_order_acquire);if(next!=previous){CurrentVertexShaderIdentity.store(next,std::memory_order_release);std::uint64_t serial=VertexShaderSerial.fetch_add(1,std::memory_order_acq_rel)+1;if(serial==0)VertexShaderSerial.fetch_add(1,std::memory_order_acq_rel);}}return hr;}
 
 		void MaybeLogSummary()
 		{
@@ -2441,7 +2515,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			if(stereoFrameEligible)
 			{
 				if(HostDirectTransportReady())
-					directTransport=ResolveDirectTransport(device,pendingFrameId);
+					directTransport=ResolvePresentDirectTransport(device,pendingFrameId);
 
 				if(directTransport)
 				{
@@ -2542,27 +2616,33 @@ if(WaitForEventQuery(slot.fence,1,0u))
 		void RollbackStereoHooks() noexcept
 		{
 			StereoBaseCallbacksArmed.store(false, std::memory_order_release);
-			QueryIssueHook = {};
-			CreateQueryHook = {};
-			SetVertexShaderHook = {};
-			SetRenderStateHook = {};
-			DrawIndexedPrimitiveUPHook = {};
-			DrawPrimitiveUPHook = {};
-			DrawIndexedPrimitiveHook = {};
-			DrawPrimitiveHook = {};
-			ClearHook = {};
-			SetDepthStencilSurfaceHook = {};
-			SetRenderTargetHook = {};
-			PresentHook = {};
-			ResetHook = {};
+			OutRunVR::RetirePublishedHook(QueryIssueHook);
+			OutRunVR::RetirePublishedHook(CreateQueryHook);
+			OutRunVR::RetirePublishedHook(SetVertexShaderHook);
+			OutRunVR::RetirePublishedHook(SetRenderStateHook);
+			OutRunVR::RetirePublishedHook(DrawIndexedPrimitiveUPHook);
+			OutRunVR::RetirePublishedHook(DrawPrimitiveUPHook);
+			OutRunVR::RetirePublishedHook(DrawIndexedPrimitiveHook);
+			OutRunVR::RetirePublishedHook(DrawPrimitiveHook);
+			OutRunVR::RetirePublishedHook(ClearHook);
+			OutRunVR::RetirePublishedHook(SetDepthStencilSurfaceHook);
+			OutRunVR::RetirePublishedHook(SetRenderTargetHook);
+			OutRunVR::RetirePublishedHook(PresentHook);
+			OutRunVR::RetirePublishedHook(ResetHook);
 			StereoInstalledDevice.store(nullptr, std::memory_order_release);
 		}
+
+		bool PublishStereoHooks(IDirect3DDevice9* device, void** vtable);
 
 		bool InstallStereoHooks(IDirect3DDevice9*device)
 		{
 			std::lock_guard<std::mutex> installLock(StereoInstallMutex);
 			if(StereoInstallState.load(std::memory_order_acquire)==StereoInstallReady)
 				return StereoInstalledDevice.load(std::memory_order_acquire)==device;
+			// Failed publication is terminal: assigning new hooks could destroy
+			// a trampoline held by an already-entered callback.
+			if (StereoInstallState.load(std::memory_order_acquire) == StereoInstallFailed)
+				return false;
 			if(!device)
 			{
 				StereoInstallState.store(StereoInstallFailed,std::memory_order_release);
@@ -2576,6 +2656,22 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			}
 			StereoInstallState.store(StereoInstallPending,std::memory_order_release);
 			StereoBaseCallbacksArmed.store(false,std::memory_order_release);
+			try
+			{
+				return PublishStereoHooks(device, vtable);
+			}
+			catch (...)
+			{
+				if (StereoBaseCallbacksArmed.load(std::memory_order_acquire))
+					return true;
+				RollbackStereoHooks();
+				StereoInstallState.store(StereoInstallFailed, std::memory_order_release);
+				return false;
+			}
+		}
+
+		bool PublishStereoHooks(IDirect3DDevice9* device, void** vtable)
+		{
 			const auto disabled=safetyhook::InlineHook::StartDisabled;
 			ResetHook=safetyhook::create_inline(vtable[ResetVtableIndex],ResetDest,disabled);
 			PresentHook=safetyhook::create_inline(vtable[PresentVtableIndex],PresentDest,disabled);
@@ -2616,7 +2712,11 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			}
 			PrimeTrackedRenderStates(device);
 			IDirect3DQuery9*queryProbe=nullptr;
-			if(SUCCEEDED(device->CreateQuery(D3DQUERYTYPE_OCCLUSION,&queryProbe))&&queryProbe)queryProbe->Release();
+			if(SUCCEEDED(device->CreateQuery(D3DQUERYTYPE_OCCLUSION,&queryProbe))&&queryProbe)
+			{
+				EnsureOcclusionQueryHook(queryProbe);
+				queryProbe->Release();
+			}
 			InitializeAuxRenderTargetState(device);
 			LastBeginSceneCountAtPresent=OutRunVRRenderer::GetBeginSceneCallCount();
 			EnsureSharedState();

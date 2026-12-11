@@ -47,3 +47,25 @@ Use the new ZIP's own source and binary hashes, not the earlier candidate's CI.
 - Test headset removal/re-wear at the title/menu separately from a full OpenXR runtime stop. End a brief active race normally to check teardown. Do not assume a recovered Quest runtime automatically restarts the public launcher.
 - If a problem occurs, note whether the game or only the VR host closed. Record which test ZIP, headset/runtime, car, course, and when. A crash signature or the primary crash log is more useful for first triage than the full memory dump.
 - Windows/CI and fault-injection tests are not physical Quest 3 repro or proof that the original loading crash is gone.
+
+## Audit follow-through: Quest 3 + VDXR acceptance
+
+This section is a playtest, not a confirmation of on-device fixes. Check the ZIP's
+`SOURCE_SHA.txt` and paired binary hashes. Keep the previous two files so they
+can be restored together; do not replace an INI or game EXE from any overlay.
+
+1. **Loading:** use the previously affected car and course first. Start a race,
+   return to the menu and start again. Note car/course and whether the game or
+   XR host exited. Collect the diagnostic ZIP if an exit occurs.
+2. **Headset and F10:** verify menu position and saved seating, open the VDXR
+   overlay or remove/re-wear the headset, then return with valid tracking. Press
+   the application's F10 before and after this transition. Confirm a stable menu
+   and one visible response to recenter, including after restarting the host.
+3. **Stereo:** check start countdown, a sky/course transition, and race results.
+   Compare both eyes for clean and equally clipped HUD, including F11. Use
+   SkyGlow OFF as the default baseline; if testing ON, record it separately.
+4. **Recovery:** with a normal play session, cover focus loss and ordinary host
+   exit. If reproducing desktop capture loss without disrupting the session,
+   confirm no previous menu view persists after the source changes. Note any
+   black/one-eye frame and whether it recovers; do not infer the historic crash
+   cause from a clean run.

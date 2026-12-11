@@ -1,0 +1,48 @@
+#define TEST_PRODUCERS signatureWritten = runtimeLogCopied = true
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <cwchar>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <string>
+using DWORD=unsigned; using HWND=void*; using HANDLE=int;using __time64_t=long long;
+constexpr int MAX_PATH=260,GENERIC_WRITE=1,FILE_SHARE_WRITE=2,CREATE_ALWAYS=3,FILE_ATTRIBUTE_NORMAL=4,INVALID_HANDLE_VALUE=-1;
+using LPEXCEPTION_POINTERS=int;
+constexpr size_t max_logsize_basic=8,max_logsize_regs=8,max_logsize_stackdump=8,max_static_buffer=32,max_logsize_ever=24;
+bool writeOk=true, shortWrite=false, renderLog=true, finalized=true, ended=true, fileClosed=true, addedSig=true, addedRuntime=true;
+std::set<std::wstring> deleted;
+namespace Module {std::filesystem::path ExePath="game.exe";}
+template<class...T> void swprintf_s(wchar_t* dest,const wchar_t* fmt,T...){
+ wcscpy(dest,wcsstr(fmt,L".log")?L"crash":L"file.zip");
+}
+template<class...T>int CreateFileW(T...){return 1;}
+bool CloseHandle(int){return true;}
+bool LogException(char* buffer,size_t,int,bool,bool,bool){strcpy(buffer,"log");return renderLog;}
+bool WriteFile(int,char*,size_t count,DWORD* out,void*){*out=shortWrite?count-1:count;return writeOk;}
+bool DeleteFileW(const wchar_t* f){deleted.insert(f);return true;}
+int _wfopen_s(FILE** f,const wchar_t*,const wchar_t*){*f=tmpfile();return !*f;}
+int closeZip(FILE* f){fclose(f);return fileClosed?0:1;}
+#define fclose closeZip
+struct mz_zip_archive{};
+void mz_zip_zero_struct(mz_zip_archive*){}
+bool mz_zip_writer_init_cfile(mz_zip_archive*,FILE*,int){return true;}
+bool mz_zip_writer_add_file(mz_zip_archive*,const char* name,const wchar_t*,void*,int,int){
+ if(!strcmp(name,"crash_signature.json"))return addedSig;
+ if(!strcmp(name,"OutRun2006Tweaks.log"))return addedRuntime;
+ return true;
+}
+bool mz_zip_writer_finalize_archive(mz_zip_archive*){return finalized;}
+bool mz_zip_writer_end(mz_zip_archive*){return ended;}
+// PRODUCTION
+int main(){
+ std::ofstream("signature") << "sig"; std::ofstream("runtime") << "log";
+ assert(filter() && deleted.size()==4);
+ deleted.clear(); addedSig=false; assert(filter() && !deleted.contains(L"signature") && deleted.contains(L"runtime"));
+ deleted.clear(); addedSig=true; addedRuntime=false; assert(filter() && deleted.contains(L"signature") && !deleted.contains(L"runtime"));
+ for (bool* flag:{&writeOk,&renderLog,&finalized,&ended,&fileClosed}){
+    deleted.clear(); *flag=false; assert(!filter() && deleted.empty()); *flag=true;
+ }
+ shortWrite=true; deleted.clear(); assert(!filter() && deleted.empty());
+}

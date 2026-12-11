@@ -47,8 +47,8 @@ class D3D9BufferAndResetContract(unittest.TestCase):
         disabled = publish.index("StartDisabled", creation)
         self.assertLess(disabled, publish.index("hook.enable()", disabled))
         for body, kind in ((vertex, "Vertex"), (index, "Index")):
-            self.assertLess(body.index(f"R30{kind}BufferReleaseHook"),
-                            body.index(f"R30{kind}BufferLockHook"))
+            self.assertNotIn(f"R30{kind}BufferReleaseHook", body,
+                             "D3D private data now owns retirement, not a Release detour")
             self.assertLess(body.index(f"R30{kind}BufferUnlockHook"),
                             body.index(f"R30{kind}BufferLockHook"))
 
@@ -64,7 +64,7 @@ class D3D9BufferAndResetContract(unittest.TestCase):
         self.assertLess(install.index("if (!*hook)"), enable)
         self.assertLess(enable, install.index("R9InstallReady"))
         rollback = definition(R9, "R9RollbackCallbackPolicy")
-        self.assertIn("hook->disable()", rollback)
+        self.assertIn("RetirePublishedHook(*hook)", rollback)
         self.assertNotRegex(rollback, r"\bR9\w*CallbackHook\s*=\s*\{\}",
                             "in-flight detours need the original even after disable")
 
@@ -103,9 +103,12 @@ class D3D9BufferAndResetContract(unittest.TestCase):
             with self.subTest(kind=kind):
                 body = definition(R30, f"R30Ensure{kind}Shadow")
                 self.assertRegex(body, r"noexcept\s+try\b")
-                self.assertLess(body.index("R30TotalShadowBudgetBytes"),
-                                body.index("std::make_shared"))
-                self.assertLess(body.index("std::make_shared"), body.index(".emplace"))
+                self.assertLess(body.index("R30IsGameBuffer"), body.index("R30PublishShadow"))
+                publish = definition(R30, "R30PublishShadow")
+                self.assertLess(publish.index("R30TotalShadowBudgetBytes"),
+                                publish.index("new R30BufferShadow"))
+                self.assertLess(publish.index("new R30BufferShadow"), publish.index("SetPrivateData"))
+                self.assertIn("D3DSPD_IUNKNOWN", publish)
                 self.assertRegex(body, r"catch \(\.\.\.\)\s*\{\s*(?://[^\n]*\n\s*)*return nullptr;")
                 for operation in ("Create", "Lock"):
                     name = (f"R30Create{kind}BufferDest" if operation == "Create"

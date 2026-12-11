@@ -674,7 +674,7 @@ require_order(
     "ackSnapshotRead = true;",
     "ackSnapshot.completedFrameId[index]",
     "if (!ackSnapshotValid ||",
-    "!FrameIdAtOrAfter(gpuCompleted, slot.frameId)",
+    "!R13SlotCompletionMatches(gpuCompleted, slot.frameId)",
     "ackBlocked = true;",
     "continue;",
     "if (slot.producerPending)",
@@ -731,7 +731,7 @@ require_order(
     "R13ReadGpuCompletionSnapshotWithRebind(ackSnapshot)",
     "ackSnapshotRead = true;",
     "if (!ackSnapshotValid ||",
-    "!FrameIdAtOrAfter(gpuCompleted, slot.frameId)",
+    "!R13SlotCompletionMatches(gpuCompleted, slot.frameId)",
     "ackBlocked = true;",
     "continue;",
 )

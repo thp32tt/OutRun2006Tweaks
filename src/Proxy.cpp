@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cwchar>
 #include "Proxy.hpp"
 
 // XAPOFX1_5.dll
@@ -39,6 +40,12 @@ DirectInput8Create_ptr DirectInput8Create_orig;
 
 PLUGIN_API HRESULT WINAPI DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, REFIID riidltf, LPVOID* ppvOut, void* punkOuter)
 {
+    if (!DirectInput8Create_orig)
+    {
+        if (ppvOut)
+            *ppvOut = nullptr;
+        return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+    }
     return DirectInput8Create_orig(hinst, dwVersion, riidltf, ppvOut, punkOuter);
 }
 
@@ -1093,24 +1100,37 @@ bool on_attach(HMODULE ourModule)
 {
     // get the filename of our DLL and try loading the DLL with the same name from system dir
     WCHAR modulePath[MAX_PATH] = {0};
-    if (!GetSystemDirectoryW(modulePath, _countof(modulePath)))
+    const auto systemLen = GetSystemDirectoryW(modulePath, _countof(modulePath));
+    if (!systemLen || systemLen >= _countof(modulePath))
         return false;
 
     WCHAR ourModulePath[MAX_PATH] = {0};
-    GetModuleFileNameW(ourModule, ourModulePath, _countof(ourModulePath));
+    const auto moduleLen = GetModuleFileNameW(ourModule, ourModulePath, _countof(ourModulePath));
+    if (!moduleLen || moduleLen >= _countof(ourModulePath))
+        return false;
 
     WCHAR exeName[MAX_PATH] = {0};
     WCHAR extName[MAX_PATH] = {0};
-    _wsplitpath_s(ourModulePath, NULL, NULL, NULL, NULL, exeName, MAX_PATH, extName, MAX_PATH);
+    if (_wsplitpath_s(ourModulePath, nullptr, 0, nullptr, 0, exeName, MAX_PATH, extName, MAX_PATH) != 0)
+        return false;
 
     WCHAR origModulePath[MAX_PATH] = {0};
-    swprintf_s(origModulePath, MAX_PATH, L"%ws\\%ws%ws", modulePath, exeName, extName);
+    if (systemLen + 1 + wcslen(exeName) + wcslen(extName) >= _countof(origModulePath))
+        return false;
+    if (swprintf_s(origModulePath, MAX_PATH, L"%ws\\%ws%ws", modulePath, exeName, extName) < 0)
+        return false;
 
     origModule = LoadLibraryW(origModulePath);
     if (!origModule)
         return false;
 
     DirectInput8Create_orig = (DirectInput8Create_ptr)GetProcAddress(origModule, "DirectInput8Create");
+
+    if (_wcsicmp(exeName, L"dinput8") == 0 && _wcsicmp(extName, L".dll") == 0 && !DirectInput8Create_orig)
+    {
+        on_detach();
+        return false;
+    }
 
     DXGIDumpJournal_orig = (DXGIDumpJournal_ptr)GetProcAddress(origModule, "DXGIDumpJournal");
     CreateDXGIFactory_orig = (CreateDXGIFactory_ptr)GetProcAddress(origModule, "CreateDXGIFactory");
@@ -1330,6 +1350,7 @@ void on_detach()
     if (!origModule)
         return;
 
+    DirectInput8Create_orig = nullptr;
     FreeLibrary(origModule);
     origModule = nullptr;
 }

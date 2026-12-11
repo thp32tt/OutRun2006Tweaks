@@ -34,6 +34,8 @@ namespace OutRunVRStereo
         SafetyHookInline R22BeginStateBlockHook{};
         SafetyHookInline R22EndStateBlockHook{};
         SafetyHookInline R22StateBlockApplyHook{};
+        std::mutex R22StateBlockInstallMutex;
+        std::atomic<bool> R22StateBlockApplyReady{false};
         void* R22StateBlockApplyTarget = nullptr;
         SafetyHookInline R22ResetR13Hook{};
         SafetyHookInline R22ClearR20Hook{};
@@ -72,10 +74,15 @@ namespace OutRunVRStereo
         bool R22FirstReplayStateCaptureFailureLogged = false;
         bool R22FirstAlternateStateBlockLogged = false;
 
-        void R22FailClosedEligibility() noexcept
+        void R22CloseEligibilityGate() noexcept
         {
             OutRunVR::RuntimeEligibility::FailClosed();
             R20StereoEligibilityGate.store(false, std::memory_order_release);
+        }
+
+        void R22FailClosedEligibility() noexcept
+        {
+            R22CloseEligibilityGate();
             R9StereoSeeded = false;
             R9MonoSeeded = false;
         }
@@ -154,6 +161,9 @@ namespace OutRunVRStereo
 
         HRESULT __stdcall R22StateBlockApplyDest(IDirect3DStateBlock9* block)
         {
+            if (!R22StateBlockApplyReady.load(std::memory_order_acquire))
+                return R22StateBlockApplyHook.stdcall<HRESULT>(block);
+
             const HRESULT hr =
                 R22StateBlockApplyHook.stdcall<HRESULT>(block);
             IDirect3DDevice9* device = nullptr;
@@ -180,8 +190,9 @@ namespace OutRunVRStereo
         }
 
         bool R22EnsureStateBlockApplyHook(
-            IDirect3DStateBlock9* block) noexcept
+            IDirect3DStateBlock9* block) noexcept try
         {
+            std::lock_guard<std::mutex> lock(R22StateBlockInstallMutex);
             if (!block)
             {
                 OutRunVR::State::StateBlockTracker::SetR22Reliable(false);
@@ -210,7 +221,7 @@ namespace OutRunVRStereo
                             "VR STATE: alternate StateBlock::Apply implementation observed; shared fast-path trust is disabled for the process");
                     }
                 }
-                return same;
+                return same && R22StateBlockApplyReady.load(std::memory_order_acquire);
             }
             R22StateBlockApplyHook = safetyhook::create_inline(
                 target, R22StateBlockApplyDest,
@@ -218,22 +229,33 @@ namespace OutRunVRStereo
             if (!R22StateBlockApplyHook ||
                 !R22StateBlockApplyHook.enable().has_value())
             {
-                R22StateBlockApplyHook = {};
+                OutRunVR::RetirePublishedHook(R22StateBlockApplyHook);
                 R22StateBlockApplyTarget = nullptr;
                 OutRunVR::State::StateBlockTracker::SetR22Reliable(false);
                 OutRunVR::State::StateBlockTracker::MarkCoverageLost();
                 return false;
             }
             R22StateBlockApplyTarget = target;
+            R22StateBlockApplyReady.store(true, std::memory_order_release);
             OutRunVR::State::StateBlockTracker::SetR22Reliable(true);
             spdlog::info(
                 "VR R46 STATE: StateBlock::Apply interception proven; viewport/scissor/render-state caches invalidate at Apply boundary");
             return true;
         }
+        catch (...)
+        {
+            OutRunVR::State::StateBlockTracker::SetR22Reliable(false);
+            OutRunVR::State::StateBlockTracker::MarkCoverageLost();
+            return false;
+        }
 
         HRESULT __stdcall CreateStateBlockDestR22(IDirect3DDevice9* device,
             D3DSTATEBLOCKTYPE type, IDirect3DStateBlock9** block)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R22InstallState) ||
+                !OutRunVR::State::StateBlockTracker::LifecycleHooksReady())
+                return R22CreateStateBlockHook.stdcall<HRESULT>(device, type, block);
+
             const HRESULT hr = R22CreateStateBlockHook.stdcall<HRESULT>(
                 device, type, block);
             if (SUCCEEDED(hr) && IsGameDevice(device) && block && *block)
@@ -243,6 +265,10 @@ namespace OutRunVRStereo
 
         HRESULT __stdcall BeginStateBlockDestR22(IDirect3DDevice9* device)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R22InstallState) ||
+                !OutRunVR::State::StateBlockTracker::LifecycleHooksReady())
+                return R22BeginStateBlockHook.stdcall<HRESULT>(device);
+
             const HRESULT hr =
                 R22BeginStateBlockHook.stdcall<HRESULT>(device);
             if (SUCCEEDED(hr) && IsGameDevice(device) && !InternalStereoPass)
@@ -257,6 +283,10 @@ namespace OutRunVRStereo
         HRESULT __stdcall EndStateBlockDestR22(IDirect3DDevice9* device,
             IDirect3DStateBlock9** block)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R22InstallState) ||
+                !OutRunVR::State::StateBlockTracker::LifecycleHooksReady())
+                return R22EndStateBlockHook.stdcall<HRESULT>(device, block);
+
             const HRESULT hr =
                 R22EndStateBlockHook.stdcall<HRESULT>(device, block);
             const bool game = IsGameDevice(device);
@@ -414,6 +444,9 @@ namespace OutRunVRStereo
         HRESULT __stdcall SetViewportDestR22(IDirect3DDevice9* device,
             const D3DVIEWPORT9* viewport)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R22InstallState))
+                return R22SetViewportHook.stdcall<HRESULT>(device, viewport);
+
             const HRESULT hr = R22SetViewportHook.stdcall<HRESULT>(device, viewport);
             if (SUCCEEDED(hr) && IsGameDevice(device))
             {
@@ -436,6 +469,9 @@ namespace OutRunVRStereo
         HRESULT __stdcall SetScissorRectDestR22(IDirect3DDevice9* device,
             const RECT* rect)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R22InstallState))
+                return R22SetScissorRectHook.stdcall<HRESULT>(device, rect);
+
             const HRESULT hr = R22SetScissorRectHook.stdcall<HRESULT>(device, rect);
             if (SUCCEEDED(hr) && R22InternalReplayDepth && IsGameDevice(device))
                 R22InternalRasterTouched = true;
@@ -450,6 +486,9 @@ namespace OutRunVRStereo
         HRESULT __stdcall SetRenderStateDestR22(IDirect3DDevice9* device,
             D3DRENDERSTATETYPE state, DWORD value)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R22InstallState))
+                return R22SetRenderStateHook.stdcall<HRESULT>(device, state, value);
+
             const HRESULT hr = R22SetRenderStateHook.stdcall<HRESULT>(device, state, value);
             if (SUCCEEDED(hr) && R22InternalReplayDepth &&
                 state == D3DRS_SCISSORTESTENABLE && IsGameDevice(device))
@@ -562,7 +601,8 @@ namespace OutRunVRStereo
         HRESULT __stdcall ResetDestR22(IDirect3DDevice9* device,
             D3DPRESENT_PARAMETERS* params)
         {
-            const bool gameDevice = IsGameDevice(device);
+            const bool gameDevice = OutRunVR::RuntimeEligibility::IsReady(R22InstallState) &&
+                IsGameDevice(device);
             if (gameDevice)
             {
                 R22FailClosedEligibility();
@@ -581,7 +621,8 @@ namespace OutRunVRStereo
             const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z,
             DWORD stencil)
         {
-            if (!IsGameDevice(device) || InternalStereoPass)
+            if (!OutRunVR::RuntimeEligibility::IsReady(R22InstallState) ||
+                !IsGameDevice(device) || InternalStereoPass)
                 return R22ClearR20Hook.stdcall<HRESULT>(
                     device, count, rects, flags, color, z, stencil);
 
@@ -624,7 +665,8 @@ namespace OutRunVRStereo
         HRESULT __stdcall DrawPrimitiveDestR22(IDirect3DDevice9* device,
             D3DPRIMITIVETYPE type, UINT startVertex, UINT primitiveCount)
         {
-            if (!IsGameDevice(device) || InternalStereoPass)
+            if (!OutRunVR::RuntimeEligibility::IsReady(R22InstallState) ||
+                !IsGameDevice(device) || InternalStereoPass)
                 return R22DrawPrimitiveR9Hook.stdcall<HRESULT>(
                     device, type, startVertex, primitiveCount);
             if (!R22StereoCallbacksEligible())
@@ -645,7 +687,8 @@ namespace OutRunVRStereo
             D3DPRIMITIVETYPE type, INT baseVertexIndex, UINT minVertexIndex,
             UINT numVertices, UINT startIndex, UINT primitiveCount)
         {
-            if (!IsGameDevice(device) || InternalStereoPass)
+            if (!OutRunVR::RuntimeEligibility::IsReady(R22InstallState) ||
+                !IsGameDevice(device) || InternalStereoPass)
                 return R22DrawIndexedPrimitiveR9Hook.stdcall<HRESULT>(device, type,
                     baseVertexIndex, minVertexIndex, numVertices, startIndex,
                     primitiveCount);
@@ -671,7 +714,8 @@ namespace OutRunVRStereo
             D3DPRIMITIVETYPE type, UINT primitiveCount, const void* data,
             UINT stride)
         {
-            if (!IsGameDevice(device) || InternalStereoPass)
+            if (!OutRunVR::RuntimeEligibility::IsReady(R22InstallState) ||
+                !IsGameDevice(device) || InternalStereoPass)
                 return R22DrawPrimitiveUPR9Hook.stdcall<HRESULT>(
                     device, type, primitiveCount, data, stride);
             if (!R22StereoCallbacksEligible())
@@ -694,7 +738,8 @@ namespace OutRunVRStereo
             UINT primitiveCount, const void* indexData, D3DFORMAT indexFormat,
             const void* vertexData, UINT stride)
         {
-            if (!IsGameDevice(device) || InternalStereoPass)
+            if (!OutRunVR::RuntimeEligibility::IsReady(R22InstallState) ||
+                !IsGameDevice(device) || InternalStereoPass)
                 return R22DrawIndexedPrimitiveUPR9Hook.stdcall<HRESULT>(device, type,
                     minVertexIndex, numVertices, primitiveCount, indexData,
                     indexFormat, vertexData, stride);
@@ -718,25 +763,24 @@ namespace OutRunVRStereo
 
         void R22RollbackHooks() noexcept
         {
-            R22SetViewportHook = {};
-            R22SetRenderStateHook = {};
-            R22SetScissorRectHook = {};
-            R22CreateStateBlockHook = {};
-            R22BeginStateBlockHook = {};
-            R22EndStateBlockHook = {};
-            R22StateBlockApplyHook = {};
-            R22StateBlockApplyTarget = nullptr;
+            R22InstallState.store(OutRunVR::RuntimeEligibility::InstallState::Failed, std::memory_order_release);
+            OutRunVR::RetirePublishedHook(R22SetViewportHook);
+            OutRunVR::RetirePublishedHook(R22SetRenderStateHook);
+            OutRunVR::RetirePublishedHook(R22SetScissorRectHook);
+            OutRunVR::RetirePublishedHook(R22CreateStateBlockHook);
+            OutRunVR::RetirePublishedHook(R22BeginStateBlockHook);
+            OutRunVR::RetirePublishedHook(R22EndStateBlockHook);
             OutRunVR::State::StateBlockTracker::SetLifecycleHooksReady(false);
             OutRunVR::State::StateBlockTracker::SetR22Reliable(false);
-            R22ResetR13Hook = {};
-            R22ClearR20Hook = {};
-            R22DrawPrimitiveR9Hook = {};
-            R22DrawIndexedPrimitiveR9Hook = {};
-            R22DrawPrimitiveUPR9Hook = {};
-            R22DrawIndexedPrimitiveUPR9Hook = {};
+            OutRunVR::RetirePublishedHook(R22ResetR13Hook);
+            OutRunVR::RetirePublishedHook(R22ClearR20Hook);
+            OutRunVR::RetirePublishedHook(R22DrawPrimitiveR9Hook);
+            OutRunVR::RetirePublishedHook(R22DrawIndexedPrimitiveR9Hook);
+            OutRunVR::RetirePublishedHook(R22DrawPrimitiveUPR9Hook);
+            OutRunVR::RetirePublishedHook(R22DrawIndexedPrimitiveUPR9Hook);
         }
 
-        bool R22EnableHooks() noexcept
+        bool R22EnableHooks()
         {
             SafetyHookInline* hooks[]{
                 &R22SetViewportHook, &R22SetRenderStateHook, &R22SetScissorRectHook,
@@ -752,12 +796,36 @@ namespace OutRunVRStereo
             return true;
         }
 
-        DWORD WINAPI R22InstallThread(void*)
+        bool R22TryInstallLifecycleHooks(void** vtable) noexcept try
+        {
+            const auto disabled = safetyhook::InlineHook::StartDisabled;
+            R22CreateStateBlockHook = safetyhook::create_inline(
+                vtable[R22CreateStateBlockVtableIndex],
+                CreateStateBlockDestR22, disabled);
+            R22BeginStateBlockHook = safetyhook::create_inline(
+                vtable[R22BeginStateBlockVtableIndex],
+                BeginStateBlockDestR22, disabled);
+            R22EndStateBlockHook = safetyhook::create_inline(
+                vtable[R22EndStateBlockVtableIndex],
+                EndStateBlockDestR22, disabled);
+            return
+                R22CreateStateBlockHook && R22BeginStateBlockHook &&
+                R22EndStateBlockHook &&
+                R22EndStateBlockHook.enable().has_value() &&
+                R22BeginStateBlockHook.enable().has_value() &&
+                R22CreateStateBlockHook.enable().has_value();
+        }
+        catch (...)
+        {
+            return false; // Mandatory raster/reset overlay can still run.
+        }
+
+        DWORD WINAPI R22InstallThread(void*) noexcept try
         {
             using State = OutRunVR::RuntimeEligibility::InstallState;
             R22InstallState.store(State::Pending, std::memory_order_release);
             OutRunVR::State::StateBlockTracker::SetLifecycleHooksReady(false);
-            R22FailClosedEligibility();
+            R22CloseEligibilityGate();
 
             for (int attempt = 0; attempt < 4800; ++attempt)
             {
@@ -822,41 +890,25 @@ namespace OutRunVRStereo
                         !R22EnableHooks())
                     {
                         R22RollbackHooks();
-                        R22FailClosedEligibility();
+                        R22CloseEligibilityGate();
                         R22InstallState.store(State::Failed, std::memory_order_release);
                         spdlog::error(
                             "VR R22: disabled-first reset/state/bootstrap hook transaction failed closed");
                         return 0;
                     }
 
-                    R22PrimeShadowState(device);
-
                     // StateBlock coverage is a performance/correctness
                     // optimization, not a prerequisite for stereo. If these
                     // optional hooks cannot be armed, R23 keeps its periodic
                     // live-state validation fallback.
-                    R22CreateStateBlockHook = safetyhook::create_inline(
-                        vtable[R22CreateStateBlockVtableIndex],
-                        CreateStateBlockDestR22, disabled);
-                    R22BeginStateBlockHook = safetyhook::create_inline(
-                        vtable[R22BeginStateBlockVtableIndex],
-                        BeginStateBlockDestR22, disabled);
-                    R22EndStateBlockHook = safetyhook::create_inline(
-                        vtable[R22EndStateBlockVtableIndex],
-                        EndStateBlockDestR22, disabled);
-                    const bool stateBlockHooks =
-                        R22CreateStateBlockHook && R22BeginStateBlockHook &&
-                        R22EndStateBlockHook &&
-                        R22EndStateBlockHook.enable().has_value() &&
-                        R22BeginStateBlockHook.enable().has_value() &&
-                        R22CreateStateBlockHook.enable().has_value();
+                    const bool stateBlockHooks = R22TryInstallLifecycleHooks(vtable);
                     OutRunVR::State::StateBlockTracker::SetLifecycleHooksReady(
                         stateBlockHooks);
                     if (!stateBlockHooks)
                     {
-                        R22CreateStateBlockHook = {};
-                        R22BeginStateBlockHook = {};
-                        R22EndStateBlockHook = {};
+                        OutRunVR::RetirePublishedHook(R22CreateStateBlockHook);
+                        OutRunVR::RetirePublishedHook(R22BeginStateBlockHook);
+                        OutRunVR::RetirePublishedHook(R22EndStateBlockHook);
                         OutRunVR::State::StateBlockTracker::SetR22Reliable(false);
                         spdlog::warn(
                             "VR R46 STATE: StateBlock creation hooks unavailable; periodic live raster validation retained");
@@ -873,10 +925,19 @@ namespace OutRunVRStereo
                 }
                 Sleep(25);
             }
-            R22FailClosedEligibility();
+            R22CloseEligibilityGate();
             R22InstallState.store(State::Failed, std::memory_order_release);
             spdlog::error(
                 "VR R22: timed out waiting for prerequisite hook transactions; safety overlay FAILED closed");
+            return 0;
+        }
+        catch (...)
+        {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R22InstallState))
+            {
+                R22RollbackHooks();
+                R22CloseEligibilityGate();
+            }
             return 0;
         }
 
@@ -896,7 +957,7 @@ namespace OutRunVRStereo
                     nullptr, 0, R22InstallThread, nullptr, 0, nullptr);
                 if (!thread)
                 {
-                    R22FailClosedEligibility();
+                    R22CloseEligibilityGate();
                     R22InstallState.store(State::Failed, std::memory_order_release);
                     spdlog::error(
                         "VR R22: failed to create safety-overlay installer thread; eligibility remains fail-closed: {}",

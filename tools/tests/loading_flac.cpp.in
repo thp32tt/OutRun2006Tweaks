@@ -1,0 +1,105 @@
+#include <cassert>
+#include <charconv>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <new>
+#include <optional>
+#include <stdexcept>
+#include <string_view>
+#include <strings.h>
+#include <vector>
+#include <algorithm>
+using std::min; using std::max;
+#define _strnicmp strncasecmp
+using BYTE=uint8_t; using DWORD=uint32_t; using ULONG=uint32_t; using UINT=uint32_t;
+using BOOL=int; using CHAR=char; using LPSTR=char*; using HRESULT=int;
+using HMMIO=int; using INT16=int16_t; struct MMCKINFO{}; struct MMIOINFO{};
+struct WAVEFORMATEX {unsigned wFormatTag,nChannels,nSamplesPerSec,wBitsPerSample,nBlockAlign,nAvgBytesPerSec,cbSize;};
+constexpr int WAVE_FORMAT_PCM=1,S_OK=0,E_FAIL=-1,E_OUTOFMEMORY=-2;
+bool FAILED(HRESULT h){return h<0;} bool SUCCEEDED(HRESULT h){return h>=0;}
+void OutputDebugString(const char*){}
+namespace Settings{bool AllowFLAC=true;}
+struct Hook{virtual std::string_view description()=0; virtual bool validate()=0; virtual bool apply()=0;};
+// Map only the canonical x86 stack displacements into separate, aligned
+// native-width fixture slots. Compile the actual hook expression unchanged.
+namespace safetyhook{
+struct Esp {
+ uintptr_t stack;
+ uintptr_t operator+(unsigned offset)const {
+   assert(offset==0x50 || offset==0x54);
+   return stack+(offset==0x50?0x60:0x70);
+ }
+};
+struct Context {uintptr_t eax=0,eip=0;Esp esp;};
+using Callback=void(*)(Context&); Callback cb=nullptr; bool create_mid(uintptr_t,Callback fn){cb=fn;return true;}}
+using SafetyHookMid=bool;
+namespace Module{uintptr_t exe_ptr(uintptr_t rva){return 0x400000+rva;}}
+using FLAC__uint64=uint64_t; using FLAC__int32=int32_t;
+using FLAC__StreamDecoderWriteStatus=int; using FLAC__StreamDecoderErrorStatus=int;
+constexpr int FLAC__METADATA_TYPE_STREAMINFO=0,FLAC__METADATA_TYPE_VORBIS_COMMENT=4;
+constexpr int FLAC__STREAM_DECODER_WRITE_STATUS_CONTINUE=0,FLAC__STREAM_DECODER_WRITE_STATUS_ABORT=1;
+constexpr int FLAC__STREAM_DECODER_END_OF_STREAM=4, FLAC__STREAM_DECODER_INIT_STATUS_OK=0;
+const char* FLAC__StreamDecoderErrorStatusString[]={""};
+struct FLAC__Frame {struct{unsigned bits_per_sample=16,channels=2,blocksize=4;}header;};
+struct FLAC__StreamMetadata {unsigned type=0;struct {
+ struct{unsigned channels=2,sample_rate=44100,bits_per_sample=16; uint64_t total_samples=0;}stream_info;
+ struct Entry{char* entry; unsigned length;};struct{unsigned num_comments=0;Entry* comments=nullptr;}vorbis_comment;
+}data;};
+struct FLAC__StreamDecoder{
+ FLAC__StreamDecoderWriteStatus(*write)(const FLAC__StreamDecoder*,const FLAC__Frame*,const FLAC__int32*const*,void*);
+ void(*meta)(const FLAC__StreamDecoder*,const FLAC__StreamMetadata*,void*);
+ void* self;
+};
+FLAC__StreamDecoder dec; FLAC__StreamMetadata meta; int opens=0,closes=0;
+auto FLAC__stream_decoder_new(){++opens;return &dec;}
+void FLAC__stream_decoder_finish(FLAC__StreamDecoder*){}
+void FLAC__stream_decoder_delete(FLAC__StreamDecoder*){++closes;}
+void FLAC__stream_decoder_set_metadata_ignore_all(FLAC__StreamDecoder*){}
+void FLAC__stream_decoder_set_metadata_respond(FLAC__StreamDecoder*,int){}
+int FLAC__stream_decoder_init_file(FLAC__StreamDecoder* d,const char*,auto w,auto m,auto,void* self){
+ d->write=w;d->meta=m;d->self=self;return FLAC__STREAM_DECODER_INIT_STATUS_OK;
+}
+bool FLAC__stream_decoder_process_until_end_of_metadata(FLAC__StreamDecoder* d){
+ d->meta(d,&meta,d->self);return true;
+}
+bool FLAC__stream_decoder_process_single(FLAC__StreamDecoder* d){
+ FLAC__Frame f; const int32_t samples[]={1,2,3,4}; const int32_t* channels[]={samples,samples};
+ return d->write(d,&f,channels,d->self)==FLAC__STREAM_DECODER_WRITE_STATUS_CONTINUE;
+}
+int FLAC__stream_decoder_get_state(FLAC__StreamDecoder*){return 0;}
+size_t failAt=0;
+void* operator new(size_t n){if(failAt && n>=failAt)throw std::bad_alloc();if(void* p=malloc(n))return p;throw std::bad_alloc();}
+void operator delete(void* p)noexcept{free(p);} void operator delete(void* p,size_t)noexcept{free(p);}
+// PRODUCTION
+int main(){
+ char name[]="optional.flac";
+ // Exercise the actual C-callback boundary on an ordinary full-track reserve.
+ meta.data.stream_info.total_samples=2048; failAt=8192;
+ { CFLACFile f; assert(FAILED(f.Open(name,nullptr,1))); }
+ // First frame fits, next frame cannot grow. Never report a successful short
+ // read for a callback failure; communicate the number actually copied.
+ failAt=0; meta.data.stream_info.total_samples=0;
+ { CFLACFile f; assert(SUCCEEDED(f.Open(name,nullptr,1))); BYTE out[32]{}; DWORD n=999;
+   failAt=32; assert(FAILED(f.Read(out,sizeof(out),&n)) && n<=16);
+ }
+ failAt=0; meta.data.stream_info.total_samples=2048;
+ // Execute the installed mid callback with the canonical caller's two validated arguments.
+ alignas(void*) BYTE stack[0x90]{}; const char* path=name; void* output=nullptr;
+ // The real game uses 32-bit neighboring pointers at 0x50,0x54. For the
+ // portable test use a distinct backing slot for each pointer (see Esp above).
+ void** result=&output;
+ memcpy(stack+0x60,&result,sizeof(result)); memcpy(stack+0x70,&path,sizeof(path));
+ safetyhook::Context ctx{2,0x4120f4,reinterpret_cast<uintptr_t>(stack)};
+ AllowFLAC::instance.apply();
+ failAt=8192; safetyhook::cb(ctx);
+ assert(ctx.eip==0x4120f4 && opens==closes);
+ failAt=1;safetyhook::cb(ctx);assert(ctx.eip==0x4120f4 && opens==closes);
+ failAt=0;ctx.eax=3;safetyhook::cb(ctx);assert(ctx.eax==3 && ctx.eip==0x4120f4);
+ ctx.eax=2;int before=opens;safetyhook::cb(ctx);
+ assert(ctx.eip==0x412008 && ctx.eax!=0 && opens==before+1);
+ auto* player=reinterpret_cast<CWaveFile*>(ctx.eax); assert(SUCCEEDED(player->Open(name,nullptr,1)) && opens==before+1);
+ BYTE out[8]{};DWORD n=0;assert(SUCCEEDED(player->Read(out,sizeof(out),&n)) && n==8 && out[0]==1 && out[4]==2);
+ delete player;assert(opens==closes);
+}

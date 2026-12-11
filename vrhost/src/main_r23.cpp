@@ -69,12 +69,6 @@
 #undef protected
 #undef private
 
-// sbs_capture_override.hpp used a legacy ReleaseFrame macro while preprocessing
-// main.cpp. R23 performs the production publication explicitly below.
-#ifdef ReleaseFrame
-#undef ReleaseFrame
-#endif
-
 namespace
 {
     float R23ConfiguredMenuScale = 1.0f;
@@ -1397,11 +1391,7 @@ namespace
         if (!c.duplication_ && !c.captureRetry_.Ready(GetTickCount64()))
             return {};
         R23Pixels.TryConsume(c.context_);
-        if (!IsWindow(c.hwnd_))
-            if (HWND replacement = FindGameWindow(c.gamePid_))
-                c.hwnd_ = replacement;
-
-        const HMONITOR monitorNow = IsWindow(c.hwnd_)
+        const HMONITOR monitorNow = c.CaptureWindowOwned()
             ? MonitorFromWindow(c.hwnd_, MONITOR_DEFAULTTONEAREST)
             : nullptr;
         if ((!c.duplication_ || !monitorNow || monitorNow != c.targetMonitor_) &&
@@ -1428,7 +1418,7 @@ namespace
 
         // Only an already-bound duplication can reuse a previously copied
         // desktop surface. A newly reopened duplication must produce its first
-        // image normally even if its first event only reports pointer movement.
+        // desktop-present image before it can publish or reuse any pixels.
         const bool outputUnchanged = c.duplication_ != nullptr;
         DXGI_OUTDUPL_FRAME_INFO fi{};
         IDXGIResource* resource = nullptr;
@@ -1441,7 +1431,10 @@ namespace
         const HRESULT hr =
             c.duplication_->AcquireNextFrame(waitMs, &fi, &resource);
         if (hr == DXGI_ERROR_WAIT_TIMEOUT)
+        {
+            ReleaseCom(resource);
             return status;
+        }
         if (FAILED(hr) || !resource)
         {
             // Release an unexpected failure-returned COM resource. An
@@ -1454,13 +1447,17 @@ namespace
                 c.duplication_->ReleaseFrame();
                 invalidateCaptureTransaction();
             }
-            else if (hr == DXGI_ERROR_ACCESS_LOST ||
-                     hr == DXGI_ERROR_INVALID_CALL)
+            else if (c.TerminalCaptureFailure(hr))
             {
                 invalidateCaptureTransaction();
             }
-            status.available = c.haveFrame_;
-            return status;
+            else
+            {
+                // Unknown failures do not prove the duplication is dead, but
+                // they do not authorize publication of its old desktop either.
+                c.RevokeCapturePixels();
+            }
+            return {};
         }
 
         // Pointer-only DXGI events contain no desktop pixel updates.
@@ -1468,7 +1465,9 @@ namespace
         // CopyResource and a redundant pixel probe. Do not infer freshness
         // from pointer movement or publish new classic SBS frame authority.
         // Release both acquired objects on this early-return path.
-        if (OutRunVrDesktopCaptureReuse::CanSkipUnchangedPointerFrame(
+        const bool noFirstPixels = !c.haveFrame_ &&
+            (fi.AccumulatedFrames == 0 || fi.LastPresentTime.QuadPart <= 0);
+        if (noFirstPixels || OutRunVrDesktopCaptureReuse::CanSkipUnchangedPointerFrame(
                 outputUnchanged, c.haveFrame_, c.sourceSrv_ != nullptr,
                 fi.AccumulatedFrames, fi.LastPresentTime.QuadPart))
         {
@@ -1479,7 +1478,7 @@ namespace
                 invalidateCaptureTransaction();
                 return status;
             }
-            status.available = true;
+            status.available = !noFirstPixels;
             status.fresh = false;
             status.accumulatedFrames = 0;
             return status;
@@ -1601,7 +1600,7 @@ namespace
             OutRunVrSbsCaptureOverride::PublishProductionCapture(
                 c.source_, c.outputDesktop_, c.targetMonitor_,
                 c.sdrWhiteScale_,
-                fi.LastPresentTime.QuadPart);
+                fi.LastPresentTime.QuadPart, c.captureOutputGeneration_, c.hwnd_, c.gamePid_);
             R23Pixels.ScheduleSource(c);
         }
         return status;
@@ -1871,6 +1870,11 @@ namespace
 
         std::uint32_t image = 0;
         c.Acquire(c.projection_, image);
+        if (image >= c.projection_.rtvs.size())
+        {
+            c.Release(c.projection_);
+            return false;
+        }
         // The adjacent right-eye draw replaces eye 0's RTV/SRV; it still
         // binds and draws independently and performs final resource cleanup.
         const bool deferFirstEyeUnbind =
@@ -1908,8 +1912,9 @@ namespace
                 c, image, sourceFrameId, sourcePoseSequence,
                 sourceKind, &views);
         }
-        c.Release(c.projection_);
+        c.Release(c.projection_); // throws on release failure; never certify it
         if (!ok) return false;
+        OutRunVrPrimaryProjection::Pixels<XrSwapchain>.CompletePair(c.projection_.handle);
 
         for (int eye = 0; eye < 2; ++eye)
         {
@@ -3667,6 +3672,7 @@ int main(int argc, char** argv)
         std::array<XrCompositionLayerProjectionView, 2>
             cachedProjectionViews{};
         bool cachedProjectionValid = false;
+        std::uint64_t cachedProjectionRelease = 0;
         std::uint32_t cachedProjectionFrameId = 0;
         std::uint32_t cachedProjectionPoseSequence = 0;
         ULONGLONG cachedProjectionRenderedMs = 0;
@@ -4328,8 +4334,8 @@ int main(int argc, char** argv)
                             // Do not replace the verified/display authority yet.
                             // The source becomes authoritative only after a new
                             // projection swapchain image was rendered
-                            // successfully. If rendering fails, the previously
-                            // released cached projection and bundle stay paired.
+                            // successfully. Only a rejection before the next
+                            // primary acquire preserves the old released pixels.
                             pendingBundlePublish = true;
                             pendingBundleFrame = candidate;
                             pendingBundleSource = directFrame
@@ -4367,11 +4373,27 @@ int main(int argc, char** argv)
                     const bool hadCachedProjection = cachedProjectionValid;
                     const bool projectionRefreshNeeded =
                         newStereoCommitted || !cachedProjectionValid;
-                    if (grace && projectionRefreshNeeded &&
+                    const auto& primaryPixels = OutRunVrPrimaryProjection::Pixels<XrSwapchain>;
+                    const auto beforeWrite = primaryPixels.serial;
+                    const bool refreshed = grace && projectionRefreshNeeded &&
                         R23RenderProjection(
                             compositor, matchedViews, pv,
                             matchedStereoFrameId,
-                            matchedStereoPoseSequence))
+                            matchedStereoPoseSequence);
+                    // A partial or uncertified release on this handle replaces
+                    // BOTH old subImages, even if the old view poses still match.
+                    if (!refreshed && (beforeWrite != primaryPixels.serial ||
+                        (cachedProjectionValid && !primaryPixels.Matches(cachedProjectionRelease,
+                            cachedProjectionViews[0].subImage.swapchain,
+                            cachedProjectionViews[1].subImage.swapchain))))
+                    {
+                        cachedProjectionValid = false;
+                        cachedProjectionRenderedMs = 0;
+                        cachedMenuProjectionValid = false;
+                        matchedStereoValid = false; // retry via a validated candidate and new publication
+                        OutRunVrR23VerifiedBundle::Invalidate();
+                    }
+                    if (refreshed)
                     {
                         ++R42ProjectionRefreshes;
                         projection.space = localSpace;
@@ -4384,6 +4406,7 @@ int main(int argc, char** argv)
                         finalLayerKind = "projection-fresh";
                         frameFreshProjection = true;
                         cachedProjectionViews = pv;
+                        cachedProjectionRelease = primaryPixels.serial;
                         cachedProjectionValid = true;
                         cachedProjectionFrameId = matchedStereoFrameId;
                         cachedProjectionPoseSequence =
@@ -5035,10 +5058,6 @@ int main(int argc, char** argv)
         OutRunVrR23VerifiedBundle::Invalidate();
         compositor.Shutdown();
         const bool clean = TeardownHostXr(d3d, viewSpace, localSpace, session, instance);
-        // Destruction of an already-lost runtime can itself fail. This
-        // process will never submit again; leave an uncompleted F10 request
-        // available to the next host even if DestroySession could not do so.
-        if (instanceLost) OutRunVrR26RecenterHardening::ResetSessionState();
         return instanceLost || !clean ? 1 : 0;
     }
     catch (const std::exception& e)

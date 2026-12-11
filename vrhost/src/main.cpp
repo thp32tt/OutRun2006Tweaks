@@ -33,6 +33,7 @@
 #include "runtime/menu_capture_snapshot.hpp"
 #include "runtime/host_terminal_recovery.hpp"
 #include "runtime/projection_pair_pipeline.hpp"
+#include "runtime/primary_projection_pixels.hpp"
 
 static bool OutRunVrParseBool(const wchar_t* text, bool fallback) noexcept
 {
@@ -372,6 +373,9 @@ namespace
     bool TeardownHostXr(const D3DObjects& d3d, XrSpace viewSpace, XrSpace localSpace,
         XrSession session, XrInstance instance) noexcept
     {
+        // Terminal-only entry: IPC ownership is independent of permission to
+        // destroy XR handles. No GPU outcome or exception may strand an ACK.
+        OutRunVrR26RecenterHardening::AbandonPendingGameRequestOnHostExit();
         if (session != XR_NULL_HANDLE)
         {
             const auto gpu = DrainHostGraphics(d3d);
@@ -1283,12 +1287,7 @@ namespace
                 return {};
             if (!duplication_ && !captureRetry_.Ready(GetTickCount64()))
                 return {};
-            if (!IsWindow(hwnd_))
-            {
-                if (HWND replacement = FindGameWindow(gamePid_))
-                    hwnd_ = replacement;
-            }
-            const HMONITOR monitorNow = IsWindow(hwnd_)
+            const HMONITOR monitorNow = CaptureWindowOwned()
                 ? MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST)
                 : nullptr;
             if ((!duplication_ || !monitorNow || monitorNow != targetMonitor_) &&
@@ -1313,17 +1312,29 @@ namespace
             const HRESULT hr =
                 duplication_->AcquireNextFrame(waitMs, &fi, &res);
             if (hr == DXGI_ERROR_WAIT_TIMEOUT)
+            {
+                ReleaseCom(res);
                 return status;
+            }
             if (FAILED(hr) || !res)
             {
-                if (hr == DXGI_ERROR_ACCESS_LOST)
-                {
-                    haveFrame_ = false;
-                    stereoSourceValid_ = false;
+                ReleaseCom(res);
+                if (SUCCEEDED(hr)) duplication_->ReleaseFrame();
+                if (SUCCEEDED(hr) || TerminalCaptureFailure(hr))
                     DeferCaptureRecovery();
-                }
-                status.available = haveFrame_;
-                return status;
+                else
+                    RevokeCapturePixels();
+                return {};
+            }
+
+            // A binding, or a pointer-only event on that binding, is not
+            // evidence of the first new desktop image after retirement.
+            if (!haveFrame_ && (fi.AccumulatedFrames == 0 || fi.LastPresentTime.QuadPart <= 0))
+            {
+                res->Release();
+                if (FAILED(duplication_->ReleaseFrame()))
+                    DeferCaptureRecovery();
+                return {};
             }
 
             // Desktop Duplication's LastPresentTime describes the output, not
@@ -1441,10 +1452,17 @@ namespace
                 }
                 tex->Release();
             }
-            duplication_->ReleaseFrame();
+            if (FAILED(duplication_->ReleaseFrame()))
+            {
+                DeferCaptureRecovery();
+                return {};
+            }
 
             if (copied)
             {
+                OutRunVrSbsCaptureOverride::PublishProductionCapture(source_, outputDesktop_,
+                    targetMonitor_, sdrWhiteScale_, fi.LastPresentTime.QuadPart,
+                    captureOutputGeneration_, hwnd_, gamePid_);
                 haveFrame_ = true;
                 if (fi.LastPresentTime.QuadPart != 0)
                 {
@@ -2044,9 +2062,7 @@ namespace
             ReleaseCom(ps_);
             ReleaseCom(menuVs_);
             ReleaseCom(vs_);
-            ReleaseCom(duplication_);
-            ReleaseCom(output5_);
-            ReleaseCom(output1_);
+            RetireCaptureOutput();
             haveFrame_ = false;
             stereoSourceValid_ = false;
             capturedGameUvValid_ = false;
@@ -2156,19 +2172,34 @@ namespace
             }
         }
 
+        static void CheckImageResult(XrResult result, const char* name)
+        {
+            // LOSS_PENDING is simulated success during terminal grace, not a
+            // presentable image. Unwind to parent-session teardown; never retry
+            // a waited/released image or publish a visible receipt on this path.
+            if (result != XR_SUCCESS)
+                throw std::runtime_error(std::string(name) + " returned XrResult=" +
+                    std::to_string(result));
+        }
+
         void Acquire(SwapchainSet& s, std::uint32_t& image)
         {
             XrSwapchainImageAcquireInfo ai{ XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO };
-            CheckXr(xrAcquireSwapchainImage(s.handle, &ai, &image), "xrAcquireSwapchainImage");
+            const XrResult acquired = xrAcquireSwapchainImage(s.handle, &ai, &image);
+            // Shared by R23, classic stereo and menu writers on this handle.
+            // An acquire rejection above leaves the last released pair intact.
+            if (XR_SUCCEEDED(acquired) && &s == &projection_)
+                OutRunVrPrimaryProjection::Pixels<XrSwapchain>.BeginWrite();
+            CheckImageResult(acquired, "xrAcquireSwapchainImage");
             XrSwapchainImageWaitInfo wi{ XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO };
             wi.timeout = XR_INFINITE_DURATION;
-            CheckXr(xrWaitSwapchainImage(s.handle, &wi), "xrWaitSwapchainImage");
+            CheckImageResult(xrWaitSwapchainImage(s.handle, &wi), "xrWaitSwapchainImage");
         }
 
         void Release(SwapchainSet& s)
         {
             XrSwapchainImageReleaseInfo ri{ XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO };
-            CheckXr(xrReleaseSwapchainImage(s.handle, &ri), "xrReleaseSwapchainImage");
+            CheckImageResult(xrReleaseSwapchainImage(s.handle, &ri), "xrReleaseSwapchainImage");
         }
 
         void CreateShaders()
@@ -2217,6 +2248,21 @@ namespace
                 "CreateBuffer(MenuPlaneParams)");
         }
 
+        bool CaptureWindowOwned() const noexcept
+        {
+            DWORD owner = 0;
+            return hwnd_ && gamePid_ && GetWindowThreadProcessId(hwnd_, &owner) && owner == gamePid_;
+        }
+
+        static bool TerminalCaptureFailure(HRESULT hr) noexcept
+        {
+            return hr == DXGI_ERROR_ACCESS_LOST || hr == DXGI_ERROR_INVALID_CALL ||
+                hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET ||
+                hr == DXGI_ERROR_DEVICE_HUNG || hr == DXGI_ERROR_DRIVER_INTERNAL_ERROR ||
+                hr == DXGI_ERROR_SESSION_DISCONNECTED || hr == E_ACCESSDENIED ||
+                hr == DXGI_ERROR_ACCESS_DENIED;
+        }
+
         bool BindCaptureOutput(bool initial)
         {
             if (!initial && !duplication_ && !captureRetry_.Ready(GetTickCount64()))
@@ -2230,9 +2276,8 @@ namespace
             };
 
             RetireCaptureOutput();
-            if (HWND replacement = FindGameWindow(gamePid_))
-                hwnd_ = replacement;
-            if (!IsWindow(hwnd_))
+            hwnd_ = FindGameWindow(gamePid_);
+            if (!IsWindow(hwnd_) || !CaptureWindowOwned())
                 return finish(false);
             const HMONITOR nextMonitor =
                 MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST);
@@ -2292,7 +2337,7 @@ namespace
             return finish(RecreateDuplication());
         }
 
-        void RetireCaptureOutput() noexcept
+        void RevokeCapturePixels() noexcept
         {
             // Rebinding retires the previous Desktop Duplication ownership
             // before any fallible DXGI query/enumeration. A failure after the
@@ -2311,6 +2356,12 @@ namespace
             if (++captureOutputGeneration_ == 0)
                 ++captureOutputGeneration_;
 
+            OutRunVrSbsCaptureOverride::RetireProductionCapture(captureOutputGeneration_);
+        }
+
+        void RetireCaptureOutput() noexcept
+        {
+            RevokeCapturePixels();
             ReleaseCom(duplication_);
             ReleaseCom(output5_);
             ReleaseCom(output1_);

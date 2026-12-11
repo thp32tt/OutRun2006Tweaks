@@ -266,13 +266,16 @@ namespace OutRunVRStereo
             const RECT* sourceRect, const RECT* destRect,
             HWND destWindowOverride, const RGNDATA* dirtyRegion)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R21InstallState))
+                return R21PresentR9Hook.stdcall<HRESULT>(device, sourceRect, destRect, destWindowOverride, dirtyRegion);
+
             if (IsGameDevice(device))
                 R21ApplyHostFailClosedAtPresent();
             return R21PresentR9Hook.stdcall<HRESULT>(device, sourceRect,
                 destRect, destWindowOverride, dirtyRegion);
         }
 
-        DWORD WINAPI R21GameInstallThread(void*)
+        DWORD WINAPI R21GameInstallThread(void*) noexcept try
         {
             using State = OutRunVR::RuntimeEligibility::InstallState;
             R21InstallState.store(State::Pending, std::memory_order_release);
@@ -305,7 +308,7 @@ namespace OutRunVRStereo
                         R21PresentR9Hook.enable().has_value();
                     if (!enabled)
                     {
-                        R21PresentR9Hook = {};
+                        OutRunVR::RetirePublishedHook(R21PresentR9Hook);
                         R21InstallState.store(State::Failed, std::memory_order_release);
                         spdlog::error(
                             "VR R21: failed to enable R9 Present host-death guard transaction");
@@ -323,6 +326,15 @@ namespace OutRunVRStereo
             R21InstallState.store(State::Failed, std::memory_order_release);
             spdlog::warn(
                 "VR R21: timed out waiting for prerequisite renderer transactions; host-death guard FAILED");
+            return 0;
+        }
+        catch (...)
+        {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R21InstallState))
+            {
+                R21InstallState.store(OutRunVR::RuntimeEligibility::InstallState::Failed, std::memory_order_release);
+                OutRunVR::RetirePublishedHook(R21PresentR9Hook);
+            }
             return 0;
         }
 

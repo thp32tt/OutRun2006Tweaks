@@ -1,0 +1,51 @@
+#include <cassert>
+#include <cstdint>
+#include <cwchar>
+#include <mutex>
+#define WINAPI
+#define APIENTRY
+#define PLUGIN_API
+#define _countof(a) (sizeof(a)/sizeof(a[0]))
+#define _wcsicmp wcscasecmp
+using HRESULT=int; using DWORD=unsigned; using REFIID=int; using WCHAR=wchar_t;
+using BOOL=int; using LPVOID=void*; using HMODULE=void*; using HINSTANCE=void*;
+constexpr int TRUE=1,FALSE=0,DLL_PROCESS_ATTACH=1,DLL_PROCESS_DETACH=2;
+constexpr HRESULT E_FAIL=-1;
+constexpr int ERROR_PROC_NOT_FOUND=127;
+#define HRESULT_FROM_WIN32(x) (-int(x))
+bool load=true, symbol=true; const wchar_t* basename=L"dinput8";
+int inits=0,lookups=0,freed=0,calls=0;
+HRESULT forward(HINSTANCE inst,DWORD v,REFIID id,LPVOID* out,void* outer) {
+    ++calls; assert(inst==(void*)1 && v==2 && id==3 && outer==(void*)4);
+    *out=(void*)5; return 73;
+}
+void DisableThreadLibraryCalls(HMODULE) {}
+unsigned GetSystemDirectoryW(WCHAR* p,unsigned){wcscpy(p,L"system");return 6;}
+unsigned GetModuleFileNameW(HMODULE,WCHAR* p,unsigned){wcscpy(p,basename);return wcslen(p);}
+int _wsplitpath_s(const WCHAR*,void*,int,void*,int,WCHAR* n,int,WCHAR* ext,int){
+    wcscpy(n,basename);wcscpy(ext,L".dll");return 0;
+}
+constexpr int MAX_PATH=260;
+int swprintf_s(WCHAR* p,int,const WCHAR*,const WCHAR*,const WCHAR*,const WCHAR*){wcscpy(p,basename);return wcslen(p);}
+HMODULE LoadLibraryW(const WCHAR*){return load?(void*)123:nullptr;}
+auto GetProcAddress(HMODULE h,const char*){assert(h);++lookups;return symbol?forward:nullptr;}
+void FreeLibrary(HMODULE){++freed;}
+namespace Module { HMODULE DllHandle; }
+namespace OutRunVR::IpcV3 {void RequestRegisteredShadowBridgeStop() {}}
+void Plugin_Init(){++inits;}
+namespace proxy{void on_detach();}
+// PRODUCTION
+int main(){
+    void* out=(void*)99;
+    load=false;
+    assert(!DllMain((void*)321,DLL_PROCESS_ATTACH,nullptr) && !inits && !lookups);
+    assert(DirectInput8Create(nullptr,0,0,&out,nullptr)<0 && !out && !calls);
+    assert(DirectInput8Create(nullptr,0,0,nullptr,nullptr)<0);
+    load=true;symbol=false;
+    assert(!DllMain((void*)321,DLL_PROCESS_ATTACH,nullptr) && !inits && freed==1);
+    // Other genuine proxy names need not export DirectInput8Create.
+    basename=L"winmm"; assert(proxy::on_attach((void*)321)); proxy::on_detach();
+    basename=L"DINPUT8";symbol=true;
+    assert(DllMain((void*)321,DLL_PROCESS_ATTACH,nullptr) && inits==1);
+    assert(DirectInput8Create((void*)1,2,3,&out,(void*)4)==73 && out==(void*)5 && calls==1);
+}

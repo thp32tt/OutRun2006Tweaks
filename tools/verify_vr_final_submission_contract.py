@@ -61,7 +61,7 @@ require_order(
     owner,
     "result-aware final submission owner",
     "RecordFinalSubmission(frameId, kind,",
-    "XR_SUCCEEDED(result) && intendedHasLayer",
+    "result == XR_SUCCESS && intendedHasLayer && OutRunVrFinalTest::LastFrameHadLayer",
     "return result;",
 )
 
@@ -161,7 +161,7 @@ require_order(
     r32_end,
     "R32 result-aware reference path",
     "const XrResult result =",
-    "const bool submitted = XR_SUCCEEDED(result)",
+    "const bool submitted = result == XR_SUCCESS && OutRunVrFinalTest::LastFrameHadLayer",
     "RecordFinalSubmission(",
 )
 

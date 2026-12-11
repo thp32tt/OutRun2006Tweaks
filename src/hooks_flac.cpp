@@ -7,6 +7,8 @@
 #include <charconv>
 #include <cstdint>
 #include <limits>
+#include <new>
+#include <stdexcept>
 #include <string_view>
 #include <FLAC/stream_decoder.h>
 
@@ -51,6 +53,7 @@ class CFLACFile : public CWaveFile
 public:
     CFLACFile();
     ~CFLACFile();
+    bool PrepareGameOpen(LPSTR filename);
     HRESULT Open(LPSTR strFileName, WAVEFORMATEX* a3, DWORD dwFlags);
     HRESULT OpenFromMemory(BYTE* pbData, ULONG ulDataSize, WAVEFORMATEX* pwfx, DWORD dwFlags);
     HRESULT Close();
@@ -60,6 +63,9 @@ public:
     HRESULT ResetFile();
 
 private:
+    WAVEFORMATEX m_format{};
+    bool m_prepared = false;
+    bool m_bufferFailed = false;
     FLAC__StreamDecoder* m_pDecoder;
     std::vector<BYTE> m_pDecodedData;
     DWORD m_dwDecodedDataSize;
@@ -79,11 +85,11 @@ private:
 
     // Helper functions
     HRESULT DecodeFile();
-    void EnsureBufferSize(size_t requiredSize);
+    bool PrepareBuffer(std::uint64_t bytes, bool reserveOnly) noexcept;
     bool SeekToSample(FLAC__uint64 sample);
 };
 
-CFLACFile::CFLACFile() : m_pDecoder(NULL), m_dwDecodedDataSize(0), m_dwCurrentPosition(0), m_loopEnabled(false), m_currentSample(0)
+CFLACFile::CFLACFile() : CWaveFile{}, m_pDecoder(NULL), m_dwDecodedDataSize(0), m_dwCurrentPosition(0), m_loopEnabled(false), m_currentSample(0)
 {
 }
 
@@ -94,6 +100,15 @@ CFLACFile::~CFLACFile()
 
 HRESULT CFLACFile::Open(LPSTR strFileName, WAVEFORMATEX* pwfx, DWORD dwFlags)
 {
+    // The retail caller ignores Open's HRESULT. Prepare the first frame
+    // before publishing this object; its immediately following Open consumes
+    // that prepared stream without opening/decoding the file twice.
+    if (m_prepared)
+    {
+        m_prepared = false;
+        return S_OK;
+    }
+    Close();
     // Initialize FLAC decoder
     m_pDecoder = FLAC__stream_decoder_new();
     if (m_pDecoder == NULL)
@@ -103,10 +118,18 @@ HRESULT CFLACFile::Open(LPSTR strFileName, WAVEFORMATEX* pwfx, DWORD dwFlags)
     FLAC__stream_decoder_set_metadata_ignore_all(m_pDecoder);
     FLAC__stream_decoder_set_metadata_respond(m_pDecoder, FLAC__METADATA_TYPE_STREAMINFO);
     FLAC__stream_decoder_set_metadata_respond(m_pDecoder, FLAC__METADATA_TYPE_VORBIS_COMMENT);
-    FLAC__stream_decoder_init_file(m_pDecoder, strFileName, WriteCallback, MetadataCallback, ErrorCallback, this);
+    if (FLAC__stream_decoder_init_file(m_pDecoder, strFileName, WriteCallback, MetadataCallback, ErrorCallback, this)
+        != FLAC__STREAM_DECODER_INIT_STATUS_OK)
+        return E_FAIL;
 
-    // Decode the entire file
+    // Decode metadata and the first frame; Read decodes the rest on demand.
     return DecodeFile();
+}
+
+bool CFLACFile::PrepareGameOpen(LPSTR filename)
+{
+    m_prepared = SUCCEEDED(Open(filename, nullptr, 1));
+    return m_prepared;
 }
 
 HRESULT CFLACFile::OpenFromMemory(BYTE* pbData, ULONG ulDataSize, WAVEFORMATEX* pwfx, DWORD dwFlags)
@@ -117,7 +140,11 @@ HRESULT CFLACFile::OpenFromMemory(BYTE* pbData, ULONG ulDataSize, WAVEFORMATEX* 
 
 HRESULT CFLACFile::Read(BYTE* pBuffer, DWORD dwSizeToRead, DWORD* pdwSizeRead)
 {
-    if (!m_pDecodedData.size())
+    if (pdwSizeRead)
+        *pdwSizeRead = 0;
+    if (m_bufferFailed)
+        return E_OUTOFMEMORY;
+    if (m_pDecodedData.empty())
         return E_FAIL;
 
     DWORD dwRead = 0;
@@ -141,7 +168,7 @@ HRESULT CFLACFile::Read(BYTE* pBuffer, DWORD dwSizeToRead, DWORD* pdwSizeRead)
             numRead = min(bytesUntilLoopEnd, numRead);
         }
 
-        while (m_dwCurrentPosition + numRead > m_dwDecodedDataSize)
+        while (numRead > m_dwDecodedDataSize - m_dwCurrentPosition)
         {
             if (FLAC__stream_decoder_get_state(m_pDecoder) == FLAC__STREAM_DECODER_END_OF_STREAM)
                 break;
@@ -154,6 +181,12 @@ HRESULT CFLACFile::Read(BYTE* pBuffer, DWORD dwSizeToRead, DWORD* pdwSizeRead)
                 break;
         }
 
+        if (m_bufferFailed)
+        {
+            if (pdwSizeRead)
+                *pdwSizeRead = dwRead;
+            return E_OUTOFMEMORY;
+        }
         DWORD dwAvailable = m_dwDecodedDataSize - m_dwCurrentPosition;
         DWORD dwToRead = min(dwAvailable, numRead);
         if (dwToRead == 0)
@@ -199,7 +232,14 @@ HRESULT CFLACFile::Close()
         m_pDecoder = NULL;
     }
 
-    m_pDecodedData.clear();
+    m_prepared = false;
+    m_bufferFailed = false;
+    m_loopEnabled = false;
+    m_currentSample = 0;
+    m_totalSamples = 0;
+    m_pwfx_4 = nullptr;
+    m_dwSize_8 = 0;
+    std::vector<BYTE>().swap(m_pDecodedData);
     m_dwDecodedDataSize = 0;
     m_dwCurrentPosition = 0;
 
@@ -217,23 +257,33 @@ HRESULT CFLACFile::DecodeFile()
     if (!FLAC__stream_decoder_process_until_end_of_metadata(m_pDecoder))
         return E_FAIL;
 
-    if (!FLAC__stream_decoder_process_single(m_pDecoder))
-        return E_FAIL;
+    if (m_bufferFailed)
+        return E_OUTOFMEMORY;
+    if (!m_pwfx_4 || !FLAC__stream_decoder_process_single(m_pDecoder) || m_pDecodedData.empty())
+        return m_bufferFailed ? E_OUTOFMEMORY : E_FAIL;
 
     return S_OK;
 }
 
-void CFLACFile::EnsureBufferSize(size_t requiredSize)
+bool CFLACFile::PrepareBuffer(std::uint64_t bytes, bool reserveOnly) noexcept
 {
-    if (m_pDecodedData.size() < requiredSize)
+    // Both the game cursor and the decoded byte count are DWORDs. Check the
+    // wide value *before* narrowing to size_t on the x86 game build.
+    if (bytes <= (std::numeric_limits<DWORD>::max)() && bytes <= m_pDecodedData.max_size())
     {
-        size_t newCapacity = m_pDecodedData.size();
-        if (!newCapacity)
-            newCapacity = requiredSize;
-        while (newCapacity < requiredSize)
-            newCapacity *= 2;  // Double the capacity
-        m_pDecodedData.resize(newCapacity);
+        try
+        {
+            if (reserveOnly)
+                m_pDecodedData.reserve(static_cast<size_t>(bytes));
+            else
+                m_pDecodedData.resize(static_cast<size_t>(bytes));
+            return true;
+        }
+        catch (const std::bad_alloc&) {}
+        catch (const std::length_error&) {}
     }
+    m_bufferFailed = true;
+    return false;
 }
 
 FLAC__StreamDecoderWriteStatus CFLACFile::WriteCallback(const FLAC__StreamDecoder* decoder, const FLAC__Frame* frame, const FLAC__int32* const buffer[], void* client_data)
@@ -241,13 +291,16 @@ FLAC__StreamDecoderWriteStatus CFLACFile::WriteCallback(const FLAC__StreamDecode
     CFLACFile* pThis = static_cast<CFLACFile*>(client_data);
 
     const unsigned int bps = frame->header.bits_per_sample;
-    const DWORD totalSamples = frame->header.blocksize * frame->header.channels;
-    const DWORD bytesPerSample = bps / 8;
-    const DWORD totalBytes = totalSamples * bytesPerSample;
+    if (!pThis->m_pwfx_4 || (bps != 16 && bps != 24 && bps != 32) ||
+        bps != pThis->m_pwfx_4->wBitsPerSample ||
+        frame->header.channels != pThis->m_pwfx_4->nChannels)
+        return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
 
-    // Ensure buffer is large enough
-    size_t requiredSize = pThis->m_dwDecodedDataSize + totalBytes;
-    pThis->EnsureBufferSize(requiredSize);
+    const auto totalBytes = static_cast<std::uint64_t>(frame->header.blocksize) *
+        pThis->m_pwfx_4->nBlockAlign;
+    if (pThis->m_bufferFailed ||
+        !pThis->PrepareBuffer(pThis->m_dwDecodedDataSize + totalBytes, false))
+        return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
 
     // Append decoded FLAC samples to m_pDecodedData
     unsigned char* outBuffer = pThis->m_pDecodedData.data() + pThis->m_dwDecodedDataSize;
@@ -286,7 +339,7 @@ FLAC__StreamDecoderWriteStatus CFLACFile::WriteCallback(const FLAC__StreamDecode
         }
     }
 
-    pThis->m_dwDecodedDataSize += totalBytes;
+    pThis->m_dwDecodedDataSize += static_cast<DWORD>(totalBytes);
 
     return FLAC__STREAM_DECODER_WRITE_STATUS_CONTINUE;
 }
@@ -308,7 +361,7 @@ void CFLACFile::MetadataCallback(const FLAC__StreamDecoder* decoder, const FLAC_
     if (metadata->type == FLAC__METADATA_TYPE_STREAMINFO)
     {
         // Fill in WAVEFORMATEX structure
-        pThis->m_pwfx_4 = new WAVEFORMATEX;
+        pThis->m_pwfx_4 = &pThis->m_format;
         pThis->m_pwfx_4->wFormatTag = WAVE_FORMAT_PCM;
         pThis->m_pwfx_4->nChannels = metadata->data.stream_info.channels;
         pThis->m_pwfx_4->nSamplesPerSec = metadata->data.stream_info.sample_rate;
@@ -321,14 +374,11 @@ void CFLACFile::MetadataCallback(const FLAC__StreamDecoder* decoder, const FLAC_
         const FLAC__uint64 totalSamples = metadata->data.stream_info.total_samples;
         pThis->m_totalSamples = totalSamples;
         pThis->m_loopEnabled = false;
-        unsigned channels = metadata->data.stream_info.channels;
-        unsigned bitsPerSample = metadata->data.stream_info.bits_per_sample;
-
-        // Calculate total buffer size in bytes
-        size_t totalBufferSize = totalSamples * channels * (bitsPerSample / 8);
-
-        // Pre-allocate the buffer
-        pThis->m_pDecodedData.reserve(totalBufferSize);
+        // STREAMINFO total_samples is at most 36 bits. Unknown (zero) is
+        // valid; grow on demand inside the same nonthrowing callback guard.
+        const auto bytes = totalSamples * pThis->m_format.nBlockAlign;
+        if (pThis->PrepareBuffer(bytes, true))
+            pThis->m_dwSize_8 = static_cast<DWORD>(bytes);
     }
     else if (metadata->type == FLAC__METADATA_TYPE_VORBIS_COMMENT)
     {
@@ -398,7 +448,19 @@ class AllowFLAC : public Hook
     {
         if (ctx.eax == 2)
         {
-            CFLACFile* file = new CFLACFile();
+            // These are the same output/filename argument slots validated by
+            // CreateStreaming before dispatch. On failure leave the original
+            // E_INVALIDARG path untouched; never hand it an unusable decoder.
+            const auto output = *reinterpret_cast<void**>(ctx.esp + 0x50);
+            const auto filename = *reinterpret_cast<char**>(ctx.esp + 0x54);
+            if (!output || !filename)
+                return;
+            CFLACFile* file = new (std::nothrow) CFLACFile();
+            if (!file || !file->PrepareGameOpen(filename))
+            {
+                delete file;
+                return;
+            }
             ctx.eax = (uintptr_t)file;
 
             ctx.eip = 0x412008; // the code we hook heads toward end of function, move it back to the file loading part

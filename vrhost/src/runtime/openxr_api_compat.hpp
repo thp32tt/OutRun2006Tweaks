@@ -66,6 +66,10 @@ namespace OutRunVrFinalTest
     // application-visible origin and may be replaced by user recenter.
     inline XrSpace BaseLocalSpace = XR_NULL_HANDLE;
     inline XrSpace LocalSpace = XR_NULL_HANDLE;
+    // Set at the final call (after all layer replacements). The caller also
+    // requires XR_SUCCESS for this exact call, not merely an intended layer.
+    inline bool LastFrameHadLayer = false;
+    inline bool LastSubmittedInLocal = false;
     inline ID3D11Device* Device = nullptr;
     inline ID3D11DeviceContext* Context = nullptr;
 
@@ -253,6 +257,22 @@ namespace OutRunVrFinalTest
         // Production R20 has no fallback diagnostic layer here. The R19/R20 SBS
         // capture override may patch a valid game/theater layer, then calls this
         // function to submit it directly to the OpenXR loader.
+        LastFrameHadLayer = false;
+        LastSubmittedInLocal = false;
+        if (session == Session && endInfo && endInfo->layers)
+            for (std::uint32_t i = 0; i < endInfo->layerCount; ++i)
+            {
+                const auto* layer = endInfo->layers[i];
+                if (!layer) continue;
+                LastFrameHadLayer = true;
+                if (LocalSpace != XR_NULL_HANDLE && layer->space == LocalSpace &&
+                    (layer->type == XR_TYPE_COMPOSITION_LAYER_PROJECTION ||
+                     layer->type == XR_TYPE_COMPOSITION_LAYER_QUAD))
+                {
+                    LastSubmittedInLocal = true;
+                    break;
+                }
+            }
         return ::xrEndFrame(session, endInfo);
     }
 }

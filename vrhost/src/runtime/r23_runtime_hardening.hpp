@@ -73,7 +73,7 @@ namespace OutRunVrR23RuntimeHardening
         bool intendedHasLayer) noexcept
     {
         RecordFinalSubmission(frameId, kind,
-            XR_SUCCEEDED(result) && intendedHasLayer);
+            result == XR_SUCCESS && intendedHasLayer && OutRunVrFinalTest::LastFrameHadLayer);
         return result;
     }
 

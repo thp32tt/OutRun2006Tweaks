@@ -1,0 +1,101 @@
+#include <algorithm>
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include "runtime/desktop_capture_reuse.hpp"
+#define CHECK(x) do {if(!(x)){std::cerr<<"failed line "<<__LINE__<<": " #x;return 1;}}while(0)
+using UINT=unsigned;using DWORD=unsigned;using HRESULT=int;using ULONGLONG=unsigned long long;
+using HMONITOR=void*;using HWND=void*;struct RECT{int a=0;};struct POINT{long long QuadPart=0;};
+constexpr int DXGI_ERROR_WAIT_TIMEOUT=-1,DXGI_ERROR_ACCESS_LOST=-2,DXGI_ERROR_INVALID_CALL=-3,
+ DXGI_ERROR_DEVICE_REMOVED=-4,DXGI_ERROR_DEVICE_RESET=-5,DXGI_ERROR_DEVICE_HUNG=-6,
+ DXGI_ERROR_SESSION_DISCONNECTED=-7,E_ACCESSDENIED=-8, DXGI_ERROR_ACCESS_DENIED=-9,
+ DXGI_ERROR_DRIVER_INTERNAL_ERROR=-10,DXGI_ERROR_NOT_CURRENTLY_AVAILABLE=-11,
+ DXGI_FORMAT_B8G8R8A8_UNORM=2, DXGI_FORMAT_R16G16B16A16_FLOAT=3;
+#define FAILED(x) ((x)<0)
+#define SUCCEEDED(x) ((x)>=0)
+DWORD windowOwner=42; HMONITOR windowMonitor=(void*)1;constexpr int MONITOR_DEFAULTTONULL=0;
+DWORD GetWindowThreadProcessId(HWND,DWORD* owner){*owner=windowOwner;return 1;}
+HMONITOR MonitorFromWindow(HWND,int){return windowMonitor;}
+ULONGLONG GetTickCount64(){return 100;}
+struct D3D11_TEXTURE2D_DESC{struct{int Count=1;}SampleDesc;int Format=2;};
+struct ID3D11Texture2D{void GetDesc(D3D11_TEXTURE2D_DESC*d){*d={};}};
+struct Ctx{void CopyResource(ID3D11Texture2D*,ID3D11Texture2D*){}};
+namespace OutRunVrFinalTest{Ctx cx;auto Context=&cx;bool Device=true;}
+namespace OutRunVrSbsCaptureOverride {
+ID3D11Texture2D tex,*Source=&tex;int* SourceSrv=(int*)1;
+unsigned SourceWidth=20,SourceHeight=20;int SourceFormat=2;
+float SdrWhiteScale=0;HMONITOR TargetMonitor=nullptr; HWND GameWindow=nullptr; DWORD CaptureGamePid=0;RECT OutputDesktop{};
+unsigned long long LastProductionPublishMs=0;long long LastProductionPresentQpc=0;
+bool HaveSource=false,CaptureInfoLogged=true;int CaptureFresh=0,CaptureFailure=0,CaptureTimeout=0,ProductionPublishes=0;
+constexpr auto PublishedSourceMaxAgeMs=500;
+std::uint64_t ProductionCaptureGeneration=0;struct Swap{std::uint64_t capturedPixelGeneration=0,committedGeneration=1;} Theater,Projection;
+bool EnsureSource(const D3D11_TEXTURE2D_DESC&){return true;}
+@RETIRE_FALLBACK@
+@CURRENT@
+@PUB@
+@DESKTOP@
+}
+struct DXGI_OUTDUPL_FRAME_INFO{POINT LastPresentTime{55};unsigned AccumulatedFrames=1;};
+int resourceDrops=0, frameDrops=0;bool pointerEvent=false;
+struct IDXGIResource{void Release(){++resourceDrops;}};
+int result=0;
+struct Dup{HRESULT AcquireNextFrame(DWORD,DXGI_OUTDUPL_FRAME_INFO* fi,IDXGIResource**r){
+    static IDXGIResource resource;*r=pointerEvent?&resource:nullptr;
+    if(pointerEvent){fi->AccumulatedFrames=0;fi->LastPresentTime.QuadPart=0;}
+    return result;}HRESULT ReleaseFrame(){++frameDrops;return 0;}};
+template<class T> void ReleaseCom(T*&p){p=nullptr;}
+struct CaptureStatus{bool available=false,fresh=false;unsigned accumulatedFrames=0,lastPresentQpcLow=0;long long lastPresentQpc=0;bool fullGameClientVisible=false;};
+struct C {
+bool haveFrame_=true,stereoSourceValid_=true,capturedGameUvValid_=true,stereoSourceGameUvValid_=true,capturedLayoutKnown_=true,capturedLayoutSbs_=true;
+long long capturedLayoutPresentQpc_=55,capturedLayoutOutputGeneration_=1,lastCapturePresentQpc_=55,lastCapturePresentQpcLow_=55;
+std::uint64_t captureOutputGeneration_=1;Dup dup,*duplication_=&dup;int*output5_=nullptr,*output1_=nullptr;
+void*sourceSrv_=(void*)1;ID3D11Texture2D*source_=&OutRunVrSbsCaptureOverride::tex;RECT outputDesktop_{};HMONITOR targetMonitor_=(void*)1; HWND hwnd_=(void*)2; DWORD gamePid_=42;float sdrWhiteScale_=1;
+struct{bool Defer(ULONGLONG){return false;}}captureRetry_;
+bool GetGameClientOutputRect(RECT&){return true;}
+@TERMINAL@
+@REVOKE@
+@RETIRE@
+@DEFER@
+};
+CaptureStatus acquire(C& c){constexpr bool allowInitialWarmupWait=false;DWORD timeoutMs=0;
+@CAPTURE@
+return status;}
+void publish(C& c){DXGI_OUTDUPL_FRAME_INFO fi;
+@PUBLISH@
+}
+int main(int argc,char**argv){using namespace OutRunVrSbsCaptureOverride;
+int mode=std::atoi(argv[1]);
+C c;c.RetireCaptureOutput();c.duplication_=&c.dup;c.haveFrame_=true;publish(c);CHECK(CaptureDesktop(0));
+const auto old=c.captureOutputGeneration_;
+if(mode==13 || mode==14){
+    if(mode==13){c.RetireCaptureOutput();c.duplication_=&c.dup;}
+    pointerEvent=true;result=0;auto status=acquire(c);
+    CHECK(status.available==(mode==14));CHECK(!status.fresh);
+    CHECK(CaptureDesktop(0)==(mode==14));CHECK(frameDrops==1 && resourceDrops==1);
+    return 0;
+}
+if(mode==11 || mode==12){
+    Theater.capturedPixelGeneration=old;
+    if(mode==11)windowOwner=41;else windowMonitor=(void*)2;
+    CHECK(!CaptureDesktop(0));windowOwner=42;windowMonitor=(void*)1;
+    CHECK(!CaptureDesktop(0));CHECK(!Theater.committedGeneration);
+    CHECK(Projection.committedGeneration==1);publish(c);CHECK(CaptureDesktop(0));return 0;
+}
+if(mode==0){
+    Theater.capturedPixelGeneration=old;
+    c.RetireCaptureOutput();
+    CHECK(!CaptureDesktop(0));CHECK(Theater.committedGeneration==0);
+    CHECK(Projection.committedGeneration==1); // independent GPU authority
+    auto fresh=c.captureOutputGeneration_;c.captureOutputGeneration_=old;
+    publish(c);CHECK(!CaptureDesktop(0)); // delayed publication from old binding
+    c.captureOutputGeneration_=fresh;publish(c);CHECK(CaptureDesktop(0));return 0;
+}
+const int outcomes[]={0,DXGI_ERROR_WAIT_TIMEOUT,DXGI_ERROR_ACCESS_LOST,DXGI_ERROR_INVALID_CALL,
+ DXGI_ERROR_DEVICE_REMOVED,DXGI_ERROR_DEVICE_RESET,DXGI_ERROR_DEVICE_HUNG,DXGI_ERROR_SESSION_DISCONNECTED,E_ACCESSDENIED,-99,0};
+result=outcomes[mode];auto st=acquire(c);
+if(mode==1){CHECK(st.available && CaptureDesktop(0));CHECK(c.captureOutputGeneration_==old);return 0;}
+CHECK(!st.available && !CaptureDesktop(0));
+if(mode==9){CHECK(c.duplication_);return 0;}
+CHECK(!c.duplication_);CHECK(c.captureOutputGeneration_!=old);
+// A new binding has no pixels until the producer explicitly publishes again.
+c.duplication_=&c.dup;CHECK(!CaptureDesktop(0));publish(c);CHECK(CaptureDesktop(0));return 0;}

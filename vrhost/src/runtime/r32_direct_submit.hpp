@@ -559,16 +559,16 @@ namespace OutRunVrR32DirectSubmit
             if (Pending[slot].armed &&
                 Pending[slot].ownership.Owns(FrameIdentity(verified.frame)))
                 ++AckSameFramePendingReuse;
+            const auto ticket = OutRunVrR26RecenterHardening::PendingGameSubmissionTicket();
             const XrResult result =
                 OutRunVrFinalTest::EndFrame(session, endInfo);
-            const bool submitted = XR_SUCCEEDED(result) &&
-                endInfo && endInfo->layerCount > 0;
+            const bool submitted = result == XR_SUCCESS && OutRunVrFinalTest::LastFrameHadLayer;
             OutRunVrR23RuntimeHardening::RecordFinalSubmission(
                 verified.frameId, verified.kind, submitted);
             ++FastDirectSubmits;
             if (submitted)
                 OutRunVrR26RecenterHardening::
-                    CompletePendingGameRequestAfterVisibleProjection();
+                    CompletePendingGameRequestAfterVisibleProjection(ticket);
             if (!FirstFastSubmitLogged)
             {
                 FirstFastSubmitLogged = true;

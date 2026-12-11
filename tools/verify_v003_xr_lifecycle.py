@@ -51,7 +51,7 @@ class Lifecycle(unittest.TestCase):
         end = R26.split("inline XrResult XRAPI_CALL EndFrame(", 1)[1].split("inline XrResult XRAPI_CALL DestroySession", 1)[0]
         self.assertIn("LastSubmittedLayer.load", end)
         self.assertIn("SubmissionSerial.load", end)
-        self.assertIn("visibleSubmission", end.split("if (pending != 0 &&", 1)[1].split("ClearPendingGameRequest", 1)[0])
+        self.assertIn("visibleSubmission", end.split("if (ticket.requestId &&", 1)[1].split("CompletePendingGameRequestAfterVisibleProjection", 1)[0])
 
 if __name__ == "__main__":
     unittest.main()

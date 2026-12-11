@@ -399,6 +399,9 @@ namespace OutRunVRStereo
             ActualDraw&& actualDraw, NormalR23Draw&& normalR23Draw,
             const char* site)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R26InstallState))
+                return normalR23Draw();
+
             if (!R26TrackedOcclusionNeedsSingleExecution(device))
                 return normalR23Draw();
 
@@ -666,6 +669,9 @@ namespace OutRunVRStereo
         HRESULT R27GuardWorldEffect(IDirect3DDevice9* device,
             R9Draw&& r9Draw, LegacyR13Draw&& legacyR13Draw)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R26InstallState))
+                return legacyR13Draw();
+
             // Avoid live R13 effect-state reads on the verified-world path:
             // R28's WVP/projection/pose proof is independent of those reads.
             // Preserve original pre-draw capture when GPL shader tracing is on.
@@ -874,6 +880,9 @@ namespace OutRunVRStereo
             const RECT* sourceRect, const RECT* destRect,
             HWND destWindowOverride, const RGNDATA* dirtyRegion)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R26InstallState))
+                return R27PresentR23Hook.stdcall<HRESULT>(device, sourceRect, destRect, destWindowOverride, dirtyRegion);
+
             // Sampling is diagnostic-only. With VRTelemetry off, retain the
             // exact original Present call but avoid two QPC reads, frequency
             // checks and floating-point accumulation every frame. Clear the
@@ -959,18 +968,19 @@ namespace OutRunVRStereo
 
         void R26RollbackHooks() noexcept
         {
-            R27PresentR23Hook = {};
-            R27DrawIndexedPrimitiveUPR13Hook = {};
-            R27DrawPrimitiveUPR13Hook = {};
-            R27DrawIndexedPrimitiveR13Hook = {};
-            R27DrawPrimitiveR13Hook = {};
-            R26DrawIndexedPrimitiveUPR23Hook = {};
-            R26DrawPrimitiveUPR23Hook = {};
-            R26DrawIndexedPrimitiveR23Hook = {};
-            R26DrawPrimitiveR23Hook = {};
+            R26InstallState.store(OutRunVR::RuntimeEligibility::InstallState::Failed, std::memory_order_release);
+            OutRunVR::RetirePublishedHook(R27PresentR23Hook);
+            OutRunVR::RetirePublishedHook(R27DrawIndexedPrimitiveUPR13Hook);
+            OutRunVR::RetirePublishedHook(R27DrawPrimitiveUPR13Hook);
+            OutRunVR::RetirePublishedHook(R27DrawIndexedPrimitiveR13Hook);
+            OutRunVR::RetirePublishedHook(R27DrawPrimitiveR13Hook);
+            OutRunVR::RetirePublishedHook(R26DrawIndexedPrimitiveUPR23Hook);
+            OutRunVR::RetirePublishedHook(R26DrawPrimitiveUPR23Hook);
+            OutRunVR::RetirePublishedHook(R26DrawIndexedPrimitiveR23Hook);
+            OutRunVR::RetirePublishedHook(R26DrawPrimitiveR23Hook);
         }
 
-        bool R26EnableHooks() noexcept
+        bool R26EnableHooks()
         {
             SafetyHookInline* hooks[]{
                 &R27DrawPrimitiveR13Hook,
@@ -991,7 +1001,7 @@ namespace OutRunVRStereo
             return true;
         }
 
-        DWORD WINAPI R26OcclusionInstallThread(void*)
+        DWORD WINAPI R26OcclusionInstallThread(void*) noexcept try
         {
             using State = OutRunVR::RuntimeEligibility::InstallState;
             R26InstallState.store(State::Pending, std::memory_order_release);
@@ -1064,6 +1074,15 @@ namespace OutRunVRStereo
             HookManager::ReportAsyncResult("OpenXRVROcclusionR26", false);
             spdlog::error(
                 "VR R26/R28: timed out waiting for R23; correction overlay not installed");
+            return 0;
+        }
+        catch (...)
+        {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R26InstallState))
+            {
+                R26RollbackHooks();
+                try { HookManager::ReportAsyncResult("OpenXRVROcclusionR26", false); } catch (...) {}
+            }
             return 0;
         }
 

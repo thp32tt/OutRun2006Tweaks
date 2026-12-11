@@ -15,7 +15,8 @@ assert startup.count("\n\tInitExceptionHandler();") == 1
 assert "std::filesystem::create_directories(dumpPath, directoryError)" in crash
 assert "std::filesystem::copy_file(Module::LogPath, re4t_log_filename," in crash
 assert "std::filesystem::copy_options::overwrite_existing, copyError)" in crash
-assert "std::filesystem::exists(re4t_log_filename, logError)" in crash
+assert 'runtimeLogAdded = add_optional_vr_file("OutRun2006Tweaks.log", re4t_log_filename)' in crash
+assert "runtimeLogCopied = std::filesystem::copy_file(" in crash
 assert 'required_entries_ok = false' in crash  # dump/crash.log stay required
 assert "faultRegion.AllocationBase ==" in crash and "faultRegion.Type == MEM_IMAGE" in crash
 assert "const bool inMainExe = faultAddress >= moduleBase" not in crash

@@ -31,7 +31,7 @@
 #include <algorithm>
 #include <memory>
 #include <mutex>
-#include <unordered_map>
+#include <wrl/client.h>
 #include <vector>
 
 namespace Settings
@@ -366,20 +366,17 @@ namespace OutRunVRStereo
         // shadow and fails open to R29 when a range was never observed.
         constexpr std::size_t R30CreateVertexBufferVtableIndex = 26;
         constexpr std::size_t R30CreateIndexBufferVtableIndex = 27;
-        constexpr std::size_t R30BufferReleaseVtableIndex = 2;
         constexpr std::size_t R30BufferLockVtableIndex = 11;
         constexpr std::size_t R30BufferUnlockVtableIndex = 12;
         constexpr UINT R30MaxShadowBytes = 16u * 1024u * 1024u;
         constexpr std::size_t R30TotalShadowBudgetBytes = 64u * 1024u * 1024u;
-        std::size_t R30ShadowReservedBytes = 0; // protected by registry mutex
+        std::atomic<std::size_t> R30ShadowReservedBytes{0};
         std::uint64_t R30ShadowBudgetRejects = 0;
 
         SafetyHookInline R30CreateVertexBufferHook{};
         SafetyHookInline R30CreateIndexBufferHook{};
-        SafetyHookInline R30VertexBufferReleaseHook{};
         SafetyHookInline R30VertexBufferLockHook{};
         SafetyHookInline R30VertexBufferUnlockHook{};
-        SafetyHookInline R30IndexBufferReleaseHook{};
         SafetyHookInline R30IndexBufferLockHook{};
         SafetyHookInline R30IndexBufferUnlockHook{};
 
@@ -387,8 +384,35 @@ namespace OutRunVRStereo
         // rather than its old erase-per-overlap and linear draw-time scans.
         using R30ByteRange = OutRunVR::R30ShadowRanges::ByteRange;
 
-        struct R30BufferShadow
+        struct R30BufferShadow : IUnknown
         {
+            // The D3D resource owns one reference through its private data;
+            // readers own temporary references. No device or buffer is retained.
+            std::atomic<ULONG> refs{1};
+            HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override
+            {
+                if (!out) return E_POINTER;
+                *out = nullptr;
+                if (iid != IID_IUnknown) return E_NOINTERFACE;
+                *out = static_cast<IUnknown*>(this);
+                AddRef();
+                return S_OK;
+            }
+            ULONG STDMETHODCALLTYPE AddRef() override
+            {
+                return refs.fetch_add(1, std::memory_order_relaxed) + 1;
+            }
+            ULONG STDMETHODCALLTYPE Release() override
+            {
+                const ULONG left = refs.fetch_sub(1, std::memory_order_acq_rel) - 1;
+                if (!left) delete this;
+                return left;
+            }
+            ~R30BufferShadow()
+            {
+                R30ShadowReservedBytes.fetch_sub(size, std::memory_order_relaxed);
+            }
+
             std::mutex mutex;
             UINT size = 0;
             DWORD usage = 0;
@@ -405,24 +429,25 @@ namespace OutRunVRStereo
             std::atomic<bool> createdWithXyzrhwFvf{ false };
         };
 
-        using R30ShadowPtr = std::shared_ptr<R30BufferShadow>;
-        std::mutex R30ShadowRegistryMutex;
+        using R30ShadowPtr = Microsoft::WRL::ComPtr<R30BufferShadow>;
+        // A fresh native resource at a recycled COM address cannot inherit
+        // another resource's private data. Distinct keys also separate shared
+        // VB/IB method implementations without ever interpreting the wrong desc.
+        constexpr GUID R30VertexShadowKey{0xa498a7ee, 0xddae, 0x4c62,
+            {0xb6,0x4f,0x31,0xea,0x58,0xf2,0x9c,0xd1}};
+        constexpr GUID R30IndexShadowKey{0x986ae52b, 0xbacb, 0x4b19,
+            {0xa3,0x7a,0x6e,0xb3,0xab,0xc0,0x4e,0x72}};
+        std::mutex R30ShadowRegistrationMutex;
         std::mutex R30ShadowHookMutex;
-        std::unordered_map<IDirect3DVertexBuffer9*, R30ShadowPtr>
-            R30VertexShadows;
-        std::unordered_map<IDirect3DIndexBuffer9*, R30ShadowPtr>
-            R30IndexShadows;
-        std::uint64_t R30ShadowWrites = 0;
-        std::uint64_t R30ShadowReadHits = 0;
-        std::uint64_t R30ShadowReadMisses = 0;
-        std::uint64_t R30ShadowDiscardInvalidations = 0;
+        std::atomic<std::uint64_t> R30ShadowWrites{0}, R30ShadowReadHits{0},
+            R30ShadowReadMisses{0}, R30ShadowDiscardInvalidations{0};
         std::atomic<bool> R30BufferShadowObserversAllowed{ true };
         std::atomic<bool> R30BufferShadowCaptureArmed{ false };
         // A known XYZ/RHW FVF may be written before the first eligible Draw.
         // Keep its CPU shadow ready without arming capture of every world VB.
         std::atomic<bool> R30EarlyRhwRegistered{ false };
-        bool R30FirstShadowMissLogged = false;
-        bool R30FirstShadowArmLogged = false;
+        std::atomic<bool> R30FirstShadowMissLogged{false};
+        std::atomic<bool> R30FirstShadowArmLogged{false};
 
         struct R30ScratchBuffers
         {
@@ -474,88 +499,98 @@ namespace OutRunVRStereo
             return OutRunVR::R30ShadowRanges::Contains(ranges, begin, end);
         }
 
-        R30ShadowPtr R30FindVertexShadow(IDirect3DVertexBuffer9* buffer)
+        bool R30IsGameBuffer(IDirect3DResource9* resource, D3DRESOURCETYPE expected) noexcept
         {
-            std::lock_guard<std::mutex> lock(R30ShadowRegistryMutex);
-            const auto it = R30VertexShadows.find(buffer);
-            return it == R30VertexShadows.end() ? nullptr : it->second;
+            // The installed method address is shared across devices. A real
+            // GetDevice result, not the method/vtable or creation order, proves ownership.
+            IDirect3DDevice9* const game = StereoInstalledDevice.load(std::memory_order_acquire);
+            if (!resource || !game || resource->GetType() != expected)
+                return false;
+            IDirect3DDevice9* owner = nullptr;
+            if (FAILED(resource->GetDevice(&owner)) || !owner)
+                return false;
+            const bool owned = owner == game;
+            owner->Release();
+            return owned;
         }
 
-        R30ShadowPtr R30FindIndexShadow(IDirect3DIndexBuffer9* buffer)
+        R30ShadowPtr R30ReadShadow(IDirect3DResource9* resource, REFGUID key) noexcept
         {
-            std::lock_guard<std::mutex> lock(R30ShadowRegistryMutex);
-            const auto it = R30IndexShadows.find(buffer);
-            return it == R30IndexShadows.end() ? nullptr : it->second;
+            R30ShadowPtr entry;
+            IUnknown* retained = nullptr;
+            DWORD size = sizeof(retained);
+            if (resource && SUCCEEDED(resource->GetPrivateData(key, &retained, &size)) &&
+                retained)
+                entry.Attach(static_cast<R30BufferShadow*>(retained)); // GetPrivateData AddRef
+            return entry;
+        }
+
+        R30ShadowPtr R30FindVertexShadow(IDirect3DVertexBuffer9* buffer) noexcept
+        {
+            return R30ReadShadow(buffer, R30VertexShadowKey);
+        }
+
+        R30ShadowPtr R30FindIndexShadow(IDirect3DIndexBuffer9* buffer) noexcept
+        {
+            return R30ReadShadow(buffer, R30IndexShadowKey);
+        }
+
+        template<class Desc>
+        R30ShadowPtr R30PublishShadow(IDirect3DResource9* resource, REFGUID key,
+            const Desc& desc, D3DFORMAT indexFormat)
+        {
+            std::lock_guard<std::mutex> lock(R30ShadowRegistrationMutex);
+            if (auto existing = R30ReadShadow(resource, key))
+                return existing;
+            if (desc.Size > R30TotalShadowBudgetBytes -
+                    R30ShadowReservedBytes.load(std::memory_order_relaxed))
+            {
+                ++R30ShadowBudgetRejects;
+                return nullptr;
+            }
+            R30ShadowPtr entry;
+            entry.Attach(new R30BufferShadow);
+            R30ShadowReservedBytes.fetch_add(desc.Size, std::memory_order_relaxed);
+            entry->size = desc.Size;
+            entry->usage = desc.Usage;
+            entry->pool = desc.Pool;
+            entry->indexFormat = indexFormat;
+            // D3DSPD_IUNKNOWN takes the interface pointer (not its address).
+            // D3D owns a ref on success; on failure our last ref refunds the reservation.
+            if (FAILED(resource->SetPrivateData(key, static_cast<IUnknown*>(entry.Get()),
+                    sizeof(IUnknown*), D3DSPD_IUNKNOWN)))
+                return nullptr;
+            return entry;
         }
 
         R30ShadowPtr R30EnsureVertexShadow(IDirect3DVertexBuffer9* buffer) noexcept try
         {
-            if (!buffer)
-                return nullptr;
             if (auto existing = R30FindVertexShadow(buffer))
                 return existing;
+            if (!R30IsGameBuffer(buffer, D3DRTYPE_VERTEXBUFFER))
+                return nullptr;
             D3DVERTEXBUFFER_DESC desc{};
             if (FAILED(buffer->GetDesc(&desc)) || !desc.Size ||
                 desc.Size > R30MaxShadowBytes)
                 return nullptr;
-            std::lock_guard<std::mutex> lock(R30ShadowRegistryMutex);
-            if (desc.Size > R30TotalShadowBudgetBytes -
-                    R30ShadowReservedBytes)
-            {
-                ++R30ShadowBudgetRejects;
-                return nullptr;
-            }
-            auto entry = std::make_shared<R30BufferShadow>();
-            entry->size = desc.Size;
-            entry->usage = desc.Usage;
-            entry->pool = desc.Pool;
-            auto [it, inserted] = R30VertexShadows.emplace(buffer, entry);
-            if (inserted)
-                R30ShadowReservedBytes += desc.Size;
-            return inserted ? entry : it->second;
+            return R30PublishShadow(buffer, R30VertexShadowKey, desc, D3DFMT_UNKNOWN);
         }
-        catch (...)
-        {
-            // Shadow registration is optional. Preserve successful native
-            // Create/Lock and let unobserved draw ranges fall back to R26.
-            return nullptr;
-        }
+        catch (...) { return nullptr; }
 
         R30ShadowPtr R30EnsureIndexShadow(IDirect3DIndexBuffer9* buffer) noexcept try
         {
-            if (!buffer)
-                return nullptr;
             if (auto existing = R30FindIndexShadow(buffer))
                 return existing;
+            if (!R30IsGameBuffer(buffer, D3DRTYPE_INDEXBUFFER))
+                return nullptr;
             D3DINDEXBUFFER_DESC desc{};
             if (FAILED(buffer->GetDesc(&desc)) || !desc.Size ||
                 desc.Size > R30MaxShadowBytes ||
-                (desc.Format != D3DFMT_INDEX16 &&
-                 desc.Format != D3DFMT_INDEX32))
+                (desc.Format != D3DFMT_INDEX16 && desc.Format != D3DFMT_INDEX32))
                 return nullptr;
-            std::lock_guard<std::mutex> lock(R30ShadowRegistryMutex);
-            if (desc.Size > R30TotalShadowBudgetBytes -
-                    R30ShadowReservedBytes)
-            {
-                ++R30ShadowBudgetRejects;
-                return nullptr;
-            }
-            auto entry = std::make_shared<R30BufferShadow>();
-            entry->size = desc.Size;
-            entry->usage = desc.Usage;
-            entry->pool = desc.Pool;
-            entry->indexFormat = desc.Format;
-            auto [it, inserted] = R30IndexShadows.emplace(buffer, entry);
-            if (inserted)
-                R30ShadowReservedBytes += desc.Size;
-            return inserted ? entry : it->second;
+            return R30PublishShadow(buffer, R30IndexShadowKey, desc, desc.Format);
         }
-        catch (...)
-        {
-            // Shadow registration is optional. Preserve successful native
-            // Create/Lock and let unobserved draw ranges fall back to R26.
-            return nullptr;
-        }
+        catch (...) { return nullptr; }
 
         void R30BeginObservedLock(const R30ShadowPtr& entry,
             UINT offset, UINT size, void* data, DWORD flags)
@@ -633,9 +668,8 @@ namespace OutRunVRStereo
                 !R30RangeValid(entry->valid, offset, offset + size))
             {
                 ++R30ShadowReadMisses;
-                if (!R30FirstShadowMissLogged)
+                if (!R30FirstShadowMissLogged.exchange(true, std::memory_order_relaxed))
                 {
-                    R30FirstShadowMissLogged = true;
                     spdlog::info(
                         "VR R30.6 BUFFER SHADOW: draw-time GPU Lock removed; an unobserved VB/IB range will fail open until the game's next write Lock/Unlock supplies CPU bytes");
                 }
@@ -733,23 +767,7 @@ namespace OutRunVRStereo
             return hr;
         }
 
-        ULONG __stdcall R30VertexBufferReleaseDest(
-            IDirect3DVertexBuffer9* buffer)
-        {
-            const ULONG refs =
-                R30VertexBufferReleaseHook.stdcall<ULONG>(buffer);
-            if (refs == 0)
-            {
-                std::lock_guard<std::mutex> lock(R30ShadowRegistryMutex);
-                const auto it = R30VertexShadows.find(buffer);
-                if (it != R30VertexShadows.end())
-                {
-                    R30ShadowReservedBytes -= it->second->size;
-                    R30VertexShadows.erase(it);
-                }
-            }
-            return refs;
-        }
+
 
         HRESULT __stdcall R30IndexBufferLockDest(
             IDirect3DIndexBuffer9* buffer, UINT offset, UINT size,
@@ -784,23 +802,7 @@ namespace OutRunVRStereo
             return hr;
         }
 
-        ULONG __stdcall R30IndexBufferReleaseDest(
-            IDirect3DIndexBuffer9* buffer)
-        {
-            const ULONG refs =
-                R30IndexBufferReleaseHook.stdcall<ULONG>(buffer);
-            if (refs == 0)
-            {
-                std::lock_guard<std::mutex> lock(R30ShadowRegistryMutex);
-                const auto it = R30IndexShadows.find(buffer);
-                if (it != R30IndexShadows.end())
-                {
-                    R30ShadowReservedBytes -= it->second->size;
-                    R30IndexShadows.erase(it);
-                }
-            }
-            return refs;
-        }
+
 
         template <typename Destination>
         bool R30PublishBufferHook(SafetyHookInline& hook, void* target,
@@ -834,10 +836,8 @@ namespace OutRunVRStereo
                 return false;
             std::lock_guard<std::mutex> lock(R30ShadowHookMutex);
             auto** vtable = *reinterpret_cast<void***>(buffer);
-            // Capture Lock only after both Unlock and Release can clean it up.
+            // Capture Lock only after Unlock can finish it; D3D owns entry lifetime.
             return vtable &&
-                R30PublishBufferHook(R30VertexBufferReleaseHook,
-                    vtable[R30BufferReleaseVtableIndex], R30VertexBufferReleaseDest) &&
                 R30PublishBufferHook(R30VertexBufferUnlockHook,
                     vtable[R30BufferUnlockVtableIndex], R30VertexBufferUnlockDest) &&
                 R30PublishBufferHook(R30VertexBufferLockHook,
@@ -855,8 +855,6 @@ namespace OutRunVRStereo
             std::lock_guard<std::mutex> lock(R30ShadowHookMutex);
             auto** vtable = *reinterpret_cast<void***>(buffer);
             return vtable &&
-                R30PublishBufferHook(R30IndexBufferReleaseHook,
-                    vtable[R30BufferReleaseVtableIndex], R30IndexBufferReleaseDest) &&
                 R30PublishBufferHook(R30IndexBufferUnlockHook,
                     vtable[R30BufferUnlockVtableIndex], R30IndexBufferUnlockDest) &&
                 R30PublishBufferHook(R30IndexBufferLockHook,
@@ -875,7 +873,7 @@ namespace OutRunVRStereo
                 device, length, usage, fvf, pool, out, shared);
             if (SUCCEEDED(hr) && out && *out &&
                 R30BufferShadowObserversAllowed.load(std::memory_order_acquire) &&
-                IsGameDevice(device) && R30EnsureVertexBufferHooks(*out))
+                device == StereoInstalledDevice.load(std::memory_order_acquire) && R30EnsureVertexBufferHooks(*out))
             {
                 const bool gameOwner =
                     OutRunVR::GameSemantic::ExternalOverlaySemanticDepth == 0;
@@ -912,7 +910,7 @@ namespace OutRunVRStereo
                 device, length, usage, format, pool, out, shared);
             if (SUCCEEDED(hr) && out && *out &&
                 R30BufferShadowObserversAllowed.load(std::memory_order_acquire) &&
-                IsGameDevice(device) && R30EnsureIndexBufferHooks(*out) &&
+                device == StereoInstalledDevice.load(std::memory_order_acquire) && R30EnsureIndexBufferHooks(*out) &&
                 R30BufferShadowCaptureArmed.load(std::memory_order_acquire) &&
                 OutRunVR::GameSemantic::ExternalOverlaySemanticDepth == 0)
                 R30EnsureIndexShadow(*out);
@@ -940,7 +938,7 @@ namespace OutRunVRStereo
             // R26/outer-hook failure retires optional work, not the native
             // forwarding trampolines: another thread may already be in a
             // detour but not yet have entered its original. Existing shadow
-            // entries are reclaimed by Release or at process exit.
+            // entries are reclaimed by the resource's native private-data lifetime.
             R30BufferShadowObserversAllowed.store(false, std::memory_order_release);
             R30BufferShadowCaptureArmed.store(false, std::memory_order_release);
         }
@@ -1178,44 +1176,41 @@ namespace OutRunVRStereo
                     0.0f, 1.0f, 1.0f, 1.0f }
             };
 
-            device->SetVertexShader(nullptr);
-            device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
-            device->SetPixelShader(shader);
-            device->SetTexture(0, source);
-            device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
-            device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
-            device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
-            device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
-            device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-            device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
-            device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
-            device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
-            device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
-            device->SetRenderState(D3DRS_ALPHABLENDENABLE,
-                additive ? TRUE : FALSE);
-            if (additive)
-            {
-                device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
-                device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
-                device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
-                device->SetRenderState(D3DRS_COLORWRITEENABLE,
-                    D3DCOLORWRITEENABLE_RED |
-                    D3DCOLORWRITEENABLE_GREEN |
-                    D3DCOLORWRITEENABLE_BLUE);
-            }
-            else
-            {
-                device->SetRenderState(D3DRS_COLORWRITEENABLE,
-                    D3DCOLORWRITEENABLE_RED |
-                    D3DCOLORWRITEENABLE_GREEN |
-                    D3DCOLORWRITEENABLE_BLUE |
-                    D3DCOLORWRITEENABLE_ALPHA);
-            }
-            device->SetPixelShaderConstantF(0, constant, 1);
+            // A successful Draw is not proof of the requested pixels when
+            // a preceding shader/texture/blend setter failed on just one eye.
+            if (FAILED(device->SetVertexShader(nullptr)) ||
+                FAILED(device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1)) ||
+                FAILED(device->SetPixelShader(shader)) ||
+                FAILED(device->SetTexture(0, source)) ||
+                FAILED(device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR)) ||
+                FAILED(device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR)) ||
+                FAILED(device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE)) ||
+                FAILED(device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP)) ||
+                FAILED(device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP)) ||
+                FAILED(device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE)) ||
+                FAILED(device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE)) ||
+                FAILED(device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE)) ||
+                FAILED(device->SetRenderState(D3DRS_STENCILENABLE, FALSE)) ||
+                FAILED(device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE)) ||
+                FAILED(device->SetRenderState(D3DRS_ALPHABLENDENABLE, additive ? TRUE : FALSE)))
+                return false;
+
+            if (additive &&
+                (FAILED(device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE)) ||
+                 FAILED(device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE)) ||
+                 FAILED(device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD))))
+                return false;
+            const DWORD colorWrite = D3DCOLORWRITEENABLE_RED |
+                D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE |
+                (additive ? 0 : D3DCOLORWRITEENABLE_ALPHA);
+            if (FAILED(device->SetRenderState(D3DRS_COLORWRITEENABLE, colorWrite)) ||
+                FAILED(device->SetPixelShaderConstantF(0, constant, 1)))
+                return false;
+
             const HRESULT hr = device->DrawPrimitiveUP(
                 D3DPT_TRIANGLESTRIP, 2, v, sizeof(R30GlowVertex));
-            device->SetTexture(0, nullptr);
-            return SUCCEEDED(hr);
+            const HRESULT unbindHr = device->SetTexture(0, nullptr);
+            return SUCCEEDED(hr) && SUCCEEDED(unbindHr);
         }
 
         bool R30CaptureSkyGlowSceneBeforeHud(
@@ -1277,8 +1272,10 @@ namespace OutRunVRStereo
             R30CaptureSkyGlowSceneBeforeHud(device);
         }
 
-        bool R30ApplyStereoSkyGlow(IDirect3DDevice9* device)
+        bool R30ApplyStereoSkyGlow(IDirect3DDevice9* device,
+            OutRunVR::StereoFailureReason& veto)
         {
+            veto = OutRunVR::StereoFailureNone;
             if (!device || Settings::SkyGlowFactor <= 0 ||
                 !StereoWanted() || !FrameHadWorldStereo ||
                 !FrameHadDuplicatedDraw || FrameRightDrawFailed ||
@@ -1339,12 +1336,14 @@ namespace OutRunVRStereo
             IDirect3DSurface9* savedRt = nullptr;
             IDirect3DSurface9* savedDepth = nullptr;
             D3DVIEWPORT9 savedViewport{};
+            RECT savedScissor{};
             if (FAILED(device->CreateStateBlock(
                     D3DSBT_ALL, &stateBlock)) ||
                 !stateBlock ||
                 FAILED(device->GetRenderTarget(0, &savedRt)) ||
                 !savedRt ||
-                FAILED(device->GetViewport(&savedViewport)))
+                FAILED(device->GetViewport(&savedViewport)) ||
+                FAILED(device->GetScissorRect(&savedScissor)))
             {
                 if (savedRt) savedRt->Release();
                 if (stateBlock) stateBlock->Release();
@@ -1362,6 +1361,8 @@ namespace OutRunVRStereo
             }
 
             bool ok = true;
+            bool liveCompositeAttempted = false;
+            IDirect3DTexture9* finalBlur[2]{};
             IDirect3DSurface9* eyeSurface[2]{
                 BackBuffer, RightEyeSurface
             };
@@ -1446,17 +1447,23 @@ namespace OutRunVRStereo
                         compositeSource = R30SkyGlow.temp[eye];
                 }
 
-                const float composite[4]{ 0.38f, 0, 0, 0 };
-                if (ok)
-                    ok = R30DrawSkyGlowPass(
-                        device, eyeSurface[eye],
-                        BackBufferDesc.Width,
-                        BackBufferDesc.Height,
-                        compositeSource,
-                        R30SkyGlow.composite, composite, true);
-
+                finalBlur[eye] = compositeSource; // borrowed; textures owned by R30SkyGlow
                 temp->Release();
                 reduced->Release();
+            }
+
+            // Stage both eyes' scratch passes before touching live pixels.
+            // The two final draws still cannot be atomic on D3D9. A failure
+            // during either must veto the *real* downstream stereo publisher.
+            const float composite[4]{ 0.38f, 0, 0, 0 };
+            for (int eye = 0; eye < 2 && ok; ++eye)
+            {
+                liveCompositeAttempted = true;
+                ok = R30DrawSkyGlowPass(
+                    device, eyeSurface[eye],
+                    BackBufferDesc.Width,
+                    BackBufferDesc.Height,
+                    finalBlur[eye], R30SkyGlow.composite, composite, true);
             }
 
             // Apply the captured pipeline state first, then explicitly restore
@@ -1476,6 +1483,8 @@ namespace OutRunVRStereo
             restoreOk =
                 SUCCEEDED(device->SetViewport(&savedViewport)) &&
                 restoreOk;
+            // The RT0 bind above invalidates the rect restored by D3DSBT_ALL.
+            restoreOk = SUCCEEDED(device->SetScissorRect(&savedScissor)) && restoreOk;
             savedRt->Release();
             if (savedDepth) savedDepth->Release();
             stateBlock->Release();
@@ -1497,12 +1506,20 @@ namespace OutRunVRStereo
                 return true;
             }
 
+            if (!restoreOk)
+                veto = OutRunVR::StereoFailureRestoreFailed;
+            else if (liveCompositeAttempted)
+                veto = OutRunVR::StereoFailureComposeFailed;
+            // A scratch-only failure with complete restoration is optional:
+            // no live eye was modified, so leave the original pair eligible.
             ++R30SkyGlowFailures;
             if (!R30FirstSkyGlowFailureLogged)
             {
                 R30FirstSkyGlowFailureLogged = true;
                 spdlog::warn(
-                    "VR SKY GLOW: stereo eye post-process failed; frame continues without enabling the stock mono glow chain");
+                    "VR SKY GLOW: stereo eye post-process failed; liveCompositeAttempted={} restore={} stereoVeto={}",
+                    liveCompositeAttempted ? 1 : 0, restoreOk ? 1 : 0,
+                    static_cast<unsigned>(veto));
             }
             return false;
         }
@@ -1520,8 +1537,8 @@ namespace OutRunVRStereo
             spdlog::info(
                 "VR R51: bufferShadow[armed={},writes={},hits={},misses={},discardInvalid={},drawReadLocks=0] xyzrhw[world={},hud={},hudWorldLock={},semanticHudAcceptedXyzrhw={},semanticUnknownRejected={},overlay2DAccepted={},overlay2DDraws={},rhwPromote={},rhwOnlyDepth={},zOnlyDepth={},atomicFallback={},depthPreserve={},bilateralFallback={}] screen[all={},hud2d={},perspectiveHud={},worldBillboard={},semanticHudAcceptedVs={},c64SameNode={},c64OtherNode={},c64NoNode={}] fingerprint[draws={},sameNode={},otherNode={},noNode={},scopeMismatch={}] projected[semantic={},missingPayload={},buildAttempts={},buildOk={},buildFail={}] registry[published={},registered={},consumed={},staleCleared={}] r44[ownedWvp={},groupReuse={},spatial={},flat={}] skyGlow[frames={},failures={},factor={},buffer={}x{}]",
                 R30BufferShadowCaptureArmed.load(std::memory_order_acquire) ? 1 : 0,
-                R30ShadowWrites, R30ShadowReadHits, R30ShadowReadMisses,
-                R30ShadowDiscardInvalidations,
+                R30ShadowWrites.load(std::memory_order_relaxed), R30ShadowReadHits.load(std::memory_order_relaxed),
+                R30ShadowReadMisses.load(std::memory_order_relaxed), R30ShadowDiscardInvalidations.load(std::memory_order_relaxed),
                 R30XyzrhwWorldEffectDraws, R30XyzrhwHudDraws,
                 R30XyzrhwWorldLockedHudDraws,
                 R47SemanticHudAccepted,
@@ -1576,13 +1593,16 @@ namespace OutRunVRStereo
                     device, sourceRect, destRect, destWindowOverride, dirtyRegion);
 
             R30MaybeLogTelemetry();
-            if (Settings::SkyGlowFactor > 0 &&
+            if (Settings::SkyGlowFactor > 0 && IsGameDevice(device) &&
                 StereoWanted() && FrameHadWorldStereo &&
                 FrameHadDuplicatedDraw &&
                 !FrameRightDrawFailed && !FrameStereoIncomplete)
             {
                 InternalPassScope guard;
-                R30ApplyStereoSkyGlow(device);
+                OutRunVR::StereoFailureReason veto = OutRunVR::StereoFailureNone;
+                if (!R30ApplyStereoSkyGlow(device, veto) &&
+                    veto != OutRunVR::StereoFailureNone)
+                    R9Poison(veto, "R30/SkyGlow bilateral commit");
             }
             return R30PresentR29Hook.stdcall<HRESULT>(
                 device, sourceRect, destRect,
@@ -5321,9 +5341,8 @@ namespace OutRunVRStereo
             const bool wasArmed = R30BufferShadowCaptureArmed.exchange(
                 true, std::memory_order_acq_rel);
             R30EnsureVertexShadow(vb);
-            if (!wasArmed && !R30FirstShadowArmLogged)
+            if (!wasArmed && !R30FirstShadowArmLogged.exchange(true, std::memory_order_relaxed))
             {
-                R30FirstShadowArmLogged = true;
                 spdlog::info(
                     "VR R30 BUFFER SHADOW: lazy capture armed only after a real XYZRHW VB draw; ordinary world buffers no longer pay per-Lock shadow memcpy cost");
             }
@@ -5441,9 +5460,8 @@ namespace OutRunVRStereo
                 true, std::memory_order_acq_rel);
             R30EnsureVertexShadow(vb);
             R30EnsureIndexShadow(ib);
-            if (!wasArmed && !R30FirstShadowArmLogged)
+            if (!wasArmed && !R30FirstShadowArmLogged.exchange(true, std::memory_order_relaxed))
             {
-                R30FirstShadowArmLogged = true;
                 spdlog::info(
                     "VR R30 BUFFER SHADOW: lazy capture armed only after a real XYZRHW VB/IB draw; ordinary world buffers no longer pay per-Lock shadow memcpy cost");
             }
@@ -7461,18 +7479,18 @@ namespace OutRunVRStereo
             }
 
             D3DVIEWPORT9 savedViewport{};
-            if (FAILED(device->GetViewport(&savedViewport)))
+            RECT savedScissor{};
+            // RT0 rebinding resets both rectangles, even when scissoring is
+            // disabled. Capture before owning LEFT so rejection is side-effect free.
+            if (FAILED(device->GetViewport(&savedViewport)) ||
+                FAILED(device->GetScissorRect(&savedScissor)))
                 return E_NOTIMPL;
 
             OutRunVR::D3D9ResetTrace::Snapshot lensResetTrace{};
-            RECT lensPreDrawScissor{};
-            bool lensPreDrawScissorValid = false;
+            const RECT& lensPreDrawScissor = savedScissor;
+            const bool lensPreDrawScissorValid = true;
             if (lensPhysicalCandidate)
-            {
                 lensResetTrace = OutRunVR::D3D9ResetTrace::Read();
-                lensPreDrawScissorValid =
-                    SUCCEEDED(device->GetScissorRect(&lensPreDrawScissor));
-            }
 
             R30LensTransactionTrace lensTransaction{};
             lensTransaction.Begin(lensPhysicalCandidate, TopLevelDrawSerial(),
@@ -7704,6 +7722,11 @@ namespace OutRunVRStereo
                 }
                 if (SUCCEEDED(rightHr))
                 {
+                    lensTransaction.rightStage = "RIGHT_SCISSOR";
+                    rightHr = device->SetScissorRect(&savedScissor);
+                }
+                if (SUCCEEDED(rightHr))
+                {
                     lensTransaction.rightStage = "RIGHT_WVP";
                     lensTransaction.rightWvpAttempted = true;
                     lensTransaction.rightWvpOk =
@@ -7727,6 +7750,10 @@ namespace OutRunVRStereo
                 lensTransaction.rightResultHr = rightHr;
                 restoreOk = RestoreRightPassState(device, savedRt, savedDepth,
                     savedViewport, original, true);
+                // RestoreRightPassState rebinds RT0 and therefore resets the
+                // rect again. Attempt restoration even on an earlier failure.
+                if (FAILED(device->SetScissorRect(&savedScissor)))
+                    restoreOk = false;
                 lensTransaction.restoreAttempted = true;
                 lensTransaction.restoreOk = restoreOk;
                 if (lensTransaction.sample) lensTransaction.post.Capture(device);
@@ -9425,15 +9452,15 @@ namespace OutRunVRStereo
             return false;
         }
 
-        DWORD WINAPI R30InstallThread(void*)
+        DWORD WINAPI R30InstallThread(void*) noexcept try
         {
             using State = OutRunVR::RuntimeEligibility::InstallState;
             R30InstallState.store(State::Pending, std::memory_order_release);
 
             for (int attempt = 0; attempt < 4800; ++attempt)
             {
-                if (Game::D3DDevice_ptr && *Game::D3DDevice_ptr)
-                    R30InstallBufferCreationHooks(*Game::D3DDevice_ptr);
+                if (auto* game = StereoInstalledDevice.load(std::memory_order_acquire))
+                    R30InstallBufferCreationHooks(game);
 
                 const auto r29 = R26InstallState.load(
                     std::memory_order_acquire);
@@ -9497,6 +9524,15 @@ namespace OutRunVRStereo
             HookManager::ReportAsyncResult("OpenXRVRStereoR30HUD", false);
             spdlog::error(
                 "VR R30 HUD: timed out waiting for R29; R29 remains active");
+            return 0;
+        }
+        catch (...)
+        {
+            if (!R30OverlayCallbacksArmed())
+            {
+                R30RollbackHooks();
+                try { HookManager::ReportAsyncResult("OpenXRVRStereoR30HUD", false); } catch (...) {}
+            }
             return 0;
         }
 

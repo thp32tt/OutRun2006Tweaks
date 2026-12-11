@@ -83,6 +83,11 @@ namespace OutRunVRStereo
 		constexpr std::uint32_t R9InstallFailed = 2;
 		std::atomic<std::uint32_t> R9InstallState{R9InstallPending};
 
+		bool R9PolicyReady() noexcept
+		{
+			return R9InstallState.load(std::memory_order_acquire) == R9InstallReady;
+		}
+
 		IDirect3DSurface9* R9MainDepthIdentity = nullptr;
 		IDirect3DSurface9* R9DeferredDepthIdentity = nullptr;
 		IDirect3DSurface9* R9MonoSurface = nullptr;
@@ -163,23 +168,6 @@ namespace OutRunVRStereo
 			return surface && SUCCEEDED(surface->GetDesc(&desc));
 		}
 
-		void R9LogSurface(const char* label, IDirect3DSurface9* surface)
-		{
-			D3DSURFACE_DESC d{};
-			if (R9GetDesc(surface, d))
-			{
-				spdlog::info("VR R9 diag: {} ptr=0x{:08x} {}x{} fmt={} msaa={} q={}",
-					label, static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(surface)),
-					d.Width, d.Height, static_cast<int>(d.Format),
-					static_cast<int>(d.MultiSampleType), d.MultiSampleQuality);
-			}
-			else
-			{
-				spdlog::info("VR R9 diag: {} ptr=0x{:08x} <null/unavailable>",
-					label, static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(surface)));
-			}
-		}
-
 		void R9ReleaseMonoResources()
 		{
 			ReleaseCom(R9MonoDepth);
@@ -225,6 +213,15 @@ namespace OutRunVRStereo
 				static_cast<int>(desc.MultiSampleType), desc.MultiSampleQuality,
 				R9MainDepthGeneration);
 			return true;
+		}
+
+		// R23's passive first Clear bypasses R9's Clear callback. Both clear
+		// owners use the same game-thread bootstrap before evaluating lineage.
+		void R9ObserveInitialMainClearDepth(bool fullMainColorClear)
+		{
+			if (fullMainColorClear && !R9MainDepthKnown && !R9DeferredDepth &&
+				TrackedDepthStencil && R9CaptureMainDepth(TrackedDepthStencil, "first-main-clear"))
+				R9ExpectMainDepthAfterReset = false;
 		}
 
 		bool R9EnsureMonoResources(IDirect3DDevice9* device)
@@ -453,6 +450,9 @@ namespace OutRunVRStereo
 
 		HRESULT __stdcall SetDepthStencilSurfaceDestR9(IDirect3DDevice9* device, IDirect3DSurface9* surface)
 		{
+			if (!R9PolicyReady())
+				return R9SetDepthCallbackHook.stdcall<HRESULT>(device, surface);
+
 			if (!IsGameDevice(device) || InternalStereoPass)
 				return SetDepthStencilSurfaceHook.stdcall<HRESULT>(device, surface);
 			++R9DepthCalls;
@@ -528,10 +528,13 @@ namespace OutRunVRStereo
 
 		HRESULT __stdcall SetRenderTargetDestR9(IDirect3DDevice9* device, DWORD index, IDirect3DSurface9* surface)
 		{
-			++R9RtCalls;
+			if (!R9PolicyReady())
+				return R9SetRenderTargetCallbackHook.stdcall<HRESULT>(device, index, surface);
+
 			const HRESULT hr = R9SetRenderTargetCallbackHook.stdcall<HRESULT>(device, index, surface);
 			if (!IsGameDevice(device) || InternalStereoPass || FAILED(hr) || index != 0)
 				return hr;
+			++R9RtCalls;
 			if (surface == BackBuffer && R9DeferredDepth && TrackedDepthStencil == R9MainDepthIdentity)
 			{
 				R9DeferredDepth = false;
@@ -544,6 +547,9 @@ namespace OutRunVRStereo
 		HRESULT __stdcall ClearDestR9(IDirect3DDevice9* device, DWORD count, const D3DRECT* rects,
 			DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 		{
+			if (!R9PolicyReady())
+				return R9ClearCallbackHook.stdcall<HRESULT>(device, count, rects, flags, color, z, stencil);
+
 			if (!IsGameDevice(device) || InternalStereoPass)
 				return R9ClearCallbackHook.stdcall<HRESULT>(device, count, rects, flags, color, z, stencil);
 			++R9ClearCalls;
@@ -575,6 +581,11 @@ namespace OutRunVRStereo
 				return originalHr;
 			}
 
+			// Adopt an existing depth binding on the game callback only, at a
+			// main-target full clear. The worker must not read unowned COM refs.
+			if (!R9MainDepthKnown)
+				R9ObserveInitialMainClearDepth(!AnyAuxRenderTargetActive() &&
+					(flags & D3DCLEAR_TARGET) && ClearCoversStereoBackbuffer(device, count, rects));
 			if (R9DeferredDepth || !R9CurrentDepthCanMirror())
 			{
 				const HRESULT hr = ClearHook.stdcall<HRESULT>(device, count, rects, flags, color, z, stencil);
@@ -630,6 +641,9 @@ namespace OutRunVRStereo
 		template <typename ActualDraw, typename LegacyDraw>
 		HRESULT R9ExecuteDraw(IDirect3DDevice9* device, ActualDraw&& actualDraw, LegacyDraw&& legacyDraw, const char* site)
 		{
+			if (!R9PolicyReady())
+				return legacyDraw();
+
 			if (!IsGameDevice(device) || InternalStereoPass)
 				return legacyDraw();
 			++R9DrawCalls;
@@ -766,6 +780,9 @@ namespace OutRunVRStereo
 		HRESULT __stdcall PresentDestR9(IDirect3DDevice9* device, const RECT* sourceRect,
 			const RECT* destRect, HWND destWindowOverride, const RGNDATA* dirtyRegion)
 		{
+			if (!R9PolicyReady())
+				return R9PresentCallbackHook.stdcall<HRESULT>(device, sourceRect, destRect, destWindowOverride, dirtyRegion);
+
 			if (!IsGameDevice(device))
 				return PresentHook.stdcall<HRESULT>(device, sourceRect, destRect, destWindowOverride, dirtyRegion);
 			++R9PresentCalls;
@@ -780,6 +797,11 @@ namespace OutRunVRStereo
 			}
 
 			const bool stereoRequested = StereoWanted() && R9StereoSeeded;
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+			constexpr bool R9UseDedicatedOwnership = true;
+#else
+			constexpr bool R9UseDedicatedOwnership = false;
+#endif
 			const bool directOnly = R9DirectOnlyTransport();
 			const std::uint32_t pendingFrameId = stereoRequested ? NextStereoFrameId() : 0;
 			bool composedStereo = false;
@@ -792,10 +814,11 @@ namespace OutRunVRStereo
 
 			if (frameEligible)
 			{
-				directTransport = ResolveDirectTransport(device, pendingFrameId);
+				directTransport = ResolvePresentDirectTransport(device, pendingFrameId);
 				if (directTransport)
 				{
-					++DirectTransportFrames;
+					if (!R9UseDedicatedOwnership)
+						++DirectTransportFrames;
 					composedStereo = true;
 					pendingPoseSequence = FrameStereoPoseSequence;
 					if (!HostDirectTransportReady() && !directOnly)
@@ -871,9 +894,13 @@ namespace OutRunVRStereo
 			MaybeLogSummary();
 			LARGE_INTEGER presentStart{};
 			QueryPerformanceCounter(&presentStart);
-			if (stereoRequested && !holdVerifiedStereo && (!directOnly || directTransport))
+			// Only classic capture needs a pre-Present correlation marker. A
+			// direct attempt must not expose handles or evict the last good frame.
+			const bool prePresentMarker = R9UseDedicatedOwnership
+				? (!directOnly && !directTransport) : (!directOnly || directTransport);
+			if (stereoRequested && !holdVerifiedStereo && prePresentMarker)
 				PublishRenderFrame(OutRunVR::StereoSbsFallbackMono, pendingFrameId, pendingPoseSequence,
-					presentStart.QuadPart, FrameFailureReason, nullptr, true, directTransport);
+					presentStart.QuadPart, FrameFailureReason, nullptr, true, !R9UseDedicatedOwnership && directTransport);
 
 			const HRESULT rawPresentHr = PresentHook.stdcall<HRESULT>(device, sourceRect, destRect, destWindowOverride, dirtyRegion);
 			const HRESULT hr = OutRunVRD3D9ExUpgradeR13::NormalizeLegacyPresentResult(
@@ -898,6 +925,21 @@ namespace OutRunVRStereo
 					static_cast<unsigned>(FrameFailureReason),
 					static_cast<unsigned>(rawPresentHr),
 					static_cast<unsigned>(hr), presentStart.QuadPart);
+
+			// Present submits the eye copies. The existing non-FLUSH EVENT gate
+			// both proves completion and transfers this exact slot to the host.
+			// No metadata, including Frame.v2, may advertise the slot earlier.
+			const bool directDeferred = R9UseDedicatedOwnership && directTransport &&
+				(!composedStereo || FAILED(hr) || FrameStereoIncomplete ||
+				 !DirectTransportFrameReadyAfterPresent(pendingFrameId));
+			if (directDeferred)
+			{
+				composedStereo = false;
+				directTransport = false;
+				++DirectTransportFallbacks;
+			}
+			else if (R9UseDedicatedOwnership && directTransport)
+				++DirectTransportFrames;
 
 			if (composedStereo && SUCCEEDED(hr) && !FrameStereoIncomplete)
 			{
@@ -929,12 +971,13 @@ namespace OutRunVRStereo
 				if (FrameFailureReason != OutRunVR::StereoFailureNone)
 					R9LogFirstFailure("Present/fallback", hr);
 				const std::uint32_t fallback = stereoRequested ? OutRunVR::StereoSbsFallbackMono : OutRunVR::StereoDisabled;
-				if (!holdVerifiedStereo)
+				if (!holdVerifiedStereo && !directDeferred &&
+					!(R9UseDedicatedOwnership && directOnly && frameEligible))
 					PublishStereoState(fallback, false, 0, 0);
 				// In DirectGPU-only mode, do not overwrite the bounded frame ring
 				// with classic fallback descriptors while the host still needs to
 				// consume/ACK one of the initial shared-eye frames.
-				if (!holdVerifiedStereo && (!directOnly || !stereoRequested || directTransport))
+				if (!holdVerifiedStereo && !directDeferred && (!directOnly || !stereoRequested || directTransport))
 					PublishRenderFrame(fallback, 0, 0, presentStart.QuadPart, FrameFailureReason, nullptr);
 			}
 
@@ -974,6 +1017,8 @@ namespace OutRunVRStereo
 		{
 			if (!IsGameDevice(device))
 				return R9ResetCallbackHook.stdcall<HRESULT>(device, params);
+			if (!R9PolicyReady())
+				return R9ResetCallbackHook.stdcall<HRESULT>(device, params);
 
 			R9ReleaseMonoResources();
 			R9ReleaseDepthIdentity();
@@ -1008,8 +1053,7 @@ namespace OutRunVRStereo
 			{
 				// Disable new entries, but keep the original trampoline available
 				// to any detour that has already entered on the game thread.
-				if (*hook && hook->enabled())
-					[[maybe_unused]] const auto result = hook->disable();
+				OutRunVR::RetirePublishedHook(*hook);
 			}
 		}
 
@@ -1054,20 +1098,14 @@ namespace OutRunVRStereo
 				}
 			}
 
-			if (TrackedDepthStencil)
-				R9CaptureMainDepth(TrackedDepthStencil, "policy-install");
-			else
-				R9MainDepthKnown = false;
 			R9InstallState.store(R9InstallReady, std::memory_order_release);
 			spdlog::info(
 				"VR R9 FINAL TEST: callback policy ACTIVE build={} depthHook=detour-callback monoFallback=shadow fullClearSeed=required nullDepth=mirrored transactional=READY",
 				R9BuildId);
-			R9LogSurface("initial RT", TrackedRenderTarget);
-			R9LogSurface("initial DS", TrackedDepthStencil);
 			return true;
 		}
 
-		DWORD WINAPI R9InstallThread(void*)
+		DWORD WINAPI R9InstallThread(void*) noexcept try
 		{
 			for (int attempt = 0; attempt < 4800; ++attempt)
 			{
@@ -1092,6 +1130,12 @@ namespace OutRunVRStereo
 			}
 			R9InstallState.store(R9InstallFailed, std::memory_order_release);
 			spdlog::warn("VR R9 FINAL TEST: R7 transactional install did not become ready; policy not installed");
+			return 0;
+		}
+		catch (...)
+		{
+			if (!R9PolicyReady())
+				R9RollbackCallbackPolicy();
 			return 0;
 		}
 

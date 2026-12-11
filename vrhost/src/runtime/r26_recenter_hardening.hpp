@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <mutex>
 
 #ifdef xrPollEvent
 #undef xrPollEvent
@@ -32,6 +33,10 @@
 
 namespace OutRunVrR26RecenterHardening
 {
+    // Serializes the rare F10 accept/apply/complete/abandon transactions.
+    // The XR frame loop owns spatial state. Idle frames take no ownership lock.
+    inline std::mutex GameOwnershipMutex;
+    inline bool HostExiting = false;
     inline bool PendingFocusRecenter = false;
     inline XrSession PendingFocusSession = XR_NULL_HANDLE;
     inline constexpr std::uint32_t ApplicationRecenterSourceGame = 1u << 0;
@@ -51,14 +56,12 @@ namespace OutRunVrR26RecenterHardening
     inline std::uint64_t StaleGameRequestsDropped = 0;
     inline std::uint64_t StaleAcceptedGameRequestsDropped = 0;
     inline std::uint64_t SessionGameRequestsRequeued = 0;
-    inline std::uint64_t PostAckOwnershipLosses = 0;
     inline std::uint64_t AnchoredStartupFallbacks = 0;
     inline bool FirstReferenceChangeLogged = false;
     inline bool FirstFocusRecenterLogged = false;
     inline bool FirstStaleGameRequestLogged = false;
     inline bool FirstStaleAcceptedGameRequestLogged = false;
     inline bool FirstSessionGameRequestRequeuedLogged = false;
-    inline bool FirstPostAckOwnershipLossLogged = false;
     inline bool FirstAnchoredFallbackLogged = false;
 
     inline XrVector3f RotateVector(const XrQuaternionf& q,
@@ -83,7 +86,7 @@ namespace OutRunVrR26RecenterHardening
         FallbackAnchor = {};
     }
 
-    inline void ResetSessionState() noexcept
+    inline void RequeuePendingGameRequestLocked() noexcept
     {
         // If this session dies after the host accepted an F10 request but before
         // a visible post-recenter submission, return that request to the shared
@@ -91,7 +94,7 @@ namespace OutRunVrR26RecenterHardening
         // though appliedId never advanced. The next session will revalidate the
         // requester PID before accepting it again.
         const LONG pending =
-            PendingGameRequestId.load(std::memory_order_acquire);
+            PendingGameRequestId.exchange(0, std::memory_order_acq_rel);
         if (pending != 0)
         {
             auto& channel = OutRunVR::RecenterIpc::SharedChannel();
@@ -109,14 +112,26 @@ namespace OutRunVrR26RecenterHardening
             }
         }
 
+        PendingGameRequesterPid.store(0, std::memory_order_release);
+        PendingGameTargetGeneration.store(0, std::memory_order_release);
+    }
+
+    inline void AbandonPendingGameRequestOnHostExit() noexcept
+    {
+        std::lock_guard<std::mutex> lock(GameOwnershipMutex);
+        HostExiting = true;
+        RequeuePendingGameRequestLocked();
+    }
+
+    inline void ResetSessionState() noexcept
+    {
+        std::lock_guard<std::mutex> lock(GameOwnershipMutex);
+        RequeuePendingGameRequestLocked();
         PendingFocusRecenter = false;
         PendingFocusSession = XR_NULL_HANDLE;
-        PendingGameRequestId.store(0, std::memory_order_release);
-        PendingGameRequesterPid.store(0, std::memory_order_release);
         PendingApplicationRecenter.store(false, std::memory_order_release);
         PendingApplicationRecenterSources.store(0, std::memory_order_release);
         ApplicationSpaceGeneration.store(0, std::memory_order_release);
-        PendingGameTargetGeneration.store(0, std::memory_order_release);
         InvalidateFallbackAnchor();
     }
 
@@ -201,8 +216,8 @@ namespace OutRunVrR26RecenterHardening
     {
         const std::uint64_t target =
             PendingGameTargetGeneration.load(std::memory_order_acquire);
-        return target == 0 ||
-            ApplicationSpaceGeneration.load(std::memory_order_acquire) >= target;
+        return target != 0 &&
+            ApplicationSpaceGeneration.load(std::memory_order_acquire) == target;
     }
 
     // Apply a real application-space recenter. The new LOCAL space is created
@@ -216,44 +231,20 @@ namespace OutRunVrR26RecenterHardening
         if (!PendingApplicationRecenter.load(std::memory_order_acquire))
             return true;
 
+        std::lock_guard<std::mutex> lock(GameOwnershipMutex);
+        if (HostExiting) return false;
         const std::uint32_t pendingSources =
             PendingApplicationRecenterSources.load(std::memory_order_acquire);
-        if ((pendingSources & ApplicationRecenterSourceGame) != 0)
-        {
-            const LONG requestId =
-                PendingGameRequestId.load(std::memory_order_acquire);
-            const DWORD requesterPid =
-                PendingGameRequesterPid.load(std::memory_order_acquire);
-            DWORD currentGamePid = 0;
-            if (!RequesterMatchesCurrentGameProcess(
-                    requesterPid, currentGamePid))
-            {
-                if (!requesterPid || currentGamePid != 0)
-                {
-                    DropAcceptedGameRequest(
-                        requestId, requesterPid, currentGamePid);
-                    if (!PendingApplicationRecenter.load(
-                            std::memory_order_acquire))
-                        return true;
-                }
-                else if ((pendingSources & ApplicationRecenterSourceFocus) == 0)
-                {
-                    // Do not move LOCAL on behalf of a game request whose
-                    // process ownership is temporarily unverifiable. A focus
-                    // recenter may still proceed independently.
-                    return false;
-                }
-            }
-        }
-
-        // Re-read sources after possibly dropping an obsolete game request.
-        const std::uint32_t remainingSources =
-            PendingApplicationRecenterSources.load(std::memory_order_acquire);
-        const bool automaticFocusOnly =
-            (remainingSources & ApplicationRecenterSourceFocus) != 0 &&
-            (remainingSources & ApplicationRecenterSourceGame) == 0;
-        if (automaticFocusOnly && !automaticFocusVisible)
-            return false;
+        const bool focusPending = (pendingSources & ApplicationRecenterSourceFocus) != 0;
+        const LONG requestId = PendingGameRequestId.load(std::memory_order_acquire);
+        // A focus move can supersede a manual LOCAL before its visible
+        // submission. Revalidate that request too, even if previously applied.
+        const bool gameOwned = requestId && PendingGameRequestOwnedByCurrentProcess(requestId);
+        const bool applyManual = gameOwned && (pendingSources & ApplicationRecenterSourceGame) != 0;
+        // An already applied F10 can follow a real focus generation, but must
+        // not cause another LOCAL mutation while only ineligible focus waits.
+        if (!applyManual && !(focusPending && automaticFocusVisible))
+            return !PendingApplicationRecenter.load(std::memory_order_acquire);
         const XrSpace base = OutRunVrFinalTest::BaseLocalSpace != XR_NULL_HANDLE
             ? OutRunVrFinalTest::BaseLocalSpace : localSpace;
         if (session == XR_NULL_HANDLE || viewSpace == XR_NULL_HANDLE ||
@@ -266,11 +257,14 @@ namespace OutRunVrR26RecenterHardening
         constexpr XrSpaceLocationFlags need =
             XR_SPACE_LOCATION_ORIENTATION_VALID_BIT |
             XR_SPACE_LOCATION_POSITION_VALID_BIT;
-        if ((location.locationFlags & need) != need ||
-            !OutRunVrRecenterGeneration::FocusPoseReady(
-                automaticFocusOnly, automaticFocusVisible,
+        if ((location.locationFlags & need) != need)
+            return false;
+        const bool applyFocus = focusPending &&
+            OutRunVrRecenterGeneration::FocusPoseReady(
+                true, automaticFocusVisible,
                 (location.locationFlags & XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT) != 0,
-                (location.locationFlags & XR_SPACE_LOCATION_POSITION_TRACKED_BIT) != 0))
+                (location.locationFlags & XR_SPACE_LOCATION_POSITION_TRACKED_BIT) != 0);
+        if (!applyManual && !applyFocus)
             return false;
 
         XrReferenceSpaceCreateInfo create{ XR_TYPE_REFERENCE_SPACE_CREATE_INFO };
@@ -289,8 +283,14 @@ namespace OutRunVrR26RecenterHardening
         if (generation == 0)
             generation =
                 ApplicationSpaceGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
-        PendingApplicationRecenter.store(false, std::memory_order_release);
-        PendingApplicationRecenterSources.store(0, std::memory_order_release);
+        // Only a verified manual application mints its completion receipt.
+        // A focus-only LOCAL never spends or satisfies an unverifiable F10.
+        PendingGameTargetGeneration.store(gameOwned ? generation : 0, std::memory_order_release);
+        std::uint32_t remaining = focusPending && !applyFocus ? ApplicationRecenterSourceFocus : 0;
+        if (!gameOwned && PendingGameRequestId.load(std::memory_order_acquire) != 0)
+            remaining |= ApplicationRecenterSourceGame;
+        PendingApplicationRecenterSources.store(remaining, std::memory_order_release);
+        PendingApplicationRecenter.store(remaining != 0, std::memory_order_release);
         InvalidateFallbackAnchor();
 
         // Never destroy the immutable runtime LOCAL. Old application-created
@@ -404,32 +404,6 @@ namespace OutRunVrR26RecenterHardening
         }
     }
 
-    inline bool RecoverLostGameRequestOwnershipAfterAck(
-        OutRunVR::RecenterIpc::Channel& channel, LONG requestId) noexcept
-    {
-        if (requestId == 0 ||
-            PendingGameRequestId.load(std::memory_order_acquire) == requestId)
-            return false;
-
-        // Session teardown can race the accept path after host-local ownership
-        // is published but before the shared ACK. If teardown clears the local
-        // record first, the late ACK would otherwise suppress the request even
-        // though no session owns it. Requeue only when this request is still the
-        // latest shared sequence; a newer publication safely supersedes it.
-        const bool requeued = channel.RequeueReceived(requestId);
-        ++PostAckOwnershipLosses;
-        if (!FirstPostAckOwnershipLossLogged)
-        {
-            FirstPostAckOwnershipLossLogged = true;
-            std::cerr
-                << "[R50 recenter] host-local ownership disappeared after shared ACK requestId="
-                << requestId << " recovery="
-                << (requeued ? "requeued" : "already-requeued-or-superseded")
-                << "\n";
-        }
-        return true;
-    }
-
     inline XrResult XRAPI_CALL PollEvent(XrInstance instance,
         XrEventDataBuffer* eventData) noexcept
     {
@@ -440,6 +414,11 @@ namespace OutRunVrR26RecenterHardening
             auto& channel = OutRunVR::RecenterIpc::SharedChannel();
             if (channel.Pending(requestId, requesterPid))
             {
+                std::lock_guard<std::mutex> lock(GameOwnershipMutex);
+                // Re-read while serialized with terminal abandonment; a
+                // snapshot taken before the lock is not an ownership grant.
+                if (HostExiting || !channel.Pending(requestId, requesterPid))
+                    return XR_EVENT_UNAVAILABLE;
                 DWORD currentGamePid = 0;
                 if (!RequesterMatchesCurrentGameProcess(
                         requesterPid, currentGamePid))
@@ -457,12 +436,10 @@ namespace OutRunVrR26RecenterHardening
                     // Received means only that the host accepted ownership. Applied
                     // is deliberately deferred until EndFrame succeeds after the
                     // LOCAL anchor invalidation/rebuild cycle.
-                    const std::uint64_t targetGeneration =
-                        ApplicationSpaceGeneration.load(std::memory_order_acquire) + 1;
                     PendingGameRequesterPid.store(
                         requesterPid, std::memory_order_release);
                     PendingGameTargetGeneration.store(
-                        targetGeneration, std::memory_order_release);
+                        0, std::memory_order_release);
 
                     // Publish host-local ownership before acknowledging the
                     // shared request. If session teardown occurs after the ACK,
@@ -474,9 +451,6 @@ namespace OutRunVrR26RecenterHardening
                     QueueApplicationRecenter(ApplicationRecenterSourceGame);
                     WriteSyntheticLocalChange(eventData, XR_NULL_HANDLE);
                     channel.MarkReceived(requestId);
-                    if (RecoverLostGameRequestOwnershipAfterAck(
-                            channel, requestId))
-                        return XR_EVENT_UNAVAILABLE;
                     ++GameRequestsReceived;
                     std::cerr
                         << "[R28 recenter] F10 request received requestId="
@@ -554,32 +528,42 @@ namespace OutRunVrR26RecenterHardening
         return "other-layer";
     }
 
-    inline bool CompletePendingGameRequestAfterVisibleProjection() noexcept
+    struct GameSubmissionTicket
     {
-        const LONG pending =
-            PendingGameRequestId.load(std::memory_order_acquire);
-        if (pending == 0 ||
-            !PendingGameRequestOwnedByCurrentProcess(pending) ||
-            !ApplicationRecenterAppliedForPendingGameRequest())
-            return false;
+        LONG requestId;
+        std::uint64_t generation;
+    };
 
-        if (!ClearPendingGameRequest(pending))
-            return false;
+    inline GameSubmissionTicket PendingGameSubmissionTicket() noexcept
+    {
+        const LONG id = PendingGameRequestId.load(std::memory_order_acquire);
+        if (!id) return {};
+        std::lock_guard<std::mutex> lock(GameOwnershipMutex);
+        return {PendingGameRequestId.load(std::memory_order_acquire),
+            PendingGameTargetGeneration.load(std::memory_order_acquire)};
+    }
 
+    inline bool CompletePendingGameRequestAfterVisibleProjection(GameSubmissionTicket ticket) noexcept
+    {
+        if (!ticket.requestId || !ticket.generation || !OutRunVrFinalTest::LastSubmittedInLocal)
+            return false;
+        std::lock_guard<std::mutex> lock(GameOwnershipMutex);
+        if (!PendingGameRequestOwnedByCurrentProcess(ticket.requestId) ||
+            ticket.generation != PendingGameTargetGeneration.load(std::memory_order_acquire) ||
+            !ApplicationRecenterAppliedForPendingGameRequest() ||
+            !ClearPendingGameRequest(ticket.requestId))
+            return false;
         auto& channel = OutRunVR::RecenterIpc::SharedChannel();
-        channel.MarkApplied(pending);
+        channel.MarkApplied(ticket.requestId);
         ++GameRequestsApplied;
         InvalidateFallbackAnchor();
-        std::cerr
-            << "[R45 recenter] requestId=" << pending
-            << " completed by fresh visible DirectGPU projection; fast path remained live\n";
         return true;
     }
 
     inline XrResult XRAPI_CALL EndFrame(XrSession session,
         const XrFrameEndInfo* endInfo) noexcept
     {
-        const LONG pending = PendingGameRequestId.load(std::memory_order_acquire);
+        const auto ticket = PendingGameSubmissionTicket();
 
         const auto serialBefore =
             OutRunVrR23RuntimeHardening::SubmissionSerial.load(std::memory_order_acquire);
@@ -612,25 +596,15 @@ namespace OutRunVrR26RecenterHardening
         const bool visibleSubmission =
             OutRunVrR23RuntimeHardening::SubmissionSerial.load(std::memory_order_acquire) != serialBefore &&
             OutRunVrR23RuntimeHardening::LastSubmittedLayer.load(std::memory_order_relaxed);
-        if (pending != 0 && visibleSubmission &&
-            PendingGameRequestOwnedByCurrentProcess(pending) &&
-            ApplicationRecenterAppliedForPendingGameRequest() &&
-            XR_SUCCEEDED(result) && !r24ViewFallback &&
-            (anchoredStartup || (endInfo && endInfo->layerCount > 0)))
+        if (ticket.requestId && visibleSubmission && result == XR_SUCCESS && !r24ViewFallback &&
+            (anchoredStartup || (endInfo && endInfo->layerCount > 0)) &&
+            CompletePendingGameRequestAfterVisibleProjection(ticket))
         {
-            if (!ClearPendingGameRequest(pending))
-                return result;
-            auto& channel = OutRunVR::RecenterIpc::SharedChannel();
-            channel.MarkApplied(pending);
-            ++GameRequestsApplied;
-            std::cerr
-                << "[R28 recenter] requestId=" << pending
-                << " path=" << (anchoredStartup ?
-                    "local-live-fallback" : IncomingPath(endInfo))
-                << " anchorUpdated=1 submitSuccess=1 appliedId="
-                << pending << "\n";
+            std::cerr << "[R28 recenter] requestId=" << ticket.requestId
+                << " path=" << (anchoredStartup ? "local-live-fallback" : IncomingPath(endInfo))
+                << " visible LOCAL generation=" << ticket.generation << "\n";
         }
-        else if (pending != 0 && r24ViewFallback)
+        else if (ticket.requestId && r24ViewFallback)
         {
             // Do not claim completion for a head-locked R24 emergency/fallback
             // quad. Keep the request pending until a LOCAL/projection path or the

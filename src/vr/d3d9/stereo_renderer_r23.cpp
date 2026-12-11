@@ -417,6 +417,9 @@ namespace OutRunVRStereo
             const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z,
             DWORD stencil)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R23InstallState))
+                return R23ClearR22Hook.stdcall<HRESULT>(device, count, rects, flags, color, z, stencil);
+
             if (!IsGameDevice(device) || InternalStereoPass)
                 return R23ClearR22Hook.stdcall<HRESULT>(
                     device, count, rects, flags, color, z, stencil);
@@ -474,6 +477,8 @@ namespace OutRunVRStereo
 
             const bool fullGameClear = TrackedGameClearCoversBackbuffer(
                 count, rects, actual);
+            R9ObserveInitialMainClearDepth(!mrtActive && fullGameClear &&
+                (flags & D3DCLEAR_TARGET) != 0);
             R23ObservePassiveDepthClear(device, actual, count, rects,
                 flags, z, stencil, hr);
 
@@ -560,7 +565,8 @@ namespace OutRunVRStereo
         HRESULT __stdcall DrawPrimitiveDestR23(IDirect3DDevice9* device,
             D3DPRIMITIVETYPE type, UINT startVertex, UINT primitiveCount)
         {
-            R23BeforeTopLevelDraw(device);
+            if (OutRunVR::RuntimeEligibility::IsReady(R23InstallState))
+                R23BeforeTopLevelDraw(device);
             return R23DrawPrimitiveR22Hook.stdcall<HRESULT>(
                 device, type, startVertex, primitiveCount);
         }
@@ -569,7 +575,8 @@ namespace OutRunVRStereo
             D3DPRIMITIVETYPE type, INT baseVertexIndex, UINT minVertexIndex,
             UINT numVertices, UINT startIndex, UINT primitiveCount)
         {
-            R23BeforeTopLevelDraw(device);
+            if (OutRunVR::RuntimeEligibility::IsReady(R23InstallState))
+                R23BeforeTopLevelDraw(device);
             return R23DrawIndexedPrimitiveR22Hook.stdcall<HRESULT>(device, type,
                 baseVertexIndex, minVertexIndex, numVertices, startIndex,
                 primitiveCount);
@@ -579,7 +586,8 @@ namespace OutRunVRStereo
             D3DPRIMITIVETYPE type, UINT primitiveCount, const void* data,
             UINT stride)
         {
-            R23BeforeTopLevelDraw(device);
+            if (OutRunVR::RuntimeEligibility::IsReady(R23InstallState))
+                R23BeforeTopLevelDraw(device);
             return R23DrawPrimitiveUPR22Hook.stdcall<HRESULT>(
                 device, type, primitiveCount, data, stride);
         }
@@ -589,7 +597,8 @@ namespace OutRunVRStereo
             UINT primitiveCount, const void* indexData, D3DFORMAT indexFormat,
             const void* vertexData, UINT stride)
         {
-            R23BeforeTopLevelDraw(device);
+            if (OutRunVR::RuntimeEligibility::IsReady(R23InstallState))
+                R23BeforeTopLevelDraw(device);
             return R23DrawIndexedPrimitiveUPR22Hook.stdcall<HRESULT>(device, type,
                 minVertexIndex, numVertices, primitiveCount, indexData,
                 indexFormat, vertexData, stride);
@@ -598,6 +607,9 @@ namespace OutRunVRStereo
         HRESULT __stdcall SetRenderTargetDestR23(IDirect3DDevice9* device,
             DWORD index, IDirect3DSurface9* surface)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R23InstallState))
+                return R23SetRenderTargetR9Hook.stdcall<HRESULT>(device, index, surface);
+
             const HRESULT hr = R23SetRenderTargetR9Hook.stdcall<HRESULT>(
                 device, index, surface);
             if (SUCCEEDED(hr) && index == 0 && IsGameDevice(device) &&
@@ -733,6 +745,9 @@ namespace OutRunVRStereo
             const RECT* sourceRect, const RECT* destRect,
             HWND destWindowOverride, const RGNDATA* dirtyRegion)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R23InstallState))
+                return R23PresentR21Hook.stdcall<HRESULT>(device, sourceRect, destRect, destWindowOverride, dirtyRegion);
+
             const bool gameDevice = IsGameDevice(device) && !InternalStereoPass;
             const HRESULT hr = R23PresentR21Hook.stdcall<HRESULT>(device,
                 sourceRect, destRect, destWindowOverride, dirtyRegion);
@@ -799,16 +814,17 @@ namespace OutRunVRStereo
 
         void R23RollbackHooks() noexcept
         {
-            R23PresentR21Hook = {};
-            R23SetRenderTargetR9Hook = {};
-            R23DrawIndexedPrimitiveUPR22Hook = {};
-            R23DrawPrimitiveUPR22Hook = {};
-            R23DrawIndexedPrimitiveR22Hook = {};
-            R23DrawPrimitiveR22Hook = {};
-            R23ClearR22Hook = {};
+            R23InstallState.store(OutRunVR::RuntimeEligibility::InstallState::Failed, std::memory_order_release);
+            OutRunVR::RetirePublishedHook(R23PresentR21Hook);
+            OutRunVR::RetirePublishedHook(R23SetRenderTargetR9Hook);
+            OutRunVR::RetirePublishedHook(R23DrawIndexedPrimitiveUPR22Hook);
+            OutRunVR::RetirePublishedHook(R23DrawPrimitiveUPR22Hook);
+            OutRunVR::RetirePublishedHook(R23DrawIndexedPrimitiveR22Hook);
+            OutRunVR::RetirePublishedHook(R23DrawPrimitiveR22Hook);
+            OutRunVR::RetirePublishedHook(R23ClearR22Hook);
         }
 
-        bool R23EnableHooks() noexcept
+        bool R23EnableHooks()
         {
             SafetyHookInline* hooks[]{
                 &R23ClearR22Hook,
@@ -827,7 +843,7 @@ namespace OutRunVRStereo
             return true;
         }
 
-        DWORD WINAPI R23RecoveryInstallThread(void*)
+        DWORD WINAPI R23RecoveryInstallThread(void*) noexcept try
         {
             using State = OutRunVR::RuntimeEligibility::InstallState;
             R23InstallState.store(State::Pending, std::memory_order_release);
@@ -887,11 +903,8 @@ namespace OutRunVRStereo
                         return 0;
                     }
 
-                    OutRunVR::State::D3D9RasterSnapshot initial{};
-                    if (IDirect3DDevice9* device =
-                            StereoInstalledDevice.load(std::memory_order_acquire))
-                        R23CaptureActualGameState(device, initial, "install", true);
-
+                    // R22's raster shadow is render-thread local. The first
+                    // game callback with no trusted shadow samples live state.
                     OutRunVR::RuntimeEligibility::MarkSafetyOverlayInstalled();
                     R20StereoEligibilityGate.store(false, std::memory_order_release);
                     R23LastPresentBeginScene =
@@ -913,6 +926,17 @@ namespace OutRunVRStereo
                 "OpenXRVRRecoveryBaselineR23", false);
             spdlog::error(
                 "VR R23/R25: timed out waiting for R22 safety overlay; stereo kept fail-closed");
+            return 0;
+        }
+        catch (...)
+        {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R23InstallState))
+            {
+                R23RollbackHooks();
+                OutRunVR::RuntimeEligibility::MarkSafetyOverlayUnavailable();
+                R20StereoEligibilityGate.store(false, std::memory_order_release);
+                try { HookManager::ReportAsyncResult("OpenXRVRRecoveryBaselineR23", false); } catch (...) {}
+            }
             return 0;
         }
 

@@ -19,7 +19,11 @@ def body(source: str, signature: str) -> str:
     raise AssertionError('unclosed ' + signature)
 
 bind = body(MAIN, 'bool BindCaptureOutput(bool initial)')
-retire = body(MAIN, 'void RetireCaptureOutput()')
+revoke = body(MAIN, 'void RevokeCapturePixels()')
+release_output = body(MAIN, 'void RetireCaptureOutput()')
+assert release_output.index('RevokeCapturePixels();') < release_output.index('ReleaseCom(duplication_);')
+assert 'OutRunVrSbsCaptureOverride::RetireProductionCapture(captureOutputGeneration_);' in revoke
+retire = revoke + release_output
 have = retire.index('haveFrame_ = false;')
 generation = retire.index('++captureOutputGeneration_')
 release = retire.index('ReleaseCom(duplication_);')

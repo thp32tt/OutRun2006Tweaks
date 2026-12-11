@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Execute release-host function bodies against deterministic mock DXGI/XR/IPC results."""
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "vrhost/src"
+M, H, R, S = [(SRC / f).read_text(encoding="utf-8") for f in
+               ("main.cpp", "main_r23.cpp", "runtime/r26_recenter_hardening.hpp", "runtime/sbs_capture_override.hpp")]
+
+def function(src, sig):
+    start = src.index(sig)
+    begin = src.index("{", start)
+    depth = 0
+    for i in range(begin, len(src)):
+        if src[i] == "{":
+            depth += 1
+        elif src[i] == "}":
+            depth -= 1
+            if not depth:
+                return src[start:i+1]
+    raise ValueError(sig)
+
+def cpp(fragment, scenarios):
+    with tempfile.TemporaryDirectory() as tmp:
+        p = Path(tmp)
+        source = p / "mock.cpp"
+        source.write_text(fragment, encoding="utf-8")
+        binary = p / ("mock.exe" if os.name == "nt" else "mock")
+        compiler = os.environ.get("CXX") or next((c for c in ("g++", "clang++", "cl") if shutil.which(c)), None)
+        if not compiler:
+            raise RuntimeError("C++ compiler required")
+        if Path(compiler).stem.lower() == "cl":
+            args = [compiler, "/nologo", "/std:c++17", "/EHsc", f"/I{SRC}", str(source), f"/Fe:{binary}"]
+        else:
+            args = [compiler, "-std=c++17", "-pthread", "-I", str(SRC), str(source), "-o", str(binary)]
+        subprocess.run(args, cwd=p, check=True)
+        failed = []
+        for scenario in scenarios:
+            run = subprocess.run([str(binary), str(scenario)], capture_output=True, text=True)
+            if run.returncode:
+                failed.append((scenario, run.stderr[-600:]))
+        if failed:
+            raise AssertionError(failed)
+
+preamble = r"""
+#include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+#include <cstdlib>
+#include <iostream>
+#include <mutex>
+#include <thread>
+#include "runtime/recenter_generation.hpp"
+using LONG=int; using DWORD=unsigned; using XrSession=int; using XrSpace=int;
+using XrTime=int; using XrInstance=int; using XrResult=int; using XrSpaceLocationFlags=int;
+struct XrVector3f {float x,y,z;}; struct XrQuaternionf{float x,y,z,w;};
+struct XrPosef{XrQuaternionf orientation; XrVector3f position;};
+constexpr int XR_NULL_HANDLE=0, XR_TYPE_SPACE_LOCATION=1, XR_TYPE_REFERENCE_SPACE_CREATE_INFO=2,
+ XR_SPACE_LOCATION_ORIENTATION_VALID_BIT=1, XR_SPACE_LOCATION_POSITION_VALID_BIT=2,
+ XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT=4, XR_SPACE_LOCATION_POSITION_TRACKED_BIT=8,
+ XR_REFERENCE_SPACE_TYPE_LOCAL=4, XR_SUCCESS=0;
+#define XR_FAILED(x) ((x)<0)
+#define XR_SUCCEEDED(x) ((x)>=0)
+struct XrSpaceLocation{int type, locationFlags; XrPosef pose;};
+struct XrReferenceSpaceCreateInfo{int type,referenceSpaceType; XrPosef poseInReferenceSpace;};
+int flags=3, creates=0, destroys=0, sessionResult=0, instanceResult=0, instanceDestroys=0, sessionDestroys=0;
+int xrLocateSpace(int,int,int,XrSpaceLocation* l){l->locationFlags=flags;return 0;}
+int xrCreateReferenceSpace(int, XrReferenceSpaceCreateInfo*,int* s){*s=20+ ++creates;return 0;}
+int xrDestroySpace(int){++destroys;return 0;} int xrDestroyInstance(int){++instanceDestroys;return instanceResult;}
+namespace OutRunVrFinalTest {int BaseLocalSpace=10, LocalSpace=10,Session=1; bool LastSubmittedInLocal=false, LastFrameHadLayer=false;}
+namespace OutRunVrSbsCaptureOverride {DWORD pid=99; DWORD FindGamePid(){return pid;}}
+namespace OutRunVR::RecenterIpc {struct Channel{std::atomic<int> requested{3},received{3},applied{0},calls{0};
+ std::atomic<bool> holdAck{false}, insideAck{false};
+ bool Pending(int& id,unsigned& pid){id=requested;pid=99;return id!=0 && id!=received;}
+ void MarkReceived(int id){insideAck=true;while(holdAck)std::this_thread::yield();received=id;}
+ bool RequeueReceived(int id){++calls;if(received!=id || requested!=id) return false;received=0;return true;}
+ void MarkApplied(int id){applied=id;}
+}; Channel& SharedChannel(){static Channel c;return c;}}
+#define CHECK(x) do {if(!(x)){std::cerr<<"failed line "<<__LINE__<<": " #x;return 1;}}while(0)
+"""
+# Pull local ownership, recenter, and terminal cleanup from production; only the
+# IO and XR runtime calls below them are replaced.
+recenter = (preamble + R[R.index("namespace OutRunVrR26RecenterHardening"):R.index("    inline bool EnsureFallbackAnchor")] + "}\n")
+teardown = r"""
+#include "runtime/host_terminal_recovery.hpp"
+struct D3DObjects{};
+using OutRunVrHostRecovery::Drain; Drain gpu=Drain::Complete;
+Drain DrainHostGraphics(const D3DObjects&){return gpu;}
+int xrDestroySession(int){++sessionDestroys;if(!sessionResult)OutRunVrR26RecenterHardening::ResetSessionState();return sessionResult;}
+""" + function(M, "bool TeardownHostXr(")
+seed = r"""
+using namespace OutRunVrR26RecenterHardening;
+void accept(){PendingGameRequestId=3;PendingGameRequesterPid=99;PendingGameTargetGeneration=0;
+QueueApplicationRecenter(ApplicationRecenterSourceGame);}
+"""
+class HostEdgeMock(unittest.TestCase):
+    def test_focus_does_not_spend_manual_request(self):
+        cpp(recenter + seed + r"""
+int main(int argc,char** argv){int mode=std::atoi(argv[1]), local=10;accept();
+QueueApplicationRecenter(ApplicationRecenterSourceFocus);
+if(mode>=3){
+    // Valid explicit applies once, but cannot spend an ineligible focus. A
+    // still-accepted F10 awaiting visible presentation is not a new input.
+    flags=3;ApplyPendingApplicationRecenter(1,2,local,2,false);
+    CHECK(creates==1);CHECK(PendingApplicationRecenterSources==ApplicationRecenterSourceFocus);
+    const auto target=PendingGameTargetGeneration.load();
+    ApplyPendingApplicationRecenter(1,2,local,3,mode==4);
+    CHECK(creates==1);CHECK(PendingGameTargetGeneration==target);
+    flags=15;ApplyPendingApplicationRecenter(1,2,local,4,true);
+    CHECK(creates==2 && PendingApplicationRecenterSources==0);
+    CHECK(ApplicationRecenterAppliedForPendingGameRequest());return 0;
+}
+OutRunVrSbsCaptureOverride::pid=0;
+flags=mode==1?3:15;
+ApplyPendingApplicationRecenter(1,2,local,3,mode!=0);
+if(mode<2){CHECK(creates==0);CHECK(PendingApplicationRecenterSources==3);return 0;}
+CHECK(creates==1);CHECK(PendingApplicationRecenterSources==ApplicationRecenterSourceGame);
+CHECK(!ApplicationRecenterAppliedForPendingGameRequest());CHECK(PendingGameRequestId==3);
+OutRunVrSbsCaptureOverride::pid=99;flags=3;
+CHECK(ApplyPendingApplicationRecenter(1,2,local,4,false));CHECK(creates==2);
+CHECK(ApplicationRecenterAppliedForPendingGameRequest());CHECK(PendingApplicationRecenterSources==0);
+return 0;}""", range(5))
+
+    def test_terminal_f10_handoff(self):
+        cpp(recenter + teardown + seed + r"""
+int main(int argc,char** argv){int mode=std::atoi(argv[1]);accept();
+auto& ch=OutRunVR::RecenterIpc::SharedChannel();
+if(mode==1||mode==4) gpu=Drain::Unproven;
+if(mode==2) gpu=Drain::DeviceRemoved;
+if(mode==3) sessionResult=-1;
+if(mode==5) instanceResult=-1;
+if(mode==6) ch.requested=4;
+if(mode==7){CHECK(ClearPendingGameRequest(3));ch.MarkApplied(3);}
+// Includes error/exception caller's terminal teardown, with or without a session.
+bool clean=TeardownHostXr({},2,10,mode==8?0:1,1);
+CHECK(clean==(mode!=1 && mode!=3 && mode!=4 && mode!=5));
+CHECK(ch.received==(mode==6||mode==7?3:0));CHECK(PendingGameRequestId==0);
+CHECK(ch.calls==(mode==7?0:1));
+if(mode==1||mode==4){CHECK(destroys==0);CHECK(sessionDestroys==0);CHECK(instanceDestroys==0);}
+if(mode==3)CHECK(instanceDestroys==0);
+ResetSessionState();CHECK(ch.calls==(mode==7?0:1));return 0;}""", range(9))
+
+    def test_accept_complete_abandon_are_mutually_exclusive(self):
+        # Actual publisher-ack, pending ticket, final raw submit, result
+        # recorder and R26 completion, with only the OS/runtime calls mocked.
+        api=(SRC/"runtime/openxr_api_compat.hpp").read_text(encoding="utf-8")
+        auth=(SRC/"runtime/r23_runtime_hardening.hpp").read_text(encoding="utf-8")
+        ticket=R[R.index("    struct GameSubmissionTicket"):R.index("    inline XrResult XRAPI_CALL EndFrame(")]
+        code=recenter+teardown+seed+r"""
+#define XRAPI_CALL
+constexpr int XR_EVENT_UNAVAILABLE=4,XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED=8,
+ XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING=9,XR_SESSION_STATE_FOCUSED=10,
+ XR_TYPE_COMPOSITION_LAYER_PROJECTION=17, XR_TYPE_COMPOSITION_LAYER_QUAD=18;
+struct XrEventDataBuffer{int type,session,state;};
+using XrEventDataSessionStateChanged=XrEventDataBuffer;
+struct XrEventDataReferenceSpaceChangePending{int type,session,referenceSpaceType;};
+int xrPollEvent(int,XrEventDataBuffer*){return XR_EVENT_UNAVAILABLE;}
+struct Layer{int type,space;};
+struct XrFrameEndInfo{unsigned layerCount;const Layer** layers;};
+int finalResult=0;
+int xrEndFrame(int,const XrFrameEndInfo*){return finalResult;}
+namespace OutRunVrFinalTest {
+"""+function(api,"inline XrResult XRAPI_CALL EndFrame(")+r"""
+}
+namespace OutRunVrR23VerifiedBundle{enum class SourceKind{None};}
+namespace OutRunVrR23RuntimeHardening{bool visible=false;
+void RecordFinalSubmission(unsigned,OutRunVrR23VerifiedBundle::SourceKind,bool ok){visible=ok;}
+"""+function(auth,"inline XrResult RecordFinalSubmissionResult(")+r"""
+}
+namespace OutRunVrR26RecenterHardening {
+void WriteSyntheticLocalChange(XrEventDataBuffer* e,int){e->type=XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING;}
+"""+function(R,"inline void DiscardStaleGameRequest(")+function(R,"inline XrResult XRAPI_CALL PollEvent(")+ticket+r"""
+}
+int main(int argc,char** argv){
+ int mode=std::atoi(argv[1]);auto& ch=OutRunVR::RecenterIpc::SharedChannel();
+ ch.received=0; XrEventDataBuffer e{};
+ if(mode==0){
+    // Hold the real accept transaction before it publishes the shared ACK.
+    ch.holdAck=true;
+    std::thread acceptThread([&]{PollEvent(1,&e);});
+    while(!ch.insideAck)std::this_thread::yield();
+    std::atomic<bool> exiting{false};
+    std::thread exitThread([&]{exiting=true;AbandonPendingGameRequestOnHostExit();});
+    while(!exiting)std::this_thread::yield();
+    ch.holdAck=false;acceptThread.join();exitThread.join();
+    CHECK(!ch.received && !ch.applied && ch.calls==1 && !PendingGameRequestId);
+    CHECK(PollEvent(1,&e)==XR_EVENT_UNAVAILABLE);CHECK(!ch.received);return 0;
+ }
+ CHECK(PollEvent(1,&e)==XR_SUCCESS);CHECK(ch.received==3);
+ int local=10;CHECK(ApplyPendingApplicationRecenter(1,2,local,1,false));
+ const auto stamped=PendingGameSubmissionTicket();CHECK(stamped.requestId==3 && stamped.generation);
+ Layer layer{XR_TYPE_COMPOSITION_LAYER_QUAD,mode==2?2:local};
+ const Layer* single=&layer;XrFrameEndInfo info{mode==3?0u:1u,&single};
+ if(mode==4) finalResult=3; // positive XR_SESSION_LOSS_PENDING
+ if(mode==5) finalResult=-1;
+ auto result=OutRunVrFinalTest::EndFrame(1,&info);
+ OutRunVrR23RuntimeHardening::RecordFinalSubmissionResult(result,0,OutRunVrR23VerifiedBundle::SourceKind::None,true);
+ if(mode==6) { // LOCAL changed between rendering and completion
+    QueueApplicationRecenter(ApplicationRecenterSourceFocus);flags=15;
+    ApplyPendingApplicationRecenter(1,2,local,2,true);
+ }
+ if(mode==7) { // superseding F10 between serials
+    ch.requested=4;CHECK(PollEvent(1,&e)==XR_SUCCESS);
+    CHECK(ApplyPendingApplicationRecenter(1,2,local,2,false));
+ }
+ if(mode==8) AbandonPendingGameRequestOnHostExit();
+ bool done=OutRunVrR23RuntimeHardening::visible && CompletePendingGameRequestAfterVisibleProjection(stamped);
+ CHECK(done==(mode==1));CHECK(ch.applied==(mode==1?3:0));
+ AbandonPendingGameRequestOnHostExit();CHECK(ch.calls==(mode==1?0:1));
+ return 0;}
+"""
+        cpp(code,range(9))
+
+    def test_capture_is_ineligible_after_retirement(self):
+        template=(ROOT/"tools/tests/v003_dxgi_edges_mock.cpp.in").read_text(encoding="utf-8")
+        rcap=function(H,"CaptureStatus R23Capture(")
+        capture=rcap[rcap.index("CaptureStatus status{};"):rcap.index("// DXGI dirty/move metadata")]
+        publish=rcap[rcap.index("OutRunVrSbsCaptureOverride::PublishProductionCapture("):rcap.index("R23Pixels.ScheduleSource")]
+        code=template.replace("@CAPTURE@",capture).replace("@PUBLISH@",publish)
+        for tag,src,sig in (
+            ("RETIRE",M,"void RetireCaptureOutput()"),
+            ("DEFER",M,"void DeferCaptureRecovery()"),
+            ("PUB",S,"inline bool PublishProductionCapture("),
+            ("DESKTOP",S,"inline bool CaptureDesktop(")):
+            code=code.replace("@"+tag+"@",function(src,sig))
+        for tag,src,sig in (("RETIRE_FALLBACK",S,"inline void RetireProductionCapture("),
+                             ("CURRENT",S,"inline bool CapturePixelsCurrent("),
+                             ("REVOKE",M,"void RevokeCapturePixels()"),
+                             ("TERMINAL",M,"static bool TerminalCaptureFailure(")):
+            code=code.replace("@"+tag+"@",function(src,sig) if sig in src else "")
+        cpp(code,range(15))
+
+if __name__=="__main__": unittest.main()

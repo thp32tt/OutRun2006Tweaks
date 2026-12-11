@@ -23,9 +23,13 @@ mz_bool mz_zip_writer_add_file(mz_zip_archive* pZip, const char* pArchive_name, 
   if (!pSrc_file)
     return false;
 
-  _fseeki64(pSrc_file, 0, SEEK_END);
-  uncomp_size = _ftelli64(pSrc_file);
-  _fseeki64(pSrc_file, 0, SEEK_SET);
+  const auto end = _fseeki64(pSrc_file, 0, SEEK_END) == 0 ? _ftelli64(pSrc_file) : -1;
+  if (end < 0 || _fseeki64(pSrc_file, 0, SEEK_SET) != 0)
+  {
+    fclose(pSrc_file);
+    return false;
+  }
+  uncomp_size = static_cast<mz_uint64>(end);
 
   status = mz_zip_writer_add_cfile(pZip, pArchive_name, pSrc_file, uncomp_size, pFile_time, pComment, comment_size, level_and_flags, NULL, 0, NULL, 0);
 
@@ -46,6 +50,9 @@ LONG WINAPI CustomUnhandledExceptionFilter(LPEXCEPTION_POINTERS ExceptionInfo)
     wchar_t     timestamp[128];
     wchar_t*    modulenameptr{};
     bool        dumpWritten = false;
+    bool        logWritten = false;
+    bool        signatureWritten = false;
+    bool        runtimeLogCopied = false;
     __time64_t  time;
     struct tm   ltime;
     HWND        hWnd;
@@ -105,14 +112,17 @@ LONG WINAPI CustomUnhandledExceptionFilter(LPEXCEPTION_POINTERS ExceptionInfo)
             {
                 // Write log file
                 DWORD NumberOfBytesWritten = 0;
-                WriteFile(hFile, buffer, strlen(buffer), &NumberOfBytesWritten, NULL);
+                const DWORD length = static_cast<DWORD>(strlen(buffer)); // bounded by max_logsize_ever
+                return length != 0 && WriteFile(hFile, buffer, length, &NumberOfBytesWritten, NULL) &&
+                    NumberOfBytesWritten == length;
             }
+            return false;
         };
 
         // Try to make a very descriptive exception, for that we need to malloc a huge buffer...
         if (auto buffer = (char*)malloc(max_logsize_ever))
         {
-            Log(buffer, max_logsize_ever, true, true, true);
+            logWritten = Log(buffer, max_logsize_ever, true, true, true);
             free(buffer);
         }
         else
@@ -122,9 +132,9 @@ LONG WINAPI CustomUnhandledExceptionFilter(LPEXCEPTION_POINTERS ExceptionInfo)
             static char static_buf[size];
             static_assert(size <= max_static_buffer, "Static buffer is too big");
 
-            Log(buffer = static_buf, sizeof(static_buf), true, true, false);
+            logWritten = Log(buffer = static_buf, sizeof(static_buf), true, true, false);
         }
-        CloseHandle(hFile);
+        logWritten = CloseHandle(hFile) && logWritten;
     }
 
     // Write a compact machine-readable crash signature. The absolute address
@@ -178,28 +188,34 @@ LONG WINAPI CustomUnhandledExceptionFilter(LPEXCEPTION_POINTERS ExceptionInfo)
                 static_cast<unsigned long>(GetCurrentThreadId()));
 
             DWORD written = 0;
-            WriteFile(signatureFile, signatureJson,
-                static_cast<DWORD>(strlen(signatureJson)), &written, NULL);
-            FlushFileBuffers(signatureFile);
-            CloseHandle(signatureFile);
+            const DWORD length = static_cast<DWORD>(strlen(signatureJson));
+            signatureWritten = length && WriteFile(signatureFile, signatureJson, length, &written, NULL) &&
+                written == length && FlushFileBuffers(signatureFile);
+            signatureWritten = CloseHandle(signatureFile) && signatureWritten;
         }
     }
 
     // Copy re4_tweaks log file to CrashDumps
     {
-        swprintf_s(re4t_log_filename, L"%s\\%s\\OutRun2006Tweaks.log", modulename, L"CrashDumps");
+        swprintf_s(re4t_log_filename, L"%s\\%s\\OutRun2006Tweaks.%s.log", modulename, L"CrashDumps", timestamp);
 
         // The normal release disables file logging; the crash archive must
         // still be usable without it. Never throw inside an exception filter.
-        std::error_code copyError;
-        if (std::filesystem::exists(Module::LogPath, copyError) && !copyError)
+        try
         {
-            std::filesystem::copy_file(Module::LogPath, re4t_log_filename,
-                std::filesystem::copy_options::overwrite_existing, copyError);
+            std::error_code copyError;
+            if (std::filesystem::exists(Module::LogPath, copyError) && !copyError)
+            {
+                runtimeLogCopied = std::filesystem::copy_file(Module::LogPath, re4t_log_filename,
+                    std::filesystem::copy_options::overwrite_existing, copyError);
+            }
         }
+        catch (...) {}
     }
 
     bool zip_created = false;
+    bool signatureAdded = false;
+    bool runtimeLogAdded = false;
 
     // ZIP up the dump/log/save
     {
@@ -217,17 +233,10 @@ LONG WINAPI CustomUnhandledExceptionFilter(LPEXCEPTION_POINTERS ExceptionInfo)
           // underlying FILE flush/close have also succeeded.
           bool required_entries_ok = true;
 
-          if (!mz_zip_writer_add_file(&zip_archive, "dump.dmp", dump_filename, nullptr, 0, 3))
+          if (!dumpWritten || !mz_zip_writer_add_file(&zip_archive, "dump.dmp", dump_filename, nullptr, 0, 3))
             required_entries_ok = false;
-          if (!mz_zip_writer_add_file(&zip_archive, "crash.log", crash_log_filename, nullptr, 0, 3))
+          if (!logWritten || !mz_zip_writer_add_file(&zip_archive, "crash.log", crash_log_filename, nullptr, 0, 3))
             required_entries_ok = false;
-          // The release normally has no runtime log; it is optional.
-          // Missing telemetry must never invalidate a good dump + crash.log.
-          std::error_code logError;
-          if (std::filesystem::exists(re4t_log_filename, logError) && !logError)
-              mz_zip_writer_add_file(&zip_archive,
-                  "OutRun2006Tweaks.log", re4t_log_filename, nullptr, 0, 3);
-
           // VR diagnostics are optional. A crash can happen while one of these
           // files is still open, so an optional add failure must never suppress
           // the primary dump/log archive.
@@ -242,19 +251,22 @@ LONG WINAPI CustomUnhandledExceptionFilter(LPEXCEPTION_POINTERS ExceptionInfo)
               std::error_code optionalError;
               if (!std::filesystem::is_regular_file(source, optionalError) ||
                   optionalError)
-                return;
+                return false;
               const std::wstring wide = source.wstring();
-              mz_zip_writer_add_file(&zip_archive, archive_name, wide.c_str(),
-                nullptr, 0, 3);
+              return mz_zip_writer_add_file(&zip_archive, archive_name, wide.c_str(),
+                nullptr, 0, 3) != 0;
             }
             catch (...) {}
+            return false;
           };
 
           // Construct every filesystem::path (including implicit conversions)
           // inside the guard, before opening optional diagnostics.
           try
           {
-            add_optional_vr_file("crash_signature.json", crash_signature_filename);
+            signatureAdded = signatureWritten && add_optional_vr_file("crash_signature.json", crash_signature_filename);
+            if (runtimeLogCopied)
+                runtimeLogAdded = add_optional_vr_file("OutRun2006Tweaks.log", re4t_log_filename);
             const std::filesystem::path game_dir = Module::ExePath.parent_path();
             add_optional_vr_file("vr/OutRun2006Tweaks-hudtrace.csv",
               game_dir / "OutRun2006Tweaks-hudtrace.csv");
@@ -298,8 +310,10 @@ LONG WINAPI CustomUnhandledExceptionFilter(LPEXCEPTION_POINTERS ExceptionInfo)
       {
         DeleteFileW(dump_filename);
         DeleteFileW(crash_log_filename);
-        DeleteFileW(crash_signature_filename);
-        DeleteFileW(re4t_log_filename);
+        if (signatureAdded)
+            DeleteFileW(crash_signature_filename);
+        if (runtimeLogAdded)
+            DeleteFileW(re4t_log_filename);
       }
     }
 

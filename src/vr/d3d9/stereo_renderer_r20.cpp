@@ -143,6 +143,9 @@ namespace OutRunVRStereo
             const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z,
             DWORD stencil)
         {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R20InstallState))
+                return R20ClearR9Hook.stdcall<HRESULT>(device, count, rects, flags, color, z, stencil);
+
             const bool seededBefore = R9StereoSeeded;
             const HRESULT hr = R20ClearR9Hook.stdcall<HRESULT>(
                 device, count, rects, flags, color, z, stencil);
@@ -232,7 +235,7 @@ namespace OutRunVRStereo
             return hr;
         }
 
-        DWORD WINAPI R20InstallThread(void*)
+        DWORD WINAPI R20InstallThread(void*) noexcept try
         {
             using State = OutRunVR::RuntimeEligibility::InstallState;
             R20InstallState.store(State::Pending, std::memory_order_release);
@@ -260,7 +263,7 @@ namespace OutRunVRStereo
                         R20ClearR9Hook.enable().has_value();
                     if (!enabled)
                     {
-                        R20ClearR9Hook = {};
+                        OutRunVR::RetirePublishedHook(R20ClearR9Hook);
                         R20InstallState.store(State::Failed, std::memory_order_release);
                         spdlog::error(
                             "VR R20: failed to enable R9 clear bootstrap transaction; base fail-closed policy remains active");
@@ -277,6 +280,15 @@ namespace OutRunVRStereo
             R20InstallState.store(State::Failed, std::memory_order_release);
             spdlog::warn(
                 "VR R20: timed out waiting for R9/R13 renderer transaction; bootstrap overlay FAILED");
+            return 0;
+        }
+        catch (...)
+        {
+            if (!OutRunVR::RuntimeEligibility::IsReady(R20InstallState))
+            {
+                R20InstallState.store(OutRunVR::RuntimeEligibility::InstallState::Failed, std::memory_order_release);
+                OutRunVR::RetirePublishedHook(R20ClearR9Hook);
+            }
             return 0;
         }
 

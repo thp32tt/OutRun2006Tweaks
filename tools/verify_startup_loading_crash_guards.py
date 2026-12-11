@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--root", type=Path, default=ROOT)
 parser.add_argument("--compiler", default=os.environ.get("CXX", "c++"))
-parser.add_argument("--case", choices=["directory", "lru", "flac", "image"])
+parser.add_argument("--case", choices=["directory", "lru", "flac", "image", "crash", "proxy", "flac-oom"])
 args = parser.parse_args()
 
 def source(path):
@@ -257,4 +257,12 @@ for name, generate in tests.items():
     except (AssertionError, subprocess.CalledProcessError) as e:
         print(f"{name}: FAIL ({e})")
         failed = True
+from verify_loading_evidence_failures import run as run_failure_case
+for name, case in (("crash", "crash"), ("proxy", "proxy"), ("flac-oom", "flac")):
+    if not args.case or args.case == name:
+        try:
+            run_failure_case(case, args.root, args.compiler)
+        except (AssertionError, subprocess.CalledProcessError) as e:
+            print(f"{name}: FAIL ({e})")
+            failed = True
 raise SystemExit(int(failed))

@@ -50,7 +50,7 @@ class HostRecovery(unittest.TestCase):
             self.assertNotIn('RecreateDuplication(', cap)
         bind = MAIN.split('bool BindCaptureOutput(bool initial)', 1)[1].split('bool RecreateDuplication(', 1)[0]
         self.assertLess(bind.index('captureRetry_.Ready('), bind.index('device_->QueryInterface('))
-        self.assertLess(bind.index('RetireCaptureOutput();'), bind.index('if (!IsWindow(hwnd_))'))
+        self.assertLess(bind.index('RetireCaptureOutput();'), bind.index('if (!IsWindow(hwnd_)'))
         self.assertIn('FAILED(enumHr) || !out', bind)
         self.assertIn('SUCCEEDED(out->GetDesc(&d))', bind)
 

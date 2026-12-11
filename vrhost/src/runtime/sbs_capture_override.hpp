@@ -236,6 +236,11 @@ float4 PSMain(VSOut input) : SV_Target
         XrSwapchain handle = XR_NULL_HANDLE;
         std::uint64_t generation = 0;
         std::uint64_t committedGeneration = 0;
+        // A complete R19/R13 write is not necessarily the R24 image whose
+        // producer provenance was saved. Every new acquire retires that proof.
+        bool visibleCacheOwned = false;
+        // Nonzero only for a released image written from production desktop pixels.
+        std::uint64_t capturedPixelGeneration = 0;
         std::uint32_t width = 0;
         std::uint32_t height = 0;
         std::uint32_t arraySize = 1;
@@ -361,6 +366,10 @@ float4 PSMain(VSOut input) : SV_Target
     };
 
     inline HWND GameWindow = nullptr;
+    inline DWORD CaptureGamePid = 0;
+    // Token issued by the sole production duplication owner. No rebind or
+    // retry makes retained pixels visible without a new, matching publication.
+    inline std::uint64_t ProductionCaptureGeneration = 0;
     inline HMONITOR TargetMonitor = nullptr;
     inline RECT OutputDesktop{};
     inline ID3D11Texture2D* Source = nullptr;
@@ -452,8 +461,46 @@ float4 PSMain(VSOut input) : SV_Target
     inline bool TheaterLogged = false;
     inline bool FirstQpcRejectLogged = false;
 
+    inline void RetireProductionCapture(std::uint64_t nextGeneration) noexcept
+    {
+        ProductionCaptureGeneration = nextGeneration;
+        HaveSource = false;
+        GameWindow = nullptr;
+        CaptureGamePid = 0;
+        TargetMonitor = nullptr;
+        OutputDesktop = {};
+        LastProductionPublishMs = 0;
+        LastProductionPresentQpc = 0;
+        // R24 can bypass CaptureDesktop and reuse a released swapchain image.
+        // Revoke only desktop-derived receipts, never a DirectGPU SafeEye or
+        // an independently rendered emergency color.
+        for (auto* chain : {&Projection, &Theater})
+            if (chain->capturedPixelGeneration != 0)
+            {
+                chain->committedGeneration = 0;
+                chain->capturedPixelGeneration = 0;
+            }
+    }
+
+    inline bool CapturePixelsCurrent(std::uint64_t generation) noexcept
+    {
+        if (!generation || generation != ProductionCaptureGeneration || !HaveSource)
+            return false;
+        DWORD owner = 0;
+        if (GameWindow && GetWindowThreadProcessId(GameWindow, &owner) &&
+            owner == CaptureGamePid && TargetMonitor &&
+            MonitorFromWindow(GameWindow, MONITOR_DEFAULTTONULL) == TargetMonitor)
+            return true;
+        // Direct-only ticks can reach a cached R24 image without calling the
+        // desktop producer first. Once its binding changed, do not resurrect
+        // it even if the window subsequently moves back to the same monitor.
+        RetireProductionCapture(ProductionCaptureGeneration);
+        return false;
+    }
+
     inline void ResetCapture()
     {
+        RetireProductionCapture(0);
         ReleaseCom(SourceSrv);
         ReleaseCom(Source);
         TargetMonitor = nullptr;
@@ -544,9 +591,11 @@ float4 PSMain(VSOut input) : SV_Target
     // No duplication COM object crosses this boundary.
     inline bool PublishProductionCapture(ID3D11Texture2D* productionSource,
         const RECT& outputDesktop, HMONITOR monitor, float sdrWhiteScale,
-        std::int64_t lastPresentQpc) noexcept
+        std::int64_t lastPresentQpc, std::uint64_t generation,
+        HWND gameWindow, DWORD gamePid) noexcept
     {
-        if (!productionSource || !OutRunVrFinalTest::Device || !OutRunVrFinalTest::Context)
+        if (!generation || generation != ProductionCaptureGeneration ||
+            !gameWindow || !gamePid || !monitor || !productionSource || !OutRunVrFinalTest::Device || !OutRunVrFinalTest::Context)
             return false;
 
         D3D11_TEXTURE2D_DESC desc{};
@@ -565,6 +614,8 @@ float4 PSMain(VSOut input) : SV_Target
         }
 
         OutRunVrFinalTest::Context->CopyResource(Source, productionSource);
+        GameWindow = gameWindow;
+        CaptureGamePid = gamePid;
         TargetMonitor = monitor;
         OutputDesktop = outputDesktop;
         SdrWhiteScale = std::clamp(sdrWhiteScale, 0.25f, 8.f);
@@ -591,7 +642,7 @@ float4 PSMain(VSOut input) : SV_Target
     // the latest host-owned texture published by StereoCompositor::Capture().
     inline bool CaptureDesktop(DWORD /*timeoutMs*/)
     {
-        if (!HaveSource || !Source || !SourceSrv || !LastProductionPublishMs)
+        if (!CapturePixelsCurrent(ProductionCaptureGeneration) || !Source || !SourceSrv || !LastProductionPublishMs)
             return false;
         if (GetTickCount64() - LastProductionPublishMs > PublishedSourceMaxAgeMs)
         {
@@ -695,9 +746,11 @@ float4 PSMain(VSOut input) : SV_Target
     {
         if (!SourceWidth || !SourceHeight)
             return false;
-        if (!GameWindow || !IsWindow(GameWindow))
-            GameWindow = FindGameWindow();
-        if (!GameWindow)
+        DWORD livePid = 0;
+        // Never transplant a retained desktop crop onto a newly found HWND.
+        if (!GameWindow || !GetWindowThreadProcessId(GameWindow, &livePid) ||
+            livePid != CaptureGamePid ||
+            MonitorFromWindow(GameWindow, MONITOR_DEFAULTTONULL) != TargetMonitor)
             return false;
 
         RECT client{};
@@ -975,6 +1028,13 @@ float4 PSMain(VSOut input) : SV_Target
             }
             swapchain.acquired = true;
             swapchain.waited = false;
+            swapchain.visibleCacheOwned = false;
+            if (acquireResult != XR_SUCCESS)
+            {
+                swapchain.committedGeneration = 0;
+                swapchain.acquireFaulted = true;
+                return false;
+            }
         }
         image = swapchain.acquiredImage;
         if (swapchain.waited)
@@ -999,6 +1059,12 @@ float4 PSMain(VSOut input) : SV_Target
             return false;
         }
         swapchain.waited = true;
+        if (result != XR_SUCCESS)
+        {
+            swapchain.committedGeneration = 0;
+            swapchain.waitFaulted = true;
+            return false;
+        }
         return true;
     }
 
@@ -1007,6 +1073,7 @@ float4 PSMain(VSOut input) : SV_Target
         if (!swapchain.acquired || !swapchain.waited)
             return false;
         XrSwapchainImageReleaseInfo release{ XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO };
+        swapchain.capturedPixelGeneration = 0;
         const XrResult result = ::xrReleaseSwapchainImage(swapchain.handle, &release);
         if (XR_SUCCEEDED(result))
         {
@@ -1017,9 +1084,14 @@ float4 PSMain(VSOut input) : SV_Target
             // the image content completed before the successful release.
             // Releasing an invalid/partially rendered image must revoke any
             // earlier proof from the same swapchain generation.
-            swapchain.committedGeneration =
-                contentComplete ? swapchain.generation : 0;
-            return true;
+            if (result == XR_SUCCESS)
+            {
+                swapchain.committedGeneration =
+                    contentComplete ? swapchain.generation : 0;
+                return true;
+            }
+            // Simulated success relinquishes the image, but cannot certify
+            // pixels for reuse. Fault this handle just as for a hard error.
         }
 
         // A hard release failure also invalidates cached-visible proof for this
@@ -1215,6 +1287,7 @@ float4 PSMain(VSOut input) : SV_Target
                       << "\n";
         if (!ok || !released)
             return false;
+        Projection.capturedPixelGeneration = ProductionCaptureGeneration;
 
         for (int eye = 0; eye < 2; ++eye)
         {
@@ -1408,6 +1481,7 @@ float4 PSMain(VSOut input) : SV_Target
         const bool released = Release(Theater, ok);
         if (!ok || !released)
             return false;
+        Theater.capturedPixelGeneration = ProductionCaptureGeneration;
 
         quad = { XR_TYPE_COMPOSITION_LAYER_QUAD };
         quad.space = ViewSpace;
@@ -1578,17 +1652,3 @@ float4 PSMain(VSOut input) : SV_Target
 
 #define xrEndFrame OutRunVrSbsCaptureOverride::EndFrame
 #define xrDestroySession OutRunVrSbsCaptureOverride::DestroySession
-
-// The production StereoCompositor is defined later in main.cpp.  That source has
-// exactly one IDXGIOutputDuplication::ReleaseFrame() call.  Because this header is
-// MSVC forced-included before main.cpp, instrument that one call to publish the
-// already-copied production source_ into the R19 fallback snapshot.  The macro's
-// self-token is not recursively expanded during its own replacement.
-//
-// IMPORTANT: this does not create, acquire, release or retain a second
-// IDXGIOutputDuplication object; it only performs a D3D11 CopyResource from the
-// production-owned source_ after the production duplication frame is released.
-#define ReleaseFrame() ReleaseFrame(); \
-    OutRunVrSbsCaptureOverride::PublishProductionCapture( \
-        copied ? source_ : nullptr, outputDesktop_, targetMonitor_, sdrWhiteScale_, \
-        fi.LastPresentTime.QuadPart)

@@ -219,10 +219,83 @@ namespace OutRunVRStereo
                 R13GpuCompletionReadResult::Ready;
         }
 
+        bool R13SlotCompletionMatches(std::uint32_t completed, std::uint32_t frameId) noexcept
+        {
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            // This is a per-slot receipt, not a stream watermark. In particular,
+            // an empty receipt (zero) is not "after" an ID near UINT32_MAX.
+            return frameId != 0 && completed == frameId;
+#else
+            return FrameIdAtOrAfter(completed, frameId);
+#endif
+        }
+
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+        bool R26SelectFrameDescriptor(std::uint32_t frameId, bool direct, bool inFlight,
+            std::uint32_t& index) noexcept
+        {
+            if (direct)
+            {
+                // Keep one discoverable descriptor per physical slot. If the
+                // preferred slot was busy, frameId modulo four names somebody
+                // else's outstanding receipt, not this copy's destination.
+                if (inFlight || !frameId || !DirectTransportResourcesReady ||
+                    ActiveDirectTransportSlot >= DirectTransportSlots.size())
+                    return false;
+                const auto& slot = DirectTransportSlots[ActiveDirectTransportSlot];
+                if (!slot.published || slot.producerPending || slot.frameId != frameId ||
+                    !slot.leftHandle || !slot.rightHandle)
+                    return false;
+                index = ActiveDirectTransportSlot;
+                return true;
+            }
+            if (!DirectTransportResourcesReady)
+                return true;
+
+            // A menu/mono or classic-capture marker must not evict the only
+            // descriptor the host could use to stage or skip-ACK an image.
+            const auto count = OutRunVR::RenderFrameRingSize;
+            for (std::uint32_t n = 0; n < count; ++n)
+            {
+                const auto i = (index + n) % count;
+                if (!DirectTransportSlots[i].published ||
+                    !(RenderFrameRing->slots[i].flags & OutRunVR::RenderFrameDirectGpuTransport))
+                {
+                    index = i;
+                    return true;
+                }
+            }
+
+            // Only a saturated direct-to-classic transition reaches this
+            // snapshot. Do not change texture ownership here: the R13 resolve
+            // path remains solely responsible for releasing/reusing textures.
+            R13GpuCompletionSnapshot ack{};
+            if (!R13ReadGpuCompletionSnapshotWithRebind(ack))
+                return false;
+            for (std::uint32_t n = 0; n < count; ++n)
+            {
+                const auto i = (index + n) % count;
+                const auto& slot = DirectTransportSlots[i];
+                if (!slot.producerPending && R13SlotCompletionMatches(ack.completedFrameId[i], slot.frameId))
+                {
+                    index = i;
+                    return true;
+                }
+            }
+            return false;
+        }
+#endif
+
         bool ResolveDirectTransportR13(IDirect3DDevice9* device, std::uint32_t frameId)
         {
             if (!R13OverlayReady.load(std::memory_order_acquire))
+            {
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+                return false;
+#else
                 return R13ResolveDirectHook.call<bool>(device, frameId);
+#endif
+            }
 
             if (!frameId)
                 return false;
@@ -270,7 +343,7 @@ namespace OutRunVRStereo
                     const std::uint32_t gpuCompleted = ackSnapshotValid
                         ? ackSnapshot.completedFrameId[index] : 0;
                     if (!ackSnapshotValid ||
-                        !FrameIdAtOrAfter(gpuCompleted, slot.frameId))
+                        !R13SlotCompletionMatches(gpuCompleted, slot.frameId))
                     {
                         ackBlocked = true;
                         continue;
@@ -425,6 +498,9 @@ namespace OutRunVRStereo
         HRESULT __stdcall ResetDestR13(IDirect3DDevice9* device,
             D3DPRESENT_PARAMETERS* params)
         {
+            if (!R13OverlayReady.load(std::memory_order_acquire))
+                return R13ResetR9Hook.stdcall<HRESULT>(device, params);
+
 #if defined(OUTRUN_VR_SAFE_DRAW_COMPARE) || \
     defined(OUTRUN_VR_R26_HUD_COMPARE) || \
     defined(OUTRUN_VR_R29_R28_CLASSIFICATION_COMPARE)
@@ -433,8 +509,6 @@ namespace OutRunVRStereo
             if (IsGameDevice(device))
                 OutRunVR::GameSemantic::EndSpriteQueueFrame(true);
 #endif
-            if (!R13OverlayReady.load(std::memory_order_acquire))
-                return R13ResetR9Hook.stdcall<HRESULT>(device, params);
 
             if (!IsGameDevice(device) ||
                 !OutRunVRD3D9ExUpgradeR13::IsCompatDevice(device))
@@ -720,17 +794,8 @@ namespace OutRunVRStereo
             HWND destWindowOverride, const RGNDATA* dirtyRegion)
         {
             if (!R13OverlayReady.load(std::memory_order_acquire))
-            {
-                const HRESULT hr = R13PresentR9Hook.stdcall<HRESULT>(device,
+                return R13PresentR9Hook.stdcall<HRESULT>(device,
                     sourceRect, destRect, destWindowOverride, dirtyRegion);
-#if defined(OUTRUN_VR_SAFE_DRAW_COMPARE) || \
-    defined(OUTRUN_VR_R26_HUD_COMPARE) || \
-    defined(OUTRUN_VR_R29_R28_CLASSIFICATION_COMPARE)
-                if (IsGameDevice(device))
-                    OutRunVR::GameSemantic::EndSpriteQueueFrame();
-#endif
-                return hr;
-            }
 
             const HRESULT hr = R13PresentR9Hook.stdcall<HRESULT>(device,
                 sourceRect, destRect, destWindowOverride, dirtyRegion);
@@ -751,17 +816,17 @@ namespace OutRunVRStereo
         void R13RollbackOverlayHooks() noexcept
         {
             R13OverlayReady.store(false, std::memory_order_release);
-            R13ResetR9Hook = {};
-            R13ResolveDirectHook = {};
-            R13PresentR9Hook = {};
-            R13DrawPrimitiveR9Hook = {};
-            R13DrawIndexedPrimitiveR9Hook = {};
-            R13DrawPrimitiveUPR9Hook = {};
-            R13DrawIndexedPrimitiveUPR9Hook = {};
+            OutRunVR::RetirePublishedHook(R13ResetR9Hook);
+            OutRunVR::RetirePublishedHook(R13ResolveDirectHook);
+            OutRunVR::RetirePublishedHook(R13PresentR9Hook);
+            OutRunVR::RetirePublishedHook(R13DrawPrimitiveR9Hook);
+            OutRunVR::RetirePublishedHook(R13DrawIndexedPrimitiveR9Hook);
+            OutRunVR::RetirePublishedHook(R13DrawPrimitiveUPR9Hook);
+            OutRunVR::RetirePublishedHook(R13DrawIndexedPrimitiveUPR9Hook);
             R13InstallState.store(R13InstallFailed, std::memory_order_release);
         }
 
-        bool R13EnableOverlayHooks() noexcept
+        bool R13EnableOverlayHooks()
         {
             if (!R13ResetR9Hook.enable()) return false;
             if (!R13ResolveDirectHook.enable()) return false;
@@ -773,7 +838,7 @@ namespace OutRunVRStereo
             return true;
         }
 
-        DWORD WINAPI R13StereoInstallThread(void*)
+        DWORD WINAPI R13StereoInstallThread(void*) noexcept try
         {
             R13OverlayReady.store(false, std::memory_order_release);
             R13InstallState.store(R13InstallPending, std::memory_order_release);
@@ -840,6 +905,14 @@ namespace OutRunVRStereo
             R13InstallState.store(R13InstallFailed, std::memory_order_release);
             spdlog::warn(
                 "VR R13: R9 transactional install did not become ready; hardening overlay not installed");
+            return 0;
+        }
+        catch (...)
+        {
+            if (!R13OverlayReady.load(std::memory_order_acquire))
+            {
+                R13RollbackOverlayHooks();
+            }
             return 0;
         }
 

@@ -126,10 +126,10 @@ require_order(
     apply,
     "accepted game request revalidation before LOCAL mutation",
     "PendingApplicationRecenterSources.load(std::memory_order_acquire)",
-    "ApplicationRecenterSourceGame",
-    "PendingGameRequesterPid.load(std::memory_order_acquire)",
-    "RequesterMatchesCurrentGameProcess(",
-    "DropAcceptedGameRequest(",
+    "PendingGameRequestId.load(std::memory_order_acquire)",
+    "PendingGameRequestOwnedByCurrentProcess(requestId)",
+    "const bool applyManual = gameOwned && (pendingSources & ApplicationRecenterSourceGame) != 0;",
+    "if (!applyManual && !(focusPending && automaticFocusVisible))",
     "const XrSpace base =",
 )
 require(
@@ -144,8 +144,9 @@ require(
     "::xrCreateReferenceSpace(session, &create, &recentered)",
     "OutRunVrFinalTest::LocalSpace = recentered",
     "ApplicationSpaceGeneration.fetch_add(1, std::memory_order_acq_rel)",
-    "PendingApplicationRecenter.store(false, std::memory_order_release)",
-    "PendingApplicationRecenterSources.store(0, std::memory_order_release)",
+    "PendingGameTargetGeneration.store(gameOwned ? generation : 0,",
+    "remaining |= ApplicationRecenterSourceGame;",
+    "PendingApplicationRecenterSources.store(remaining, std::memory_order_release)",
     "if (previous != XR_NULL_HANDLE && previous != base)",
     "::xrDestroySpace(previous)",
 )
@@ -156,7 +157,7 @@ require_order(
     "localSpace = recentered",
     "OutRunVrFinalTest::LocalSpace = recentered",
     "ApplicationSpaceGeneration.fetch_add(1, std::memory_order_acq_rel)",
-    "PendingApplicationRecenter.store(false, std::memory_order_release)",
+    "PendingApplicationRecenter.store(remaining != 0, std::memory_order_release)",
     "InvalidateFallbackAnchor();",
     "::xrDestroySpace(previous)",
 )
@@ -180,27 +181,18 @@ require_order(
     "FirstStaleGameRequestLogged = true;",
 )
 
-post_ack_recovery = body(
-    r26, "inline bool RecoverLostGameRequestOwnershipAfterAck(")
-require_order(
-    post_ack_recovery,
-    "post-ACK accepted request ownership recovery",
-    "PendingGameRequestId.load(std::memory_order_acquire) == requestId",
-    "channel.RequeueReceived(requestId)",
-    "++PostAckOwnershipLosses;",
-    "return true;",
-)
-
 poll = body(r26, "inline XrResult XRAPI_CALL PollEvent(")
 require_order(
     poll,
     "game recenter requester validation before ownership",
     "if (channel.Pending(requestId, requesterPid))",
+    "std::lock_guard<std::mutex> lock(GameOwnershipMutex);",
+    "if (HostExiting || !channel.Pending(requestId, requesterPid))",
     "DWORD currentGamePid = 0;",
     "if (!RequesterMatchesCurrentGameProcess(",
     "if (!requesterPid || currentGamePid != 0)",
     "DiscardStaleGameRequest(",
-    "const std::uint64_t targetGeneration =",
+    "PendingGameRequesterPid.store(",
 )
 require_order(
     poll,
@@ -212,8 +204,6 @@ require_order(
     "QueueApplicationRecenter(ApplicationRecenterSourceGame);",
     "WriteSyntheticLocalChange(eventData, XR_NULL_HANDLE);",
     "channel.MarkReceived(requestId);",
-    "RecoverLostGameRequestOwnershipAfterAck(",
-    "return XR_EVENT_UNAVAILABLE;",
     "++GameRequestsReceived;",
 )
 focus_start = poll.find("if (PendingFocusRecenter && eventData)")
@@ -266,63 +256,39 @@ require_order(
 )
 
 complete = body(
-    r26, "inline bool CompletePendingGameRequestAfterVisibleProjection() noexcept")
+    r26, "inline bool CompletePendingGameRequestAfterVisibleProjection(")
 require_order(
-    complete,
-    "fresh projection completion",
-    "PendingGameRequestOwnedByCurrentProcess(pending)",
+    complete, "exact submitted LOCAL request ownership",
+    "!OutRunVrFinalTest::LastSubmittedInLocal",
+    "std::lock_guard<std::mutex> lock(GameOwnershipMutex);",
+    "PendingGameRequestOwnedByCurrentProcess(ticket.requestId)",
+    "ticket.generation != PendingGameTargetGeneration.load(",
     "!ApplicationRecenterAppliedForPendingGameRequest()",
-    "ClearPendingGameRequest(pending)",
-    "channel.MarkApplied(pending);",
+    "ClearPendingGameRequest(ticket.requestId)", "channel.MarkApplied(ticket.requestId)",
 )
-
 end_frame = body(r26, "inline XrResult XRAPI_CALL EndFrame(")
-require(
-    end_frame,
-    "fallback completion gate",
-    "PendingGameRequestOwnedByCurrentProcess(pending)",
-    "ApplicationRecenterAppliedForPendingGameRequest()",
-    "XR_SUCCEEDED(result)",
-    "!r24ViewFallback",
+require_order(
+    end_frame, "actual visible fallback completion",
+    "PendingGameSubmissionTicket()", "TrySubmitAnchoredStartupFallback(",
+    "const bool r24ViewFallback", "const bool visibleSubmission",
+    "ticket.requestId && visibleSubmission && result == XR_SUCCESS && !r24ViewFallback",
     "anchoredStartup || (endInfo && endInfo->layerCount > 0)",
-    "channel.MarkApplied(pending)",
+    "CompletePendingGameRequestAfterVisibleProjection(ticket)",
+    "else if (ticket.requestId && r24ViewFallback)", "InvalidateFallbackAnchor();",
 )
-require_order(
-    end_frame,
-    "head-locked fallback rejection",
-    "const bool r24ViewFallback",
-    "if (pending != 0 &&",
-    "PendingGameRequestOwnedByCurrentProcess(pending)",
-    "ApplicationRecenterAppliedForPendingGameRequest()",
-    "else if (pending != 0 && r24ViewFallback)",
-    "InvalidateFallbackAnchor();",
-)
-
-# R26 state is session-scoped. A destroyed OpenXR session must not leak a
-# pending game/focus recenter, target generation or LOCAL fallback anchor into
-# the next session created by the long-lived host process.
-reset_session = body(r26, "inline void ResetSessionState() noexcept")
-require_order(
-    reset_session,
-    "accepted request requeue before session-state reset",
-    "PendingGameRequestId.load(std::memory_order_acquire)",
-    "channel.RequeueReceived(pending)",
-    "++SessionGameRequestsRequeued;",
-    "PendingFocusRecenter = false;",
-)
-require_order(
-    reset_session,
-    "recenter session-state reset",
-    "PendingFocusRecenter = false;",
-    "PendingFocusSession = XR_NULL_HANDLE;",
-    "PendingGameRequestId.store(0, std::memory_order_release)",
-    "PendingGameRequesterPid.store(0, std::memory_order_release)",
-    "PendingApplicationRecenter.store(false, std::memory_order_release)",
-    "PendingApplicationRecenterSources.store(0, std::memory_order_release)",
-    "ApplicationSpaceGeneration.store(0, std::memory_order_release)",
-    "PendingGameTargetGeneration.store(0, std::memory_order_release)",
-    "InvalidateFallbackAnchor();",
-)
+require_order(body(r26, "inline void RequeuePendingGameRequestLocked()"),
+    "single winner accepted request requeue", "PendingGameRequestId.exchange(0,",
+    "channel.RequeueReceived(pending)", "++SessionGameRequestsRequeued;",
+    "PendingGameRequesterPid.store(0,", "PendingGameTargetGeneration.store(0,")
+require_order(body(r26, "inline void AbandonPendingGameRequestOnHostExit()"),
+    "process-terminal close", "std::lock_guard<std::mutex> lock(GameOwnershipMutex);",
+    "HostExiting = true;", "RequeuePendingGameRequestLocked();")
+require_order(body(r26, "inline void ResetSessionState() noexcept"),
+    "session-state reset", "std::lock_guard<std::mutex> lock(GameOwnershipMutex);",
+    "RequeuePendingGameRequestLocked();", "PendingFocusRecenter = false;",
+    "PendingFocusSession = XR_NULL_HANDLE;", "PendingApplicationRecenter.store(false,",
+    "PendingApplicationRecenterSources.store(0,", "ApplicationSpaceGeneration.store(0,",
+    "InvalidateFallbackAnchor();")
 destroy_r26 = body(r26, "inline XrResult XRAPI_CALL DestroySession(")
 require_order(
     destroy_r26,
@@ -426,10 +392,10 @@ direct_end = body(r32, "inline XrResult XRAPI_CALL EndFrame(")
 require_order(
     direct_end,
     "DirectGPU visible recenter completion",
-    "const bool submitted = XR_SUCCEEDED(result)",
+    "const bool submitted = result == XR_SUCCESS && OutRunVrFinalTest::LastFrameHadLayer",
     "RecordFinalSubmission(",
     "if (submitted)",
-    "CompletePendingGameRequestAfterVisibleProjection();",
+    "CompletePendingGameRequestAfterVisibleProjection(ticket);",
 )
 
 print(

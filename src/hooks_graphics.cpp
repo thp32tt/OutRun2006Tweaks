@@ -474,6 +474,7 @@ static void OnMaterialAfter(SafetyHookContext&) noexcept {
 } // namespace QuestCockpitGlassLive
 
 class QuestCockpitV2GlassRuntimeHook final : public Hook {
+    static constexpr std::uintptr_t ApplyMaterialRva = 0x4901;
     inline static SafetyHookMid MaterialBefore{},MaterialAfter{};
 public:
     std::string_view description() override {
@@ -487,7 +488,7 @@ public:
     bool apply() override {
         constexpr std::array<std::uint8_t,6> sig{
             0x52,0xE8,0x79,0x43,0x00,0x00};
-        const auto* p=Module::exe_ptr<std::uint8_t>(0x4901);
+        const auto* p=Module::exe_ptr<std::uint8_t>(ApplyMaterialRva);
         if(!QuestCockpitGlassLive::Memory(p,sig.size())||
            !std::equal(sig.begin(),sig.end(),p)){
             spdlog::warn("VR COCKPIT GLASS: original 404901 PMT call mismatch; no hook");
@@ -498,7 +499,7 @@ public:
         auto after=safetyhook::create_mid(Module::exe_ptr(0x4907),
             QuestCockpitGlassLive::OnMaterialAfter);
         if(!after)return false;
-        auto before=safetyhook::create_mid(Module::exe_ptr(0x4901),
+        auto before=safetyhook::create_mid(Module::exe_ptr(ApplyMaterialRva),
             QuestCockpitGlassLive::OnMaterialBefore);
         if(!before)return false;
         MaterialAfter=std::move(after);
