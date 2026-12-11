@@ -548,7 +548,7 @@ namespace OutRunVrR32DirectSubmit
     }
 
     inline XrResult XRAPI_CALL EndFrame(
-        XrSession session, const XrFrameEndInfo* endInfo) noexcept
+        XrSession session, const XrFrameEndInfo* endInfo, bool shouldRender) noexcept
     {
         // Reconcile GPU query ownership BEFORE polling. A Device/Context
         // replacement can occur without an OpenXR session destruction; old
@@ -568,6 +568,18 @@ namespace OutRunVrR32DirectSubmit
         }
         if (ackDeviceReady)
             PollCompletedAcks();
+
+        // The current xrWaitFrame, not an IPC visibility snapshot or an
+        // empty incoming layer list, decides whether presentation is allowed.
+        // Finish existing GPU reads but do not start a copy, manufacture a
+        // fallback layer, or acknowledge a visible recenter on this tick.
+        if (!shouldRender)
+        {
+            const XrResult result =
+                OutRunVrR23RuntimeHardening::SubmitNoLayer(session, endInfo);
+            return OutRunVrR23RuntimeHardening::RecordFinalSubmissionResult(
+                result, 0, OutRunVrR23VerifiedBundle::SourceKind::None, false);
+        }
 
         OutRunVrR23VerifiedBundle::Snapshot verified{};
         FastRejectReason reject = FastRejectReason::None;
@@ -611,6 +623,14 @@ namespace OutRunVrR32DirectSubmit
             OutRunVrR26RecenterHardening::EndFrame(session, endInfo);
         MaybeLogPerf();
         return result;
+    }
+
+    // Compatibility entry for the legacy two-argument interception.
+    inline XrResult XRAPI_CALL EndFrame(
+        XrSession session, const XrFrameEndInfo* endInfo) noexcept
+    {
+        return EndFrame(session, endInfo,
+            OutRunVrR21RuntimeHardening::HostShouldRenderReadonly());
     }
 
     inline XrResult XRAPI_CALL DestroySession(XrSession session) noexcept

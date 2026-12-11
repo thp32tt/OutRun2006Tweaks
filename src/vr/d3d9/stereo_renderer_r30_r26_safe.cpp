@@ -1195,14 +1195,20 @@ namespace OutRunVRStereo
         bool R30CaptureSkyGlowSceneBeforeHud(
             IDirect3DDevice9* device)
         {
-            if (!device || Settings::SkyGlowFactor <= 0 ||
+            if (!device)
+                return false;
+            // All callers are about to submit screen content. Seal the cutoff
+            // even when copying is disabled or either eye/target is not ready.
+            // An owned draw after a delegated HUD must never retry on live UI.
+            if (R30SkyGlowScreenDrawEpoch == PresentEpoch)
+                return R30SkyGlowSceneCaptureEpoch == PresentEpoch;
+            R30SkyGlowScreenDrawEpoch = PresentEpoch;
+
+            if (Settings::SkyGlowFactor <= 0 ||
                 !FrameHadWorldStereo || !FrameHadDuplicatedDraw ||
                 FrameRightDrawFailed || FrameStereoIncomplete ||
                 !BackBuffer || !RightEyeSurface)
                 return false;
-
-            if (R30SkyGlowSceneCaptureEpoch == PresentEpoch)
-                return true;
             if (!R30EnsureSkyGlowResources(device))
                 return false;
 
@@ -1236,16 +1242,12 @@ namespace OutRunVRStereo
             IDirect3DDevice9* device,
             OutRunVR::GameSemantic::RenderScope scope)
         {
-            if (!device || Settings::SkyGlowFactor <= 0 ||
-                !IsGameDevice(device) || InternalStereoPass ||
-                !TargetIsBackBuffer() ||
+            if (!device || R30SkyGlowScreenDrawEpoch == PresentEpoch ||
                 !OutRunVR::GameSemantic::IsSkyGlowPreHudBoundary(scope) ||
-                R30SkyGlowScreenDrawEpoch == PresentEpoch)
+                !IsGameDevice(device) || InternalStereoPass ||
+                !TargetIsBackBuffer())
                 return;
 
-            // Stamp before attempting capture. A failed capture must never be
-            // retried after this (possibly R29-owned) HUD draw reaches an eye.
-            R30SkyGlowScreenDrawEpoch = PresentEpoch;
             R30CaptureSkyGlowSceneBeforeHud(device);
         }
 
@@ -4803,11 +4805,24 @@ namespace OutRunVRStereo
                         particleViewportFast ? 1 : 0,
                         particleDepthFast ? 1 : 0);
             }
-            HRESULT rightHr = D3D_OK;
+            // This raw draw route bypasses R22's raster replay. RT0 changes
+            // reset the scissor independently of viewport and scissor enable.
+            // Read the live rect even when disabled: the game can enable it
+            // later without setting a new one. No target bind if capture fails.
+            RECT savedScissor{};
+            HRESULT rightHr = device->GetScissorRect(&savedScissor);
             OutRunVR::StereoFailureReason rightFailure =
                 OutRunVR::StereoFailureRightStateFailed;
             bool restoreOk = true;
+            if (SUCCEEDED(rightHr))
             {
+                // The admitted LEFT backbuffer and its private RIGHT target
+                // have identical extents. RT0 installs precisely the full rect
+                // on each bind, so skip both setters only for that exact rect.
+                const bool replayScissor =
+                    savedScissor.left != 0 || savedScissor.top != 0 ||
+                    savedScissor.right != static_cast<LONG>(BackBufferDesc.Width) ||
+                    savedScissor.bottom != static_cast<LONG>(BackBufferDesc.Height);
                 InternalPassScope guard;
                 rightHr = SetRenderTargetHook.stdcall<HRESULT>(
                     device, 0u, RightEyeSurface);
@@ -4831,6 +4846,8 @@ namespace OutRunVRStereo
                     if (trace)
                         trace->rightViewportHr = rightHr;
                 }
+                if (SUCCEEDED(rightHr) && replayScissor)
+                    rightHr = device->SetScissorRect(&savedScissor);
                 if (SUCCEEDED(rightHr))
                 {
                     rightFailure =
@@ -4866,6 +4883,9 @@ namespace OutRunVRStereo
                     restoreOk = RestoreRightPassState(device,
                         savedRt, savedDepth, state.viewport, nullptr, false);
                 }
+                // Attempt this even if an earlier restore step failed.
+                if (replayScissor && FAILED(device->SetScissorRect(&savedScissor)))
+                    restoreOk = false;
             }
             if (trace)
             {

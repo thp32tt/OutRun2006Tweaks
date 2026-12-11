@@ -3121,7 +3121,6 @@ for label, broken_r30, broken_ui in (
 def check_skyglow_clean_screen_source(source):
     observe = function_body(source, 'void R30BeforeScreenDrawForSkyGlow(')
     for token in (
-        'Settings::SkyGlowFactor <= 0',
         '!IsGameDevice(device)',
         'InternalStereoPass',
         '!TargetIsBackBuffer()',
@@ -3129,10 +3128,18 @@ def check_skyglow_clean_screen_source(source):
         'R30SkyGlowScreenDrawEpoch == PresentEpoch',
     ):
         require(token, observe, 'exact game screen owner-only bloom guard')
+    require('R30CaptureSkyGlowSceneBeforeHud(device);', observe, 'observed HUD reaches the shared cutoff')
+    capture = function_body(source, 'bool R30CaptureSkyGlowSceneBeforeHud(')
     require_order(
-        observe, 'first exact HUD draw captures before any lower owner',
+        capture, 'all HUD routes seal the cutoff before any failure or GPU copy',
+        'if (R30SkyGlowScreenDrawEpoch == PresentEpoch)',
+        'return R30SkyGlowSceneCaptureEpoch == PresentEpoch;',
         'R30SkyGlowScreenDrawEpoch = PresentEpoch;',
-        'R30CaptureSkyGlowSceneBeforeHud(device);'
+        'Settings::SkyGlowFactor <= 0',
+        'if (!R30EnsureSkyGlowResources(device))',
+        'device->StretchRect(',
+        'if (ok)',
+        'R30SkyGlowSceneCaptureEpoch = PresentEpoch;'
     )
 
     for draw_name in (
@@ -3229,7 +3236,7 @@ for label, damaged in (
          'false /* invalid blanket pre-HUD capture */')),
     ('capture taken before frame screen draw flag',
      inject_one_function_token(
-         r30, 'void R30BeforeScreenDrawForSkyGlow(',
+         r30, 'bool R30CaptureSkyGlowSceneBeforeHud(',
          'R30SkyGlowScreenDrawEpoch = PresentEpoch;',
          '/* injected missing screen epoch */')),
     ('Reset leaks contaminated screen epoch',

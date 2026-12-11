@@ -18,7 +18,13 @@ def check(renderer: str, semantic: str) -> None:
     assert "WorldBillboard" not in sem and "SceneEffect" not in sem
     outer = renderer.split("void R30BeforeScreenDrawForSkyGlow(", 1)[1].split("bool R30ApplyStereoSkyGlow(", 1)[0]
     assert "!OutRunVR::GameSemantic::IsSkyGlowPreHudBoundary(scope)" in outer
-    assert "R30SkyGlowScreenDrawEpoch = PresentEpoch;" in outer
+    capture = renderer.split("bool R30CaptureSkyGlowSceneBeforeHud(", 1)[1].split(
+        "void R30BeforeScreenDrawForSkyGlow(", 1)[0]
+    sealed = "R30SkyGlowScreenDrawEpoch = PresentEpoch;"
+    assert sealed not in outer
+    assert capture.index("if (R30SkyGlowScreenDrawEpoch == PresentEpoch)") < capture.index(sealed)
+    assert capture.index(sealed) < capture.index("Settings::SkyGlowFactor <= 0")
+    assert capture.index(sealed) < capture.index("device->StretchRect(")
     assert "R30CaptureSkyGlowSceneBeforeHud(device);" in outer
     owned = renderer.split("HRESULT R30TryScreenSpaceFovDraw(", 1)[1].split("// From this point the draw is owned by R30.", 1)[0]
     boundary = "if (OutRunVR::GameSemantic::IsSkyGlowPreHudBoundary(semanticScope))"

@@ -17,3 +17,25 @@ TASK_ID=QUEST-V003-FIELD-HOTFIX-20261211. Exact source SHA is in SOURCE_SHA.txt.
 - Sky: first countdown/start, all selected route branches, in-race checkpoints, final GOAL/TIMEUP; verify no flicker, no blank sky, no new dark flash or abrupt sky change unacceptable to the user. Compare ordinary mid-stage/slow-driving and 2D control. At the exact producer, only same-group overlaps suppress the lower-alpha record; unmatched components and alphas remain native; hardware optical correctness is UNTESTED.
 - Crash: repeat the same loading path if known. If it crashes, send CrashDumps ZIP or loose signature/log/dump, course/car and OpenXR runtime. The candidate hardens optional evidence capture; it does not claim to know the loading crash root cause. Existing full test artifact includes SKY-DIAG and log collection when a detailed run is needed.
 - Source, test profile, runtime, HMD and artifact identity must match before accepting optical correctness.
+
+## Astra follow-up candidate (vr-quest-cockpit-v2-fix-20261211)
+
+This isolated follow-up inherits the field hotfix at
+`218741fc7cfc20466060ffa968328f73badaf53f`; public v0.03 stays unchanged.
+Use the new ZIP's own source and binary hashes, not the earlier candidate's CI.
+
+- Compare fresh v0.03 and the candidate on the same route, car, OpenXR runtime
+  and graphics settings. Record the first countdown, one known flicker checkpoint,
+  GOAL, and a normal mid-race control. Note any missing sky element, dark flash, or
+  remaining flicker. If using the optional SkyGlow effect, repeat once with it on;
+  the geometry comparison should use the same setting across both binaries.
+- Compare HUD clipping in the left and right eyes, then open F11 and return to the
+  race. Look for a rectangle edge visible in only one eye or a residual clip after
+  hiding the menu.
+- With the game still alive, test stopping/restarting the OpenXR runtime in the
+  startup/stopped state. The host must report loss and retire, not spin. The public
+  launcher is not a watchdog: restart the game/VR launcher after the runtime is
+  back. Do not interpret a normal headset removal/re-wear (same session) as
+  an instance-loss test; the existing re-wear test still applies separately.
+- Log acceptance with Quest 3/VDXR separately. Source regressions and a Windows CI
+  build do not prove visible sky or HUD correctness.

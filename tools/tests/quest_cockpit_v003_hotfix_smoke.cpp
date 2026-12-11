@@ -92,5 +92,26 @@ int main()
         assert(unmatched.outgoingMask == (transition ? 1 : 0));
         assert(unmatched.incomingMask == 0); // preserve older B
     }
+    // 4521C0 independently checks slot 0 and slot 1 inside group A.
+    // Clearing a shared flag must not drop an object in a missing slot.
+    const auto record = [&](unsigned slots, float alpha) {
+        return Record{1, 1, alpha, alpha, slots & 1u ? 11u : none,
+            slots & 2u ? 22u : none, 33u};
+    };
+    for (unsigned in = 1; in <= 3; ++in) {
+        for (unsigned out = 1; out <= 3; ++out) {
+            for (float alpha : {0.25f, 0.50f, 0.75f}) {
+                const auto p = Plan(true, 0x0du, record(in, alpha),
+                                    record(out, 0.50f));
+                const bool incomingWins = alpha >= 0.50f;
+                const auto winner = incomingWins ? in : out;
+                const auto loser = incomingWins ? out : in;
+                // The independent group B has full coverage in both records.
+                const unsigned expected = ((winner & loser) == loser ? 1u : 0u) | 2u;
+                assert(p.incomingMask == (incomingWins ? 0u : expected));
+                assert(p.outgoingMask == (incomingWins ? expected : 0u));
+            }
+        }
+    }
     std::cout << "v0.03 hotfix: delayed/immediate recenter, tracked focus and 37-state exact sky overlap checks PASS\n";
 }

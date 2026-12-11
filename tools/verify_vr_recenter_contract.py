@@ -373,13 +373,13 @@ require_order(
 # The host must consume the synthetic LOCAL change and invalidate all pose/layer
 # caches before applying the new application LOCAL; that application must occur
 # after xrBeginFrame but before either head or stereo view locate.
-main_frame_start = main.find("if (pendingReferenceSpaceChange &&")
+main_frame_start = main.find("const auto invalidateSpatialCaches =")
 main_frame_end = main.find("const std::uint32_t hostSequence =", main_frame_start)
 if main_frame_start < 0 or main_frame_end <= main_frame_start:
     fail("main frame recenter transaction missing")
 main_frame = main[main_frame_start:main_frame_end]
 require(
-    main_frame,
+    body(main_frame, "const auto invalidateSpatialCaches ="),
     "main reference-space invalidation",
     "shared.ReferenceSpaceChanged()",
     "compositor.ReferenceSpaceChanged()",
@@ -392,9 +392,13 @@ require(
 require_order(
     main_frame,
     "main application-space locate order",
+    "if (pendingReferenceSpaceChange &&",
+    "invalidateSpatialCaches();",
     "XrFrameBeginInfo bi",
     "xrBeginFrame(session, &bi)",
+    "OutRunVrRecenterGeneration::ApplyAndInvalidate(",
     "OutRunVrR26RecenterHardening::ApplyPendingApplicationRecenter(",
+    "invalidateSpatialCaches);",
     "xrLocateSpace(viewSpace, localSpace, fs.predictedDisplayTime, &head)",
     "vl.space = localSpace",
     "xrLocateViews(session, &vl, &vs, 2, &vc, views.data())",

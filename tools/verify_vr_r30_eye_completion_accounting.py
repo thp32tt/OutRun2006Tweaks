@@ -32,6 +32,43 @@ def check(s, kind):
             "if (pairComplete && !firstProjectedScreenEffectLogged)" in s and
             "if (pairComplete && screenKind == R30ScreenSpaceKind::WorldBillboard &&" in s and
             "if (rivalGpuProbe)" in s[s.index("if (pairComplete && !firstProjectedScreenEffectLogged)"):])
+def check_scissor(tx):
+    """Both normal and particle paths must complete the same RT0 transaction."""
+    # Capture the actual post-LEFT rect, regardless of enable state. If capture
+    # failed, no RT setter (even a restore) may implicitly reset the game rect.
+    start = tx.index("RECT savedScissor{};")
+    end = tx.index("const bool pairComplete", start)
+    raster = tx[start:end]
+    order = (
+        "device->GetScissorRect(&savedScissor)",
+        "if (SUCCEEDED(rightHr))",
+        "rightHr = SetRenderTargetHook.stdcall<HRESULT>",
+        "rightHr = device->SetViewport(&state.viewport)",
+        "if (SUCCEEDED(rightHr) && replayScissor)",
+        "rightHr = device->SetScissorRect(&savedScissor)",
+        "if (SUCCEEDED(rightHr))",
+        "rightHr = rightDraw()",
+        "if (particleViewportFast || particleDepthFast)",
+        "restoreOk = RestoreRightPassState(",
+        # Outside BOTH restore branches: run even if RT/depth/viewport failed.
+        "if (replayScissor && FAILED(device->SetScissorRect(&savedScissor)))",
+        "restoreOk = false;",
+    )
+    at = 0
+    for token in order:
+        pos = raster.find(token, at)
+        assert pos >= 0, "missing or out-of-order scissor transaction: " + token
+        at = pos + len(token)
+    assert tx.index("const HRESULT leftHr = leftDraw()") < start
+    assert "D3DRS_SCISSORTESTENABLE" not in raster
+    for condition in ("savedScissor.left != 0", "savedScissor.top != 0",
+                      "savedScissor.right != static_cast<LONG>(BackBufferDesc.Width)",
+                      "savedScissor.bottom != static_cast<LONG>(BackBufferDesc.Height)"):
+        assert condition in raster, condition
+    assert "if (!restoreOk)" in tx[end:]
+
+
+check_scissor(xy)
 assert check(xy,"xy")
 assert check(hud,"hud")
 assert "const bool f11PairComplete = SUCCEEDED(rightHr) && restored;" in code

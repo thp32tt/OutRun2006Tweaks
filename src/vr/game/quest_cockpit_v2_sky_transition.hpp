@@ -83,7 +83,18 @@ namespace OutRunVR::QuestSkyTransition
             else
                 result.incomingMask |= bit;
         };
-        select(1u, incoming.alphaA, outgoing.alphaA);
+        // 4521C0 checks +0x00 and +0x04 independently, but one flag
+        // enables BOTH draws. Keep native group A when suppressing its
+        // weaker record would also remove a slot absent from the winner.
+        const auto coversGroupA = [](const Record& winner, const Record& loser) {
+            constexpr std::uint32_t None = 0xffffffffu;
+            return (loser.objectA == None || winner.objectA != None) &&
+                   (loser.objectB == None || winner.objectB != None);
+        };
+        const bool incomingWinsA = incoming.alphaA >= outgoing.alphaA;
+        if (incomingWinsA ? coversGroupA(incoming, outgoing) :
+                            coversGroupA(outgoing, incoming))
+            select(1u, incoming.alphaA, outgoing.alphaA);
         select(2u, incoming.alphaB, outgoing.alphaB);
         return result;
     }

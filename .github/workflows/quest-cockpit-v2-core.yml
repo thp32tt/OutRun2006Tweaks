@@ -52,6 +52,11 @@ on:
       - 'vrhost/src/runtime/recenter_generation.hpp'
       - 'tools/tests/quest_cockpit_v003_hotfix_smoke.cpp'
       - 'tools/verify_quest_cockpit_v003_hotfix.py'
+      - 'src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp'
+      - 'tools/verify_vr_r30_eye_completion_accounting.py'
+      - 'tools/test_r26_skyglow_cutoff.py'
+      - 'tools/verify_v003_xr_lifecycle.py'
+      - 'vrhost/src/runtime/r32_direct_submit.hpp'
       - 'src/dllmain.cpp'
       - 'src/hooks_exceptions.cpp'
       - 'tools/verify_quest_cockpit_crash_recovery.py'
@@ -80,6 +85,10 @@ jobs:
             tools/tests/quest_cockpit_v003_hotfix_smoke.cpp -o /tmp/quest-v003-hotfix
           /tmp/quest-v003-hotfix
           python3 tools/verify_quest_cockpit_v003_hotfix.py
+          python3 tools/verify_vr_r30_eye_completion_accounting.py
+          python3 tools/test_r26_skyglow_cutoff.py
+          python3 tools/verify_v003_xr_lifecycle.py -v
+          python3 tools/verify_vr_recenter_contract.py
       - name: Verify cockpit seat persistence and reset controls
         run: python3 tools/verify_quest_cockpit_persistence.py
       - name: Build QuestCockpitV2 frame and matrix regression tests

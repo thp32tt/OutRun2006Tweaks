@@ -584,7 +584,7 @@ jobs:
           retention-days: 7
 
       - name: Prepare v0.03 isolated hotfix overlay ZIP (no game EXE)
-        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211'
+        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211'
         shell: pwsh
         run: |
           $overlay='build-general/v003-hotfix'
@@ -615,7 +615,7 @@ jobs:
           "V003_HOTFIX_ZIP=$zip" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Upload isolated v0.03 hotfix overlay ZIP
-        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211'
+        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211'
         uses: actions/upload-artifact@v4
         with:
           name: OutRun2-VR-v0.03-HOTFIX-CANDIDATE-${{ github.sha }}

@@ -3648,6 +3648,7 @@ int main(int argc, char** argv)
         const XrEnvironmentBlendMode blend = ChooseBlendMode(instance, system);
 
         bool running = false, quit = false, exitRequested = false;
+        bool instanceLost = false;
         ULONGLONG exitRequestMs = 0;
         XrSessionState state = XR_SESSION_STATE_UNKNOWN;
         LARGE_INTEGER lastXrWaitReturnQpc{};
@@ -3712,9 +3713,27 @@ int main(int argc, char** argv)
                 std::cout << "OutRun exited; requesting OpenXR shutdown.\n";
             }
 
-            XrEventDataBuffer event{ XR_TYPE_EVENT_DATA_BUFFER };
-            while (xrPollEvent(instance, &event) == XR_SUCCESS)
+            while (!quit)
             {
+                XrEventDataBuffer event{ XR_TYPE_EVENT_DATA_BUFFER };
+                const XrResult poll = xrPollEvent(instance, &event);
+                if (poll == XR_EVENT_UNAVAILABLE)
+                    break;
+                if (poll == XR_ERROR_INSTANCE_LOST || (poll == XR_SUCCESS &&
+                    event.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING))
+                {
+                    // Leave through normal ordered shutdown. Do not start a
+                    // competing host; a supervised launcher owns any retry.
+                    instanceLost = true;
+                    quit = true;
+                    cadence.SetRunning(false);
+                    std::cerr << "OpenXR instance "
+                              << (poll == XR_ERROR_INSTANCE_LOST ? "lost" : "loss pending")
+                              << "; shutting down VR host. Restart VR after runtime recovery.\n";
+                    break;
+                }
+                CheckXr(poll, "xrPollEvent");
+                if (poll != XR_SUCCESS) break; // no event payload on other statuses
                 if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED)
                 {
                     auto* e = reinterpret_cast<XrEventDataSessionStateChanged*>(&event);
@@ -3752,7 +3771,6 @@ int main(int argc, char** argv)
                     if (e->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL)
                     { pendingReferenceSpaceChange = true; pendingReferenceSpaceChangeTime = e->changeTime; }
                 }
-                event = { XR_TYPE_EVENT_DATA_BUFFER };
             }
 
             if (quit) break;
@@ -4693,7 +4711,8 @@ int main(int argc, char** argv)
                 OutRunVrR23RuntimeHardening::SubmissionSerial.load(
                     std::memory_order_acquire);
             QueryPerformanceCounter(&es);
-            const XrResult endResult = xrEndFrame(session, &end);
+            const XrResult endResult = OutRunVrR32DirectSubmit::EndFrame(
+                session, &end, fs.shouldRender == XR_TRUE);
             QueryPerformanceCounter(&ee);
             const std::uint64_t submissionSerialAfter =
                 OutRunVrR23RuntimeHardening::SubmissionSerial.load(
@@ -5018,7 +5037,11 @@ int main(int argc, char** argv)
         if (localSpace != XR_NULL_HANDLE) xrDestroySpace(localSpace);
         if (session != XR_NULL_HANDLE) xrDestroySession(session);
         if (instance != XR_NULL_HANDLE) xrDestroyInstance(instance);
-        return 0;
+        // Destruction of an already-lost runtime can itself fail. This
+        // process will never submit again; leave an uncompleted F10 request
+        // available to the next host even if DestroySession could not do so.
+        if (instanceLost) OutRunVrR26RecenterHardening::ResetSessionState();
+        return instanceLost ? 1 : 0;
     }
     catch (const std::exception& e)
     {

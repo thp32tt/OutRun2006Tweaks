@@ -1,0 +1,20 @@
+{
+  "taskId": "QUEST-V003-ASTRA-XR-RENDER-20261211",
+  "sourceMode": "CHAT_DIRECT",
+  "branch": "vr-quest-cockpit-v2-fix-20261211",
+  "baseReleaseSha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+  "candidateParent": "218741fc7cfc20466060ffa968328f73badaf53f",
+  "inheritedBuildVerifiedMaterial": "d215bf78d1b2376891b603c306c23750f7a2a624",
+  "lane": "QuestCockpitV2 public beta isolated candidate (R26+HUD)",
+  "checkpoint": "C4_COMMIT",
+  "materialIdentity": "The commit containing this record; confirm Actions results using its exact SHA.",
+  "runtimeValidation": "UNTESTED",
+  "releaseMerged": false,
+  "scope": [
+    "Retire the host after OpenXR instance loss rather than polling the abandoned instance.",
+    "End non-render frames without a theater image or visible recenter completion.",
+    "Preserve scissor in the independent right-eye XYZRHW/R62 pass and restore the caller rectangle.",
+    "Keep unmatched stage sky object slots and prevent post-HUD SkyGlow snapshot retries."
+  ],
+  "nextAction": "Confirm core smoke and Windows build/overlay artifacts for the exact material commit; run the paired Quest 3/VDXR visual and OpenXR tests in QUEST_V003_HOTFIX_TEST_20261211.md before accepting the sky fix or promoting any release."
+}

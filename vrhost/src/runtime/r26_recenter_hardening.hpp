@@ -358,9 +358,9 @@ namespace OutRunVrR26RecenterHardening
         XrFrameEndInfo patched = *endInfo;
         patched.layerCount = 1;
         patched.layers = &layer;
-        OutRunVrR23RuntimeHardening::RecordFinalSubmission(
-            0, OutRunVrR23VerifiedBundle::SourceKind::None, true);
         result = OutRunVrFinalTest::EndFrame(session, &patched);
+        OutRunVrR23RuntimeHardening::RecordFinalSubmissionResult(
+            result, 0, OutRunVrR23VerifiedBundle::SourceKind::None, true);
         if (XR_SUCCEEDED(result))
         {
             ++AnchoredStartupFallbacks;
@@ -581,6 +581,8 @@ namespace OutRunVrR26RecenterHardening
     {
         const LONG pending = PendingGameRequestId.load(std::memory_order_acquire);
 
+        const auto serialBefore =
+            OutRunVrR23RuntimeHardening::SubmissionSerial.load(std::memory_order_acquire);
         XrResult result = XR_SUCCESS;
         bool anchoredStartup = false;
         if (endInfo && endInfo->layerCount == 0)
@@ -605,7 +607,12 @@ namespace OutRunVrR26RecenterHardening
              OutRunVrR24BlackScreenGuard::CachedLayerFallbacks != cachedBefore ||
              OutRunVrR24BlackScreenGuard::EmergencyLayerFallbacks != emergencyBefore);
 
-        if (pending != 0 &&
+        // An incoming layer is only an intention. R24/R23 can discard it
+        // and successfully end the frame with zero actual layers.
+        const bool visibleSubmission =
+            OutRunVrR23RuntimeHardening::SubmissionSerial.load(std::memory_order_acquire) != serialBefore &&
+            OutRunVrR23RuntimeHardening::LastSubmittedLayer.load(std::memory_order_relaxed);
+        if (pending != 0 && visibleSubmission &&
             PendingGameRequestOwnedByCurrentProcess(pending) &&
             ApplicationRecenterAppliedForPendingGameRequest() &&
             XR_SUCCEEDED(result) && !r24ViewFallback &&
