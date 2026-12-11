@@ -6,7 +6,7 @@
   "candidateParent": "02452e775c705161ae463619826226722c24ab75",
   "previousVerifiedMaterial": "59725c8198346a1dcd2166a5b1f653c720cc5fd7",
   "lane": "QuestCockpitV2 isolated R26+HUD crash hardening",
-  "checkpoint": "C4_COMMIT",
+  "checkpoint": "C6_STATE",
   "runtimeValidation": "UNTESTED",
   "releaseMerged": false,
   "scope": [
@@ -15,5 +15,29 @@
     "Fence exact producer slot at D3D11 copy time, including failed projection; gate skip/epoch ACK and maintain cached projection.",
     "Make a desktop-capture outage recoverable for DirectGPU startup, and prove terminal GPU completion before intentional OpenXR session destruction."
   ],
-  "nextAction": "Run exact core/Windows/overlay gates for this source, verify archive identity, then repeat reported car/course/loading path and full Quest 3/VDXR acceptance as documented."
+  "nextAction": "Use verified paired overlay to test previously affected car/course/loading and Quest 3/VDXR transport, desktop-capture recovery, and orderly terminal shutdown. No public release until headset acceptance.",
+  "status": "BUILD_VERIFIED_TEST_CANDIDATE_NEED_HMD",
+  "resultSha": "fda0c58e2d239c6726586e257ae7ba34fdbb97f0",
+  "validation": {
+    "automationValidation": "PASS_EXACT_SHA",
+    "runs": {
+      "core": 48729813492,
+      "windowsOverlay": 48729813413,
+      "generalWin32": 48729813459,
+      "hud": 48729813416
+    },
+    "local": "Renderer publication, allocation/Reset mocks; real-source texture/FLAC and executable admission; copy-time ownership including four-slot handoff; terminal host/delayed capture; prior menu, sky, HUD and FFB gates passed.",
+    "knownBaselineFailure": "verify_vr_dx9ex_launch_paths.py fails R84 native cockpit stable before and after. This protected lane was not changed.",
+    "runtimeValidation": "UNTESTED"
+  },
+  "artifact": {
+    "runId": 48729813413,
+    "id": 16493619236,
+    "outerSha256": "b9685b9c972fca7a210dc9c7fd48ce5110e8bfe25c8b66a9004d4e276dd112e5",
+    "innerSha256": "1e1190a0737e9e61f7c3693c999b876cac0704fb3494be042100a4c897155736",
+    "innerBytes": 3005363,
+    "sourceSha": "fda0c58e2d239c6726586e257ae7ba34fdbb97f0",
+    "dinput8Sha256": "bf7c469c64842c7bc1a62d9957cc23f3449888de2603c0c1c58583a572a0c41a",
+    "vrhostSha256": "101c281399da2f6efd8b00862a087103906f2b19170a8f2a63cc6dec51fc66c4"
+  }
 }
