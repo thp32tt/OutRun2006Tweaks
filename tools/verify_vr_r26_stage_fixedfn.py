@@ -19,7 +19,14 @@ src = (a.source or root / 'src/vr/d3d9/stereo_renderer_r30_r26_safe.cpp').read_t
 marker = '        template <typename RawDraw>\n        HRESULT R62TryFixedFunctionSpriteStereo('
 if marker not in src:
     marker = '        HRESULT R62TryFixedFunctionSpriteIndexed('
-body = src[src.index(marker):src.index('        void R30RollbackHooks()')]
+hook_list = '        std::array<SafetyHookInline*, 6> R30OverlayHooks()'
+stop = src.index(hook_list) if hook_list in src else src.index('        void R30RollbackHooks()')
+body = src[src.index(marker):stop]
+armed = '        bool R30OverlayCallbacksArmed()'
+if armed in src:
+    gate_start = src.index(armed)
+    gate_end = src.index('\n        }', gate_start) + len('\n        }')
+    body = '#define HAS_R30_ACTIVATION_GATE\n' + src[gate_start:gate_end] + '\n' + body
 harness = (root / 'tools/tests/r26_stage_fixedfn_harness.cpp').read_text().replace('// @ACTUAL_R26_SOURCE@', body)
 compiler = os.environ.get('CXX') or shutil.which('g++') or shutil.which('clang++')
 if not compiler:

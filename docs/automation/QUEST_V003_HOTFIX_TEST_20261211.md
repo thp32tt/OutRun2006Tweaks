@@ -39,3 +39,11 @@ Use the new ZIP's own source and binary hashes, not the earlier candidate's CI.
   an instance-loss test; the existing re-wear test still applies separately.
 - Log acceptance with Quest 3/VDXR separately. Source regressions and a Windows CI
   build do not prove visible sky or HUD correctness.
+
+## Crash hardening follow-up (vr-quest-cockpit-v2-crashfix-20261211)
+
+- Back up and replace both binaries as above. Do not mix the v0.03 original host with this DLL or vice versa. Use the supported executable from your v0.03 installation.
+- In Quest 3/VDXR, repeat the same car/course/starting menu from the reported loading crash. Include cold launch, first stage, next checkpoint, GOAL and exit back to desktop. Repeat one ordinary 2D launch and confirm wheel/FFB still work if used.
+- Test headset removal/re-wear at the title/menu separately from a full OpenXR runtime stop. End a brief active race normally to check teardown. Do not assume a recovered Quest runtime automatically restarts the public launcher.
+- If a problem occurs, note whether the game or only the VR host closed. Record which test ZIP, headset/runtime, car, course, and when. A crash signature or the primary crash log is more useful for first triage than the full memory dump.
+- Windows/CI and fault-injection tests are not physical Quest 3 repro or proof that the original loading crash is gone.

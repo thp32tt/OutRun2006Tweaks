@@ -4,6 +4,10 @@
 #include <mmiscapi.h>
 #include <mmreg.h>
 #include <fstream>
+#include <charconv>
+#include <cstdint>
+#include <limits>
+#include <string_view>
 #include <FLAC/stream_decoder.h>
 
 namespace Settings
@@ -62,6 +66,7 @@ private:
     DWORD m_dwCurrentPosition;
 
     FLAC__uint64 m_currentSample;
+    FLAC__uint64 m_totalSamples = 0;
 
     bool m_loopEnabled;
     FLAC__uint64 m_loopStart;
@@ -286,6 +291,16 @@ FLAC__StreamDecoderWriteStatus CFLACFile::WriteCallback(const FLAC__StreamDecode
     return FLAC__STREAM_DECODER_WRITE_STATUS_CONTINUE;
 }
 
+// Vorbis comments carry a counted byte field, not a trusted C string.
+static bool ParseFlacLoopSample(std::string_view text, std::uint64_t& sample) noexcept
+{
+    if (text.empty())
+        return false;
+    const char* end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, sample);
+    return result.ec == std::errc{} && result.ptr == end;
+}
+
 void CFLACFile::MetadataCallback(const FLAC__StreamDecoder* decoder, const FLAC__StreamMetadata* metadata, void* client_data)
 {
     CFLACFile* pThis = static_cast<CFLACFile*>(client_data);
@@ -303,7 +318,9 @@ void CFLACFile::MetadataCallback(const FLAC__StreamDecoder* decoder, const FLAC_
         pThis->m_pwfx_4->cbSize = 0;
 
         // Pre-allocate buffer for decoded data
-        FLAC__uint64 totalSamples = metadata->data.stream_info.total_samples;
+        const FLAC__uint64 totalSamples = metadata->data.stream_info.total_samples;
+        pThis->m_totalSamples = totalSamples;
+        pThis->m_loopEnabled = false;
         unsigned channels = metadata->data.stream_info.channels;
         unsigned bitsPerSample = metadata->data.stream_info.bits_per_sample;
 
@@ -315,33 +332,54 @@ void CFLACFile::MetadataCallback(const FLAC__StreamDecoder* decoder, const FLAC_
     }
     else if (metadata->type == FLAC__METADATA_TYPE_VORBIS_COMMENT)
     {
-        std::optional<FLAC__uint64> loop_start;
-        std::optional<FLAC__uint64> loop_length;
-        std::optional<FLAC__uint64> loop_end;
-        for (unsigned int i = 0; i < metadata->data.vorbis_comment.num_comments; i++)
+        std::optional<std::uint64_t> loop_start;
+        std::optional<std::uint64_t> loop_length;
+        std::optional<std::uint64_t> loop_end;
+        for (unsigned i = 0; i < metadata->data.vorbis_comment.num_comments; ++i)
         {
-            const char* tag = (const char*)metadata->data.vorbis_comment.comments[i].entry;
-            unsigned int length = metadata->data.vorbis_comment.comments[i].length;
-            spdlog::debug("FLAC comment: size {}, {}", length, tag);
-
-            if (length > 10 && !_strnicmp(tag, "LOOPSTART=", 10))
-                loop_start = std::stoull(tag + 10, NULL, 10);
-            else if (length > 11 && !_strnicmp(tag, "LOOPLENGTH=", 11))
-                loop_length = std::stoull(tag + 11, NULL, 10);
-            else if (length > 8 && !_strnicmp(tag, "LOOPEND=", 8))
-                loop_end = std::stoull(tag + 8, NULL, 10);
+            const auto& comment = metadata->data.vorbis_comment.comments[i];
+            if (!comment.entry)
+                continue;
+            const std::string_view tag(reinterpret_cast<const char*>(comment.entry),
+                comment.length);
+            const auto parseTag = [tag](std::string_view key,
+                std::optional<std::uint64_t>& destination) noexcept
+            {
+                if (tag.size() < key.size() ||
+                    _strnicmp(tag.data(), key.data(), key.size()) != 0)
+                    return true;
+                std::uint64_t value = 0;
+                if (!ParseFlacLoopSample(tag.substr(key.size()), value))
+                    return false;
+                destination = value;
+                return true;
+            };
+            if (!parseTag("LOOPSTART=", loop_start) ||
+                !parseTag("LOOPLENGTH=", loop_length) ||
+                !parseTag("LOOPEND=", loop_end))
+                return; // Invalid optional metadata: play the track without its custom loop.
         }
+        if (!loop_start || !pThis->m_totalSamples || *loop_start >= pThis->m_totalSamples)
+            return;
 
-        if (loop_start.has_value() && loop_length.has_value())
-            loop_end = loop_start.value() + loop_length.value() - 1;
-
-        if (loop_start.has_value() && loop_end.has_value())
+        // Keep the existing loop-length convention without wraparound.
+        if (loop_length)
         {
-            spdlog::info("FLAC loop: {} - {}", loop_start.value(), loop_end.value());
-            pThis->m_loopStart = loop_start.value();
-            pThis->m_loopEnd = loop_end.value();
-            pThis->m_loopEnabled = true;
+            if (!*loop_length || *loop_length > pThis->m_totalSamples - *loop_start)
+                return;
+            loop_end = *loop_start + *loop_length - 1;
         }
+        if (!loop_end || *loop_end <= *loop_start || *loop_end > pThis->m_totalSamples)
+            return;
+
+        // The playback cursor and its sample-to-byte conversion are 32-bit.
+        const auto bytesPerSample = pThis->m_pwfx_4->nBlockAlign;
+        if (!bytesPerSample ||
+            *loop_end > (std::numeric_limits<std::uint32_t>::max)() / bytesPerSample)
+            return;
+        pThis->m_loopStart = *loop_start;
+        pThis->m_loopEnd = *loop_end;
+        pThis->m_loopEnabled = true;
     }
 }
 

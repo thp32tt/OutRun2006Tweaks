@@ -498,7 +498,9 @@ require(
     "R37BootstrapSubmittedGeneration",
     "R37FrameIdBefore",
     "DirectGPU latest-frame-wins active",
-    "PublishCompletedFrame(frame)",
+    "BeginProducerRead(frame)",
+    "EndProducerRead(frame)",
+    "PublishSkippedFrame(frame)",
     "OutRunVrDirectRingSkipAck::CanAcknowledge(",
     "lastProcessedStereoFrame",
     "allowInitialWarmupWait",
@@ -512,7 +514,7 @@ require(
     "vrhost/src/main.cpp",
     "directTransportOnly_",
     "desktopDuplication=",
-    "disabled-direct-only",
+    'disableDesktopDuplication_ ? "disabled" : captureBound ? "bound" : "deferred"',
     "DXGI_FORMAT_B8G8R8A8_UNORM",
 )
 require(

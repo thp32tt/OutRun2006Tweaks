@@ -31,6 +31,7 @@
 #include "runtime/projection_blit_upload.hpp"
 #include "runtime/menu_projection_pair.hpp"
 #include "runtime/menu_capture_snapshot.hpp"
+#include "runtime/host_terminal_recovery.hpp"
 #include "runtime/projection_pair_pipeline.hpp"
 
 static bool OutRunVrParseBool(const wchar_t* text, bool fallback) noexcept
@@ -285,14 +286,21 @@ namespace
         IDXGIFactory1* f = nullptr;
         CheckHr(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&f)),
             "CreateDXGIFactory1");
+        if (!f) throw std::runtime_error("CreateDXGIFactory1 returned no factory");
         IDXGIAdapter1* match = nullptr;
         for (UINT i = 0;; ++i)
         {
             IDXGIAdapter1* a = nullptr;
-            if (f->EnumAdapters1(i, &a) == DXGI_ERROR_NOT_FOUND) break;
+            const HRESULT enumHr = f->EnumAdapters1(i, &a);
+            if (FAILED(enumHr) || !a)
+            {
+                ReleaseCom(a);
+                f->Release();
+                if (enumHr != DXGI_ERROR_NOT_FOUND) CheckHr(enumHr, "EnumAdapters1");
+                throw std::runtime_error("OpenXR D3D11 adapter not found");
+            }
             DXGI_ADAPTER_DESC1 d{};
-            a->GetDesc1(&d);
-            if (SameLuid(d.AdapterLuid, wanted))
+            if (SUCCEEDED(a->GetDesc1(&d)) && SameLuid(d.AdapterLuid, wanted))
             {
                 match = a;
                 break;
@@ -331,6 +339,70 @@ namespace
             ReleaseCom(device);
         }
     };
+
+    OutRunVrHostRecovery::Drain DrainHostGraphics(const D3DObjects& d3d) noexcept
+    {
+        using namespace OutRunVrHostRecovery;
+        if (!d3d.device || !d3d.context) return Drain::Unproven;
+        const auto removed = [&] { return FAILED(d3d.device->GetDeviceRemovedReason()); };
+        if (removed()) return Drain::DeviceRemoved;
+        // The same immediate context submitted the primary projection/theater
+        // draws, copies, and diagnostic reads. Drop any bound views, then insert
+        // ONE event behind all work; a Flush alone is not completion evidence.
+        d3d.context->ClearState();
+        D3D11_QUERY_DESC desc{};
+        desc.Query = D3D11_QUERY_EVENT;
+        ID3D11Query* query = nullptr;
+        const HRESULT created = d3d.device->CreateQuery(&desc, &query);
+        if (FAILED(created) || !query)
+        {
+            ReleaseCom(query);
+            return removed() ? Drain::DeviceRemoved : Drain::Unproven;
+        }
+        d3d.context->End(query);
+        d3d.context->Flush();
+        const Drain result = WaitForCompletion([&] {
+            const HRESULT hr = d3d.context->GetData(query, nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH);
+            return hr == S_OK ? Poll::Ready : hr == S_FALSE ? Poll::Pending : Poll::Error;
+        }, removed, [] { return GetTickCount64(); }, [] { Sleep(1); });
+        ReleaseCom(query);
+        return result;
+    }
+
+    bool TeardownHostXr(const D3DObjects& d3d, XrSpace viewSpace, XrSpace localSpace,
+        XrSession session, XrInstance instance) noexcept
+    {
+        if (session != XR_NULL_HANDLE)
+        {
+            const auto gpu = DrainHostGraphics(d3d);
+            if (gpu == OutRunVrHostRecovery::Drain::Unproven)
+            {
+                // A parent destruction would implicitly destroy the same images.
+                // This process is exiting; do not destroy a potentially live
+                // swapchain through its session or instance on a healthy queue.
+                std::cerr << "[XR shutdown] GPU completion unproven; leaving runtime handles to process exit.\n";
+                return false;
+            }
+            if (gpu == OutRunVrHostRecovery::Drain::DeviceRemoved)
+                std::cerr << "[XR shutdown] graphics device removed; best-effort session cleanup.\n";
+        }
+        if (viewSpace != XR_NULL_HANDLE) xrDestroySpace(viewSpace);
+        if (localSpace != XR_NULL_HANDLE) xrDestroySpace(localSpace);
+        if (session != XR_NULL_HANDLE)
+        {
+            const XrResult result = xrDestroySession(session);
+            if (XR_FAILED(result))
+            {
+                std::cerr << "[XR shutdown] session destroy failed: " << result
+                          << "; leaving handles to process exit.\n";
+                return false;
+            }
+        }
+        if (instance == XR_NULL_HANDLE) return true;
+        const XrResult result = xrDestroyInstance(instance);
+        if (XR_FAILED(result)) std::cerr << "[XR shutdown] instance destroy failed: " << result << "\n";
+        return XR_SUCCEEDED(result);
+    }
 
     D3DObjects CreateD3D11Device(const XrGraphicsRequirementsD3D11KHR& req)
     {
@@ -1093,7 +1165,9 @@ namespace
         std::vector<XrSwapchainImageD3D11KHR> images;
         std::vector<std::array<ID3D11RenderTargetView*, 2>> rtvs;
 
-        void Destroy()
+        // These primary XR children are never resized or replaced. Their session
+        // owns destruction; unwinding this object only drops application views.
+        void ReleaseViews() noexcept
         {
             for (auto& pair : rtvs)
             {
@@ -1102,14 +1176,7 @@ namespace
             }
             rtvs.clear();
             images.clear();
-            if (handle != XR_NULL_HANDLE)
-            {
-                xrDestroySwapchain(handle);
-                handle = XR_NULL_HANDLE;
-            }
         }
-
-        ~SwapchainSet() { Destroy(); }
     };
 
     struct CaptureStatus
@@ -1174,10 +1241,12 @@ namespace
 
         bool Initialize()
         {
-            // R37: direct-only is a real transport-isolation mode. Do not
-            // create IDXGIOutputDuplication while measuring DirectGPU cadence.
-            if (!disableDesktopDuplication_ && !BindCaptureOutput(true))
-                throw std::runtime_error("failed to bind game capture output");
+            // Direct-only gameplay still needs desktop capture for menus. Only
+            // explicit diagnostic isolation disables it altogether. A temporary
+            // capture outage is fatal only when no DirectGPU path is enabled.
+            const bool captureBound = !disableDesktopDuplication_ && BindCaptureOutput(true);
+            if (!OutRunVrHostRecovery::CaptureStartupAllowed(directTransportEnabled_, captureBound))
+                throw std::runtime_error("no usable VR source: DirectGPU disabled and desktop capture unavailable");
             CreateShaders();
             ChooseSwapchainFormat();
             CreateProjectionSwapchain();
@@ -1203,7 +1272,7 @@ namespace
                 << " per eye; projection " << projection_.width << "x" << projection_.height << "x2 (scale=" << renderScale_
                 << "); theater " << theater_.width << "x" << theater_.height
                 << "; directGPU=" << (directTransportEnabled_ ? "enabled" : "disabled")
-                << "; desktopDuplication=" << (directTransportOnly_ ? "disabled-direct-only" : "enabled")
+                << "; desktopDuplication=" << (disableDesktopDuplication_ ? "disabled" : captureBound ? "bound" : "deferred")
                 << ".\n";
             return true;
         }
@@ -1211,6 +1280,8 @@ namespace
         CaptureStatus Capture(DWORD timeoutMs=0)
         {
             if (disableDesktopDuplication_)
+                return {};
+            if (!duplication_ && !captureRetry_.Ready(GetTickCount64()))
                 return {};
             if (!IsWindow(hwnd_))
             {
@@ -1220,9 +1291,9 @@ namespace
             const HMONITOR monitorNow = IsWindow(hwnd_)
                 ? MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST)
                 : nullptr;
-            if (!duplication_ ||
-                (monitorNow && monitorNow != targetMonitor_))
-                BindCaptureOutput(false);
+            if ((!duplication_ || !monitorNow || monitorNow != targetMonitor_) &&
+                !BindCaptureOutput(false))
+                return {};
 
             CaptureStatus status{};
             status.available = haveFrame_;
@@ -1231,9 +1302,6 @@ namespace
             RECT gameRect{};
             status.fullGameClientVisible =
                 GetGameClientOutputRect(gameRect);
-
-            if (!duplication_ && !RecreateDuplication(false))
-                return status;
 
             DXGI_OUTDUPL_FRAME_INFO fi{};
             IDXGIResource* res = nullptr;
@@ -1252,7 +1320,7 @@ namespace
                 {
                     haveFrame_ = false;
                     stereoSourceValid_ = false;
-                    BindCaptureOutput(false);
+                    DeferCaptureRecovery();
                 }
                 status.available = haveFrame_;
                 return status;
@@ -1947,8 +2015,8 @@ namespace
 
         void Reset()
         {
-            projection_.Destroy();
-            theater_.Destroy();
+            projection_.ReleaseViews();
+            theater_.ReleaseViews();
             ReleaseCom(stereoSourceSrv_);
             ReleaseCom(stereoSource_);
             for (std::uint32_t slot = 0; slot < OutRunVR::RenderFrameRingSize; ++slot)
@@ -2151,17 +2219,81 @@ namespace
 
         bool BindCaptureOutput(bool initial)
         {
+            if (!initial && !duplication_ && !captureRetry_.Ready(GetTickCount64()))
+                return false;
+            const auto finish = [&](bool bound) {
+                if (!bound)
+                    DeferCaptureRecovery();
+                else if (captureRetry_.Recovered())
+                    std::cerr << "[VR capture] desktop output rebound; waiting for fresh menu pixels.\n";
+                return bound;
+            };
+
+            RetireCaptureOutput();
             if (HWND replacement = FindGameWindow(gamePid_))
                 hwnd_ = replacement;
             if (!IsWindow(hwnd_))
-                return false;
+                return finish(false);
             const HMONITOR nextMonitor =
                 MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST);
             if (!nextMonitor)
-                return false;
+                return finish(false);
 
             targetMonitor_ = nextMonitor;
 
+            IDXGIDevice* dxgi = nullptr;
+            if (FAILED(device_->QueryInterface(
+                    __uuidof(IDXGIDevice),
+                    reinterpret_cast<void**>(&dxgi))) || !dxgi)
+                return finish(false);
+
+            IDXGIAdapter* adapter = nullptr;
+            const HRESULT ah = dxgi->GetAdapter(&adapter);
+            dxgi->Release();
+            if (FAILED(ah) || !adapter)
+                return finish(false);
+
+            IDXGIOutput* selected = nullptr;
+            DXGI_OUTPUT_DESC desc{};
+            for (UINT i = 0;; ++i)
+            {
+                IDXGIOutput* out = nullptr;
+                const HRESULT enumHr = adapter->EnumOutputs(i, &out);
+                if (FAILED(enumHr) || !out)
+                {
+                    ReleaseCom(out);
+                    break;
+                }
+                DXGI_OUTPUT_DESC d{};
+                if (SUCCEEDED(out->GetDesc(&d)) && d.Monitor == targetMonitor_)
+                {
+                    selected = out;
+                    desc = d;
+                    break;
+                }
+                out->Release();
+            }
+            adapter->Release();
+            if (!selected)
+                return finish(false);
+
+            selected->QueryInterface(
+                __uuidof(IDXGIOutput1),
+                reinterpret_cast<void**>(&output1_));
+            selected->QueryInterface(
+                __uuidof(IDXGIOutput5),
+                reinterpret_cast<void**>(&output5_));
+            selected->Release();
+            if (!output1_)
+                return finish(false);
+
+            outputDesktop_ = desc.DesktopCoordinates;
+            sdrWhiteScale_ = QuerySdrWhiteScale(targetMonitor_);
+            return finish(RecreateDuplication());
+        }
+
+        void RetireCaptureOutput() noexcept
+        {
             // Rebinding retires the previous Desktop Duplication ownership
             // before any fallible DXGI query/enumeration. A failure after the
             // old duplication is released must never leave old pixels marked
@@ -2182,56 +2314,16 @@ namespace
             ReleaseCom(duplication_);
             ReleaseCom(output5_);
             ReleaseCom(output1_);
-
-            IDXGIDevice* dxgi = nullptr;
-            if (FAILED(device_->QueryInterface(
-                    __uuidof(IDXGIDevice),
-                    reinterpret_cast<void**>(&dxgi))) || !dxgi)
-                return false;
-
-            IDXGIAdapter* adapter = nullptr;
-            const HRESULT ah = dxgi->GetAdapter(&adapter);
-            dxgi->Release();
-            if (FAILED(ah) || !adapter)
-                return false;
-
-            IDXGIOutput* selected = nullptr;
-            DXGI_OUTPUT_DESC desc{};
-            for (UINT i = 0;; ++i)
-            {
-                IDXGIOutput* out = nullptr;
-                if (adapter->EnumOutputs(i, &out) == DXGI_ERROR_NOT_FOUND)
-                    break;
-                DXGI_OUTPUT_DESC d{};
-                out->GetDesc(&d);
-                if (d.Monitor == targetMonitor_)
-                {
-                    selected = out;
-                    desc = d;
-                    break;
-                }
-                out->Release();
-            }
-            adapter->Release();
-            if (!selected)
-                return false;
-
-            selected->QueryInterface(
-                __uuidof(IDXGIOutput1),
-                reinterpret_cast<void**>(&output1_));
-            selected->QueryInterface(
-                __uuidof(IDXGIOutput5),
-                reinterpret_cast<void**>(&output5_));
-            selected->Release();
-            if (!output1_)
-                return false;
-
-            outputDesktop_ = desc.DesktopCoordinates;
-            sdrWhiteScale_ = QuerySdrWhiteScale(targetMonitor_);
-            return RecreateDuplication(initial);
         }
 
-        bool RecreateDuplication(bool initial)
+        void DeferCaptureRecovery() noexcept
+        {
+            if (duplication_) RetireCaptureOutput();
+            if (captureRetry_.Defer(GetTickCount64()))
+                std::cerr << "[VR capture] desktop unavailable; retrying in 500 ms on demand.\n";
+        }
+
+        bool RecreateDuplication()
         {
             ReleaseCom(duplication_);
             HRESULT hr = E_FAIL;
@@ -2248,12 +2340,7 @@ namespace
                 ReleaseCom(duplication_);
                 hr = output1_->DuplicateOutput(device_, &duplication_);
             }
-            if (FAILED(hr) || !duplication_)
-            {
-                if (initial) throw std::runtime_error("DuplicateOutput failed");
-                return false;
-            }
-            return true;
+            return SUCCEEDED(hr) && duplication_ != nullptr;
         }
 
         bool EnsureSource(const D3D11_TEXTURE2D_DESC& d)
@@ -2493,6 +2580,7 @@ namespace
         IDXGIOutput1* output1_ = nullptr;
         IDXGIOutput5* output5_ = nullptr;
         IDXGIOutputDuplication* duplication_ = nullptr;
+        OutRunVrHostRecovery::CaptureRetry captureRetry_{};
 
         ID3D11Texture2D* source_ = nullptr;
         ID3D11ShaderResourceView* sourceSrv_ = nullptr;
@@ -2743,6 +2831,7 @@ int main(int argc, char** argv)
     XrSession session = XR_NULL_HANDLE;
     XrSpace localSpace = XR_NULL_HANDLE;
     XrSpace viewSpace = XR_NULL_HANDLE;
+    D3DObjects d3d; // graphics binding outlives both the try scope and XR teardown
 
     try
     {
@@ -2795,7 +2884,7 @@ int main(int argc, char** argv)
             reinterpret_cast<PFN_xrVoidFunction*>(&getReq)), "xrGetInstanceProcAddr");
         XrGraphicsRequirementsD3D11KHR req{ XR_TYPE_GRAPHICS_REQUIREMENTS_D3D11_KHR };
         CheckXr(getReq(instance, system, &req), "xrGetD3D11GraphicsRequirementsKHR");
-        D3DObjects d3d = CreateD3D11Device(req);
+        d3d = CreateD3D11Device(req);
 
         XrGraphicsBindingD3D11KHR binding{ XR_TYPE_GRAPHICS_BINDING_D3D11_KHR };
         binding.device = d3d.device;
@@ -2942,19 +3031,13 @@ int main(int argc, char** argv)
         }
 
         compositor.Shutdown();
-        if (viewSpace != XR_NULL_HANDLE) xrDestroySpace(viewSpace);
-        if (localSpace != XR_NULL_HANDLE) xrDestroySpace(localSpace);
-        if (session != XR_NULL_HANDLE) xrDestroySession(session);
-        if (instance != XR_NULL_HANDLE) xrDestroyInstance(instance);
-        return 0;
+        const bool clean = TeardownHostXr(d3d, viewSpace, localSpace, session, instance);
+        return clean ? 0 : 1;
     }
     catch (const std::exception& e)
     {
         std::cerr << "OutRun VR host error: " << e.what() << "\n";
-        if (viewSpace != XR_NULL_HANDLE) xrDestroySpace(viewSpace);
-        if (localSpace != XR_NULL_HANDLE) xrDestroySpace(localSpace);
-        if (session != XR_NULL_HANDLE) xrDestroySession(session);
-        if (instance != XR_NULL_HANDLE) xrDestroyInstance(instance);
+        TeardownHostXr(d3d, viewSpace, localSpace, session, instance);
         return 1;
     }
 }

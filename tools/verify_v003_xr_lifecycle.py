@@ -24,7 +24,7 @@ class Lifecycle(unittest.TestCase):
         self.assertIn("break;", loss)
         self.assertLess(pump.index("if (quit) break;"), pump.index("if (!running)"))
         teardown = HOST.split("compositor.Shutdown();")[-1].split("catch (", 1)[0]
-        for marker in ("xrDestroySession(session)", "xrDestroyInstance(instance)", "return instanceLost ? 1 : 0;"):
+        for marker in ("TeardownHostXr(d3d, viewSpace, localSpace, session, instance)", "return instanceLost || !clean ? 1 : 0;"):
             self.assertIn(marker, teardown)
 
     def test_hidden_frame_finishes_once_without_reconstruction(self):

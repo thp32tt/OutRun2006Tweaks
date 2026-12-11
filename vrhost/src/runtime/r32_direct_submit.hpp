@@ -6,17 +6,18 @@
 // OpenXR projection before xrEndFrame. R24 deliberately rebuilt that image from
 // SafeEye, which added two full-eye CopyResource operations, a synchronous 8 ms
 // fence budget and a second pair of projection blits. R32 submits the already
-// verified incoming projection once and places a D3D11 EVENT after the source
-// sampling commands. Producer-ring ACK is published asynchronously only after
+// verified incoming projection once. A D3D11 EVENT protects the shared copy
+// even if projection cannot be rendered. The producer-ring ACK is published only after
 // that event completes. Any uncertainty falls through to R26/R24, preserving
 // SafeEye A/B and visible fallback behavior.
 //
 // Review-2 hardening removes the unconditional per-frame D3D11 Flush. A Flush is
-// issued only when a producer slot is actually blocked by a still-pending ACK,
-// so normal command batching is preserved without weakening reuse safety.
+// issued only when a producer slot is blocked or a pending EVENT did not
+// progress after one frame, covering frames with no successful projection.
 
 #include "r26_recenter_hardening.hpp"
 #include "direct_ack_device_epoch.hpp"
+#include "direct_ring_skip_ack.hpp"
 
 #ifdef xrEndFrame
 #undef xrEndFrame
@@ -57,14 +58,13 @@ namespace OutRunVrR32DirectSubmit
         ID3D11Query* fence = nullptr;
         bool armed = false;
         bool flushIssued = false;
-        // EVENT completion is monotonic until this query is re-armed.
-        bool completionObserved = false;
+        ULONGLONG queuedAtMs = 0;
+        OutRunVrDirectRingSkipAck::SlotReadOwnership ownership{};
         OutRunVR::SharedRenderFrameState frame{};
     };
 
     inline std::array<PendingAck, OutRunVR::RenderFrameRingSize> Pending{};
-    inline std::array<std::uint32_t, OutRunVR::RenderFrameRingSize> AckedFrame{};
-    inline std::array<std::uint32_t, OutRunVR::RenderFrameRingSize> AckedGeneration{};
+    inline constexpr ULONGLONG IdleAckFlushMs = 16;
     // Immediate-context thread only; skip idle ACK ring scans.
     inline std::uint32_t PendingAckCount = 0;
     // Retain strong COM owners: pointer addresses cannot alias a new device
@@ -91,7 +91,6 @@ namespace OutRunVrR32DirectSubmit
     inline ULONGLONG LastPerfLogMs = 0;
     inline bool FirstFastSubmitLogged = false;
     inline bool FirstAsyncAckLogged = false;
-    inline bool FirstDeferredFlushLogged = false;
 
     struct PerfSnapshot
     {
@@ -124,18 +123,14 @@ namespace OutRunVrR32DirectSubmit
             }
             pending.armed = false;
             pending.flushIssued = false;
-            pending.completionObserved = false;
+            pending.queuedAtMs = 0;
+            pending.ownership.Abandon();
             pending.frame = {};
         }
         PendingAckCount = 0;
-        AckedFrame.fill(0);
-        AckedGeneration.fill(0);
         AckFaultGeneration = 0;
         AckFaultRunGeneration = 0;
         AckFaultGamePid = 0;
-        ActiveAckGeneration = 0;
-        ActiveAckRunGeneration = 0;
-        ActiveAckGamePid = 0;
         AckSameFramePendingReuse = 0;
         RejectReasons.fill(0);
         if (AckFenceContext)
@@ -162,6 +157,8 @@ namespace OutRunVrR32DirectSubmit
         if (OutRunVrDirectAckDeviceEpoch::Changed(
                 AckFenceDevice, AckFenceContext, device, context))
         {
+            // Old released projection/texture identity cannot cross devices.
+            OutRunVrR23VerifiedBundle::Invalidate();
             ReleasePending();
             if (!OutRunVrDirectAckDeviceEpoch::Ready(device, context))
                 return false;
@@ -171,6 +168,31 @@ namespace OutRunVrR32DirectSubmit
             AckFenceContext = context;
         }
         return OutRunVrDirectAckDeviceEpoch::Ready(device, context);
+    }
+
+    inline auto FrameIdentity(const OutRunVR::SharedRenderFrameState& frame) noexcept
+    {
+        return OutRunVrDirectRingSkipAck::FrameIdentity{
+            frame.frameId,
+            frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex],
+            frame.reserved[OutRunVR::RenderFrameRunGenerationIndex],
+            frame.clientPid
+        };
+    }
+
+    inline constexpr auto Before = [](std::uint32_t a, std::uint32_t b) noexcept {
+        return static_cast<std::int32_t>(a - b) < 0;
+    };
+
+    inline bool CanObserveFrame(
+        const OutRunVR::SharedRenderFrameState& frame) noexcept
+    {
+        using namespace OutRunVrD3D9ExDirectPassthrough;
+        return OutRunVrDirectRingSkipAck::CanObserveEpoch(
+            {0, ActiveAckGeneration, ActiveAckRunGeneration, ActiveAckGamePid},
+            FrameIdentity(frame), Before) &&
+            EnsureFrameRing() &&
+            OutRunVR::RenderFrameRunIdentityMatches(*FrameRing, frame);
     }
 
     inline void ObserveAckIdentity(
@@ -191,8 +213,6 @@ namespace OutRunVrR32DirectSubmit
         ActiveAckGeneration = generation;
         ActiveAckRunGeneration = runGeneration;
         ActiveAckGamePid = gamePid;
-        AckedFrame.fill(0);
-        AckedGeneration.fill(0);
     }
 
     inline bool EnsureFence(std::uint32_t slot) noexcept
@@ -208,199 +228,155 @@ namespace OutRunVrR32DirectSubmit
             &desc, &pending.fence)) && pending.fence;
     }
 
+    inline void RetirePending(PendingAck& pending) noexcept
+    {
+        pending.armed = false;
+        pending.flushIssued = false;
+        pending.queuedAtMs = 0;
+        pending.frame = {};
+        --PendingAckCount;
+    }
+
+    inline bool PublishCompleted(PendingAck& pending) noexcept
+    {
+        if (!pending.ownership.CanPublish())
+            return false;
+        const auto identity = FrameIdentity(pending.frame);
+        if (identity.generation != ActiveAckGeneration ||
+            identity.runGeneration != ActiveAckRunGeneration ||
+            identity.gamePid != ActiveAckGamePid)
+        {
+            // Old textures are not the active run's textures. Never reset
+            // the producer's ACK array back to the obsolete epoch.
+            pending.ownership.Abandon();
+            RetirePending(pending);
+            return false;
+        }
+        if (!OutRunVrD3D9ExDirectPassthrough::PublishCompletedFrame(
+                pending.frame))
+        {
+            ++AckPublishRetry;
+            return false;
+        }
+        pending.ownership.MarkAcknowledged(identity);
+        RetirePending(pending);
+        ++AckCompleted;
+        if (!FirstAsyncAckLogged)
+        {
+            FirstAsyncAckLogged = true;
+            std::cerr
+                << "[R32 direct] producer ACK uses GPU completion independently of projection submission\n";
+        }
+        return true;
+    }
+
     inline void PollCompletedAcks() noexcept
     {
         if (!OutRunVrFinalTest::Context || PendingAckCount == 0)
             return;
+        const auto now = GetTickCount64();
         for (auto& pending : Pending)
         {
             if (!pending.armed || !pending.fence)
                 continue;
-            // A failed ACK publication retries without polling a completed EVENT.
-            HRESULT hr = S_OK;
-            if (!pending.completionObserved)
+            if (!pending.ownership.CanPublish())
             {
-                hr = OutRunVrFinalTest::Context->GetData(
+                const HRESULT hr = OutRunVrFinalTest::Context->GetData(
                     pending.fence, nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH);
                 if (hr == S_FALSE)
-                    continue;
-                if (SUCCEEDED(hr))
-                    pending.completionObserved = true;
-            }
-            if (FAILED(hr))
-            {
-                // Completion is unknowable, so never ACK this producer frame.
-                // Disable fast-submit for its transport generation and let the
-                // SafeEye fallback perform a separately fenced copy/ACK.
-                const std::uint32_t generation =
-                    pending.frame.reserved[
-                        OutRunVR::RenderFrameDirectGenerationIndex];
-                const std::uint32_t runGeneration =
-                    pending.frame.reserved[
-                        OutRunVR::RenderFrameRunGenerationIndex];
-                const std::uint32_t gamePid = pending.frame.clientPid;
-                if (generation && runGeneration && gamePid)
                 {
-                    AckFaultGeneration = generation;
-                    AckFaultRunGeneration = runGeneration;
-                    AckFaultGamePid = gamePid;
+                    // A failed blit or a hidden tick may never send these
+                    // commands to the driver via a compositor submission.
+                    if (!pending.flushIssued && now - pending.queuedAtMs >= IdleAckFlushMs)
+                    {
+                        OutRunVrFinalTest::Context->Flush();
+                        pending.flushIssued = true;
+                        ++AckFlushEscalations;
+                    }
+                    continue;
                 }
-                ++AckQueryErrors;
-                pending.armed = false;
-                pending.completionObserved = false;
-                --PendingAckCount;
-                pending.flushIssued = false;
-                pending.frame = {};
-                pending.fence->Release();
-                pending.fence = nullptr;
-                continue;
+                if (hr != S_OK)
+                {
+                    const auto identity = FrameIdentity(pending.frame);
+                    AckFaultGeneration = identity.generation;
+                    AckFaultRunGeneration = identity.runGeneration;
+                    AckFaultGamePid = identity.gamePid;
+                    ++AckQueryErrors;
+                    pending.ownership.Abandon();
+                    RetirePending(pending);
+                    pending.fence->Release();
+                    pending.fence = nullptr;
+                    continue;
+                }
+                pending.ownership.ObserveCompletion();
             }
-            const std::uint32_t completedGeneration =
-                pending.frame.reserved[
-                    OutRunVR::RenderFrameDirectGenerationIndex];
-            const std::uint32_t completedRunGeneration =
-                pending.frame.reserved[
-                    OutRunVR::RenderFrameRunGenerationIndex];
-            const std::uint32_t completedGamePid = pending.frame.clientPid;
-            if (ActiveAckGeneration != 0 &&
-                (completedGeneration != ActiveAckGeneration ||
-                 completedRunGeneration != ActiveAckRunGeneration ||
-                 completedGamePid != ActiveAckGamePid))
-            {
-                // Late completion from a superseded shared-eye generation or
-                // game run is safe to forget, but must never publish into the
-                // active run's ACK state or stall its producer ring.
-                pending.armed = false;
-                pending.completionObserved = false;
-                --PendingAckCount;
-                pending.flushIssued = false;
-                pending.frame = {};
-                ++AckCompleted;
-                continue;
-            }
-            if (!OutRunVrD3D9ExDirectPassthrough::PublishCompletedFrame(
-                    pending.frame))
-            {
-                ++AckPublishRetry;
-                continue;
-            }
-            const std::uint32_t slot =
-                pending.frame.reserved[OutRunVR::RenderFrameDirectSlotIndex];
-            const std::uint32_t generation =
-                pending.frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex];
-            if (slot < AckedFrame.size())
-            {
-                AckedFrame[slot] = pending.frame.frameId;
-                AckedGeneration[slot] = generation;
-            }
-            pending.armed = false;
-                pending.completionObserved = false;
-                --PendingAckCount;
-            pending.flushIssued = false;
-            pending.frame = {};
-            ++AckCompleted;
-            if (!FirstAsyncAckLogged)
-            {
-                FirstAsyncAckLogged = true;
-                std::cerr
-                    << "[R32 direct] asynchronous GPU-consumption ACK active; producer slots are released without an xrEndFrame CPU fence wait\n";
-            }
+            PublishCompleted(pending);
         }
     }
 
-    inline bool ArmConsumptionFence(
+    inline bool BeginProducerRead(
         const OutRunVR::SharedRenderFrameState& frame) noexcept
     {
-        if (!OutRunVrFinalTest::Context)
+        const auto slot = frame.reserved[OutRunVR::RenderFrameDirectSlotIndex];
+        const auto identity = FrameIdentity(frame);
+        if (slot >= Pending.size() || !CanObserveFrame(frame) ||
+            !SyncAckDeviceOwner())
             return false;
-        const std::uint32_t slot =
-            frame.reserved[OutRunVR::RenderFrameDirectSlotIndex];
-        const std::uint32_t generation =
-            frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex];
-        const std::uint32_t runGeneration =
-            frame.reserved[OutRunVR::RenderFrameRunGenerationIndex];
-        const std::uint32_t gamePid = frame.clientPid;
-        if (slot >= Pending.size() || !generation || !runGeneration || !gamePid)
-            return false;
-
-        // Every pending EVENT must belong to the active D3D11 context before
-        // same-frame shortcuts, old ACKs or newly armed queries are examined.
-        if (!SyncAckDeviceOwner())
-            return false;
-        // EndFrame reads the verified bundle twice: once to classify pending
-        // completions, then again for the actual projection submission. A game
-        // restart can publish a new run between those reads while reusing the
-        // same slot/frame/transport-generation values. Rebind the ACK cache to
-        // the exact frame we are about to protect before consulting any cached
-        // completion or pending-EVENT state.
+        // Learn the live producer epoch even if every slot still belongs to
+        // the old run. Otherwise PollCompletedAcks retries ACKs that the new
+        // run rejects forever instead of retiring the obsolete EVENTs.
         ObserveAckIdentity(frame);
-        if (ActiveAckGeneration != generation ||
-            ActiveAckRunGeneration != runGeneration ||
-            ActiveAckGamePid != gamePid ||
-            !EnsureFence(slot))
-            return false;
-
-        if (AckedGeneration[slot] == generation &&
-            AckedFrame[slot] == frame.frameId)
-            return true;
-        if (AckedGeneration[slot] != 0 && AckedGeneration[slot] != generation)
-        {
-            AckedGeneration[slot] = 0;
-            AckedFrame[slot] = 0;
-        }
-
         auto& pending = Pending[slot];
-        if (pending.armed &&
-            pending.frame.frameId == frame.frameId &&
-            pending.frame.reserved[
-                OutRunVR::RenderFrameDirectGenerationIndex] == generation &&
-            pending.frame.reserved[
-                OutRunVR::RenderFrameRunGenerationIndex] ==
-                frame.reserved[OutRunVR::RenderFrameRunGenerationIndex] &&
-            pending.frame.clientPid == frame.clientPid)
+        if (!pending.ownership.CanStart(identity, Before))
         {
-            // R42: xrWaitFrame can submit the same already-rendered projection
-            // more than once before the first EVENT is observed complete. The
-            // existing EVENT already protects the only shared-source sampling
-            // commands for this producer frame, so do not demote a harmless
-            // cached projection tick into the synchronous SafeEye fallback.
-            ++AckSameFramePendingReuse;
-            return true;
+            ++AckSlotBusy;
+            return false;
         }
-        if (pending.armed)
-        {
-            PollCompletedAcks();
-            if (pending.armed && !pending.flushIssued)
-            {
-                OutRunVrFinalTest::Context->Flush();
-                pending.flushIssued = true;
-                ++AckFlushEscalations;
-                if (!FirstDeferredFlushLogged)
-                {
-                    FirstDeferredFlushLogged = true;
-                    std::cerr
-                        << "[R32 direct] D3D11 Flush is deferred until actual direct-ring slot pressure; steady frames keep driver batching intact\n";
-                }
-                PollCompletedAcks();
-            }
-            if (pending.armed)
-            {
-                ++AckSlotBusy;
-                return false;
-            }
-        }
-
-        if (AckedGeneration[slot] == generation &&
-            AckedFrame[slot] == frame.frameId)
-            return true;
-
-        OutRunVrFinalTest::Context->End(pending.fence);
+        if (!EnsureFence(slot))
+            return false;
+        pending.ownership.Start(identity);
         pending.frame = frame;
+        return true;
+    }
+
+    inline void EndProducerRead(
+        const OutRunVR::SharedRenderFrameState& frame) noexcept
+    {
+        // Both copies are immediate-context commands between successful Begin
+        // and End on the sole host graphics thread. Reserve the EVENT before
+        // the first read; do not depend on a later OpenXR acquire/draw/submit.
+        auto& pending = Pending[frame.reserved[OutRunVR::RenderFrameDirectSlotIndex]];
+        OutRunVrFinalTest::Context->End(pending.fence);
         pending.armed = true;
-        pending.flushIssued = false;
-        pending.completionObserved = false;
+        pending.queuedAtMs = GetTickCount64();
         ++PendingAckCount;
         ++AckArmed;
+    }
+
+    inline bool CompleteSynchronousProducerRead(
+        const OutRunVR::SharedRenderFrameState& frame) noexcept
+    {
+        const auto slot = frame.reserved[OutRunVR::RenderFrameDirectSlotIndex];
+        if (slot >= Pending.size() || !Pending[slot].armed ||
+            !Pending[slot].ownership.Owns(FrameIdentity(frame)))
+            return false;
+        // The SafeEye fence is issued after the common EVENT on the same queue.
+        Pending[slot].ownership.ObserveCompletion();
+        return PublishCompleted(Pending[slot]);
+    }
+
+    inline bool PublishSkippedFrame(
+        const OutRunVR::SharedRenderFrameState& frame) noexcept
+    {
+        const auto slot = frame.reserved[OutRunVR::RenderFrameDirectSlotIndex];
+        const auto identity = FrameIdentity(frame);
+        if (slot >= Pending.size() || !CanObserveFrame(frame))
+            return false;
+        ObserveAckIdentity(frame);
+        if (!Pending[slot].ownership.CanStart(identity, Before) ||
+            !OutRunVrD3D9ExDirectPassthrough::PublishCompletedFrame(frame))
+            return false;
+        Pending[slot].ownership.MarkAcknowledged(identity);
         return true;
     }
 
@@ -551,21 +527,9 @@ namespace OutRunVrR32DirectSubmit
         XrSession session, const XrFrameEndInfo* endInfo, bool shouldRender) noexcept
     {
         // Reconcile GPU query ownership BEFORE polling. A Device/Context
-        // replacement can occur without an OpenXR session destruction; old
-        // EVENT queries and ACKedFrame identities then become invalid.
+        // replacement can occur without an OpenXR session destruction. Old
+        // EVENT queries are discarded but their unproved slots stay quarantined.
         const bool ackDeviceReady = SyncAckDeviceOwner();
-        // Learn the newest committed DirectGPU run identity before polling
-        // older EVENT queries. ArmConsumptionFence rebinds once more to the
-        // exact submission snapshot to close the double-ReadFresh TOCTOU window.
-        OutRunVrR23VerifiedBundle::Snapshot observed{};
-        if (ackDeviceReady &&
-            OutRunVrR23VerifiedBundle::ReadFresh(observed) &&
-            observed.kind ==
-                OutRunVrR23VerifiedBundle::SourceKind::DirectGpu &&
-            MetadataValid(observed.frame))
-        {
-            ObserveAckIdentity(observed.frame);
-        }
         if (ackDeviceReady)
             PollCompletedAcks();
 
@@ -584,11 +548,17 @@ namespace OutRunVrR32DirectSubmit
         OutRunVrR23VerifiedBundle::Snapshot verified{};
         FastRejectReason reject = FastRejectReason::None;
         const bool fastEligible = CanFastSubmit(endInfo, verified, reject);
-        const bool ackReady =
-            ackDeviceReady && fastEligible &&
-            ArmConsumptionFence(verified.frame);
-        if (fastEligible && ackReady)
+        // The verified bundle is minted only after the production copy
+        // and a successful projection render. The released OpenXR image no
+        // longer reads the producer slot, which may already contain a newer
+        // frame when this cached projection is resubmitted.
+        if (fastEligible && ackDeviceReady)
         {
+            const auto slot = verified.frame.reserved[
+                OutRunVR::RenderFrameDirectSlotIndex];
+            if (Pending[slot].armed &&
+                Pending[slot].ownership.Owns(FrameIdentity(verified.frame)))
+                ++AckSameFramePendingReuse;
             const XrResult result =
                 OutRunVrFinalTest::EndFrame(session, endInfo);
             const bool submitted = XR_SUCCEEDED(result) &&
@@ -603,14 +573,14 @@ namespace OutRunVrR32DirectSubmit
             {
                 FirstFastSubmitLogged = true;
                 std::cerr
-                    << "[R32 direct] verified incoming DirectGPU projection submitted once; rendered projection is presentation-authoritative while its exact producer slot stays protected by asynchronous GPU ACK; redundant SafeEye copy + second projection removed; R42 same-frame pending EVENT reuse prevents cached XR ticks from entering SafeEye fallback build="
+                    << "[R32 direct] verified incoming DirectGPU projection submitted once; rendered projection is presentation-authoritative while its exact producer slot stays protected by asynchronous copy-time GPU ACK; no redundant shared-eye copy build="
                     << BuildId << "\n";
             }
             MaybeLogPerf();
             return result;
         }
 
-        if (fastEligible && !ackReady)
+        if (fastEligible && !ackDeviceReady)
             reject = FastRejectReason::AckBusy;
         if (reject != FastRejectReason::None)
         {

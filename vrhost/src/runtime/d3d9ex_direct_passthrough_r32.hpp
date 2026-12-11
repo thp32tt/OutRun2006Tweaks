@@ -16,6 +16,15 @@
 #include <cstdint>
 #include <iostream>
 
+// Defined by r32_direct_submit.hpp in the same forced-include host TU.
+namespace OutRunVrR32DirectSubmit
+{
+    inline bool BeginProducerRead(const OutRunVR::SharedRenderFrameState&) noexcept;
+    inline void EndProducerRead(const OutRunVR::SharedRenderFrameState&) noexcept;
+    inline bool CompleteSynchronousProducerRead(
+        const OutRunVR::SharedRenderFrameState&) noexcept;
+}
+
 namespace OutRunVrD3D9ExDirectPassthrough
 {
     inline constexpr const char* R32SafeEyeBuildId =
@@ -267,10 +276,14 @@ namespace OutRunVrD3D9ExDirectPassthrough
         if (!R32EnsureInactiveEyes(source->validatedDesc))
             return false;
 
+        // Never re-sample a production frame already in flight or ACKed.
+        if (!OutRunVrR32DirectSubmit::BeginProducerRead(frame))
+            return false;
         OutRunVrFinalTest::Context->CopyResource(
             R32InactiveEye[0], source->eye[0]);
         OutRunVrFinalTest::Context->CopyResource(
             R32InactiveEye[1], source->eye[1]);
+        OutRunVrR32DirectSubmit::EndProducerRead(frame);
 
         if (!WaitForCopyFence())
         {
@@ -287,7 +300,7 @@ namespace OutRunVrD3D9ExDirectPassthrough
             return false;
         }
 
-        if (!PublishCompletedFrame(frame))
+        if (!OutRunVrR32DirectSubmit::CompleteSynchronousProducerRead(frame))
         {
             ++SafeCopyFailure;
             return false;

@@ -298,26 +298,25 @@ host_direct = require(
     "vrhost/src/runtime/r32_direct_submit.hpp",
     "CanFastSubmit",
     "AckFaultGeneration",
-    "Completion is unknowable",
-    "SafeEye fallback perform a separately fenced copy/ACK",
+    "pending.ownership.Abandon();",
     "ProjectionMatchesSnapshot",
-    "ArmConsumptionFence",
+    "BeginProducerRead",
+    "EndProducerRead",
     "D3D11_ASYNC_GETDATA_DONOTFLUSH",
-    "flushIssued",
-    "deferred until actual direct-ring slot pressure",
+    "!pending.flushIssued && now - pending.queuedAtMs >= IdleAckFlushMs",
     "PublishCompletedFrame",
-    "AckedFrame",
-    "AckedGeneration",
+    "SlotReadOwnership",
     "R32 direct PERF 5s",
     "verified incoming DirectGPU projection submitted once",
     "OutRunVrR26RecenterHardening::EndFrame",
 )
-# Flush remains permitted only in the slot-pressure escalation block. Reject the
-# old unconditional End(query)+Flush() sequence.
-if "Context->End(pending.fence);\n        OutRunVrFinalTest::Context->Flush();" in host_direct:
-    raise SystemExit("R32 host must not Flush every direct frame")
-query_error = host_direct.find("if (FAILED(hr))")
-fault_generation = host_direct.find("AckFaultGeneration = generation", query_error)
+# Flush is an escalation for a delayed EVENT, never a per-copy wait.
+arm = host_direct.split("inline void EndProducerRead(", 1)[1].split(
+    "inline bool CompleteSynchronousProducerRead(", 1)[0]
+if "Context->Flush()" in arm:
+    raise SystemExit("R32 host must not Flush every direct copy")
+query_error = host_direct.find("if (hr != S_OK)")
+fault_generation = host_direct.find("AckFaultGeneration = identity.generation", query_error)
 fast_gate = host_direct.find("AckFaultGeneration == generation")
 if min(query_error, fault_generation, fast_gate) < 0:
     raise SystemExit("R32 host ACK query failure must disable fast-submit for that generation")

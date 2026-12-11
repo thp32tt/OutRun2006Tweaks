@@ -19,6 +19,8 @@ HOST_R26_PATH = ROOT / "vrhost/src/runtime/r26_recenter_hardening.hpp"
 HOST_REVIEW_PATH = ROOT / "vrhost/src/runtime/review_hardening.hpp"
 HOST_SBS_PATH = ROOT / "vrhost/src/runtime/sbs_capture_override.hpp"
 HOST_SUBMIT_PATH = ROOT / "vrhost/src/runtime/r32_direct_submit.hpp"
+HOST_SLOT_POLICY_PATH = ROOT / "vrhost/src/runtime/direct_ring_skip_ack.hpp"
+HOST_MAIN_PATH = ROOT / "vrhost/src/main_r23.cpp"
 
 
 def load(path: Path) -> str:
@@ -1334,7 +1336,12 @@ copy_safe_r32 = body(host_cache, "inline bool CopySharedFrameToSafeEyesR32(")
 require_order(
     copy_safe_r32,
     "R32 SafeEye complete identity publication",
-    "PublishCompletedFrame(frame)",
+    "BeginProducerRead(frame)",
+    "R32InactiveEye[0], source->eye[0]",
+    "R32InactiveEye[1], source->eye[1]",
+    "EndProducerRead(frame)",
+    "WaitForCopyFence()",
+    "CompleteSynchronousProducerRead(frame)",
     "SafeFrameId = frame.frameId;",
     "SafeTransportGeneration =",
     "RenderFrameDirectGenerationIndex",
@@ -2170,120 +2177,165 @@ require_order(
     "return result;",
 )
 
-# Host ACK ownership may observe late completions from a pre-reset generation
-# or a prior game run. Cache reuse, pending EVENT reuse and fault suppression
-# must all be scoped to the complete Frame.v2 identity, not generation alone.
+# Every shared read is protected from before the first copy; neither a
+# failed draw nor lost EVENT proof can allow skip-ACK of an in-flight slot.
+slot_policy = load(HOST_SLOT_POLICY_PATH)
+host_main = load(HOST_MAIN_PATH)
 release_pending = body(host_submit, "inline void ReleasePending() noexcept")
 require(
     release_pending,
-    "host ACK identity reset",
+    "host ACK device-epoch invalidation without releasing touched slots",
+    "pending.fence->Release();",
+    "pending.ownership.Abandon();",
+    "PendingAckCount = 0;",
     "AckFaultGeneration = 0;",
     "AckFaultRunGeneration = 0;",
     "AckFaultGamePid = 0;",
+)
+forbid(
+    release_pending,
+    "host ACK device-epoch invalidation must retain producer watermark",
     "ActiveAckGeneration = 0;",
     "ActiveAckRunGeneration = 0;",
     "ActiveAckGamePid = 0;",
+    "pending.ownership =",
+    "PublishCompletedFrame(",
 )
-
-observe_identity = body(host_submit, "inline void ObserveAckIdentity(")
 require(
-    observe_identity,
-    "host ACK complete run identity",
+    body(host_submit, "inline auto FrameIdentity("),
+    "host ACK complete frame identity",
+    "frame.frameId",
     "RenderFrameDirectGenerationIndex",
     "RenderFrameRunGenerationIndex",
     "frame.clientPid",
-    "ActiveAckGeneration == generation",
-    "ActiveAckRunGeneration == runGeneration",
-    "ActiveAckGamePid == gamePid",
 )
+require(
+    body(host_submit, "inline bool CanObserveFrame("),
+    "host ACK scope includes live run plus non-regressing generation",
+    "ActiveAckGeneration, ActiveAckRunGeneration, ActiveAckGamePid",
+    "OutRunVrDirectRingSkipAck::CanObserveEpoch(",
+    "RenderFrameRunIdentityMatches(*FrameRing, frame)",
+)
+require(
+    body(slot_policy, "constexpr bool CanObserveEpoch("),
+    "host ACK generation cannot regress within same run",
+    "active.runGeneration != candidate.runGeneration",
+    "active.gamePid != candidate.gamePid",
+    "before(active.generation, candidate.generation)",
+)
+observe_identity = body(host_submit, "inline void ObserveAckIdentity(")
 require_order(
     observe_identity,
-    "host ACK identity transition cache reset",
+    "host ACK records all dimensions of the next epoch",
     "ActiveAckGeneration = generation;",
     "ActiveAckRunGeneration = runGeneration;",
     "ActiveAckGamePid = gamePid;",
-    "AckedFrame.fill(0);",
-    "AckedGeneration.fill(0);",
 )
-
+publish = body(host_submit, "inline bool PublishCompleted(")
+require_order(
+    publish,
+    "late old-epoch completions cannot overwrite new ACK array",
+    "if (!pending.ownership.CanPublish())",
+    "identity.generation != ActiveAckGeneration",
+    "identity.runGeneration != ActiveAckRunGeneration",
+    "identity.gamePid != ActiveAckGamePid",
+    "pending.ownership.Abandon();",
+    "RetirePending(pending);",
+    "PublishCompletedFrame(",
+    "pending.ownership.MarkAcknowledged(identity);",
+)
+# The first return false belongs to the missing-proof gate, so independently
+# require the stale-epoch branch to return before the call to PublishCompletedFrame.
+stale_completion = body(publish, "if (identity.generation != ActiveAckGeneration")
+require_order(stale_completion, "late completion never publishes",
+    "pending.ownership.Abandon();", "RetirePending(pending);", "return false;")
+forbid(stale_completion, "late completion never publishes", "PublishCompletedFrame(")
 poll_acks = body(host_submit, "inline void PollCompletedAcks()")
-mismatch_start = poll_acks.find("if (ActiveAckGeneration != 0 &&")
-publish_pos = poll_acks.find("PublishCompletedFrame(", mismatch_start)
-continue_pos = poll_acks.find("continue;", mismatch_start)
-if min(mismatch_start, publish_pos, continue_pos) < 0:
-    fail("host late-run ACK branch missing")
-if continue_pos > publish_pos:
-    fail("late ACK from superseded generation/run may publish before discard")
-require(
-    poll_acks[mismatch_start:continue_pos + len("continue;")],
-    "late generation/run ACK discard",
-    "completedGeneration != ActiveAckGeneration",
-    "completedRunGeneration != ActiveAckRunGeneration",
-    "completedGamePid != ActiveAckGamePid",
-    "pending.armed = false;",
-    "pending.flushIssued = false;",
-    "pending.frame = {};",
-)
-require(
+require_order(
     poll_acks,
-    "host ACK query fault complete identity",
-    "AckFaultGeneration = generation;",
-    "AckFaultRunGeneration = runGeneration;",
-    "AckFaultGamePid = gamePid;",
-)
-
-arm_ack = body(host_submit, "inline bool ArmConsumptionFence(")
-arm_identity_prefix = """const std::uint32_t generation =
-            frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex];
-        const std::uint32_t runGeneration =
-            frame.reserved[OutRunVR::RenderFrameRunGenerationIndex];
-        const std::uint32_t gamePid = frame.clientPid;
-        if (slot >= Pending.size() || !generation || !runGeneration || !gamePid)
-            return false;"""
-require(
-    arm_ack,
-    "ArmConsumptionFence complete frame identity",
-    arm_identity_prefix,
-    "ObserveAckIdentity(frame);",
-    "ActiveAckGeneration != generation",
-    "ActiveAckRunGeneration != runGeneration",
-    "ActiveAckGamePid != gamePid",
-    "pending.frame.clientPid == frame.clientPid",
+    "host ACK query fault complete identity; only S_OK proves consumption",
+    "if (hr == S_FALSE)",
+    "if (hr != S_OK)",
+    "AckFaultGeneration = identity.generation;",
+    "AckFaultRunGeneration = identity.runGeneration;",
+    "AckFaultGamePid = identity.gamePid;",
+    "pending.ownership.Abandon();",
+    "RetirePending(pending);",
+    "pending.ownership.ObserveCompletion();",
+    "PublishCompleted(pending);",
 )
 require_order(
-    arm_ack[arm_ack.find(arm_identity_prefix):],
-    "ArmConsumptionFence exact-frame identity before ACK cache read",
-    arm_identity_prefix,
+    body(host_submit, "inline bool BeginProducerRead("),
+    "reserve source/epoch and fence before D3D11 shared reads",
+    "CanObserveFrame(frame)",
+    "SyncAckDeviceOwner()",
     "ObserveAckIdentity(frame);",
-    "ActiveAckGeneration != generation",
-    "ActiveAckRunGeneration != runGeneration",
-    "ActiveAckGamePid != gamePid",
+    "pending.ownership.CanStart(identity, Before)",
     "!EnsureFence(slot)",
-    "AckedGeneration[slot] == generation",
-)
-pending_reuse = """if (pending.armed &&
-            pending.frame.frameId == frame.frameId &&
-            pending.frame.reserved[
-                OutRunVR::RenderFrameDirectGenerationIndex] == generation &&
-            pending.frame.reserved[
-                OutRunVR::RenderFrameRunGenerationIndex] ==
-                frame.reserved[OutRunVR::RenderFrameRunGenerationIndex] &&
-            pending.frame.clientPid == frame.clientPid)"""
-require(
-    arm_ack,
-    "pending EVENT complete identity reuse gate",
-    pending_reuse,
+    "pending.ownership.Start(identity);",
+    "pending.frame = frame;",
 )
 require_order(
-    arm_ack[arm_ack.find(pending_reuse):],
-    "pending EVENT identity before reuse",
-    pending_reuse,
-    "++AckSameFramePendingReuse;",
+    body(host_main, "bool R23StageDirectHold("),
+    "production hold copy uses reserved ownership through projection failure",
+    "BeginProducerRead(frame)",
+    "CopyResource(R23DirectHold.eye[0]",
+    "CopyResource(R23DirectHold.eye[1]",
+    "EndProducerRead(frame)",
 )
-
-can_fast = body(host_submit, "inline bool CanFastSubmit(")
+require_order(
+    body(host_submit, "inline void EndProducerRead("),
+    "EVENT protects copies before any projection outcome",
+    "Context->End(pending.fence);", "pending.armed = true;", "++PendingAckCount;",
+)
+require_order(
+    body(host_submit, "inline bool CompleteSynchronousProducerRead("),
+    "synchronous SafeEye completion may publish only exact armed slot",
+    "Pending[slot].armed",
+    "Pending[slot].ownership.Owns(FrameIdentity(frame))",
+    "Pending[slot].ownership.ObserveCompletion();",
+    "PublishCompleted(Pending[slot])",
+)
+require_order(
+    body(host_submit, "inline bool PublishSkippedFrame("),
+    "skip ACK only for a slot with no outstanding producer read",
+    "CanObserveFrame(frame)",
+    "ObserveAckIdentity(frame);",
+    "Pending[slot].ownership.CanStart(identity, Before)",
+    "PublishCompletedFrame(frame)",
+    "Pending[slot].ownership.MarkAcknowledged(identity);",
+)
 require(
-    can_fast,
+    body(slot_policy, "constexpr bool CanStart("),
+    "pending, retrying, quarantined and already-ACKed frame gating",
+    "state == ProducerReadState::Pending",
+    "state == ProducerReadState::Completed",
+    "before(frame.generation, candidate.generation)",
+    "state == ProducerReadState::Acknowledged",
+    "before(frame.frameId, candidate.frameId)",
+)
+require(
+    body(slot_policy, "constexpr void Abandon("),
+    "losing EVENT proof quarantines rather than releasing it",
+    "state == ProducerReadState::Pending",
+    "state == ProducerReadState::Completed",
+    "state = ProducerReadState::Quarantined;",
+)
+require(
+    body(slot_policy, "constexpr bool Owns("),
+    "host slot's pending/retry reuse checks complete identity",
+    "SameRun(frame, candidate)",
+    "frame.generation == candidate.generation",
+    "frame.frameId == candidate.frameId",
+)
+require(
+    body(slot_policy, "static constexpr bool SameRun("),
+    "host slot run/PID matching",
+    "a.runGeneration == b.runGeneration",
+    "a.gamePid == b.gamePid",
+)
+require(
+    body(host_submit, "inline bool CanFastSubmit("),
     "host ACK fault complete run identity",
     "RenderFrameRunGenerationIndex",
     "verified.frame.clientPid",
@@ -2291,13 +2343,12 @@ require(
     "AckFaultRunGeneration == runGeneration",
     "AckFaultGamePid == gamePid",
 )
-
-end_frame = body(host_submit, "inline XrResult XRAPI_CALL EndFrame(")
 require_order(
-    end_frame,
-    "observe complete ACK identity before polling",
-    "ObserveAckIdentity(observed.frame);",
+    body(host_submit, "inline XrResult XRAPI_CALL EndFrame("),
+    "poll the copy-time EVENT queue even when not rendering",
+    "SyncAckDeviceOwner()",
     "PollCompletedAcks();",
+    "if (!shouldRender)",
     "CanFastSubmit(endInfo, verified, reject)",
 )
 

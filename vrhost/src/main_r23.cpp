@@ -663,11 +663,15 @@ namespace
             return true;
         }
 
-        // Immediate-context ordering guarantees that both copies execute before
-        // the following projection draw samples this host-owned pair. The R32
-        // EVENT fence then covers the copy + projection work before producer ACK.
+        // Reserve source ownership before touching either shared eye. An EVENT
+        // after the copy protects the producer even if rendering fails later.
+        // Subsequent blits only sample the host-owned pair on the same context.
+        if (c.context_ != OutRunVrFinalTest::Context ||
+            !OutRunVrR32DirectSubmit::BeginProducerRead(frame))
+            return false;
         c.context_->CopyResource(R23DirectHold.eye[0], c.directLeft_[slot]);
         c.context_->CopyResource(R23DirectHold.eye[1], c.directRight_[slot]);
+        OutRunVrR32DirectSubmit::EndProducerRead(frame);
         ++R23HoldCopyPairs;
         R23DirectHold.copiedFrame = incoming;
         R23DirectHold.frameId = frame.frameId;
@@ -1390,6 +1394,8 @@ namespace
         // Desktop Duplication globally.
         if (c.disableDesktopDuplication_)
             return {};
+        if (!c.duplication_ && !c.captureRetry_.Ready(GetTickCount64()))
+            return {};
         R23Pixels.TryConsume(c.context_);
         if (!IsWindow(c.hwnd_))
             if (HWND replacement = FindGameWindow(c.gamePid_))
@@ -1398,9 +1404,9 @@ namespace
         const HMONITOR monitorNow = IsWindow(c.hwnd_)
             ? MonitorFromWindow(c.hwnd_, MONITOR_DEFAULTTONEAREST)
             : nullptr;
-        if (!c.duplication_ ||
-            (monitorNow && monitorNow != c.targetMonitor_))
-            c.BindCaptureOutput(false);
+        if ((!c.duplication_ || !monitorNow || monitorNow != c.targetMonitor_) &&
+            !c.BindCaptureOutput(false))
+            return {};
 
         CaptureStatus status{};
         // A failed acquisition/release may leave a stale Desktop Duplication
@@ -1408,7 +1414,7 @@ namespace
         auto invalidateCaptureTransaction = [&]() {
             c.haveFrame_ = false;
             c.stereoSourceValid_ = false;
-            c.BindCaptureOutput(false);
+            c.DeferCaptureRecovery();
             status.available = false;
             status.fresh = false;
             status.accumulatedFrames = 0;
@@ -1424,9 +1430,6 @@ namespace
         // desktop surface. A newly reopened duplication must produce its first
         // image normally even if its first event only reports pointer movement.
         const bool outputUnchanged = c.duplication_ != nullptr;
-        if (!c.duplication_ && !c.RecreateDuplication(false))
-            return status;
-
         DXGI_OUTDUPL_FRAME_INFO fi{};
         IDXGIResource* resource = nullptr;
         if (!c.duplication_)
@@ -3450,6 +3453,7 @@ int main(int argc, char** argv)
     XrSession session = XR_NULL_HANDLE;
     XrSpace localSpace = XR_NULL_HANDLE;
     XrSpace viewSpace = XR_NULL_HANDLE;
+    D3DObjects d3d; // graphics binding outlives both the try scope and XR teardown
 
     try
     {
@@ -3528,7 +3532,7 @@ int main(int argc, char** argv)
             reinterpret_cast<PFN_xrVoidFunction*>(&getReq)), "xrGetInstanceProcAddr");
         XrGraphicsRequirementsD3D11KHR req{ XR_TYPE_GRAPHICS_REQUIREMENTS_D3D11_KHR };
         CheckXr(getReq(instance, system, &req), "xrGetD3D11GraphicsRequirementsKHR");
-        D3DObjects d3d = CreateD3D11Device(req);
+        d3d = CreateD3D11Device(req);
 
         XrGraphicsBindingD3D11KHR binding{ XR_TYPE_GRAPHICS_BINDING_D3D11_KHR };
         binding.device = d3d.device;
@@ -4082,10 +4086,10 @@ int main(int argc, char** argv)
                                             R37FrameIdBefore))
                                         continue;
 
-                                    // No D3D11 draw/copy references this skipped
-                                    // frame, so producer reuse is safe immediately.
-                                    if (OutRunVrD3D9ExDirectPassthrough::
-                                            PublishCompletedFrame(frame))
+                                    // A failed projection or SafeEye timeout
+                                    // can leave an older candidate GPU-owned.
+                                    if (OutRunVrR32DirectSubmit::
+                                            PublishSkippedFrame(frame))
                                     {
                                         R37BootstrapSubmittedFrame[slot] =
                                             frame.frameId;
@@ -4301,12 +4305,9 @@ int main(int argc, char** argv)
 
                         if (committed)
                         {
-                            // Do not publish the legacy global consumed-frame
-                            // ACK here. D3D11 has only queued the sampling/copy
-                            // work at this point. R32 arms an EVENT after the
-                            // actual projection commands and publishes the
-                            // dedicated per-slot GPU-completion ACK only when
-                            // GetData reports completion.
+                            // Do not publish an ACK here. The copy-time EVENT,
+                            // not a successful projection, owns the producer slot
+                            // until GPU completion is observed.
                             R23CopyMatchedViews(candidate, matchedViews);
                             matchedStereoValid = true;
                             matchedStereoFrameId = candidate.frameId;
@@ -5033,24 +5034,18 @@ int main(int argc, char** argv)
         }
         OutRunVrR23VerifiedBundle::Invalidate();
         compositor.Shutdown();
-        if (viewSpace != XR_NULL_HANDLE) xrDestroySpace(viewSpace);
-        if (localSpace != XR_NULL_HANDLE) xrDestroySpace(localSpace);
-        if (session != XR_NULL_HANDLE) xrDestroySession(session);
-        if (instance != XR_NULL_HANDLE) xrDestroyInstance(instance);
+        const bool clean = TeardownHostXr(d3d, viewSpace, localSpace, session, instance);
         // Destruction of an already-lost runtime can itself fail. This
         // process will never submit again; leave an uncompleted F10 request
         // available to the next host even if DestroySession could not do so.
         if (instanceLost) OutRunVrR26RecenterHardening::ResetSessionState();
-        return instanceLost ? 1 : 0;
+        return instanceLost || !clean ? 1 : 0;
     }
     catch (const std::exception& e)
     {
         std::cerr << "OutRun VR host error: " << e.what() << "\n";
         OutRunVrR23VerifiedBundle::Invalidate();
-        if (viewSpace != XR_NULL_HANDLE) xrDestroySpace(viewSpace);
-        if (localSpace != XR_NULL_HANDLE) xrDestroySpace(localSpace);
-        if (session != XR_NULL_HANDLE) xrDestroySession(session);
-        if (instance != XR_NULL_HANDLE) xrDestroyInstance(instance);
+        TeardownHostXr(d3d, viewSpace, localSpace, session, instance);
         return 1;
     }
 }

@@ -13,7 +13,8 @@ def verify(source: str, header: str) -> None:
     end = source.index("CaptureStatus R23RefreshTheaterFallbackCapture(", begin)
     capture = source[begin:end]
     assert "const bool outputUnchanged = c.duplication_ != nullptr;" in capture
-    assert "if (!c.duplication_ && !c.RecreateDuplication(false))" in capture
+    assert "RecreateDuplication(" not in capture
+    assert "!c.BindCaptureOutput(false)" in capture
     key = "OutRunVrDesktopCaptureReuse::CanSkipUnchangedPointerFrame("
     assert capture.count(key) == 1
     first = capture.index("c.duplication_->AcquireNextFrame(")
@@ -38,7 +39,7 @@ def verify(source: str, header: str) -> None:
     assert capture.count("c.duplication_->ReleaseFrame();") == 3
     recovery = capture.split("auto invalidateCaptureTransaction = [&]() {", 1)[1].split("};", 1)[0]
     for token in ("c.haveFrame_ = false;", "c.stereoSourceValid_ = false;",
-                  "c.BindCaptureOutput(false);", "status.available = false;",
+                  "c.DeferCaptureRecovery();", "status.available = false;",
                   "status.fresh = false;", "status.accumulatedFrames = 0;"):
         assert token in recovery
     bad_acquire = capture.split("if (FAILED(hr) || !resource)", 1)[1].split(
@@ -85,7 +86,7 @@ mutations = (
     (source.replace("if (SUCCEEDED(hr))\n            {", "if (false)\n            {", 1), header),
     (source.replace("if (FAILED(releaseHr))", "if (false)", 1), header),
     (source.replace("if (FAILED(releaseHr))", "if (true)", 1), header),
-    (source.replace("c.BindCaptureOutput(false);\n            status.available = false;",
+    (source.replace("c.DeferCaptureRecovery();\n            status.available = false;",
                     "status.available = false;", 1), header),
     (source.replace("status.accumulatedFrames = 0;", "status.accumulatedFrames = 1;", 1), header),
     (source, header.replace("accumulatedFrames == 0 && lastPresentTime == 0",

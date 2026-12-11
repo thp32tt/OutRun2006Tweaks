@@ -1,0 +1,19 @@
+{
+  "taskId": "QUEST-V003-ASTRA-CRASH-HARDENING-20261211",
+  "sourceMode": "CHAT_DIRECT",
+  "branch": "vr-quest-cockpit-v2-crashfix-20261211",
+  "baseReleaseSha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+  "candidateParent": "02452e775c705161ae463619826226722c24ab75",
+  "previousVerifiedMaterial": "59725c8198346a1dcd2166a5b1f653c720cc5fd7",
+  "lane": "QuestCockpitV2 isolated R26+HUD crash hardening",
+  "checkpoint": "C4_COMMIT",
+  "runtimeValidation": "UNTESTED",
+  "releaseMerged": false,
+  "scope": [
+    "Publish native detour trampolines before enable, retain native forwarding after failure, contain optional shadow failures, and isolate foreign D3D9 Reset.",
+    "Harden optional file enumeration and texture LRU, validate FLAC loop metadata, and admit fixed hooks only with supported executable ranges and VR landmarks.",
+    "Fence exact producer slot at D3D11 copy time, including failed projection; gate skip/epoch ACK and maintain cached projection.",
+    "Make a desktop-capture outage recoverable for DirectGPU startup, and prove terminal GPU completion before intentional OpenXR session destruction."
+  ],
+  "nextAction": "Run exact core/Windows/overlay gates for this source, verify archive identity, then repeat reported car/course/loading path and full Quest 3/VDXR acceptance as documented."
+}

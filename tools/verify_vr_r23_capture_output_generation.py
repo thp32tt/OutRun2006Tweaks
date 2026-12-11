@@ -19,15 +19,17 @@ def body(source: str, signature: str) -> str:
     raise AssertionError('unclosed ' + signature)
 
 bind = body(MAIN, 'bool BindCaptureOutput(bool initial)')
-have = bind.index('haveFrame_ = false;')
-generation = bind.index('++captureOutputGeneration_')
-release = bind.index('ReleaseCom(duplication_);')
+retire = body(MAIN, 'void RetireCaptureOutput()')
+have = retire.index('haveFrame_ = false;')
+generation = retire.index('++captureOutputGeneration_')
+release = retire.index('ReleaseCom(duplication_);')
 query = bind.index('device_->QueryInterface(')
-assert have < release < query
+assert have < release
+assert bind.index('RetireCaptureOutput();') < query
 assert generation < release
-assert 'stereoSourceValid_ = false;' in bind[:release]
-assert 'lastCapturePresentQpc_ = 0;' in bind[:release]
-assert 'lastCapturePresentQpcLow_ = 0;' in bind[:release]
+assert 'stereoSourceValid_ = false;' in retire[:release]
+assert 'lastCapturePresentQpc_ = 0;' in retire[:release]
+assert 'lastCapturePresentQpcLow_ = 0;' in retire[:release]
 assert 'std::uint64_t captureOutputGeneration_ = 1;' in MAIN
 
 assert 'std::uint64_t cachedMenuCaptureGeneration = 0;' in R23
@@ -42,7 +44,7 @@ assert menu.index('cachedMenuCaptureGeneration !=') < menu.index('cachedMenuProj
 assert WF.count('tools/verify_vr_r23_capture_output_generation.py') == 2
 
 # Destructive controls: old ordering and cache key omission must be detectable.
-bad_bind = bind.replace('haveFrame_ = false;', '/* stale haveFrame */', 1)
+bad_bind = retire.replace('haveFrame_ = false;', '/* stale haveFrame */', 1)
 assert 'haveFrame_ = false;' not in bad_bind[:bad_bind.index('ReleaseCom(duplication_);')]
 bad_menu = menu.replace('cachedMenuCaptureGeneration !=\n                            currentMenuCaptureGeneration', 'false', 1)
 assert bad_menu != menu

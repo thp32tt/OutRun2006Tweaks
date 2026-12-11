@@ -972,6 +972,9 @@ namespace OutRunVRStereo
 
 		HRESULT __stdcall ResetDestR9(IDirect3DDevice9* device, D3DPRESENT_PARAMETERS* params)
 		{
+			if (!IsGameDevice(device))
+				return R9ResetCallbackHook.stdcall<HRESULT>(device, params);
+
 			R9ReleaseMonoResources();
 			R9ReleaseDepthIdentity();
 			R9StereoSeeded = false;
@@ -989,18 +992,25 @@ namespace OutRunVRStereo
 			return hr;
 		}
 
+		std::array<SafetyHookInline*, 9> R9CallbackPolicyHooks() noexcept
+		{
+			return { &R9SetRenderTargetCallbackHook, &R9SetDepthCallbackHook,
+				&R9ClearCallbackHook, &R9DrawPrimitiveCallbackHook,
+				&R9DrawIndexedPrimitiveCallbackHook, &R9DrawPrimitiveUPCallbackHook,
+				&R9DrawIndexedPrimitiveUPCallbackHook, &R9PresentCallbackHook,
+				&R9ResetCallbackHook };
+		}
+
 		void R9RollbackCallbackPolicy() noexcept
 		{
-			R9DrawIndexedPrimitiveUPCallbackHook = {};
-			R9DrawPrimitiveUPCallbackHook = {};
-			R9DrawIndexedPrimitiveCallbackHook = {};
-			R9DrawPrimitiveCallbackHook = {};
-			R9ClearCallbackHook = {};
-			R9SetDepthCallbackHook = {};
-			R9SetRenderTargetCallbackHook = {};
-			R9PresentCallbackHook = {};
-			R9ResetCallbackHook = {};
 			R9InstallState.store(R9InstallFailed, std::memory_order_release);
+			for (auto* hook : R9CallbackPolicyHooks())
+			{
+				// Disable new entries, but keep the original trampoline available
+				// to any detour that has already entered on the game thread.
+				if (*hook && hook->enabled())
+					[[maybe_unused]] const auto result = hook->disable();
+			}
 		}
 
 		bool R9InstallCallbackPolicy(IDirect3DDevice9* device)
@@ -1011,23 +1021,37 @@ namespace OutRunVRStereo
 				return false;
 			}
 			R9InstallState.store(R9InstallPending, std::memory_order_release);
-			R9ResetCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&ResetDest), ResetDestR9);
-			R9PresentCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&PresentDest), PresentDestR9);
-			R9SetRenderTargetCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&SetRenderTargetDest), SetRenderTargetDestR9);
-			R9SetDepthCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&SetDepthStencilSurfaceDest), SetDepthStencilSurfaceDestR9);
-			R9ClearCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&ClearDest), ClearDestR9);
-			R9DrawPrimitiveCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&DrawPrimitiveDest), DrawPrimitiveDestR9);
-			R9DrawIndexedPrimitiveCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&DrawIndexedPrimitiveDest), DrawIndexedPrimitiveDestR9);
-			R9DrawPrimitiveUPCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&DrawPrimitiveUPDest), DrawPrimitiveUPDestR9);
-			R9DrawIndexedPrimitiveUPCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&DrawIndexedPrimitiveUPDest), DrawIndexedPrimitiveUPDestR9);
-			if (!R9ResetCallbackHook || !R9PresentCallbackHook || !R9SetRenderTargetCallbackHook ||
-				!R9SetDepthCallbackHook || !R9ClearCallbackHook || !R9DrawPrimitiveCallbackHook ||
-				!R9DrawIndexedPrimitiveCallbackHook || !R9DrawPrimitiveUPCallbackHook ||
-				!R9DrawIndexedPrimitiveUPCallbackHook)
+			const auto disabled = safetyhook::InlineHook::StartDisabled;
+			// Create every callable original before the worker can dispatch a
+			// live game callback. SafetyHook's default enables its local hook
+			// before assignment, leaving a narrow empty-trampoline S_OK window.
+			R9ResetCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&ResetDest), ResetDestR9, disabled);
+			R9PresentCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&PresentDest), PresentDestR9, disabled);
+			R9SetRenderTargetCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&SetRenderTargetDest), SetRenderTargetDestR9, disabled);
+			R9SetDepthCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&SetDepthStencilSurfaceDest), SetDepthStencilSurfaceDestR9, disabled);
+			R9ClearCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&ClearDest), ClearDestR9, disabled);
+			R9DrawPrimitiveCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&DrawPrimitiveDest), DrawPrimitiveDestR9, disabled);
+			R9DrawIndexedPrimitiveCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&DrawIndexedPrimitiveDest), DrawIndexedPrimitiveDestR9, disabled);
+			R9DrawPrimitiveUPCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&DrawPrimitiveUPDest), DrawPrimitiveUPDestR9, disabled);
+			R9DrawIndexedPrimitiveUPCallbackHook = safetyhook::create_inline(reinterpret_cast<void*>(&DrawIndexedPrimitiveUPDest), DrawIndexedPrimitiveUPDestR9, disabled);
+			const auto hooks = R9CallbackPolicyHooks();
+			for (auto* hook : hooks)
 			{
-				R9RollbackCallbackPolicy();
-				spdlog::error("VR R9 FINAL TEST: callback policy transaction was partial; all R9 callback hooks rolled back immediately");
-				return false;
+				if (!*hook)
+				{
+					R9RollbackCallbackPolicy();
+					spdlog::error("VR R9 FINAL TEST: failed to prepare all callback originals; policy not activated");
+					return false;
+				}
+			}
+			for (auto* hook : hooks)
+			{
+				if (!hook->enable().has_value())
+				{
+					R9RollbackCallbackPolicy();
+					spdlog::error("VR R9 FINAL TEST: failed to activate all callbacks; reverted to base renderer");
+					return false;
+				}
 			}
 
 			if (TrackedDepthStencil)

@@ -15,7 +15,7 @@ def check(main: str, r23: str) -> bool:
             'std::int64_t capturedLayoutPresentQpc_ = 0;',
             'std::uint64_t capturedLayoutOutputGeneration_ = 0;',
         ): assert token in main
-        bind = main[main.index('bool BindCaptureOutput(bool initial)'):main.index('bool RecreateDuplication(bool initial)')]
+        bind = main[main.index('bool BindCaptureOutput(bool initial)'):main.index('bool RecreateDuplication(')]
         for token in ('capturedLayoutKnown_ = false;', 'capturedLayoutSbs_ = false;',
                       'capturedLayoutPresentQpc_ = 0;', 'capturedLayoutOutputGeneration_ = 0;'):
             assert token in bind

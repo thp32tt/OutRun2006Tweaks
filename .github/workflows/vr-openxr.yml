@@ -195,10 +195,11 @@ jobs:
               'queued copy cannot mutate SafeFrameId image identity'
             )
             'vrhost/src/runtime/r32_direct_submit.hpp' = @(
-              'ArmConsumptionFence',
+              'BeginProducerRead',
+              'EndProducerRead',
               'D3D11_ASYNC_GETDATA_DONOTFLUSH',
               'flushIssued',
-              'deferred until actual direct-ring slot pressure',
+              '!pending.flushIssued && now - pending.queuedAtMs >= IdleAckFlushMs',
               'R32 direct PERF 5s',
               'verified incoming DirectGPU projection submitted once',
               'presentation-authoritative while its exact producer slot stays protected'
@@ -756,7 +757,7 @@ jobs:
           foreach ($marker in @(
             '[R32 direct] verified incoming DirectGPU projection submitted once',
             'presentation-authoritative while its exact producer slot stays protected',
-            '[R32 direct] D3D11 Flush is deferred until actual direct-ring slot pressure'
+            '[R32 direct] producer ACK uses GPU completion independently of projection submission'
           )) {
             if (-not $ascii.Contains($marker)) { throw "VR host marker missing: $marker" }
           }

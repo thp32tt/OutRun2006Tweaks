@@ -22,6 +22,7 @@
 #include <new>
 #include <memory>
 #include <intrin.h>
+#include <process.h>
 
 namespace OutRunVRHudInspector
 {
@@ -660,9 +661,8 @@ public:
 			auto found = cache.find(filename);
 			if (found != cache.end())
 			{
-				lru_list.erase(found->second.lru_iterator);
-				lru_list.push_front(filename);
-				found->second.lru_iterator = lru_list.begin();
+				// Move the existing node without an allocation or iterator invalidation.
+				lru_list.splice(lru_list.begin(), lru_list, found->second.lru_iterator);
 				return;
 			}
 		}
@@ -752,9 +752,8 @@ public:
 			auto found = cache.find(filename);
 			if (found == cache.end())
 				return {};
-			lru_list.erase(found->second.lru_iterator);
-			lru_list.push_front(filename);
-			found->second.lru_iterator = lru_list.begin();
+			// Move the existing node without an allocation or iterator invalidation.
+			lru_list.splice(lru_list.begin(), lru_list, found->second.lru_iterator);
 			return found->second.data;
 		};
 
@@ -846,12 +845,29 @@ private:
 
 	void scanDirectory()
 	{
-		if (!std::filesystem::exists(directoryPath))
-			return;
-
-		for (const auto& entry : std::filesystem::recursive_directory_iterator(directoryPath))
-			if (entry.is_regular_file() || entry.is_directory())
-				fileSet.insert(entry.path());
+		namespace fs = std::filesystem;
+		std::error_code error;
+		try
+		{
+			if (!fs::is_directory(directoryPath, error))
+				return; // Missing and mistyped optional roots are both empty.
+			fs::recursive_directory_iterator it(directoryPath, error), end;
+			while (!error && it != end)
+			{
+				const auto type = it->status(error).type();
+				if (!error && (type == fs::file_type::regular || type == fs::file_type::directory))
+					fileSet.insert(it->path());
+				if (!error)
+					it.increment(error);
+			}
+			if (!error)
+				return;
+		}
+		catch (...)
+		{
+			// Optional texture indexing must not throw through DLL initialization.
+		}
+		fileSet.clear(); // Do not publish a partial index after a scan failure.
 	}
 };
 
@@ -1653,46 +1669,50 @@ class TextureReplacement : public Hook
 	}
 
 	inline static std::atomic<bool> isComplete{ true };
-	inline static std::thread cachingThread;
-	static void cacheFolderFiles(const std::filesystem::path& xmtFileName)
+	static unsigned __stdcall cacheFolderFiles(void* context) noexcept
 	{
-		auto fileName = xmtFileName.stem();
-		auto folderPath = XmtLoadPath / fileName;
-
-#ifdef _DEBUG
-		std::string msg = "cacheFolderFiles: " + folderPath.string() + "\n";
-		OutputDebugStringA(msg.c_str());
-#endif
-
+		std::unique_ptr<std::filesystem::path> xmtFileName(
+			static_cast<std::filesystem::path*>(context));
 		try
 		{
-			FileData.cacheFolder(folderPath);
-		}
-		catch (const std::exception& e)
-		{
-			spdlog::warn(
-				"Texture cache: background preload failed for {}: {}",
-				folderPath.string(), e.what());
+			FileData.cacheFolder(XmtLoadPath / xmtFileName->stem());
 		}
 		catch (...)
 		{
-			spdlog::warn(
-				"Texture cache: background preload failed for {} with an unknown exception",
-				folderPath.string());
+			OutputDebugStringA("OutRun2006Tweaks: optional texture preload failed.\n");
 		}
-
-		isComplete = true;
+		isComplete.store(true, std::memory_order_release);
+		return 0;
 	}
 
 	inline static SafetyHookMid LoadXmtsetObject_Step1 = {};
 	static void __cdecl LoadXmtsetObject_Step1_dest(SafetyHookContext& ctx)
 	{
-		if (!isComplete)
+		const char* filename = reinterpret_cast<const char*>(ctx.esi);
+		if (!filename)
+			return;
+		bool idle = true;
+		if (!isComplete.compare_exchange_strong(idle, false))
 			return;
 
-		isComplete = false;
-		cachingThread = std::thread(cacheFolderFiles, (const char*)ctx.esi);
-		cachingThread.detach();
+		try
+		{
+			// Copy the native filename on its owning call thread. A failed
+			// path conversion or thread start must not strand the game load.
+			auto* path = new std::filesystem::path(filename);
+			const auto thread = _beginthreadex(nullptr, 0, cacheFolderFiles, path, 0, nullptr);
+			if (thread)
+			{
+				CloseHandle(reinterpret_cast<HANDLE>(thread));
+				return;
+			}
+			delete path;
+		}
+		catch (...)
+		{
+			// Fall back to normal on-demand texture loading.
+		}
+		isComplete.store(true, std::memory_order_release);
 	}
 
 	inline static SafetyHookMid LoadXmtsetObject_Step3 = {};

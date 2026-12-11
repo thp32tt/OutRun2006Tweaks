@@ -118,11 +118,23 @@ template<class...T>HRESULT R30TryExternalImGuiIndexed(T...){return E_NOTIMPL;}
 template<class A,class B>HRESULT R30GuardScreenSpace(IDirect3DDevice9*,A,B b,const char*){return b();}
 unsigned TopLevelDrawSerial(){return 1;}
 bool R30IsExactResultHudDraw(){return OutRunVR::GameSemantic::command.IsExactFiniteResultHud();}
+namespace OutRunVR::RuntimeEligibility { enum class InstallState { Pending, Ready, Failed }; }
+using InstallState = OutRunVR::RuntimeEligibility::InstallState;
+std::atomic<InstallState> R30InstallState{InstallState::Ready};
 // @ACTUAL_R26_SOURCE@
 void reset(IDirect3DDevice9&d){d={};gameDevice=&d;receipts.clear();stereoTransactions=0;restoreFailures=0;currentEye=0;failEye=-1;FrameStereoIncomplete=false;InternalStereoPass=false;backbuffer=true;safeBase=true;configureValid=true;FrameStereoPoseSequence=7;OutRunVRRenderer::poseValid=true;CurrentVertexShaderIdentity=0;OutRunVR::GameSemantic::command={};OutRunVR::GameSemantic::ExternalOverlaySemanticDepth=0;Game::goalState=GameState::STATE_GAME;}
 float vertices[24]{};std::uint16_t indices[6]{};
 HRESULT call(int api,IDirect3DDevice9&d,UINT stride=24,D3DFORMAT fmt=D3DFMT_INDEX16){switch(api){case 0:return DrawPrimitiveDestR30(&d,4,11,2);case 1:return DrawIndexedPrimitiveDestR30(&d,4,9,3,8,7,2);case 2:return DrawPrimitiveUPDestR30(&d,4,2,vertices,stride);default:return DrawIndexedPrimitiveUPDestR30(&d,4,3,8,2,indices,fmt,vertices,stride);}}
 int main(){using namespace OutRunVR::GameSemantic;IDirect3DDevice9 d;int node=1;
+#ifdef HAS_R30_ACTIVATION_GATE
+for(int api=0;api<4;++api)for(auto state:{InstallState::Pending,InstallState::Failed}){
+ reset(d);R30InstallState=state;failEye=0;
+ assert(call(api,d)==E_FAIL);
+ assert(stereoTransactions==0&&receipts.size()==1&&receipts[0].api==api+10);
+ assert(d.sets==0);
+}
+R30InstallState=InstallState::Ready;
+#endif
 for(int api=0;api<4;++api)for(bool queued:{false,true}){
  reset(d);command.queued=queued;command.queueNode=queued?&node:nullptr;command.queueEpoch=queued?19:0;
  CurrentVertexShaderIdentity=123; // live-null shader wins for exact +TIME

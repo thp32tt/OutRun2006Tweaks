@@ -296,6 +296,12 @@ namespace OutRunVRStereo
         std::atomic<OutRunVR::RuntimeEligibility::InstallState> R30InstallState{
             OutRunVR::RuntimeEligibility::InstallState::Pending };
 
+        bool R30OverlayCallbacksArmed() noexcept
+        {
+            return R30InstallState.load(std::memory_order_acquire) ==
+                OutRunVR::RuntimeEligibility::InstallState::Ready;
+        }
+
         std::uint64_t R30ScreenSpaceFovDraws = 0;
         std::uint64_t R30ScreenSpaceFallbacks = 0;
         std::uint64_t R30ScreenSpaceBuildFailures = 0;
@@ -410,6 +416,7 @@ namespace OutRunVRStereo
         std::uint64_t R30ShadowReadHits = 0;
         std::uint64_t R30ShadowReadMisses = 0;
         std::uint64_t R30ShadowDiscardInvalidations = 0;
+        std::atomic<bool> R30BufferShadowObserversAllowed{ true };
         std::atomic<bool> R30BufferShadowCaptureArmed{ false };
         // A known XYZ/RHW FVF may be written before the first eligible Draw.
         // Keep its CPU shadow ready without arming capture of every world VB.
@@ -481,7 +488,7 @@ namespace OutRunVRStereo
             return it == R30IndexShadows.end() ? nullptr : it->second;
         }
 
-        R30ShadowPtr R30EnsureVertexShadow(IDirect3DVertexBuffer9* buffer)
+        R30ShadowPtr R30EnsureVertexShadow(IDirect3DVertexBuffer9* buffer) noexcept try
         {
             if (!buffer)
                 return nullptr;
@@ -491,10 +498,6 @@ namespace OutRunVRStereo
             if (FAILED(buffer->GetDesc(&desc)) || !desc.Size ||
                 desc.Size > R30MaxShadowBytes)
                 return nullptr;
-            auto entry = std::make_shared<R30BufferShadow>();
-            entry->size = desc.Size;
-            entry->usage = desc.Usage;
-            entry->pool = desc.Pool;
             std::lock_guard<std::mutex> lock(R30ShadowRegistryMutex);
             if (desc.Size > R30TotalShadowBudgetBytes -
                     R30ShadowReservedBytes)
@@ -502,13 +505,23 @@ namespace OutRunVRStereo
                 ++R30ShadowBudgetRejects;
                 return nullptr;
             }
+            auto entry = std::make_shared<R30BufferShadow>();
+            entry->size = desc.Size;
+            entry->usage = desc.Usage;
+            entry->pool = desc.Pool;
             auto [it, inserted] = R30VertexShadows.emplace(buffer, entry);
             if (inserted)
                 R30ShadowReservedBytes += desc.Size;
             return inserted ? entry : it->second;
         }
+        catch (...)
+        {
+            // Shadow registration is optional. Preserve successful native
+            // Create/Lock and let unobserved draw ranges fall back to R26.
+            return nullptr;
+        }
 
-        R30ShadowPtr R30EnsureIndexShadow(IDirect3DIndexBuffer9* buffer)
+        R30ShadowPtr R30EnsureIndexShadow(IDirect3DIndexBuffer9* buffer) noexcept try
         {
             if (!buffer)
                 return nullptr;
@@ -520,11 +533,6 @@ namespace OutRunVRStereo
                 (desc.Format != D3DFMT_INDEX16 &&
                  desc.Format != D3DFMT_INDEX32))
                 return nullptr;
-            auto entry = std::make_shared<R30BufferShadow>();
-            entry->size = desc.Size;
-            entry->usage = desc.Usage;
-            entry->pool = desc.Pool;
-            entry->indexFormat = desc.Format;
             std::lock_guard<std::mutex> lock(R30ShadowRegistryMutex);
             if (desc.Size > R30TotalShadowBudgetBytes -
                     R30ShadowReservedBytes)
@@ -532,10 +540,21 @@ namespace OutRunVRStereo
                 ++R30ShadowBudgetRejects;
                 return nullptr;
             }
+            auto entry = std::make_shared<R30BufferShadow>();
+            entry->size = desc.Size;
+            entry->usage = desc.Usage;
+            entry->pool = desc.Pool;
+            entry->indexFormat = desc.Format;
             auto [it, inserted] = R30IndexShadows.emplace(buffer, entry);
             if (inserted)
                 R30ShadowReservedBytes += desc.Size;
             return inserted ? entry : it->second;
+        }
+        catch (...)
+        {
+            // Shadow registration is optional. Preserve successful native
+            // Create/Lock and let unobserved draw ranges fall back to R26.
+            return nullptr;
         }
 
         void R30BeginObservedLock(const R30ShadowPtr& entry,
@@ -671,6 +690,8 @@ namespace OutRunVRStereo
         {
             const HRESULT hr = R30VertexBufferLockHook.stdcall<HRESULT>(
                 buffer, offset, size, data, flags);
+            if (!R30BufferShadowObserversAllowed.load(std::memory_order_acquire))
+                return hr;
             const bool fullCapture = R30BufferShadowCaptureArmed.load(
                 std::memory_order_acquire);
             // Explicit XYZ/RHW FVF buffers are registered when created, before
@@ -695,7 +716,9 @@ namespace OutRunVRStereo
         HRESULT __stdcall R30VertexBufferUnlockDest(
             IDirect3DVertexBuffer9* buffer)
         {
-            const auto entry = R30FindVertexShadow(buffer);
+            const auto entry = R30BufferShadowObserversAllowed.load(
+                std::memory_order_acquire)
+                ? R30FindVertexShadow(buffer) : R30ShadowPtr{};
             // The pointer returned by Lock is guaranteed valid until Unlock,
             // so snapshot bytes before forwarding the real Unlock.
             if (entry)
@@ -734,8 +757,8 @@ namespace OutRunVRStereo
         {
             const HRESULT hr = R30IndexBufferLockHook.stdcall<HRESULT>(
                 buffer, offset, size, data, flags);
-            if (R30BufferShadowCaptureArmed.load(
-                    std::memory_order_acquire) &&
+            if (R30BufferShadowObserversAllowed.load(std::memory_order_acquire) &&
+                R30BufferShadowCaptureArmed.load(std::memory_order_acquire) &&
                 OutRunVR::GameSemantic::ExternalOverlaySemanticDepth == 0 &&
                 SUCCEEDED(hr) && data && *data)
                 R30BeginObservedLock(
@@ -746,7 +769,9 @@ namespace OutRunVRStereo
         HRESULT __stdcall R30IndexBufferUnlockDest(
             IDirect3DIndexBuffer9* buffer)
         {
-            const auto entry = R30FindIndexShadow(buffer);
+            const auto entry = R30BufferShadowObserversAllowed.load(
+                std::memory_order_acquire)
+                ? R30FindIndexShadow(buffer) : R30ShadowPtr{};
             if (entry)
                 R30FinishObservedLock(entry, true);
             const HRESULT hr =
@@ -777,48 +802,69 @@ namespace OutRunVRStereo
             return refs;
         }
 
-        bool R30EnsureVertexBufferHooks(IDirect3DVertexBuffer9* buffer)
+        template <typename Destination>
+        bool R30PublishBufferHook(SafetyHookInline& hook, void* target,
+            Destination destination) noexcept
         {
-            if (!buffer)
+            if (!target)
                 return false;
-            std::lock_guard<std::mutex> lock(R30ShadowHookMutex);
-            auto** vtable = *reinterpret_cast<void***>(buffer);
-            if (!R30VertexBufferLockHook)
-                R30VertexBufferLockHook = safetyhook::create_inline(
-                    vtable[R30BufferLockVtableIndex],
-                    R30VertexBufferLockDest);
-            if (!R30VertexBufferUnlockHook)
-                R30VertexBufferUnlockHook = safetyhook::create_inline(
-                    vtable[R30BufferUnlockVtableIndex],
-                    R30VertexBufferUnlockDest);
-            if (!R30VertexBufferReleaseHook)
-                R30VertexBufferReleaseHook = safetyhook::create_inline(
-                    vtable[R30BufferReleaseVtableIndex],
-                    R30VertexBufferReleaseDest);
-            return R30VertexBufferLockHook &&
-                R30VertexBufferUnlockHook && R30VertexBufferReleaseHook;
+            try
+            {
+                if (hook)
+                    return hook.target() == static_cast<std::uint8_t*>(target) &&
+                        (hook.enabled() || hook.enable().has_value());
+                // A game callback may run as soon as enable() patches the
+                // entry point. Its stdcall must already have the original.
+                hook = safetyhook::create_inline(target, destination,
+                    safetyhook::InlineHook::StartDisabled);
+                return hook && hook.enable().has_value();
+            }
+            catch (...)
+            {
+                // Optional hook setup, including trampoline allocation, may
+                // fail. Never clear a published trampoline while callbacks
+                // could be entering it.
+                return false;
+            }
         }
 
-        bool R30EnsureIndexBufferHooks(IDirect3DIndexBuffer9* buffer)
+        bool R30EnsureVertexBufferHooks(IDirect3DVertexBuffer9* buffer) noexcept try
         {
             if (!buffer)
                 return false;
             std::lock_guard<std::mutex> lock(R30ShadowHookMutex);
             auto** vtable = *reinterpret_cast<void***>(buffer);
-            if (!R30IndexBufferLockHook)
-                R30IndexBufferLockHook = safetyhook::create_inline(
-                    vtable[R30BufferLockVtableIndex],
-                    R30IndexBufferLockDest);
-            if (!R30IndexBufferUnlockHook)
-                R30IndexBufferUnlockHook = safetyhook::create_inline(
-                    vtable[R30BufferUnlockVtableIndex],
-                    R30IndexBufferUnlockDest);
-            if (!R30IndexBufferReleaseHook)
-                R30IndexBufferReleaseHook = safetyhook::create_inline(
-                    vtable[R30BufferReleaseVtableIndex],
-                    R30IndexBufferReleaseDest);
-            return R30IndexBufferLockHook &&
-                R30IndexBufferUnlockHook && R30IndexBufferReleaseHook;
+            // Capture Lock only after both Unlock and Release can clean it up.
+            return vtable &&
+                R30PublishBufferHook(R30VertexBufferReleaseHook,
+                    vtable[R30BufferReleaseVtableIndex], R30VertexBufferReleaseDest) &&
+                R30PublishBufferHook(R30VertexBufferUnlockHook,
+                    vtable[R30BufferUnlockVtableIndex], R30VertexBufferUnlockDest) &&
+                R30PublishBufferHook(R30VertexBufferLockHook,
+                    vtable[R30BufferLockVtableIndex], R30VertexBufferLockDest);
+        }
+        catch (...)
+        {
+            return false;
+        }
+
+        bool R30EnsureIndexBufferHooks(IDirect3DIndexBuffer9* buffer) noexcept try
+        {
+            if (!buffer)
+                return false;
+            std::lock_guard<std::mutex> lock(R30ShadowHookMutex);
+            auto** vtable = *reinterpret_cast<void***>(buffer);
+            return vtable &&
+                R30PublishBufferHook(R30IndexBufferReleaseHook,
+                    vtable[R30BufferReleaseVtableIndex], R30IndexBufferReleaseDest) &&
+                R30PublishBufferHook(R30IndexBufferUnlockHook,
+                    vtable[R30BufferUnlockVtableIndex], R30IndexBufferUnlockDest) &&
+                R30PublishBufferHook(R30IndexBufferLockHook,
+                    vtable[R30BufferLockVtableIndex], R30IndexBufferLockDest);
+        }
+        catch (...)
+        {
+            return false;
         }
 
         HRESULT __stdcall R30CreateVertexBufferDest(
@@ -827,22 +873,21 @@ namespace OutRunVRStereo
         {
             const HRESULT hr = R30CreateVertexBufferHook.stdcall<HRESULT>(
                 device, length, usage, fvf, pool, out, shared);
-            if (SUCCEEDED(hr) && out && *out)
+            if (SUCCEEDED(hr) && out && *out &&
+                R30BufferShadowObserversAllowed.load(std::memory_order_acquire) &&
+                IsGameDevice(device) && R30EnsureVertexBufferHooks(*out))
             {
-                const bool hooksReady = R30EnsureVertexBufferHooks(*out);
                 const bool gameOwner =
                     OutRunVR::GameSemantic::ExternalOverlaySemanticDepth == 0;
                 // D3D9 FVF gives us positive POSITIONT provenance at buffer
                 // creation. Snapshot its first game Lock/Unlock so the first
                 // eligible Draw can stereo-convert without a GPU readback.
                 // FVF=0/declaration and ordinary world buffers remain lazy.
-                if (hooksReady && gameOwner && Settings::VREnabled &&
+                if (gameOwner && Settings::VREnabled &&
                     OutRunVR::R30EarlyRhwShadow::ExplicitXyzrhwFvf(
-                        fvf, D3DFVF_POSITION_MASK, D3DFVF_XYZRHW) &&
-                    R30EnsureVertexShadow(*out))
+                        fvf, D3DFVF_POSITION_MASK, D3DFVF_XYZRHW))
                 {
-                    const auto registered = R30FindVertexShadow(*out);
-                    if (registered)
+                    if (const auto registered = R30EnsureVertexShadow(*out))
                     {
                         registered->createdWithXyzrhwFvf.store(
                             true, std::memory_order_release);
@@ -865,14 +910,12 @@ namespace OutRunVRStereo
         {
             const HRESULT hr = R30CreateIndexBufferHook.stdcall<HRESULT>(
                 device, length, usage, format, pool, out, shared);
-            if (SUCCEEDED(hr) && out && *out)
-            {
-                R30EnsureIndexBufferHooks(*out);
-                if (R30BufferShadowCaptureArmed.load(
-                        std::memory_order_acquire) &&
-                    OutRunVR::GameSemantic::ExternalOverlaySemanticDepth == 0)
-                    R30EnsureIndexShadow(*out);
-            }
+            if (SUCCEEDED(hr) && out && *out &&
+                R30BufferShadowObserversAllowed.load(std::memory_order_acquire) &&
+                IsGameDevice(device) && R30EnsureIndexBufferHooks(*out) &&
+                R30BufferShadowCaptureArmed.load(std::memory_order_acquire) &&
+                OutRunVR::GameSemantic::ExternalOverlaySemanticDepth == 0)
+                R30EnsureIndexShadow(*out);
             return hr;
         }
 
@@ -881,42 +924,25 @@ namespace OutRunVRStereo
             if (!device)
                 return;
             auto** vtable = *reinterpret_cast<void***>(device);
-            if (!R30CreateVertexBufferHook)
-                R30CreateVertexBufferHook = safetyhook::create_inline(
-                    vtable[R30CreateVertexBufferVtableIndex],
-                    R30CreateVertexBufferDest);
-            if (!R30CreateIndexBufferHook)
-                R30CreateIndexBufferHook = safetyhook::create_inline(
-                    vtable[R30CreateIndexBufferVtableIndex],
-                    R30CreateIndexBufferDest);
-            if (!R30CreateVertexBufferHook || !R30CreateIndexBufferHook)
+            if (!vtable)
+                return;
+            const bool vertex = R30PublishBufferHook(R30CreateVertexBufferHook,
+                vtable[R30CreateVertexBufferVtableIndex], R30CreateVertexBufferDest);
+            const bool index = R30PublishBufferHook(R30CreateIndexBufferHook,
+                vtable[R30CreateIndexBufferVtableIndex], R30CreateIndexBufferDest);
+            if (!vertex || !index)
                 spdlog::warn(
                     "VR R30.6 BUFFER SHADOW: creation hook incomplete; existing/dynamic buffers still register lazily on draw/Lock");
         }
 
-        void R30RollbackBufferShadowHooks() noexcept
+        void R30StopBufferShadowCapture() noexcept
         {
-            // Unhook entry points before dropping registry ownership. Any draw
-            // holding a COM reference also holds a shared_ptr acquired from the
-            // registry, so clearing the maps cannot invalidate an in-flight
-            // shadow object.
-            R30CreateIndexBufferHook = {};
-            R30CreateVertexBufferHook = {};
-            R30IndexBufferUnlockHook = {};
-            R30IndexBufferLockHook = {};
-            R30IndexBufferReleaseHook = {};
-            R30VertexBufferUnlockHook = {};
-            R30VertexBufferLockHook = {};
-            R30VertexBufferReleaseHook = {};
-            {
-                std::lock_guard<std::mutex> lock(
-                    R30ShadowRegistryMutex);
-                R30IndexShadows.clear();
-                R30VertexShadows.clear();
-                R30ShadowReservedBytes = 0;
-                R30EarlyRhwRegistered.store(
-                    false, std::memory_order_release);
-            }
+            // R26/outer-hook failure retires optional work, not the native
+            // forwarding trampolines: another thread may already be in a
+            // detour but not yet have entered its original. Existing shadow
+            // entries are reclaimed by Release or at process exit.
+            R30BufferShadowObserversAllowed.store(false, std::memory_order_release);
+            R30BufferShadowCaptureArmed.store(false, std::memory_order_release);
         }
 
 
@@ -1545,6 +1571,10 @@ namespace OutRunVRStereo
             const RECT* destRect, HWND destWindowOverride,
             const RGNDATA* dirtyRegion)
         {
+            if (!R30OverlayCallbacksArmed())
+                return R30PresentR29Hook.stdcall<HRESULT>(
+                    device, sourceRect, destRect, destWindowOverride, dirtyRegion);
+
             R30MaybeLogTelemetry();
             if (Settings::SkyGlowFactor > 0 &&
                 StereoWanted() && FrameHadWorldStereo &&
@@ -1563,6 +1593,13 @@ namespace OutRunVRStereo
             IDirect3DDevice9* device,
             D3DPRESENT_PARAMETERS* params)
         {
+            if (!IsGameDevice(device))
+                return R30ResetR29Hook.stdcall<HRESULT>(device, params);
+
+            if (!R30OverlayCallbacksArmed())
+                return R30ResetR29Hook.stdcall<HRESULT>(
+                    device, params);
+
             R30ReleaseSkyGlowResources();
             R30SkyGlowSceneCaptureEpoch = R30NoSkyGlowEpoch;
             R30SkyGlowScreenDrawEpoch = R30NoSkyGlowEpoch;
@@ -5276,7 +5313,11 @@ namespace OutRunVRStereo
                 return E_NOTIMPL;
             }
 
-            R30EnsureVertexBufferHooks(vb);
+            if (!R30EnsureVertexBufferHooks(vb))
+            {
+                vb->Release();
+                return E_NOTIMPL;
+            }
             const bool wasArmed = R30BufferShadowCaptureArmed.exchange(
                 true, std::memory_order_acq_rel);
             R30EnsureVertexShadow(vb);
@@ -5390,8 +5431,12 @@ namespace OutRunVRStereo
                 return E_NOTIMPL;
             }
 
-            R30EnsureVertexBufferHooks(vb);
-            R30EnsureIndexBufferHooks(ib);
+            if (!R30EnsureVertexBufferHooks(vb) || !R30EnsureIndexBufferHooks(ib))
+            {
+                ib->Release();
+                vb->Release();
+                return E_NOTIMPL;
+            }
             const bool wasArmed = R30BufferShadowCaptureArmed.exchange(
                 true, std::memory_order_acq_rel);
             R30EnsureVertexShadow(vb);
@@ -9061,6 +9106,10 @@ namespace OutRunVRStereo
         HRESULT __stdcall DrawPrimitiveDestR30(IDirect3DDevice9* device,
             D3DPRIMITIVETYPE type, UINT startVertex, UINT primitiveCount)
         {
+            if (!R30OverlayCallbacksArmed())
+                return R30DrawPrimitiveR29Hook.stdcall<HRESULT>(
+                    device, type, startVertex, primitiveCount);
+
             const auto drawSemanticValue =
                 (device && IsGameDevice(device) && !InternalStereoPass)
                 ? OutRunVR::GameSemantic::ConsumeForDraw()
@@ -9109,6 +9158,11 @@ namespace OutRunVRStereo
             INT baseVertexIndex, UINT minVertexIndex, UINT numVertices,
             UINT startIndex, UINT primitiveCount)
         {
+            if (!R30OverlayCallbacksArmed())
+                return R30DrawIndexedPrimitiveR29Hook.stdcall<HRESULT>(
+                    device, type, baseVertexIndex, minVertexIndex,
+                    numVertices, startIndex, primitiveCount);
+
             const auto drawSemanticValue =
                 (device && IsGameDevice(device) && !InternalStereoPass)
                 ? OutRunVR::GameSemantic::ConsumeForDraw()
@@ -9209,6 +9263,10 @@ namespace OutRunVRStereo
             IDirect3DDevice9* device, D3DPRIMITIVETYPE type,
             UINT primitiveCount, const void* data, UINT stride)
         {
+            if (!R30OverlayCallbacksArmed())
+                return R30DrawPrimitiveUPR29Hook.stdcall<HRESULT>(
+                    device, type, primitiveCount, data, stride);
+
             const auto drawSemanticValue =
                 (device && IsGameDevice(device) && !InternalStereoPass)
                 ? OutRunVR::GameSemantic::ConsumeForDraw()
@@ -9263,6 +9321,11 @@ namespace OutRunVRStereo
             const void* indexData, D3DFORMAT indexFormat,
             const void* vertexData, UINT stride)
         {
+            if (!R30OverlayCallbacksArmed())
+                return R30DrawIndexedPrimitiveUPR29Hook.stdcall<HRESULT>(
+                    device, type, minVertexIndex, numVertices,
+                    primitiveCount, indexData, indexFormat, vertexData, stride);
+
             const auto drawSemanticValue =
                 (device && IsGameDevice(device) && !InternalStereoPass)
                 ? OutRunVR::GameSemantic::ConsumeForDraw()
@@ -9318,32 +9381,48 @@ namespace OutRunVRStereo
                 device, actual, r29, "R30/DrawIndexedPrimitiveUP");
         }
 
-        void R30RollbackHooks() noexcept
+        std::array<SafetyHookInline*, 6> R30OverlayHooks() noexcept
         {
-            R30ResetR29Hook = {};
-            R30PresentR29Hook = {};
-            R30DrawIndexedPrimitiveUPR29Hook = {};
-            R30DrawPrimitiveUPR29Hook = {};
-            R30DrawIndexedPrimitiveR29Hook = {};
-            R30DrawPrimitiveR29Hook = {};
+            return { &R30PresentR29Hook, &R30ResetR29Hook,
+                &R30DrawPrimitiveR29Hook, &R30DrawIndexedPrimitiveR29Hook,
+                &R30DrawPrimitiveUPR29Hook, &R30DrawIndexedPrimitiveUPR29Hook };
         }
 
-        bool R30EnableHooks() noexcept
+        void R30RollbackHooks() noexcept
         {
-            SafetyHookInline* hooks[]{
-                &R30PresentR29Hook,
-                &R30ResetR29Hook,
-                &R30DrawPrimitiveR29Hook,
-                &R30DrawIndexedPrimitiveR29Hook,
-                &R30DrawPrimitiveUPR29Hook,
-                &R30DrawIndexedPrimitiveUPR29Hook
-            };
-            for (auto* hook : hooks)
+            using State = OutRunVR::RuntimeEligibility::InstallState;
+            R30InstallState.store(State::Failed, std::memory_order_release);
+            R30StopBufferShadowCapture();
+            for (auto* hook : R30OverlayHooks())
             {
-                if (!*hook || !hook->enable().has_value())
-                    return false;
+                if (!*hook || !hook->enabled())
+                    continue;
+                // Any detour that already entered still needs the trampoline.
+                // If even disable fails, the closed state only forwards.
+                try
+                {
+                    [[maybe_unused]] const auto result = hook->disable();
+                }
+                catch (...)
+                {
+                }
             }
+        }
+
+        bool R30EnableHooks() noexcept try
+        {
+            const auto hooks = R30OverlayHooks();
+            for (const auto* hook : hooks)
+                if (!*hook)
+                    return false;
+            for (auto* hook : hooks)
+                if (!hook->enable().has_value())
+                    return false;
             return true;
+        }
+        catch (...)
+        {
+            return false;
         }
 
         DWORD WINAPI R30InstallThread(void*)
@@ -9360,7 +9439,7 @@ namespace OutRunVRStereo
                     std::memory_order_acquire);
                 if (r29 == State::Failed)
                 {
-                    R30RollbackBufferShadowHooks();
+                    R30StopBufferShadowCapture();
                     R30InstallState.store(State::Failed,
                         std::memory_order_release);
                     HookManager::ReportAsyncResult("OpenXRVRStereoR30HUD", false);
@@ -9394,9 +9473,6 @@ namespace OutRunVRStereo
                     if (!R30EnableHooks())
                     {
                         R30RollbackHooks();
-                        R30RollbackBufferShadowHooks();
-                        R30InstallState.store(State::Failed,
-                            std::memory_order_release);
                         HookManager::ReportAsyncResult(
                             "OpenXRVRStereoR30HUD", false);
                         spdlog::error(
@@ -9416,7 +9492,7 @@ namespace OutRunVRStereo
                 Sleep(25);
             }
 
-            R30RollbackBufferShadowHooks();
+            R30StopBufferShadowCapture();
             R30InstallState.store(State::Failed, std::memory_order_release);
             HookManager::ReportAsyncResult("OpenXRVRStereoR30HUD", false);
             spdlog::error(

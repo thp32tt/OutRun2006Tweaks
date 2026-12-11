@@ -89,12 +89,22 @@ def verify(source: str) -> None:
         "CopyResource(\n            R32InactiveEye[0], source->eye[0])",
         "CopyResource(\n            R32InactiveEye[1], source->eye[1])",
         "if (!WaitForCopyFence())",
-        "if (!PublishCompletedFrame(frame))",
+        "if (!OutRunVrR32DirectSubmit::CompleteSynchronousProducerRead(frame))",
         "std::swap(SafeEye[eye], R32InactiveEye[eye]);",
         "SafeFrameId = frame.frameId;",
     ):
         assert token in copied, "safe copy/ACK/swap contract lost: " + token
-    assert copied.index("WaitForCopyFence()") < copied.index("PublishCompletedFrame(frame)") < copied.index("std::swap(SafeEye[eye]")
+    copy_order = (
+        "BeginProducerRead(frame)",
+        "R32InactiveEye[0], source->eye[0]",
+        "R32InactiveEye[1], source->eye[1]",
+        "EndProducerRead(frame)",
+        "WaitForCopyFence()",
+        "CompleteSynchronousProducerRead(frame)",
+        "std::swap(SafeEye[eye]",
+    )
+    positions = [copied.index(token) for token in copy_order]
+    assert positions == sorted(positions), "EVENT ownership must surround both copies before ACK and swap"
 
 
 def main() -> None:
@@ -127,7 +137,9 @@ def main() -> None:
             "source->eye[0]->GetDesc(&desc);\n        if (!R32EnsureInactiveEyes(source->validatedDesc))"),
         ("wrong_eyes", "R32InactiveEye[1], source->eye[1]", "R32InactiveEye[1], source->eye[0]"),
         ("no_fence", "if (!WaitForCopyFence())", "if (false)"),
-        ("no_ack", "if (!PublishCompletedFrame(frame))", "if (false)"),
+        ("no_begin", "BeginProducerRead(frame)", "false"),
+        ("no_event", "EndProducerRead(frame)", "void()"),
+        ("no_ack", "if (!OutRunVrR32DirectSubmit::CompleteSynchronousProducerRead(frame))", "if (false)"),
     )
     for name, old, new in mutations:
         mutant = source.replace(old, new, 1)
