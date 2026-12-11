@@ -3,7 +3,7 @@
 
 The game decides whether its original ROB02 exists, independently of camera.
 2026-11-20 physical regressions additionally require exact ROB02 F0-only
-stabilization and STATE_START-only outgoing sky suppression with RAII restore.
+stabilization and exact overlap-only sky flags with RAII restore (v0.03 hotfix).
 No code may fabricate ROB02 or claim a GPU screenshot without HMD evidence.
 Run without args for source checks or --exe PATH for canonical PC ABI proof.
 """
@@ -104,8 +104,12 @@ assert "ScopedQuestSkyTransitionProbe" in hook
 assert "VR SKY TRANSITION PHASE:" in hook
 assert "RotationIndices" in hook
 assert "mutation=0 probePreStartSuppression=1" in hook
-assert "ScopedQuestStartSkySingleLayer" in hook
-assert "*Game::current_mode!=STATE_START" in hook
+assert "ScopedQuestTransitionSkySingleLayer" in hook
+assert "QuestSkyTransition::EligiblePhase(state)" in hook
+assert "QuestSkyTransition::Plan(" in hook
+assert "QuestCockpitGlassLive::Memory(work,0x120u,true)" in hook
+assert "if(plan_.incomingMask&1u)std::memcpy(base_+0x38,&new38_,sizeof(new38_));" in hook
+assert "if(plan_.incomingMask&2u)std::memcpy(base_+0x3c,&new3C_,sizeof(new3C_));" in hook
 assert "std::memcpy(base_+0xc8,&zero,sizeof(zero));" in hook
 assert "std::memcpy(base_+0xcc,&zero,sizeof(zero));" in hook
 assert "std::memcpy(base_+0xc8,&oldC8_,sizeof(oldC8_));" in hook
@@ -114,7 +118,8 @@ assert "base+0xe0+byte,&" not in hook
 assert "constexpr std::uint32_t None=0xffffffffu;" in hook
 assert "(n0!=None || n1!=None)" in hook
 assert "(o0!=None || o1!=None)" in hook
-assert "state!=STATE_START && state!=STATE_GAME" in hook
+assert "QuestSkyTransition::EligiblePhase(" in hook
+assert "QuestCockpitGlassLive::Memory(work,0x120u)" in hook
 assert "base+0x50+byte" in hook and "base+0xe0+byte" in hook
 assert "const auto* base=reinterpret_cast<const std::uint8_t*>(work);" in hook
 assert "sceneEvidence.driverReached,sceneEvidence.guestReached" in hook

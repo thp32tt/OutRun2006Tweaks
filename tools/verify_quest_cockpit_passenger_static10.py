@@ -290,21 +290,26 @@ def pass_07_nested_draw_and_restore():
     check("mutation=0 probePreStartSuppression=1" in hook and
           "RotationIndices" in hook,
           "sky transition probe no longer observes the pre-suppression phase")
-    check("ScopedQuestStartSkySingleLayer" in hook and
-          "*Game::current_mode!=STATE_START" in hook and
+    check("ScopedQuestTransitionSkySingleLayer" in hook and
+          "QuestSkyTransition::EligiblePhase(state)" in hook and
+          "QuestSkyTransition::Plan(" in hook and
+          "QuestCockpitGlassLive::Memory(work,0x120u,true)" in hook and
+          "if(plan_.incomingMask&1u)std::memcpy(base_+0x38,&new38_,sizeof(new38_));" in hook and
+          "if(plan_.incomingMask&2u)std::memcpy(base_+0x3c,&new3C_,sizeof(new3C_));" in hook and
           "std::memcpy(base_+0xc8,&zero,sizeof(zero));" in hook and
           "std::memcpy(base_+0xcc,&zero,sizeof(zero));" in hook and
           "std::memcpy(base_+0xc8,&oldC8_,sizeof(oldC8_));" in hook and
           "std::memcpy(base_+0xcc,&oldCC_,sizeof(oldCC_));" in hook,
-          "START-only outgoing sky suppression/restore scope is missing")
+          "exact overlap-only sky suppression/restore scope is missing")
     check("VR SKY TRANSITION ROTATION LOCK:" not in hook and
           "base+0xe0+byte,&" not in hook,
           "unverified old/new sky rotation mutation is still active")
     check("constexpr std::uint32_t None=0xffffffffu;" in hook and
           "(n0!=None || n1!=None)" in hook and "(o0!=None || o1!=None)" in hook,
           "sky overlap phase can still be armed by an all-None non-drawing layer")
-    check("state!=STATE_START && state!=STATE_GAME" in hook,
-          "first-stage camera 30/2 sky window is still excluded")
+    check("QuestSkyTransition::EligiblePhase(" in hook and
+          "QuestCockpitGlassLive::Memory(work,0x120u)" in hook,
+          "transition-phase sky probe or bounded memory guard is absent")
     check("base+0x50+byte" in hook and "base+0xe0+byte" in hook and
           "const auto* base=reinterpret_cast<const std::uint8_t*>(work);" in hook,
           "proven 4521C0 two-layer rotations are not observed read-only")

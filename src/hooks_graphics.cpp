@@ -1338,9 +1338,10 @@ class VrOriginalRaceSkyOwner final : public Hook
     // The original 4521C0 owns both of the 0x90-byte sky records. The old
     // START-only mitigation missed the same overlap during a course change
     // in GAME/WARP/RESTART and the finish transition. Limit the single-layer
-    // candidate to proven two-record overlap at this exact source, not all
-    // world/alpha draws. Do not mutate PC 2D, single-layer steady gameplay,
-    // incoming alpha or the persistent native transition/step state.
+    // candidate to proven same-group two-record overlap at this exact source,
+    // not all world/alpha draws. Keep the stronger alpha per original group
+    // and preserve any unmatched base/cloud component. Do not mutate PC 2D,
+    // single-layer steady gameplay, alpha or persistent transition/step state.
     static_assert(STATE_START==0x0d && STATE_WARP==0x0e &&
                   STATE_RESTART==0x0f && STATE_GAME==0x10 &&
                   STATE_GOAL==0x13 && STATE_TIMEUP==0x14 &&
@@ -1348,8 +1349,8 @@ class VrOriginalRaceSkyOwner final : public Hook
     class ScopedQuestTransitionSkySingleLayer final
     {
         std::uint8_t* base_=nullptr;
-        std::uint32_t oldC8_=0,oldCC_=0;
-        bool active_=false;
+        std::uint32_t new38_=0,new3C_=0,oldC8_=0,oldCC_=0;
+        OutRunVR::QuestSkyTransition::SuppressionPlan plan_{};
     public:
         explicit ScopedQuestTransitionSkySingleLayer(void* work) noexcept
         {
@@ -1383,32 +1384,40 @@ class VrOriginalRaceSkyOwner final : public Hook
                 f38,f3c,a30,a34,n0,n1,n2};
             const OutRunVR::QuestSkyTransition::Record outgoing{
                 fc8,fcc,ac0,ac4,o0,o1,o2};
-            if(!OutRunVR::QuestSkyTransition::SuppressOutgoing(
-                    true,state,incoming,outgoing))
-                return;
+            const auto plan=OutRunVR::QuestSkyTransition::Plan(
+                true,state,incoming,outgoing);
+            if(!plan.Active())return;
             base_=base;
+            new38_=f38;
+            new3C_=f3c;
             oldC8_=fc8;
             oldCC_=fcc;
+            plan_=plan;
             const std::uint32_t zero=0;
-            std::memcpy(base_+0xc8,&zero,sizeof(zero));
-            std::memcpy(base_+0xcc,&zero,sizeof(zero));
-            active_=true;
+            if(plan_.incomingMask&1u)std::memcpy(base_+0x38,&zero,sizeof(zero));
+            if(plan_.incomingMask&2u)std::memcpy(base_+0x3c,&zero,sizeof(zero));
+            if(plan_.outgoingMask&1u)std::memcpy(base_+0xc8,&zero,sizeof(zero));
+            if(plan_.outgoingMask&2u)std::memcpy(base_+0xcc,&zero,sizeof(zero));
             if(Settings::VRQuestCockpitV2SkyProbe) {
                 static thread_local std::uint64_t samples=0;
                 const auto count=++samples;
                 if(count<=24u || count%180u==0u)
                     spdlog::info(
                         "VR SKY TRANSITION SINGLE LAYER: count={} "
-                        "oldFlags=0x{:X}/0x{:X} restoredAfterCall=1 "
-                        "state={} scope=4521C0",
-                        count,oldC8_,oldCC_,state);
+                        "oldFlags=0x{:X}/0x{:X} inMask={} outMask={} "
+                        "restoredAfterCall=1 state={} scope=4521C0",
+                        count,oldC8_,oldCC_,
+                        static_cast<unsigned>(plan_.incomingMask),
+                        static_cast<unsigned>(plan_.outgoingMask),state);
             }
         }
         ~ScopedQuestTransitionSkySingleLayer() noexcept
         {
-            if(!active_||!base_)return;
-            std::memcpy(base_+0xc8,&oldC8_,sizeof(oldC8_));
-            std::memcpy(base_+0xcc,&oldCC_,sizeof(oldCC_));
+            if(!base_ || !plan_.Active())return;
+            if(plan_.incomingMask&1u)std::memcpy(base_+0x38,&new38_,sizeof(new38_));
+            if(plan_.incomingMask&2u)std::memcpy(base_+0x3c,&new3C_,sizeof(new3C_));
+            if(plan_.outgoingMask&1u)std::memcpy(base_+0xc8,&oldC8_,sizeof(oldC8_));
+            if(plan_.outgoingMask&2u)std::memcpy(base_+0xcc,&oldCC_,sizeof(oldCC_));
         }
         ScopedQuestTransitionSkySingleLayer(
             const ScopedQuestTransitionSkySingleLayer&)=delete;

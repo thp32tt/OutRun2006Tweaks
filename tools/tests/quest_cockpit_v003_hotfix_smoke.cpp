@@ -61,21 +61,36 @@ int main()
     const Record invalid{1, 0, std::numeric_limits<float>::quiet_NaN(),
         0.0f, 12, none, none};
     const Record secondGroup{0, 1, 0.0f, 0.8f, none, none, 15};
+    const Record bothGroups{1,1,0.8f,0.3f,11,none,12};
+    const Record olderBoth{1,1,0.4f,0.7f,13,none,14};
+    const Record faintIncoming{1,0,0.2f,0.0f,11,none,none};
     for (std::uint32_t state=0; state<=0x24u; ++state)
     {
         const bool transition = state == 0x0du || state == 0x0eu ||
             state == 0x0fu || state == 0x10u || state == 0x13u ||
             state == 0x14u || state == 0x15u;
         assert(EligiblePhase(state) == transition);
-        assert(SuppressOutgoing(true, state, incoming, outgoing) == transition);
-        assert(!SuppressOutgoing(false, state, incoming, outgoing));
-        assert(!SuppressOutgoing(true, state, inactive, outgoing));
-        assert(!SuppressOutgoing(true, state, incoming, inactive));
-        assert(!SuppressOutgoing(true, state, threshold, outgoing));
-        assert(!SuppressOutgoing(true, state, missing, outgoing));
-        assert(!SuppressOutgoing(true, state, invalid, outgoing));
-        assert(!SuppressOutgoing(true, state, incoming, invalid));
-        assert(SuppressOutgoing(true, state, secondGroup, outgoing) == transition);
+        const auto p = Plan(true, state, incoming, outgoing);
+        assert(p.Active() == transition);
+        assert(p.incomingMask == 0 && p.outgoingMask == (transition ? 1 : 0));
+        assert(!Plan(false, state, incoming, outgoing).Active());
+        assert(!Plan(true, state, inactive, outgoing).Active());
+        assert(!Plan(true, state, incoming, inactive).Active());
+        assert(!Plan(true, state, threshold, outgoing).Active());
+        assert(!Plan(true, state, missing, outgoing).Active());
+        assert(!Plan(true, state, invalid, outgoing).Active());
+        assert(!Plan(true, state, incoming, invalid).Active());
+        assert(!Plan(true, state, secondGroup, outgoing).Active()); // different groups
+        const auto low = Plan(true, state, faintIncoming, outgoing);
+        assert(low.incomingMask == (transition ? 1 : 0) && low.outgoingMask == 0);
+        const auto tie = Plan(true, state, outgoing, outgoing);
+        assert(tie.incomingMask == 0 && tie.outgoingMask == (transition ? 1 : 0));
+        const auto split = Plan(true, state, bothGroups, olderBoth);
+        assert(split.incomingMask == (transition ? 2 : 0));
+        assert(split.outgoingMask == (transition ? 1 : 0));
+        const auto unmatched = Plan(true, state, incoming, olderBoth);
+        assert(unmatched.outgoingMask == (transition ? 1 : 0));
+        assert(unmatched.incomingMask == 0); // preserve older B
     }
     std::cout << "v0.03 hotfix: delayed/immediate recenter, tracked focus and 37-state exact sky overlap checks PASS\n";
 }

@@ -36,10 +36,14 @@ assert "quad.pose = c.theaterAnchor_;" in host
 assert "quad.space = localSpace;" in host
 scope = sky.split("class ScopedQuestTransitionSkySingleLayer final", 1)[1].split("static void __cdecl RaceSkyObjectQueueDest", 1)[0]
 assert scope.index("QuestCockpitGlassLive::Memory(work,0x120u,true)") < scope.index("std::memcpy(&f38")
-assert scope.index("QuestSkyTransition::SuppressOutgoing(") < scope.index("std::memcpy(base_+0xc8,&zero")
+assert scope.index("QuestSkyTransition::Plan(") < scope.index("std::memcpy(base_+0xc8,&zero")
 assert "!Settings::VRStereo" in scope
 assert "std::memcpy(base_+0xc8,&oldC8_,sizeof(oldC8_));" in scope
 assert "std::memcpy(base_+0xcc,&oldCC_,sizeof(oldCC_));" in scope
+assert "if(plan_.incomingMask&1u)std::memcpy(base_+0x38,&new38_,sizeof(new38_));" in scope
+assert "if(plan_.incomingMask&2u)std::memcpy(base_+0x3c,&new3C_,sizeof(new3C_));" in scope
+assert "if(plan_.outgoingMask&1u)std::memcpy(base_+0xc8,&zero,sizeof(zero));" in scope
+assert "if(plan_.outgoingMask&2u)std::memcpy(base_+0xcc,&zero,sizeof(zero));" in scope
 assert "ScopedQuestTransitionSkySingleLayer transitionSingleLayer(work);" in sky
 assert "state!=STATE_START && state!=STATE_GAME" not in sky.split("class ScopedQuestSkyTransitionProbe final",1)[1].split("class ScopedQuestTransitionSkySingleLayer final",1)[0]
 assert "QuestCockpitGlassLive::Memory(work,0x120u)" in sky

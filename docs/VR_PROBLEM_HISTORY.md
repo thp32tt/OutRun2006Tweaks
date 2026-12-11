@@ -3,7 +3,7 @@
 TASK_ID=QUEST-V003-FIELD-HOTFIX-20261211. Isolated candidate from v0.03 release SHA `2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7`; do not merge/tag/public release before HMD acceptance. See [acceptance and rollback](automation/QUEST_V003_HOTFIX_TEST_20261211.md).
 
 - QUEST-V003-MENU-REWEAR-REANCHOR-20261211: confirmed conditional stale LOCAL quad pose after delayed application recenter; invalidate spatial caches on actual generation commit. Automatic focus waits for visible tracked HMD pose; explicit recenter path is preserved.
-- QUEST-V003-SKY-TRANSITION-FLICKER-20261211: overlap-only extension of existing START mitigation to exact race/course/finish phases; no alpha or native persistent state changes, bounded memory admission. Optical cause/acceptance UNTESTED.
+- QUEST-V003-SKY-TRANSITION-FLICKER-20261211: same-group overlap extension of START mitigation to exact race/course/finish phases; suppress lower-alpha matching component only, preserve unmatched groups; no alpha or native persistent state changes, bounded memory admission. Optical cause/acceptance UNTESTED.
 - QUEST-V003-LOADING-CRASH-20261211: one user report, no dump or reproduction. Harden optional diagnostic file capture against exceptions; actual loading crash remains UNKNOWN.
 
 No changes to protected public release, 2D route, input/FFB, DX11, DXVK, ordinary sky basis, or cockpit camera math. Source candidate needs exact CI and HMD validation; no runtime fix claim.

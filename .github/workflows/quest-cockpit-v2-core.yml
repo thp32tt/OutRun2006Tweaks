@@ -233,12 +233,14 @@ jobs:
           assert 'mutation=0 probePreStartSuppression=1' in hook
           assert 'ScopedQuestTransitionSkySingleLayer' in hook
           assert 'QuestSkyTransition::EligiblePhase(state)' in hook
-          assert 'QuestSkyTransition::SuppressOutgoing(' in hook
+          assert 'QuestSkyTransition::Plan(' in hook
           assert 'QuestCockpitGlassLive::Memory(work,0x120u,true)' in hook
           assert 'std::memcpy(base_+0xc8,&zero,sizeof(zero));' in hook
           assert 'std::memcpy(base_+0xcc,&zero,sizeof(zero));' in hook
           assert 'std::memcpy(base_+0xc8,&oldC8_,sizeof(oldC8_));' in hook
           assert 'std::memcpy(base_+0xcc,&oldCC_,sizeof(oldCC_));' in hook
+          assert 'if(plan_.incomingMask&1u)std::memcpy(base_+0x38,&new38_,sizeof(new38_));' in hook
+          assert 'if(plan_.incomingMask&2u)std::memcpy(base_+0x3c,&new3C_,sizeof(new3C_));' in hook
           assert 'VR SKY TRANSITION ROTATION LOCK:' not in hook
           assert 'VR SKY OPAQUE QUEUE TAG:' in hook
           assert 'VR SKY OPAQUE QUEUE DRAW:' in hook

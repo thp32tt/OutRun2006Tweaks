@@ -19,15 +19,16 @@ namespace OutRunVR::QuestSkyTransition
         return std::isfinite(record.alphaA) && std::isfinite(record.alphaB);
     }
 
-    inline bool Drawable(const Record& record) noexcept
+    inline std::uint8_t DrawableMask(const Record& record) noexcept
     {
         constexpr std::uint32_t None = 0xffffffffu;
         constexpr float OriginalThreshold = 0.100000001f;
-        return Finite(record) &&
-            ((record.flagsA != 0u && record.alphaA > OriginalThreshold &&
-              (record.objectA != None || record.objectB != None)) ||
-             (record.flagsB != 0u && record.alphaB > OriginalThreshold &&
-              record.objectC != None));
+        if (!Finite(record)) return 0;
+        const bool a = record.flagsA != 0u && record.alphaA > OriginalThreshold &&
+            (record.objectA != None || record.objectB != None);
+        const bool b = record.flagsB != 0u && record.alphaB > OriginalThreshold &&
+            record.objectC != None;
+        return static_cast<std::uint8_t>((a ? 1u : 0u) | (b ? 2u : 0u));
     }
 
     // Raw GameState values are the pinned game ABI (validated against the
@@ -50,10 +51,40 @@ namespace OutRunVR::QuestSkyTransition
         }
     }
 
-    inline bool SuppressOutgoing(bool enabled, std::uint32_t state,
+    struct SuppressionPlan
+    {
+        std::uint8_t incomingMask = 0; // clear these incoming flags during Draw
+        std::uint8_t outgoingMask = 0; // clear these outgoing flags during Draw
+        constexpr bool Active() const noexcept
+        {
+            return (incomingMask | outgoingMask) != 0;
+        }
+    };
+
+    inline SuppressionPlan Plan(bool enabled, std::uint32_t state,
         const Record& incoming, const Record& outgoing) noexcept
     {
-        return enabled && EligiblePhase(state) &&
-            Drawable(incoming) && Drawable(outgoing);
+        if (!enabled || !EligiblePhase(state) ||
+            !Finite(incoming) || !Finite(outgoing))
+            return {};
+        // Overlap must be within the SAME original group. If a destination
+        // only has group B, dropping the older group's A base sky would leave
+        // a hole. Keep non-overlapping groups entirely native.
+        const auto overlap = DrawableMask(incoming) & DrawableMask(outgoing);
+        SuppressionPlan result{};
+        const auto select = [&](std::uint8_t bit, float inAlpha, float outAlpha)
+        {
+            if ((overlap & bit) == 0) return;
+            // Prefer the more visible record; a low-alpha destination must
+            // not erase an opaque outgoing sky prematurely. Stable tie goes
+            // to the destination. Original alpha values are never forced.
+            if (inAlpha >= outAlpha)
+                result.outgoingMask |= bit;
+            else
+                result.incomingMask |= bit;
+        };
+        select(1u, incoming.alphaA, outgoing.alphaA);
+        select(2u, incoming.alphaB, outgoing.alphaB);
+        return result;
     }
 }

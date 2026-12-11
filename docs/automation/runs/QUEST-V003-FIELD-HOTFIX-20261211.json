@@ -4,7 +4,7 @@
   "branch": "vr-quest-cockpit-v2-v0.03-hotfix-20261211",
   "baseSha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
   "lane": "QuestCockpitV2 public beta isolated candidate (R26+HUD)",
-  "attempt": 1,
+  "attempt": 2,
   "checkpoint": "C2_IMPLEMENT_AND_C3_STATIC",
   "status": "SOURCE_CANDIDATE_NEED_EXACT_CI",
   "runtimeValidation": "UNTESTED",
@@ -13,7 +13,13 @@
     "QUEST-V003-MENU-REWEAR-REANCHOR-20261211",
     "QUEST-V003-LOADING-CRASH-20261211"
   ],
-  "nextAction": "Verify exact source SHA in core smoke, Windows Build and VR GitHub General Test Build; inspect overlay artifact. Then matching HMD test and actual crash dump if repeated.",
+  "nextAction": "Run exact final gates for strengthened same-group sky policy and updated passenger verifier; inspect overlay artifact. Then HMD test and actual crash dump if repeated.",
   "releaseMerged": false,
-  "scoreDelta": 0
+  "scoreDelta": 0,
+  "priorCandidateSha": "c531527ceac6ff4f8ea421f100a081a0c68fdc0a",
+  "priorCI": {
+    "core": 48691969799,
+    "general": 48691969709,
+    "failed": "Existing passenger static verifier required old START-only class; migrated assertions and retained existing protected checks."
+  }
 }

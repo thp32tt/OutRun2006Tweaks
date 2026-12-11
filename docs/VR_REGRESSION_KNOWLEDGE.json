@@ -1006,7 +1006,8 @@
       "verifier": {
         "static": [
           "C++ smoke tests valid overlap and all phase values",
-          "source exact scope, bounded readable/writable memory, flags restored and 2D excluded"
+          "source exact scope, bounded readable/writable memory, flags restored and 2D excluded",
+          "disjoint incoming/outgoing group never suppressed; lower-alpha group only and exact flags restored"
         ],
         "runtime": [
           "first start, game checkpoints, GOAL/TIMEUP: no flicker or dark/pop regression; maintain steady world stereo"
