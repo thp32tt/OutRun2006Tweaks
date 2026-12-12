@@ -1003,6 +1003,12 @@ public:
             return owner_==device&&device?RejectGpu(device):false;
         }
     }
+    bool PrepareManagedMono(IDirect3DDevice9* device,unsigned char id,float& lift) noexcept {
+        return device&&SelectionMatches(FerrariModelSlot::GenericId,id)&&
+            // SafeFloorLift drives asynchronous cold selection. The KN5 source
+            // flag is initially false; reading it first permanently blocks I/O.
+            SafeFloorLift(0.f,lift)&&UsesKn5Cockpit()&&EnsureResources(device);
+    }
     // Call exactly once from the verified original player world-render scope.
     // The existing Quest/R26 D3D9 renderer remains the sole stereo owner and
     // duplicates these fixed-function DrawIndexedPrimitive calls per eye.

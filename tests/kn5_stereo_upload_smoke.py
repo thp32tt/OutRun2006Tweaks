@@ -299,6 +299,21 @@ void managedSmoke(){
   std::ofstream(dir/"data"/"analog_instruments.ini")<<car.analog;
   std::ofstream(dir/"data"/"digital_instruments.ini")<<(digital?car.digital:"");
   save(dir/"MyCar.kn5",car.b);selectedSkin=skin?L"Red":nullptr;
+  {
+   // Exercise actual cold manager admission; SelectSidecar alone has NOT
+   // resolved the model source. Looking at UsesKn5Cockpit first deadlocks.
+   IDirect3DDevice9 cold;GpuOwner body;float lift=0;fixedProbe=false;reads=0;
+   assert(body.SelectSidecar(FerrariModelSlot::GenericId,17));
+   assert(!body.UsesKn5Cockpit());
+   auto ready=[&](){return body.PrepareManagedMono(&cold,17,lift);};
+   assert(!ready()&&body.UsesKn5Cockpit());
+   for(int i=0;i<5000&&!ready();++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+   assert(ready()&&reads==1&&lift==.035f&&body.HasGlassMeshes());
+   assert(!body.PrepareManagedMono(&cold,7,lift));
+   body.OnDeviceReset();
+   for(int i=0;i<64&&!ready();++i){}
+   assert(ready()&&reads==1);
+  }
   for(unsigned fault=0;fault<=5;++fault){
    IDirect3DDevice9 d;Resource stock{0,200};d.p.vb=d.p.ib=d.p.vs=d.p.ps=d.p.decl=&stock;
    d.p.tex.fill(&stock);d.p.freq={3,4};d.p.sample[3].fill(0x1234);d.p.vc.fill(42.f);d.p.pc.fill(-111.f);

@@ -68,11 +68,11 @@ namespace Settings
     Setting<bool> VRF50ExternalModel{ "VR", "F50ExternalModel", false,
         "QuestCockpitV2-only external Ferrari F50 test model. Replaces only the player F50 (car kind 0) after a complete sidecar draw; original PMT remains unchanged." };
     Setting<bool> VRExternalFerrariTest{ "VR", "ExternalFerrariTest", false,
-        "EXPERIMENTAL: all 16 canonical Ferrari OVC models, plus tuned aliases, in cockpit view only. Prefer ExternalCars/car_id_XX.ovc for every model; fixed legacy 288gto/f40 names only if canonical file is absent. Missing or corrupt assets retain stock models." };
+        "Legacy OVC models are VR cockpit-only. The AC manager can enable selected KN5 vehicle geometry in supported desktop and VR views. Missing or corrupt assets retain stock models." };
     Setting<int> VRExternalFerrariTestCarId{ "VR", "ExternalFerrariTestCarId", -1,
         "Optional external Ferrari selector: -1 permits all; 0..29 limits the sidecar to one canonical retail model (base/tuned alias).", Range<int>{-1,29} };
     Setting<bool> VRExternalFerrariNativeCallbackReplacement{ "VR", "ExternalFerrariNativeCallbackReplacement", false,
-        "Expert-only opt in: replacing a player body skips the complete native display callback; never enabled by normal v0.03 or model-OFF mode." };
+        "Opt in to replacement of verified player model draws only. The original display callback is retained. Off for stock launches." };
     Setting<bool> VRExternalFerrariDiag{ "VR", "ExternalFerrariDiag", false,
         "Emit bounded per-canonical-car body receipts, draw gate failures and transforms for 16-car triage; OFF during FPS comparisons." };
     Setting<float> VRF50ExternalLift{ "VR", "F50ExternalLift", 0.22f,
@@ -1434,7 +1434,10 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         if(!player||tx.device!=Game::D3DDevice())return false;
         if(tx.preview){
 #if __has_include("vr/game/ac_preview.hpp")
-            return !OutRunVR::RuntimeEligibility::MayInjectStereo()&&
+            // A healthy host can still be eligible in Theater. R7 StereoWanted
+            // and R30SafeStereoBase are gated by GameplayActive(), not just
+            // host eligibility. Never duplicate the single theater-quad input.
+            return !Game::is_vr_gameplay_presentation()&&
                 OutRunVR::AcPreview::Current(player,tx.groups.model,tx.groups.c2c);
 #else
             return false;
@@ -1512,8 +1515,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         constexpr auto slot=FerrariModelSlot::GenericId;
         if(body.SelectSidecar(slot,id))GlobalF50PoseFilter().Reset();
         float lift=0;
-        if(!body.SelectionMatches(slot,id)||!body.UsesKn5Cockpit()||
-            !body.SafeFloorLift(0.f,lift)||!body.EnsureResources(tx.device)){
+        if(!body.PrepareManagedMono(tx.device,id,lift)){
             stock(std::strcmp(body.PreparationName(),"FAILED")==0?body.LastLoadFailureName():"AC_LOADING");return;
         }
         if(!body.HasGlassMeshes()||!body.Kn5DashboardReady(tx.sample)){
@@ -1540,6 +1542,10 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
     static void __cdecl OnAcPreview(EVWORK_CAR* player,int model,int variant,bool c2c,
         AcOriginal original)
     {
+#if defined(OUTRUN_AC_DEBUG_IDENTITY)
+        if(player)OutRunVR::AcDebug::Identity(Settings::VRExternalFerrariTestCarId.get(),
+            model,player->car_kind_11,player->car_id_10,static_cast<int>((player->flags_4>>14)&3u));
+#endif
         AcRenderMono(player,model,variant,c2c?-3:-2,true,c2c,original);
     }
     static void __cdecl OnNativeRaceModel(EVWORK_CAR* player,int model,int variant)
@@ -1563,6 +1569,10 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
             const auto* cam=Game::camera();
             if(cam)acCamera=static_cast<int>(cam->cam_mode_34A);
             const auto selected=Settings::VRExternalFerrariTestCarId.get();
+#if defined(OUTRUN_AC_DEBUG_IDENTITY)
+            OutRunVR::AcDebug::Identity(selected,model,player->car_kind_11,player->car_id_10,
+                static_cast<int>((player->flags_4>>14)&3u));
+#endif
             if(!AcEnabled()||!AcView(true,acCamera)||!AcSelected(model,player->car_kind_11,selected)){
                 AcEvent(acCamera,model,"STOCK",model!=player->car_kind_11?"MODEL_ARG_MISMATCH":
                     !AcSelected(model,player->car_kind_11,selected)?"SELECTED_SLOT_MISMATCH":
