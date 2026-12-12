@@ -30,10 +30,38 @@ PAYLOAD = ("PAYLOAD/dinput8.dll", "PAYLOAD/outrun-vr-host.exe")
 PREFLIGHT = ("verify_all_car_ovc.py", "pbr_material_gate.py", "run_verified_car.py")
 STATIC_FILES = (tuple(f"LAUNCHERS/{name}" for name in LAUNCHERS) + SCRIPTS + LICENSES
                 + tuple(f"PREFLIGHT/{name}" for name in PREFLIGHT))
-README = """Ferrari16 EXT16-005 - ISOLATED TEST COPY ONLY
+README = r"""Ferrari16 EXT16-005 - ISOLATED TEST COPY ONLY
 DO NOT place this ZIP directly into the working v0.03 release.
 Contains a same-source Windows x86 game DLL and x64 OpenXR host, no game EXE,
-no original PMT and no third-party GLB/OVC/DDS models.
+no original PMT and no third-party KN5/GLB/OVC/DDS models.
+
+[AC-KN5 / F50 전용 실험판] Windows PowerShell 5.1
+원본 v0.03 폴더에는 설치하지 마세요. 게임과 VR 호스트를 종료하고 이 ZIP을 별도 폴더에 풉니다.
+압축 푼 폴더에서 아래 예시 경로를 바꿔 실행하세요. D:\OR-AC는 아직 없는 경로여야 합니다.
+  .\PREPARE-FERRARI16-ISOLATED.ps1 -SourceRoot 'D:\OR-v003' -TestRoot 'D:\OR-AC'
+  .\INSTALL-FERRARI16-ISOLATED.ps1 -GameRoot 'D:\OR-AC'
+위 검증이 모두 성공한 경우에만 설치하세요. 백업 경로는 보관하세요.
+  .\INSTALL-FERRARI16-ISOLATED.ps1 -GameRoot 'D:\OR-AC' -Install
+
+테스트 사본에 사용 권한이 있는 로컬 파일을 직접 넣으세요. 두 가지가 모두 필요합니다.
+  1) 차체: 아래 두 방식 중 하나만 선택합니다. 원본은 수정하거나 변환하지 않습니다.
+     A. 차량 폴더 하나를 통째로 복사. 폴더명과 주 KN5 파일명이 같아야 합니다.
+        예: D:\OR-AC\ExternalCars\AssettoCorsa\F50\my_f50\my_f50.kn5
+     B. 파일명이 다르면 차체 KN5 하나만 F50 바로 아래에 복사. 하위 폴더 없이 사용합니다.
+        예: D:\OR-AC\ExternalCars\AssettoCorsa\F50\my_car.kn5
+  2) 계기판: 기존 F50 테스트용 호환 오버레이가 반드시 필요합니다. 차체 OVC는 필요 없습니다.
+        D:\OR-AC\ExternalCars\Dashboard\car_id_02.ovc
+
+테스트 사본에서 아래 명령을 실행하고 게임에서 F50을 선택하세요.
+  Set-Location -LiteralPath 'D:\OR-AC'
+  .\RUN-FERRARI16-V003-PBR-TRACE.cmd ac-kn5
+'vr'을 붙이거나 더블클릭하면 KN5 모드가 아닙니다. 일반 비교는 RUN-FERRARI16-V003-MODEL-OFF.cmd vr.
+실행 전 검사는 경로, 헤더, 계기판 파일 유무만 확인합니다. 실패 시 임의로 암호를 풀거나 검사 조건을 변경하지 마세요.
+암호화되지 않은 v5/v6 정적 차체 + 내장 DDS용입니다. CSP, 스킨 교체, 애니메이션, AC 물리·사운드는 지원하지 않습니다.
+유리 분류, 계기판 바인딩, 용량 등 런타임 검사에서 거부되면 순정차로 돌아갈 수 있습니다. 로그에서 FALLBACK을 확인하세요.
+테스트 종료 후 복구: 압축을 푼 폴더에서 아래 5번을 실행합니다. 직접 넣은 차량 파일은 별도 보관하세요.
+
+[Ordinary OVC route, not the ac-kn5 command]
 1. Run PREPARE-FERRARI16-ISOLATED.ps1 -SourceRoot <working v0.03 path> -TestRoot <new empty path>.
 2. From extracted package: INSTALL-FERRARI16-ISOLATED.ps1 -GameRoot <test path> (verify only).
 3. After verifying QA.json SHA256 hashes, re-run with -Install.

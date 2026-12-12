@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "task_id": "EXT16-011",
+  "attempt": "ASTRA-6.3-XHIGH-AC-KN5-DIRECT-PROTOTYPE-20261212",
+  "branch": "vr-ferrari16-ac-kn5-prototype-20261212",
+  "base_head": "89c7138920a827e5e67892b15150e253c124b3b6",
+  "protected_release_sha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+  "design": "Opt-in F50 player cockpit only. Use user's authorized unencrypted local AC model directly. Parse and prepare in memory in the existing asynchronous external model worker; do not export sidecars or touch original car files. Stock fallback and original pair ownership/readiness remain intact.",
+  "input_scope": "One unmodified AC car folder in the isolated game install, fixed ExternalCars/AssettoCorsa/F50 root and a matching F50 dashboard OVC overlay. Existing OVC mode is unchanged and not silently retried in KN5 mode.",
+  "software_checks": "Synthetic parser 1,542 checks including 1,439 truncated prefixes under strict C++17 and ASan/UBSan; real worker extraction, folder policy, source diagnostics, 38 Linux launcher/package checks and 11 actual PowerShell preflight cases passed. Real Windows CMD/build require exact CI.",
+  "required_exact_ci": [
+    "Build",
+    "OutRun EXE HUD Inspector CI",
+    "Ferrari16 All-Car Sidecar Regression",
+    "Ferrari16 EXT16-005 Exact SHA Isolated Test Package"
+  ],
+  "runtime_validation": "UNTESTED; no real AC models or game files shipped or used",
+  "next_action": "Verify same-commit Windows test ZIP. In a pristine separate v0.03 copy select F50 and compare MODEL-OFF with explicit AC mode, inspect both eyes, seat/ground, glass and source=KN5 diagnostics. Never replace a scheduled evening baseline.",
+  "limitations": "Static v5/v6 meshes with supported embedded DDS. Glass is a visual approximation. No encrypted content, CSP, external skins, wheel/steering animation, AC physics or AC audio; existing compatible F50 dashboard remains mandatory."
+}

@@ -1,5 +1,6 @@
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
+set "OUTRUN_VR_ASSETTO_KN5_TEST="
 cd /d "%~dp0"
 
 rem Never launch a global mod test from a working v0.03 install.
@@ -12,8 +13,12 @@ if not exist "%~dp0OR2006C2C.exe" (
  exit /b 87
 )
 
+rem The only KN5 entry point is the literal single argument ac-kn5.
+if not "%~2"=="" exit /b 87
+if /I "%~1"=="ac-kn5" goto MODE_VR
 if /I "%~1"=="2d" goto MODE_2D
 if /I "%~1"=="vr" goto MODE_VR
+if not "%~1"=="" exit /b 87
 
 echo.
 echo OutRun 2006 launch mode
@@ -48,7 +53,7 @@ exit /b 0
 :MODE_VR
 rem EXT16-011 A5 F50-only isolated PBR/normal-map diagnostic, not a release launcher.
 rem Ferrari16 private diagnostic on unmodified v0.03 VR launch settings.
-rem No PowerShell script is required: all launch-only VR settings are passed here.
+rem The optional KN5 path additionally requires Windows PowerShell 5.1.
 rem A globally named taskkill would terminate even the working v0.03 host.
 rem Fail closed instead; close any existing host manually before testing.
 call :CHECK_HOST
@@ -56,7 +61,7 @@ if errorlevel 89 exit /b 89
 if errorlevel 88 exit /b 88
 if errorlevel 1 exit /b 89
 rem F50 private playable preflight: never start the host or game on missing inputs.
-rem The runtime still validates OVC contents and applies its stock fallback.
+rem The runtime still validates model contents and applies its stock fallback.
 if not exist "%~dp0dinput8.dll" (
  echo [EXT16] Isolated x86 DLL missing.
  exit /b 87
@@ -65,7 +70,10 @@ if not exist "%~dp0outrun-vr-host.exe" (
  echo [EXT16] Isolated x64 VR host missing.
  exit /b 87
 )
-if not exist "%~dp0ExternalCars\car_id_02.ovc" if not exist "%~dp0F50_External_Test.ovc" (
+if /I "%~1"=="ac-kn5" (
+ call :CHECK_KN5 || exit /b 87
+ set "OUTRUN_VR_ASSETTO_KN5_TEST=1"
+) else if not exist "%~dp0ExternalCars\car_id_02.ovc" if not exist "%~dp0F50_External_Test.ovc" (
  echo [EXT16] Private F50 body missing. Supply canonical or legacy OVC in this test copy.
  exit /b 87
 )
@@ -73,11 +81,15 @@ set "OUTRUN_VR_LAUNCH=1"
 set "OUTRUN_VR_FORCE_DISABLED=0"
 set "OUTRUN_VR_R23_PIXEL_PROBE=0"
 set "OUTRUN_VR_FILE_LOG=1"
-rem PBR-only diagnostic: fixed-function probe OFF, independent PBR
+rem Ordinary PBR diagnostic: fixed-function probe OFF, independent PBR
 rem admission ON. All runtime and R7 dual-eye receipts still fail closed.
 rem Neither flag is enabled by the protected v0.03 release launcher.
 set "OUTRUN_VR_EXTERNAL_FIXED_FUNCTION_TEST=0"
 set "OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST=1"
+if defined OUTRUN_VR_ASSETTO_KN5_TEST (
+ set "OUTRUN_VR_EXTERNAL_FIXED_FUNCTION_TEST=1"
+ set "OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST=0"
+)
 
 rem F50 retail ID 2 (tuned alias 17), canonical ExternalCars\car_id_02.ovc.
 rem Other cars stay stock. Never install into working v0.03.
@@ -158,6 +170,30 @@ start "" "%~dp0OR2006C2C.exe" ^
  -VR.ExternalFerrariNativeCallbackReplacement=true ^
  -VR.F50ExternalStabilize=false ^
  -VR.ExternalFerrariDiag=true
+exit /b 0
+
+:CHECK_KN5
+rem Never interpolate mod names in CMD. Use only local, literal paths.
+rem Check folder and header here; native parser is authoritative for content.
+echo [AC-KN5] F50 only. Static body and embedded DDS, not AC physics or CSP.
+echo [AC-KN5] Requires ExternalCars\AssettoCorsa\F50 and ExternalCars\Dashboard\car_id_02.ovc
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command ^
+ "$ErrorActionPreference='Stop';" ^
+ "function Checked($p,$dir){$x=Get-Item -LiteralPath $p -Force; if(($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $x.PSIsContainer -ne $dir -or $x.FullName.Length -ge 260){throw 'Invalid path, link or wrong file type'}; return $x};" ^
+ "$root=(Get-Location).Path; $m=Get-Content -LiteralPath '.ferrari16-isolated.json' -Raw | ConvertFrom-Json;" ^
+ "if($m.Schema -ne 1 -or $m.Purpose -ne 'FERRARI16_ISOLATED_V003_TEST_COPY' -or $m.TestRoot -ne $root -or !$m.SourceRoot -or $m.SourceRoot -eq $root){throw 'Invalid isolated marker'};" ^
+ "foreach($p in 'ExternalCars','ExternalCars\Dashboard','ExternalCars\AssettoCorsa','ExternalCars\AssettoCorsa\F50'){ $base=Checked $p $true };" ^
+ "$dash=Checked 'ExternalCars\Dashboard\car_id_02.ovc' $false; if(!$dash.Length){throw 'Empty F50 dashboard'};" ^
+ "$items=@(Get-ChildItem -LiteralPath $base.FullName -Force | Select-Object -First 129); if($items.Count -gt 128){throw 'Too many entries in F50'};" ^
+ "$paths=@(foreach($x in $items){if($x.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Link under F50'}; if($x.PSIsContainer){Join-Path $x.FullName ($x.Name + '.kn5')}elseif($x.Extension -eq '.kn5' -and $x.Name -ne 'collider.kn5'){$x.FullName}});" ^
+ "if($paths.Count -ne 1){throw 'Use one car folder with a matching KN5 name, or one body KN5 by itself'};" ^
+ "$body=Checked $paths[0] $false; if($body.Name.StartsWith('.') -or $body.Name -eq 'collider.kn5' -or $body.Length -le 10 -or $body.Length -gt 128MB){throw 'Unsupported KN5 name or size'};" ^
+ "$r=[IO.BinaryReader]::new([IO.File]::OpenRead($body.FullName)); try{if([Text.Encoding]::ASCII.GetString($r.ReadBytes(6)) -cne 'sc6969' -or $r.ReadUInt32() -notin 5,6){throw 'Expected unencrypted KN5 v5 or v6'}}finally{$r.Dispose()};" ^
+ "Write-Host '[AC-KN5] Header and dashboard presence only. Select F50 in game; check the runtime log for fallback.'"
+if not "%errorlevel%"=="0" (
+ echo [AC-KN5] Refused. Check the isolated copy, KN5 folder, dashboard and PowerShell.
+ exit /b 87
+)
 exit /b 0
 
 :CHECK_HOST

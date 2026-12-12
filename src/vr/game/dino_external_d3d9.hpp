@@ -19,6 +19,8 @@
 #include <string>
 #include <vector>
 #include "dino_external_sidecar.hpp"
+#include "external_car_kn5.hpp"
+#include "external_car_kn5_source.hpp"
 #include "external_car_dds_upload.hpp"
 #include "external_car_texture_alias.hpp"
 #include "external_car_pbr_constants.hpp"
@@ -89,6 +91,14 @@ inline bool PbrExternalStereoProbeActive() noexcept {
     wchar_t flag[4]{};
     return GetEnvironmentVariableW(
         L"OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST",flag,4)==1 &&
+        flag[0]==L'1' && flag[1]==L'\0';
+}
+// Only an isolated launch may replace a generic F50 body. The dashboard
+// retains its independent OVC source and all existing telemetry gates.
+inline bool AssettoKn5ProbeActive() noexcept {
+    wchar_t flag[4]{};
+    return GetEnvironmentVariableW(
+        L"OUTRUN_VR_ASSETTO_KN5_TEST",flag,4)==1 &&
         flag[0]==L'1' && flag[1]==L'\0';
 }
 enum class FerrariModelSlot : unsigned char { F50, Gto288, F40, GenericId };
@@ -172,6 +182,7 @@ class GpuOwner final {
         ~GpuOperation(){busy=false;}
     };
     bool loaded_=false,loadAttempted_=false;
+    bool kn5Body_=false;
     struct CpuLoad {
         Model model{};
         ExternalTextureAliasPlan textureAliases{};
@@ -198,14 +209,16 @@ class GpuOwner final {
     ExternalStereoRetryPolicy stereoRetry_{};
     ExternalIsolatedRetryPolicy isolatedRetry_{};
     std::uint64_t isolatedSeedGeneration_=0;
-    static bool ReadFile(const wchar_t* path,std::vector<std::uint8_t>& out) {
+    static bool ReadFile(const wchar_t* path,std::vector<std::uint8_t>& out,
+                         bool strictKn5) {
         HANDLE f=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
-                            FILE_ATTRIBUTE_NORMAL,nullptr);
+                            strictKn5?FILE_FLAG_OPEN_REPARSE_POINT:FILE_ATTRIBUTE_NORMAL,nullptr);
         if(f==INVALID_HANDLE_VALUE)return false;
         struct FileHandleGuard final {
             HANDLE handle;
             ~FileHandleGuard() noexcept {CloseHandle(handle);}
         } guard{f};
+        if(strictKn5&&!Kn5Source::OpenedExpectedFile(f,path))return false;
         LARGE_INTEGER size{};
         const bool ok=GetFileSizeEx(f,&size)!=FALSE &&
                       size.QuadPart>=36 &&
@@ -341,6 +354,9 @@ class GpuOwner final {
         wchar_t* last=wcsrchr(path,L'\\');
         if(!last)return false;
         *++last=L'\0';
+        // The KN5 worker receives just the game directory. Do not probe a
+        // legacy body or enumerate AC folders on the native draw thread.
+        if(kn5Body_)return true;
         // Explicit fixed filename allowlist. No config-controlled arbitrary
         // path, no directory scan, and no unvalidated 'install' marker.
         wchar_t genericSuffix[96]{};
@@ -399,8 +415,12 @@ class GpuOwner final {
         if(loaded_)return true;
         if(!loadAttempted_) {
             loadAttempted_=true;
+            kn5Body_=UseAssettoF50Kn5(AssettoKn5ProbeActive(),
+                role_==SidecarRole::Vehicle,selectedSlot_==FerrariModelSlot::GenericId,
+                selectedCarId_);
             wchar_t path[MAX_PATH]{};
             if(!BuildSidecarPath(path)) {
+                if(kn5Body_)cpuLoadFailure_="KN5_GAME_ROOT_INVALID";
                 preparation_=Preparation::Failed;
                 return false;
             }
@@ -410,16 +430,27 @@ class GpuOwner final {
             try {
             const std::wstring pathCopy(path);
             const bool batchOpaque=role_==SidecarRole::Vehicle;
-            cpuLoad_=std::async(std::launch::async,[pathCopy,batchOpaque]() -> CpuLoad {
+            const bool kn5=kn5Body_;
+            cpuLoad_=std::async(std::launch::async,[pathCopy,batchOpaque,kn5]() -> CpuLoad {
                 CpuLoad result{};
                 try {
-                    std::vector<std::uint8_t> bytes;
-                    if(!ReadFile(pathCopy.c_str(),bytes)) {
-                        result.error="OVC_MISSING_OR_READ_FAILED";
-                        return result;
+                    {
+                        // Never retry a rejected KN5 as an OVC. Release the
+                        // potentially large input before mesh postprocessing.
+                        std::vector<std::uint8_t> bytes;
+                        std::filesystem::path body;
+                        if(kn5&&!ResolveAssettoF50Kn5(pathCopy,body,result.error))return result;
+                        const std::wstring source=kn5?body.wstring():pathCopy;
+                        if(!ReadFile(source.c_str(),bytes,kn5)) {
+                            result.error=kn5?"KN5_MISSING_OR_READ_FAILED":"OVC_MISSING_OR_READ_FAILED";
+                            return result;
+                        }
+                        if(kn5){
+                            if(!ParseExternalKn5(bytes.data(),bytes.size(),result.model,result.error))
+                                return result;
+                        }else if(!Parse(bytes.data(),bytes.size(),result.model,result.error))
+                            return result;
                     }
-                    if(!Parse(bytes.data(),bytes.size(),result.model,result.error))
-                        return result;
                     result.normalStats=RepairExternalModelNormals(result.model);
                     result.textureAliases=BuildExternalTextureAliasPlan(result.model);
                     for(auto& mat:result.model.pbrMaterials){
@@ -439,7 +470,7 @@ class GpuOwner final {
                     for(const auto& mesh:result.model.meshes) {
                         IndexedMeshBounds bounds{};
                         if(!ComputeIndexedMeshBounds(mesh,bounds)) {
-                            result.error="OVC_INVALID_INDEXED_BOUNDS";
+                            result.error=kn5?"KN5_INVALID_INDEXED_BOUNDS":"OVC_INVALID_INDEXED_BOUNDS";
                             return result;
                         }
                         lowest=(std::min)(lowest,bounds.low[1]);
@@ -448,7 +479,7 @@ class GpuOwner final {
                     result.parsed=true;
                 } catch(...) {
                     result.parsed=false;
-                    result.error="OVC_PARSE_EXCEPTION";
+                    result.error=kn5?"KN5_PARSE_EXCEPTION":"OVC_PARSE_EXCEPTION";
                 }
                 return result;
             });
@@ -457,7 +488,7 @@ class GpuOwner final {
                 // Thread/resource exhaustion must become a visible stock
                 // fallback, not a permanently attempted but COLD selection.
                 preparation_=Preparation::Failed;
-                cpuLoadFailure_="OVC_CPU_WORKER_START_FAILED";
+                cpuLoadFailure_=kn5Body_?"KN5_CPU_WORKER_START_FAILED":"OVC_CPU_WORKER_START_FAILED";
             }
             return false;
         }
@@ -468,14 +499,14 @@ class GpuOwner final {
         CpuLoad result=cpuLoad_.get();
         if(!result.parsed) {
             cpuLoadFailure_=std::move(result.error);
-            if(cpuLoadFailure_.empty())cpuLoadFailure_="OVC_PARSE_UNKNOWN";
+            if(cpuLoadFailure_.empty())cpuLoadFailure_=kn5Body_?"KN5_PARSE_UNKNOWN":"OVC_PARSE_UNKNOWN";
             preparation_=Preparation::Failed;
             return false;
         }
         if(role_==SidecarRole::Vehicle) {
             float validatedLift=0.f;
             if(!ComputeExternalFloorLift(0.22f,result.lowest,validatedLift)) {
-                cpuLoadFailure_="OVC_INVALID_FLOOR_ENVELOPE";
+                cpuLoadFailure_=kn5Body_?"KN5_INVALID_FLOOR_ENVELOPE":"OVC_INVALID_FLOOR_ENVELOPE";
                 preparation_=Preparation::Failed;
                 return false;
             }
@@ -670,7 +701,7 @@ public:
     GpuOwner& operator=(const GpuOwner&)=delete;
     // Called only from the validated native player callback. One fixed slot
     // is loaded per race; never accept paths from settings or user input.
-    // GenericId resolves only to ExternalCars/car_id_00..29.ovc.
+    // Only the dedicated AC probe selects KN5 instead of the normal OVC.
     bool SelectSidecar(FerrariModelSlot next,
                        unsigned char carId=255u) noexcept {
         const unsigned char nextCarId=
@@ -701,6 +732,7 @@ public:
         cpuLoadFailure_.clear();
         gpuFailure_="NONE";
         loaded_=false;
+        kn5Body_=false;
         preparation_=Preparation::Cold;
         loadAttempted_=false;
         gpuRetry_.OnReset();
@@ -740,6 +772,9 @@ public:
     // current frame partial and use original PMT from the next frame.
     void QuarantineUnsafeFrame(IDirect3DDevice9* device) noexcept {
         QuarantineFailedSubmission(device);
+    }
+    const char* SourceName() const noexcept {
+        return kn5Body_?"KN5":"OVC";
     }
     const char* LastLoadFailureName() const noexcept {
         if(gpuFailure_ && std::strcmp(gpuFailure_,"NONE")!=0)return gpuFailure_;
@@ -845,6 +880,8 @@ public:
     // Only a real installed sidecar with a resolvable fixed filename may
     // become a render candidate. Parse/CRC/PBR/ground QA still guard draw.
     bool Installed() const noexcept {
+        // The worker, not a directory attribute, validates KN5 availability.
+        if(kn5Body_)return loaded_;
         wchar_t path[MAX_PATH]{};
         if(!BuildSidecarPath(path))return false;
         const DWORD flags=GetFileAttributesW(path);

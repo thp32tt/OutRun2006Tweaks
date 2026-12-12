@@ -1,7 +1,7 @@
 name: Ferrari16 EXT16-005 Exact SHA Isolated Test Package
 on:
   push:
-    branches: [automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest]
+    branches: [automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest, vr-ferrari16-ac-kn5-prototype-20261212]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,7 +22,7 @@ jobs:
           python tests/ferrari16_package_integrity_test.py
           if($LASTEXITCODE -ne 0){throw 'Package tamper gate failed'}
           python tests/ferrari16_launcher_isolation_test.py
-          if($LASTEXITCODE -ne 0){throw 'Tamper tests failed'}
+          if($LASTEXITCODE -ne 0){throw 'Launcher and AC-KN5 profile isolation tests failed'}
           python tests/ferrari16_verified_slot_test.py
           if($LASTEXITCODE -ne 0){throw 'Verified single-slot package launch preflight failed'}
           python tools/ferrari16/v003_parity_gate.py --self-test

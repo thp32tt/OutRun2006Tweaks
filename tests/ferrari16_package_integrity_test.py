@@ -115,6 +115,17 @@ class PackageIntegrityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unauthorized"):
             pkg.verify_package(self.zip_path, SHA)
 
+    def test_kn5_instructions_not_private_assets(self):
+        with zipfile.ZipFile(self.zip_path) as archive:
+            readme = archive.read("README_FIRST_KO.txt").decode("utf-8")
+            self.assertIn("RUN-FERRARI16-V003-PBR-TRACE.cmd ac-kn5", readme)
+            self.assertIn(r"ExternalCars\AssettoCorsa\F50", readme)
+            self.assertIn(r"ExternalCars\Dashboard\car_id_02.ovc", readme)
+        self.rewrite(lambda entries: entries.__setitem__(
+            "ExternalCars/AssettoCorsa/F50/private.kn5", b"not for redistribution"))
+        with self.assertRaisesRegex(ValueError, "unauthorized"):
+            pkg.verify_package(self.zip_path, SHA)
+
     def test_negative_architectures(self):
         with self.assertRaisesRegex(ValueError, "x86"):
             pkg.assert_binaries({pkg.PAYLOAD[0]: make_pe(0x8664),

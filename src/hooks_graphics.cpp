@@ -1094,13 +1094,13 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
                 if(rejectedByCar[id]++<4u || terminalMilestone)
                     spdlog::warn("VR EXTERNAL SELECTED SIDECAR REJECTED: "
                         "carId={} canonical={} selected={} "
-                        "slot={} requestedLift={:.4f} prep={} reason={} originalPMT=FALLBACK",
+                        "slot={} requestedLift={:.4f} prep={} reason={} source={} originalPMT=FALLBACK",
                         static_cast<unsigned>(carId),
                         static_cast<unsigned>(OutRunVR::DinoSidecar::
                             CanonicalFerrariExternalCarId(carId)),
                         Settings::VRExternalFerrariTestCarId.get(),
                         static_cast<unsigned>(ticket.slot),requestedLift,
-                        preparation,external.LastLoadFailureName());
+                        preparation,external.LastLoadFailureName(),external.SourceName());
             }
             return ticket;
         }
@@ -1385,14 +1385,14 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
             original(player,model,variant);return;
         }
         const auto fallbackCarId=static_cast<unsigned>(player->car_id_10);
-        auto fallback=[&](const char* reason,const char* detail="NONE"){
+        auto fallback=[&](const char* reason,const char* detail="NONE",const char* source="NONE"){
             if(Settings::VRExternalFerrariDiag){
                 static thread_local const char* previous=nullptr;
                 static thread_local unsigned repeat=0;
                 if(previous!=reason){previous=reason;repeat=0;}
                 if(repeat++<8u||repeat%180u==0u)
-                    spdlog::info("VR EXTERNAL ATOMIC F50 FALLBACK: model={} car={} reason={} detail={}",
-                        model,fallbackCarId,reason,detail);
+                    spdlog::info("VR EXTERNAL ATOMIC F50 FALLBACK: model={} car={} reason={} detail={} source={}",
+                        model,fallbackCarId,reason,detail,source);
             }
             original(player,model,variant);
         };
@@ -1451,7 +1451,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
                             dash.EnsureResources(device);
                         if(Settings::VRExternalFerrariDiag&&body.SelectionMatches(slot,carId)){
                             if(std::strcmp(body.PreparationName(),"FAILED")==0){
-                                fallback("BODY_SIDECAR_FAILED",body.LastLoadFailureName());return;
+                                fallback("BODY_SIDECAR_FAILED",body.LastLoadFailureName(),body.SourceName());return;
                             }
                             const bool overlaySelected=dash.SelectionMatches(FerrariModelSlot::GenericId,carId);
                             const char* block=DashboardSeedBlockReason(sample,
@@ -1540,10 +1540,10 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
             static thread_local unsigned reports=0;
             if(reports++<32u||reports%180u==0u)
                 spdlog::info("VR EXTERNAL ATOMIC NATIVE F50: frame={} pose={} model={} car={} groups={}/{} "
-                    "stockOnlyL={} stockOnlyR={} privateStage={} material={} normalGpu={} ormGpu={} stockCpuMs={:.3f} stageCpuMs={:.3f} original=RETAINED",
+                    "stockOnlyL={} stockOnlyR={} privateStage={} source={} material={} normalGpu={} ormGpu={} stockCpuMs={:.3f} stageCpuMs={:.3f} original=RETAINED",
                     input.nativeFrame,input.pose,model,static_cast<unsigned>(input.carId),replay.opened,replay.closed,
                     replay.omitted[0],replay.omitted[1],static_cast<unsigned>(result),
-                    GlobalGpu().MaterialModeName(),GlobalGpu().NormalMapsOnGpu(),GlobalGpu().OrmMapsOnGpu(),
+                    GlobalGpu().SourceName(),GlobalGpu().MaterialModeName(),GlobalGpu().NormalMapsOnGpu(),GlobalGpu().OrmMapsOnGpu(),
                     timing&&stockQpc.QuadPart-beginQpc.QuadPart>=queueStage.ticks?
                         1000.0*double(stockQpc.QuadPart-beginQpc.QuadPart-queueStage.ticks)/double(frequency.QuadPart):-1.0,
                     timing&&endQpc.QuadPart>=stockQpc.QuadPart&&stockQpc.QuadPart!=0?

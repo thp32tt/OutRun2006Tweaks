@@ -156,3 +156,33 @@ MIT 저작권/허가 고지는 그대로 유지합니다.
 원본 및 기존 MIT 코드의 MIT 권리와 고지는 그대로 유지합니다. 다만 `vr-openxr-gpl-reuse` 브랜치는 GPLv3 유래 소스를 포함하므로 결합된 브랜치 배포물은 GPL-3.0-only 조건으로 배포합니다. 바이너리 배포에 필요한 의존성 고지는 실제 소스/의존성 트리에서 생성해 `LICENSES.txt`로 함께 배포합니다.
 
 이 문서는 프로젝트의 출처 표시 및 배포 패키징 기록이며 법률 자문이 아닙니다.
+
+### Assetto Corsa KN5 format reference (isolated F50 prototype)
+
+rhythmerc/open-ac, https://github.com/rhythmerc/open-ac/tree/526d966f6f3d8f7ce745ed00fa46cf03583bc173/src/openac/formats/ac
+No third-party car models or game assets are distributed in the isolated test package.
+
+```text
+MIT License
+
+Copyright (c) 2026 the open-ac contributors
+Portions (src/openac/formats/ac) Copyright (c) 2026 Matthew Pulsipher and the GT4 Revisited contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

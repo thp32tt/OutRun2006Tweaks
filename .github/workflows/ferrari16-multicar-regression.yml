@@ -1,7 +1,7 @@
 name: Ferrari16 All-Car Sidecar Regression
 on:
   push:
-    branches: [vr-ferrari16-v003-multicar-debug-20261122, fix/ferrari16-stereo-loader-guard-20261122, fix/ferrari16-pbr-stereo-20261123, automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest]
+    branches: [vr-ferrari16-v003-multicar-debug-20261122, fix/ferrari16-stereo-loader-guard-20261122, fix/ferrari16-pbr-stereo-20261123, automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest, vr-ferrari16-ac-kn5-prototype-20261212]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +18,16 @@ jobs:
             g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic "tests/${t}.cpp" -o "/tmp/${t}"
             "/tmp/${t}"
           done
+      - name: Check direct local KN5 import and actual F50 source diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic tests/external_car_kn5_test.cpp -o /tmp/external-car-kn5
+          /tmp/external-car-kn5
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic tests/external_car_kn5_source_test.cpp -o /tmp/external-car-kn5-source
+          /tmp/external-car-kn5-source
+          python3 tests/external_car_kn5_worker_test.py
+          python3 tests/ac_kn5_diagnostic_route_test.py
       - name: Run read-only OVC header, CRC, asset-layout and corruption smoke
         shell: bash
         run: |
@@ -672,3 +682,11 @@ jobs:
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat" || exit /b 1
           cl /nologo /std:c++17 /EHsc /W4 "tests\external_car_pbr_shader_compile_test.cpp" /Fe:"%RUNNER_TEMP%\ferrari16_pbr_shader_test.exe" /link d3dcompiler.lib || exit /b 1
           "%RUNNER_TEMP%\ferrari16_pbr_shader_test.exe" || exit /b 1
+      - name: Exercise KN5 input on the shipped Win32 game architecture
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat" || exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 "tests\external_car_kn5_test.cpp" /Fe:"%RUNNER_TEMP%\external_car_kn5_test.exe" || exit /b 1
+          "%RUNNER_TEMP%\external_car_kn5_test.exe" || exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 "tests\external_car_kn5_source_test.cpp" /Fe:"%RUNNER_TEMP%\external_car_kn5_source_test.exe" || exit /b 1
+          "%RUNNER_TEMP%\external_car_kn5_source_test.exe" || exit /b 1

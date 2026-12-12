@@ -2,6 +2,7 @@
 """Ferrari16 isolated launch gates: actual scripts and negative fixtures."""
 from pathlib import Path
 import unittest
+import json
 import os
 import re
 import subprocess
@@ -314,7 +315,8 @@ class LauncherIsolationTest(unittest.TestCase):
                      r"ExternalCars\car_id_02.ovc", "F50_External_Test.ovc"):
             self.assertIn('"%~dp0' + name + '"', block)
             self.assertNotIn('if not exist "%~dp0' + name + '"', flat)
-        self.assertEqual(block.count("exit /b 87"), 3)
+        self.assertEqual(block.count("call :CHECK_KN5 || exit /b 87"), 1)
+        self.assertEqual(block.count("exit /b 87"), 4)
         self.assertNotIn("Start-Process", block)
         self.assertLess(vr.index(block), vr.index("Start-Process"))
 
@@ -340,6 +342,98 @@ class LauncherIsolationTest(unittest.TestCase):
                 result = subprocess.run(["cmd.exe", "/d", "/c", fixture.name],
                     cwd=root, capture_output=True, timeout=10)
                 self.assertEqual(result.returncode, expected)
+
+    def test_kn5_opt_in_is_local_to_f50_vr(self):
+        flag = "OUTRUN_VR_ASSETTO_KN5_TEST"
+        for name in LAUNCHERS:
+            source = (ROOT / name).read_text(encoding="utf-8")
+            with self.subTest(launcher=name):
+                self.assertIn('set "' + flag + '="', source.split(MARKER, 1)[0])
+                self.assertEqual(source.count('set "' + flag + '=1"'),
+                                 int(name == "RUN-FERRARI16-V003-PBR-TRACE.cmd"))
+        source = (ROOT / "RUN-FERRARI16-V003-PBR-TRACE.cmd").read_text(encoding="utf-8")
+        self.assertIn('if /I "%~1"=="ac-kn5" goto MODE_VR', source)
+        vr = source.split(":MODE_VR\n", 1)[1].split("Start-Process", 1)[0]
+        self.assertIn('if /I "%~1"=="ac-kn5" (', vr)
+        self.assertLess(vr.index("call :CHECK_KN5"), vr.index(flag + '=1'))
+        self.assertIn('if defined ' + flag + ' (\n'
+                      ' set "OUTRUN_VR_EXTERNAL_FIXED_FUNCTION_TEST=1"\n'
+                      ' set "OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST=0"\n)', vr)
+        self.assertIn(r"ExternalCars\Dashboard\car_id_02.ovc", source)
+        self.assertIn(r"ExternalCars\AssettoCorsa\F50", source)
+
+    @unittest.skipUnless(os.name == "nt", "real F50 CMD and PS5.1 preflight require Windows")
+    def test_native_kn5_dispatch(self):
+        # Execute real profile selection, marker, path and header checks.
+        # Stub only the process listing; replace both game starts and prewarm with receipts.
+        source = (ROOT / "RUN-FERRARI16-V003-PBR-TRACE.cmd").read_text(encoding="ascii")
+        prefix = source.split('if exist "%OUTRUN_VR_HOST%" (', 1)[0]
+        prefix = prefix.replace('start "" "%~dp0OR2006C2C.exe"',
+                                'echo FLAT=[%OUTRUN_VR_ASSETTO_KN5_TEST%]')
+        fixture = prefix + (
+            'echo VR=[%OUTRUN_VR_ASSETTO_KN5_TEST%] FF=%OUTRUN_VR_EXTERNAL_FIXED_FUNCTION_TEST%'
+            ' PBR=%OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST%\nexit /b 0\n:CHECK_KN5\n'
+        ) + source.split('\n:CHECK_KN5\n', 1)[1]
+        self.assertNotIn("Start-Process", fixture)
+        self.assertNotIn('start ""', fixture)
+        fixture = fixture.replace("tasklist /FO CSV /NH", "call scan-stub.cmd")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve() / "game [isolated] & test"
+            root.mkdir()
+            (root/"check.cmd").write_text(fixture, encoding="ascii")
+            (root/"scan-stub.cmd").write_text("@echo off\nexit /b 0\n", encoding="ascii")
+            for name in ("OR2006C2C.exe", "dinput8.dll", "outrun-vr-host.exe"):
+                (root/name).touch()
+            def run(args, code, receipt=None):
+                result = subprocess.run(["cmd.exe", "/d", "/v:off", "/c", "check.cmd", *args],
+                    cwd=root, env={**os.environ, "OUTRUN_VR_ASSETTO_KN5_TEST":"1"},
+                    capture_output=True, timeout=30)
+                self.assertEqual(result.returncode, code, (args, result.stdout, result.stderr))
+                if receipt:
+                    self.assertIn(receipt, result.stdout, (args, result.stderr))
+                else:
+                    self.assertNotIn(b"VR=[", result.stdout)
+                    self.assertNotIn(b"FLAT=[", result.stdout)
+            ac = ["ac-kn5"]
+            ok = b"VR=[1] FF=1 PBR=0"
+            run(ac, 87)
+            marker = root/".ferrari16-isolated.json"
+            marker.write_text(json.dumps({"Schema":1, "Purpose":"FERRARI16_ISOLATED_V003_TEST_COPY",
+                "SourceRoot":str(root.parent/"official"), "TestRoot":str(root)}), encoding="ascii")
+            run(["vr","ac-kn5"], 87)
+            run(["ac-kn5","extra"], 87)
+            run(["2d"], 0, b"FLAT=[]")
+            (root/"F50_External_Test.ovc").touch()
+            run(["vr"], 0, b"VR=[] FF=0 PBR=1")
+            run(ac, 87)  # no fallback to the legacy OVC
+            base = root/"ExternalCars/AssettoCorsa/F50"
+            base.mkdir(parents=True)
+            car = base/"private_name.kn5"
+            car.write_bytes(b"sc6969\x05\0\0\0" + bytes(24))  # header fixture, not renderable
+            run(ac, 87)  # missing dashboard
+            dash = root/"ExternalCars/Dashboard/car_id_02.ovc"
+            dash.parent.mkdir()
+            dash.write_bytes(b"presence-only")
+            run(ac, 0, ok)
+            (base/"collider.kn5").touch()
+            run(ac, 0, ok)
+            other = base/"second.kn5"
+            other.write_bytes(car.read_bytes())
+            run(ac, 87)
+            other.unlink()
+            folder = base/"private_name"
+            folder.mkdir()
+            run(ac, 87)  # ambiguous mixed layout
+            body = folder/car.name
+            car.rename(body)
+            (folder/"private_name_lod_b.kn5").touch()
+            run(ac, 0, ok)
+            body.write_bytes(b"unsupported file" + bytes(24))
+            run(ac, 87)
+            body.write_bytes(b"sc6969\x07\0\0\0" + bytes(24))
+            run(ac, 87)
+            body.rename(folder/"wrong_name.kn5")
+            run(ac, 87)
 
     def test_matched_all_car_gpu_trace_pair(self):
         for name, scene, enabled in (

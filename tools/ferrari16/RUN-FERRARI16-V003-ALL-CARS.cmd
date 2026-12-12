@@ -1,5 +1,6 @@
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
+set "OUTRUN_VR_ASSETTO_KN5_TEST="
 cd /d "%~dp0"
 
 rem Never launch a global mod test from a working v0.03 install.
