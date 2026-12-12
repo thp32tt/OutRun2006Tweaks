@@ -3,9 +3,9 @@
   "target_branch": "vr-ac-full-model-dec13-integration",
   "base_head": "07276ab33fbf7dd5c3164991bb35152169597259",
   "verified_plan_commit": "f885ee50bb397c6145b0083241779fbb185a1f9f",
-  "checkpoint": "C2_IMPLEMENT_IN_PROGRESS",
+  "checkpoint": "C3_VALIDATE",
   "lane": "Private full-player AC KN5, hostless 2D plus R26+HUD VR, native Windows package",
-  "attempt": 1,
+  "attempt": 3,
   "automation_validation": "PENDING_EXACT_CANDIDATE",
   "runtime_validation": "UNTESTED",
   "target_kst": "2026-12-13 evening (earliest interpretation, not a completion claim)",
@@ -43,7 +43,7 @@
     "startup": "00-START-AC.exe / native WinForms, precompiled; no end-user PowerShell"
   },
   "runtime_previous": "Direct v2 installed and manager opened 01:41 KST; DirectGPU not ready and zero VR frames with headset intentionally off. No proof of a KN5 failure in that run.",
-  "next_action": "Collect lane commits and executable tests; first integrate disjoint diagnostics/runtime, then launcher; test full ZIP fixture on exact Windows SHA and compare per-view coverage against physical/static route evidence. Resolve reproducible failures before repackage. Keep unsupported edges and real hardware separate.",
+  "next_action": "Inspect exact 5 CI runs + independent Windows QA. Upon green, verify inner ZIP only from exact run 49002893421 (content/loader/resources/SHA actual binary), repeat regressions on substantive findings, use one tested private attachment. Only Windows CI/mock evidence; actual retail screen/HMD/author F50 untested. Do not ship if full model application or deployment gate is blocked.",
   "latest_lane_evidence": {
     "old_control": {
       "material": "f7656633f2a6d1f373bcf5eaaa0bd37dd8d0066d",
@@ -72,5 +72,28 @@
       "result": "48 mock views, 264 mesh ops under ASan/UBSan; actual F50 unknown; CI pending"
     }
   },
-  "protected_validation_input_change": "885abddd76aa87e92977abad276698c179c955a5"
+  "protected_validation_input_change": "885abddd76aa87e92977abad276698c179c955a5",
+  "material_sha": "a17901ac711a0a744ccba62303603d17f63c1d6e",
+  "new_workflows": [
+    49002893392,
+    49002893435,
+    49002893421,
+    49002893380,
+    49002893353
+  ],
+  "integrated_lanes": {
+    "renderer": {
+      "base": "4d0e2b84182b6358b15af14170402682973e250c",
+      "additional": "exact-generation partial mono lock / stale test fixture repair"
+    },
+    "launcher": "4733fa9e25216922239078456bec463b056efe03",
+    "diagnostics": "e75b189a83b865a64df68dd9d92ee045b7d14c2c",
+    "preview": "3e48fd1ea4ec3f48c63761e61bd0ad0e41755f8b",
+    "asset_fixture": "19f443d5c95db3de691b306d7cc2143fb01571bb"
+  },
+  "independent_previous_checks": {
+    "candidate": "d74e614a4ed124bc8a16bd2b8b61cc7c5ce69861",
+    "qa": "49002394462 both jobs PASS: actual Windows controls with stubs plus original cold red vs fixed production mono code with simulated GPU; separate partial-quarantine failure caught",
+    "new_exact": "Requested live QA agent repin; do not transfer earlier results"
+  }
 }
