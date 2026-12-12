@@ -1,5 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
 pushd "%~dp0" || goto :bad_root
 if not exist "%~dp0OR2006C2C.exe" goto :missing_install
 if not exist "%~dp0.ferrari16-isolated.json" goto :missing_install
