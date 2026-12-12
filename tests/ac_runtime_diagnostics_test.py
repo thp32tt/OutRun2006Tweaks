@@ -1,0 +1,95 @@
+"""Isolated source wiring and real Win32 process test. No game, GPU or mods required."""
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+def source(file):
+    return (ROOT / "src" / file).read_text(encoding="utf-8-sig")
+
+def wiring():
+    overlay = source("overlay/hooks_overlay.cpp")
+    overlay = overlay.split("static void D3DInit(",1)[1].split("inline static SafetyHookMid",1)[0]
+    assert overlay.index("AcDebug::Begin(") < overlay.index("if (ctx.eax == 0)")
+    assert "AcDebug::" not in source("dllmain.cpp")
+    loader = source("vr/game/dino_external_d3d9.hpp")
+    for stage in ("REQUEST","CPU_FAILED","CPU_READY","GPU_FAILED","GPU_READY"):
+        assert 'AcDebug::Load("'+stage+'"' in loader, stage
+    hok = source("hooks_graphics.cpp")
+    block = hok.split("auto fallback=[&](const char* reason",1)[1].split("original(player",1)[0]
+    assert block.index("AcDebug::Fallback(")<block.index("if(Settings::VRExternalFerrariDiag)")
+    assert "AcDebug::View(" in hok and "AcDebug::Result(" in hok
+    r7 = source("vr/d3d9/stereo_renderer_r7.inc")
+    pair = r7.split("void R7ReportNativePair(",1)[1].split("template<class T>",1)[0]
+    assert pair.index("AcDebug::Pair(")<pair.index("if(!Settings::VRExternalFerrariDiag")
+    assert "AcDebug::Device(" in r7 and "D3DERR_DEVICELOST" in r7 and "TEMPORARIES_RELEASE" in source("overlay/hooks_overlay.cpp")
+    print("AC_DIAG_RUNTIME_WIRING_PASS")
+
+def smoke(exe):
+    with tempfile.TemporaryDirectory(prefix="AC diagnostic ") as temp:
+        work = Path(temp)
+        app = work/"game code"
+        app.mkdir()
+        child = app/"ACGameSmoke.exe"
+        shutil.copy2(exe,child)
+        logs = app/"AC-Logs"
+        def invoke(value=None, route="2D", car="f50_red", mode=None):
+            env = {k:v for k,v in os.environ.items() if not k.upper().startswith("OUTRUN_")}
+            if value is not None:
+                env["OUTRUN_AC_DEBUG"]=value
+            env.update(OUTRUN_AC_MODE=mode or route, OUTRUN_VR_LAUNCH="1" if route=="VR" else "0",
+                       OUTRUN_AC_ALL_VIEWS="1", OUTRUN_VR_ASSETTO_KN5_TEST="1",
+                       OUTRUN_VR_ASSETTO_KN5_CAR=car, OUTRUN_VR_ASSETTO_KN5_SLOT="2",
+                       OUTRUN_VR_ASSETTO_KN5_SKIN="red-white")
+            subprocess.run([str(child),route],cwd=work,env=env,check=True,timeout=20)
+            assert not (work/"AC-Logs").exists(), "must not use current directory"
+        for v in (None,"","0","10","yes","1 "):
+            invoke(v)
+            assert not logs.exists(),v
+        logs.write_text("sentinel")
+        invoke("1")
+        assert logs.read_text()=="sentinel"
+        logs.unlink()
+        # A directory junction below the game must not redirect saved logs.
+        outside=work/"elsewhere"
+        outside.mkdir()
+        subprocess.run(["cmd.exe","/d","/c","mklink","/J",str(logs),str(outside)],check=True)
+        invoke("1")
+        assert not list(outside.iterdir())
+        logs.rmdir()
+        previous={}
+        for route,car,mode in (("2D","f50_red","2D"),("VR","f50_red","VR"),("2D","private/secret","VR")):
+            invoke("1",route,car,mode)
+            added=set(logs.glob("AC-*.log"))-set(previous)
+            assert len(added)==1
+            log=added.pop()
+            raw=log.read_bytes()
+            assert len(raw)<128*1024
+            text=raw.decode("ascii")
+            assert text.count("event=begin")==1 and text.startswith("event=begin build=")
+            assert "build=UNKNOWN" not in text and "build=unknown" not in text
+            first=text.splitlines()[0]
+            for term in ("route="+route,"requested="+mode,"car="+("INVALID" if "/" in car else car),
+                         "slot=2","skin=red-white","allViews=1","kn5=1"):
+                assert term in first,(term,first)
+            for term in ("event=view","camera=1","camera=2","event=fallback","DIRECTGPU_NOT_READY",
+                         "event=result","REPLACED","CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED",
+                         "event=pair","event=device","DEVICE_LOST","hr=0x88760868","RESET_BEGIN",
+                         "event=load","GPU_READY","KN5_GAUGE_MISSING_BINDINGS","REDACTED"):
+                assert term in text, (term,text)
+            assert "private" not in text and "secret" not in text and "event_begin" in text
+            assert len(text.splitlines())<80
+            assert all(row.startswith("event=") for row in text.splitlines())
+            previous[log]=raw
+        invoke("0")
+        assert set(logs.iterdir())==set(previous)
+        assert all(path.read_bytes()==value for path,value in previous.items())
+        print("AC_DIAG_WIN32_PROCESS_PASS off/malformed, blocked path/junction, VR/2D, privacy, persistence, bounded concurrency")
+
+if __name__=="__main__":
+    wiring()
+    if len(sys.argv)>1:
+        smoke(Path(sys.argv[1]).resolve(strict=True))

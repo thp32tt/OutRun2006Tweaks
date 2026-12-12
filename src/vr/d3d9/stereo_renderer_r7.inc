@@ -11834,6 +11834,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
         void R7ReportNativePair(const OutRunVR::DinoSidecar::IsolatedVehicleKey& key,
             const char* phase,HRESULT hr) noexcept
         {
+            if(key.Same(key))OutRunVR::AcDebug::Pair(phase,hr,key.present,key.nativeFrame,key.pose,key.resource);
             if(!Settings::VRExternalFerrariDiag||!key.Same(key))return;
             static thread_local std::uint64_t lastPresent=0;
             static thread_local unsigned samples=0;
@@ -15518,6 +15519,8 @@ const auto deadline=GetTickCount64()+1;
                 R7ExpectedPhysicalPresentScope scope(device,static_cast<bool>(atomicPair));
                 return PresentHook.stdcall<HRESULT>(device,sourceRect,destRect,destWindowOverride,dirtyRegion);
             }();
+            if(FAILED(hr))OutRunVR::AcDebug::Device(hr==D3DERR_DEVICELOST?"DEVICE_LOST":
+                hr==D3DERR_DEVICENOTRESET?"DEVICE_NOT_RESET":"PRESENT_FAILED",hr);
 
 			if(directTransport)
 			{

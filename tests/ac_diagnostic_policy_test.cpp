@@ -1,0 +1,43 @@
+#include "../src/vr/game/ac_diagnostic_policy.hpp"
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+using namespace OutRunVR::AcDebug::Policy;
+int main() {
+    Budget budget;
+    assert(budget.Admit(1,0));
+    assert(!budget.Admit(1,1));
+    assert(budget.Admit(2,1));
+    // Pending and published can alternate once per frame. No log storm.
+    for (unsigned i=2;i<10000;++i) {
+        assert(!budget.Admit(1,i));
+        assert(!budget.Admit(2,i));
+    }
+    assert(budget.Admit(1,10000));
+    assert(!budget.Admit(2,10000));
+    assert(budget.Admit(2,10001));
+    Budget pressure;
+    unsigned received=0;
+    for (unsigned i=1;i<1000000;++i) received+=pressure.Admit(i,i/10000);
+    assert(received==Budget::Burst);
+    assert(pressure.Admit(9999,1000));
+    for (unsigned i=0;i<10000;++i) pressure.Admit(i,2000ULL+i*10000ULL);
+    assert(pressure.written==Budget::Limit);
+    Budget separate;
+    assert(separate.Admit(1,0)); // device errors are independent of draw budget
+    char out[97]{};
+    assert(!std::strcmp(Leaf(out,L"car_22-A"),"car_22-A"));
+    assert(!std::strcmp(Leaf(out,L"I:\\Users\\secret"),"INVALID"));
+    assert(!std::strcmp(Leaf(out,L"bad\nrow"),"INVALID"));
+    assert(!std::strcmp(Leaf(out,L""),"NONE"));
+    wchar_t longName[98]{};
+    for (int i=0;i<97;++i) longName[i]=L'x';
+    assert(!std::strcmp(Leaf(out,longName),"INVALID"));
+    longName[96]=0;
+    assert(std::strlen(Leaf(out,longName))==96);
+    assert(!std::strcmp(Token(out,"GOOD-01.4"),"GOOD-01.4"));
+    assert(!std::strcmp(Token(out,"bad\r\nevent=begin"),"bad__event_begin"));
+    assert(!std::strcmp(Token(out,nullptr),"NONE"));
+    assert(!std::strcmp(Token(out,"C:\\a\\private"),"REDACTED"));
+    std::puts("AC_DIAG_POLICY_PASS rate, cap, independent channels, leaf sanitization");
+}

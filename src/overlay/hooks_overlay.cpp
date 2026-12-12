@@ -12,6 +12,7 @@
 #include "vr/ui/menu_letterbox_geometry.hpp"
 #include "input_manager.hpp"
 #include "vr/game/render_semantics.hpp"
+#include "vr/game/ac_runtime_diagnostics.hpp"
 #include "vr/core/r23_eye_extent_api.hpp"
 #include <algorithm>
 #include <cmath>
@@ -205,6 +206,8 @@ class D3DHooks : public Hook
 	inline static SafetyHookMid midhook_d3dinit{};
 	static void D3DInit(SafetyHookContext& ctx)
 	{
+		OutRunVR::AcDebug::Begin(Settings::VREnabled.get());
+		OutRunVR::AcDebug::Device(ctx.eax ? "D3D_INIT_OK" : "D3D_INIT_FAILED");
 		if (ctx.eax == 0)
 			return; // InitDirectX returned false
 
@@ -612,6 +615,7 @@ class D3DHooks : public Hook
 	inline static SafetyHookMid midhook_d3dTemporariesRelease{};
 	static void D3DTemporariesRelease(SafetyHookContext& ctx)
 	{
+		OutRunVR::AcDebug::Device("TEMPORARIES_RELEASE");
 		if (overlayInited)
 			ImGui_ImplDX9_InvalidateDeviceObjects();
 
@@ -631,6 +635,7 @@ class D3DHooks : public Hook
 	inline static SafetyHookMid midhook_d3dTemporariesCreate{};
 	static void D3DTemporariesCreate(SafetyHookContext& ctx)
 	{
+		OutRunVR::AcDebug::Device("TEMPORARIES_CREATE");
 		if (overlayInited)
 			ImGui_ImplDX9_CreateDeviceObjects();
 

@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 #include "dino_external_sidecar.hpp"
+#include "ac_runtime_diagnostics.hpp"
 #include "external_car_kn5.hpp"
 #include "external_car_ac_glass_face.hpp"
 #include "external_car_kn5_source.hpp"
@@ -342,6 +343,7 @@ class GpuOwner final {
         const auto retired=ReleaseGpu();
         if(gpuGeneration_==retired){
             gpuFailure_=reason;
+            OutRunVR::AcDebug::Load("GPU_FAILED",reason);
             gpuRetry_.NoteFailure(device);
             preparation_=Preparation::Failed;
         }
@@ -363,6 +365,7 @@ class GpuOwner final {
         if(gpuGeneration_==retired){
             gpuRetry_.NoteFailure(device);
             gpuFailure_="GPU_PARTIAL_SUBMISSION";
+            OutRunVR::AcDebug::Load("GPU_FAILED",gpuFailure_);
             preparation_=Preparation::Failed;
         }
     }
@@ -437,14 +440,17 @@ class GpuOwner final {
                 ReadKn5Launch(selectedSlot_==FerrariModelSlot::GenericId,selectedCarId_):
                 Kn5Source::Launch{};
             kn5Body_=launch.kind!=Kn5Source::Kind::Ovc;
+            OutRunVR::AcDebug::Load("REQUEST",SourceName());
             if(launch.kind==Kn5Source::Kind::Rejected){
                 preparation_=Preparation::Failed;
                 cpuLoadFailure_="KN5_MANAGER_SELECTION_INVALID";
+                OutRunVR::AcDebug::Load("CPU_FAILED",cpuLoadFailure_.c_str());
                 return false;
             }
             wchar_t path[MAX_PATH]{};
             if(!BuildSidecarPath(path)) {
                 if(kn5Body_)cpuLoadFailure_="KN5_GAME_ROOT_INVALID";
+                OutRunVR::AcDebug::Load("CPU_FAILED",kn5Body_?cpuLoadFailure_.c_str():"OVC_GAME_ROOT_INVALID");
                 preparation_=Preparation::Failed;
                 return false;
             }
@@ -536,11 +542,13 @@ class GpuOwner final {
                 return result;
             });
             preparation_=Preparation::Reading;
+            OutRunVR::AcDebug::Load("CPU_READING",SourceName());
             }catch(...){
                 // Thread/resource exhaustion must become a visible stock
                 // fallback, not a permanently attempted but COLD selection.
                 preparation_=Preparation::Failed;
                 cpuLoadFailure_=kn5Body_?"KN5_CPU_WORKER_START_FAILED":"OVC_CPU_WORKER_START_FAILED";
+                OutRunVR::AcDebug::Load("CPU_FAILED",cpuLoadFailure_.c_str());
             }
             return false;
         }
@@ -552,6 +560,7 @@ class GpuOwner final {
         if(!result.parsed) {
             cpuLoadFailure_=std::move(result.error);
             if(cpuLoadFailure_.empty())cpuLoadFailure_=kn5Body_?"KN5_PARSE_UNKNOWN":"OVC_PARSE_UNKNOWN";
+            OutRunVR::AcDebug::Load("CPU_FAILED",cpuLoadFailure_.c_str());
             preparation_=Preparation::Failed;
             return false;
         }
@@ -559,12 +568,14 @@ class GpuOwner final {
             float validatedLift=0.f;
             if(!ComputeExternalFloorLift(0.22f,result.lowest,validatedLift)) {
                 cpuLoadFailure_=kn5Body_?"KN5_INVALID_FLOOR_ENVELOPE":"OVC_INVALID_FLOOR_ENVELOPE";
+                OutRunVR::AcDebug::Load("CPU_FAILED",cpuLoadFailure_.c_str());
                 preparation_=Preparation::Failed;
                 return false;
             }
         } else if(!std::isfinite(result.lowest) ||
                   result.lowest < -10.f || result.lowest > 10.f) {
             cpuLoadFailure_="OVC_INVALID_DASHBOARD_ENVELOPE";
+            OutRunVR::AcDebug::Load("CPU_FAILED",cpuLoadFailure_.c_str());
             preparation_=Preparation::Failed;
             return false;
         }
@@ -576,6 +587,7 @@ class GpuOwner final {
         normalRepairStats_=result.normalStats;
         loaded_=true;
         preparation_=Preparation::CpuReady;
+        OutRunVR::AcDebug::Load("CPU_READY",SourceName());
         return true;
     }
     bool EnsureGpu(IDirect3DDevice9* dev) {
@@ -591,6 +603,7 @@ class GpuOwner final {
             meshes_.reserve(cpu_.meshes.size());
             textures_.resize(cpu_.textures.size(),nullptr);
             preparation_=Preparation::Uploading;
+            OutRunVR::AcDebug::Load("GPU_UPLOADING",SourceName());
         }
         const auto generation=gpuGeneration_;
         const auto current=[&](){return gpuGeneration_==generation&&owner_==dev&&!gpuRetirementDepth_;};
@@ -735,6 +748,7 @@ class GpuOwner final {
         }
         if(!current())return false;
         preparation_=Preparation::Ready;
+        OutRunVR::AcDebug::Load("GPU_READY",MaterialModeName());
         return true;
     }
     const DashboardBinding* DashboardFor(const GpuMesh& mesh) const noexcept {

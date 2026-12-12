@@ -561,6 +561,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
     inline static thread_local bool F50GameplayResourceArmed=false;
     static void ReleaseExternalBeforeDeviceReset() noexcept
     {
+        OutRunVR::AcDebug::Device("RESET_BEGIN");
         OutRunVR::DinoSidecar::GlobalGpu().OnDeviceReset();
         OutRunVR::DinoSidecar::GlobalDashboardGpu().OnDeviceReset();
         OutRunVR::DinoSidecar::GlobalF50PoseFilter().Reset();
@@ -1035,6 +1036,8 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         gate.vr=Settings::VREnabled.get();
         gate.seat=camera && camera->cam_mode_34A==1 &&
             NativeFrameTrace().Active();
+        OutRunVR::AcDebug::View(gate.vr,camera?static_cast<int>(camera->cam_mode_34A):-1,
+            static_cast<int>(carId),"PLAYER_PREPARE");
         gate.gameplay=true;
         // A player callback can run during auxiliary reflection/shadow
         // passes. External vehicle replacement belongs only on the
@@ -1388,6 +1391,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         }
         const auto fallbackCarId=static_cast<unsigned>(player->car_id_10);
         auto fallback=[&](const char* reason,const char* detail="NONE",const char* source="NONE"){
+            OutRunVR::AcDebug::Fallback(reason,detail,source,static_cast<int>(fallbackCarId));
             if(Settings::VRExternalFerrariDiag){
                 static thread_local const char* previous=nullptr;
                 static thread_local unsigned repeat=0;
@@ -1551,6 +1555,9 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         if(timing)QueryPerformanceCounter(&stockQpc);
         const auto result=OutRunVRStereo::FinishNativeVehicleReplacement(ticket.device,input,replay);
         if(timing)QueryPerformanceCounter(&endQpc);
+        OutRunVR::AcDebug::Result(result==IsolatedStageResult::Complete?"PRIVATE_STAGE_COMPLETE":
+            result==IsolatedStageResult::DirtyRestore?"PRIVATE_STAGE_DIRTY_RESTORE":"PRIVATE_STAGE_UNAVAILABLE",
+            GlobalGpu().SourceName(),static_cast<int>(input.carId));
         if(Settings::VRExternalFerrariDiag){
             static thread_local unsigned reports=0;
             if(reports++<32u||reports%180u==0u)
