@@ -233,6 +233,16 @@ int visualChecks(std::string& why) {
     // A selected skin can supply an absent embedded key. Only the exact name
     // may override; missing uses embedded data; a rejected/malformed override is final.
     auto skin=base;skin[128]=0xb7;
+    // A valid skin basename may contain '+' (or other printable punctuation).
+    // Do not use the much narrower analog LUT allowlist to silently skip a match.
+    CHECK(parse(VisualFixture(6,"Racer+01.png"),replace("racer+01.png",skin)));
+    unsigned escaped=0;
+    auto confined=[&](std::string_view path,Bytes&,std::string&){
+        if(path.find('/')!=path.npos)++escaped;
+        return R::Missing;
+    };
+    CHECK(!parse(VisualFixture(6,"../Escape.png"),confined) && escaped==0);
+    CHECK(!parse(VisualFixture(6,"no\nentry.dds")) && why.find('\n')==why.npos);
     VisualFixture named(5,"Replace.png");
     CHECK(parse(named,replace("replace.png",skin)));
     CHECK(visual.textures.at(visual.acMaterials.at(0).normal).dds[128]==0xb7);

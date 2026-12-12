@@ -350,8 +350,8 @@ try {
                               'ASSETTO_KN5_CAR=' + ('other' if slot else ''),
                               'ASSETTO_KN5_SKIN='+('Blue.92' if slot else ''),
                               'ASSETTO_KN5_SLOT='+slot, 'ASSETTO_KN5_TEST='+('1' if slot else ''),
-                              'EXTERNAL_FIXED_FUNCTION_TEST='+('1' if slot else '0'),
-                              'EXTERNAL_PBR_STEREO_TEST=0'):
+                              'EXTERNAL_FIXED_FUNCTION_TEST=0',
+                              'EXTERNAL_PBR_STEREO_TEST='+('1' if slot else '0')):
                     self.assertIn(value, lines)
                 actual = [arg for arg in lines if arg.startswith('-VR.ExternalFerrariTestCarId=')]
                 self.assertEqual(actual, ['-VR.ExternalFerrariTestCarId='+slot] if slot else [])

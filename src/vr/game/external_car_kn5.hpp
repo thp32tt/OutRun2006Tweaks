@@ -237,6 +237,12 @@ struct Material {
     AcMaterial::Params params;
     bool window=false,alpha=false,broken=false,multiMap=false,alphaTested=false,blended=false;
 };
+// A rejected model can be untrusted: keep its filename useful in one log line.
+inline std::string DiagnosticId(const std::string& id) {
+    std::string safe=id.substr(0,128);
+    for(char& c:safe)if(static_cast<unsigned char>(c)<32 || static_cast<unsigned char>(c)>126)c='?';
+    return safe;
+}
 inline bool WindowName(const std::string& name) {
     for(const auto* key:{"windscreen","windshield","glass","window","vetro","vetri"})
         if(name.find(key)!=std::string::npos)return true;
@@ -318,9 +324,12 @@ class Parser {
             std::vector<std::uint8_t> replacement;
             std::string error;
             Kn5OverrideResult status=Kn5OverrideResult::Missing;
-            // Other identifiers may still be embedded texture keys; do not send
-            // them to an external source or silently reinterpret their extension.
-            if(*overrides && (Kn5Gauges::SafeName(name,".dds")||Kn5Gauges::SafeName(name,".png"))){
+            // Do not construct paths from these identifiers. Only offer a
+            // basename to the worker; its skin index decides permitted names
+            // and extensions and returns Missing for non-matches. The stricter
+            // config/LUT filename alphabet would incorrectly skip real skins.
+            if(*overrides && !name.empty() && name.front()!='.' &&
+               name.find_first_of("\\/:*?\"<>|")==std::string::npos){
                 status=(*overrides)(name,replacement,error);
                 if(status==Kn5OverrideResult::Rejected)
                     throw Rejection{error.empty()?"KN5_VISUAL_OVERRIDE_REJECTED":error};
@@ -331,7 +340,7 @@ class Parser {
             }else{
                 Check(status==Kn5OverrideResult::Missing,"KN5_VISUAL_OVERRIDE_STATUS");
                 const auto embedded=pictures.find(name);
-                if(embedded==pictures.end())throw Rejection{"KN5_VISUAL_MISSING_TEXTURE: "+name};
+                if(embedded==pictures.end())throw Rejection{"KN5_VISUAL_MISSING_TEXTURE: "+DiagnosticId(name)};
                 p=embedded->second;
             }
             Check(p.size>=128 && p.size<=MaxGpuPayloadBytes-gpuBytes,"KN5_VISUAL_TEXTURE_SIZE");
@@ -339,7 +348,7 @@ class Parser {
             Check(!windowOnly||window,"KN5_VISUAL_A8L8_WINDOW_ONLY");
             Texture t;
             if(windowOnly)t=ExpandWindowA8L8(p,MaxGpuPayloadBytes-gpuBytes);
-            else if(!ReadDiffuse(p,false,t))throw Rejection{"KN5_VISUAL_UNSUPPORTED_DDS: "+name};
+            else if(!ReadDiffuse(p,false,t))throw Rejection{"KN5_VISUAL_UNSUPPORTED_DDS: "+DiagnosticId(name)};
             it=visualTextures.emplace(name,ResolvedTexture{publish(std::move(t)),windowOnly,false}).first;
         }
         auto& cached=it->second;

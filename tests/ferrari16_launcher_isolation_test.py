@@ -362,7 +362,7 @@ class LauncherIsolationTest(unittest.TestCase):
                       'set "' + flag + '=1"\ngoto F50_READY\n', vr)
         self.assertRegex(vr, r'\n:REFUSE_KN5\necho [^\n]+\nexit /b 87\n\n:F50_READY\n')
         self.assertIn('Set-Location -LiteralPath $env:OUTRUN_EXT16_KN5_TEST_ROOT;', source)
-        self.assertIn('if defined ' + flag + ' (\n'
+        self.assertIn('if defined ' + flag + ' if not defined OUTRUN_AC_KN5_MANAGER_PROFILE (\n'
                       ' set "OUTRUN_VR_EXTERNAL_FIXED_FUNCTION_TEST=1"\n'
                       ' set "OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST=0"\n)', vr)
         kn5_check = source.split("\n:CHECK_KN5\n", 1)[1]
@@ -379,6 +379,9 @@ class LauncherIsolationTest(unittest.TestCase):
         self.assertIn("-VR.ExternalFerrariTestCarId=%OUTRUN_AC_KN5_TARGET%", source)
         self.assertNotIn("%OUTRUN_VR_ASSETTO_KN5_SLOT%", source)
         self.assertNotIn("%OUTRUN_VR_ASSETTO_KN5_CAR%", source)
+        self.assertNotIn("%OUTRUN_VR_ASSETTO_KN5_SKIN%", source)
+        self.assertIn('set "OUTRUN_VR_ASSETTO_KN5_SKIN="', source)
+        self.assertIn('if defined OUTRUN_VR_ASSETTO_KN5_TEST if not defined OUTRUN_AC_KN5_MANAGER_PROFILE (', source)
         self.assertIn("exit (30+$slot)", source)
         self.assertIn(r"ExternalCars\AssettoCorsa\Cars", source)
 
@@ -479,8 +482,8 @@ class LauncherIsolationTest(unittest.TestCase):
             profile=["ac-kn5-manager"]
             run(profile,87,case="missing manager mapping")
             run(profile,87,case="missing manager leaf",selected=("2",))
-            run(profile,0,b"VR=[1] FF=1 PBR=0 SLOT=11",case="canonical F40",selected=("11","my_f50"))
-            run(profile,0,b"VR=[1] FF=1 PBR=0 SLOT=28",case="canonical F430 Spider",selected=("28","my_f50"))
+            run(profile,0,b"VR=[1] FF=0 PBR=1 SLOT=11",case="canonical F40",selected=("11","my_f50"))
+            run(profile,0,b"VR=[1] FF=0 PBR=1 SLOT=28",case="canonical F430 Spider",selected=("28","my_f50"))
             run(profile,87,case="retail alias not accepted as canonical",selected=("17","my_f50"))
             run(profile,87,case="path escape rejected",selected=("2","../my_f50"))
             run(profile,87,case="shell punctuation stays data",selected=("2","my_f50&echo"))
