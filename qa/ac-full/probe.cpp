@@ -17,6 +17,8 @@ namespace fs = std::filesystem;
 #undef main
 #undef CHECK
 #include "src/vr/game/external_car_kn5_source.hpp"
+#include "src/vr/game/external_car_kn5_skin.hpp"
+#include "src/vr/game/external_car_dashboard.hpp"
 #include "src/vr/game/dino_external_original_car_gate.hpp"
 #if __has_include("src/vr/game/ac_runtime_diagnostics.hpp")
 #include "src/vr/game/ac_runtime_diagnostics.hpp"
@@ -52,6 +54,10 @@ int generate() {
     std::ofstream(dir/L"data"/L"analog_instruments.ini",std::ios::binary)<<source.analog;
     std::ofstream(dir/L"data"/L"digital_instruments.ini",std::ios::binary)<<source.digital;
     std::ofstream(dir/L"skins"/L"red_01"/L"skin.ini")<<"[QA]\n";
+    Bytes replacement(source.b.begin()+source.dds,source.b.begin()+source.dds+136);
+    replacement[128]=0xb7;
+    std::ofstream(dir/L"skins"/L"red_01"/L"Base_N.dds",std::ios::binary).write(
+        reinterpret_cast<const char*>(replacement.data()),replacement.size());
     return 0;
 }
 std::string selection(const fs::path& root) {
@@ -62,13 +68,37 @@ std::string selection(const fs::path& root) {
           car.empty()?nullptr:car.c_str(),true,static_cast<unsigned char>(id),skin.empty()?nullptr:skin.c_str());
     };
     if(mode.empty())return choose(2).kind==Kn5Source::Kind::Ovc?"STOCK":"BAD_STOCK";
-    if(choose(2).kind!=Kn5Source::Kind::Manager||choose(17).kind!=Kn5Source::Kind::Manager||
-       choose(0).kind!=Kn5Source::Kind::Rejected)return "BAD_SLOT";
+    int requested=-1;
+    for(int id=0;id<30;++id) {
+        // Independent retail mapping: 0..14, 15..27 base aliases, 28 tuned-only and 29 Enzo.
+        int canonical=(id>=15&&id<=27)?id-15:(id==29?14:id);
+        bool match=std::to_wstring(canonical)==slot;
+        if(choose(id).kind!=(match?Kn5Source::Kind::Manager:Kn5Source::Kind::Rejected))
+            return "BAD_SLOT";
+        if(match)requested=canonical;
+    }
+    if(requested<0)return "NO_SLOT";
     fs::path selected; Kn5DataFiles files; std::string why; Bytes data; Model model;
-    if(!ResolveAssettoKn5(root,selected,files,why,readBytes,choose(2)))return "SOURCE:"+why;
+    if(!ResolveAssettoKn5(root,selected,files,why,readBytes,choose(requested)))return "SOURCE:"+why;
     if(!readBytes(selected,16*1024*1024,data))return "EMPTY";
-    if(!ParseExternalKn5Visual(data.data(),data.size(),model,why,files))return "PARSE:"+why;
-    if(!model.acVisual||model.meshes.size()<6||model.dashboardBindings.size()<2)return "UNBOUND";
+    Kn5Skin::Index index;
+    if(!Kn5Skin::Open(selected.parent_path(),skin,index,why))return "SKIN:"+why;
+    Kn5TextureOverride lookup;
+    // Exercise real DDS override lookup. This fixture contains no PNG files.
+    if(!skin.empty())lookup=[&](std::string_view name,Bytes& tex,std::string& error) {
+        auto noPng=[](const std::uint8_t*,std::size_t,Bytes&){return false;};
+        switch(Kn5Skin::ReadOverride(index,name,readBytes,tex,error,noPng)){
+            case Kn5Skin::Result::Found:return Kn5OverrideResult::Found;
+            case Kn5Skin::Result::Missing:return Kn5OverrideResult::Missing;
+            default:return Kn5OverrideResult::Rejected;
+        }
+    };
+    if(!ParseExternalKn5Visual(data.data(),data.size(),model,why,files,lookup))return "PARSE:"+why;
+    if(!model.acVisual||model.meshes.size()<6||
+       DashboardNeedleMask(model.dashboardBindings.data(),model.dashboardBindings.size())!=DashboardBothNeedles)
+        return "UNBOUND";
+    if(model.textures.at(model.acMaterials.at(0).normal).dds.at(128)!=(skin.empty()?0x22:0xb7))
+        return "BAD_TEXTURE";
     return "KN5";
 }
 #if defined(QA_RED)
