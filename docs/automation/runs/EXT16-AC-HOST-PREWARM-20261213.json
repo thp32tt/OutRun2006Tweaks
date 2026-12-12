@@ -1,0 +1,86 @@
+{
+  "TASK_ID": "EXT16-AC-HOST-PREWARM-20261213",
+  "lane": "AC portable launcher, pairing and Windows ZIP only",
+  "attempt": 1,
+  "TARGET_BRANCH": "vr-ferrari16-ac-manager-native-20261213",
+  "BASE_HEAD": "4733fa9e25216922239078456bec463b056efe03",
+  "LATEST_VERIFIED_HEAD": "f767005a986801bdece850ce88606e647f989a6d",
+  "RESULT_SHA": "f767005a986801bdece850ce88606e647f989a6d",
+  "CHECKPOINT": "C7",
+  "AUTOMATION_VALIDATION": "PASS",
+  "RUNTIME_VALIDATION": "UNTESTED",
+  "paths_verified": [
+    "tools/ac_portable/Manager.cs",
+    "tools/ac_portable/test_manager.py"
+  ],
+  "entry": "00-AC-MANAGER.exe",
+  "fixtures": {
+    "windows_manager": {
+      "run": 49003453391,
+      "job": 150725380327,
+      "sha": "f767005a986801bdece850ce88606e647f989a6d",
+      "result": "PASS",
+      "checks": "Two negative probes exiting 0 and 1200 ms after game creation + one failed game Process.Start after prewarm all allowed immediate retry; pre-existing same-name host survived; slow no-window game survived. Earlier GUI and restoration cases also green."
+    },
+    "red": {
+      "run": 49003167590,
+      "job": 150724467876,
+      "sha": "462a9ad5306dc472210e9e6bd612fb1917627027",
+      "manager_sha": "a17901ac711a0a744ccba62303603d17f63c1d6e",
+      "outcome": "Manager.cs identical to 4733fa9: prewarmed VR host survived game Exit(23), blocked immediate 2D retry."
+    },
+    "independent_green": {
+      "run": 49003488374,
+      "job": 150725496176,
+      "sha": "973f04250fba219ddc7e709848613439f77c5e92",
+      "manager_sha": "f767005a986801bdece850ce88606e647f989a6d",
+      "result": "PASS",
+      "checks": "14/14 independent Windows fixture groups. Both immediate and 1200 ms game Exit(23) allowed immediate 2D retry and restore, pre-existing unrelated host remained alive. GUI clicks, stock and former v2 fixture, all previous seven malformed KN5 and transaction cases retained."
+    }
+  },
+  "release_constraints": [
+    "No distribution from this branch. It retains baseline renderer 07276ab, not the all-view runtime.",
+    "Synthetic child and model cases do not show game rendering, VR optics, real vehicle compatibility or performance.",
+    "No retail executable or third-party models in user ZIP. Requires supported local test copy and authorized local vehicle.",
+    "Preflight errors remain visible in the GUI; launch.log starts only after preflight. Game-side diagnostic code belongs to merged runtime lane.",
+    "Focused manager prewarm gate: original Process.Start handles; no target by process name or PID. An otherwise live game lacking a window after 2500 ms is not terminated. A game exiting only after this cutoff before showing any window can still leave a waiting host; no host-side watchdog in this revision."
+  ],
+  "NEXT_EXECUTABLE_ACTION": "Verify the merged all-view runtime/diagnostics and native package on its own exact SHA. Any further post-2500ms no-window failure must be independently reproduced before host changes.",
+  "integration": {
+    "source": "a8c3867acaf87360d7e244a6cabd230438396aed",
+    "identical_paths": [
+      "tools/ac_portable/Manager.cs",
+      "tools/ac_portable/START_KO.txt",
+      "tools/ac_portable/build.py",
+      "tools/ac_portable/test_manager.py",
+      "tools/ac_portable/verify_delivery.py"
+    ],
+    "workflow_delta": "Integrated package added release DLL diagnostics test. No result from this launcher branch is transferable to the integrated build."
+  },
+  "package": {
+    "sha": "f767005a986801bdece850ce88606e647f989a6d",
+    "run": 49003453341,
+    "job": 150725379920,
+    "workflow": "AC portable native ZIP",
+    "result": "PASS",
+    "x86_dll_sha256": "62c1b7906912504887c7ff80c6af2a7d2a7a1b8a04ea7240d1321cfb77e5059f",
+    "x64_host_sha256": "3e52da0b6cad411d41b6348213af90e1f6c785b40a967744a5a49b215c0f1554",
+    "manager_sha256": "ee455d5ff1f7f05fed96f62724796b015502efda2f0e13618853bfd9e334e42b",
+    "manager_bytes": 10442752,
+    "license_texts": 32,
+    "outer": {
+      "id": 16629333080,
+      "name": "AC-Portable-f767005a986801bdece850ce88606e647f989a6d",
+      "digest": "sha256:edb500d6e9f50e50844a92bca6d077400abeed357deec6cb6a9d0a808ff037c8",
+      "size_in_bytes": 3562141,
+      "expires_at": "2026-12-19T17:28:42Z"
+    },
+    "inner": {
+      "name": "OutRun_AC_f767005a986801bdece850ce88606e647f989a6d.zip",
+      "sha256": "2d902ebfeb0191f0005a3d28b26c4a4e324f9a6b8660629b66da18b28b6bc0ee",
+      "size_in_bytes": 3561919,
+      "members": 7
+    },
+    "checks": "SHA-pinned PE architecture gates, embedded runtime hashes after actual ZIP extraction, exit on missing game, exact member list, CRC and digest readback."
+  }
+}
