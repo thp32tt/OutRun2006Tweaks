@@ -384,7 +384,22 @@ internal static class Kit {
     static int Main(string[] args){
         bool cli=args.Length>0;
         try {
-            if(cli){Console.WriteLine(Run(Options.Parse(args)));return 0;}
+            if(cli){
+                Console.OutputEncoding=new UTF8Encoding(false);
+                if(args.Length==1 && args[0]=="--verify-bundle"){
+                    Require(Build.Banner.Length==0,"Not a distribution build");
+                    using(var sha=SHA256.Create()){
+                        for(int i=0;i<2;i++){
+                            string digest=BitConverter.ToString(sha.ComputeHash(Payload(i))).Replace("-","").ToLowerInvariant();
+                            Require(digest==Build.Pair[i],"Embedded payload hash mismatch");
+                            Console.WriteLine(Names[i]+" "+digest);
+                        }
+                    }
+                    Console.WriteLine("Source "+Build.Source);
+                    return 0;
+                }
+                Console.WriteLine(Run(Options.Parse(args)));return 0;
+            }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

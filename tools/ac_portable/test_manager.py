@@ -6,8 +6,11 @@ here=Path(__file__).resolve().parent
 def need(cond,msg):
     if not cond: raise RuntimeError(msg)
 def invoke(*args, ok=True):
-    p=sp.run([manager,*args],cwd=temp,timeout=18,env=env,capture_output=True)
-    print('test',args,'rc',p.returncode,p.stderr.decode('utf8','replace')[-400:],flush=True)
+    # A running game's inherited stdout pipe can defer communicate() until it exits.
+    launched='--launch' in args and ok
+    kwargs=dict(stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL) if launched else dict(capture_output=True)
+    p=sp.run([manager,*args],cwd=temp,timeout=18,env=env,**kwargs)
+    print('test',args,'rc',p.returncode,(p.stderr or b'').decode('utf8','replace')[-400:],flush=True)
     need((p.returncode==0)==ok,'unexpected result for '+repr(args))
 def run_ui():
     p=sp.Popen([manager],cwd=temp,env=env)
