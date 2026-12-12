@@ -7,6 +7,7 @@ import subprocess as sp, tempfile, sys
 from pathlib import Path
 
 CONTROL='222506f7f383b610c73aa41e17d4b7f32776e50c'
+PARTIAL_CONTROL='d74e614a4ed124bc8a16bd2b8b61cc7c5ce69861'
 def member(src,name):
     start=src.index(name)
     level=0
@@ -43,10 +44,14 @@ def compile_and_run(root,sha,red):
                 '-I',str(root/'src'),str(src),'-o',str(unit)],timeout=90,check=True)
         p=sp.run([str(unit)],timeout=15,capture_output=True,text=True)
         print(sha,p.returncode,p.stdout,p.stderr,flush=True)
-        if red:
+        if red=='partial':
+            assert p.returncode==18 and 'cooldown=120' in p.stdout
+            print('EXPECTED_RED: partial mono mesh failure lost its quarantine despite unchanged resources')
+        elif red:
             assert p.returncode==17 and 'reads=0' in p.stdout and 'stock=8' in p.stdout
             print('EXPECTED_RED: cold AcRenderMono made no loader progress in eight callbacks')
         elif p.returncode!=0 or 'PASS: AcRenderMono' not in p.stdout:raise RuntimeError('mono contract rejected')
 if __name__=='__main__':
     compile_and_run(Path(sys.argv[1]).resolve(),CONTROL,True)
+    compile_and_run(Path(sys.argv[4]).resolve(),PARTIAL_CONTROL,'partial')
     compile_and_run(Path(sys.argv[2]).resolve(),sys.argv[3],False)
