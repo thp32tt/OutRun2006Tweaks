@@ -1,0 +1,169 @@
+"""Windows-only black-box tests. All inputs here use disposable test doubles."""
+import ctypes as ct, hashlib, os, pathlib, subprocess as sp, sys, tempfile, time, shutil, json, zipfile
+from ctypes import wintypes as wt
+from pathlib import Path
+sys.stdout.reconfigure(encoding='utf-8',errors='replace')
+sys.stderr.reconfigure(encoding='utf-8',errors='replace')
+here=Path(__file__).resolve().parent
+def need(cond,msg):
+    if not cond: raise RuntimeError(msg)
+def invoke(*args, ok=True):
+    # A running game's inherited stdout pipe can defer communicate() until it exits.
+    launched='--launch' in args and ok
+    kwargs=dict(stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL) if launched else dict(capture_output=True)
+    p=sp.run([manager,*args],cwd=temp,timeout=18,env=env,**kwargs)
+    print('test',args,'rc',p.returncode,(p.stderr or b'').decode('utf8','replace')[-400:],flush=True)
+    need((p.returncode==0)==ok,'unexpected result for '+repr(args))
+def run_ui():
+    p=sp.Popen([manager],cwd=temp,env=env)
+    win=ct.windll.user32
+    cb=ct.WINFUNCTYPE(wt.BOOL,wt.HWND,wt.LPARAM)
+    windows=[]
+    @cb
+    def visit(h,_):
+        pid=wt.DWORD()
+        win.GetWindowThreadProcessId(wt.HWND(h),ct.byref(pid))
+        if p.pid==pid.value and win.IsWindowVisible(wt.HWND(h)):
+            b=ct.create_unicode_buffer(200)
+            win.GetWindowTextW(wt.HWND(h),b,len(b))
+            if 'OutRun' in b.value and 'AC' in b.value: windows.append(h)
+        return True
+    for _ in range(70):
+        win.EnumWindows(visit,0)
+        if windows: break
+        time.sleep(.1)
+    need(windows,'no visible real manager')
+    time.sleep(.6)
+    win.PostMessageW(wt.HWND(windows[0]),0x10,0,0)
+    need(p.wait(timeout=6)==0,'GUI failed to close')
+    print('GUI real visible form PASS')
+def child(mode,debug,stock=False):
+    for file in root.glob('*.probe'): file.unlink()
+    (root/'stop-fixture').unlink(missing_ok=True)
+    args=['--stock'] if stock else ['--car','ferrari_f50_1995','--slot','2','--skin','01 - red']
+    invoke('--launch',mode,*args,'--debug',debug)
+    invoke('--restore',ok=False)
+    for _ in range(100):
+        if (root/'OR2006C2C.exe.probe').is_file() and (mode=='2d' or (root/'outrun-vr-host.exe.probe').is_file()):break
+        time.sleep(.1)
+    got=(root/'OR2006C2C.exe.probe').read_text(encoding='utf-8-sig').splitlines()
+    print('process evidence',got,flush=True)
+    need(got[0]==mode.upper() and got[1]==('1' if debug=='on' else '-'),'wrong launch identity')
+    need(got[2:7]==(['-']*5 if stock else ['1','1','ferrari_f50_1995','2','01 - red']),'wrong catalog selection')
+    need(got[7]==('1' if mode=='vr' else '0'),'wrong mode')
+    need(('-VR.Enabled='+str(mode=='vr').lower()) in got[8] and '-VR.FileLogging='+str(debug=='on').lower() in got[8],'argument mismatch')
+    need((root/'outrun-vr-host.exe.probe').exists()==(mode=='vr'),'host mismatch')
+    if mode=='vr':
+        host=(root/'outrun-vr-host.exe.probe').read_text(encoding='utf-8-sig').splitlines()
+        need(host[1]=='-' and host[7]=='1','host inherited diagnostic switch')
+    (root/'stop-fixture').write_bytes(b'done')
+    time.sleep(.7)
+def pair():
+    return tuple((root/n).read_bytes() for n in (dll,host))
+def seed(p):
+    for n,b in zip((dll,host),p): (root/n).write_bytes(b)
+def sha(data): return hashlib.sha256(data).hexdigest()
+
+with tempfile.TemporaryDirectory() as d:
+    temp=Path(d)
+    csc=Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    root=temp/'게임 복사 (1) & 100%!'
+    root.mkdir()
+    dll,host='dinput8.dll','outrun-vr-host.exe'
+    env=dict(os.environ)
+    env.update({key:'stale' for key in ['OUTRUN_AC_ALL_VIEWS','OUTRUN_AC_DEBUG','OUTRUN_VR_LAUNCH','OUTRUN_VR_ASSETTO_KN5_TEST','OUTRUN_VR_ASSETTO_KN5_CAR','OUTRUN_VR_ASSETTO_KN5_SKIN','OUTRUN_VR_ASSETTO_KN5_SLOT']})
+    env.update(PATH=str(temp),PSModulePath=str(temp),ComSpec=str(temp/'missing.exe'))
+    need((here/'build.py').is_file() and (here/'Manager.cs').is_file(),'missing compiled manager build and entry point; legacy CMD/PS is not a portable manager')
+    source=temp/'probe.cs'
+    source.write_text('''
+using System;
+using System.IO;
+class Probe {
+ static void Main(string[] args) {
+   string p=Path.GetFileName(System.Reflection.Assembly.GetExecutingAssembly().Location);
+   string k="OUTRUN_VR_ASSETTO_KN5_"; var v=new System.Collections.Generic.List<string>();
+   foreach(string n in new[]{"OUTRUN_AC_MODE","OUTRUN_AC_DEBUG","OUTRUN_AC_ALL_VIEWS",k+"TEST",k+"CAR",k+"SLOT",k+"SKIN","OUTRUN_VR_LAUNCH"})
+      v.Add(Environment.GetEnvironmentVariable(n)??"-");
+   v.Add(string.Join(" ",args));
+   File.WriteAllLines(p+".probe.tmp",v);
+   File.Move(p+".probe.tmp",p+".probe");
+   for(int i=0;i<300&&!File.Exists("stop-fixture");i++) System.Threading.Thread.Sleep(50);
+ }
+}''')
+    sp.check_call([csc,'/nologo','/target:winexe','/platform:x86','/out:'+str(root/'OR2006C2C.exe'),str(source)],timeout=40)
+    sp.check_call([csc,'/nologo','/target:winexe','/platform:x64','/out:'+str(temp/host),str(source)],timeout=40)
+    (temp/dll).write_bytes(b'replacement dll')
+    stock=(b'stock dll',b'stock host')
+    new=((temp/dll).read_bytes(),(temp/host).read_bytes())
+    seed(stock)
+    ini=root/'OutRun2006Tweaks.ini'
+    ini.write_bytes(b'preserve user settings')
+    old=root/'FERRARI16_BACKUP_keep'
+    old.mkdir()
+    (old/'manifest.json').write_bytes(b'keep old receipts')
+    car=root/'ExternalCars'/'AssettoCorsa'/'Cars'/'ferrari_f50_1995'
+    (car/'skins'/'01 - red').mkdir(parents=True)
+    (car/'data').mkdir()
+    (car/'data'/'analog_instruments.ini').write_bytes(b'untouched gauge')
+    body=car/(car.name+'.kn5')
+    plausible=b'sc6969'+b'\x05\0\0\0'+b'x'*64
+    body.write_bytes(plausible)
+    sp.check_call([sys.executable,here/'build.py','--dll',temp/dll,'--host',temp/host,'--sha',os.environ.get('GITHUB_SHA','2'*40),'--out',root,'--fixture',root],timeout=45)
+    manager=root/'00-AC-MANAGER.exe'
+    (root/'00-START-AC.bat').write_bytes(b'@echo stale>legacy-used')
+    run_ui()
+    need(pair()==stock,'GUI automatically installed')
+    invoke('--check',ok=False)
+    invoke('--launch','2d','--car','..','--slot','2','--debug','off',ok=False)
+    invoke('--launch','2d','--car',car.name,'--slot','15','--debug','off',ok=False)
+    invoke('--launch','2d','--car',car.name,'--slot','2','--skin','missing','--debug','off',ok=False)
+    model_cmd=['--launch','2d','--car',car.name,'--slot','2','--debug','off']
+    for malformed in (b'x'*36,b'sc6969'+b'\x04\0\0\0'+b'x'*64,plausible[:35]):
+        body.write_bytes(malformed)
+        invoke(*model_cmd,ok=False)
+        need(not (root/'OR2006C2C.exe.probe').exists(),'started on corrupt model header')
+    body.write_bytes(plausible)
+    misnamed=car/'other.kn5'
+    body.rename(misnamed)
+    invoke(*model_cmd,ok=False)
+    (car/'data'/'lods.ini').write_bytes(b'\xef\xbb\xbf \t\r\n')
+    invoke(*model_cmd,ok=False)
+    misnamed.rename(body)
+    need(pair()==stock,'invalid selection wrote runtime files')
+    seed((stock[0],new[1]))
+    invoke('--install',ok=False)
+    seed(stock)
+    invoke('--install')
+    need(pair()==new,'install mismatch')
+    invoke('--check')
+    invoke('--install')
+    backup=root/'AC-Portable'/'backup'
+    need((backup/dll).read_bytes()==stock[0],'lost initial rollback')
+    (backup/dll).write_bytes(b'corrupt')
+    invoke('--restore',ok=False)
+    need(pair()==new,'corrupt backup used')
+    (backup/dll).write_bytes(stock[0])
+    invoke('--restore')
+    need(pair()==stock,'restore mismatch')
+    child('2d','off')
+    need(not (root/'AC-Portable'/'launch.log').exists(),'logging while off')
+    alternate=car/'alt-mesh.kn5'
+    body.rename(alternate)
+    (car/'data'/'lods.ini').write_bytes(b'[LOD_0]\r\nFILE=alt-mesh.kn5\r\n')
+    (car/'broken-extra.kn5').write_bytes(b'')
+    child('vr','on')
+    (car/'broken-extra.kn5').unlink()
+    alternate.rename(body)
+    (car/'data'/'lods.ini').unlink()
+    need((root/'AC-Portable'/'launch.log').stat().st_size>0,'no manager log')
+    child('2d','off',stock=True)
+    invoke('--restore')
+    need(not (root/'legacy-used').exists() and (root/'00-START-AC.bat').read_bytes()==b'@echo stale>legacy-used','old batch launched or altered')
+    need(pair()==stock and ini.read_bytes()==b'preserve user settings','stock/settings changed')
+    need((old/'manifest.json').read_bytes()==b'keep old receipts' and body.read_bytes()==plausible,'marker/car changed')
+    bad=temp/'OutRun_vr'
+    shutil.copytree(root,bad)
+    manager=bad/manager.name
+    invoke('--install',ok=False)
+    need((bad/dll).read_bytes()==stock[0],'protected folder changed')
+    print('AC_PORTABLE_FIXTURE_PASS: no shell PATH, 2D, VR, selection, GUI, backup, rollback, rejected errors; no retail or optical validation')

@@ -128,6 +128,7 @@ struct Capture {
  }
 };
 void managedSmoke();
+namespace TestCar { void run(); }
 int main(int argc,char** argv){
  assert(argc==2);game=argv[1];
  // The explicit F50 (no manager slot/car) remains the fixed-function control.
@@ -159,11 +160,13 @@ int main(int argc,char** argv){
     };
     if(fail){
       assert(!upload()&&d.allocations==fail&&std::string(body.PreparationName())=="FAILED");
+      assert(OutRunVR::AcDebug::stage=="GPU_FAILED"&&OutRunVR::AcDebug::detail==body.LastLoadFailureName());
       assert(std::string(body.LastLoadFailureName())==(fail<=2?"ALBEDO_DDS_UPLOAD_FAILED":"GPU_MESH_ALLOCATION_FAILED"));
       for(auto& r:d.staged)assert(!r.refs&&!r.locked);
       body.OnDeviceReset();
     }
     assert(upload()&&body.HasGlassMeshes()&&body.AllowIsolatedCandidateSeed(9));
+    assert(OutRunVR::AcDebug::stage=="GPU_READY"&&OutRunVR::AcDebug::detail==body.MaterialModeName());
     assert(std::string(body.MaterialModeName())=="FIXED_FN_ALBEDO_ONLY");
     auto gen=body.CandidateResourceGeneration(&d,slot,17);assert(gen);
     for(unsigned gear=0;gear<=8;++gear){
@@ -196,6 +199,7 @@ int main(int argc,char** argv){
  }
  std::cout<<"KN5_ACTUAL_OWNER_UPLOAD_TO_DRAW_PASS "<<cases<<" scenarios, "<<pairs<<" mock stereo pairs, "<<cases<<" right glass vetoes, device reset reupload OK\n";
  managedSmoke();
+ TestCar::run();
 }
 """
 src+=r"""
@@ -299,6 +303,21 @@ void managedSmoke(){
   std::ofstream(dir/"data"/"analog_instruments.ini")<<car.analog;
   std::ofstream(dir/"data"/"digital_instruments.ini")<<(digital?car.digital:"");
   save(dir/"MyCar.kn5",car.b);selectedSkin=skin?L"Red":nullptr;
+  {
+   // Exercise actual cold manager admission; SelectSidecar alone has NOT
+   // resolved the model source. Looking at UsesKn5Cockpit first deadlocks.
+   IDirect3DDevice9 cold;GpuOwner body;float lift=0;fixedProbe=false;reads=0;
+   assert(body.SelectSidecar(FerrariModelSlot::GenericId,17));
+   assert(!body.UsesKn5Cockpit());
+   auto ready=[&](){return body.PrepareManagedMono(&cold,17,lift);};
+   assert(!ready()&&body.UsesKn5Cockpit());
+   for(int i=0;i<5000&&!ready();++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+   assert(ready()&&reads==1&&lift==.035f&&body.HasGlassMeshes());
+   assert(!body.PrepareManagedMono(&cold,7,lift));
+   body.OnDeviceReset();
+   for(int i=0;i<64&&!ready();++i){}
+   assert(ready()&&reads==1);
+  }
   for(unsigned fault=0;fault<=5;++fault){
    IDirect3DDevice9 d;Resource stock{0,200};d.p.vb=d.p.ib=d.p.vs=d.p.ps=d.p.decl=&stock;
    d.p.tex.fill(&stock);d.p.freq={3,4};d.p.sample[3].fill(0x1234);d.p.vc.fill(42.f);d.p.pc.fill(-111.f);
@@ -316,17 +335,33 @@ void managedSmoke(){
     // A held fixed-function flag or failed SM3 preparation must not silently
     // draw only the original base colour. On reset the same CPU model recovers.
     fixedProbe=true;assert(!upload()&&std::string(body.LastLoadFailureName())=="KN5_VISUAL_REQUIRES_SHADER_ROUTE");
+    assert(OutRunVR::AcDebug::stage=="GPU_FAILED"&&OutRunVR::AcDebug::detail==body.LastLoadFailureName());
     assert(!d.shaderAttempts&&!d.allocations);
     body.OnDeviceReset();fixedProbe=false;d.shaderFail=true;
     assert(!upload()&&std::string(body.LastLoadFailureName())=="KN5_AC_SHADER_UNAVAILABLE"&&d.shaderAttempts==1);
     for(auto& r:d.staged)assert(!r.refs&&!r.locked);
     body.OnDeviceReset();d.shaderFail=false;
     assert(upload()&&body.AllowIsolatedCandidateSeed(9)&&d.shaderAttempts==2);
+    assert(OutRunVR::AcDebug::stage=="GPU_READY"&&OutRunVR::AcDebug::detail=="KN5_AC_MATERIAL_SHADER");
     assert(std::string(body.MaterialModeName())=="KN5_AC_MATERIAL_SHADER"&&body.HasGlassMeshes());
     assert(body.NormalMapsInAsset()==1u&&body.NormalMapsOnGpu()==1u);
     assert(body.AcReflectionMasksOnGpu()==1u&&body.AcDetailMapsOnGpu()==1u);
     assert(body.OrmMapsInAsset()==0u&&body.OrmMapsOnGpu()==0u);
     auto gen=body.CandidateResourceGeneration(&d,slot,17);assert(gen);
+    if(!fault){
+      MaterialEye mono{d,body,0,0,skin,digital,gen};
+      auto raster=mono.raster();
+      D3DMATRIX w{},v{},p{};for(int i=0;i<4;++i)w.m[i][i]=v.m[i][i]=p.m[i][i]=1;
+      w.m[3][1]=lift;p.m[2][3]=-1.f;v.m[3][0]=-.032f;p.m[2][0]=-.13f;
+      auto sample=SanitizeDashboardTelemetry(112.5f,3100,0);
+      auto draw=[&](unsigned pose){return body.DrawNativeScene(&d,w,v,p,sample,0,12,pose,0,&raster);};
+      assert(!draw(0).isolatedEyeComplete&&!mono.verified);
+      raster.desktop=true;
+      assert(!draw(7).isolatedEyeComplete&&!mono.verified);
+      const auto result=draw(0);
+      assert(result.isolatedEyeComplete&&result.receipt.stateRestored&&before.Same(d.p));
+      assert(mono.paint==3&&mono.animated==2&&mono.pane==1&&mono.decal==1);
+    }
     const unsigned count=fault?1u:8u;
     for(unsigned gear=0;gear<count;++gear){
      const auto sample=SanitizeDashboardTelemetry(112.5f,3100,gear);
@@ -372,6 +407,7 @@ void managedSmoke(){
 }
 """
 
+src+=(tests/'kn5_wholecar_fixture.inc').read_text()
 dxt='void useDxt3(' in fixture
 src=src.replace('false,DXT3_PRESENT','false,true' if dxt else 'false').replace('DXT3_REWRITE','if(dxt3)useDxt3(g);' if dxt else '')
 with tempfile.TemporaryDirectory() as tmp:

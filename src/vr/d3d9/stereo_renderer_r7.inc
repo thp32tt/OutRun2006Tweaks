@@ -2557,14 +2557,18 @@ namespace OutRunVRStereo
                 !NativeVehiclePmtConsumerReady.load(std::memory_order_acquire))return false;
             const auto* player=Game::pl_car();
             const auto* camera=Game::camera();
-            if(!player||!camera||camera->cam_mode_34A!=1||player->car_id_10>=30u)return false;
-            const auto id=player->car_id_10;
+            const bool ac=AcStereoMode();
+            if(!player||!camera||!AcView(ac,camera->cam_mode_34A))return false;
+            const auto id=AcModel(ac,player->car_kind_11,player->car_id_10);
+            if(id>=30u||(ac&&(!AcSelected(id,player->car_kind_11,
+                Settings::VRExternalFerrariTestCarId.get())||Settings::VRF50ExternalModel)))return false;
             const bool legacy=Settings::VRF50ExternalModel&&IsF50RetailCarId(id);
             if(!legacy&&(!Settings::VRExternalFerrariTest||
                 !MatchesFerrariSelection(id,Settings::VRExternalFerrariTestCarId.get())))return false;
             const auto slot=legacy?FerrariModelSlot::F50:FerrariModelSlot::GenericId;
             auto& body=GlobalGpu();auto& dash=GlobalDashboardGpu();
-            if(!body.ReadyForCandidateSeed(device,slot,id)||!body.HasGlassMeshes())return false;
+            if(!body.ReadyForCandidateSeed(device,slot,id)||!body.HasGlassMeshes()||
+                (ac&&!body.UsesKn5Cockpit()))return false;
             const auto telemetry=SanitizeDashboardTelemetry(player->field_1F8,player->dword20C,player->cur_gear_208);
             // KN5 owns the entire cockpit. A previously loaded dashboard
             // must neither certify nor block this independent body.
@@ -11834,6 +11838,7 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
         void R7ReportNativePair(const OutRunVR::DinoSidecar::IsolatedVehicleKey& key,
             const char* phase,HRESULT hr) noexcept
         {
+            if(key.Same(key))OutRunVR::AcDebug::Pair(phase,hr,key.present,key.nativeFrame,key.pose,key.resource);
             if(!Settings::VRExternalFerrariDiag||!key.Same(key))return;
             static thread_local std::uint64_t lastPresent=0;
             static thread_local unsigned samples=0;
@@ -15518,6 +15523,8 @@ const auto deadline=GetTickCount64()+1;
                 R7ExpectedPhysicalPresentScope scope(device,static_cast<bool>(atomicPair));
                 return PresentHook.stdcall<HRESULT>(device,sourceRect,destRect,destWindowOverride,dirtyRegion);
             }();
+            if(FAILED(hr))OutRunVR::AcDebug::Device(hr==D3DERR_DEVICELOST?"DEVICE_LOST":
+                hr==D3DERR_DEVICENOTRESET?"DEVICE_NOT_RESET":"PRESENT_FAILED",hr);
 
 			if(directTransport)
 			{
@@ -15871,6 +15878,22 @@ const auto deadline=GetTickCount64()+1;
         if(!stereo.valid||stereo.poseSequence!=input.pose||
             !MatrixFinite(input.world)||!MatrixFinite(input.centerView)||
             !MatrixFinite(input.centerProjection))return false;
+        if(input.acCamera==0||input.acCamera==2){
+            // Match ordinary R7 world geometry, NOT the cockpit eye latch.
+            // Snapshot once so a stale head pose cannot mix two eye owners.
+            const auto* head=GetQuestHeadInverseForPresent(stereo.poseSequence);
+            if(!head||!MatrixFinite(*head))return false;
+            const auto headView=MultiplyMatrix(input.centerView,*head);
+            for(unsigned eye=0;eye<2;++eye){
+                const auto pose=MatrixFromQuaternionTranslation(stereo.eyeOrientation[eye],
+                    stereo.eyeOffset[eye],Settings::VRWorldScale*Settings::VRStereoDepth);
+                eyeView[eye]=MultiplyMatrix(headView,InverseRigid(pose));
+                eyeProjection[eye]=ProjectionFromFov(input.centerProjection,stereo.eyeFov[eye]);
+            }
+            return DistinctFiniteExternalEyeTransforms(&eyeView[0].m[0][0],&eyeView[1].m[0][0],
+                &eyeProjection[0].m[0][0],&eyeProjection[1].m[0][0]);
+        }
+        if(input.acCamera!=-1&&input.acCamera!=1)return false;
         const auto* nativePair=GetQuestNativeEyePairForPresent(stereo.poseSequence);
         if(!nativePair)return false;
         // Snapshot both eyes before any subsequent native/current callback.
@@ -16367,7 +16390,7 @@ const auto deadline=GetTickCount64()+1;
             }
             return false;
         }
-        if(before?(replay.opened!=0):(replay.closed!=3)){
+        if(before?(replay.opened!=0):(replay.closed!=replay.ExpectedGroups())){
             // The real begin/end hooks also call this at the intervening
             // queue boundaries. Require the opaque stage and a closed
             // auxiliary FIFO before any further stock-only omission.

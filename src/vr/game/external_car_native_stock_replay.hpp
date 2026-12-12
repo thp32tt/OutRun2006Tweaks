@@ -226,6 +226,7 @@ struct NativeVehicleStageRaster {
     bool (*nativeCurrent)(const ExternalVehicleStageInput&) noexcept=nullptr;
     bool (*publishCurrent)(const ExternalVehicleStageInput&) noexcept=nullptr;
     unsigned slot=0,carId=0;
+    int acCamera=-1;
     float speedKph=0.f,rpm=0.f;
     std::uint32_t gear=0;
     bool dashboardValid=false;
@@ -249,7 +250,7 @@ struct NativeVehicleStageRaster {
         saved.bodyGeneration=input.bodyGeneration;saved.dashboardGeneration=input.dashboardGeneration;
         saved.nativeFrame=input.nativeFrame;saved.pose=input.pose;saved.player=input.player;
         saved.nativeCurrent=input.nativeCurrent;saved.publishCurrent=input.publishCurrent;
-        saved.slot=static_cast<unsigned>(input.slot);saved.carId=input.carId;
+        saved.slot=static_cast<unsigned>(input.slot);saved.carId=input.carId;saved.acCamera=input.acCamera;
         saved.speedKph=input.dashboard.speedKph;saved.rpm=input.dashboard.rpm;
         saved.gear=input.dashboard.gear;saved.dashboardValid=input.dashboard.valid;
         saved.includeDashboard=input.includeDashboard;saved.inputCaptured=true;
@@ -261,7 +262,7 @@ struct NativeVehicleStageRaster {
             dashboardGeneration==input.dashboardGeneration&&nativeFrame==input.nativeFrame&&
             pose==input.pose&&player==input.player&&nativeCurrent==input.nativeCurrent&&
             publishCurrent==input.publishCurrent&&slot==static_cast<unsigned>(input.slot)&&carId==input.carId&&
-            includeDashboard==input.includeDashboard&&dashboardValid==input.dashboard.valid&&gear==input.dashboard.gear&&
+            acCamera==input.acCamera&&includeDashboard==input.includeDashboard&&dashboardValid==input.dashboard.valid&&gear==input.dashboard.gear&&
             !std::memcmp(&speedKph,&input.dashboard.speedKph,sizeof(float))&&
             !std::memcmp(&rpm,&input.dashboard.rpm,sizeof(float))&&
             !std::memcmp(world,&input.world,sizeof(world))&&
@@ -393,9 +394,17 @@ struct NativeVehicleStockReplay {
     void* stageContext=nullptr;
     bool (*stageBoundary)(void*,NativeVehicleStockReplay&,bool) noexcept=nullptr;
     bool group=false,failed=false;
+    // 469600 vm=2 draws the exact non-faded alternate object at +04,
+    // closes the body queue, and returns without opening any wheel queue.
+    std::uint32_t alternateBody=0,alternateParts=0,auxObject=0;
+    unsigned ExpectedGroups() const noexcept {return alternateBody?2u:3u;}
     bool OwnsObject(std::uint32_t object) const noexcept {
         const auto* profile=NativeModelProfileFor(model);
         const auto part=object&0xffffu;
+        if(auxObject&&profile&&group&&opened==1&&!alternateBody&&object==auxObject)return true;
+        if(alternateBody)return profile&&group&&opened==2&&
+            (object==alternateBody||(part<32u&&(object&0xffff0000u)==profile->prefix&&
+                (alternateParts&(std::uint32_t{1}<<part))!=0));
         return profile&&group&&opened>=1&&opened<=3&&part<32u&&
             (object&0xffff0000u)==profile->prefix&&
             (profile->parts[opened-1]&(std::uint32_t{1}<<part))!=0;
@@ -403,7 +412,7 @@ struct NativeVehicleStockReplay {
     void Open(bool empty) noexcept {
         // A between-queue auxiliary burst must close before the next body
         // queue begins. Never match it against a later native entry.
-        if(!StereoCurrent()||group||physicalDepth||opened!=closed||opened>=3||!empty||
+        if(!StereoCurrent()||group||physicalDepth||opened!=closed||opened>=ExpectedGroups()||!empty||
             openRasterTicket||pendingAuxCount||pendingAuxEye!=2||outerRasterScopes)failed=true;
         group=true;++opened;
     }
@@ -456,16 +465,16 @@ struct NativeVehicleStockReplay {
     bool StockOnly() const noexcept {return group&&physicalDepth==1&&!failed&&StereoCurrent();}
     bool AuxiliaryGap() const noexcept {
         return orderedStage&&opaqueStaged&&!glassStaged&&!group&&!physicalDepth&&
-            opened==closed&&opened>0&&opened<3;
+            opened==closed&&opened>0&&opened<ExpectedGroups();
     }
     // Glass has finished, but the original native leaf can still issue
     // HUD/resolve work before returning. Close this last window at Finish.
     bool AuxiliaryTail() const noexcept {
-        return orderedStage&&opaqueStaged&&glassStaged&&!group&&!physicalDepth&&opened==3&&closed==3;
+        return orderedStage&&opaqueStaged&&glassStaged&&!group&&!physicalDepth&&opened==ExpectedGroups()&&closed==ExpectedGroups();
     }
     bool AuxiliaryOwner() const noexcept {return !failed&&StereoCurrent()&&(StockOnly()||AuxiliaryGap()||AuxiliaryTail());}
     bool Ready() const noexcept {
-        return !failed&&StereoCurrent()&&!group&&!physicalDepth&&opened==3&&closed==3&&
+        return !failed&&StereoCurrent()&&!group&&!physicalDepth&&opened==ExpectedGroups()&&closed==ExpectedGroups()&&
             physicalEntries&&omitted[0]&&omitted[0]==omitted[1]&&
             auxiliary[0]==auxiliary[1]&&!openRasterTicket&&!pendingAuxCount&&pendingAuxEye==2&&!outerRasterScopes&&key.Same(key);
     }

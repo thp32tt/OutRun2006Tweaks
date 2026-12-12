@@ -58,6 +58,16 @@ static DWORD GetEnvironmentVariableW(const wchar_t* name,wchar_t* out,DWORD cap)
     std::wcscpy(out,value);return n;
 }
 static const auto caller=std::this_thread::get_id();
+// Spy only the Win32 sink in this portable harness. Observe the production
+// loader's status, error and thread, including its no-retry behavior.
+namespace OutRunVR::AcDebug {
+    static std::string stage,detail;
+    static unsigned calls=0;
+    inline void Load(const char* status,const char* message){
+        assert(std::this_thread::get_id()==caller && status && message);
+        stage=status;detail=message;++calls;
+    }
+}
 static unsigned reads=0,configs=0;
 static fs::path game,pathRead;
 ''' + gpu[gpu.index("template<std::size_t N>\ninline const wchar_t* Kn5LaunchValue"):gpu.index("enum class FerrariModelSlot")] + r'''
@@ -79,7 +89,8 @@ struct Owner {
         assert(path.size()<MAX_PATH);std::wcscpy(out,path.c_str());return true;
     }
     static bool ReadFile(const wchar_t* p,std::vector<std::uint8_t>& bytes,bool strict,
-                         std::size_t minimum=36u,std::size_t maximum=MaxSidecarBytes){
+                         std::size_t minimum=36u,std::size_t maximum=MaxSidecarBytes,
+                         std::uint64_t* observedBytes=nullptr){
         assert(std::this_thread::get_id()!=caller);
         const fs::path path(p);
         if(path.extension()==".kn5"||path.extension()==".ovc"){++reads;pathRead=p;}
@@ -89,6 +100,10 @@ struct Owner {
                  (path.extension()==".dds"?Kn5Skin::MaxPictureBytes:16u*1024u*1024u));
         }
         assert(strict==(path.extension()!=".ovc"));
+        std::error_code ec;
+        const auto size=fs::file_size(path,ec);
+        if(observedBytes)*observedBytes=ec?0u:size;
+        if(ec||size>maximum)return false;
         std::ifstream stream(path,std::ios::binary);
         bytes.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
         return bytes.size()>=minimum&&bytes.size()<=maximum;
@@ -99,12 +114,17 @@ struct Owner {
         reads=configs=0;assert(!EnsureLoaded()&& !cpuLoad_.valid());
         assert(!loaded_&&preparation_==Preparation::Failed&&kn5Body_&&
                cpuLoadFailure_=="KN5_MANAGER_SELECTION_INVALID");
+        assert(OutRunVR::AcDebug::stage=="CPU_FAILED"&&OutRunVR::AcDebug::detail==cpuLoadFailure_);
         assert(!EnsureLoaded()&&!reads&&!configs);
     }
     void check(bool success,bool kn5,const char* reason=nullptr){
         reads=configs=0;pathRead.clear();
         assert(!EnsureLoaded()&&cpuLoad_.valid());
+        assert(OutRunVR::AcDebug::stage=="CPU_READING"&&OutRunVR::AcDebug::detail==SourceName());
         cpuLoad_.wait();assert(EnsureLoaded()==success);
+        assert(OutRunVR::AcDebug::stage==(success?"CPU_READY":"CPU_FAILED"));
+        assert(OutRunVR::AcDebug::detail==(success?SourceName():cpuLoadFailure_.c_str()));
+        const unsigned events=OutRunVR::AcDebug::calls;
         assert(loaded_==success&&modelBoundsReady_==success);
         assert(std::string(SourceName())==(kn5?"KN5":"OVC"));
         if(reason)assert(cpuLoadFailure_==reason);
@@ -112,6 +132,7 @@ struct Owner {
         const auto old=reads,oldConfigs=configs;
         for(int i=0;i<50;++i)assert(EnsureLoaded()==success);
         assert(reads==old&&configs==oldConfigs&&!cpuLoad_.valid());
+        assert(OutRunVR::AcDebug::calls==events);
     }
 };
 int main(int argc,char** argv){
@@ -131,6 +152,11 @@ int main(int argc,char** argv){
     Owner missing;missing.check(false,true,"KN5_MAIN_FILE_MISSING");assert(!reads);
     save(file,Make());Owner bad;bad.check(false,true,"KN5_SIGNATURE");
     assert(reads==1&&pathRead==file);
+    fs::resize_file(file,MaxSidecarBytes+1u);
+    Owner largeBody;largeBody.check(false,true,"KN5_BODY_TOO_LARGE_BYTES_134217729_MAX_134217728");
+    assert(reads==1&&pathRead==file);
+    fs::resize_file(file,35u);
+    Owner shortFile;shortFile.check(false,true,"KN5_MISSING_OR_READ_FAILED");
     auto high=fixture.b;
     set(high,fixture.root+17u+13u*4u,0x40800000u); // +4m in Y
     save(file,high);Owner elevated;elevated.check(false,true,"KN5_FLOOR_ENVELOPE");

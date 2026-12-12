@@ -33,6 +33,9 @@ policy = gpu[gpu.index('    bool UsesKn5Cockpit()'):gpu.index('    const char* L
 cpp = r'''
 #include "external_car_dashboard.hpp"
 #include "external_car_selection.hpp"
+#include "ac_view_policy.hpp"
+bool allViews=false;
+bool AcStereoMode() noexcept{return allViews;}
 #include <cassert>
 #include <atomic>
 #include <iostream>
@@ -42,7 +45,7 @@ using IDirect3DDevice9=int;
 namespace Game {
 enum GameState {STATE_GAME};
 int mode=STATE_GAME,*current_mode=&mode;
-struct Player {unsigned char car_id_10=2;float field_1F8=120.f;unsigned dword20C=5000,cur_gear_208=0;} player;
+struct Player {unsigned char car_id_10=2;int car_kind_11=2;float field_1F8=120.f;unsigned dword20C=5000,cur_gear_208=0;} player;
 struct Camera {int cam_mode_34A=1;} cam;
 Player* pl_car(){return &player;}
 Camera* camera(){return &cam;}
@@ -52,7 +55,7 @@ namespace Settings {
 bool VREnabled=true,VRStereo=true,VRQuestCockpitV2Enabled=true,VRF50ExternalModel=false,VRExternalFerrariTest=true;
 struct Slot {int id=2;int get()const{return id;}} VRExternalFerrariTestCarId;
 }
-std::atomic<bool> NativeVehicleModelEdgesReady{true},NativeVehiclePmtConsumerReady{true};
+
 bool HostDirectTransportReady(){return true;}
 bool IsGameDevice(int* d){return d!=nullptr;}
 bool IsF50RetailCarId(unsigned id){return id==2||id==17;}
@@ -81,6 +84,7 @@ void admit(const Ticket& ticket) {
     included=includeDashboard;
 }
 int main(){
+    NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;
     int d=1;dashOwner.gears=255;dashOwner.kn5Body_=false;
     for(unsigned id=0;id<30u;++id){
         Game::player.car_id_10=static_cast<unsigned char>(id);
@@ -104,6 +108,14 @@ int main(){
         assert(R7NativeAssetsSeedReady(&d));admit(t);assert(!rejected&&!included&&dashOwner.probes==0);
         bodyOwner.gears=0;
     }
+    allViews=true;Settings::VRExternalFerrariTestCarId.id=2;
+    for(int cam=0;cam<=2;++cam)for(int lane=0;lane<8;++lane){
+        Game::cam.cam_mode_34A=cam;Game::player.car_id_10=lane;
+        for(int m:{2,17,0,29,-1,30}){ Game::player.car_kind_11=m;
+            assert(R7NativeAssetsSeedReady(&d)==(m==2||m==17)); }
+    }
+    Game::player.car_kind_11=2;Game::cam.cam_mode_34A=3;assert(!R7NativeAssetsSeedReady(&d));
+    Game::cam.cam_mode_34A=1;Game::player.car_id_10=2;allViews=false;
     Game::player.field_1F8=NAN;assert(!R7NativeAssetsSeedReady(&d));
     Game::player.field_1F8=10;
     bodyOwner.allowed=false;assert(!R7NativeAssetsSeedReady(&d));

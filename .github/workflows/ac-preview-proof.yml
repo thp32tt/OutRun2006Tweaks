@@ -1,0 +1,41 @@
+name: AC selector proof (no binary artifacts)
+on:
+  push:
+    branches: [vr-ac-full-model-dec13-integration]
+permissions:
+  contents: read
+jobs:
+  selector-canonical:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build production preview adapter against Win32 event fixture
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat" || exit /b 1
+          cl /nologo /W4 /WX /std:c++17 /EHsc /O2 tests\ac_preview_test.cpp /Fe:selector-test.exe || exit /b 1
+          selector-test.exe || exit /b 1
+      - name: Verify selector call graph on the same canonical ABI input as Build
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne $env:GITHUB_SHA) { throw 'Wrong checkout' }
+          python -m pip install --disable-pip-version-check capstone==5.0.6
+          if ($LASTEXITCODE -ne 0) { throw 'Capstone unavailable' }
+          $file = Join-Path $env:RUNNER_TEMP 'selector-input.exe'
+          Invoke-WebRequest -Uri 'https://github.com/emoose/OutRun2006Tweaks/releases/download/v0.1/OR2006C2C.EXE' -OutFile $file
+          python tools/ferrari16/verify_ac_preview.py $file --fixture .\selector-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Selector verifier failed' }
+  selector-portable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate scoped event and fallback including repeated/closed events
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic -O2 tests/ac_preview_test.cpp -o /tmp/ac-preview-test
+          /tmp/ac-preview-test

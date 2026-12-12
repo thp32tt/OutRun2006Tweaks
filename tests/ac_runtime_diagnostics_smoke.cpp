@@ -1,0 +1,38 @@
+#include "../src/vr/game/ac_runtime_diagnostics.hpp"
+#include <cstring>
+#include <thread>
+
+int main(int argc, char** argv) {
+    using namespace OutRunVR::AcDebug;
+    const bool vr=argc==2 && std::strcmp(argv[1],"VR")==0;
+    SetLastError(8921);
+    Begin(vr);
+    if(GetLastError()!=8921) return 10;
+    Begin(vr);
+    Load("REQUEST","KN5");
+    Load("GPU_READY","AC_VISUAL");
+    View(vr,1,17,"PLAYER");
+    Fallback("DIRECTGPU_NOT_READY","WAIT","KN5",17);
+    View(vr,2,17,"CHASE");
+    Result("REPLACED","NATIVE_MODEL",17);
+    Pair("CANDIDATE_EVENT_QUEUED",0,1,2,3,4);
+    Pair("CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED",0,2,3,4,5);
+    Result("BAD\nevent=begin","X:\\private\\folder");
+    if(GetLastError()!=8921) return 11;
+    const auto spam=[vr]{
+        for(unsigned i=0;i<20000;++i){
+            View(vr,static_cast<int>(i%4),17,"PLAYER");
+            Pair("CANDIDATE_EVENT_QUEUED",0,i,i+1,i+2,i+3);
+            Pair("CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED",0,i,i+1,i+2,i+3);
+            Result("REPLACED","NATIVE_MODEL",static_cast<int>(i));
+        }
+    };
+    std::thread t(spam);
+    spam();
+    t.join();
+    Device("DEVICE_LOST",static_cast<long>(0x88760868u));
+    Device("RESET_BEGIN");
+    Device("RESOURCES_RECREATED");
+    Load("CPU_FAILED","KN5_GAUGE_MISSING_BINDINGS");
+    return 0;
+}

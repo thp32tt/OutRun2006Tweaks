@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 #include "dino_external_sidecar.hpp"
+#include "ac_runtime_diagnostics.hpp"
 #include "external_car_kn5.hpp"
 #include "external_car_ac_glass_face.hpp"
 #include "external_car_kn5_source.hpp"
@@ -44,6 +45,7 @@
 #include "external_car_stereo_retry.hpp"
 #include "render_semantics.hpp"
 #include "../d3d9/internal_wvp_write.hpp"
+#include "ac_view_policy.hpp"
 
 namespace OutRunVR::DinoSidecar {
 // Independent of an optional R29 linked renderer TU: release builds can
@@ -132,6 +134,7 @@ struct IsolatedEyeRaster {
     bool (*restoreCurrent)(void*) noexcept=nullptr;
     using MaterialCheck=bool(*)(void*) noexcept;
     HRESULT (*draw)(void*,UINT,UINT,void*,MaterialCheck) noexcept=nullptr;
+    bool desktop=false; // Only the separately validated mono main-target transaction.
     bool Current() const noexcept {return current&&restoreCurrent&&draw&&current(context);}
     bool Restorable() const noexcept {return restoreCurrent&&restoreCurrent(context);}
 };
@@ -148,6 +151,7 @@ struct ExternalVehicleStageInput {
     DashboardTelemetry dashboard{};
     FerrariModelSlot slot=FerrariModelSlot::F50;
     unsigned char carId=255;
+    int acCamera=-1; // -1: original cockpit-only path; 0,1,2: pinned manager camera
     std::uint64_t nativeFrame=0,pose=0;
     std::uintptr_t player=0;
     // The future body-only native owner must validate the original ticket.
@@ -225,7 +229,9 @@ class GpuOwner final {
     std::uint64_t isolatedSeedGeneration_=0;
     static bool ReadFile(const wchar_t* path,std::vector<std::uint8_t>& out,
                          bool strictKn5,std::size_t minimum=36u,
-                         std::size_t maximum=MaxSidecarBytes) {
+                         std::size_t maximum=MaxSidecarBytes,
+                         std::uint64_t* observedBytes=nullptr) {
+        if(observedBytes)*observedBytes=0;
         HANDLE f=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
                             strictKn5?FILE_FLAG_OPEN_REPARSE_POINT:FILE_ATTRIBUTE_NORMAL,nullptr);
         if(f==INVALID_HANDLE_VALUE)return false;
@@ -235,8 +241,11 @@ class GpuOwner final {
         } guard{f};
         if(strictKn5&&!Kn5Source::OpenedExpectedFile(f,path))return false;
         LARGE_INTEGER size{};
-        const bool ok=GetFileSizeEx(f,&size)!=FALSE &&
-                      minimum<=maximum && maximum<=MaxSidecarBytes &&
+        if(!GetFileSizeEx(f,&size))return false;
+        // Only trust this already verified handle. No metadata re-open,
+        // additional I/O, larger allocation or change to the size limits.
+        if(observedBytes&&size.QuadPart>0)*observedBytes=static_cast<std::uint64_t>(size.QuadPart);
+        const bool ok=minimum<=maximum && maximum<=MaxSidecarBytes &&
                       size.QuadPart>=static_cast<LONGLONG>(minimum) &&
                       size.QuadPart<=static_cast<LONGLONG>(maximum);
         if(!ok)return false;
@@ -342,6 +351,7 @@ class GpuOwner final {
         const auto retired=ReleaseGpu();
         if(gpuGeneration_==retired){
             gpuFailure_=reason;
+            OutRunVR::AcDebug::Load("GPU_FAILED",reason);
             gpuRetry_.NoteFailure(device);
             preparation_=Preparation::Failed;
         }
@@ -363,6 +373,7 @@ class GpuOwner final {
         if(gpuGeneration_==retired){
             gpuRetry_.NoteFailure(device);
             gpuFailure_="GPU_PARTIAL_SUBMISSION";
+            OutRunVR::AcDebug::Load("GPU_FAILED",gpuFailure_);
             preparation_=Preparation::Failed;
         }
     }
@@ -437,14 +448,17 @@ class GpuOwner final {
                 ReadKn5Launch(selectedSlot_==FerrariModelSlot::GenericId,selectedCarId_):
                 Kn5Source::Launch{};
             kn5Body_=launch.kind!=Kn5Source::Kind::Ovc;
+            OutRunVR::AcDebug::Load("REQUEST",SourceName());
             if(launch.kind==Kn5Source::Kind::Rejected){
                 preparation_=Preparation::Failed;
                 cpuLoadFailure_="KN5_MANAGER_SELECTION_INVALID";
+                OutRunVR::AcDebug::Load("CPU_FAILED",cpuLoadFailure_.c_str());
                 return false;
             }
             wchar_t path[MAX_PATH]{};
             if(!BuildSidecarPath(path)) {
                 if(kn5Body_)cpuLoadFailure_="KN5_GAME_ROOT_INVALID";
+                OutRunVR::AcDebug::Load("CPU_FAILED",kn5Body_?cpuLoadFailure_.c_str():"OVC_GAME_ROOT_INVALID");
                 preparation_=Preparation::Failed;
                 return false;
             }
@@ -472,8 +486,12 @@ class GpuOwner final {
                         if(kn5&&!ResolveAssettoKn5(pathCopy,body,config,result.error,readAsset,launch))
                             return result;
                         const std::wstring source=kn5?body.wstring():pathCopy;
-                        if(!ReadFile(source.c_str(),bytes,kn5)) {
-                            result.error=kn5?"KN5_MISSING_OR_READ_FAILED":"OVC_MISSING_OR_READ_FAILED";
+                        std::uint64_t observedBytes=0;
+                        if(!ReadFile(source.c_str(),bytes,kn5,36u,MaxSidecarBytes,kn5?&observedBytes:nullptr)) {
+                            if(kn5&&observedBytes>MaxSidecarBytes)
+                                result.error="KN5_BODY_TOO_LARGE_BYTES_"+std::to_string(observedBytes)+
+                                             "_MAX_"+std::to_string(MaxSidecarBytes);
+                            else result.error=kn5?"KN5_MISSING_OR_READ_FAILED":"OVC_MISSING_OR_READ_FAILED";
                             return result;
                         }
                         if(kn5){
@@ -536,11 +554,13 @@ class GpuOwner final {
                 return result;
             });
             preparation_=Preparation::Reading;
+            OutRunVR::AcDebug::Load("CPU_READING",SourceName());
             }catch(...){
                 // Thread/resource exhaustion must become a visible stock
                 // fallback, not a permanently attempted but COLD selection.
                 preparation_=Preparation::Failed;
                 cpuLoadFailure_=kn5Body_?"KN5_CPU_WORKER_START_FAILED":"OVC_CPU_WORKER_START_FAILED";
+                OutRunVR::AcDebug::Load("CPU_FAILED",cpuLoadFailure_.c_str());
             }
             return false;
         }
@@ -552,6 +572,7 @@ class GpuOwner final {
         if(!result.parsed) {
             cpuLoadFailure_=std::move(result.error);
             if(cpuLoadFailure_.empty())cpuLoadFailure_=kn5Body_?"KN5_PARSE_UNKNOWN":"OVC_PARSE_UNKNOWN";
+            OutRunVR::AcDebug::Load("CPU_FAILED",cpuLoadFailure_.c_str());
             preparation_=Preparation::Failed;
             return false;
         }
@@ -559,12 +580,14 @@ class GpuOwner final {
             float validatedLift=0.f;
             if(!ComputeExternalFloorLift(0.22f,result.lowest,validatedLift)) {
                 cpuLoadFailure_=kn5Body_?"KN5_INVALID_FLOOR_ENVELOPE":"OVC_INVALID_FLOOR_ENVELOPE";
+                OutRunVR::AcDebug::Load("CPU_FAILED",cpuLoadFailure_.c_str());
                 preparation_=Preparation::Failed;
                 return false;
             }
         } else if(!std::isfinite(result.lowest) ||
                   result.lowest < -10.f || result.lowest > 10.f) {
             cpuLoadFailure_="OVC_INVALID_DASHBOARD_ENVELOPE";
+            OutRunVR::AcDebug::Load("CPU_FAILED",cpuLoadFailure_.c_str());
             preparation_=Preparation::Failed;
             return false;
         }
@@ -576,6 +599,7 @@ class GpuOwner final {
         normalRepairStats_=result.normalStats;
         loaded_=true;
         preparation_=Preparation::CpuReady;
+        OutRunVR::AcDebug::Load("CPU_READY",SourceName());
         return true;
     }
     bool EnsureGpu(IDirect3DDevice9* dev) {
@@ -591,6 +615,7 @@ class GpuOwner final {
             meshes_.reserve(cpu_.meshes.size());
             textures_.resize(cpu_.textures.size(),nullptr);
             preparation_=Preparation::Uploading;
+            OutRunVR::AcDebug::Load("GPU_UPLOADING",SourceName());
         }
         const auto generation=gpuGeneration_;
         const auto current=[&](){return gpuGeneration_==generation&&owner_==dev&&!gpuRetirementDepth_;};
@@ -735,6 +760,7 @@ class GpuOwner final {
         }
         if(!current())return false;
         preparation_=Preparation::Ready;
+        OutRunVR::AcDebug::Load("GPU_READY",MaterialModeName());
         return true;
     }
     const DashboardBinding* DashboardFor(const GpuMesh& mesh) const noexcept {
@@ -1000,6 +1026,12 @@ public:
             return owner_==device&&device?RejectGpu(device):false;
         }
     }
+    bool PrepareManagedMono(IDirect3DDevice9* device,unsigned char id,float& lift) noexcept {
+        return device&&SelectionMatches(FerrariModelSlot::GenericId,id)&&
+            // SafeFloorLift drives asynchronous cold selection. The KN5 source
+            // flag is initially false; reading it first permanently blocks I/O.
+            SafeFloorLift(0.f,lift)&&UsesKn5Cockpit()&&EnsureResources(device);
+    }
     // Call exactly once from the verified original player world-render scope.
     // The existing Quest/R26 D3D9 renderer remains the sole stereo owner and
     // duplicates these fixed-function DrawIndexedPrimitive calls per eye.
@@ -1057,7 +1089,9 @@ public:
         else if(!isolated->Current())return result;
         // A stale/invalid ticket must not consume retry budget or start
         // any expensive DDS/mesh preparation.
-        if(!device || expectedNativeFrame==0 || expectedPose==0)return result;
+        const bool mono=isolated&&isolated->desktop;
+        if(!device||!expectedNativeFrame||(mono?(expectedPose||phase!=IsolatedMeshPass::All||
+            !UsesKn5Cockpit()||role_!=SidecarRole::Vehicle):!expectedPose))return result;
         if(!isolated) {
             if(!stereoRetry_.AllowNativeAttempt())return result;
             if(!EnsureResources(device))return result;
@@ -1854,6 +1888,21 @@ public:
 inline GpuOwner& GlobalGpu() noexcept {static GpuOwner owner{SidecarRole::Vehicle};return owner;}
 inline GpuOwner& GlobalDashboardGpu() noexcept {
     static GpuOwner owner{SidecarRole::DashboardOverlay};return owner;
+}
+inline AcMode AcLaunchMode() noexcept {
+    static const auto value=[](){
+        wchar_t mode[3]{},enabled[2]{};
+        return AcRequested(Kn5LaunchValue(L"OUTRUN_AC_MODE",mode),
+            Kn5LaunchValue(L"OUTRUN_AC_ALL_VIEWS",enabled));
+    }();
+    return value;
+}
+inline bool AcStereoMode() noexcept {return AcLaunchMode()==AcMode::Stereo;}
+inline bool AcDesktopMode() noexcept {return AcLaunchMode()==AcMode::Desktop;}
+inline bool AcManagerSource(int model) noexcept {
+    if(model<0||model>=30||AcLaunchMode()==AcMode::Off)return false;
+    return ReadKn5Launch(true,static_cast<unsigned char>(model)).kind==Kn5Source::Kind::Manager&&
+        PbrExternalStereoProbeActive()&&!FixedFunctionExternalStereoProbeActive();
 }
 } // OutRunVR::DinoSidecar
 
