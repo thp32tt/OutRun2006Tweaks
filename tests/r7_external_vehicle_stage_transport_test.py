@@ -5124,6 +5124,7 @@ struct Device {
 int main(){
  unsigned cases=0;
  for(bool witnessPbr:{false,true})for(unsigned fault=0;fault<8;++fault){
+  constexpr bool acVisual=false; // legacy state matrix; AC has a separate four-slot fixture
   Device physical;auto* device=&physical;
   auto current=[&](){return physical.live;};
 ''' + sampling + r'''
@@ -5327,6 +5328,7 @@ struct Device {
 };
 struct GpuDrawResult {struct {bool stateMayBeDirty=false,stateRestored=false;} receipt;};
 GpuDrawResult runCapture(Device* device,bool pbrReady_,bool applyFault=false){
+ struct {bool acVisual=false;} cpu_;
  GpuDrawResult result{};
  const bool isolated=true;
  const auto originalWriter=OutRunVR::InternalWvp::Serial();

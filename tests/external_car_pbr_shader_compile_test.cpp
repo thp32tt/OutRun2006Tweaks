@@ -18,7 +18,8 @@ int main() {
     };
     const Shader shaders[]{
         {"PBR_VERTEX",PbrShaders::VertexHlsl(),"mainVS","vs_3_0"},
-        {"PBR_PIXEL",PbrShaders::PixelHlsl(),"mainPS","ps_3_0"}
+        {"PBR_PIXEL",PbrShaders::PixelHlsl(),"mainPS","ps_3_0"},
+        {"AC_PIXEL",PbrShaders::PixelHlsl(true),"mainPS","ps_3_0"}
     };
     for(const auto& shader:shaders) {
         ID3DBlob* bytes=nullptr;
@@ -45,16 +46,18 @@ int main() {
         bytes->Release();
     }
     // Exercise the actual process-shared asynchronous compiler as well.
-    PbrShaders::Prewarm();
-    auto status=PbrShaders::BytecodePreparation();
+    for (bool ac : {false, true}) {
+    PbrShaders::Prewarm(ac);
+    auto status=PbrShaders::BytecodePreparation(ac);
     for(unsigned i=0;i<3000&&status==PbrShaders::Preparation::Pending;++i){
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        status=PbrShaders::BytecodePreparation();
+        status=PbrShaders::BytecodePreparation(ac);
     }
     if(status!=PbrShaders::Preparation::Ready)return 2;
     PbrShaders body,dash;
     body.Release();dash.Release(); // GPU retirement must not discard bytecode.
-    if(PbrShaders::BytecodePreparation()!=PbrShaders::Preparation::Ready)return 3;
-    std::puts("PBR_ASYNC_SHARED_BYTECODE_PASS");
+    if(PbrShaders::BytecodePreparation(ac)!=PbrShaders::Preparation::Ready)return 3;
+    }
+    std::puts("PBR_ASYNC_SHARED_BYTECODE_PASS AC_SEPARATE_SM3_BYTECODE_PASS");
     return 0;
 }

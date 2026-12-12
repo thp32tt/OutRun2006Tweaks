@@ -1,8 +1,8 @@
 ﻿#Requires -Version 5.1
-# UI by default. -List: read-only catalog. -Car <leaf> -Slot <id> or -Stock:
+# UI by default. -List: read-only catalog. -Car <leaf> -Slot <id> [-Skin <leaf>] or -Stock:
 # check only unless -Launch is explicitly supplied. Never persist a selection.
 [CmdletBinding()]
-param([switch]$List, [string]$Car, [string]$Slot, [switch]$Stock, [switch]$Launch)
+param([switch]$List, [string]$Car, [string]$Slot, [string]$Skin, [switch]$Stock, [switch]$Launch)
 $ErrorActionPreference='Stop'
 $ManagerRoot=[IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\','/')
 $ManagerSlots=@(
@@ -102,6 +102,34 @@ function Test-ManagerName([string]$Leaf) {
            $Leaf -notmatch '\A(collider|aux|prn|con|nul|com[0-9]|lpt[0-9])\z'
 }
 
+# A skin is one original AC directory name, never a path or a command token.
+function Test-ManagerSkinName([string]$Leaf) {
+    return $Leaf -cmatch '\A[A-Za-z0-9_-](?:[A-Za-z0-9_. -]{0,94}[A-Za-z0-9_-])?\z' -and
+           $Leaf -notmatch '\A(aux|prn|con|nul|com[0-9]|lpt[0-9])(?: *\.|\z)'
+}
+
+function Get-ManagerSkins([string]$Leaf) {
+    if(!(Test-ManagerName $Leaf)){return}
+    $catalog=Get-ManagerCatalog
+    if(!$catalog){return}
+    $car=Get-ManagerEntry (Join-Path $catalog $Leaf) $true
+    $path=Join-Path $car.FullName 'skins'
+    if(!(Test-Path -LiteralPath $path)){return}
+    $root=Get-Item -LiteralPath $path -Force
+    if(!$root.PSIsContainer -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+       $root.FullName.Length -ge 260){return}
+    # Also account for files and links when detecting ambiguous Windows names.
+    $found=@{}
+    foreach($entry in Get-ChildItem -LiteralPath $root.FullName -Force){
+        if(!(Test-ManagerSkinName $entry.Name)){continue}
+        $key=$entry.Name.ToLowerInvariant()
+        if($found.ContainsKey($key) -or !$entry.PSIsContainer -or $entry.FullName.Length -ge 260 -or
+           ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)){$found[$key]=$null}
+        else{$found[$key]=$entry.Name}
+    }
+    $found.Values | Where-Object {$_} | Sort-Object
+}
+
 function Get-ManagerCars {
     $dir=Get-ManagerCatalog
     if(!$dir){return}
@@ -139,7 +167,7 @@ function Assert-ManagerInputs([string]$Catalog,[string]$Leaf) {
     if(!$gauge.Length -or $gauge.Length -gt $limit){throw '계기판 데이터 파일 크기를 확인하세요.'}
 }
 
-function New-ManagerProcess([string]$Leaf,[string]$Id,[switch]$Stock) {
+function New-ManagerProcess([string]$Leaf,[string]$Id,[string]$Skin,[switch]$Stock) {
     Assert-ManagerCopy
     $p=[Diagnostics.ProcessStartInfo]::new()
     $p.FileName=[IO.Path]::Combine([Environment]::SystemDirectory,'cmd.exe')
@@ -159,6 +187,12 @@ function New-ManagerProcess([string]$Leaf,[string]$Id,[switch]$Stock) {
     }else{
         Assert-ManagerCar $Leaf $Id
         Assert-ManagerInstall 'RUN-FERRARI16-V003-PBR-TRACE.cmd'
+        if($Skin){
+            if(!(Test-ManagerSkinName $Skin) -or @(Get-ManagerSkins $Leaf) -cnotcontains $Skin){
+                throw '선택한 차량에 해당 스킨 폴더가 없습니다. 목록을 새로 고치세요.'
+            }
+            $child['OUTRUN_VR_ASSETTO_KN5_SKIN']=$Skin
+        }
         $child['OUTRUN_VR_ASSETTO_KN5_CAR']=$Leaf
         $child['OUTRUN_VR_ASSETTO_KN5_SLOT']=$Id
         $p.Arguments='/d /v:off /c .\RUN-FERRARI16-V003-PBR-TRACE.cmd ac-kn5-manager'
@@ -176,6 +210,19 @@ function Start-ManagerChild($Info) {
             throw "실행 거부 ($($proc.ExitCode)). 기존 게임과 VR 호스트를 닫고 콘솔 메시지를 확인하세요."
         }
     }finally{$proc.Dispose()}
+}
+
+function Update-ManagerSkins($Window) {
+    $box=$Window.Controls['Skins']
+    $box.Items.Clear()
+    [void]$box.Items.Add('KN5 기본 외형 (스킨 없음)')
+    $box.SelectedIndex=0
+    $box.Enabled=$false
+    $car=$Window.Controls['Cars'].SelectedItem
+    if($car){
+        foreach($leaf in Get-ManagerSkins $car){[void]$box.Items.Add($leaf)}
+        $box.Enabled=$box.Items.Count -gt 1
+    }
 }
 
 function Update-ManagerCatalog($Window) {
@@ -200,6 +247,7 @@ function Update-ManagerCatalog($Window) {
         $Window.Controls['Play'].Enabled=$true
         $Window.Controls['Status'].Text="차량 폴더 $count개 · 실행 후 게임에서 오른쪽에 고른 차량을 선택하세요."
     }else{
+        Update-ManagerSkins $Window
         $Window.Controls['Status'].Text='차량 폴더를 연 뒤 원본 AC 차량 폴더를 넣고 새로 고침을 누르세요.'
     }
 }
@@ -214,7 +262,7 @@ function New-ManagerForm {
     $f.FormBorderStyle='FixedDialog'
     $f.MaximizeBox=$false
     $f.Font=[Drawing.Font]::new('Malgun Gothic',10)
-    $f.ClientSize=[Drawing.Size]::new(686,352)
+    $f.ClientSize=[Drawing.Size]::new(686,415)
     $f.AutoScaleMode='Font'
     function Place($Kind,$Name,$Text,$X,$Y,$W,$H){
         $c=New-Object ('System.Windows.Forms.'+$Kind)
@@ -236,14 +284,24 @@ function New-ManagerForm {
     $slots.SelectedIndex=2
     $folder=Place Button Open '차량 폴더 열기' 22 131 150 34
     $refresh=Place Button Reload '새로 고침' 182 131 154 34
-    $null=Place Label Note '폴더 이름: 영문·숫자·밑줄·하이픈 (최대 96자). 미지원 모델은 순정으로 표시됩니다.' 22 181 644 30
-    $status=Place Label Status '' 22 214 644 57
+    $null=Place Label SkinLabel '3. 선택한 AC 차량의 스킨' 376 131 286 25
+    $skins=Place ComboBox Skins '' 376 160 286 32
+    $skins.DropDownStyle='DropDownList'
+    $skins.DropDownWidth=500
+    $null=Place Label SkinHelp '원본 차량의 skins 폴더에서 선택합니다. 기본 외형은 KN5 안의 텍스처를 사용합니다.' 22 205 644 28
+    $null=Place Label Note '차량 폴더 이름: 영문·숫자·밑줄·하이픈 (최대 96자). 미지원 모델은 순정으로 표시됩니다.' 22 233 644 30
+    $status=Place Label Status '' 22 270 644 55
     $status.ForeColor=[Drawing.Color]::MidnightBlue
-    $stock=Place Button Stock '순정 외형으로 VR 실행' 22 285 265 43
-    $play=Place Button Play '선택한 차량으로 VR 실행' 303 285 359 43
+    $stock=Place Button Stock '순정 외형으로 VR 실행' 22 350 265 43
+    $play=Place Button Play '선택한 차량으로 VR 실행' 303 350 359 43
     $play.BackColor=[Drawing.Color]::FromArgb(20,73,141)
     $play.ForeColor=[Drawing.Color]::White
     $play.FlatStyle='Flat'
+    $cars.Add_SelectedIndexChanged({
+        $win=$this.FindForm()
+        try {Update-ManagerSkins $win}
+        catch {$win.Controls['Status'].Text=$_.Exception.Message}
+    })
     $folder.Add_Click({
         try {
             $info=[Diagnostics.ProcessStartInfo]::new((Get-ManagerCatalog -Create))
@@ -265,7 +323,9 @@ function New-ManagerForm {
                 $text='순정 외형으로 VR 실행을 요청했습니다.'
             }else{
                 $selected=$ManagerSlots[$win.Controls['Slots'].SelectedIndex]
-                $plan=New-ManagerProcess ($win.Controls['Cars'].SelectedItem) ([string]$selected.Id)
+                $skinBox=$win.Controls['Skins']
+                $skinLeaf=if($skinBox.SelectedIndex -gt 0){[string]$skinBox.SelectedItem}else{''}
+                $plan=New-ManagerProcess ($win.Controls['Cars'].SelectedItem) ([string]$selected.Id) -Skin $skinLeaf
                 $text="게임에서 $($selected.Name) 차량을 고르세요. 모델 적용 결과는 게임에서 확인하세요."
             }
             Start-ManagerChild $plan
@@ -279,16 +339,16 @@ function New-ManagerForm {
     return $f
 }
 
-$selection=$PSBoundParameters.ContainsKey('Car') -or $PSBoundParameters.ContainsKey('Slot')
+$selection=$PSBoundParameters.ContainsKey('Car') -or $PSBoundParameters.ContainsKey('Slot') -or $PSBoundParameters.ContainsKey('Skin')
 if(($List -and ($selection -or $Stock -or $Launch)) -or ($Stock -and $selection)){
-    throw 'Use -List, -Stock or -Car <folder> -Slot <id> separately.'
+    throw 'Use -List, -Stock or -Car <folder> -Slot <id> [-Skin <folder>] separately.'
 }
 if($List){
     [pscustomobject]@{Cars=@(Get-ManagerCars); Slots=$ManagerSlots} | ConvertTo-Json -Depth 4 -Compress
 }elseif($selection -or $Stock -or $Launch){
-    $plan=New-ManagerProcess $Car $Slot -Stock:$Stock
+    $plan=New-ManagerProcess $Car $Slot -Skin $Skin -Stock:$Stock
     if($Launch){Start-ManagerChild $plan}
-    else{[pscustomobject]@{Car=$Car;Slot=$Slot;Stock=[bool]$Stock;Checked='FILES_ONLY'} | ConvertTo-Json -Compress}
+    else{[pscustomobject]@{Car=$Car;Slot=$Slot;Skin=[string]$Skin;Stock=[bool]$Stock;Checked='FILES_ONLY'} | ConvertTo-Json -Compress}
 }else{
     Assert-ManagerCopy
     $window=New-ManagerForm

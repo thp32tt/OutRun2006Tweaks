@@ -33,8 +33,13 @@ SOFTWARE.
 #include "external_car_pbr_normal_math.hpp"
 #include "external_car_kn5_gauges.hpp"
 #include <map>
+#include <functional>
+#include <string_view>
 
 namespace OutRunVR::DinoSidecar {
+enum class Kn5OverrideResult { Missing, Found, Rejected };
+using Kn5TextureOverride=std::function<Kn5OverrideResult(
+    std::string_view,std::vector<std::uint8_t>&,std::string&)>;
 namespace Kn5Detail {
 
 // Never advance before validating the entire field, including on x86.
@@ -174,9 +179,63 @@ inline bool ReadDiffuse(const Picture& p,bool glass,Texture& t) {
     copy[28]=1;
     return ParseDds(copy.data(),copy.size(),t,false,DdsSource::Kn5);
 }
+// Visual mode keeps every authored A8L8 texel, including the smaller mips.
+inline Texture ExpandWindowA8L8(const Picture& p,std::size_t budget) {
+    const auto n=p.size-128u;
+    Check(budget>=128 && n<=(budget-128)/2,"KN5_GPU_LIMIT");
+    Texture t;
+    t.width=U32(p.data+16);t.height=U32(p.data+12);
+    t.mips=(std::max)(1u,U32(p.data+28));t.format=TextureFormat::ARGB32;
+    t.dds.resize(128+n*2u);
+    std::copy_n(p.data,128,t.dds.data());
+    auto put=[&](unsigned at,unsigned value){
+        for(unsigned j=0;j<4;++j)t.dds[at+j]=std::uint8_t(value>>(8*j));
+    };
+    put(8,0x100fu|(t.mips>1?0x20000u:0));put(20,t.width*4u);put(28,t.mips);
+    put(80,0x41);put(88,32);put(92,0xff0000);put(96,0xff00);put(100,0xff);
+    put(104,0xff000000u);put(108,t.mips>1?0x401008u:0x1000u);
+    for(std::size_t j=0;j<n;j+=2) {
+        auto* d=t.dds.data()+128+2*j;
+        d[0]=d[1]=d[2]=p.data[128+j];d[3]=p.data[129+j];
+    }
+    return t;
+}
+// A fully opaque diffuse on named window geometry can conceal the road.
+// Inspect actual base-level texels, not BC endpoints/padding alone. This is
+// an admission check, not a claim about what the user sees through the pane.
+inline bool HasWindowAlpha(const Texture& t) noexcept {
+    const auto* pixels=t.dds.data()+128;
+    if(t.format==TextureFormat::ARGB32) {
+        for(std::size_t j=0;j<std::size_t(t.width)*t.height;++j)
+            if(pixels[j*4+3]<255)return true;
+        return false;
+    }
+    const unsigned stride=t.format==TextureFormat::DXT1?8:16;
+    for(unsigned y=0;y<t.height;y+=4)for(unsigned x=0;x<t.width;x+=4,pixels+=stride){
+        if(t.format==TextureFormat::DXT1 && U16(pixels)>U16(pixels+2))continue;
+        unsigned a[8]{};
+        std::uint64_t codes=0;
+        if(t.format==TextureFormat::DXT5){
+            a[0]=pixels[0];a[1]=pixels[1];
+            const unsigned divisor=a[0]>a[1]?7:5;
+            for(unsigned k=1;k<divisor;++k)
+                a[k+1]=((divisor-k)*a[0]+k*a[1])/divisor;
+            if(divisor==5){a[6]=0;a[7]=255;}
+            for(unsigned k=0;k<6;++k)codes|=std::uint64_t(pixels[2+k])<<(8*k);
+        }
+        for(unsigned j=0;j<4 && y+j<t.height;++j)for(unsigned i=0;i<4 && x+i<t.width;++i){
+            const auto k=j*4+i;
+            if(t.format==TextureFormat::DXT1 && ((pixels[4+j]>>(i*2))&3u)==3u)return true;
+            if(t.format==TextureFormat::DXT3 && ((pixels[k/2]>>(4*(k%2)))&15u)!=15u)return true;
+            if(t.format==TextureFormat::DXT5 && a[(codes>>(3*k))&7u]!=255u)return true;
+        }
+    }
+    return false;
+}
 struct Material {
-    std::string diffuse;
-    bool window=false,alpha=false,broken=false;
+    std::string diffuse,normal,maps,detail;
+    AcMaterial::Params params;
+    bool window=false,alpha=false,broken=false,multiMap=false,alphaTested=false,blended=false;
 };
 inline bool WindowName(const std::string& name) {
     for(const auto* key:{"windscreen","windshield","glass","window","vetro","vetri"})
@@ -207,6 +266,11 @@ inline Texture Swatch(bool glass) {
 class Parser {
     Reader r;
     Model model;
+    const Kn5TextureOverride* overrides=nullptr; // non-null selects the visual profile
+    struct ResolvedTexture { unsigned index;bool windowOnly,windowChecked; };
+    std::map<std::string,ResolvedTexture> visualTextures;
+    // A KN5 material may also occur on a transparent/opaque node or ordinary/window mesh.
+    std::map<unsigned,unsigned> visualMaterials;
     Kn5Gauges::Profile* gauges=nullptr;
     std::map<std::string,Picture> pictures;
     std::vector<Material> materials;
@@ -248,6 +312,70 @@ class Parser {
         if(index==MaxMaterials)index=publish(Swatch(glass));
         return index;
     }
+    unsigned visualTexture(const std::string& name,bool window) {
+        auto it=visualTextures.find(name);
+        if(it==visualTextures.end()){
+            std::vector<std::uint8_t> replacement;
+            std::string error;
+            Kn5OverrideResult status=Kn5OverrideResult::Missing;
+            // Other identifiers may still be embedded texture keys; do not send
+            // them to an external source or silently reinterpret their extension.
+            if(*overrides && (Kn5Gauges::SafeName(name,".dds")||Kn5Gauges::SafeName(name,".png"))){
+                status=(*overrides)(name,replacement,error);
+                if(status==Kn5OverrideResult::Rejected)
+                    throw Rejection{error.empty()?"KN5_VISUAL_OVERRIDE_REJECTED":error};
+            }
+            Picture p{};
+            if(status==Kn5OverrideResult::Found){
+                p={replacement.data(),replacement.size()};
+            }else{
+                Check(status==Kn5OverrideResult::Missing,"KN5_VISUAL_OVERRIDE_STATUS");
+                const auto embedded=pictures.find(name);
+                if(embedded==pictures.end())throw Rejection{"KN5_VISUAL_MISSING_TEXTURE: "+name};
+                p=embedded->second;
+            }
+            Check(p.size>=128 && p.size<=MaxGpuPayloadBytes-gpuBytes,"KN5_VISUAL_TEXTURE_SIZE");
+            const bool windowOnly=ValidWindowA8L8(p);
+            Check(!windowOnly||window,"KN5_VISUAL_A8L8_WINDOW_ONLY");
+            Texture t;
+            if(windowOnly)t=ExpandWindowA8L8(p,MaxGpuPayloadBytes-gpuBytes);
+            else if(!ReadDiffuse(p,false,t))throw Rejection{"KN5_VISUAL_UNSUPPORTED_DDS: "+name};
+            it=visualTextures.emplace(name,ResolvedTexture{publish(std::move(t)),windowOnly,false}).first;
+        }
+        auto& cached=it->second;
+        Check(!cached.windowOnly||window,"KN5_VISUAL_A8L8_WINDOW_ONLY");
+        if(window&&!cached.windowChecked){
+            Check(HasWindowAlpha(model.textures[cached.index]),"KN5_VISUAL_WINDOW_FULLY_OPAQUE");
+            cached.windowChecked=true;
+        }
+        return cached.index;
+    }
+    unsigned appendMaterial(const AcMaterial::Material& desc) {
+        Check(model.acMaterials.size()<MaxMaterials,"KN5_VISUAL_MATERIAL_LIMIT");
+        const auto index=static_cast<unsigned>(model.acMaterials.size());
+        model.acMaterials.push_back(desc);
+        return index;
+    }
+    unsigned visualMaterial(unsigned id,bool window,bool blended) {
+        const auto key=id*4u+unsigned(window)*2u+unsigned(blended);
+        const auto it=visualMaterials.find(key);
+        if(it!=visualMaterials.end())return it->second;
+        const auto& source=materials[id];
+        AcMaterial::Material d;
+        d.params=source.params;d.blended=blended;d.alphaTested=source.alphaTested;
+        if(!source.diffuse.empty())d.diffuse=visualTexture(source.diffuse,window);
+        else {
+            auto& index=window?glassSwatch:opaqueSwatch;
+            if(index==MaxMaterials)index=publish(window?Swatch(true):Kn5GearDetail::SolidInk({{255,255,255}}));
+            d.diffuse=index;
+        }
+        if(!source.normal.empty())d.normal=visualTexture(source.normal,false);
+        // txMaps is specular/exponent/reflection, NOT AO/roughness/metalness.
+        if(source.multiMap && !source.maps.empty())d.maps=visualTexture(source.maps,false);
+        if(source.multiMap && source.params.useDetail && !source.detail.empty())
+            d.detail=visualTexture(source.detail,false);
+        return visualMaterials.emplace(key,appendMaterial(d)).first->second;
+    }
     void tables() {
         const auto textures=r.count(1024);
         for(unsigned i=0;i<textures;++i) {
@@ -266,23 +394,46 @@ class Parser {
             const auto name=r.token(),shader=r.token();
             mat.window=shader=="kswindscreen" || WindowName(name);
             mat.broken=shader=="ksbrokenglass";
+            mat.multiMap=shader.rfind("ksperpixelmultimap",0)==0;
             const auto blend=r.byte();
             Check(blend<=2,"KN5_BLEND");
             const bool tested=r.flag();
             mat.alpha=blend!=0 || tested;
+            mat.alphaTested=tested||blend==2;
+            mat.blended=blend==1;
             r.word(); // depth mode is not mapped to independent render states
             const auto values=r.count(256);
             for(unsigned j=0;j<values;++j) {
-                r.token();
-                for(unsigned k=0;k<10;++k)r.real();
+                const auto key=r.token();
+                float v[10]{};
+                for(float& f:v)f=r.real();
+                if(overrides){
+                    AcMaterial::SetScalar(mat.params,key,v[0]);
+                    if(key=="ksemissive"){
+                        // The populated float4 RGB takes precedence over float3, then float2.
+                        const float* c=v+3;
+                        if(v[6]!=0 || v[7]!=0 || v[8]!=0)c=v+6;
+                        else if(v[3]==0 && v[4]==0 && v[5]==0) {
+                            AcMaterial::SetEmission(mat.params,v[1],v[2],0);continue;
+                        }
+                        AcMaterial::SetEmission(mat.params,c[0],c[1],c[2]);
+                    }
+                }
             }
             const auto slots=r.count(64);
             for(unsigned j=0;j<slots;++j) {
                 const auto slot=r.token();r.word();
                 auto picture=r.token();
-                if(slot=="txdiffuse") {
-                    Check(mat.diffuse.empty() && !picture.empty(),"KN5_DIFFUSE_ID");
-                    mat.diffuse=std::move(picture);
+                std::string* target=nullptr;
+                if(slot=="txdiffuse")target=&mat.diffuse;
+                else if(overrides && slot=="txnormal")target=&mat.normal;
+                else if(overrides && slot=="txmaps" && mat.multiMap)target=&mat.maps;
+                else if(overrides && slot=="txdetail" && mat.multiMap && mat.params.useDetail)
+                    target=&mat.detail;
+                if(target){
+                    Check(target->empty() && !picture.empty(),
+                          slot=="txdiffuse"?"KN5_DIFFUSE_ID":"KN5_VISUAL_SLOT_ID");
+                    *target=std::move(picture);
                 }
             }
             materials.push_back(std::move(mat));
@@ -336,9 +487,9 @@ class Parser {
         const bool glass=mat.window || WindowName(name);
         // Approximate other alpha/cutout surfaces with the sorted blended
         // pass. Decals cannot on their own satisfy the window requirement.
-        const bool blended=glass || mat.alpha || transparent;
+        const bool blended=glass || (overrides?mat.blended:mat.alpha) || transparent;
         m.name=(blended?"EXT_GLASS_":"EXT_OPAQUE_")+std::to_string(nodes);
-        m.material=texture(mat,glass);
+        m.material=overrides?visualMaterial(id,glass,blended):texture(mat,glass);
         if(owner>=0) {
             Check(!glass,"KN5_GAUGE_WINDOW_SURFACE");
             gauges->bind(owner,model);
@@ -363,7 +514,8 @@ class Parser {
         for(unsigned i=0;i<children;++i)node(world,active,depth+1u,owner);
     }
 public:
-    Parser(const std::uint8_t* bytes,std::size_t size):r{bytes,size}{}
+    Parser(const std::uint8_t* bytes,std::size_t size,const Kn5TextureOverride* source=nullptr)
+        :r{bytes,size},overrides(source){}
     Model read(Kn5Gauges::Profile* profile=nullptr) {
         gauges=profile;
         Check(std::memcmp(r.take(6),"sc6969",6)==0,"KN5_SIGNATURE");
@@ -377,7 +529,24 @@ public:
         Check(hasWindow,"KN5_NO_WINDOW");
         float lift=0;
         Check(ComputeExternalFloorLift(0.f,floorY,lift),"KN5_FLOOR_ENVELOPE");
-        if(gauges)gauges->finish(model,gpuBytes,floorY);
+        if(gauges){
+            const auto firstGlyph=model.meshes.size();
+            gauges->finish(model,gpuBytes,floorY);
+            if(overrides && firstGlyph<model.meshes.size()){
+                // Gear helper publishes only one monochrome ink texture for all gears.
+                // Its original mesh.material is a texture ID, not a visual material ID.
+                AcMaterial::Material ink;
+                ink.diffuse=model.meshes[firstGlyph].material;
+                ink.params.ambient=1.f;ink.params.diffuse=0.f;
+                Check(ink.diffuse<model.textures.size(),"KN5_VISUAL_GEAR_TEXTURE");
+                const auto id=appendMaterial(ink);
+                for(auto i=firstGlyph;i<model.meshes.size();++i){
+                    Check(model.meshes[i].material==ink.diffuse,"KN5_VISUAL_GEAR_TEXTURE");
+                    model.meshes[i].material=id;
+                }
+            }
+        }
+        model.acVisual=overrides!=nullptr;
         model.highQuality=true; // HQ buffer layout; no PBR claim
         return std::move(model);
     }
@@ -413,6 +582,24 @@ inline bool ParseExternalKn5(const std::uint8_t* bytes,std::size_t size,
     } catch(const Kn5Detail::Rejection& e) {
         failure=e.reason;
     } catch(...) {
+        failure="KN5_RESOURCE";
+    }
+    return false;
+}
+// Explicit visual opt-in. Missing skin entries try the embedded source;
+// an explicitly rejected/read-but-invalid replacement never falls through.
+inline bool ParseExternalKn5Visual(const std::uint8_t* bytes,std::size_t size,
+                                   Model& out,std::string& failure,const Kn5DataFiles& files,
+                                   const Kn5TextureOverride& overrides={}) {
+    try {
+        Kn5Detail::Check(bytes && size>=10 && size<=MaxSidecarBytes,"KN5_FILE_SIZE");
+        Kn5Gauges::Profile profile(files);
+        out=Kn5Detail::Parser(bytes,size,&overrides).read(&profile);
+        failure.clear();
+        return true;
+    } catch(const Kn5Detail::Rejection& e){
+        failure=e.reason;
+    } catch(...){
         failure="KN5_RESOURCE";
     }
     return false;

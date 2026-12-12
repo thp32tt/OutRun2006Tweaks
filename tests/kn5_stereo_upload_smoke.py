@@ -5,7 +5,7 @@ root=Path(__file__).resolve().parents[1]
 game=(Path(sys.argv[1]) if len(sys.argv)>1 else root)/"src/vr/game"
 gpu=(game/"dino_external_d3d9.hpp").read_text()
 def between(s,a,b): return s[s.index(a):s.index(b,s.index(a))]
-tests=root/'tests'
+tests=game.parents[2]/'tests'
 draw=(tests/'r7_external_vehicle_stage_transport_test.py').read_text().split('# Execute the entire real DrawNativeScene')[1].split("'''")
 worker=(tests/'external_car_kn5_worker_test.py').read_text().split('test = r')[1].split("'''")
 asset=(game.parents[2]/'tests/external_car_kn5_test.cpp').read_text()
@@ -32,7 +32,9 @@ struct Resource {
  int UnlockRect(unsigned){return Unlock();}
 };
 """).replace(' Physical p{};Resource fvfDecl',r"""
- unsigned allocations=0,failAt=0,blocksUpdated=0;
+ bool shaderFail=false;
+ Resource shaderVS{0,501},shaderPS{0,502};
+ unsigned shaderAttempts=0,allocations=0,failAt=0,blocksUpdated=0;
  std::array<Resource,256> staged{};
  int make(Resource** r){
   assert(*r==nullptr);if(++allocations==failAt)return E_FAIL;
@@ -60,13 +62,28 @@ struct Resource {
   assert(fmt==D3DFMT_INDEX16);return CreateVertexBuffer(bytes,0,0,0,r,nullptr);
  }
  Physical p{};Resource fvfDecl""")
+# R7's older OVC device has only three texture stages and two pixel registers.
+# Allocate the AC hardware slots also, including sentinels above the owned range.
+mock=mock.replace("std::array<Resource*,3> tex", "std::array<Resource*,4> tex").replace(
+    "std::array<std::array<DWORD,128>,3> sample","std::array<std::array<DWORD,128>,4> sample").replace(
+    "std::array<float,8> pc", "std::array<float,32> pc")
 mock+=r"""
- enum class Preparation {Pending,Ready};
- void Release(){}
- static void Prewarm(){assert(false);}
- Preparation Ensure(IDirect3DDevice9*){assert(false);return Preparation::Pending;}
+ enum class Preparation {Pending,Ready,Failed};
+ void Release(){
+  if(vs_)vs_->Release();
+  if(ps_)ps_->Release();
+  vs_=ps_=nullptr;
+ }
+ static void Prewarm(bool ac=false){assert(ac);}
+ Preparation Ensure(IDirect3DDevice9* d,bool ac=false){
+  assert(ac&&!vs_&&!ps_);++d->shaderAttempts;
+  if(d->shaderFail)return Preparation::Failed;
+  vs_=&d->shaderVS;ps_=&d->shaderPS;++vs_->refs;++ps_->refs;
+  return Preparation::Ready;
+ }
 """+pbr+draw[5]+r"""
-bool FixedFunctionExternalStereoProbeActive(){return true;}
+bool fixedProbe=true;
+bool FixedFunctionExternalStereoProbeActive(){return fixedProbe;}
 """
 src=draw[1]+worker[1]+'\n#include "external_car_mesh_upload.hpp"\n'+fixture+enums+mock+owner+"\n}\n"+r"""
 struct Capture {
@@ -110,10 +127,12 @@ struct Capture {
     }};
  }
 };
+void managedSmoke();
 int main(int argc,char** argv){
  assert(argc==2);game=argv[1];
- auto dir=game/"ExternalCars"/"AssettoCorsa"/"Cars"/"MyCar";fs::create_directories(dir/"data");
- selectedSlot=L"2";selectedCar=L"MyCar";mode=L"1";
+ // The explicit F50 (no manager slot/car) remains the fixed-function control.
+ auto dir=game/"ExternalCars"/"AssettoCorsa"/"F50"/"MyCar";fs::create_directories(dir/"data");
+ selectedSlot=selectedCar=selectedSkin=nullptr;mode=L"1";
  unsigned cases=0,pairs=0;
  for(unsigned version:{5u,6u})for(bool digital:{false,true})for(bool dxt3:{false,DXT3_PRESENT}){
   GaugeFixture g(version);
@@ -176,12 +195,181 @@ int main(int argc,char** argv){
   }
  }
  std::cout<<"KN5_ACTUAL_OWNER_UPLOAD_TO_DRAW_PASS "<<cases<<" scenarios, "<<pairs<<" mock stereo pairs, "<<cases<<" right glass vetoes, device reset reupload OK\n";
+ managedSmoke();
 }
 """
+src+=r"""
+// Run the same child worker, checked texture staging, OVC-compatible owner and
+// DrawNativeScene used by the manager. No real D3D device or HMD is involved.
+struct MaterialEye {
+ IDirect3DDevice9& d;GpuOwner& owner;unsigned eye,gear;bool skin,digital;
+ std::uint64_t generation;
+ unsigned fault=0,verified=0,paint=0,pane=0,cutout=0,decal=0,ink=0,animated=0;
+ std::vector<D3DMATRIX> worlds{};
+ bool live(){return owner.CandidateResourceCurrent(&d,FerrariModelSlot::GenericId,17,generation,9);}
+ HRESULT inspect(UINT v,UINT n,void* mat,IsolatedEyeRaster::MaterialCheck check) {
+  assert(live()&&check&&check(mat));
+  auto& p=d.p;
+  // Model a caller changing physical state after original owner setup. None
+  // of these right-eye changes may receive the final material witness.
+  if(fault){
+   switch(fault){
+    case 1: p.tex[3]=&d.shaderPS;break;
+    case 2: p.pc[20]+=.75f;break;
+    case 3: p.sample[3][D3DSAMP_ADDRESSU]=0xbeef;break;
+    case 4: return E_FAIL;
+    default: assert(false);
+   }
+   assert(!check(mat));return E_FAIL;
+  }
+  assert(p.vs==&d.shaderVS&&p.ps==&d.shaderPS);
+  assert(p.vb&&p.ib&&p.tex[0]&&p.vb->buf.size()==v*sizeof(Vertex)&&p.ib->buf.size()==n*3u*2u);
+  for(unsigned i=0;i<n*3u;++i)assert(U16(p.ib->buf.data()+2*i)<v);
+  auto& w=p.matrix[D3DTS_WORLD];worlds.push_back(w);
+  const float x=eye?.032f:-.032f;
+  assert(p.matrix[D3DTS_VIEW].m[3][0]==x&&p.pc[4]==-x&&p.pc[5]==0.f&&p.pc[6]==0.f);
+  assert(!std::memcmp(p.vc.data(),&w.m[0][0],sizeof(D3DMATRIX)));
+  assert(p.vc[16+12]==x&&p.vc[32+11]==-1.f);
+  const bool blend=p.raster[D3DRS_ALPHABLENDENABLE]==TRUE;
+  assert(p.raster[D3DRS_ZWRITEENABLE]==(blend?FALSE:TRUE));
+  assert(p.raster[D3DRS_SRCBLEND]==D3DBLEND_SRCALPHA&&p.raster[D3DRS_DESTBLEND]==D3DBLEND_INVSRCALPHA);
+  assert(p.pc[19]==(blend?1.f:0.f)&&p.pc[23]==0.f);
+  for(unsigned slot=0;slot<4;++slot){
+   assert(p.sample[slot][D3DSAMP_MINFILTER]==D3DTEXF_LINEAR);
+   assert(p.sample[slot][D3DSAMP_ADDRESSU]==D3DTADDRESS_WRAP);
+   assert(p.sample[slot][D3DSAMP_SRGBTEXTURE]==FALSE);
+  }
+  const auto& t=*p.tex[0];const auto& bytes=t.levels.at(0);
+  if(t.format==D3DFMT_DXT1){
+   assert(v==3&&n==1&&bytes.at(0)==(skin?0xdd:0x55)&&bytes.at(8)==0xdd);
+   if(p.pc[2]==.75f){
+    assert(!blend&&p.pc[7]==-1.f);
+    for(unsigned i=1;i<=3;++i){
+     assert(p.tex[i]&&p.tex[i]->format==D3DFMT_DXT1&&p.pc[11+i]==1.f);
+     assert(p.tex[i]->levels.at(0).at(0)==0x11u*(i+1u));
+    }
+    assert(p.pc[15]==7.f&&p.pc[20]==.4f&&p.pc[21]==.5f&&p.pc[22]==.6f);
+    ++paint;if(w.m[0][1]!=0.f)++animated;
+   }else{
+    assert(p.pc[2]==.125f&&p.pc[7]==.5f);
+    if(blend)++decal;else ++cutout;
+   }
+  }else{
+   assert(t.format==D3DFMT_A8R8G8B8);
+   if(blend){
+    assert(p.pc[7]==.25f&&v==3&&n==1);
+    // Test the actual four luminance/alpha texels with staging row padding.
+    const std::uint32_t expected[]={0x06121212u,0xffa5a5a5u,0x34484848u,0x56efefefu};
+    for(unsigned i=0;i<4;++i)
+     assert(U32(bytes.data()+t.pitch.at(0)*(i/2)+4*(i%2))==expected[i]);
+    ++pane;
+   }else{
+    assert(digital&&U32(bytes.data())==0xffff8018u&&p.pc[0]==1.f&&p.pc[1]==0.f);
+    unsigned dots=0;for(auto row:Kn5GearDetail::Pixels[gear])for(int i=0;i<3;++i)dots+=(row>>i)&1;
+    assert(n==2*dots);++ink;
+   }
+  }
+  if(t.format!=D3DFMT_DXT1||p.pc[2]!=.75f){
+   for(int i=1;i<=3;++i)assert(!p.tex[i]&&p.pc[11+i]==0.f);
+  }
+  ++verified;return S_OK;
+ }
+ IsolatedEyeRaster raster(){return {this,[](void* p) noexcept{return static_cast<MaterialEye*>(p)->live();},
+  [](void* p) noexcept{return static_cast<MaterialEye*>(p)->live();},
+  [](void* p,UINT v,UINT n,void* m,IsolatedEyeRaster::MaterialCheck check) noexcept {
+   return static_cast<MaterialEye*>(p)->inspect(v,n,m,check);
+  }};}
+};
+void managedSmoke(){
+ const auto dir=game/"ExternalCars"/"AssettoCorsa"/"Cars"/"MyCar";
+ fs::create_directories(dir/"data");fs::create_directories(dir/"skins"/"Red");
+ auto save=[](const fs::path& path,const Bytes& b){
+  std::ofstream(path,std::ios::binary).write(reinterpret_cast<const char*>(b.data()),b.size());
+ };
+ Fixture base;Bytes overlay(base.b.begin()+base.dds,base.b.begin()+base.dds+136);
+ overlay[128]=0xdd;save(dir/"skins"/"Red"/"Car.dds",overlay);
+ selectedSlot=L"2";selectedCar=L"MyCar";mode=L"1";
+ unsigned pairs=0,vetoes=0,retries=0,meshes=0;
+ for(unsigned version:{5u,6u})for(bool digital:{false,true})for(bool skin:{false,true}){
+  const VisualFixture car(version);
+  std::ofstream(dir/"data"/"analog_instruments.ini")<<car.analog;
+  std::ofstream(dir/"data"/"digital_instruments.ini")<<(digital?car.digital:"");
+  save(dir/"MyCar.kn5",car.b);selectedSkin=skin?L"Red":nullptr;
+  for(unsigned fault=0;fault<=4;++fault){
+   IDirect3DDevice9 d;Resource stock{0,200};d.p.vb=d.p.ib=d.p.vs=d.p.ps=d.p.decl=&stock;
+   d.p.tex.fill(&stock);d.p.freq={3,4};d.p.sample[3].fill(0x1234);d.p.vc.fill(42.f);d.p.pc.fill(-111.f);
+   const Physical before=d.p;const auto slot=FerrariModelSlot::GenericId;
+   {
+    GpuOwner body;assert(body.SelectSidecar(slot,17)&&body.SelectionMatches(slot,2));
+    reads=0;float lift=0;assert(!body.SafeFloorLift(0,lift));
+    for(int i=0;i<5000&&!body.SafeFloorLift(0,lift);++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    assert(body.Loaded()&&reads==1&&lift==.035f);
+    auto upload=[&](){
+     for(int i=0;i<64;++i){const bool ok=body.EnsureResources(&d);
+      assert(body.ReadyForCandidateSeed(&d,slot,17)==ok);if(ok)return true;
+     }return false;
+    };
+    // A held fixed-function flag or failed SM3 preparation must not silently
+    // draw only the original base colour. On reset the same CPU model recovers.
+    fixedProbe=true;assert(!upload()&&std::string(body.LastLoadFailureName())=="KN5_VISUAL_REQUIRES_SHADER_ROUTE");
+    assert(!d.shaderAttempts&&!d.allocations);
+    body.OnDeviceReset();fixedProbe=false;d.shaderFail=true;
+    assert(!upload()&&std::string(body.LastLoadFailureName())=="KN5_AC_SHADER_UNAVAILABLE"&&d.shaderAttempts==1);
+    for(auto& r:d.staged)assert(!r.refs&&!r.locked);
+    body.OnDeviceReset();d.shaderFail=false;
+    assert(upload()&&body.AllowIsolatedCandidateSeed(9)&&d.shaderAttempts==2);
+    assert(std::string(body.MaterialModeName())=="KN5_AC_MATERIAL_SHADER"&&body.HasGlassMeshes());
+    auto gen=body.CandidateResourceGeneration(&d,slot,17);assert(gen);
+    const unsigned count=fault?1u:8u;
+    for(unsigned gear=0;gear<count;++gear){
+     const auto sample=SanitizeDashboardTelemetry(112.5f,3100,gear);
+     assert(body.Kn5DashboardReady(sample));
+     MaterialEye left{d,body,0,gear,skin,digital,gen};
+     MaterialEye right{d,body,1,gear,skin,digital,gen};
+     D3DMATRIX world{},view{},proj{};for(int i=0;i<4;++i)world.m[i][i]=view.m[i][i]=proj.m[i][i]=1.f;
+     world.m[3][1]=lift;proj.m[2][3]=-1.f;
+     for(auto pass:{IsolatedMeshPass::OpaqueOnly,IsolatedMeshPass::GlassOnly}){
+      for(auto* eye:{&left,&right}){
+       const bool fail=eye==&right&&fault&&pass==IsolatedMeshPass::GlassOnly;
+       eye->fault=fail?fault:0;view.m[3][0]=eye->eye?.032f:-.032f;
+       auto raster=eye->raster();const unsigned old=eye->verified;
+       const auto result=body.DrawNativeScene(&d,world,view,proj,sample,0,12,7,0,&raster,pass);
+       assert(result.isolatedEyeComplete==!fail&&result.receipt.stateRestored&&!result.receipt.stateMayBeDirty);
+       assert(result.receipt.submittedMeshes==eye->verified-old&&before.Same(d.p));
+       assert(!stock.refs&&!d.fvfDecl.refs);
+      }
+     }
+     for(auto* eye:{&left,&right}){
+      assert(eye->paint==3&&eye->animated==2&&eye->cutout==1&&eye->ink==digital);
+      assert(eye->pane==(eye==&right&&fault?0u:1u)&&eye->decal==eye->pane);
+      meshes+=eye->verified;
+     }
+     if(!fault){
+      assert(left.worlds.size()==right.worlds.size()&&!memcmp(left.worlds.data(),right.worlds.data(),left.worlds.size()*sizeof(D3DMATRIX)));
+      ++pairs;
+     }else ++vetoes;
+    }
+    body.OnDeviceReset();assert(!body.CandidateResourceCurrent(&d,slot,17,gen,9));
+    assert(!d.shaderVS.refs&&!d.shaderPS.refs);
+    for(auto& r:d.staged)assert(!r.refs&&!r.locked);
+    assert(upload()&&reads==1&&body.AllowIsolatedCandidateSeed(10)&&body.CandidateResourceGeneration(&d,slot,17)!=gen);
+    ++retries;
+   }
+   assert(!d.shaderVS.refs&&!d.shaderPS.refs);
+   for(auto& r:d.staged)assert(!r.refs&&!r.locked);
+  }
+ }
+ std::cout<<"KN5_MANAGED_MATERIAL_UPLOAD_DRAW_PASS "<<pairs<<" mock stereo pairs, "<<meshes
+   <<" verified mesh calls, "<<vetoes<<" vetoed right-eye passes, "<<retries<<" reset/reuploads\n";
+}
+"""
+
 dxt='void useDxt3(' in fixture
 src=src.replace('false,DXT3_PRESENT','false,true' if dxt else 'false').replace('DXT3_REWRITE','if(dxt3)useDxt3(g);' if dxt else '')
 with tempfile.TemporaryDirectory() as tmp:
     cpp=Path(tmp)/'kn5stereo.cpp';exe=cpp.with_suffix('')
     cpp.write_text(src)
-    subprocess.run(['g++','-std=c++17','-O1','-Wall','-Wextra','-Werror','-pedantic','-pthread','-I',str(game),str(cpp),'-o',str(exe)],check=True)
+    mini=Path(tmp)/'miniz.o'
+    subprocess.run(['gcc','-O2','-c',str(game.parents[2]/'external/miniz/miniz.c'),'-o',str(mini)],check=True)
+    subprocess.run(['g++','-std=c++17','-O1','-Wall','-Wextra','-Werror','-pedantic','-pthread','-I',str(game),str(cpp),str(mini),'-o',str(exe)],check=True)
     subprocess.run([str(exe),tmp],check=True)

@@ -48,15 +48,16 @@ inline Resource* ResolveExternalTexture(const std::vector<Resource*>& resources,
 // separately. An unsuccessful setter never publishes a cached state.
 template<class Resource>
 struct ExternalTextureBindCache {
-    std::array<Resource*,3> bound{};
-    std::array<bool,3> known{};
+    std::array<Resource*,4> bound{};
+    std::array<bool,4> known{};
+    unsigned activeSlots=3;
     void Invalidate() noexcept {known.fill(false);bound.fill(nullptr);}
     // Setter success and a cache hit prove intent, not the actual D3D slot.
     // Read only the active external material slots at the raw raster edge.
     // A null normal/ORM binding is part of the exact material identity.
     template<class Current,class Read>
     bool Verify(unsigned mask,Current current,Read read) const noexcept {
-        if(mask!=1u&&mask!=7u)return false;
+        if((mask!=1u&&mask!=7u&&mask!=15u)||activeSlots>known.size()||mask>=(1u<<activeSlots))return false;
         for(unsigned slot=0;slot<known.size();++slot){
             if(!(mask&(1u<<slot)))continue;
             if(!known[slot]||!current()||!read(slot,bound[slot])||!current())return false;
@@ -65,7 +66,7 @@ struct ExternalTextureBindCache {
     }
     template<class Current,class Setter>
     bool Bind(unsigned slot,Resource* resource,bool isolated,Current current,Setter set) noexcept {
-        if(slot>=known.size()||!current())return false;
+        if(slot>=known.size()||slot>=activeSlots||!current())return false;
         if(isolated&&known[slot]&&bound[slot]==resource)return true;
         if(!set(slot,resource)||!current()){Invalidate();return false;}
         known[slot]=true;bound[slot]=resource;return true;
@@ -77,7 +78,7 @@ struct ExternalTextureBindCache {
 enum class ExternalTextureRestoreResult { Exact, Repaired, Dirty };
 template<class Resource>
 class ExternalTextureRestoreWitness {
-    std::array<Resource*,3> saved_{};
+    std::array<Resource*,4> saved_{};
     unsigned known_=0;
     bool captured_=false,started_=false;
     void Release() noexcept {
@@ -93,15 +94,16 @@ class ExternalTextureRestoreWitness {
         return ok&&current();
     }
 public:
+    unsigned activeSlots=3;
     ExternalTextureRestoreWitness()=default;
     ExternalTextureRestoreWitness(const ExternalTextureRestoreWitness&)=delete;
     ExternalTextureRestoreWitness& operator=(const ExternalTextureRestoreWitness&)=delete;
     ~ExternalTextureRestoreWitness(){Release();}
     template<class Current,class Get>
     bool CaptureRetained(Current current,Get get) noexcept {
-        if(started_)return false;
+        if(started_||activeSlots>saved_.size()||!activeSlots)return false;
         started_=true;
-        for(unsigned slot=0;slot<saved_.size();++slot){
+        for(unsigned slot=0;slot<activeSlots;++slot){
             if(!current()||!get(slot,&saved_[slot])||!current())return false;
             ++known_;
         }
@@ -128,14 +130,15 @@ public:
     }
     auto Identity() const noexcept {return saved_;}
     template<class Current,class Get>
-    static bool VerifyIdentity(const std::array<Resource*,3>& expected,Current current,Get get) noexcept {
-        for(unsigned slot=0;slot<expected.size();++slot)
+    static bool VerifyIdentity(const std::array<Resource*,4>& expected,Current current,Get get,unsigned active=3) noexcept {
+        if(active>expected.size())return false;
+        for(unsigned slot=0;slot<active;++slot)
             if(!Match(slot,expected[slot],current,get))return false;
         return current();
     }
     template<class Current,class Get>
     bool Verify(Current current,Get get) const noexcept {
-        return captured_&&VerifyIdentity(saved_,current,get);
+        return captured_&&VerifyIdentity(saved_,current,get,known_);
     }
     // Keep the acquired stock refs until every independent owner has
     // recovered. A later shader/constant setter can alter this binding.
@@ -144,7 +147,7 @@ public:
         using Result=ExternalTextureRestoreResult;
         if(!captured_)return Result::Dirty;
         bool repaired=false,failed=false;
-        for(unsigned slot=0;slot<saved_.size();++slot){
+        for(unsigned slot=0;slot<known_;++slot){
             if(!current()){failed=true;break;}
             if(Match(slot,saved_[slot],current,get))continue;
             repaired=true;
@@ -161,10 +164,11 @@ public:
         using Result=ExternalTextureRestoreResult;
         if(!captured_)return Result::Dirty;
         const auto expected=saved_;
+        const auto count=known_;
         const auto result=Recover(current,get,set);
         ReleaseCapture();
         bool verified=true;
-        for(unsigned slot=0;slot<expected.size();++slot)
+        for(unsigned slot=0;slot<count;++slot)
             if(!Match(slot,expected[slot],current,get))verified=false;
         return verified&&current()?result:Result::Dirty;
     }

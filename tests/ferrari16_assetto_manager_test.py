@@ -85,7 +85,7 @@ class ManagerSelection(unittest.TestCase):
     def run_ps(self, *args, script=PS, ok=True):
         flags = ['-STA'] if os.name == 'nt' else []
         env = dict(os.environ)
-        env.update({PREFIX+'SLOT':'999', PREFIX+'CAR':'bad', PREFIX+'TEST':'1'})
+        env.update({PREFIX+'SLOT':'999', PREFIX+'CAR':'bad', PREFIX+'TEST':'1', PREFIX+'SKIN':'inherited'})
         result = subprocess.run([SHELL, '-NoProfile', '-NonInteractive', *flags,
             '-File', str(self.game/script), *args], env=env, cwd=self.base,
             capture_output=True, timeout=30)
@@ -104,6 +104,73 @@ class ManagerSelection(unittest.TestCase):
             self.assertEqual((r['Car'], str(r['Slot'])), (name, slot))
         self.assertFalse(self.receipt.exists())
         self.assertEqual(before, {p:p.read_bytes() for p in self.game.rglob('*') if p.is_file()})
+
+    def test_selected_original_skin_does_not_edit_car_or_escape_to_another_car(self):
+        name = '01 Rosso.2'
+        self.paint = self.car/'skins'/name
+        self.paint.mkdir(parents=True)
+        (self.paint/'body.dds').write_bytes(b'original')
+        (self.car/'skins'/'bad&name').mkdir()
+        (self.other/'skins'/'Different').mkdir(parents=True)
+        before = {p:p.read_bytes() for p in self.catalog.rglob('*') if p.is_file()}
+        a = ('-Car', self.car.name, '-Slot', '2')
+        r = json.loads(self.run_ps(*a, '-Skin', name))
+        self.assertEqual((r['Skin'],r['Checked']), (name, 'FILES_ONLY'))
+        self.assertEqual(json.loads(self.run_ps(*a))['Skin'], '')
+        self.assertEqual(before, {p:p.read_bytes() for p in self.catalog.rglob('*') if p.is_file()})
+        # Validate at launch, not just when populating the UI.
+        probe = self.game/'skin-probe.ps1'
+        probe.write_text(r'''
+. (Join-Path $PSScriptRoot 'MANAGE-ASSETTO-CARS.ps1') -List | Out-Null
+$ok=New-ManagerProcess 'Car_1-X' '2' -Skin '01 Rosso.2'
+if($ok.EnvironmentVariables['OUTRUN_VR_ASSETTO_KN5_SKIN'] -cne '01 Rosso.2' -or
+   $ok.Arguments -cne '/d /v:off /c .\RUN-FERRARI16-V003-PBR-TRACE.cmd ac-kn5-manager'){throw 'selection'}
+foreach($p in @((New-ManagerProcess 'Car_1-X' '2'), (New-ManagerProcess -Stock))){
+    if($p.EnvironmentVariables.ContainsKey('OUTRUN_VR_ASSETTO_KN5_SKIN')){throw 'stale child skin'}
+}
+if($env:OUTRUN_VR_ASSETTO_KN5_SKIN -cne 'inherited'){throw 'caller environment changed'}
+if((@(Get-ManagerSkins 'Car_1-X') -join '|') -cne '01 Rosso.2'){throw 'unexpected skin'}
+foreach($bad in '../Different','Different','01 rosso.2','bad&name','X:one','NUL.ext','.hidden','trail.'){
+    $refused=$false
+    try {$null=New-ManagerProcess 'Car_1-X' '2' -Skin $bad} catch {$refused=$true}
+    if(!$refused){throw "unsafe/absent: $bad"}
+}
+'SKIN_OK'
+''', encoding='ascii')
+        self.assertIn(b'SKIN_OK', self.run_ps(script=probe.name))
+        self.run_ps('-Stock','-Skin',name,ok=False)
+        self.assertFalse(self.receipt.exists())
+
+    def test_case_collision_is_not_selectable(self):
+        root=self.car/'skins'
+        (root/'Blue').mkdir(parents=True)
+        if (root/'BLUE').exists():
+            self.skipTest('Case-insensitive directory cannot hold ambiguous entries')
+        (root/'BLUE').mkdir()
+        for leaf in ('Blue','BLUE'):
+            self.run_ps('-Car',self.car.name,'-Slot','2','-Skin',leaf,ok=False)
+
+    def test_reparse_skin_and_skin_root_never_followed(self):
+        outside = self.base/'outside'
+        (outside/'Alias').mkdir(parents=True)
+        root = self.car/'skins'
+        root.mkdir()
+        for link, target, name in [(root/'Alias', outside, 'Alias'), (root, outside, 'Alias')]:
+            if link == root:
+                root.rmdir()
+            if os.name == 'nt':
+                subprocess.run(['cmd.exe','/d','/c','mklink','/J', str(link), str(target)],
+                               capture_output=True, check=True)
+            else:
+                link.symlink_to(target, target_is_directory=True)
+            try:
+                self.run_ps('-Car',self.car.name,'-Slot','2','-Skin',name,ok=False)
+                self.run_ps('-Car',self.car.name,'-Slot','2')
+            finally:
+                if os.name == 'nt':
+                    link.rmdir()
+                else:
+                    link.unlink()
 
     def test_refuse_malformed_or_alias_without_launch(self):
         for car, slot in [('Car_1-X', '17'), ('Car_1-X', '02'), ('Car_1-X','2&echo'),
@@ -231,13 +298,15 @@ class Receipt {
         if (args.Length == 0) return;  // Optional host prewarm, no hardware.
         var lines = new List<string>(args);
         foreach (var name in new[] {"LAUNCH", "ASSETTO_KN5_CAR", "ASSETTO_KN5_SLOT",
-                "ASSETTO_KN5_TEST", "EXTERNAL_FIXED_FUNCTION_TEST", "EXTERNAL_PBR_STEREO_TEST"})
+                "ASSETTO_KN5_TEST", "ASSETTO_KN5_SKIN", "EXTERNAL_FIXED_FUNCTION_TEST", "EXTERNAL_PBR_STEREO_TEST"})
             lines.Add(name + "=" + Environment.GetEnvironmentVariable("OUTRUN_VR_" + name));
         File.WriteAllLines("receipt.partial", lines);
         File.Move("receipt.partial", "receipt.txt");
     }
 }
 ''',encoding='ascii')
+        (self.other/'skins'/'Blue.92').mkdir(parents=True)
+        (self.car/'skins'/'Blue.92').mkdir(parents=True)
         exe = self.game/'OR2006C2C.exe'
         subprocess.run([str(csc), '/nologo', '/target:winexe', '/out:'+str(exe), str(probe)],
                        cwd=self.base, timeout=30, check=True)
@@ -255,7 +324,12 @@ try {
     $f.Opacity=0
     $f.ShowInTaskbar=$false
     $f.Show()
+    $skins=$f.Controls['Skins']
+    if($null -eq $skins -or $skins.Items.Count -ne 2 -or $skins.SelectedIndex -ne 0){throw 'skin UI'}
+    $skins.SelectedIndex=1
     $f.Controls['Cars'].SelectedItem='other'
+    if($skins.SelectedIndex -ne 0 -or $skins.Items.Count -ne 2){throw 'skin from previous car'}
+    $skins.SelectedItem='Blue.92'
     $f.Controls['Slots'].SelectedIndex=$Index
     $f.Controls[$Button].PerformClick()
     $path=Join-Path $PSScriptRoot 'receipt.txt'
@@ -274,6 +348,7 @@ try {
                               '-VR.ExternalFerrariTest='+enabled,
                               '-VR.ExternalFerrariNativeCallbackReplacement='+enabled,
                               'ASSETTO_KN5_CAR=' + ('other' if slot else ''),
+                              'ASSETTO_KN5_SKIN='+('Blue.92' if slot else ''),
                               'ASSETTO_KN5_SLOT='+slot, 'ASSETTO_KN5_TEST='+('1' if slot else ''),
                               'EXTERNAL_FIXED_FUNCTION_TEST='+('1' if slot else '0'),
                               'EXTERNAL_PBR_STEREO_TEST=0'):

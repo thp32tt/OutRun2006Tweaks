@@ -31,6 +31,7 @@ enum class Kind { Ovc, F50Folder, Manager, Rejected };
 struct Launch {
     Kind kind=Kind::Ovc;
     std::array<wchar_t,97> car{};
+    std::array<wchar_t,97> skin{};
 };
 inline bool ManagedLeaf(std::wstring_view name) noexcept {
     if(name.empty()||name.size()>96u)return false;
@@ -47,9 +48,10 @@ inline bool ManagedLeaf(std::wstring_view name) noexcept {
              s[3]>=L'0'&&s[3]<=L'9');
 }
 inline Launch Choose(const wchar_t* mode,const wchar_t* slot,const wchar_t* car,
-                     bool generic,unsigned char id) noexcept {
+                     bool generic,unsigned char id,const wchar_t* skin=nullptr) noexcept {
     const bool enabled=mode&&std::wstring_view(mode)==L"1";
     if(!slot&&!car){
+        if(skin)return {Kind::Rejected,{}};
         if(mode&&!enabled&&std::wstring_view(mode)!=L"0")return {Kind::Rejected,{}};
         return {UseAssettoF50Kn5(enabled,true,generic,id)?Kind::F50Folder:Kind::Ovc,{}};
     }
@@ -67,6 +69,13 @@ inline Launch Choose(const wchar_t* mode,const wchar_t* slot,const wchar_t* car,
        CanonicalFerrariExternalCarId(id)!=requested)return {Kind::Rejected,{}};
     Launch result{Kind::Manager,{}};
     std::copy_n(car,std::wcslen(car),result.car.begin());
+    if(skin){
+        // A supplied empty string denotes an invalid/oversized Windows env
+        // read; the manager omits this variable for the embedded default.
+        const std::wstring_view name(skin);
+        if(name.empty()||name.size()>=result.skin.size())return {Kind::Rejected,{}};
+        std::copy(name.begin(),name.end(),result.skin.begin());
+    }
     return result;
 }
 inline std::wstring Fold(std::wstring name) {

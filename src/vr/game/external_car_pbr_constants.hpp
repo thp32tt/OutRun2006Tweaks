@@ -7,38 +7,41 @@ namespace OutRunVR::DinoSidecar {
 // register values separately from D3DSBT_ALL and from shader identity.
 struct ExternalPbrConstantState {
     std::array<float,60> vertex{};
-    std::array<float,8> pixel{};
+    std::array<float,24> pixel{};
+    unsigned pixelRegisters=2;
     bool vertexCaptured=false,pixelCaptured=false;
     template<class Current,class Device>
     bool Capture(Current current,Device* device) noexcept {
         vertexCaptured=pixelCaptured=false;
+        if(pixelRegisters!=2&&pixelRegisters!=6)return false;
         vertexCaptured=current()&&device->GetVertexShaderConstantF(0,vertex.data(),15)>=0&&current();
         if(!vertexCaptured)return false;
-        pixelCaptured=current()&&device->GetPixelShaderConstantF(0,pixel.data(),2)>=0&&current();
+        pixelCaptured=current()&&device->GetPixelShaderConstantF(0,pixel.data(),pixelRegisters)>=0&&current();
         return pixelCaptured;
     }
     template<class Current,class Device>
     bool VerifyCaptured(Current current,Device* device) const noexcept {
-        std::array<float,60> v{};std::array<float,8> p{};
+        std::array<float,60> v{};std::array<float,24> p{};
         return current()&&(!vertexCaptured||
             (device->GetVertexShaderConstantF(0,v.data(),15)>=0&&current()&&
                 std::memcmp(v.data(),vertex.data(),sizeof(float)*v.size())==0))&&
-            (!pixelCaptured||(device->GetPixelShaderConstantF(0,p.data(),2)>=0&&current()&&
-                std::memcmp(p.data(),pixel.data(),sizeof(float)*p.size())==0))&&current();
+            (!pixelCaptured||(device->GetPixelShaderConstantF(0,p.data(),pixelRegisters)>=0&&current()&&
+                std::memcmp(p.data(),pixel.data(),sizeof(float)*pixelRegisters*4)==0))&&current();
     }
     template<class Current,class Device>
     void RecoverCaptured(Current current,Device* device) const noexcept {
         if(VerifyCaptured(current,device)||!current())return;
         if(vertexCaptured&&current())device->SetVertexShaderConstantF(0,vertex.data(),15);
-        if(pixelCaptured&&current())device->SetPixelShaderConstantF(0,pixel.data(),2);
+        if(pixelCaptured&&current())device->SetPixelShaderConstantF(0,pixel.data(),pixelRegisters);
     }
     bool Same(const ExternalPbrConstantState& expected) const noexcept {
         return std::memcmp(vertex.data(),expected.vertex.data(),sizeof(float)*vertex.size())==0&&
-            std::memcmp(pixel.data(),expected.pixel.data(),sizeof(float)*pixel.size())==0;
+            std::memcmp(pixel.data(),expected.pixel.data(),sizeof(float)*pixelRegisters*4)==0;
     }
     template<class Current,class Device>
     bool Verify(Current current,Device* device) const noexcept {
         ExternalPbrConstantState actual;
+        actual.pixelRegisters=pixelRegisters;
         return actual.Capture(current,device)&&actual.Same(*this);
     }
     // A corrective write is never an exact restore receipt. Attempt both
@@ -48,7 +51,7 @@ struct ExternalPbrConstantState {
         if(Verify(current,device))return true;
         if(current()){
             device->SetVertexShaderConstantF(0,vertex.data(),15);
-            if(current())device->SetPixelShaderConstantF(0,pixel.data(),2);
+            if(current())device->SetPixelShaderConstantF(0,pixel.data(),pixelRegisters);
         }
         return false;
     }

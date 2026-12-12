@@ -12,6 +12,7 @@
 #include <future>
 #include <chrono>
 #include <vector>
+#include "external_car_ac_material.hpp"
 #include "external_car_pbr_eye_math.hpp"
 #include "external_car_pbr_normal_math.hpp"
 
@@ -19,7 +20,7 @@ namespace OutRunVR::DinoSidecar {
 class PbrShaders final {
     IDirect3DVertexShader9* vs_=nullptr;
     IDirect3DPixelShader9* ps_=nullptr;
-    bool attempted_=false;
+    bool attempted_=false,acVariant_=false;
     std::uint64_t generation_=1;
     static constexpr const char* VertexSource() noexcept {
         return R"HLSL(
@@ -182,7 +183,7 @@ float4 mainPS(PixelIn input) : COLOR0 {
     };
     // D3DCompile is CPU-only. Share immutable bytecode across body/dashboard
     // and every Reset; never move device/COM shader creation off render thread.
-    static Bytecode CompileBytecode() {
+    static Bytecode CompileBytecode(bool ac) {
         struct Resources {
             HMODULE dll=nullptr;
             ID3DBlob *vs=nullptr,*ps=nullptr,*errors=nullptr;
@@ -205,7 +206,8 @@ float4 mainPS(PixelIn input) : COLOR0 {
             nullptr,nullptr,"mainVS","vs_3_0",flags,0,&r.vs,&r.errors);
         if(r.errors){r.errors->Release();r.errors=nullptr;}
         if(FAILED(hr)||!r.vs)return {};
-        hr=compile(PixelSource(),std::strlen(PixelSource()),"DinoPbrPS",
+        const auto pixel=PixelHlsl(ac);
+        hr=compile(pixel,std::strlen(pixel),ac?"ExternalAcPS":"DinoPbrPS",
             nullptr,nullptr,"mainPS","ps_3_0",flags,0,&r.ps,&r.errors);
         if(FAILED(hr)||!r.ps)return {};
         Bytecode code{};
@@ -219,28 +221,34 @@ float4 mainPS(PixelIn input) : COLOR0 {
         if(!copy(r.vs,code.vs)||!copy(r.ps,code.ps))return {};
         return code;
     }
-    static const std::shared_future<Bytecode>& SharedBytecode() {
+    template<bool Ac>
+    static const std::shared_future<Bytecode>& VariantBytecode() {
         static const auto task=std::async(std::launch::async,[]{
-            try{return CompileBytecode();}catch(...){return Bytecode{};}
+            try{return CompileBytecode(Ac);}catch(...){return Bytecode{};}
         }).share();
         return task;
     }
+    static const std::shared_future<Bytecode>& SharedBytecode(bool ac) {
+        return ac?VariantBytecode<true>():VariantBytecode<false>();
+    }
 public:
     enum class Preparation { Pending, Ready, Failed };
-    static void Prewarm() noexcept {
-        try{(void)SharedBytecode();}catch(...){}
+    static void Prewarm(bool ac=false) noexcept {
+        try{(void)SharedBytecode(ac);}catch(...){}
     }
     // Exposed for the Windows compiler regression without requiring a GPU.
-    static Preparation BytecodePreparation() noexcept {
+    static Preparation BytecodePreparation(bool ac=false) noexcept {
         try{
-            const auto& task=SharedBytecode();
+            const auto& task=SharedBytecode(ac);
             if(task.wait_for(std::chrono::seconds(0))!=std::future_status::ready)
                 return Preparation::Pending;
             return task.get().valid()?Preparation::Ready:Preparation::Failed;
         }catch(...){return Preparation::Failed;}
     }
     static constexpr const char* VertexHlsl() noexcept {return VertexSource();}
-    static constexpr const char* PixelHlsl() noexcept {return PixelSource();}
+    static constexpr const char* PixelHlsl(bool ac=false) noexcept {
+        return ac?AcMaterial::PixelHlsl():PixelSource();
+    }
     IDirect3DVertexShader9* VertexShader() const noexcept {return vs_;}
     IDirect3DPixelShader9* PixelShader() const noexcept {return ps_;}
     PbrShaders()=default;
@@ -254,12 +262,12 @@ public:
         if(vs)vs->Release();
         if(ps)ps->Release();
     }
-    Preparation Ensure(IDirect3DDevice9* device) noexcept {
+    Preparation Ensure(IDirect3DDevice9* device,bool ac=false) noexcept {
         if(!device)return Preparation::Failed;
-        if(attempted_)return vs_&&ps_?Preparation::Ready:Preparation::Failed;
-        const auto status=BytecodePreparation();
+        if(attempted_)return acVariant_==ac&&vs_&&ps_?Preparation::Ready:Preparation::Failed;
+        const auto status=BytecodePreparation(ac);
         if(status==Preparation::Pending)return status;
-        attempted_=true;
+        attempted_=true;acVariant_=ac;
         if(status!=Preparation::Ready)return Preparation::Failed;
         const auto generation=generation_;
         const auto current=[&](){return generation_==generation;};
@@ -267,7 +275,7 @@ public:
         if(FAILED(device->GetDeviceCaps(&caps))||!current()||
             caps.VertexShaderVersion<D3DVS_VERSION(3,0)||
             caps.PixelShaderVersion<D3DPS_VERSION(3,0))return Preparation::Failed;
-        const auto& code=SharedBytecode().get();
+        const auto& code=SharedBytecode(ac).get();
         IDirect3DVertexShader9* pendingVs=nullptr;
         IDirect3DPixelShader9* pendingPs=nullptr;
         HRESULT hr=device->CreateVertexShader(code.vs.data(),&pendingVs);

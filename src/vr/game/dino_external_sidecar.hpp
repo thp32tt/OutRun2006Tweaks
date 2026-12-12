@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 #include "external_car_dashboard.hpp"
+#include "external_car_ac_material.hpp"
 
 namespace OutRunVR::DinoSidecar {
 constexpr unsigned Groups=70, Materials=19, Vertices=21100, Triangles=38992;
@@ -71,6 +72,8 @@ struct Model {
     std::vector<Mesh> meshes;
     std::vector<Texture> textures;
     std::vector<PbrMaterial> pbrMaterials;
+    std::vector<AcMaterial::Material> acMaterials;
+    bool acVisual=false;
     std::vector<DashboardBinding> dashboardBindings;
     unsigned vertices=0,triangles=0;
     bool highQuality=false,pbrEnabled=false,dashboardEnabled=false;

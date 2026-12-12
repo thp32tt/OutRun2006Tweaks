@@ -25,6 +25,7 @@ fixtures = (kn5[kn5.index("namespace {"):kn5.index("unsigned checks=0;")] + "}\n
 test = r'''
 #include "external_car_kn5.hpp"
 #include "external_car_kn5_source.hpp"
+#include "external_car_kn5_skin.hpp"
 #include "external_car_mesh_batch.hpp"
 #include "external_car_texture_alias.hpp"
 #include "external_car_normal_repair.hpp"
@@ -41,7 +42,7 @@ constexpr std::size_t MAX_PATH=260;
 using DWORD=unsigned;
 constexpr DWORD ERROR_SUCCESS=0,ERROR_ENVVAR_NOT_FOUND=203;
 static DWORD lastError=0;
-static const wchar_t* mode=L"1",*selectedSlot=nullptr,*selectedCar=nullptr;
+static const wchar_t* mode=L"1",*selectedSlot=nullptr,*selectedCar=nullptr,*selectedSkin=nullptr;
 static DWORD GetLastError(){return lastError;}
 static void SetLastError(DWORD e){lastError=e;}
 static DWORD GetEnvironmentVariableW(const wchar_t* name,wchar_t* out,DWORD cap){
@@ -49,6 +50,7 @@ static DWORD GetEnvironmentVariableW(const wchar_t* name,wchar_t* out,DWORD cap)
     if(key==L"OUTRUN_VR_ASSETTO_KN5_TEST")value=mode;
     else if(key==L"OUTRUN_VR_ASSETTO_KN5_SLOT")value=selectedSlot;
     else if(key==L"OUTRUN_VR_ASSETTO_KN5_CAR")value=selectedCar;
+    else if(key==L"OUTRUN_VR_ASSETTO_KN5_SKIN")value=selectedSkin;
     else assert(false);
     if(!value){SetLastError(ERROR_ENVVAR_NOT_FOUND);return 0;}
     const auto n=static_cast<DWORD>(std::wcslen(value));
@@ -81,7 +83,11 @@ struct Owner {
         assert(std::this_thread::get_id()!=caller);
         const fs::path path(p);
         if(path.extension()==".kn5"||path.extension()==".ovc"){++reads;pathRead=p;}
-        else{++configs;assert(minimum==0u&&maximum<=16u*1024u*1024u);}
+        else{
+            ++configs;
+            assert(minimum==0u&&maximum<=
+                 (path.extension()==".dds"?Kn5Skin::MaxPictureBytes:16u*1024u*1024u));
+        }
         assert(strict==(path.extension()!=".ovc"));
         std::ifstream stream(path,std::ios::binary);
         bytes.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
@@ -198,7 +204,7 @@ int main(int argc,char** argv){
     const auto mapped=library/"Car_A";
     fs::create_directories(mapped/"data");
     std::ofstream(mapped/"data"/"analog_instruments.ini")<<fixture.analog;
-    save(mapped/"Car_A.kn5",fixture.b);
+    save(mapped/"Car_A.kn5",VisualFixture(6).b);
     fs::create_directory(library/"other_original");
     selectedSlot=L"2";selectedCar=L"Car_A";
     Owner missingMode;missingMode.rejected();
@@ -207,9 +213,21 @@ int main(int argc,char** argv){
         const auto label=std::to_wstring(CanonicalFerrariExternalCarId(id));
         selectedSlot=label.c_str();
         Owner current;current.selectedCarId_=id;current.check(true,true);
-        assert(reads==1&&configs==1&&pathRead==mapped/"Car_A.kn5");
+        assert(reads==1&&configs==1&&pathRead==mapped/"Car_A.kn5"&&current.cpu_.acVisual);
         Owner conflict;conflict.selectedCarId_=(id+1u)%30u;conflict.rejected();
     }
+    selectedSlot=L"2";selectedCar=L"Car_A";selectedSkin=L"Rosso Corsa";
+    Owner badSkin;badSkin.check(false,true);
+    assert(badSkin.cpuLoadFailure_=="KN5_SKINS_DIRECTORY_INVALID");
+    fs::create_directories(mapped/"skins"/"Rosso Corsa");
+    const Fixture rgb(6); Bytes red(rgb.b.begin()+rgb.dds,rgb.b.begin()+rgb.dds+136); red.at(128)=0xdd;
+    save(mapped/"skins"/"Rosso Corsa"/"CAR.dds",red);
+    Owner matchedSkin;matchedSkin.check(true,true);
+    assert(matchedSkin.cpu_.acVisual);
+    const auto paint=matchedSkin.cpu_.acMaterials[matchedSkin.cpu_.meshes[0].material].diffuse;
+    assert(matchedSkin.cpu_.textures.at(paint).dds.at(128)==0xdd);
+    assert(configs==2);
+    selectedSkin=nullptr;
     selectedSlot=L"2";selectedCar=nullptr;Owner half;half.rejected();
     selectedCar=L"";Owner empty;empty.rejected();
     selectedCar=L"Car_A";selectedSlot=L"002";Owner longSlot;longSlot.rejected();
@@ -227,6 +245,9 @@ with tempfile.TemporaryDirectory() as tmp:
     cpp = Path(tmp) / "owner.cpp"
     exe = Path(tmp) / "owner"
     cpp.write_text(test)
+    mini = Path(tmp) / "miniz.o"
+    inc = game.parents[2] / "external/miniz"
+    subprocess.run(["gcc", "-O2", "-c", str(inc / "miniz.c"), "-o", str(mini)], check=True)
     subprocess.run(["g++", "-std=c++17", "-O2", "-pedantic", "-Wall", "-Wextra", "-Werror",
-                    "-pthread", "-I", str(game), str(cpp), "-o", str(exe)], check=True)
+                    "-pthread", "-I", str(game), "-I", str(inc), str(cpp), str(mini), "-o", str(exe)], check=True)
     subprocess.run([str(exe), tmp], check=True)

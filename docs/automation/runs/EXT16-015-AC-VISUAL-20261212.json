@@ -1,0 +1,12 @@
+{
+  "task_id": "EXT16-015-AC-VISUAL",
+  "target_branch": "vr-ferrari16-ac-visual-20261212",
+  "base_head": "7d4c8bf5856bad75fe6a050fb9f5dfd4a7928a10",
+  "lane": "R26+HUD isolated Assetto visuals/skin manager, F50 first",
+  "attempt": 1,
+  "checkpoint": "C3_VALIDATE",
+  "ci_validation": "REQUIRE_EXACT_PUSH_WINDOWS_AND_PORTABLE_GATES",
+  "runtime_validation": "UNTESTED",
+  "scope_exclusions": "CSP, protected/mod-specific shaders, proprietary content, actual track cubemap or stock sun lease, skin variants outside supported textures, car animations and physically verified Quest/VDXR optics.",
+  "next_action": "Verify exact source tree, Windows HLSL/render and package verification plus portable stereo/source gates; compare two skins on a lawful local F50 at the same track position."
+}

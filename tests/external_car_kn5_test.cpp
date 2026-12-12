@@ -111,8 +111,190 @@ struct GaugeFixture : Fixture {
     set(b,d+28,4);set(b,d+84,0x33545844u);set(b,d+108,0x401008u);
     for(unsigned i=0;i<112;++i)b[d+128+i]=static_cast<std::uint8_t>(i+1);
 }
+// Real named maps and A8L8 window, shared paint texture but distinct cutout
+// material on the badge. The original Fixture intentionally has a dangling
+// txMaps reference and exercises the older diffuse-only, fixed-function API.
+struct VisualFixture : GaugeFixture {
+    explicit VisualFixture(unsigned version=6,const char* normal="Base_N.dds",
+                           const char* extra="txIgnore",bool detail=true):GaugeFixture(version) {
+        Bytes geometry(b.begin()+static_cast<std::ptrdiff_t>(root),b.end());
+        set(geometry,12,6); // two further root children after the instrument cluster
+        triangle(geometry,"Badge",2);
+        const auto decal=triangle(geometry,"TranslucentBadge",2);
+        geometry[decal.visible+1]=1;
+        const Bytes base(b.begin()+static_cast<std::ptrdiff_t>(dds),
+                         b.begin()+static_cast<std::ptrdiff_t>(dds+136));
+        b.resize(textures);put(b,5);
+        auto picture=[&](const char* id,Bytes image) {
+            put(b,1);name(b,id);put(b,static_cast<unsigned>(image.size()));
+            b.insert(b.end(),image.begin(),image.end());
+        };
+        picture("CAR.DDS",base);
+        auto image=base;image[128]=0x22;picture("Base_N.dds",image);
+        image[128]=0x33;picture("Packed.dds",image);
+        image[128]=0x44;picture("Fine.dds",image);
+        image=base;set(image,8,0x2100fu);set(image,16,2);set(image,12,2);
+        set(image,20,4);set(image,80,0x20001u);set(image,84,0);set(image,88,16);
+        set(image,92,0xff);set(image,104,0xff00);set(image,128,0xffa50612);
+        set(image,132,0x56ef3448);picture("INSIDE.DDS",image);
+        put(b,3);
+        auto prop=[&](const char* key,float v) {
+            name(b,key);real(b,v);for(int j=1;j<10;++j)real(b,0.f);
+        };
+        auto slot=[&](const char* key,unsigned reg,const char* pic) {
+            name(b,key);put(b,reg);name(b,pic);
+        };
+        name(b,"Paint");name(b,"ksPerPixelMultiMap");b.push_back(0);b.push_back(0);put(b,0);
+        put(b,4);prop("ksSpecular",.75f);prop("useDetail",detail?1.f:0.f);
+        prop("detailUVMultiplier",7.f);name(b,"ksEmissive");
+        for(float f:{0.f,1.f,2.f,.1f,.2f,.3f,.4f,.5f,.6f,0.f})real(b,f);
+        put(b,5);slot("txDiffuse",0,"car.dds");slot("txNormal",1,normal);
+        slot("txMaps",2,"Packed.dds");slot("txDetail",3,"Fine.dds");
+        slot(extra,5,"unused.dds");
+        name(b,"Pane");name(b,"ksWindscreen");b.push_back(1);b.push_back(0);put(b,0);
+        put(b,1);prop("ksAlphaRef",.25f);put(b,1);slot("txDiffuse",0,"inside.dds");
+        name(b,"Badge");name(b,"ksPerPixel");b.push_back(2);b.push_back(0);put(b,0);
+        put(b,1);prop("ksSpecular",.125f);put(b,1);slot("txDiffuse",0,"Car.DDS");
+        root=b.size();b.insert(b.end(),geometry.begin(),geometry.end());
+    }
+};
 unsigned checks=0;
 #define CHECK(expr) do {++checks;if(!(expr)){std::cerr<<"FAIL line "<<__LINE__<<": " #expr " ("<<why<<")\n";return 1;}}while(0)
+int visualChecks(std::string& why) {
+    using R=Kn5OverrideResult;
+    for(unsigned version:{5u,6u})for(bool digital:{false,true}){
+        VisualFixture v(version);
+        const auto original=v.b;
+        Kn5DataFiles live{{"analog_instruments.ini",v.analog}};
+        if(digital)live.emplace("digital_instruments.ini",v.digital);
+        Model visual;
+        std::map<std::string,unsigned> calls;
+        auto observer=[&](std::string_view ref,Bytes&,std::string&){
+            ++calls[std::string(ref)];return R::Missing;
+        };
+        CHECK(ParseExternalKn5Visual(v.b.data(),v.b.size(),visual,why,live,observer));
+        CHECK(why.empty() && v.b==original && visual.acVisual && !visual.pbrEnabled);
+        CHECK(calls.size()==5 && std::all_of(calls.begin(),calls.end(),
+              [](const auto& pair){return pair.second==1;}));
+        CHECK(visual.textures.size()==(digital?6u:5u) && visual.acMaterials.size()==(digital?5u:4u));
+        CHECK(visual.meshes.size()==(digital?14u:6u) && visual.dashboardBindings.size()==(digital?10u:2u));
+        const auto& m=visual.meshes;
+        const auto& paint=visual.acMaterials.at(m[0].material);
+        const auto& glass=visual.acMaterials.at(m[1].material);
+        const auto& badge=visual.acMaterials.at(m[4].material);
+        const auto& decal=visual.acMaterials.at(m[5].material);
+        CHECK(m[0].material==m[2].material && m[0].material==m[3].material);
+        CHECK(m[0].material!=m[4].material && m[5].material!=m[4].material);
+        CHECK(paint.diffuse==badge.diffuse && paint.diffuse==decal.diffuse);
+        CHECK(!paint.blended && !paint.alphaTested && badge.alphaTested && !badge.blended);
+        CHECK(glass.blended && !glass.alphaTested && decal.alphaTested && decal.blended);
+        CHECK(IsExternalGlassMesh(m[1]) && !IsExternalGlassMesh(m[4]) && IsExternalGlassMesh(m[5]));
+        CHECK(paint.params.specular==.75f && badge.params.specular==.125f);
+        CHECK(paint.params.useDetail && paint.params.detailTiling==7.f && glass.params.alphaRef==.25f);
+        CHECK(paint.params.emission[0]==.4f && paint.params.emission[1]==.5f &&
+              paint.params.emission[2]==.6f);
+        CHECK(visual.textures.at(paint.diffuse).dds.at(128)==0x55);
+        CHECK(visual.textures.at(paint.normal).dds.at(128)==0x22);
+        CHECK(visual.textures.at(paint.maps).dds.at(128)==0x33);
+        CHECK(visual.textures.at(paint.detail).dds.at(128)==0x44);
+        CHECK(badge.normal==~0u && badge.maps==~0u && badge.detail==~0u);
+        const auto& window=visual.textures.at(glass.diffuse);
+        CHECK(window.format==TextureFormat::ARGB32 && window.width==2 && window.height==2);
+        Texture roundtrip;
+        CHECK(ParseDds(window.dds.data(),window.dds.size(),roundtrip,false));
+        CHECK(U32(window.dds.data()+128)==0x06121212u && U32(window.dds.data()+132)==0xffa5a5a5u);
+        CHECK(U32(window.dds.data()+136)==0x34484848u && U32(window.dds.data()+140)==0x56efefefu);
+        if(digital){
+            const auto inkId=m.at(6).material;
+            for(unsigned i=6;i<14;++i)CHECK(m[i].material==inkId);
+            const auto& ink=visual.acMaterials.at(inkId);
+            CHECK(inkId!=ink.diffuse && U32(visual.textures.at(ink.diffuse).dds.data()+128)==0xffff8018u);
+            CHECK(!ink.blended && !ink.alphaTested && ink.normal==~0u && ink.maps==~0u && ink.detail==~0u);
+        }
+        Model stock;
+        CHECK(ParseExternalKn5(v.b.data(),v.b.size(),stock,why,live));
+        CHECK(!stock.acVisual && stock.acMaterials.empty() && !stock.pbrEnabled);
+        CHECK(stock.textures.size()==(digital?3u:2u));
+    }
+    VisualFixture v;
+    Model visual;
+    const Kn5DataFiles live{{"analog_instruments.ini",v.analog}};
+    auto parse=[&](const VisualFixture& f,const Kn5TextureOverride& lookup={}){
+        return ParseExternalKn5Visual(f.b.data(),f.b.size(),visual,why,live,lookup);
+    };
+    Bytes base(v.b.begin()+static_cast<std::ptrdiff_t>(v.dds),
+               v.b.begin()+static_cast<std::ptrdiff_t>(v.dds+136));
+    auto replace=[&](const char* select,const Bytes& bytes){
+        return [select,&bytes](std::string_view ref,Bytes& result,std::string&){
+            if(ref!=select)return R::Missing;
+            result=bytes;return R::Found;
+        };
+    };
+    // A selected skin can supply an absent embedded key. Only the exact name
+    // may override; missing uses embedded data; a rejected/malformed override is final.
+    auto skin=base;skin[128]=0xb7;
+    VisualFixture named(5,"Replace.png");
+    CHECK(parse(named,replace("replace.png",skin)));
+    CHECK(visual.textures.at(visual.acMaterials.at(0).normal).dds[128]==0xb7);
+    const auto previous=visual.vertices;
+    auto unchanged=[&](){return visual.acVisual && visual.vertices==previous &&
+            visual.textures.at(visual.acMaterials.at(0).normal).dds[128]==0xb7;};
+    CHECK(!parse(named) && why.find("KN5_VISUAL_MISSING_TEXTURE")==0 && unchanged());
+    auto rejected=[](std::string_view ref,Bytes&,std::string& error){
+        if(ref!="packed.dds")return R::Missing;
+        error="SKIN_TEST_DENIED";return R::Rejected;
+    };
+    CHECK(!parse(v,rejected) && why=="SKIN_TEST_DENIED" && unchanged());
+    auto bad=skin;set(bad,84,0x30315844u);
+    for(const auto* name:{"car.dds","base_n.dds","packed.dds","fine.dds","inside.dds"}){
+        CHECK(!parse(v,replace(name,bad)) && why.find("KN5_VISUAL_UNSUPPORTED_DDS")==0 && unchanged());
+    }
+    CHECK(!parse(VisualFixture(5,"missing.dds")) && unchanged());
+    CHECK(!parse(VisualFixture(5,"Base_N.dds","txNormal")) && why=="KN5_VISUAL_SLOT_ID" && unchanged());
+    CHECK(!parse(VisualFixture(6,"Base_N.dds","txDiffuse")) && why=="KN5_DIFFUSE_ID" && unchanged());
+    CHECK(parse(VisualFixture(5,"Base_N.dds","txDetail",false)));
+    CHECK(visual.acMaterials[0].detail==~0u && visual.textures.size()==4);
+    CHECK(parse(VisualFixture(6,"CAR.DDS")));
+    CHECK(visual.acMaterials[0].normal==visual.acMaterials[0].diffuse && visual.textures.size()==4);
+
+    // The A8L8 role restriction must survive caching. Every authored mip is expanded.
+    auto la=base;set(la,8,0x2100fu);set(la,12,2);set(la,16,2);set(la,20,4);
+    set(la,80,0x20001u);set(la,84,0);set(la,88,16);set(la,92,0xff);set(la,104,0xff00);
+    CHECK(!parse(v,replace("base_n.dds",la)) && why=="KN5_VISUAL_A8L8_WINDOW_ONLY");
+    set(la,108,0x401008u);set(la,28,2);la.push_back(0x38);la.push_back(0x22);
+    CHECK(parse(v,replace("inside.dds",la)));
+    const auto& levels=visual.textures.at(visual.acMaterials.at(1).diffuse);
+    CHECK(levels.mips==2 && levels.dds.size()==148 && U32(levels.dds.data()+144)==0x22383838);
+    la.pop_back();
+    CHECK(!parse(v,replace("inside.dds",la)) && why.find("KN5_VISUAL_UNSUPPORTED_DDS")==0);
+    auto alpha=[&](const Bytes& d,bool visible){
+        const bool ok=parse(v,replace("inside.dds",d));
+        return visible?ok:(!ok && why=="KN5_VISUAL_WINDOW_FULLY_OPAQUE");
+    };
+    auto bc=base;std::fill(bc.begin()+128,bc.end(),0);
+    CHECK(alpha(bc,false));
+    bc[135]=192;CHECK(alpha(bc,true)); // actual DXT1 transparent selector at bottom right
+    bc[128]=1;CHECK(alpha(bc,false));  // this palette is fully opaque
+    bc=base;bc.resize(144);set(bc,20,16);set(bc,84,0x33545844u);
+    std::fill_n(bc.begin()+128,8,255);CHECK(alpha(bc,false));
+    bc[135]=0xef;CHECK(alpha(bc,true));
+    set(bc,84,0x35545844u);std::fill_n(bc.begin()+128,8,0);bc[128]=255;
+    CHECK(alpha(bc,false));bc[135]=32;CHECK(alpha(bc,true)); // selector 1 at final texel
+    bc[128]=0;bc[129]=255;std::fill_n(bc.begin()+130,6,255);CHECK(alpha(bc,false));
+    bc[135]=0xdf;CHECK(alpha(bc,true)); // selector 6 => zero, not 255
+    // Top-left 1x1 is opaque. Transparent padding elsewhere must not qualify the window.
+    set(bc,12,1);set(bc,16,1);CHECK(alpha(bc,false));
+    bc[130]=0xfe;CHECK(alpha(bc,true));
+    // Missing source diffuse is the sole swatch exception; a missing named map isn't.
+    GaugeFixture grey;
+    constexpr std::string_view multi="ksPerPixelMultiMap";
+    auto it=std::search(grey.b.begin(),grey.b.end(),multi.begin(),multi.end());
+    CHECK(it!=grey.b.end());
+    *it='x'; // no longer a MultiMap shader: unrelated txMaps is not a production material
+    CHECK(ParseExternalKn5Visual(grey.b.data(),grey.b.size(),visual,why,live));
+    CHECK(visual.textures.at(visual.acMaterials.at(1).diffuse).dds.at(131)==10);
+    return 0;
+}
 }
 
 int main() {
@@ -143,6 +325,7 @@ int main() {
         CHECK(p.u==0.25f && p.v==0.75f);
         CHECK(BatchExternalOpaqueMeshes(m)==0 && DeduplicateExternalVertices(m)==0);
     }
+    CHECK(visualChecks(why)==0);
     const Fixture f;
     auto rejected=[&](const std::uint8_t* data,std::size_t size) {
         why.clear();

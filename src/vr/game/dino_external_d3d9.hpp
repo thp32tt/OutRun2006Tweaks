@@ -21,6 +21,7 @@
 #include "dino_external_sidecar.hpp"
 #include "external_car_kn5.hpp"
 #include "external_car_kn5_source.hpp"
+#include "external_car_kn5_skin.hpp"
 #include "external_car_dds_upload.hpp"
 #include "external_car_texture_alias.hpp"
 #include "external_car_pbr_constants.hpp"
@@ -106,11 +107,12 @@ inline const wchar_t* Kn5LaunchValue(const wchar_t* key,wchar_t (&value)[N]) noe
     return n&&n<N?value:L"";
 }
 inline Kn5Source::Launch ReadKn5Launch(bool generic,unsigned char id) noexcept {
-    wchar_t mode[2]{},slot[3]{},car[97]{};
+    wchar_t mode[2]{},slot[3]{},car[97]{},skin[97]{};
+    const auto* chosenCar=Kn5LaunchValue(L"OUTRUN_VR_ASSETTO_KN5_CAR",car);
     return Kn5Source::Choose(
         Kn5LaunchValue(L"OUTRUN_VR_ASSETTO_KN5_TEST",mode),
         Kn5LaunchValue(L"OUTRUN_VR_ASSETTO_KN5_SLOT",slot),
-        Kn5LaunchValue(L"OUTRUN_VR_ASSETTO_KN5_CAR",car),generic,id);
+        chosenCar,generic,id,chosenCar?Kn5LaunchValue(L"OUTRUN_VR_ASSETTO_KN5_SKIN",skin):nullptr);
 }
 enum class FerrariModelSlot : unsigned char { F50, Gto288, F40, GenericId };
 enum class SidecarRole : unsigned char { Vehicle, DashboardOverlay };
@@ -461,19 +463,36 @@ class GpuOwner final {
                         std::vector<std::uint8_t> bytes;
                         std::filesystem::path body;
                         Kn5DataFiles config;
-                        if(kn5&&!ResolveAssettoKn5(pathCopy,body,config,result.error,
-                            [](const std::filesystem::path& path,std::size_t limit,
-                               std::vector<std::uint8_t>& data){
-                                const auto source=path.wstring();
-                                return ReadFile(source.c_str(),data,true,0u,limit);
-                            },launch))return result;
+                        const auto readAsset=[](const std::filesystem::path& path,
+                                                std::size_t limit,std::vector<std::uint8_t>& data){
+                            const auto source=path.wstring();
+                            return ReadFile(source.c_str(),data,true,0u,limit);
+                        };
+                        if(kn5&&!ResolveAssettoKn5(pathCopy,body,config,result.error,readAsset,launch))
+                            return result;
                         const std::wstring source=kn5?body.wstring():pathCopy;
                         if(!ReadFile(source.c_str(),bytes,kn5)) {
                             result.error=kn5?"KN5_MISSING_OR_READ_FAILED":"OVC_MISSING_OR_READ_FAILED";
                             return result;
                         }
                         if(kn5){
-                            if(!ParseExternalKn5(bytes.data(),bytes.size(),result.model,result.error,config))
+                            if(launch.kind==Kn5Source::Kind::Manager){
+                                Kn5Skin::Index index;
+                                if(!Kn5Skin::Open(body.parent_path(),launch.skin.data(),index,result.error))
+                                    return result;
+                                Kn5TextureOverride override;
+                                if(launch.skin[0])override=[&](std::string_view name,
+                                    std::vector<std::uint8_t>& tex,std::string& error){
+                                    switch(Kn5Skin::ReadOverride(index,name,readAsset,tex,error)){
+                                    case Kn5Skin::Result::Found:return Kn5OverrideResult::Found;
+                                    case Kn5Skin::Result::Missing:return Kn5OverrideResult::Missing;
+                                    default:return Kn5OverrideResult::Rejected;
+                                    }
+                                };
+                                if(!ParseExternalKn5Visual(bytes.data(),bytes.size(),result.model,
+                                                          result.error,config,override))
+                                    return result;
+                            }else if(!ParseExternalKn5(bytes.data(),bytes.size(),result.model,result.error,config))
                                 return result;
                             const auto& gauges=result.model.dashboardBindings;
                             if(DashboardNeedleMask(gauges.data(),gauges.size())!=DashboardBothNeedles){
@@ -578,7 +597,9 @@ class GpuOwner final {
         const bool fixedFunctionStereoProbe=ForceFixedFunctionStereoProbe();
         // Start the shared CPU compile in parallel with incremental texture
         // upload. Pending bytecode is not a GPU failure or a reset request.
-        if(cpu_.pbrEnabled&&!fixedFunctionStereoProbe)PbrShaders::Prewarm();
+        if(cpu_.acVisual && fixedFunctionStereoProbe)return reject("KN5_VISUAL_REQUIRES_SHADER_ROUTE");
+        if((cpu_.acVisual||cpu_.pbrEnabled)&&!fixedFunctionStereoProbe)
+            PbrShaders::Prewarm(cpu_.acVisual);
         // The original car stays active until the LAST upload succeeds.
         // Keep each frame's preparation to one DDS or one mesh allocation.
         while(nextTexture_<cpu_.textures.size()) {
@@ -636,6 +657,12 @@ class GpuOwner final {
             if(!current()||shaderReady==PbrShaders::Preparation::Pending)return false;
             pbrReady_=shaderReady==PbrShaders::Preparation::Ready;
             if(!pbrReady_)return reject("PBR_SHADER_UNAVAILABLE");
+        }
+        if(cpu_.acVisual&&!pbrPrepared_){
+            const auto shaderReady=pbrShaders_.Ensure(dev,true);
+            if(!current()||shaderReady==PbrShaders::Preparation::Pending)return false;
+            pbrReady_=shaderReady==PbrShaders::Preparation::Ready;
+            if(!pbrReady_)return reject("KN5_AC_SHADER_UNAVAILABLE");
         }
         pbrPrepared_=true;
         if(nextMesh_<cpu_.meshes.size()) {
@@ -836,7 +863,7 @@ public:
     // normal/ORM uploads and the unverified c0/c4/c8 vertex shader.
     const char* MaterialModeName() const noexcept {
         if(preparation_!=Preparation::Ready)return "NOT_READY";
-        if(pbrReady_)return "PBR_SHADER";
+        if(pbrReady_)return cpu_.acVisual?"KN5_AC_MATERIAL_SHADER":"PBR_SHADER";
         return cpu_.pbrEnabled ?
             "FIXED_FN_ALBEDO_ONLY_PBR_MAPS_BYPASSED" :
             "FIXED_FN_ALBEDO_ONLY";
@@ -1099,7 +1126,10 @@ public:
             IDirect3DPixelShader9,IDirect3DVertexDeclaration9,DWORD>;
         PipelineWitness stockPipeline;
         const bool witnessPbr=isolated&&pbrReady_;
+        const bool acVisual=cpu_.acVisual&&pbrReady_;
+        stockTextures.activeSlots=acVisual?4u:3u;
         ExternalPbrConstantState stockConstants,meshConstants;
+        stockConstants.pixelRegisters=meshConstants.pixelRegisters=acVisual?6u:2u;
         // These states determine whether body/dashboard writes actual scene
         // depth and whether glass blends without occluding the track. Verify
         // physical values, not the last successful cached setter.
@@ -1145,9 +1175,9 @@ public:
         // sampling. Own the actual filter, address, mip and sRGB settings
         // touched by this mesh, and the fixed-function texture cascade.
         struct SamplerKey { unsigned slot; D3DSAMPLERSTATETYPE state; };
-        using SamplingBank=ExternalPhysicalStateBank<SamplerKey,DWORD,24>;
+        using SamplingBank=ExternalPhysicalStateBank<SamplerKey,DWORD,32>;
         SamplingBank stockSampling{},meshSampling{};
-        const unsigned samplingStages=witnessPbr?3u:1u;
+        const unsigned samplingStages=acVisual?4u:witnessPbr?3u:1u;
         constexpr D3DSAMPLERSTATETYPE samplingKeys[]{
             D3DSAMP_ADDRESSU,D3DSAMP_ADDRESSV,D3DSAMP_MINFILTER,D3DSAMP_MAGFILTER,
             D3DSAMP_MIPFILTER,D3DSAMP_MAXMIPLEVEL,D3DSAMP_MIPMAPLODBIAS,D3DSAMP_SRGBTEXTURE};
@@ -1240,7 +1270,7 @@ public:
                 [&](){
                     return VerifyExternalGeometry(geometry,restorable,readStream,readIndex,readFreq)&&
                         ExternalTextureRestoreWitness<IDirect3DBaseTexture9>::VerifyIdentity(
-                            textures,restorable,readStockTexture)&&
+                            textures,restorable,readStockTexture,stockTextures.activeSlots)&&
                         PipelineWitness::VerifyIdentity(pipeline,restorable,device)&&
                         (!witnessPbr||stockConstants.Verify(restorable,device))&&
                         stockTransforms.Verify(restorable,readTransform)&&
@@ -1509,6 +1539,7 @@ public:
         D3DMATRIX lastWorld=world;
         unsigned lastMaterial=MaxMaterials;
         ExternalTextureBindCache<IDirect3DTexture9> textureBinding{};
+        textureBinding.activeSlots=acVisual?4u:3u;
         auto bindTexture=[&](unsigned slot,IDirect3DTexture9* texture) noexcept {
             return textureBinding.Bind(slot,texture,isolated!=nullptr,current,
                 [&](unsigned stage,IDirect3DTexture9* value) noexcept {
@@ -1523,7 +1554,7 @@ public:
             if(!owned()||!writerCurrent())return false;
             return PipelineWitness::VerifyIdentity(meshPipeline.value,owned,device)&&
                 VerifyExternalGeometry(expectedGeometry,owned,readStream,readIndex,readFreq)&&
-                textureBinding.Verify(pbrReady_?7u:1u,owned,
+                textureBinding.Verify(acVisual?15u:pbrReady_?7u:1u,owned,
                 [&](unsigned slot,IDirect3DTexture9* expected) noexcept {
                     IDirect3DBaseTexture9* actual=nullptr;
                     const HRESULT get=device->GetTexture(slot,&actual);
@@ -1616,11 +1647,35 @@ public:
             // An adjacent mesh with the same material keeps the proven
             // texture-cache identity; do not resolve aliases again. The
             // physical verification at every DIP remains mandatory.
-            if(bindMaterial){
+            if(bindMaterial&&acVisual){
+                if(!isolated||m.material>=cpu_.acMaterials.size()){hr=E_FAIL;break;}
+                // Resolve and snapshot material data before touching the
+                // driver. Its callbacks can synchronously retire the owner.
+                const auto material=cpu_.acMaterials[m.material];
+                const unsigned indices[]{material.diffuse,material.normal,material.maps,material.detail};
+                IDirect3DTexture9* maps[4]{};
+                bool complete=material.blended==m.glass;
+                for(unsigned stage=0;stage<4;++stage){
+                    if(indices[stage]==~0u){if(!stage)complete=false;continue;}
+                    maps[stage]=ResolveExternalTexture(textures_,textureAliases_.albedo,indices[stage]);
+                    if(!maps[stage])complete=false;
+                }
+                const unsigned flags=(maps[1]?AcMaterial::Normal:0u)|
+                    (maps[2]?AcMaterial::Maps:0u)|(maps[3]?AcMaterial::Detail:0u);
+                float constants[24]{};
+                if(!complete||!AcMaterial::PixelConstants(material.params,eye,flags,
+                        material.blended,material.alphaTested,constants)||
+                   !bindTexture(0,maps[0])||!bindTexture(1,maps[1])||
+                   !bindTexture(2,maps[2])||!bindTexture(3,maps[3])||
+                   !current()||FAILED(device->SetPixelShaderConstantF(0,constants,6))||!current()){
+                    hr=E_FAIL;break;
+                }
+                std::memcpy(meshConstants.pixel.data(),constants,sizeof(constants));
+            }else if(bindMaterial){
                 auto* albedo=ResolveExternalTexture(textures_,textureAliases_.albedo,m.material);
                 if(!albedo||!bindTexture(0,albedo)){hr=E_FAIL;break;}
             }
-            if(bindMaterial&&pbrReady_) {
+            if(bindMaterial&&pbrReady_&&!acVisual) {
                 if(m.material>=cpu_.pbrMaterials.size()){hr=E_FAIL;break;}
                 const auto& p=cpu_.pbrMaterials[m.material];
                 auto* normal=ResolveExternalTexture(normals_,textureAliases_.normal,m.material);

@@ -6,6 +6,7 @@ set "OUTRUN_AC_KN5_TARGET=2"
 if /I not "%~1"=="ac-kn5-manager" (
  set "OUTRUN_VR_ASSETTO_KN5_SLOT="
  set "OUTRUN_VR_ASSETTO_KN5_CAR="
+ set "OUTRUN_VR_ASSETTO_KN5_SKIN="
 )
 cd /d "%~dp0"
 
@@ -111,7 +112,7 @@ rem admission ON. All runtime and R7 dual-eye receipts still fail closed.
 rem Neither flag is enabled by the protected v0.03 release launcher.
 set "OUTRUN_VR_EXTERNAL_FIXED_FUNCTION_TEST=0"
 set "OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST=1"
-if defined OUTRUN_VR_ASSETTO_KN5_TEST (
+if defined OUTRUN_VR_ASSETTO_KN5_TEST if not defined OUTRUN_AC_KN5_MANAGER_PROFILE (
  set "OUTRUN_VR_EXTERNAL_FIXED_FUNCTION_TEST=1"
  set "OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST=0"
 )
