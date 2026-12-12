@@ -9,7 +9,7 @@ from pe_image_contract import assert_pe_image
 GAME='OR2006C2C.exe'
 DLL='dinput8.dll'
 HOST='outrun-vr-host.exe'
-MANAGER='00-START-AC.exe'
+MANAGER='00-AC-MANAGER.exe'
 RETAIL='68ceb386829066f8455b9d027320af962584321f3e2e8a79c72841495a6134c3'
 ACCEPTED=[
     # v0.03 unmodified

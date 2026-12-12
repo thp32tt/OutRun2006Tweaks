@@ -39,8 +39,13 @@ def run_ui():
     print('GUI real visible form PASS')
 def child(mode,debug,stock=False):
     for file in root.glob('*.probe'): file.unlink()
+    (root/'stop-fixture').unlink(missing_ok=True)
     args=['--stock'] if stock else ['--car','ferrari_f50_1995','--slot','2','--skin','01 - red']
     invoke('--launch',mode,*args,'--debug',debug)
+    invoke('--restore',ok=False)
+    for _ in range(100):
+        if (root/'OR2006C2C.exe.probe').is_file() and (mode=='2d' or (root/'outrun-vr-host.exe.probe').is_file()):break
+        time.sleep(.1)
     got=(root/'OR2006C2C.exe.probe').read_text(encoding='utf-8-sig').splitlines()
     print('process evidence',got,flush=True)
     need(got[0]==mode.upper() and got[1]==('1' if debug=='on' else '-'),'wrong launch identity')
@@ -51,8 +56,8 @@ def child(mode,debug,stock=False):
     if mode=='vr':
         host=(root/'outrun-vr-host.exe.probe').read_text(encoding='utf-8-sig').splitlines()
         need(host[1]=='-' and host[7]=='1','host inherited diagnostic switch')
-    invoke('--restore',ok=False)
-    time.sleep(3.25)
+    (root/'stop-fixture').write_bytes(b'done')
+    time.sleep(.7)
 def pair():
     return tuple((root/n).read_bytes() for n in (dll,host))
 def seed(p):
@@ -80,8 +85,9 @@ class Probe {
    foreach(string n in new[]{"OUTRUN_AC_MODE","OUTRUN_AC_DEBUG","OUTRUN_AC_ALL_VIEWS",k+"TEST",k+"CAR",k+"SLOT",k+"SKIN","OUTRUN_VR_LAUNCH"})
       v.Add(Environment.GetEnvironmentVariable(n)??"-");
    v.Add(string.Join(" ",args));
-   File.WriteAllLines(p+".probe",v);
-   System.Threading.Thread.Sleep(3000);
+   File.WriteAllLines(p+".probe.tmp",v);
+   File.Move(p+".probe.tmp",p+".probe");
+   for(int i=0;i<300&&!File.Exists("stop-fixture");i++) System.Threading.Thread.Sleep(50);
  }
 }''')
     sp.check_call([csc,'/nologo','/target:winexe','/platform:x86','/out:'+str(root/'OR2006C2C.exe'),str(source)],timeout=40)
@@ -101,7 +107,8 @@ class Probe {
     (car/'data'/'analog_instruments.ini').write_bytes(b'untouched gauge')
     (car/'car.kn5').write_bytes(b'local placeholder')
     sp.check_call([sys.executable,here/'build.py','--dll',temp/dll,'--host',temp/host,'--sha',os.environ.get('GITHUB_SHA','2'*40),'--out',root,'--fixture',root],timeout=45)
-    manager=root/'00-START-AC.exe'
+    manager=root/'00-AC-MANAGER.exe'
+    (root/'00-START-AC.bat').write_bytes(b'@echo stale>legacy-used')
     run_ui()
     need(pair()==stock,'GUI automatically installed')
     invoke('--check',ok=False)
@@ -130,6 +137,7 @@ class Probe {
     need((root/'AC-Portable'/'launch.log').stat().st_size>0,'no manager log')
     child('2d','off',stock=True)
     invoke('--restore')
+    need(not (root/'legacy-used').exists() and (root/'00-START-AC.bat').read_bytes()==b'@echo stale>legacy-used','old batch launched or altered')
     need(pair()==stock and ini.read_bytes()==b'preserve user settings','stock/settings changed')
     need((old/'manifest.json').read_bytes()==b'keep old receipts' and (car/'car.kn5').read_bytes()==b'local placeholder','marker/car changed')
     bad=temp/'OutRun_vr'

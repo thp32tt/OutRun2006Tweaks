@@ -5,8 +5,8 @@ OutRun 2006  |  AC 차량 관리자
 
 1. 실행 중인 게임과 VR 호스트를 종료하세요.
 2. OR2006C2C.exe가 있는 테스트 사본 폴더에 압축을 풀고
-   00-START-AC.exe를 여세요. 하위 폴더에 넣지 마세요.
-   예: I:\game\OutRun_vr_1\00-START-AC.exe
+   00-AC-MANAGER.exe를 여세요. 하위 폴더에 넣지 마세요.
+   예: I:\game\OutRun_vr_1\00-AC-MANAGER.exe
    이전 .bat / .cmd / .ps1은 실행하지 마세요.
 3. '차량 폴더 열기'를 누르고 원본 AC 차량 폴더를 통째로 넣은 뒤
    '새로 고침'을 누르세요. 기존 차량 폴더는 그대로 사용합니다.

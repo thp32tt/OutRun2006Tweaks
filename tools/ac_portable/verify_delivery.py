@@ -9,7 +9,7 @@ def require(v,reason):
 source=os.environ['GITHUB_SHA']
 require(sp.check_output(['git','rev-parse','HEAD'],text=True).strip()==source,'wrong build source')
 prefix='AC-Portable/docs/'
-entry='00-START-AC.exe'
+entry='00-AC-MANAGER.exe'
 expected={entry,*[prefix+k for k in ('QA.json','START_KO.txt','COPYING.GPL3','THIRD_PARTY_NOTICES.md','LICENSE.md','LICENSES.txt')]}
 bundle=Path(sys.argv[1])
 dll,host=map(Path,sys.argv[2:4])
