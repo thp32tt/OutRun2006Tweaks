@@ -481,8 +481,9 @@ namespace OutRunVrR26RecenterHardening
 
             // The existing host loop already has the correct invalidation and
             // re-anchor path; make every runtime reference-space change enter it.
+            // The frame loop retires both anchors at changeTime, not at
+            // poll time while the previous LOCAL may still be in effect.
             change->referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
-            InvalidateFallbackAnchor();
             ++ReferenceChangesNormalized;
             if (!FirstReferenceChangeLogged)
             {

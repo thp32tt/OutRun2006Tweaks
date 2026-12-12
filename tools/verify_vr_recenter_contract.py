@@ -225,7 +225,16 @@ require(
     "runtime reference-space normalization",
     "XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING",
     "change->referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL",
+)
+forbid(
+    poll, "no early runtime anchor retirement before changeTime",
     "InvalidateFallbackAnchor();",
+)
+require(
+    main, "retain immediate and delayed reference changes",
+    "e->session == session",
+    "e->session == XR_NULL_HANDLE && e->changeTime == 0",
+    "pendingReferenceSpaceChanges.push_back(e->changeTime);",
 )
 require(
     poll,
@@ -349,6 +358,7 @@ require(
     "main reference-space invalidation",
     "shared.ReferenceSpaceChanged()",
     "compositor.ReferenceSpaceChanged()",
+    "OutRunVrR26RecenterHardening::InvalidateFallbackAnchor();",
     "viewHistory.Clear()",
     "matchedStereoValid = false",
     "cachedProjectionValid = false",
@@ -358,8 +368,10 @@ require(
 require_order(
     main_frame,
     "main application-space locate order",
-    "if (pendingReferenceSpaceChange &&",
+    "when == 0 || fs.predictedDisplayTime >= when",
+    "if (due != pendingReferenceSpaceChanges.end())",
     "invalidateSpatialCaches();",
+    "pendingReferenceSpaceChanges.erase(due, pendingReferenceSpaceChanges.end());",
     "XrFrameBeginInfo bi",
     "xrBeginFrame(session, &bi)",
     "OutRunVrRecenterGeneration::ApplyAndInvalidate(",

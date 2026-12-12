@@ -100,6 +100,64 @@ void accept(){PendingGameRequestId=3;PendingGameRequesterPid=99;PendingGameTarge
 QueueApplicationRecenter(ApplicationRecenterSourceGame);}
 """
 class HostEdgeMock(unittest.TestCase):
+    def test_overlapping_reference_changes_and_fallback_pose(self):
+        # Execute the actual event-to-frame transaction. Each simulated
+        # intervening frame can reacquire the LOCAL fallback in the old space.
+        declarations=H[H.index("        bool refreshMenuAnchorAfterLocate = true;"):H.index("        while (!quit)")]
+        event=function(H,"if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)")
+        apply=H[H.index("bool spatialCachesInvalidatedThisFrame ="):H.index("XrFrameBeginInfo bi",H.index("bool spatialCachesInvalidatedThisFrame ="))]
+        code=recenter+r"""
+#include <vector>
+using namespace OutRunVrR26RecenterHardening;
+constexpr int XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING=9;
+struct XrEventDataReferenceSpaceChangePending {int type,referenceSpaceType;XrTime changeTime;XrSession session;};
+namespace OutRunVR {struct SharedRenderFrameState {int frameId;};}
+namespace OutRunVrR23VerifiedBundle {int drops=0;void Invalidate(){++drops;}}
+struct Mock {int changes=0;void ReferenceSpaceChanged(){++changes;}
+ void Clear(){++changes;} bool Read(OutRunVR::SharedRenderFrameState&){return false;}
+ struct Meta{int frame;};Meta ReadStereoMeta(){return {99};}
+} shared,compositor,viewHistory,renderFrames;
+int main(int argc,char** argv){
+ int mode=std::atoi(argv[1]);
+ bool matchedStereoValid=true,cachedProjectionValid=true,cachedMenuProjectionValid=true,
+      cachedMenuSourceFovValid=true,awaitingFirstGameplayStereo=true,menuProjectionAnchorValid=true;
+ int cachedProjectionRenderedMs=1,lastProcessedStereoFrame=0;
+"""+declarations+r"""
+ const XrSession session=1;
+ auto notify=[&](XrTime time,int type=XR_REFERENCE_SPACE_TYPE_LOCAL,XrSession owner=1){
+  XrEventDataReferenceSpaceChangePending event{XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING,type,time,owner};
+"""+event+r"""
+ };
+ auto tick=[&](XrTime time){
+  FallbackAnchorValid=true;
+  struct {XrTime predictedDisplayTime;} fs{time};
+"""+apply+r"""
+ };
+ auto invalidated=[&](int n){
+  return shared.changes==n && compositor.changes==n && viewHistory.changes==n &&
+    OutRunVrR23VerifiedBundle::drops==n && (!n || lastProcessedStereoFrame==99);
+ };
+ if(mode==0){notify(20);notify(0,XR_REFERENCE_SPACE_TYPE_LOCAL,XR_NULL_HANDLE);}  // Runtime then synthetic F10/focus
+ if(mode==1){notify(0);notify(20);}  // Opposite poll order
+ if(mode==2){notify(20);notify(30);}
+ if(mode==3){notify(30);notify(20);}
+ if(mode==4){notify(20);}            // Fallback rebuilt before the effective time
+ if(mode==5){notify(15);notify(20);notify(20);} // One invalidation per frame
+ if(mode==6){notify(20,77);}          // Ignore non-LOCAL input at this layer
+ if(mode==7){notify(20,XR_REFERENCE_SPACE_TYPE_LOCAL,9);} // Foreign session
+ if(mode==8){notify(20,XR_REFERENCE_SPACE_TYPE_LOCAL,XR_NULL_HANDLE);} // Not synthetic
+ int n=mode<2;
+ tick(10);CHECK(invalidated(n));
+ if(mode>=6){tick(20);CHECK(invalidated(0));return 0;}
+ if(mode!=5){tick(19);CHECK(invalidated(n));CHECK(FallbackAnchorValid);}
+ tick(20);CHECK(invalidated(++n));CHECK(!FallbackAnchorValid);
+ tick(21);CHECK(invalidated(n));CHECK(FallbackAnchorValid);
+ if(mode==2||mode==3){tick(31);CHECK(invalidated(++n));CHECK(!FallbackAnchorValid);}
+ tick(32);CHECK(invalidated(n));CHECK(FallbackAnchorValid);
+ return 0;}
+"""
+        cpp(code,range(9))
+
     def test_focus_does_not_spend_manual_request(self):
         cpp(recenter + seed + r"""
 int main(int argc,char** argv){int mode=std::atoi(argv[1]), local=10;accept();

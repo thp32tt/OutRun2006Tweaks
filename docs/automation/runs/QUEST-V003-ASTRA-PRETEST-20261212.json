@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "task_id": "QUEST-V003-ASTRA-AUDIT-FOLLOWTHROUGH-20261211",
+  "attempt": "ASTRA-6.3-EXTRA-HIGH-PRETEST-20261212",
+  "branch": "vr-quest-cockpit-v2-dec12-astra-pretest",
+  "base_head": "f7bb19ecf733564893f03ce315892b2b32393778",
+  "previous_tested_source": "a8f2930b6a47aae1bad848053a1d649de17831a1",
+  "protected_public_baseline": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+  "proof": "Live R23 host loop previously overwrote an outstanding runtime LOCAL event with another runtime/F10/focus timestamp and could keep a stale startup-quad anchor past changeTime. Mock exercising production event, wait, and locate paths: last-write baseline fails 8/9 cases; corrected event lifetime passes 9/9.",
+  "change": "Queue same-session runtime XrTimes and immediate synthetic recenter events, coalesce only changes due on the current display frame and retire fallback and camera caches together when the space changes.",
+  "local_validation": "Compiled XR edge mocks and recenter lifecycle guard pass; no device evidence.",
+  "required_exact_ci": ["QuestCockpitV2 Isolated Core Smoke", "OutRun EXE HUD Inspector CI", "Build", "VR GitHub General Test Build"],
+  "runtime_validation": "UNTESTED",
+  "next_action": "Verify exact-SHA Windows overlay. With old DLL and host backed up together, test headset removal/re-wear near title and F10 around delayed runtime LOCAL changes. Test the historically failing car/course first. Do not mix with Ferrari package."
+}

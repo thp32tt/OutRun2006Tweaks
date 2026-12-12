@@ -3690,8 +3690,9 @@ int main(int argc, char** argv)
         menuProjectionAnchor.orientation.w = 1.0f;
         bool menuProjectionAnchorValid = false;
         bool refreshMenuAnchorAfterLocate = true;
-        bool pendingReferenceSpaceChange = false;
-        XrTime pendingReferenceSpaceChangeTime = 0;
+        // A zero-time F10/focus event must not replace a runtime change
+        // announced for a later display time, or vice versa.
+        std::vector<XrTime> pendingReferenceSpaceChanges;
 
         while (!quit)
         {
@@ -3778,8 +3779,12 @@ int main(int argc, char** argv)
                 else if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)
                 {
                     const auto* e = reinterpret_cast<XrEventDataReferenceSpaceChangePending*>(&event);
-                    if (e->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL)
-                    { pendingReferenceSpaceChange = true; pendingReferenceSpaceChangeTime = e->changeTime; }
+                    // Compare only this session's runtime XrTimes with its
+                    // predicted display time. R26 synthetic F10 has no session.
+                    if (e->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL &&
+                        (e->session == session ||
+                         (e->session == XR_NULL_HANDLE && e->changeTime == 0)))
+                        pendingReferenceSpaceChanges.push_back(e->changeTime);
                 }
             }
 
@@ -3806,6 +3811,7 @@ int main(int argc, char** argv)
             const auto invalidateSpatialCaches = [&]()
             {
                 shared.ReferenceSpaceChanged(); compositor.ReferenceSpaceChanged(); viewHistory.Clear();
+                OutRunVrR26RecenterHardening::InvalidateFallbackAnchor();
                 matchedStereoValid = false; cachedProjectionValid = false;
                 cachedProjectionRenderedMs = 0;
                 cachedMenuProjectionValid = false;
@@ -3818,11 +3824,16 @@ int main(int argc, char** argv)
                 lastProcessedStereoFrame = renderFrames.Read(rf) ? rf.frameId : shared.ReadStereoMeta().frame;
                 spatialCachesInvalidatedThisFrame = true;
             };
-            if (pendingReferenceSpaceChange &&
-                (pendingReferenceSpaceChangeTime == 0 || fs.predictedDisplayTime >= pendingReferenceSpaceChangeTime))
+            // Coalesce changes effective by this frame only. A startup quad
+            // rebuilt between poll and changeTime still belongs to the old LOCAL.
+            const auto due = std::remove_if(pendingReferenceSpaceChanges.begin(),
+                pendingReferenceSpaceChanges.end(), [&](XrTime when) {
+                    return when == 0 || fs.predictedDisplayTime >= when;
+                });
+            if (due != pendingReferenceSpaceChanges.end())
             {
                 invalidateSpatialCaches();
-                pendingReferenceSpaceChange = false; pendingReferenceSpaceChangeTime = 0;
+                pendingReferenceSpaceChanges.erase(due, pendingReferenceSpaceChanges.end());
             }
 
             XrFrameBeginInfo bi{ XR_TYPE_FRAME_BEGIN_INFO };
@@ -4777,8 +4788,9 @@ int main(int argc, char** argv)
                     << " hostSequence=" << hostSequence
                     << " endFrameResult=" << static_cast<int>(endResult)
                     << " refSpacePending="
-                    << (pendingReferenceSpaceChange ? 1 : 0)
-                    << " refSpaceChangeTime=" << pendingReferenceSpaceChangeTime
+                    << (pendingReferenceSpaceChanges.empty() ? 0 : 1)
+                    << " refSpaceChangeTime=" << (pendingReferenceSpaceChanges.empty() ? 0 :
+                        *std::min_element(pendingReferenceSpaceChanges.begin(), pendingReferenceSpaceChanges.end()))
                     << " headFlags=0x" << std::hex
                     << static_cast<unsigned long long>(head.locationFlags)
                     << std::dec
