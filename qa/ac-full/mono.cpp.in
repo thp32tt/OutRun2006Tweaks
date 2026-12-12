@@ -37,7 +37,9 @@ struct EVWORK_CAR{
     float field_1F8=123;
     D3DMATRIX matrix_B0=identity(),matrix_F0=identity();
 } player;
+constexpr int STATE_GAME=100;
 namespace Game {
+int mode=STATE_GAME,*current_mode=&mode;
 struct Camera{int cam_mode_34A=0;} cam;
 Camera* camera(){return &cam;}
 EVWORK_CAR* pl_car(){return &player;}
@@ -46,13 +48,16 @@ bool gameplay=true;
 bool is_vr_gameplay_presentation(){return gameplay;}
 }
 namespace Settings{
-bool VREnabled=false,VRExternalFerrariTest=true,VRF50ExternalModel=false,VRExternalFerrariNativeCallbackReplacement=true;
+bool VREnabled=false,VRExternalFerrariTest=true,VRExternalFerrariNativeCallbackReplacement=true;
+bool VRStereo=true,VRQuestCockpitV2Enabled=true;
+struct Legacy{bool get()const{return false;}operator bool() const{return get();}} VRF50ExternalModel;
 struct ID{int id=2;int get()const{return id;}} VRExternalFerrariTestCarId;
 }
 namespace Module{D3DMATRIX m=identity();template<class T> T* exe_ptr(unsigned){return &m;}}
 namespace QuestCockpitGlassLive{bool Memory(const void*,size_t){return true;}}
 namespace OutRunVR::State::StateBlockTracker{bool busy=false;bool Recording(){return busy;}}
 namespace OutRunVR::QuestCockpitV2{
+std::atomic<unsigned> NativeEpochCounter{0};
 struct Trace{unsigned epoch=4;bool Active(){return epoch!=0;}unsigned ActiveEpoch(){return epoch;}} trace;
 Trace& NativeFrameTrace(){return trace;}
 bool InSceneEffect(){return false;}
@@ -61,12 +66,17 @@ namespace OutRunVR::AcPreview{
 bool Current(EVWORK_CAR* car,int model,bool){return car==&player&&model==player.car_kind_11;}
 }
 namespace OutRunVR::RuntimeEligibility{bool MayInjectStereo(){return false;}}
+namespace OutRunVRRenderer{
+struct Eye{bool valid=true;unsigned poseSequence=45;} eye;
+Eye* GetLatchedStereoFrameView(){return &eye;}
+}
 namespace OutRunVR::DinoSidecar{
 bool AcStereoMode(){return Settings::VREnabled;}
 bool AcDesktopMode(){return !Settings::VREnabled;}
 bool AcManagerSource(int id){return id>=0&&id<30;}
 bool MainBackbufferActive(IDirect3DDevice9* d){return d->main;}
-enum class FerrariModelSlot{GenericId};
+enum class FerrariModelSlot{F50,GenericId};
+@TICKET@
 @EYE@
 struct GPU {
     int selected=-1,reads=0,polls=0,uploads=0;
@@ -119,6 +129,38 @@ Filter& GlobalF50PoseFilter(){return filter;}
 }
 @RASTER@
 EVWORK_CAR* NativeModelPlayer=&player;
+@PUBLISH@
+@CURRENT@
+void stereoOwnerChecks(){
+    using namespace OutRunVR::QuestCockpitV2;
+    Settings::VREnabled=true;
+    NativeEpochCounter=trace.epoch;
+    for(unsigned id=0;id<30;++id)for(int camera=0;camera<3;++camera){
+        ExternalVehicleStageInput t{};
+        t.slot=FerrariModelSlot::GenericId;
+        t.nativeFrame=trace.epoch;t.pose=OutRunVRRenderer::eye.poseSequence;
+        t.player=reinterpret_cast<std::uintptr_t>(&player);
+        t.carId=id;t.acCamera=camera;
+        Settings::VRExternalFerrariTestCarId.id=CanonicalFerrariExternalCarId(id);
+        player.car_kind_11=id;player.car_id_10=(id+1)%8;
+        Game::cam.cam_mode_34A=camera;
+        assert(NativeReplacementTicketCurrent(t)&&NativePublicationTicketCurrent(t));
+        NativeModelPlayer=nullptr;
+        assert(!NativeReplacementTicketCurrent(t)&&NativePublicationTicketCurrent(t));
+        NativeModelPlayer=&player;
+        ++t.pose;assert(!NativeReplacementTicketCurrent(t));--t.pose;
+        auto stale=[&](){assert(!NativeReplacementTicketCurrent(t)&&!NativePublicationTicketCurrent(t));};
+        ++t.nativeFrame;stale();--t.nativeFrame;
+        auto saved=t.player;t.player=0;stale();t.player=saved;
+        Game::cam.cam_mode_34A=(camera+1)%3;stale();
+        Game::cam.cam_mode_34A=t.acCamera=3;stale();
+        Game::cam.cam_mode_34A=t.acCamera=camera;
+        player.car_kind_11=(id+15)%30;stale();player.car_kind_11=id;
+        Settings::VRExternalFerrariTestCarId.id=(CanonicalFerrariExternalCarId(id)+1)%15;stale();
+    }
+    std::cout<<"PASS: native replacement/publication owner revalidation, 30 x 3 VR inputs, stale pose, player, alias, slot, frame and camera denials\n";
+    Settings::VREnabled=false;Settings::VRExternalFerrariTestCarId.id=player.car_kind_11=2;
+}
 bool IsPlayableCarGameplay(){return Game::gameplay;}
 bool NativeModelQueueEmpty(){return true;}
 bool AcLayout(int id,const std::uint32_t*& p){
@@ -165,6 +207,7 @@ int main(){
     std::cout<<"reads="<<gpu.reads<<" stock="<<stock<<" draws="<<device.count<<"\n";
     if(!gpu.reads&&stock==8&&!device.count)return 17;
     assert(gpu.reads==1&&stock==2&&device.count==6&&result=="DRAWN");
+    stereoOwnerChecks();
     // Selected retail rows and aliases, three visible camera modes, 2D + VR theater.
     for(int id=0;id<30;++id){
         player.car_kind_11=id;Settings::VRExternalFerrariTestCarId.id=CanonicalFerrariExternalCarId(id);
