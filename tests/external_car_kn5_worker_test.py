@@ -58,6 +58,16 @@ static DWORD GetEnvironmentVariableW(const wchar_t* name,wchar_t* out,DWORD cap)
     std::wcscpy(out,value);return n;
 }
 static const auto caller=std::this_thread::get_id();
+// Spy only the Win32 sink in this portable harness. Observe the production
+// loader's status, error and thread, including its no-retry behavior.
+namespace OutRunVR::AcDebug {
+    static std::string stage,detail;
+    static unsigned calls=0;
+    inline void Load(const char* status,const char* message){
+        assert(std::this_thread::get_id()==caller && status && message);
+        stage=status;detail=message;++calls;
+    }
+}
 static unsigned reads=0,configs=0;
 static fs::path game,pathRead;
 ''' + gpu[gpu.index("template<std::size_t N>\ninline const wchar_t* Kn5LaunchValue"):gpu.index("enum class FerrariModelSlot")] + r'''
@@ -99,12 +109,17 @@ struct Owner {
         reads=configs=0;assert(!EnsureLoaded()&& !cpuLoad_.valid());
         assert(!loaded_&&preparation_==Preparation::Failed&&kn5Body_&&
                cpuLoadFailure_=="KN5_MANAGER_SELECTION_INVALID");
+        assert(OutRunVR::AcDebug::stage=="CPU_FAILED"&&OutRunVR::AcDebug::detail==cpuLoadFailure_);
         assert(!EnsureLoaded()&&!reads&&!configs);
     }
     void check(bool success,bool kn5,const char* reason=nullptr){
         reads=configs=0;pathRead.clear();
         assert(!EnsureLoaded()&&cpuLoad_.valid());
+        assert(OutRunVR::AcDebug::stage=="CPU_READING"&&OutRunVR::AcDebug::detail==SourceName());
         cpuLoad_.wait();assert(EnsureLoaded()==success);
+        assert(OutRunVR::AcDebug::stage==(success?"CPU_READY":"CPU_FAILED"));
+        assert(OutRunVR::AcDebug::detail==(success?SourceName():cpuLoadFailure_.c_str()));
+        const unsigned events=OutRunVR::AcDebug::calls;
         assert(loaded_==success&&modelBoundsReady_==success);
         assert(std::string(SourceName())==(kn5?"KN5":"OVC"));
         if(reason)assert(cpuLoadFailure_==reason);
@@ -112,6 +127,7 @@ struct Owner {
         const auto old=reads,oldConfigs=configs;
         for(int i=0;i<50;++i)assert(EnsureLoaded()==success);
         assert(reads==old&&configs==oldConfigs&&!cpuLoad_.valid());
+        assert(OutRunVR::AcDebug::calls==events);
     }
 };
 int main(int argc,char** argv){

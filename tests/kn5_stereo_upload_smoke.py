@@ -159,11 +159,13 @@ int main(int argc,char** argv){
     };
     if(fail){
       assert(!upload()&&d.allocations==fail&&std::string(body.PreparationName())=="FAILED");
+      assert(OutRunVR::AcDebug::stage=="GPU_FAILED"&&OutRunVR::AcDebug::detail==body.LastLoadFailureName());
       assert(std::string(body.LastLoadFailureName())==(fail<=2?"ALBEDO_DDS_UPLOAD_FAILED":"GPU_MESH_ALLOCATION_FAILED"));
       for(auto& r:d.staged)assert(!r.refs&&!r.locked);
       body.OnDeviceReset();
     }
     assert(upload()&&body.HasGlassMeshes()&&body.AllowIsolatedCandidateSeed(9));
+    assert(OutRunVR::AcDebug::stage=="GPU_READY"&&OutRunVR::AcDebug::detail==body.MaterialModeName());
     assert(std::string(body.MaterialModeName())=="FIXED_FN_ALBEDO_ONLY");
     auto gen=body.CandidateResourceGeneration(&d,slot,17);assert(gen);
     for(unsigned gear=0;gear<=8;++gear){
@@ -316,12 +318,14 @@ void managedSmoke(){
     // A held fixed-function flag or failed SM3 preparation must not silently
     // draw only the original base colour. On reset the same CPU model recovers.
     fixedProbe=true;assert(!upload()&&std::string(body.LastLoadFailureName())=="KN5_VISUAL_REQUIRES_SHADER_ROUTE");
+    assert(OutRunVR::AcDebug::stage=="GPU_FAILED"&&OutRunVR::AcDebug::detail==body.LastLoadFailureName());
     assert(!d.shaderAttempts&&!d.allocations);
     body.OnDeviceReset();fixedProbe=false;d.shaderFail=true;
     assert(!upload()&&std::string(body.LastLoadFailureName())=="KN5_AC_SHADER_UNAVAILABLE"&&d.shaderAttempts==1);
     for(auto& r:d.staged)assert(!r.refs&&!r.locked);
     body.OnDeviceReset();d.shaderFail=false;
     assert(upload()&&body.AllowIsolatedCandidateSeed(9)&&d.shaderAttempts==2);
+    assert(OutRunVR::AcDebug::stage=="GPU_READY"&&OutRunVR::AcDebug::detail=="KN5_AC_MATERIAL_SHADER");
     assert(std::string(body.MaterialModeName())=="KN5_AC_MATERIAL_SHADER"&&body.HasGlassMeshes());
     assert(body.NormalMapsInAsset()==1u&&body.NormalMapsOnGpu()==1u);
     assert(body.AcReflectionMasksOnGpu()==1u&&body.AcDetailMapsOnGpu()==1u);
