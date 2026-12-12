@@ -1,0 +1,122 @@
+{
+  "task_id": "AC-RUNTIME-DIAGNOSTICS-20261213",
+  "target_branch": "vr-ferrari16-ac-diagnostics-20261213",
+  "base_head": "07276ab33fbf7dd5c3164991bb35152169597259",
+  "lane": "Isolated Assetto Corsa direct-KN5 game-side diagnostics for 2D/VR; no launcher, replacement-routing policy or host changes.",
+  "attempt": 5,
+  "material_sha": "e75b189a83b865a64df68dd9d92ee045b7d14c2c",
+  "material_tree_sha": "d6421709ebe49370aeb5cd93c91cdf567e571ad2",
+  "previous_attempts": [
+    {
+      "sha": "246feb1c503c512721f53ed311a9c9b2857deeba",
+      "outcome": "Win32 process and Release built; portable extracted loader lacked the new observer. Mock compile failed; no runtime failure inferred."
+    },
+    {
+      "sha": "885a115e615657afac5ba062b91882b3bc30f939",
+      "outcome": "Sink spy exercised real worker and GPU failure/recovery. Win32 release 49001371358 + regression 49001371407 passed for this prior SHA only. Next attempt then split oversized KN5 body errors on the existing trusted handle."
+    },
+    {
+      "sha": "2a69617c741f0b84b1e8d6d76c4a84df3259e746",
+      "outcome": "Win32 Release 49001644372 + regression 49001644347 passed with live API size and handle probes. Next material then added dedicated five-field identity receipt and tests."
+    },
+    {
+      "sha": "1ea522da10121bfde55534f950fd5f0ffa7e8b8b",
+      "outcome": "Added independent identity channel. Regression 49002219198 and build 49002219228 passed their own gates. During separate readback of the earlier 2a69617c release ZIP (16629070324), real DLL lacked its 12-hex build marker despite a passing fixture because cmkr regenerated CMake from cmake.toml. The next attempt restores canonical identity and tests the Release DLL."
+    }
+  ],
+  "checkpoint": "C4_ISOLATED_DIAGNOSTICS_VERIFIED",
+  "protected": "Public v0.03, normal opt-ins, original game/INI/assets, MAX 128 MiB body and existing approved handle policy, R84 and host unchanged.",
+  "contract": {
+    "enable": "Child environment OUTRUN_AC_DEBUG=1 exactly; missing and other values off. No launcher changes in this lane.",
+    "path": "<game-exe-dir>/AC-Logs/AC-<FILETIME>-<PID>-<serial>.log; CREATE_NEW, readable in-process, never append previous sessions. No full model paths.",
+    "start": "D3DInit result hook outside DllMain, independent of OverlayEnabled. Actual route plus requested mode, leaf, slot, skin, KN5/all-views options and build commit.",
+    "bound": "Seven independent event channels; burst 8 per second, up to 160 per channel, 10 s duplicate throttling; best effort under contention. Begin line separate.",
+    "stages": "Identity of requested slot/model/kind/lane/VM (on integration hook) plus Load, camera, fallback reason/detail/source, private stage, R7 queued/published, failed Present and reset/resource events. A publication is not HMD visibility proof.",
+    "size_error": "KN5_BODY_TOO_LARGE_BYTES_<measured>_MAX_134217728 only when the already-verified file handle proves an oversized body. Missing/unreadable is not labeled oversized.",
+    "build_identity": "cmkr's canonical cmake.toml reads the actual checked-out git HEAD short=12 (same fixed-width game/host IPC field), release build verifies the real Win32 DLL against the exact checkout. No synthetic ID for a shipped build."
+  },
+  "source_checks": {
+    "verified_blobs": 14,
+    "portable": [
+      "C++17 diagnostic budgets + redaction (also ASan/UBSan with leak detection disabled on the ptraced runner).",
+      "Source wiring, 30 retail/16 canonical CPU loader, direct and managed stereo mock uploads, rejection detail, ASSETTO worker CPU failures and no-retry checks.",
+      "RED: >128 MiB synthetic body yielded only KN5_MISSING_OR_READ_FAILED. GREEN: actual byte count, limit and distinct rejection; short and unreadable retain generic failure.",
+      "RED: actual 2a69617c DLL failed --release: missing game diagnostic marker: 2a69617c741f. This check lives in Build, not only the fixture."
+    ]
+  },
+  "runtime_validation": "UNTESTED",
+  "next_action": "Integrate e75b189 canonical cmake.toml update and tests. In the native manager package workflow immediately before packaging run python tests/ac_runtime_diagnostics_test.py --release build-ferrari16/game/bin/dinput8.dll %GITHUB_SHA%, fail closed on nonzero exit and preserve embedded DLL hash verification. Hardware: isolated approved game copy, compare 2D and VR selection, stock reasons, rewear/reset and ON/OFF. No real car or headset validation is inferred.",
+  "result_sha": "e75b189a83b865a64df68dd9d92ee045b7d14c2c",
+  "latest_verified_head": "e75b189a83b865a64df68dd9d92ee045b7d14c2c",
+  "ci_validation": "PASS",
+  "ci_exact_push": [
+    {
+      "id": 49002725141,
+      "workflow": "OutRun EXE HUD Inspector CI",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "static-exe-analysis",
+          "id": 150723024717,
+          "conclusion": "success"
+        },
+        {
+          "name": "build-hud-inspector",
+          "id": 150723025056,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 49002725130,
+      "workflow": "Ferrari16 All-Car Sidecar Regression",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "pbr-hlsl",
+          "id": 150723024534,
+          "conclusion": "success"
+        },
+        {
+          "name": "ac-diagnostic-win32",
+          "id": 150723024860,
+          "conclusion": "success"
+        },
+        {
+          "name": "multicar",
+          "id": 150723024896,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 49002725182,
+      "workflow": "Build",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "build (Win32, Release)",
+          "id": 150723024702,
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "independent_release_readback": {
+    "artifact_id": 16628483830,
+    "archive_bytes": 5984701,
+    "archive_sha256": "2c276e0c4db7c0ee2e05e8f27265de5b10e3499690c3947e043c811b33e97cbe",
+    "crc": "PASS",
+    "dll_x86": true,
+    "dll_bytes": 9358336,
+    "dll_sha256": "835e9c268bc75aa09afec9089ff1628fee99524f7197496b426d663b28d9e038",
+    "markers_including_actual_git_short_sha": 20,
+    "checked_out_identity": "e75b189a83b8",
+    "scope": "Isolated game DLL CI artifact, not a playable native-manager distribution."
+  },
+  "regression_receipts": [
+    "Win32 x86 smoke: exact flag and malformed values, blocked paths, junction, 2D/VR, debug identity fields, LastError, redaction, persistence, bounded concurrent events.",
+    "Actual Win32 ReadFile extraction: missing, 35/36 bytes, limit/limit+1, >128 MiB, hard link.",
+    "KN5 40 scenarios / 320 mock stereo pairs; managed 64 pairs / 1272 mesh calls / 48 resets; 1233 R7 isolated stage tests."
+  ]
+}
