@@ -23,7 +23,7 @@ def inspect(path):
                 args.append(insn.reg_name(op.reg))
             elif op.type == X86_OP_MEM:
                 args.append(f"mem{op.size}:{insn.reg_name(op.mem.base)}:{op.mem.disp:#x}")
-            elif op.type == X86_OP_IMM and abs(op.imm) < 32:
+            elif op.type == X86_OP_IMM and abs(op.imm) < 128:
                 args.append(str(op.imm))
             else:
                 args.append("imm")
@@ -38,9 +38,9 @@ def inspect(path):
         print("selector candidate", hex(start), [hex(inst[i].address) for i in found])
         for i in found:
             print("abi", hex(inst[i].address), [shape(x) for x in inst[i-6:i+3]])
-            ret = next(x for x in inst[i+1:] if x.mnemonic == "ret")
-            end = ret.address + ret.size
-            print("parent", hex(start), hex(end), hex(fnv64(code[:end-start])), shape(ret))
+            begin=inst[i-4].address
+            end=inst[i+2].address+inst[i+2].size
+            print("parent",hex(begin),hex(end),hex(fnv64(source[begin-first:end-first])))
     for start, stop, shadow in ((0x46A560, 0x46AE70, 0x46AC76),
                                 (0x46AE70, 0x46BA20, 0x46B766)):
         for a,b in ((start, shadow), (shadow+5, stop)):
@@ -50,6 +50,9 @@ def inspect(path):
         boundary = {i.address for i in insns if i.mnemonic == "call"}
         print("model", hex(start), "last linear instruction", hex(insns[-1].address),
               "return convention", [(hex(i.address), shape(i)) for i in insns if i.mnemonic=="ret"])
+        for ins in insns:
+            if any(o.type == X86_OP_MEM and o.mem.disp==0x64d198 for o in ins.operands):
+                print("debug alt operand",hex(ins.address),shape(ins))
         for i in range(len(code)-4):
             if code[i] != 0xe8:
                 continue
