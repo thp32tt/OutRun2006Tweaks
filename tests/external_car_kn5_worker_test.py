@@ -1,4 +1,4 @@
-"""Compile the actual D3D owner CPU worker and both real decoders with Win32 IO spies."""
+"""Compile the actual D3D owner CPU worker and real KN5, OVC, LUT and ACD decoders with Win32 IO spies."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -17,7 +17,9 @@ assert "kn5Body_=false;" in gpu[gpu.index("    bool SelectSidecar("):gpu.index("
 tests = Path(__file__).resolve().parent
 kn5 = (tests / "external_car_kn5_test.cpp").read_text()
 ovc = (tests / "external_car_sidecar_v4_test.cpp").read_text()
+acd = (tests / "external_car_kn5_acd_test.cpp").read_text()
 fixtures = (kn5[kn5.index("namespace {"):kn5.index("unsigned checks=0;")] + "}\n" +
+            acd[acd.index("static void Word("):acd.index("int main()")] +
             ovc[ovc.index("static void PutU32"):ovc.index("static std::vector<std::uint8_t> Dds1x1Dxt5")] +
             ovc[ovc.index("static std::vector<std::uint8_t> Make("):ovc.index("int main()")])
 test = r'''
@@ -38,7 +40,7 @@ namespace fs=std::filesystem;
 constexpr std::size_t MAX_PATH=260;
 static bool enabled=true;
 static const auto caller=std::this_thread::get_id();
-static unsigned reads=0;
+static unsigned reads=0,configs=0;
 static fs::path game,pathRead;
 static bool AssettoKn5ProbeActive(){return enabled;}
 ''' + fixtures + r'''
@@ -58,27 +60,30 @@ struct Owner {
         const auto path=(kn5Body_?game:game/"default.ovc").wstring();
         assert(path.size()<MAX_PATH);std::wcscpy(out,path.c_str());return true;
     }
-    static bool ReadFile(const wchar_t* p,std::vector<std::uint8_t>& bytes,bool strict){
+    static bool ReadFile(const wchar_t* p,std::vector<std::uint8_t>& bytes,bool strict,
+                         std::size_t minimum=36u,std::size_t maximum=MaxSidecarBytes){
         assert(std::this_thread::get_id()!=caller);
-        ++reads;pathRead=p;
-        assert(strict==(pathRead.extension()==".kn5"));
-        std::ifstream stream(pathRead,std::ios::binary);
+        const fs::path path(p);
+        if(path.extension()==".kn5"||path.extension()==".ovc"){++reads;pathRead=p;}
+        else{++configs;assert(minimum==0u&&maximum<=16u*1024u*1024u);}
+        assert(strict==(path.extension()!=".ovc"));
+        std::ifstream stream(path,std::ios::binary);
         bytes.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
-        return bytes.size()>=36u&&bytes.size()<=MaxSidecarBytes;
+        return bytes.size()>=minimum&&bytes.size()<=maximum;
     }
 ''' + gpu[gpu.index("    bool loaded_="):gpu.index("    std::size_t nextTexture_")] + load + \
     gpu[gpu.index("    const char* SourceName()"):gpu.index("    const char* LastLoadFailureName()")] + r'''
     void check(bool success,bool kn5,const char* reason=nullptr){
-        reads=0;pathRead.clear();
+        reads=configs=0;pathRead.clear();
         assert(!EnsureLoaded()&&cpuLoad_.valid());
         cpuLoad_.wait();assert(EnsureLoaded()==success);
         assert(loaded_==success&&modelBoundsReady_==success);
         assert(std::string(SourceName())==(kn5?"KN5":"OVC"));
         if(reason)assert(cpuLoadFailure_==reason);
         assert((preparation_==Preparation::CpuReady)==success);
-        const auto old=reads;
+        const auto old=reads,oldConfigs=configs;
         for(int i=0;i<50;++i)assert(EnsureLoaded()==success);
-        assert(reads==old&&!cpuLoad_.valid());
+        assert(reads==old&&configs==oldConfigs&&!cpuLoad_.valid());
     }
 };
 int main(int argc,char** argv){
@@ -91,26 +96,83 @@ int main(int argc,char** argv){
         out.write(reinterpret_cast<const char*>(b.data()),b.size());assert(out.good());
     };
     save(game/"default.ovc",Make());  // valid OVC must NOT hide a missing/bad KN5
+    const auto data=folder/"data";
+    fs::create_directory(data);
+    const GaugeFixture fixture;
+    std::ofstream(data/"analog_instruments.ini")<<fixture.analog;
     Owner missing;missing.check(false,true,"KN5_MAIN_FILE_MISSING");assert(!reads);
     save(file,Make());Owner bad;bad.check(false,true,"KN5_SIGNATURE");
     assert(reads==1&&pathRead==file);
-    Fixture fixture;
     auto high=fixture.b;
     set(high,fixture.root+17u+13u*4u,0x40800000u); // +4m in Y
     save(file,high);Owner elevated;elevated.check(false,true,"KN5_FLOOR_ENVELOPE");
     for(unsigned id:{2u,17u}){
-        save(file,Fixture(id==2u?5:6).b);
+        save(file,GaugeFixture(id==2u?5:6).b);
         Owner body;body.selectedCarId_=id;body.check(true,true);
         assert(pathRead==file&&reads==1);
-        assert(body.cpu_.meshes.size()==2&&IsExternalGlassMesh(body.cpu_.meshes[1]));
-        assert(body.cpu_.textures.size()==2&&body.cpu_.dashboardBindings.empty());
+        assert(body.cpu_.meshes.size()==4&&IsExternalGlassMesh(body.cpu_.meshes[1]));
+        assert(body.cpu_.textures.size()==2&&body.cpu_.dashboardBindings.size()==2);
+        const auto& bindings=body.cpu_.dashboardBindings;
+        assert(DashboardNeedleMask(bindings.data(),bindings.size())==DashboardBothNeedles);
+        assert(!DashboardGearMask(bindings.data(),bindings.size()));
+        DashboardFrameLatch latch;
+        const auto left=latch.Capture(101,42,30,1100,1);
+        const auto right=latch.Capture(101,42,100,5000,4);
+        const auto next=latch.Capture(102,42,100,5000,4);
+        for(const auto& binding:bindings){
+            assert(binding.meshIndex>=2u&&binding.meshIndex<body.cpu_.meshes.size());
+            const auto world=DashboardIdentity();
+            auto a=DashboardWorldMatrix(world,&binding,left);
+            assert(a==DashboardWorldMatrix(world,&binding,right));
+            assert(a!=DashboardWorldMatrix(world,&binding,next));
+        }
+        assert(configs==1);
     }
+    std::ofstream(data/"digital_instruments.ini")<<"";
+    std::ofstream(data/"lods.ini")<<" \t\r\n";
+    Owner blank;blank.check(true,true);assert(reads==1&&configs==3&&pathRead==file);
+    std::ofstream(data/"lods.ini")<<"[LOD_0]\nFILE=other.kn5\n";
+    std::ofstream(data/"digital_instruments.ini")<<fixture.digital;
+    save(folder/"other.kn5",fixture.b);save(file,Make());
+    Owner digital;digital.check(true,true);assert(pathRead==folder/"other.kn5"&&reads==1);
+    assert(configs==3);
+    auto& bound=digital.cpu_.dashboardBindings;
+    assert(DashboardGearMask(bound.data(),bound.size())==0xffu);
+    for(unsigned gear=0;gear<8;++gear){
+        unsigned shown=0;
+        for(auto& binding:bound)if(binding.kind==DashboardKind::GearVisible)
+            shown+=DashboardMeshVisible(&binding,SanitizeDashboardTelemetry(55,4000,gear));
+        assert(shown==1u);
+    }
+    const std::string curves="[SPEED_INDICATOR]\nLUT=My_Speed.lut\n[RPM_INDICATOR]\nSTEP=0.03\n";
+    std::ofstream(data/"analog_instruments.ini")<<curves;
+    Owner missingLut;missingLut.check(false,true,"KN5_GAUGE_LUT_MISSING_OR_UNSAFE");assert(!reads);
+    std::ofstream(data/"My_Speed.lut")<<"0|0\n200|225\n";
+    Owner looseLut;looseLut.check(true,true);assert(configs==4&&reads==1);
+    fs::remove(data/"analog_instruments.ini");
+    Owner absent;absent.check(false,true);assert(!reads);
+    // Standard in-memory archive, same real reader and parser. Existing
+    // but incomplete loose data always wins; never merge two calibrations.
+    const auto packed=folder.parent_path()/"arf_crv";
+    fs::rename(folder,packed);
+    Bytes archive;
+    Member(archive,"analog_instruments.ini",curves);
+    Member(archive,"lods.ini","[LOD_0]\nFILE=other.kn5\n");
+    Member(archive,"my_speed.lut","0|0\n200|225\n");
+    save(packed/"data.acd",archive);
+    Owner cannotMix;cannotMix.check(false,true,"KN5_GAUGE_ANALOG_MISSING_OR_UNSAFE");
+    assert(!reads&&!configs);
+    fs::rename(packed/"data",packed/"inactive_data");
+    Owner pack;pack.check(true,true);
+    assert(reads==1&&configs==1&&pathRead==packed/"other.kn5");
+    assert(pack.cpu_.dashboardBindings.size()==2);
+    assert(!fs::exists(packed/"data"));
     Owner dash;dash.role_=SidecarRole::DashboardOverlay;dash.check(true,false);
     assert(pathRead==game/"default.ovc"&&dash.cpu_.dashboardBindings.size()==1);
     Owner other;other.selectedCarId_=7;other.check(true,false);
     Owner legacy;legacy.selectedSlot_=FerrariModelSlot::F50;legacy.check(true,false);
     enabled=false;Owner disabled;disabled.check(true,false);
-    std::cout<<"Actual GpuOwner CPU worker + KN5 v5/v6 + OVC v4: cold load, source and refusal passed\n";
+    std::cout<<"Actual GpuOwner CPU worker + KN5 v5/v6 live dials, loose + ACD/LUT, OVC v4 and refusal passed\n";
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:

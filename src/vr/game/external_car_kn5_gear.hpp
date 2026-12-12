@@ -1,0 +1,125 @@
+#pragma once
+// Native AC readout placement, with a small built-in geometric font because
+// the original AC fonts normally live outside the user's copied vehicle.
+#include "dino_external_sidecar.hpp"
+
+namespace OutRunVR::DinoSidecar {
+struct Kn5GearDisplay {
+    std::string parent;
+    std::array<float,3> position{};
+    std::array<std::uint8_t,3> color{{255,255,255}};
+    float size=0.01f;
+    int align=-1;
+};
+
+namespace Kn5GearDetail {
+using Vec=std::array<float,3>;
+inline float Dot(const Vec& a,const Vec& b) noexcept {
+    return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+}
+inline bool Unit(Vec& v) noexcept {
+    const float n=Dot(v,v);
+    if(!std::isfinite(n)||n<1e-8f)return false;
+    for(auto& f:v)f/=std::sqrt(n);
+    return true;
+}
+inline Vec Cross(const Vec& a,const Vec& b) noexcept {
+    return {{a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]}};
+}
+inline Texture SolidInk(const std::array<std::uint8_t,3>& color) {
+    Texture t;
+    t.dds.assign(132u,0);
+    const auto put=[&](unsigned pos,unsigned value){
+        for(unsigned i=0;i<4;++i)t.dds[pos+i]=static_cast<std::uint8_t>(value>>(8u*i));
+    };
+    std::memcpy(t.dds.data(),"DDS ",4u);
+    put(4,124);put(8,0x2100fu);put(12,1);put(16,1);put(20,4);put(28,1);
+    put(76,32);put(80,0x41);put(88,32);put(92,0xff0000u);put(96,0xff00u);
+    put(100,0xffu);put(104,0xff000000u);put(108,0x1000u);
+    put(128,0xff000000u|(unsigned(color[0])<<16u)|(unsigned(color[1])<<8u)|unsigned(color[2]));
+    t.width=t.height=t.mips=1;
+    t.format=TextureFormat::ARGB32;
+    return t;
+}
+// First glyph is a dash: do not infer neutral vs reverse from arcade gear 0.
+inline constexpr std::uint8_t Pixels[8][5]{
+    {0,0,7,0,0},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},
+    {5,5,7,1,1},{7,4,7,1,7},{7,4,7,5,7},{7,1,2,2,2}};
+} // namespace Kn5GearDetail
+
+inline bool AppendKn5GearDisplay(Model& model,const Kn5GearDisplay& style,
+                                 const DashboardMatrix& world,std::size_t& gpuBytes,
+                                 std::string& failure) {
+    using namespace Kn5GearDetail;
+    auto fail=[&](const char* why){failure=why;return false;};
+    if(style.parent.empty()||!std::isfinite(style.size)||style.size<0.001f||
+       style.size>0.20f||style.align<-1||style.align>1)
+        return fail("KN5_GEAR_STYLE");
+    for(float f:style.position)
+        if(!std::isfinite(f)||std::fabs(f)>2.f)return fail("KN5_GEAR_STYLE");
+    Vec right{},up{},origin{};
+    for(unsigned j=0;j<3u;++j){
+        right[j]=-world[j];up[j]=world[4u+j];
+        origin[j]=world[12u+j]+style.position[0]*world[j]+
+            style.position[1]*world[4u+j]+style.position[2]*world[8u+j];
+        if(!std::isfinite(origin[j])||std::fabs(origin[j])>20.f)
+            return fail("KN5_GEAR_TRANSFORM");
+    }
+    if(!Unit(right)||!Unit(up)||std::fabs(Dot(right,up))>0.02f)
+        return fail("KN5_GEAR_TRANSFORM");
+    Vec normal=Cross(right,up);
+    if(!Unit(normal))return fail("KN5_GEAR_TRANSFORM");
+    // Follow AC readout's authored -Z face; sub-mm lift avoids z-fighting.
+    for(unsigned j=0;j<3u;++j)origin[j]+=normal[j]*0.0003f;
+    constexpr unsigned glyphs=8u;
+    if(model.meshes.size()>MaxGroups-glyphs||model.textures.size()>=MaxMaterials||
+       gpuBytes>MaxGpuPayloadBytes||model.vertices>MaxVertices||model.triangles>MaxTriangles)
+        return fail("KN5_GEAR_BUDGET");
+    const auto material=static_cast<unsigned>(model.textures.size());
+    std::array<Mesh,glyphs> meshes{};
+    unsigned newVertices=0,newTriangles=0;
+    const float p=style.size/5.f;
+    const float start=-((1.f+static_cast<float>(style.align))*0.5f)*(3.f*p);
+    for(unsigned gear=0;gear<glyphs;++gear){
+        auto& m=meshes[gear];
+        m.name="ac_native_readout_gear_"+std::to_string(gear);
+        m.material=material;
+        const auto dot=[&](float x,float y){
+            const auto point=[&](unsigned j){return origin[j]+right[j]*x+up[j]*y;};
+            return Vertex{point(0),point(1),point(2),normal[0],normal[1],normal[2],0.5f,0.5f};
+        };
+        for(unsigned row=0;row<5u;++row)for(unsigned col=0;col<3u;++col){
+            if(!(Pixels[gear][row]&(4u>>col)))continue;
+            const float x=start+static_cast<float>(col)*p;
+            const float y=static_cast<float>(4u-row)*p;
+            const auto i=static_cast<unsigned>(m.vertices.size());
+            m.vertices.push_back(dot(x,y));m.vertices.push_back(dot(x+p,y));
+            m.vertices.push_back(dot(x+p,y+p));m.vertices.push_back(dot(x,y+p));
+            m.indices.insert(m.indices.end(),{i,i+1u,i+2u,i,i+2u,i+3u});
+        }
+        newVertices+=static_cast<unsigned>(m.vertices.size());
+        newTriangles+=static_cast<unsigned>(m.indices.size()/3u);
+    }
+    auto texture=SolidInk(style.color);
+    const auto added=texture.dds.size()+std::size_t(newVertices)*sizeof(Vertex)+
+        std::size_t(newTriangles)*3u*2u;
+    if(added>MaxGpuPayloadBytes-gpuBytes||newVertices>MaxVertices-model.vertices||
+       newTriangles>MaxTriangles-model.triangles)return fail("KN5_GEAR_BUDGET");
+    model.textures.reserve(model.textures.size()+1u);
+    model.meshes.reserve(model.meshes.size()+glyphs);
+    model.dashboardBindings.reserve(model.dashboardBindings.size()+glyphs);
+    model.textures.push_back(std::move(texture));
+    for(unsigned gear=0;gear<glyphs;++gear){
+        DashboardBinding b{};
+        b.meshIndex=static_cast<unsigned>(model.meshes.size());
+        b.kind=DashboardKind::GearVisible;b.gear=gear;
+        model.dashboardBindings.push_back(b);
+        model.meshes.push_back(std::move(meshes[gear]));
+    }
+    gpuBytes+=added;
+    model.vertices+=newVertices;model.triangles+=newTriangles;
+    model.dashboardEnabled=true;
+    failure.clear();
+    return true;
+}
+} // namespace OutRunVR::DinoSidecar

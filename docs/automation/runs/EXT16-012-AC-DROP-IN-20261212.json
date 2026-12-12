@@ -1,0 +1,12 @@
+{
+  "task_id": "EXT16-012-AC-DROP-IN",
+  "attempt": 1,
+  "lane": "OutRun externally supplied AC KN5 player cockpit, isolated F50 slot",
+  "target_branch": "vr-ferrari16-ac-drop-in-20261212",
+  "base_head": "9299980ee1de40a60961cf86477ff1a399b99f64",
+  "v003_protected": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+  "scope": "User-owned original unencrypted KN5 v5/v6 car directory, standard data directory or native data.acd in-memory container, live authored speed/RPM and gear when authored; no extra OVC inputs, no protected model overrides, no AC physics, no changes to previous lanes.",
+  "checks": "Exact source: Build, OutRun EXE HUD Inspector CI, Ferrari16 All-Car Sidecar Regression, Ferrari16 EXT16-005 Exact SHA Isolated Test Package. Cross-check ZIP SHA, QA source/build IDs and all manifested file hashes.",
+  "runtime_validation": "UNTESTED",
+  "next_action": "Verify exact commit's four push workflow conclusions, then only hand off the resulting verified Windows ZIP and test in separate game copy."
+}

@@ -1,5 +1,5 @@
 #pragma once
-// Opt-in, CPU-only static KN5 car reader. The caller supplies one authorized,
+// Opt-in, CPU-only KN5 car reader. The caller supplies one authorized,
 // unencrypted file; no file lookup, conversion/cache output, or mod code.
 // Format reference: rhythmerc/open-ac 526d966f6f3d8f7ce745ed00fa46cf03583bc173,
 // docs/formats/assetto_corsa.md and src/openac/formats/ac/kn5{,_model}.cpp.
@@ -31,15 +31,11 @@ SOFTWARE.
 #include "external_car_ground.hpp"
 #include "external_car_normal_repair.hpp"
 #include "external_car_pbr_normal_math.hpp"
+#include "external_car_kn5_gauges.hpp"
 #include <map>
 
 namespace OutRunVR::DinoSidecar {
 namespace Kn5Detail {
-
-struct Rejection {const char* reason;};
-inline void Check(bool ok,const char* reason) {
-    if(!ok)throw Rejection{reason};
-}
 
 // Never advance before validating the entire field, including on x86.
 struct Reader {
@@ -211,6 +207,7 @@ inline Texture Swatch(bool glass) {
 class Parser {
     Reader r;
     Model model;
+    Kn5Gauges::Profile* gauges=nullptr;
     std::map<std::string,Picture> pictures;
     std::vector<Material> materials;
     std::size_t gpuBytes=0;
@@ -291,7 +288,7 @@ class Parser {
             materials.push_back(std::move(mat));
         }
     }
-    void mesh(const Matrix& world,const std::string& name,bool active,bool skin) {
+    void mesh(const Matrix& world,const std::string& name,bool active,bool skin,int owner) {
         r.flag(); // casts shadows
         const bool visible=r.flag(),transparent=r.flag();
         if(skin) {
@@ -342,12 +339,16 @@ class Parser {
         const bool blended=glass || mat.alpha || transparent;
         m.name=(blended?"EXT_GLASS_":"EXT_OPAQUE_")+std::to_string(nodes);
         m.material=texture(mat,glass);
-        hasOpaque|=!blended;
+        if(owner>=0) {
+            Check(!glass,"KN5_GAUGE_WINDOW_SURFACE");
+            gauges->bind(owner,model);
+        }
+        hasOpaque|=!blended && owner<0;
         hasWindow|=glass;
         model.vertices+=n;model.triangles+=count/3u;
         model.meshes.push_back(std::move(m));
     }
-    void node(const Matrix& parent,bool enabled,unsigned depth) {
+    void node(const Matrix& parent,bool enabled,unsigned depth,int owner=-1) {
         Check(depth<=64 && ++nodes<=8192,"KN5_TREE_LIMIT");
         const auto kind=r.word();
         Check(kind>=1 && kind<=3,"KN5_NODE_KIND");
@@ -357,12 +358,14 @@ class Parser {
             name.rfind("damage_glass_",0)!=0 && name.rfind("rim_blur_",0)!=0;
         Matrix world=parent;
         if(kind==1)world=Transform(r,parent);
-        else mesh(world,name,active,kind==3);
-        for(unsigned i=0;i<children;++i)node(world,active,depth+1u);
+        if(gauges && active)owner=gauges->enter(name,kind,world,owner);
+        if(kind!=1)mesh(world,name,active,kind==3,owner);
+        for(unsigned i=0;i<children;++i)node(world,active,depth+1u,owner);
     }
 public:
     Parser(const std::uint8_t* bytes,std::size_t size):r{bytes,size}{}
-    Model read() {
+    Model read(Kn5Gauges::Profile* profile=nullptr) {
+        gauges=profile;
         Check(std::memcmp(r.take(6),"sc6969",6)==0,"KN5_SIGNATURE");
         const auto version=r.word();
         Check(version==5 || version==6,"KN5_VERSION");
@@ -374,7 +377,8 @@ public:
         Check(hasWindow,"KN5_NO_WINDOW");
         float lift=0;
         Check(ComputeExternalFloorLift(0.f,floorY,lift),"KN5_FLOOR_ENVELOPE");
-        model.highQuality=true; // HQ buffer layout; no PBR or dashboard claims
+        if(gauges)gauges->finish(model,gpuBytes,floorY);
+        model.highQuality=true; // HQ buffer layout; no PBR claim
         return std::move(model);
     }
 };
@@ -387,6 +391,23 @@ inline bool ParseExternalKn5(const std::uint8_t* bytes,std::size_t size,
     try {
         Kn5Detail::Check(bytes && size>=10 && size<=MaxSidecarBytes,"KN5_FILE_SIZE");
         out=Kn5Detail::Parser(bytes,size).read();
+        failure.clear();
+        return true;
+    } catch(const Kn5Detail::Rejection& e) {
+        failure=e.reason;
+    } catch(...) {
+        failure="KN5_RESOURCE";
+    }
+    return false;
+}
+// The live profile requires both authored instrument subtrees. Never
+// downgrade a failed live request to static KN5 or mix it with OVC bindings.
+inline bool ParseExternalKn5(const std::uint8_t* bytes,std::size_t size,
+                             Model& out,std::string& failure,const Kn5DataFiles& files) {
+    try {
+        Kn5Detail::Check(bytes && size>=10 && size<=MaxSidecarBytes,"KN5_FILE_SIZE");
+        Kn5Gauges::Profile profile(files);
+        out=Kn5Detail::Parser(bytes,size).read(&profile);
         failure.clear();
         return true;
     } catch(const Kn5Detail::Rejection& e) {

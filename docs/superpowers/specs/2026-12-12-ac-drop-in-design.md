@@ -1,0 +1,4 @@
+# Original AC vehicle folder in OutRun VR
+The player supplies one locally authorized, unmodified AC car directory. The F50 test slot uses it in cockpit without either body or dashboard OVC and uses the arcade game's speed, RPM and gear, not AC physics. Keep existing OVC and v0.03 paths independent. Do not distribute private assets.
+
+Alternatives: Offline conversion gives control over unusual rigs, but violates the original-folder requirement. Embedded OVC overlays keep known-good calibration but need extra assets. Use the opted-in KN5 loader with the car's own documented instrument bindings and the existing once-per-native-frame telemetry latch. Do not infer unknown rigs; retain the original car on missing or incompatible coverage, log why and do not toggle body replacement by gear. Validate both-eye commit in software; real car calibration/cockpit visuals require headset testing.

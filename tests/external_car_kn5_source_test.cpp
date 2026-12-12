@@ -20,9 +20,26 @@ int main() {
     const auto folder=root/"my_F50";
     const auto body=folder/"my_F50.kn5";
     auto touch=[](const fs::path& p){std::ofstream f(p);f<<"fixture";assert(f.good());};
+    const auto data=folder/"data";
+    const auto analog=data/"analog_instruments.ini";
+    const auto lods=data/"lods.ini";
+    auto save=[](const fs::path& p,const std::string& text){
+        std::ofstream out(p,std::ios::binary);out<<text;assert(out.good());
+    };
+    const std::string config="[SPEED_INDICATOR]\nOBJECT_NAME=ARROW_SPEED\nZERO=0\nSTEP=0.8\n"
+        "[RPM_INDICATOR]\nOBJECT_NAME=ARROW_RPM\nZERO=-3\nSTEP=0.03\n";
     auto expect=[&](fs::path target={}){
         fs::path out="must-clear-stale-selection";std::string error="stale-error";
-        assert(ResolveAssettoF50Kn5(game,out,error)==!target.empty());
+        Kn5DataFiles files{{"stale","stale"}};
+        auto read=[](const fs::path& file,std::size_t limit,std::vector<std::uint8_t>& text){
+            assert(limit==65536u||limit==16384u||limit==Kn5AcdMaxBytes);
+            std::ifstream input(file,std::ios::binary);
+            text.assign(std::istreambuf_iterator<char>(input),std::istreambuf_iterator<char>());
+            return !input.bad()&&text.size()<=limit;
+        };
+        assert(ResolveAssettoF50Kn5(game,out,files,error,read)==!target.empty());
+        assert(files.empty()==target.empty());
+        if(!target.empty())assert(files.count("analog_instruments.ini")==1&&!files.count("stale"));
         assert(out==target);
         assert(error.empty()==!target.empty());
     };
@@ -30,7 +47,36 @@ int main() {
     fs::create_directories(folder/"skins"/"my_skin");
     touch(folder/"collider.kn5");touch(folder/"my_F50_LOD_B.kn5");
     expect(); // never select arbitrary nested LOD or collider
-    touch(body);expect(body);
+    touch(body);expect(); // a bare KN5 does not contain a live instrument calibration
+    touch(folder/"data.acd");expect();
+    fs::create_directory(data);expect();
+    save(analog,"");expect();
+    save(analog,std::string(65537,'A'));expect();
+    save(analog,config);expect(body);
+    const auto lut=data/"speed.lut";
+    save(analog,"[SPEED_INDICATOR]\nLUT=speed.lut\n[RPM_INDICATOR]\nSTEP=0.03\n");
+    expect();save(lut,"0|0\n100|120\n");expect(body);
+    save(lut,std::string(16385,'A'));expect();fs::remove(lut);
+#ifndef _WIN32
+    fs::create_symlink(analog,lut);expect();fs::remove(lut);
+#endif
+    save(analog,"[SPEED_INDICATOR]\nLUT=../speed.lut\n");expect();
+    save(analog,config);
+    const auto lod0=folder/"another-model.kn5";touch(lod0);
+    save(lods,"[LOD_0]\nFILE=another-model.kn5\n[LOD_1]\nFILE=my_F50_LOD_B.kn5\n");
+    expect(lod0);
+    for(const auto* bad:{"not-there.kn5","COLLIDER.kn5","..\\outside.kn5","../outside.kn5",
+        "readme.txt","EVIL:ads.kn5","D:\\car.kn5","NUL.kn5",".hidden.kn5","car.kn5 x"}){
+        save(lods,std::string("[LOD_0]\nFILE=")+bad+"\n");expect();
+    }
+    save(lods,"[LOD_1]\nFILE=another-model.kn5\n");expect();
+    fs::remove(lods);expect(body);
+    const auto digital=data/"digital_instruments.ini";
+    save(digital,"");save(lods," \t\r\n");expect(body);
+    save(digital,"\xef\xbb\xbf \n");save(lods,"");expect(body);
+    fs::remove(lods);
+    save(digital,std::string(65537,'A'));expect();fs::remove(digital);
+    fs::remove(lod0);
 #ifdef _WIN32
     const auto resolved=fs::canonical(body);
     const HANDLE handle=CreateFileW(resolved.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,
@@ -44,13 +90,18 @@ int main() {
     touch(root/"other.kn5");expect();fs::remove(root/"other.kn5");
 #ifndef _WIN32
     const auto outside=game/"outside";touch(outside);
+    fs::create_symlink(outside,lods);expect();fs::remove(lods);
+    fs::create_symlink(game/"missing",digital);expect();fs::remove(digital);
+    fs::create_hard_link(outside,digital);expect();fs::remove(digital);
+    fs::rename(data,game/"else");fs::create_directory_symlink(game/"else",data);expect();
+    fs::remove(data);fs::rename(game/"else",data);
     fs::remove(body);fs::create_symlink(outside,body);expect();fs::remove(body);
     fs::create_hard_link(outside,body);expect();fs::remove(body);
     fs::create_directory_symlink(game,root/"redirect");expect();fs::remove(root/"redirect");
 #endif
     fs::remove_all(folder);
     touch(root/"COLLIDER.KN5");expect();
-    const auto flat=root/"My car.Kn5";touch(flat);expect(flat);
+    const auto flat=root/"My car.Kn5";touch(flat);expect();
     touch(root/"extra.kn5");expect();fs::remove(root/"extra.kn5");
     fs::remove(flat);
     fs::create_directory(root/"collider");touch(root/"collider"/"collider.kn5");expect();
@@ -61,10 +112,10 @@ int main() {
     }
     fs::rename(root,game/"redirect-target");touch(game/"redirect-target"/"car.kn5");
     fs::create_directory_symlink(game/"redirect-target",root);expect();
-    fs::remove(root);fs::rename(game/"redirect-target",root);expect(root/"car.kn5");
+    fs::remove(root);fs::rename(game/"redirect-target",root);expect();
     fs::remove(root/"car.kn5");
 #endif
-    touch(flat);
+    fs::create_directories(data);touch(body);save(analog,config);expect(body);
     for(int i=0;i<127;++i)touch(root/("readme"+std::to_string(i)));
     expect(); // bounded top-level enumeration
     fs::remove_all(game);

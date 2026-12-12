@@ -2565,6 +2565,11 @@ namespace OutRunVRStereo
             const auto slot=legacy?FerrariModelSlot::F50:FerrariModelSlot::GenericId;
             auto& body=GlobalGpu();auto& dash=GlobalDashboardGpu();
             if(!body.ReadyForCandidateSeed(device,slot,id)||!body.HasGlassMeshes())return false;
+            const auto telemetry=SanitizeDashboardTelemetry(player->field_1F8,player->dword20C,player->cur_gear_208);
+            // KN5 owns the entire cockpit. A previously loaded dashboard
+            // must neither certify nor block this independent body.
+            if(body.UsesKn5Cockpit())
+                return body.Kn5DashboardReady(telemetry)&&body.AllowIsolatedCandidateSeed(PresentEpoch);
             const bool dashboardReady=dash.ReadyForCandidateSeed(device,FerrariModelSlot::GenericId,id);
             const unsigned needles=body.DashboardNeedleCoverage()|
                 (dashboardReady?dash.DashboardNeedleCoverage():0u);
@@ -2572,7 +2577,6 @@ namespace OutRunVRStereo
                 (dashboardReady?dash.DashboardGearCoverage():0u);
             // Avoid duplicating an entire scene for a known missing gear.
             // Native callback rechecks its independently latched sample.
-            const auto telemetry=SanitizeDashboardTelemetry(player->field_1F8,player->dword20C,player->cur_gear_208);
             if(!DashboardCoverageComplete(needles,gears,telemetry))return false;
             // No private replay allocation during a clean stage cooldown.
             // Advance both ready owners once per Present, even when one

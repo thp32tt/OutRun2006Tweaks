@@ -364,7 +364,12 @@ class LauncherIsolationTest(unittest.TestCase):
         self.assertIn('if defined ' + flag + ' (\n'
                       ' set "OUTRUN_VR_EXTERNAL_FIXED_FUNCTION_TEST=1"\n'
                       ' set "OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST=0"\n)', vr)
-        self.assertIn(r"ExternalCars\Dashboard\car_id_02.ovc", source)
+        kn5_check = source.split("\n:CHECK_KN5\n", 1)[1]
+        self.assertNotIn("Dashboard", kn5_check)
+        self.assertNotIn(".ovc", kn5_check.lower())
+        self.assertIn("analog_instruments.ini", kn5_check)
+        self.assertIn("data.acd", kn5_check)
+        self.assertNotIn("OpenRead", kn5_check)  # native selects and parses LOD_0
         self.assertIn(r"ExternalCars\AssettoCorsa\F50", source)
 
     @unittest.skipUnless(os.name == "nt", "real F50 CMD and PS5.1 preflight require Windows")
@@ -414,35 +419,45 @@ class LauncherIsolationTest(unittest.TestCase):
             base = root/"ExternalCars/AssettoCorsa/F50"
             base.mkdir(parents=True)
             car = base/"private_name.kn5"
-            car.write_bytes(b"sc6969\x05\0\0\0" + bytes(24))  # header fixture, not renderable
-            run(ac, 87, case="missing dashboard")
-            dash = root/"ExternalCars/Dashboard/car_id_02.ovc"
-            dash.parent.mkdir()
-            dash.write_bytes(b"presence-only")
-            run(ac, 0, ok, case="valid v5, ampersand and brackets in game path")
-            saved = marker.read_bytes()
-            marker.write_text("{}", encoding="ascii")
-            run(ac, 87, case="invalid marker with valid KN5")
-            marker.write_bytes(saved)
-            (base/"collider.kn5").touch()
-            run(ac, 0, ok)
-            other = base/"second.kn5"
-            other.write_bytes(car.read_bytes())
-            run(ac, 87)
-            other.unlink()
+            car.write_bytes(b"sc6969\x05\0\0\0" + bytes(24))
+            run(ac, 87, case="flat KN5 cannot supply its authored settings")
             folder = base/"private_name"
             folder.mkdir()
-            run(ac, 87)  # ambiguous mixed layout
             body = folder/car.name
             car.rename(body)
-            (folder/"private_name_lod_b.kn5").touch()
-            run(ac, 0, ok)
-            body.write_bytes(b"unsupported file" + bytes(24))
-            run(ac, 87)
-            body.write_bytes(b"sc6969\x07\0\0\0" + bytes(24))
-            run(ac, 87)
-            body.rename(folder/"wrong_name.kn5")
-            run(ac, 87)
+            run(ac, 87, case="missing AC analog configuration")
+            data = folder/"data"
+            data.mkdir()
+            analog = data/"analog_instruments.ini"
+            analog.touch()
+            run(ac, 87, case="empty AC analog configuration")
+            analog.write_text("[RPM_INDICATOR]\n", encoding="ascii")
+            run(ac, 0, ok, case="car folder without any dashboard OVC")
+            saved = marker.read_bytes()
+            marker.write_text("{}", encoding="ascii")
+            run(ac, 87, case="invalid marker with car folder")
+            marker.write_bytes(saved)
+            (base/"collider.kn5").touch()
+            run(ac, 87, case="mixed flat files and car folder")
+            (base/"collider.kn5").unlink()
+            other = base/"second-car"
+            other.mkdir()
+            run(ac, 87, case="ambiguous original car folders")
+            other.rmdir()
+            body.rename(folder/"different_name.kn5")
+            (data/"lods.ini").write_text("[LOD_0]\nFILE=different_name.kn5\n", encoding="ascii")
+            run(ac, 0, ok, case="native worker chooses LOD_0, not shell")
+            analog.write_bytes(b"x" * 65537)
+            run(ac, 87, case="oversize AC analog configuration")
+            acd = folder/"data.acd"
+            acd.write_bytes(bytes(32))
+            run(ac, 87, case="do not mask an invalid loose configuration")
+            analog.unlink()
+            (data/"lods.ini").unlink()
+            data.rmdir()
+            run(ac, 0, ok, case="standard packed data; content checked natively")
+            acd.write_bytes(b"")
+            run(ac, 87, case="empty pack")
 
     def test_matched_all_car_gpu_trace_pair(self):
         for name, scene, enabled in (

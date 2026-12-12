@@ -43,22 +43,17 @@ no original PMT and no third-party KN5/GLB/OVC/DDS models.
 위 검증이 모두 성공한 경우에만 설치하세요. 백업 경로는 보관하세요.
   .\INSTALL-FERRARI16-ISOLATED.ps1 -GameRoot 'D:\OR-AC' -Install
 
-테스트 사본에 사용 권한이 있는 로컬 파일을 직접 넣으세요. 두 가지가 모두 필요합니다.
-  1) 차체: 아래 두 방식 중 하나만 선택합니다. 원본은 수정하거나 변환하지 않습니다.
-     A. 차량 폴더 하나를 통째로 복사. 폴더명과 주 KN5 파일명이 같아야 합니다.
-        예: D:\OR-AC\ExternalCars\AssettoCorsa\F50\my_f50\my_f50.kn5
-     B. 파일명이 다르면 차체 KN5 하나만 F50 바로 아래에 복사. 하위 폴더 없이 사용합니다.
-        예: D:\OR-AC\ExternalCars\AssettoCorsa\F50\my_car.kn5
-  2) 계기판: 기존 F50 테스트용 호환 오버레이가 반드시 필요합니다. 차체 OVC는 필요 없습니다.
-        D:\OR-AC\ExternalCars\Dashboard\car_id_02.ovc
+사용 권한이 있는 아세토 코르사 차량 폴더 하나를 그대로 복사하세요. 차체와 계기판 OVC는 필요 없습니다.
+예: D:\OR-AC\ExternalCars\AssettoCorsa\F50\my_f50\my_f50.kn5
+원본 data\analog_instruments.ini 또는 일반 data.acd를 그대로 읽습니다. 원본 파일은 수정하거나 변환하지 않습니다.
 
 테스트 사본에서 아래 명령을 실행하고 게임에서 F50을 선택하세요.
   Set-Location -LiteralPath 'D:\OR-AC'
   .\RUN-FERRARI16-V003-PBR-TRACE.cmd ac-kn5
 'vr'을 붙이거나 더블클릭하면 KN5 모드가 아닙니다. 일반 비교는 RUN-FERRARI16-V003-MODEL-OFF.cmd vr.
-실행 전 검사는 경로, 헤더, 계기판 파일 유무만 확인합니다. 실패 시 임의로 암호를 풀거나 검사 조건을 변경하지 마세요.
-암호화되지 않은 v5/v6 정적 차체 + 내장 DDS용입니다. CSP, 스킨 교체, 애니메이션, AC 물리·사운드는 지원하지 않습니다.
-유리 분류, 계기판 바인딩, 용량 등 런타임 검사에서 거부되면 순정차로 돌아갈 수 있습니다. 로그에서 FALLBACK을 확인하세요.
+실행 전 검사는 폴더와 계기판 설정 파일만 확인합니다. KN5와 설정 내용은 게임이 읽을 때 검증합니다. 실패 시 임의로 암호를 풀거나 검사 조건을 변경하지 마세요.
+암호화되지 않은 v5/v6 KN5와 내장 DDS용입니다. 속도와 RPM은 차량이 지정한 바늘로, 기어는 호환 디지털 표시 설정이 있을 때 그 위치에 내장 글꼴로 표시합니다. 기어 0은 대시(-)로 나타냅니다. AC 전용 글꼴, CSP, 스킨 교체, 핸들/바퀴 애니메이션, AC 물리·사운드는 지원하지 않습니다.
+첫 주행은 양쪽 눈에서 차체, 앞유리, 속도·RPM 바늘, 변속 시 기어 표시를 순서대로 확인하세요. 유리, 계기판 또는 용량 검사를 통과하지 못하면 순정차가 유지됩니다. 로그에서 source=KN5와 FALLBACK을 확인하세요.
 테스트 종료 후 복구: 압축을 푼 폴더에서 아래 5번을 실행합니다. 직접 넣은 차량 파일은 별도 보관하세요.
 
 [Ordinary OVC route, not the ac-kn5 command]

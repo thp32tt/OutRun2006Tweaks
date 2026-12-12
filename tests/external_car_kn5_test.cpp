@@ -78,6 +78,29 @@ struct Fixture {
         hidden=triangle(b,"Inactive",0,true);
     }
 };
+struct GaugeFixture : Fixture {
+    std::string analog="[SPEED_INDICATOR]\nOBJECT_NAME=ARROW_SPEED\nZERO=0\nSTEP=0.8\n"
+                       "[RPM_INDICATOR]\nOBJECT_NAME=ARROW_RPM\nZERO=-3\nSTEP=0.03\n";
+    std::string digital="[ITEM_0]\nTYPE=GEAR\nPARENT=DISPLAY_DATA\nPOSITION=0,0.03,0\n"
+                        "SIZE=0.024\nALIGN=CENTER\nCOLOR=255,128,24\nFONT=CarFont\n";
+    std::size_t speedRoot=0,rpmRoot=0;
+    Offsets speed{},rpm{};
+    explicit GaugeFixture(unsigned version=6,bool split=false):Fixture(version) {
+        set(b,root+12,4);
+        Mat m=Identity;
+        m[12]=0.125f;m[13]=0.5f;m[14]=0.25f;
+        transform(b,"InstrumentCluster",3,m);
+        m=Identity;m[12]=0.125f;m[14]=0.125f;
+        speedRoot=b.size();transform(b,"ARROW_SPEED",split?2:1,m);
+        transform(b,"SpeedGroup",1);
+        speed=triangle(b,"Arrow_A",0);
+        if(split)triangle(b,"Arrow_B",0);
+        m=Identity;m[5]=0.8f;m[6]=-0.6f;m[9]=0.6f;m[10]=0.8f;
+        rpmRoot=b.size();transform(b,"ARROW_RPM",1,m);
+        rpm=triangle(b,"Arrow_C",0);
+        transform(b,"DISPLAY_DATA",0);
+    }
+};
 unsigned checks=0;
 #define CHECK(expr) do {++checks;if(!(expr)){std::cerr<<"FAIL line "<<__LINE__<<": " #expr " ("<<why<<")\n";return 1;}}while(0)
 }
@@ -181,6 +204,117 @@ int main() {
     b=original;set(b,f.dds+16,8);CHECK(bad(b));
     b=original;b.insert(b.begin()+static_cast<std::ptrdiff_t>(f.dds+136),0);
     set(b,f.dds-4,137);CHECK(bad(b));
+    // A genuine pair of named transform subtrees; no body-name guessing.
+    for(unsigned version:{5u,6u}) {
+        const GaugeFixture g(version);
+        const Kn5DataFiles files{{"analog_instruments.ini",g.analog}};
+        CHECK(ParseExternalKn5(g.b.data(),g.b.size(),extra,why,files));
+        CHECK(extra.dashboardEnabled && !extra.pbrEnabled);
+        CHECK(extra.dashboardBindings.size()==2 && extra.meshes.size()==4);
+        CHECK(BatchExternalOpaqueMeshes(extra)==0);
+        auto speed=extra.dashboardBindings[0],rpm=extra.dashboardBindings[1];
+        CHECK(speed.kind==DashboardKind::SpeedNeedle && speed.meshIndex==2);
+        CHECK(rpm.kind==DashboardKind::RpmNeedle && rpm.meshIndex==3);
+        CHECK(speed.pivot[0]==-0.5f && speed.pivot[1]==0.5f && speed.pivot[2]==-1.875f);
+        CHECK(speed.axis[2]==-1.f && rpm.axis[2]==-0.8f && rpm.axis[1]==0.6f);
+        CHECK(ValidDashboardBinding(speed,4) && ValidDashboardBinding(rpm,4));
+        const auto t=SanitizeDashboardTelemetry(112.5f,3100,2u);
+        CHECK(std::abs(DashboardAngle(speed,t)-1.5707963f)<1e-5f);
+        CHECK(std::abs(DashboardAngle(rpm,t)-1.5707963f)<1e-5f);
+        const auto r=DashboardLocalRotation(speed,t);
+        CHECK(std::abs(r[1]+1.f)<1e-5f && std::abs(r[4]-1.f)<1e-5f);
+        CHECK(std::abs(r[12]+1.f)<1e-5f && std::abs(r[13])<1e-5f);
+    }
+    const GaugeFixture g(6,true);
+    const auto read=[&](const GaugeFixture& candidate,const Kn5DataFiles& files) {
+        return ParseExternalKn5(candidate.b.data(),candidate.b.size(),extra,why,files);
+    };
+    Kn5DataFiles files{{"analog_instruments.ini",g.analog},{"digital_instruments.ini",g.digital}};
+    CHECK(read(g,files));
+    CHECK(extra.meshes.size()==13 && extra.dashboardBindings.size()==11);
+    CHECK(extra.textures.size()==3);
+    CHECK(DashboardGearMask(extra.dashboardBindings.data(),extra.dashboardBindings.size())==0xffu);
+    CHECK(BatchExternalOpaqueMeshes(extra)==0);
+    CHECK(extra.dashboardBindings[0].pivot==extra.dashboardBindings[1].pivot);
+    CHECK(extra.dashboardBindings[1].kind==DashboardKind::SpeedNeedle);
+    CHECK(extra.dashboardBindings[2].kind==DashboardKind::RpmNeedle);
+    const auto& firstGlyph=extra.meshes.at(extra.dashboardBindings[3].meshIndex);
+    const auto& ink=extra.textures.at(firstGlyph.material).dds;
+    CHECK(ink.at(128)==24 && ink.at(129)==128 && ink.at(130)==255);
+    CHECK(std::abs(firstGlyph.vertices[0].x+0.2572f)<1e-5f);
+    CHECK(std::abs(firstGlyph.vertices[0].y-0.5396f)<1e-5f);
+    CHECK(std::abs(firstGlyph.vertices[0].z+1.7497f)<1e-5f);
+    for(unsigned gear=0;gear<=7;++gear) {
+        unsigned visible=0;
+        for(const auto& binding:extra.dashboardBindings) {
+            CHECK(ValidDashboardBinding(binding,13));
+            if(binding.kind!=DashboardKind::GearVisible)continue;
+            const auto sample=SanitizeDashboardTelemetry(62.f,4200u,gear);
+            if(DashboardMeshVisible(&binding,sample)) {
+                CHECK(binding.gear==gear);
+                ++visible;
+            }
+        }
+        CHECK(visible==1);
+    }
+
+    std::string leaf;
+    CHECK(Kn5LodZeroName("\xef\xbb\xbf[LOD_1]\nFILE=b.kn5\r\n[lod_0]\nfile = Main-A.KN5 ; test",leaf,why));
+    CHECK(leaf=="Main-A.KN5");
+    for(const auto* file:{"../bad.kn5","C:/x.kn5","NUL.kn5","COM2.kn5","collider.kn5","T.kn5:ADS","file.txt"}) {
+        CHECK(!Kn5LodZeroName(std::string("[LOD_0]\nFILE=")+file,leaf,why));
+        CHECK(leaf.empty());
+    }
+    CHECK(!Kn5LodZeroName("[LOD_1]\nFILE=b.kn5",leaf,why));
+    CHECK(!Kn5LodZeroName("[LOD_0]\nFILE=a.kn5\nFILE=b.kn5",leaf,why));
+    std::vector<std::string> refs;
+    const std::string curves="[SPEED_INDICATOR]\nOBJECT_NAME=\nLUT=(0=10|50=90|100=110)\n"
+        "[rpm_indicator]\nLUT=RPM-Cal.LUT // external\n";
+    CHECK(Kn5GaugeLutNames(curves,refs,why) && refs.size()==1 && refs[0]=="RPM-Cal.LUT");
+    CHECK(!Kn5GaugeLutNames("[RPM_INDICATOR]\nLUT=../evil.lut",refs,why) && refs.empty());
+    files={{"analog_instruments.ini",curves},{"rpm-cal.lut","0|-5\n3000|60 ;low\n6000|240\n"}};
+    CHECK(read(g,files));
+    const auto& sb=extra.dashboardBindings[0];
+    const auto& rb=extra.dashboardBindings[2];
+    const float rad=0.01745329252f;
+    CHECK(std::abs(DashboardAngle(sb,SanitizeDashboardTelemetry(75,0,0))-100*rad)<1e-5f);
+    CHECK(std::abs(DashboardAngle(sb,SanitizeDashboardTelemetry(125,0,0))-110*rad)<1e-5f);
+    CHECK(std::abs(DashboardAngle(rb,SanitizeDashboardTelemetry(0,4500,0))-150*rad)<1e-5f);
+    CHECK(std::abs(DashboardAngle(rb,SanitizeDashboardTelemetry(0,7000,0))-240*rad)<1e-5f);
+    files={{"analog_instruments.ini",g.analog+"MIN_VALUE=500\n"}};
+    CHECK(read(g,files));
+    CHECK(std::abs(DashboardAngle(extra.dashboardBindings[2],SanitizeDashboardTelemetry(0,100,0))+3*rad)<1e-5f);
+    CHECK(std::abs(DashboardAngle(extra.dashboardBindings[2],SanitizeDashboardTelemetry(0,3600,0))-90*rad)<1e-5f);
+    const auto rejectLive=[&](const GaugeFixture& a,const Kn5DataFiles& data) {
+        why.clear();
+        return !read(a,data) && !why.empty() && extra.dashboardBindings.size()==3 &&
+            extra.meshes.size()==5;
+    };
+    CHECK(rejectLive(g,{}));
+    CHECK(rejectLive(g,{{"analog_instruments.ini",curves}}));
+    for(const auto* lut:{"0|1","0|5\n0|6","0|42\n10|42","0|5\n1|nan","0|1\n1|1900","2=1\n3=2"}) {
+        CHECK(rejectLive(g,{{"analog_instruments.ini",curves},{"rpm-cal.lut",lut}}));
+    }
+    for(const auto* badItem:{"[ITEM_1]\nTYPE=GEAR\nPARENT=NOT_HERE",
+                             "[ITEM_0]\nTYPE=GEAR\nPARENT=DISPLAY_DATA\nSIZE=1",
+                             "[ITEM_0]\nTYPE=GEAR\nPARENT=DISPLAY_DATA\nPOSITION=0,-1,0",
+                             "[ITEM_0]\nTYPE=GEAR\nPARENT=DISPLAY_DATA\nCOLOR=255,256,0"}) {
+        CHECK(rejectLive(g,{{"analog_instruments.ini",g.analog},{"digital_instruments.ini",badItem}}));
+    }
+    for(const auto* tail:{"STEP=nan","STEP=1.5oops","STEP=0","LUT=(1=0|0=1)","LUT=()",
+                          "OBJECT_NAME=ARROW_SPEED\nSTEP=1","OBJECT_NAME=Panels\nSTEP=1",
+                          "OBJECT_NAME=absent\nSTEP=1","STEP=+-0.03","STEP=1\nSTEP=2"}) {
+        const std::string a=std::string("[SPEED_INDICATOR]\nSTEP=0.7\n[RPM_INDICATOR]\n")+tail;
+        CHECK(rejectLive(g,{{"analog_instruments.ini",a}}));
+    }
+    CHECK(rejectLive(g,{{"analog_instruments.ini",std::string(65537,' ')}}));
+    CHECK(rejectLive(g,{{"analog_instruments.ini",g.analog+std::string(1,'\0')}}));
+    GaugeFixture hidden;
+    hidden.b[hidden.rpm.visible]=0;
+    CHECK(rejectLive(hidden,files) && why=="KN5_GAUGE_RPM_MESH_MISSING");
+    hidden=GaugeFixture();
+    hidden.b[hidden.speed.renderable]=0;
+    CHECK(rejectLive(hidden,files) && why=="KN5_GAUGE_SPEED_MESH_MISSING");
     std::cout<<"KN5 parser: "<<checks<<" checks, including "<<f.b.size()<<" truncations\n";
     return 0;
 }

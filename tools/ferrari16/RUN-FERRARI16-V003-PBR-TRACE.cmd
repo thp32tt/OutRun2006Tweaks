@@ -86,7 +86,7 @@ set "OUTRUN_VR_ASSETTO_KN5_TEST=1"
 goto F50_READY
 
 :REFUSE_KN5
-echo [AC-KN5] Refused. Check the isolated copy, KN5 folder, dashboard and PowerShell.
+echo [AC-KN5] Refused. Check the isolated copy, KN5 folder and PowerShell.
 exit /b 87
 
 :F50_READY
@@ -187,24 +187,22 @@ exit /b 0
 
 :CHECK_KN5
 rem Never interpolate mod names in CMD. Use only local, literal paths.
-rem Check folder and header here; native parser is authoritative for content.
+rem Check the original car folder here; native worker owns model selection and content.
 set "ERRORLEVEL="
 set "OUTRUN_EXT16_KN5_TEST_ROOT=%~dp0"
-echo [AC-KN5] F50 only. Static body and embedded DDS, not AC physics or CSP.
-echo [AC-KN5] Requires ExternalCars\AssettoCorsa\F50 and ExternalCars\Dashboard\car_id_02.ovc
+echo [AC-KN5] F50 only. Use the original car folder, not AC physics or CSP.
+echo [AC-KN5] Requires ExternalCars\AssettoCorsa\F50.
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command ^
  "$ErrorActionPreference='Stop'; Set-Location -LiteralPath $env:OUTRUN_EXT16_KN5_TEST_ROOT;" ^
  "function Checked($p,$dir){$x=Get-Item -LiteralPath $p -Force; if(($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $x.PSIsContainer -ne $dir -or $x.FullName.Length -ge 260){throw 'Invalid path, link or wrong file type'}; return $x};" ^
  "$root=[IO.Path]::GetFullPath($env:OUTRUN_EXT16_KN5_TEST_ROOT).TrimEnd('\','/'); $m=Get-Content -LiteralPath (Join-Path $root '.ferrari16-isolated.json') -Raw | ConvertFrom-Json;" ^
  "if($m.Schema -ne 1 -or $m.Purpose -ne 'FERRARI16_ISOLATED_V003_TEST_COPY' -or $m.TestRoot -ne $root -or !$m.SourceRoot -or $m.SourceRoot -eq $root){throw 'Invalid isolated marker'};" ^
- "foreach($p in 'ExternalCars','ExternalCars\Dashboard','ExternalCars\AssettoCorsa','ExternalCars\AssettoCorsa\F50'){ $base=Checked (Join-Path $root $p) $true };" ^
- "$dash=Checked (Join-Path $root 'ExternalCars\Dashboard\car_id_02.ovc') $false; if(!$dash.Length){throw 'Empty F50 dashboard'};" ^
- "$items=@(Get-ChildItem -LiteralPath $base.FullName -Force | Select-Object -First 129); if($items.Count -gt 128){throw 'Too many entries in F50'};" ^
- "$paths=@(foreach($x in $items){if($x.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Link under F50'}; if($x.PSIsContainer){Join-Path $x.FullName ($x.Name + '.kn5')}elseif($x.Extension -eq '.kn5' -and $x.Name -ne 'collider.kn5'){$x.FullName}});" ^
- "if($paths.Count -ne 1){throw 'Use one car folder with a matching KN5 name, or one body KN5 by itself'};" ^
- "$body=Checked $paths[0] $false; if($body.Name.StartsWith('.') -or $body.Name -eq 'collider.kn5' -or $body.Length -le 10 -or $body.Length -gt 128MB){throw 'Unsupported KN5 name or size'};" ^
- "$r=[IO.BinaryReader]::new([IO.File]::OpenRead($body.FullName)); try{if([Text.Encoding]::ASCII.GetString($r.ReadBytes(6)) -cne 'sc6969' -or $r.ReadUInt32() -notin 5,6){throw 'Expected unencrypted KN5 v5 or v6'}}finally{$r.Dispose()};" ^
- "Write-Host '[AC-KN5] Header and dashboard presence only. Select F50 in game; check the runtime log for fallback.'"
+ "foreach($p in 'ExternalCars','ExternalCars\AssettoCorsa','ExternalCars\AssettoCorsa\F50'){ $base=Checked (Join-Path $root $p) $true };" ^
+ "$items=@(Get-ChildItem -LiteralPath $base.FullName -Force | Select-Object -First 2); if($items.Count -ne 1){throw 'Supply exactly one original AC car folder inside F50'};" ^
+ "$car=Checked $items[0].FullName $true; $loose=Join-Path $car.FullName 'data';" ^
+ "if(Get-Item -LiteralPath $loose -Force -ErrorAction SilentlyContinue){ $data=Checked $loose $true; $instrument=Checked (Join-Path $data.FullName 'analog_instruments.ini') $false; $limit=64KB } else { $instrument=Checked (Join-Path $car.FullName 'data.acd') $false; $limit=16MB };" ^
+ "if(!$instrument.Length -or $instrument.Length -gt $limit){throw 'Invalid AC instrument data size'};" ^
+ "Write-Host '[AC-KN5] Car folder and instrument file found. Select F50; check the game log for model and instrument compatibility.'"
 if not "%errorlevel%"=="0" exit /b 87
 exit /b 0
 

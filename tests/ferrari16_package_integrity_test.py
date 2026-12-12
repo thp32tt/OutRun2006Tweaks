@@ -120,7 +120,9 @@ class PackageIntegrityTests(unittest.TestCase):
             readme = archive.read("README_FIRST_KO.txt").decode("utf-8")
             self.assertIn("RUN-FERRARI16-V003-PBR-TRACE.cmd ac-kn5", readme)
             self.assertIn(r"ExternalCars\AssettoCorsa\F50", readme)
-            self.assertIn(r"ExternalCars\Dashboard\car_id_02.ovc", readme)
+            ac = readme.split("[AC-KN5", 1)[1].split("[Ordinary OVC route", 1)[0]
+            self.assertIn("OVC는 필요 없습니다", ac)
+            self.assertNotIn("car_id_02.ovc", ac)
         self.rewrite(lambda entries: entries.__setitem__(
             "ExternalCars/AssettoCorsa/F50/private.kn5", b"not for redistribution"))
         with self.assertRaisesRegex(ValueError, "unauthorized"):

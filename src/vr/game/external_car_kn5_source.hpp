@@ -5,8 +5,11 @@
 #include <filesystem>
 #include <utility>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include "external_car_selection.hpp"
+#include "external_car_kn5.hpp"
+#include "external_car_kn5_acd.hpp"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -59,13 +62,29 @@ inline bool OpenedExpectedFile(HANDLE file,const wchar_t* expected) noexcept {
         CompareStringOrdinal(actual+4,-1,expected,-1,TRUE)==CSTR_EQUAL;
 }
 #endif
+inline bool SingleFile(const fs::path& p) {
+    return Ordinary(p,false)&&fs::hard_link_count(p)==1u;
+}
+inline std::string ReferenceKey(const std::string& name,const char* ext) {
+    // A model/curve reference is an ASCII leaf, never an absolute, parent,
+    // stream, device or config-controlled path. Preserve spelling on disk.
+    if(name.empty()||name.size()>240u)return {};
+    for(const unsigned char c:name)if(c<0x20u||c>0x7eu)return {};
+    auto folded=Fold(std::wstring(name.begin(),name.end()));
+    if(!SafeLeaf(folded)||folded==L"collider.kn5"||fs::path(folded).extension()!=ext)return {};
+    return std::string(folded.begin(),folded.end());
+}
 } // namespace Kn5Source
 
+// All reads (including INI, LUT and ACD) share the same handle-bound local
+// file check. Never merge the car's loose config with any stale packed copy.
+template<class Read>
 inline bool ResolveAssettoF50Kn5(const std::filesystem::path& game,
-                                  std::filesystem::path& out,std::string& error) {
+                                  std::filesystem::path& out,Kn5DataFiles& files,
+                                  std::string& error,Read read) {
     namespace fs=std::filesystem;
     using namespace Kn5Source;
-    out.clear();
+    out.clear();files.clear();
     auto fail=[&](const char* why){error=why;return false;};
     try {
         if(!game.is_absolute()||!Ordinary(game,true))return fail("KN5_GAME_ROOT_INVALID");
@@ -74,7 +93,7 @@ inline bool ResolveAssettoF50Kn5(const std::filesystem::path& game,
             root/=part;
             if(!Ordinary(root,true))return fail("KN5_SOURCE_DIRECTORY_INVALID");
         }
-        fs::path selected;
+        fs::path car;
         unsigned count=0;
         for(const auto& entry:fs::directory_iterator(root)){
             if(++count>128u)return fail("KN5_TOO_MANY_ENTRIES");
@@ -82,21 +101,74 @@ inline bool ResolveAssettoF50Kn5(const std::filesystem::path& game,
             const bool folder=fs::is_directory(entry.symlink_status());
             if(!Ordinary(p,folder))return fail("KN5_UNSAFE_ENTRY");
             const auto name=Fold(p.filename().wstring());
-            if(!folder && (Fold(p.extension().wstring())!=L".kn5" ||
-                           name==L"collider.kn5"))continue;
-            if(!SafeLeaf(name)||(folder&&name==L"collider"))return fail("KN5_UNSAFE_NAME");
-            if(!selected.empty())return fail("KN5_AMBIGUOUS_SOURCE");
-            // An untouched AC car directory can contain many LODs, skins
-            // and collider.kn5. Only the exact namesake model is allowed.
-            selected=p;
-            if(folder){
-                selected/=p.filename();
-                selected+=".kn5";
+            if(!folder){
+                if(Fold(p.extension().wstring())==L".kn5"&&name!=L"collider.kn5")
+                    return fail("KN5_EXPECT_CAR_FOLDER");
+                continue;
+            }
+            if(!SafeLeaf(name)||name==L"collider")return fail("KN5_UNSAFE_NAME");
+            if(!car.empty())return fail("KN5_AMBIGUOUS_SOURCE");
+            car=p;
+        }
+        if(car.empty())return fail("KN5_EXPECT_CAR_FOLDER");
+        const auto data=car/"data";
+        const bool packed=fs::symlink_status(data).type()==fs::file_type::not_found;
+        Kn5DataFiles config;
+        auto loose=[&](const std::string& name,const std::string& key,std::size_t limit){
+            const auto p=data/name;
+            std::vector<std::uint8_t> bytes;
+            if(!SingleFile(p)||!read(p,limit,bytes)||bytes.size()>limit)return false;
+            if(bytes.empty()&&key!="digital_instruments.ini"&&key!="lods.ini")return false;
+            config.emplace(key,std::string(bytes.begin(),bytes.end()));
+            return true;
+        };
+        if(packed){
+            const auto archive=car/"data.acd";
+            const auto wide=car.filename().wstring();
+            for(const wchar_t c:wide)if(c<L' '||c>L'~')return fail("KN5_ACD_FOLDER");
+            std::vector<std::uint8_t> bytes;
+            if(!SingleFile(archive)||!read(archive,Kn5AcdMaxBytes,bytes))
+                return fail("KN5_ACD_MISSING_OR_UNSAFE");
+            if(!ReadKn5Acd(bytes.data(),bytes.size(),std::string(wide.begin(),wide.end()),config,error))
+                return false;
+        }else{
+            if(!Ordinary(data,true))return fail("KN5_GAUGE_DATA_UNSAFE");
+            if(!loose("analog_instruments.ini","analog_instruments.ini",65536u))
+                return fail("KN5_GAUGE_ANALOG_MISSING_OR_UNSAFE");
+            for(const auto* file:{"digital_instruments.ini","lods.ini"}){
+                if(fs::symlink_status(data/file).type()==fs::file_type::not_found)continue;
+                if(!loose(file,file,65536u))return fail("KN5_GAUGE_INI_UNSAFE");
             }
         }
-        if(selected.empty()||!Ordinary(selected,false))return fail("KN5_MAIN_FILE_MISSING");
-        if(fs::hard_link_count(selected)!=1u)return fail("KN5_UNSAFE_ENTRY");
+        // Some AC cars ship empty placeholders. Treat only blank optional
+        // files as absent; a malformed LOD entry cannot select a fallback.
+        for(const auto* key:{"digital_instruments.ini","lods.ini"}){
+            const auto it=config.find(key);
+            if(it==config.end())continue;
+            std::string_view text=it->second;
+            if(text.substr(0,3)=="\xef\xbb\xbf")text.remove_prefix(3);
+            if(text.find_first_not_of(" \t\r\n")==std::string_view::npos)config.erase(it);
+        }
+        auto selected=car/car.filename();selected+=".kn5";
+        const auto lod=config.find("lods.ini");
+        if(lod!=config.end()){
+            std::string name;
+            if(!Kn5LodZeroName(lod->second,name,error))return false;
+            if(ReferenceKey(name,".kn5").empty())return fail("KN5_LOD_UNSAFE_FILE");
+            selected=car/name; // A present but invalid LOD_0 never falls back.
+        }
+        if(!SingleFile(selected))return fail("KN5_MAIN_FILE_MISSING");
+        std::vector<std::string> luts;
+        if(!Kn5GaugeLutNames(config.at("analog_instruments.ini"),luts,error))return false;
+        if(luts.size()>2u)return fail("KN5_GAUGE_LUT_LIMIT");
+        for(const auto& name:luts){
+            const auto key=ReferenceKey(name,".lut");
+            if(key.empty())return fail("KN5_GAUGE_LUT_UNSAFE");
+            if(config.count(key))continue;
+            if(packed||!loose(name,key,16384u))return fail("KN5_GAUGE_LUT_MISSING_OR_UNSAFE");
+        }
         out=std::move(selected);
+        files=std::move(config);
         error.clear();
         return true;
     }catch(const fs::filesystem_error&){

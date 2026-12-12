@@ -1070,8 +1070,9 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         // Dashboard overlays are independent sidecars so an already-verified
         // high-detail external body never has to be rebuilt merely to animate
         // speed/RPM/gear. Aliased retail IDs resolve to fixed per-ID files.
-        OutRunVR::DinoSidecar::GlobalDashboardGpu().SelectSidecar(
-            OutRunVR::DinoSidecar::FerrariModelSlot::GenericId,carId);
+        if(!external.UsesKn5Cockpit())
+            OutRunVR::DinoSidecar::GlobalDashboardGpu().SelectSidecar(
+                OutRunVR::DinoSidecar::FerrariModelSlot::GenericId,carId);
         // Only installed, CRC-validated model assets can enter the stereo
         // player callback. Parse includes PBR map and mesh-envelope QA.
         // Missing/corrupt models retain the untouched original vehicle.
@@ -1221,6 +1222,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         // CRC/parser/GPU quarantine and can recover after a device reset.
         OutRunVR::DinoSidecar::GpuDrawResult dashboardDraw{};
         if(route==OutRunVR::DinoSidecar::OriginalCarRoute::ExternalComplete &&
+           !OutRunVR::DinoSidecar::GlobalGpu().UsesKn5Cockpit() &&
            OutRunVR::DinoSidecar::GlobalDashboardGpu().SelectionMatches(
                OutRunVR::DinoSidecar::FerrariModelSlot::GenericId,ticket.carId))
             dashboardDraw=OutRunVR::DinoSidecar::GlobalDashboardGpu().DrawNativeScene(
@@ -1441,6 +1443,17 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
                             body.EnsureResources(device)&&!body.HasGlassMeshes()){
                             fallback("BODY_GLASS_NOT_TAGGED");return;
                         }
+                        if(body.UsesKn5Cockpit()){
+                            // No OVC dashboard, even while the worker is
+                            // loading, after failure or across a race reset.
+                            if(std::strcmp(body.PreparationName(),"FAILED")==0)
+                                fallback("BODY_SIDECAR_FAILED",body.LastLoadFailureName(),body.SourceName());
+                            else if(body.ReadyForCandidateSeed(device,slot,carId)&&
+                                    !body.Kn5DashboardReady(sample))
+                                fallback("KN5_LIVE_GAUGES_NOT_READY","CHECK_ANALOG_OR_TELEMETRY",body.SourceName());
+                            else fallback(reason,body.PreparationName(),body.SourceName());
+                            return;
+                        }
                         auto& dash=GlobalDashboardGpu();
                         dash.SelectSidecar(FerrariModelSlot::GenericId,carId);
                         // One asynchronous missing-file attempt per selection,
@@ -1484,14 +1497,16 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         auto& overlay=GlobalDashboardGpu();
         // Do not upload into a seeded scene. A complete embedded dashboard
         // needs no extra overlay/opaque/glass StateBlock round trips.
+        const bool kn5Cockpit=GlobalGpu().UsesKn5Cockpit();
         const unsigned bodyNeedles=GlobalGpu().DashboardNeedleCoverage();
         const unsigned bodyGears=GlobalGpu().DashboardGearCoverage();
-        const bool includeDashboard=!DashboardCoverageComplete(bodyNeedles,bodyGears,ticket.dashboard)&&
+        const bool includeDashboard=!kn5Cockpit&&!DashboardCoverageComplete(bodyNeedles,bodyGears,ticket.dashboard)&&
             overlay.ReadyForCandidateSeed(ticket.device,FerrariModelSlot::GenericId,ticket.carId);
         const unsigned needles=bodyNeedles|(includeDashboard?overlay.DashboardNeedleCoverage():0u);
         const unsigned gears=bodyGears|(includeDashboard?overlay.DashboardGearCoverage():0u);
-        if(!DashboardCoverageComplete(needles,gears,ticket.dashboard)){
-            fallback("DASHBOARD_COVERAGE_MISSING");return;
+        if(kn5Cockpit?!GlobalGpu().Kn5DashboardReady(ticket.dashboard):
+                      !DashboardCoverageComplete(needles,gears,ticket.dashboard)){
+            fallback("DASHBOARD_COVERAGE_MISSING","CHECK_TELEMETRY_OR_BINDINGS",GlobalGpu().SourceName());return;
         }
         ExternalVehicleStageInput input{};
         input.world=ticket.world;input.centerView=ticket.view;input.centerProjection=ticket.projection;
@@ -1540,10 +1555,14 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
             static thread_local unsigned reports=0;
             if(reports++<32u||reports%180u==0u)
                 spdlog::info("VR EXTERNAL ATOMIC NATIVE F50: frame={} pose={} model={} car={} groups={}/{} "
-                    "stockOnlyL={} stockOnlyR={} privateStage={} source={} material={} normalGpu={} ormGpu={} stockCpuMs={:.3f} stageCpuMs={:.3f} original=RETAINED",
+                    "stockOnlyL={} stockOnlyR={} privateStage={} source={} material={} normalGpu={} ormGpu={} "
+                    "speedKph={:.1f} rpm={:.0f} gear={} needleMask={} gearMask={} kn5GearDisplay={} "
+                    "stockCpuMs={:.3f} stageCpuMs={:.3f} original=RETAINED",
                     input.nativeFrame,input.pose,model,static_cast<unsigned>(input.carId),replay.opened,replay.closed,
                     replay.omitted[0],replay.omitted[1],static_cast<unsigned>(result),
                     GlobalGpu().SourceName(),GlobalGpu().MaterialModeName(),GlobalGpu().NormalMapsOnGpu(),GlobalGpu().OrmMapsOnGpu(),
+                    input.dashboard.speedKph,input.dashboard.rpm,input.dashboard.gear,bodyNeedles,bodyGears,
+                    kn5Cockpit?(bodyGears?"SEGMENT_FONT":"ABSENT"):"NA",
                     timing&&stockQpc.QuadPart-beginQpc.QuadPart>=queueStage.ticks?
                         1000.0*double(stockQpc.QuadPart-beginQpc.QuadPart-queueStage.ticks)/double(frequency.QuadPart):-1.0,
                     timing&&endQpc.QuadPart>=stockQpc.QuadPart&&stockQpc.QuadPart!=0?

@@ -93,8 +93,8 @@ inline bool PbrExternalStereoProbeActive() noexcept {
         L"OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST",flag,4)==1 &&
         flag[0]==L'1' && flag[1]==L'\0';
 }
-// Only an isolated launch may replace a generic F50 body. The dashboard
-// retains its independent OVC source and all existing telemetry gates.
+// Only an isolated launch may replace a generic F50 body. AC gauges are
+// bound directly to the original dashboard, never to an OVC sidecar.
 inline bool AssettoKn5ProbeActive() noexcept {
     wchar_t flag[4]{};
     return GetEnvironmentVariableW(
@@ -210,7 +210,8 @@ class GpuOwner final {
     ExternalIsolatedRetryPolicy isolatedRetry_{};
     std::uint64_t isolatedSeedGeneration_=0;
     static bool ReadFile(const wchar_t* path,std::vector<std::uint8_t>& out,
-                         bool strictKn5) {
+                         bool strictKn5,std::size_t minimum=36u,
+                         std::size_t maximum=MaxSidecarBytes) {
         HANDLE f=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
                             strictKn5?FILE_FLAG_OPEN_REPARSE_POINT:FILE_ATTRIBUTE_NORMAL,nullptr);
         if(f==INVALID_HANDLE_VALUE)return false;
@@ -221,9 +222,11 @@ class GpuOwner final {
         if(strictKn5&&!Kn5Source::OpenedExpectedFile(f,path))return false;
         LARGE_INTEGER size{};
         const bool ok=GetFileSizeEx(f,&size)!=FALSE &&
-                      size.QuadPart>=36 &&
-                      size.QuadPart<=static_cast<LONGLONG>(MaxSidecarBytes);
+                      minimum<=maximum && maximum<=MaxSidecarBytes &&
+                      size.QuadPart>=static_cast<LONGLONG>(minimum) &&
+                      size.QuadPart<=static_cast<LONGLONG>(maximum);
         if(!ok)return false;
+        if(!size.QuadPart){out.clear();return true;} // optional instrument config only
         std::vector<std::uint8_t> b(static_cast<std::size_t>(size.QuadPart));
         DWORD got=0;
         const bool read=::ReadFile(f,b.data(),static_cast<DWORD>(b.size()),&got,nullptr)!=FALSE &&
@@ -439,15 +442,26 @@ class GpuOwner final {
                         // potentially large input before mesh postprocessing.
                         std::vector<std::uint8_t> bytes;
                         std::filesystem::path body;
-                        if(kn5&&!ResolveAssettoF50Kn5(pathCopy,body,result.error))return result;
+                        Kn5DataFiles config;
+                        if(kn5&&!ResolveAssettoF50Kn5(pathCopy,body,config,result.error,
+                            [](const std::filesystem::path& path,std::size_t limit,
+                               std::vector<std::uint8_t>& data){
+                                const auto source=path.wstring();
+                                return ReadFile(source.c_str(),data,true,0u,limit);
+                            }))return result;
                         const std::wstring source=kn5?body.wstring():pathCopy;
                         if(!ReadFile(source.c_str(),bytes,kn5)) {
                             result.error=kn5?"KN5_MISSING_OR_READ_FAILED":"OVC_MISSING_OR_READ_FAILED";
                             return result;
                         }
                         if(kn5){
-                            if(!ParseExternalKn5(bytes.data(),bytes.size(),result.model,result.error))
+                            if(!ParseExternalKn5(bytes.data(),bytes.size(),result.model,result.error,config))
                                 return result;
+                            const auto& gauges=result.model.dashboardBindings;
+                            if(DashboardNeedleMask(gauges.data(),gauges.size())!=DashboardBothNeedles){
+                                result.error="KN5_GAUGE_MISSING_BINDINGS";
+                                return result;
+                            }
                         }else if(!Parse(bytes.data(),bytes.size(),result.model,result.error))
                             return result;
                     }
@@ -772,6 +786,15 @@ public:
     // current frame partial and use original PMT from the next frame.
     void QuarantineUnsafeFrame(IDirect3DDevice9* device) noexcept {
         QuarantineFailedSubmission(device);
+    }
+    bool UsesKn5Cockpit() const noexcept {return kn5Body_;}
+    // Genuine AC analogue dials are the required baseline. A mechanical
+    // cockpit may have no digital gear display. Do not swap the whole car
+    // on a shift, claim synthetic gear coverage or seek a legacy overlay.
+    bool Kn5DashboardReady(const DashboardTelemetry& sample) const noexcept {
+        return kn5Body_&&loaded_&&sample.valid&&sample.gear<=7u&&
+            std::isfinite(sample.speedKph)&&std::isfinite(sample.rpm)&&
+            DashboardNeedleCoverage()==DashboardBothNeedles;
     }
     const char* SourceName() const noexcept {
         return kn5Body_?"KN5":"OVC";

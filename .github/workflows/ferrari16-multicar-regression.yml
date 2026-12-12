@@ -1,7 +1,7 @@
 name: Ferrari16 All-Car Sidecar Regression
 on:
   push:
-    branches: [vr-ferrari16-v003-multicar-debug-20261122, fix/ferrari16-stereo-loader-guard-20261122, fix/ferrari16-pbr-stereo-20261123, automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest, vr-ferrari16-ac-kn5-prototype-20261212]
+    branches: [vr-ferrari16-v003-multicar-debug-20261122, fix/ferrari16-stereo-loader-guard-20261122, fix/ferrari16-pbr-stereo-20261123, automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest, vr-ferrari16-ac-kn5-prototype-20261212, vr-ferrari16-ac-drop-in-20261212]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +26,10 @@ jobs:
           /tmp/external-car-kn5
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic tests/external_car_kn5_source_test.cpp -o /tmp/external-car-kn5-source
           /tmp/external-car-kn5-source
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic tests/external_car_kn5_gear_test.cpp -o /tmp/external-car-kn5-gear
+          /tmp/external-car-kn5-gear
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic tests/external_car_kn5_acd_test.cpp -o /tmp/external-car-kn5-acd
+          /tmp/external-car-kn5-acd
           python3 tests/external_car_kn5_worker_test.py
           python3 tests/ac_kn5_diagnostic_route_test.py
       - name: Run read-only OVC header, CRC, asset-layout and corruption smoke
@@ -690,3 +694,7 @@ jobs:
           "%RUNNER_TEMP%\external_car_kn5_test.exe" || exit /b 1
           cl /nologo /std:c++17 /EHsc /W4 "tests\external_car_kn5_source_test.cpp" /Fe:"%RUNNER_TEMP%\external_car_kn5_source_test.exe" || exit /b 1
           "%RUNNER_TEMP%\external_car_kn5_source_test.exe" || exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 "tests\external_car_kn5_gear_test.cpp" /Fe:"%RUNNER_TEMP%\external_car_kn5_gear_test.exe" || exit /b 1
+          "%RUNNER_TEMP%\external_car_kn5_gear_test.exe" || exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 "tests\external_car_kn5_acd_test.cpp" /Fe:"%RUNNER_TEMP%\external_car_kn5_acd_test.exe" || exit /b 1
+          "%RUNNER_TEMP%\external_car_kn5_acd_test.exe" || exit /b 1

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 namespace OutRunVR::DinoSidecar {
 
@@ -62,6 +63,11 @@ struct DashboardBinding final {
     std::array<float,3> axis{{0.f,0.f,1.f}};
     float inputMin=0.f,inputMax=1.f;
     float angleMinRad=0.f,angleMaxRad=0.f;
+    // KN5 only: ordered (km/h or rpm, radians), prepared by the CPU loader.
+    // No borrowing from the input files, allocations or lookups by name at draw.
+    // The on-disk 56-byte OVC4 record remains unchanged and leaves this empty.
+    std::vector<std::array<float,2>> kn5Curve;
+
 };
 
 inline bool ValidDashboardBinding(
@@ -75,13 +81,22 @@ inline bool ValidDashboardBinding(
     for(float v:b.pivot)
         if(!std::isfinite(v)||std::fabs(v)>10000.f)return false;
     if(b.kind==DashboardKind::GearVisible)
-        return b.gear<=7u;
+        return b.gear<=7u && b.kn5Curve.empty();
     float axisLen2=0.f;
     for(float v:b.axis) {
         if(!std::isfinite(v)||std::fabs(v)>1.001f)return false;
         axisLen2+=v*v;
     }
     if(axisLen2<0.9801f||axisLen2>1.0201f)return false;
+    if(!b.kn5Curve.empty()) {
+        if(b.kn5Curve.size()<2 || b.kn5Curve.size()>256)return false;
+        for(std::size_t i=0;i<b.kn5Curve.size();++i) {
+            const auto& p=b.kn5Curve[i];
+            if(!std::isfinite(p[0]) || !std::isfinite(p[1]) ||
+               std::fabs(p[0])>100000.f || std::fabs(p[1])>25.132742f ||
+               (i && !(p[0]>b.kn5Curve[i-1][0])))return false;
+        }
+    }
     return std::isfinite(b.inputMin)&&std::isfinite(b.inputMax)&&
         b.inputMax>b.inputMin &&
         std::isfinite(b.angleMinRad)&&std::isfinite(b.angleMaxRad)&&
@@ -171,6 +186,19 @@ inline float DashboardAngle(
     if(!telemetry.valid || binding.kind==DashboardKind::GearVisible)return 0.f;
     const float value=binding.kind==DashboardKind::SpeedNeedle ?
         telemetry.speedKph:telemetry.rpm;
+    if(!binding.kn5Curve.empty()) {
+        if(!std::isfinite(value))return 0.f;
+        const auto& curve=binding.kn5Curve;
+        const auto hi=std::lower_bound(curve.begin(),curve.end(),value,
+            [](const auto& p,float x){return p[0]<x;});
+        if(hi==curve.end())return curve.back()[1];
+        if(hi==curve.begin())return (*hi)[1];
+        const auto& lo=*(hi-1);
+        const double range=double((*hi)[0])-lo[0];
+        if(!(range>0.0))return 0.f;
+        const double u=(double(value)-lo[0])/range;
+        return static_cast<float>(double(lo[1])+(double((*hi)[1])-lo[1])*u);
+    }
     // Every finite float calibration accepted by the OVC parser must
     // interpolate without float overflow (e.g. -FLT_MAX to +FLT_MAX).
     const double lo=binding.inputMin,hi=binding.inputMax;

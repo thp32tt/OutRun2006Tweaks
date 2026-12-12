@@ -157,7 +157,7 @@ MIT 저작권/허가 고지는 그대로 유지합니다.
 
 이 문서는 프로젝트의 출처 표시 및 배포 패키징 기록이며 법률 자문이 아닙니다.
 
-### Assetto Corsa KN5 format reference (isolated F50 prototype)
+### Assetto Corsa KN5 and standard data.acd format reference (isolated F50 drop-in)
 
 rhythmerc/open-ac, https://github.com/rhythmerc/open-ac/tree/526d966f6f3d8f7ce745ed00fa46cf03583bc173/src/openac/formats/ac
 No third-party car models or game assets are distributed in the isolated test package.
