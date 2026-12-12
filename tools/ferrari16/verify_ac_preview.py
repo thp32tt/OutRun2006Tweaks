@@ -2,6 +2,7 @@
 CALL metadata, never executable bytes, decompiled source, or a file."""
 from pathlib import Path
 import sys
+import struct
 
 from capstone import Cs, CS_ARCH_X86, CS_MODE_32
 from capstone.x86 import X86_OP_IMM, X86_OP_REG, X86_OP_MEM
@@ -29,6 +30,25 @@ def inspect(path):
                 args.append("imm")
         return insn.mnemonic + ":" + ",".join(args)
 
+    for callback in (0x49f4d0,0x49f500):
+        chunk=extract_canonical_exe(path,callback,16)
+        metadata=[(hex(ins.address),ins.mnemonic,hex(ins.operands[0].imm)) for ins in md.disasm(chunk,callback)
+                  if ins.mnemonic in ("jmp","call") and ins.operands[0].type==X86_OP_IMM]
+        print("callback edge",hex(callback),metadata,hex(fnv64(chunk)))
+    tables=extract_canonical_exe(path,0x5b0cb8,30*0x128)
+    indices=extract_canonical_exe(path,0x5b2f68,30*4)
+    for idx in range(30):
+        record=idx*0x128
+        if struct.unpack_from("<I",indices,idx*4)[0]!=0x5b0cb8+record:
+            raise ValueError("canonical model table disagrees")
+        bank,hood=struct.unpack_from("<II",tables,record)
+        aux=struct.unpack_from("<I",tables,record+0x14)[0]
+        print("model tags",idx,hex(bank>>16),hex(hood),hex(aux))
+    print('default alt',struct.unpack("<i",extract_canonical_exe(path,0x64d198,4))[0])
+    race=extract_canonical_exe(path,0x469600,0x9e9)
+    for ins in md.disasm(race,0x469600):
+        if any(o.type == X86_OP_MEM and o.mem.disp==0xe9c for o in ins.operands):
+            print("fade operand",hex(ins.address),shape(ins))
     for start, stop, target in ((0x46C090, 0x46C140, 0x46A560),
                                 (0x46C140, 0x46C550, 0x46AE70)):
         code = source[start-first:stop-first]
