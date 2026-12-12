@@ -5,7 +5,7 @@
   "verified_plan_commit": "f885ee50bb397c6145b0083241779fbb185a1f9f",
   "checkpoint": "C3_VALIDATE",
   "lane": "Private full-player AC KN5, hostless 2D plus R26+HUD VR, native Windows package",
-  "attempt": 3,
+  "attempt": 4,
   "automation_validation": "PENDING_EXACT_CANDIDATE",
   "runtime_validation": "UNTESTED",
   "target_kst": "2026-12-13 evening (earliest interpretation, not a completion claim)",
@@ -43,7 +43,7 @@
     "startup": "00-START-AC.exe / native WinForms, precompiled; no end-user PowerShell"
   },
   "runtime_previous": "Direct v2 installed and manager opened 01:41 KST; DirectGPU not ready and zero VR frames with headset intentionally off. No proof of a KN5 failure in that run.",
-  "next_action": "Inspect exact 5 CI runs + independent Windows QA. Upon green, verify inner ZIP only from exact run 49002893421 (content/loader/resources/SHA actual binary), repeat regressions on substantive findings, use one tested private attachment. Only Windows CI/mock evidence; actual retail screen/HMD/author F50 untested. Do not ship if full model application or deployment gate is blocked.",
+  "next_action": "Inspect exact final workflows and independent QA including orphan-host regression. Verify inner ZIP from exact native workflow 49003580493, SHA, membership, independent extraction and embedded binaries; deliver Library attachment only when gate green. Do not deliver earlier package. Do not describe as public/fully hardware-validated release.",
   "latest_lane_evidence": {
     "old_control": {
       "material": "f7656633f2a6d1f373bcf5eaaa0bd37dd8d0066d",
@@ -73,20 +73,19 @@
     }
   },
   "protected_validation_input_change": "885abddd76aa87e92977abad276698c179c955a5",
-  "material_sha": "a17901ac711a0a744ccba62303603d17f63c1d6e",
+  "material_sha": "a8c3867acaf87360d7e244a6cabd230438396aed",
   "new_workflows": [
-    49002893392,
-    49002893435,
-    49002893421,
-    49002893380,
-    49002893353
+    49003580511,
+    49003580479,
+    49003580490,
+    49003580493
   ],
   "integrated_lanes": {
     "renderer": {
       "base": "4d0e2b84182b6358b15af14170402682973e250c",
       "additional": "exact-generation partial mono lock / stale test fixture repair"
     },
-    "launcher": "4733fa9e25216922239078456bec463b056efe03",
+    "launcher": "f767005a986801bdece850ce88606e647f989a6d",
     "diagnostics": "e75b189a83b865a64df68dd9d92ee045b7d14c2c",
     "preview": "3e48fd1ea4ec3f48c63761e61bd0ad0e41755f8b",
     "asset_fixture": "19f443d5c95db3de691b306d7cc2143fb01571bb"
@@ -95,5 +94,27 @@
     "candidate": "d74e614a4ed124bc8a16bd2b8b61cc7c5ce69861",
     "qa": "49002394462 both jobs PASS: actual Windows controls with stubs plus original cold red vs fixed production mono code with simulated GPU; separate partial-quarantine failure caught",
     "new_exact": "Requested live QA agent repin; do not transfer earlier results"
-  }
+  },
+  "previous_gold": {
+    "material": "a17901ac711a0a744ccba62303603d17f63c1d6e",
+    "checks": "6 exact workflow successes (including duplicate verified x86 builds), not for delivery because confirmed VR orphan host startup failure",
+    "package": 16629197011
+  },
+  "orphan_host": {
+    "RED": "49003167590 job 150724467876 on a17901a",
+    "GREEN": "49003453391 and independent 49003488374 job 150725496176 on isolated f767005",
+    "limit": "confirmed exit before game window within 2.5 seconds; never terminate unrelated process; no coverage after monitoring window"
+  },
+  "independent_latest": {
+    "run": 49003679820,
+    "qa": "00354cbf345e597d10ca2aafd17cef609a26e856",
+    "linux": "150726103879 PASS",
+    "windows": "150726103590 pending in last report"
+  },
+  "optical_coverage_limits": [
+    "Actual retail application and Quest optics untested",
+    "2D eligible START/GAME/GOAL, VR playable GAME plus selector theater source; VR scripted START/GOAL and unknown/faded routes remain original",
+    "Bumper/no-model view stays intentionally empty",
+    "Creator's actual F50 local asset not available in test environment"
+  ]
 }
