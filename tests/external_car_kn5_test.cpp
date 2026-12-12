@@ -59,7 +59,8 @@ struct Fixture {
     std::size_t textures=0,dds=0,root=0,child=0;
     Offsets body{},glass{},hidden{};
     explicit Fixture(unsigned version=6,bool mirrored=false,bool skin=false,
-                     const char* picture="Car.dds",const char* screen="ksWindscreen") {
+                     const char* picture="Car.dds",const char* screen="ksWindscreen",
+                     const char* windowPicture=nullptr) {
         put(b,version);if(version==6)put(b,0);
         textures=b.size();put(b,1);put(b,1);name(b,"CAR.DDS");put(b,136);
         dds=b.size();b.resize(dds+136);std::memcpy(b.data()+dds,"DDS ",4);
@@ -67,7 +68,7 @@ struct Fixture {
         set(b,dds+20,8);set(b,dds+28,1);set(b,dds+76,32);set(b,dds+80,4);
         set(b,dds+84,0x31545844u);set(b,dds+108,0x1000u);b[dds+128]=0x55;
         put(b,2);material(b,"body","ksPerPixelMultiMap",picture);
-        material(b,"pane",screen,nullptr);
+        material(b,"pane",screen,windowPicture);
         Mat m=Identity;m[0]=mirrored?-2.f:2.f;m[14]=1.5f;
         root=b.size();transform(b,"Root",3,m);
         m=Identity;m[12]=0.25f;child=b.size();transform(b,"COCKPIT_HR",1,m);
@@ -146,6 +147,40 @@ int main() {
     for(unsigned i=0;i<100;++i)transform(b,"deep",1);
     b.insert(b.end(),f.b.begin()+static_cast<std::ptrdiff_t>(f.root),f.b.end());
     CHECK(bad(b));
+    // AC inner glass can be a luminance + alpha DDS, not a D3D9
+    // albedo. Accept only the checked glass envelope and use the swatch.
+    auto luminance=[](Fixture& a) {
+        const auto d=a.dds;
+        set(a.b,d+8,0x2100fu);set(a.b,d+16,2);set(a.b,d+12,2);set(a.b,d+20,4);
+        set(a.b,d+80,0x20001u);set(a.b,d+84,0);set(a.b,d+88,16);
+        set(a.b,d+92,0xff);set(a.b,d+104,0xff00);
+    };
+    Fixture la(6,false,false,nullptr,"ksWindscreen","Car.dds");
+    luminance(la);
+    Model extra;
+    CHECK(ParseExternalKn5(la.b.data(),la.b.size(),extra,why));
+    CHECK(extra.textures.at(extra.meshes[1].material).dds.at(131)==10);
+    Fixture invalid=f;luminance(invalid);
+    CHECK(bad(invalid.b)); // never supported as an opaque colour map
+    for(auto offset:{12u,16u,20u,28u,76u,80u,88u,92u,104u}) {
+        b=la.b;set(b,la.dds+offset,0);CHECK(bad(b));
+    }
+    b=la.b;set(b,la.dds+112,0x200);CHECK(bad(b));
+    b=la.b;set(b,la.dds+28,2);CHECK(bad(b));
+    b=la.b;set(b,la.dds+12,4);CHECK(bad(b));
+    b=la.b;set(b,la.dds+8,0x100fu);set(b,la.dds+28,0);
+    CHECK(ParseExternalKn5(b.data(),b.size(),extra,why));
+
+    // DDSD_MIPMAPCOUNT absent: exactly one level may omit the count.
+    b=f.b;set(b,f.dds+8,0x1007u);set(b,f.dds+28,0);
+    const auto original=b;
+    CHECK(ParseExternalKn5(b.data(),b.size(),extra,why));
+    CHECK(b==original && extra.textures.front().mips==1);
+    CHECK(U32(extra.textures.front().dds.data()+28)==1);
+    CHECK(mutate(f.dds+28,0)); // explicit count flag with zero
+    b=original;set(b,f.dds+16,8);CHECK(bad(b));
+    b=original;b.insert(b.begin()+static_cast<std::ptrdiff_t>(f.dds+136),0);
+    set(b,f.dds-4,137);CHECK(bad(b));
     std::cout<<"KN5 parser: "<<checks<<" checks, including "<<f.b.size()<<" truncations\n";
     return 0;
 }

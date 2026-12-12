@@ -7,7 +7,7 @@
   "protected_release_sha": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
   "design": "Opt-in F50 player cockpit only. Use user's authorized unencrypted local AC model directly. Parse and prepare in memory in the existing asynchronous external model worker; do not export sidecars or touch original car files. Stock fallback and original pair ownership/readiness remain intact.",
   "input_scope": "One unmodified AC car folder in the isolated game install, fixed ExternalCars/AssettoCorsa/F50 root and a matching F50 dashboard OVC overlay. Existing OVC mode is unchanged and not silently retried in KN5 mode.",
-  "software_checks": "Synthetic parser 1,542 checks including 1,439 truncated prefixes under strict C++17 and ASan/UBSan; real worker extraction, folder policy, source diagnostics, 38 Linux launcher/package checks and 11 actual PowerShell preflight cases passed. Real Windows CMD/build require exact CI.",
+  "software_checks": "Synthetic parser 1,564 checks under strict C++17 and ASan/UBSan; unmodified open-ac v6 fixture also parsed. Production asynchronous worker + actual KN5 v5/v6 and OVC4 regression, diagnostics, 38 portable launcher/package checks and 11 actual PowerShell preflight cases passed. Exact Win32/Win64 CI and headset are separate.",
   "required_exact_ci": [
     "Build",
     "OutRun EXE HUD Inspector CI",
@@ -16,5 +16,6 @@
   ],
   "runtime_validation": "UNTESTED; no real AC models or game files shipped or used",
   "next_action": "Verify same-commit Windows test ZIP. In a pristine separate v0.03 copy select F50 and compare MODEL-OFF with explicit AC mode, inspect both eyes, seat/ground, glass and source=KN5 diagnostics. Never replace a scheduled evening baseline.",
-  "limitations": "Static v5/v6 meshes with supported embedded DDS. Glass is a visual approximation. No encrypted content, CSP, external skins, wheel/steering animation, AC physics or AC audio; existing compatible F50 dashboard remains mandatory."
+  "limitations": "Static v5/v6 meshes with supported embedded DDS. Glass is a visual approximation. No encrypted content, CSP, external skins, wheel/steering animation, AC physics or AC audio; existing compatible F50 dashboard remains mandatory.",
+  "compatibility_followup": "Windows preflight uses explicit isolated directory and top-level refuse control flow. Direct parser additionally accepts validated single-mip DDS with an absent count and bounded A8L8 for true window geometry; opaque materials retain the existing validated DDS restriction."
 }

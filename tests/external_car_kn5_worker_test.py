@@ -1,4 +1,4 @@
-"""Compile the actual D3D owner CPU worker with Win32 IO/KN5 decoder spies."""
+"""Compile the actual D3D owner CPU worker and both real decoders with Win32 IO spies."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -13,7 +13,15 @@ assert path_builder.index("if(kn5Body_)return true;") < path_builder.index("GetF
 assert "OUTRUN_VR_ASSETTO_KN5_TEST" in gpu
 assert "Kn5Source::OpenedExpectedFile(" in gpu
 assert "kn5Body_=false;" in gpu[gpu.index("    bool SelectSidecar("):gpu.index("    bool SelectionMatches(")]
+# Reuse the parsers' original synthetic inputs. No shipped or private files.
+tests = Path(__file__).resolve().parent
+kn5 = (tests / "external_car_kn5_test.cpp").read_text()
+ovc = (tests / "external_car_sidecar_v4_test.cpp").read_text()
+fixtures = (kn5[kn5.index("namespace {"):kn5.index("unsigned checks=0;")] + "}\n" +
+            ovc[ovc.index("static void PutU32"):ovc.index("static std::vector<std::uint8_t> Dds1x1Dxt5")] +
+            ovc[ovc.index("static std::vector<std::uint8_t> Make("):ovc.index("int main()")])
 test = r'''
+#include "external_car_kn5.hpp"
 #include "external_car_kn5_source.hpp"
 #include "external_car_mesh_batch.hpp"
 #include "external_car_texture_alias.hpp"
@@ -30,21 +38,10 @@ namespace fs=std::filesystem;
 constexpr std::size_t MAX_PATH=260;
 static bool enabled=true;
 static const auto caller=std::this_thread::get_id();
-static unsigned reads=0,attempts=0;
+static unsigned reads=0;
 static fs::path game,pathRead;
 static bool AssettoKn5ProbeActive(){return enabled;}
-static bool ParseExternalKn5(const std::uint8_t* data,std::size_t n,Model& model,std::string& error){
-    ++attempts;
-    assert(std::this_thread::get_id()!=caller);
-    assert(n==1);
-    if(*data=='!'){error="KN5_PARSE_REFUSED";return false;}
-    const float y=*data=='H'?4.f:0.f;
-    Mesh m{};m.name="EXT_OPAQUE_BODY";m.indices={0,1,2};
-    m.vertices={{0,y,0,0,1,0,0,0},{1,y,0,0,1,0,1,0},{0,y,1,0,1,0,0,1}};
-    model.meshes.push_back(m);m.name="EXT_GLASS_BODY";model.meshes.push_back(m);
-    model.vertices=6;model.triangles=2;model.highQuality=true;
-    return true;
-}
+''' + fixtures + r'''
 enum class SidecarRole {Vehicle,DashboardOverlay};
 enum class FerrariModelSlot {F50,GenericId};
 struct Owner {
@@ -65,15 +62,14 @@ struct Owner {
         assert(std::this_thread::get_id()!=caller);
         ++reads;pathRead=p;
         assert(strict==(pathRead.extension()==".kn5"));
-        std::ifstream stream(pathRead);char ch;
-        if(!stream.get(ch))return false;
-        bytes.push_back(ch);
-        return true;
+        std::ifstream stream(pathRead,std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>());
+        return bytes.size()>=36u&&bytes.size()<=MaxSidecarBytes;
     }
 ''' + gpu[gpu.index("    bool loaded_="):gpu.index("    std::size_t nextTexture_")] + load + \
     gpu[gpu.index("    const char* SourceName()"):gpu.index("    const char* LastLoadFailureName()")] + r'''
     void check(bool success,bool kn5,const char* reason=nullptr){
-        attempts=reads=0;pathRead.clear();
+        reads=0;pathRead.clear();
         assert(!EnsureLoaded()&&cpuLoad_.valid());
         cpuLoad_.wait();assert(EnsureLoaded()==success);
         assert(loaded_==success&&modelBoundsReady_==success);
@@ -90,23 +86,31 @@ int main(int argc,char** argv){
     const auto folder=game/"ExternalCars"/"AssettoCorsa"/"F50"/"my_car";
     fs::create_directories(folder);
     const auto file=folder/"my_car.kn5";
-    std::ofstream(game/"default.ovc")<<"O";
-    Owner missing;missing.check(false,true,"KN5_MAIN_FILE_MISSING");assert(!reads&&!attempts);
-    std::ofstream(file)<<"!";Owner bad;bad.check(false,true,"KN5_PARSE_REFUSED");
-    assert(reads==1&&attempts==1&&pathRead==file);
-    std::ofstream(file)<<"H";Owner high;high.check(false,true,"KN5_INVALID_FLOOR_ENVELOPE");
-    std::ofstream(file)<<"K";
+    auto save=[](const fs::path& p,const Bytes& b){
+        std::ofstream out(p,std::ios::binary);
+        out.write(reinterpret_cast<const char*>(b.data()),b.size());assert(out.good());
+    };
+    save(game/"default.ovc",Make());  // valid OVC must NOT hide a missing/bad KN5
+    Owner missing;missing.check(false,true,"KN5_MAIN_FILE_MISSING");assert(!reads);
+    save(file,Make());Owner bad;bad.check(false,true,"KN5_SIGNATURE");
+    assert(reads==1&&pathRead==file);
+    Fixture fixture;
+    auto high=fixture.b;
+    set(high,fixture.root+17u+13u*4u,0x40800000u); // +4m in Y
+    save(file,high);Owner elevated;elevated.check(false,true,"KN5_FLOOR_ENVELOPE");
     for(unsigned id:{2u,17u}){
+        save(file,Fixture(id==2u?5:6).b);
         Owner body;body.selectedCarId_=id;body.check(true,true);
-        assert(pathRead==file&&reads==1&&attempts==1);
+        assert(pathRead==file&&reads==1);
         assert(body.cpu_.meshes.size()==2&&IsExternalGlassMesh(body.cpu_.meshes[1]));
+        assert(body.cpu_.textures.size()==2&&body.cpu_.dashboardBindings.empty());
     }
-    Owner dash;dash.role_=SidecarRole::DashboardOverlay;dash.check(false,false);
-    assert(pathRead==game/"default.ovc"&&!attempts);
-    Owner other;other.selectedCarId_=7;other.check(false,false);assert(!attempts);
-    Owner legacy;legacy.selectedSlot_=FerrariModelSlot::F50;legacy.check(false,false);assert(!attempts);
-    enabled=false;Owner disabled;disabled.check(false,false);assert(!attempts);
-    std::cout<<"Actual GpuOwner CPU worker: source, opt-in, worker thread, stock failure and cold-load checks passed\n";
+    Owner dash;dash.role_=SidecarRole::DashboardOverlay;dash.check(true,false);
+    assert(pathRead==game/"default.ovc"&&dash.cpu_.dashboardBindings.size()==1);
+    Owner other;other.selectedCarId_=7;other.check(true,false);
+    Owner legacy;legacy.selectedSlot_=FerrariModelSlot::F50;legacy.check(true,false);
+    enabled=false;Owner disabled;disabled.check(true,false);
+    std::cout<<"Actual GpuOwner CPU worker + KN5 v5/v6 + OVC v4: cold load, source and refusal passed\n";
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:

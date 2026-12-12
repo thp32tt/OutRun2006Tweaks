@@ -140,6 +140,44 @@ struct Picture {
     unsigned index=MaxMaterials;
     bool checked=false;
 };
+// AC inner window A8L8 (open-ac docs/formats/assetto_corsa.md, Pictures).
+// Validate all levels before substituting the neutral glass tint. Do not
+// pass this non-colour format to the OutRun GPU uploader or accept it as paint.
+inline bool ValidWindowA8L8(const Picture& p) {
+    const auto* d=p.data;
+    if(p.size<128 || std::memcmp(d,"DDS ",4)!=0 || U32(d+4)!=124 ||
+       U32(d+76)!=32 || U32(d+80)!=0x20001u || U32(d+84)!=0 ||
+       U32(d+88)!=16 || U32(d+92)!=0xffu || U32(d+96)!=0 ||
+       U32(d+100)!=0 || U32(d+104)!=0xff00u || U32(d+112)!=0 ||
+       U32(d+24)>1)return false;
+    const auto flags=U32(d+8);
+    unsigned w=U32(d+16),h=U32(d+12),levels=U32(d+28);
+    if(!w || !h || w>2048 || h>2048 || (w&(w-1)) || (h&(h-1)) ||
+       (flags&0x881007u)!=0x1007u || ((flags&8u) && U32(d+20)!=2*w))
+        return false;
+    if(!(flags&0x20000u) && levels==0)levels=1;
+    if(!levels || levels>12)return false;
+    std::size_t end=128;
+    for(unsigned i=0;i<levels;++i) {
+        end+=std::size_t(w)*h*2u;
+        if(w==1 && h==1 && i+1<levels)return false;
+        if(w>1)w>>=1;
+        if(h>1)h>>=1;
+    }
+    return end==p.size;
+}
+inline bool ReadDiffuse(const Picture& p,bool glass,Texture& t) {
+    if(glass && ValidWindowA8L8(p))return true;
+    if(ParseDds(p.data,p.size,t,false))return true;
+    // A single-level DDS may omit DDSD_MIPMAPCOUNT and leave the field
+    // zero. Normalize a bounded private copy only. ParseDds still verifies
+    // the exact mip payload, dimensions, format and 2D-only restrictions.
+    if(p.size<128 || p.size>128u+2048u*2048u*4u || U32(p.data+28)!=0 ||
+       (U32(p.data+8)&0x21007u)!=0x1007u)return false;
+    std::vector<std::uint8_t> copy(p.data,p.data+p.size);
+    copy[28]=1;
+    return ParseDds(copy.data(),copy.size(),t,false);
+}
 struct Material {
     std::string diffuse;
     bool window=false,alpha=false,broken=false;
@@ -201,7 +239,7 @@ class Parser {
                 // NOT ORM; never reinterpret it as an OutRun material.
                 Texture t;
                 Check(p.size<=MaxGpuPayloadBytes-gpuBytes &&
-                      ParseDds(p.data,p.size,t,false),"KN5_UNSUPPORTED_DDS");
+                      ReadDiffuse(p,glass,t),"KN5_UNSUPPORTED_DDS");
                 p.checked=true;
                 if(!glass) {
                     p.index=publish(std::move(t));

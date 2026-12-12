@@ -315,7 +315,7 @@ class LauncherIsolationTest(unittest.TestCase):
                      r"ExternalCars\car_id_02.ovc", "F50_External_Test.ovc"):
             self.assertIn('"%~dp0' + name + '"', block)
             self.assertNotIn('if not exist "%~dp0' + name + '"', flat)
-        self.assertEqual(block.count("call :CHECK_KN5 || exit /b 87"), 1)
+        self.assertEqual(block.count("\ncall :CHECK_KN5\n"), 1)
         self.assertEqual(block.count("exit /b 87"), 4)
         self.assertNotIn("Start-Process", block)
         self.assertLess(vr.index(block), vr.index("Start-Process"))
@@ -354,8 +354,13 @@ class LauncherIsolationTest(unittest.TestCase):
         source = (ROOT / "RUN-FERRARI16-V003-PBR-TRACE.cmd").read_text(encoding="utf-8")
         self.assertIn('if /I "%~1"=="ac-kn5" goto MODE_VR', source)
         vr = source.split(":MODE_VR\n", 1)[1].split("Start-Process", 1)[0]
-        self.assertIn('if /I "%~1"=="ac-kn5" (', vr)
-        self.assertLess(vr.index("call :CHECK_KN5"), vr.index(flag + '=1'))
+        self.assertIn('if /I "%~1"=="ac-kn5" goto PREFLIGHT_KN5', vr)
+        self.assertIn('\n:PREFLIGHT_KN5\ncall :CHECK_KN5\n'
+                      'if errorlevel 1 goto REFUSE_KN5\n'
+                      'if not errorlevel 0 goto REFUSE_KN5\n'
+                      'set "' + flag + '=1"\ngoto F50_READY\n', vr)
+        self.assertRegex(vr, r'\n:REFUSE_KN5\necho [^\n]+\nexit /b 87\n\n:F50_READY\n')
+        self.assertIn('Set-Location -LiteralPath $env:OUTRUN_EXT16_KN5_TEST_ROOT;', source)
         self.assertIn('if defined ' + flag + ' (\n'
                       ' set "OUTRUN_VR_EXTERNAL_FIXED_FUNCTION_TEST=1"\n'
                       ' set "OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST=0"\n)', vr)
@@ -384,11 +389,11 @@ class LauncherIsolationTest(unittest.TestCase):
             (root/"scan-stub.cmd").write_text("@echo off\nexit /b 0\n", encoding="ascii")
             for name in ("OR2006C2C.exe", "dinput8.dll", "outrun-vr-host.exe"):
                 (root/name).touch()
-            def run(args, code, receipt=None):
+            def run(args, code, receipt=None, case=""):
                 result = subprocess.run(["cmd.exe", "/d", "/v:off", "/c", "check.cmd", *args],
                     cwd=root, env={**os.environ, "OUTRUN_VR_ASSETTO_KN5_TEST":"1"},
                     capture_output=True, timeout=30)
-                self.assertEqual(result.returncode, code, (args, result.stdout, result.stderr))
+                self.assertEqual(result.returncode, code, (case, args, result.stdout, result.stderr))
                 if receipt:
                     self.assertIn(receipt, result.stdout, (args, result.stderr))
                 else:
@@ -405,16 +410,20 @@ class LauncherIsolationTest(unittest.TestCase):
             run(["2d"], 0, b"FLAT=[]")
             (root/"F50_External_Test.ovc").touch()
             run(["vr"], 0, b"VR=[] FF=0 PBR=1")
-            run(ac, 87)  # no fallback to the legacy OVC
+            run(ac, 87, case="legacy OVC only")
             base = root/"ExternalCars/AssettoCorsa/F50"
             base.mkdir(parents=True)
             car = base/"private_name.kn5"
             car.write_bytes(b"sc6969\x05\0\0\0" + bytes(24))  # header fixture, not renderable
-            run(ac, 87)  # missing dashboard
+            run(ac, 87, case="missing dashboard")
             dash = root/"ExternalCars/Dashboard/car_id_02.ovc"
             dash.parent.mkdir()
             dash.write_bytes(b"presence-only")
-            run(ac, 0, ok)
+            run(ac, 0, ok, case="valid v5, ampersand and brackets in game path")
+            saved = marker.read_bytes()
+            marker.write_text("{}", encoding="ascii")
+            run(ac, 87, case="invalid marker with valid KN5")
+            marker.write_bytes(saved)
             (base/"collider.kn5").touch()
             run(ac, 0, ok)
             other = base/"second.kn5"

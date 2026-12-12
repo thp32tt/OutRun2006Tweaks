@@ -70,13 +70,26 @@ if not exist "%~dp0outrun-vr-host.exe" (
  echo [EXT16] Isolated x64 VR host missing.
  exit /b 87
 )
-if /I "%~1"=="ac-kn5" (
- call :CHECK_KN5 || exit /b 87
- set "OUTRUN_VR_ASSETTO_KN5_TEST=1"
-) else if not exist "%~dp0ExternalCars\car_id_02.ovc" if not exist "%~dp0F50_External_Test.ovc" (
+rem Keep CALL and the refusal exit out of parenthesized CMD/OR blocks.
+if /I "%~1"=="ac-kn5" goto PREFLIGHT_KN5
+if not exist "%~dp0ExternalCars\car_id_02.ovc" if not exist "%~dp0F50_External_Test.ovc" (
  echo [EXT16] Private F50 body missing. Supply canonical or legacy OVC in this test copy.
  exit /b 87
 )
+goto F50_READY
+
+:PREFLIGHT_KN5
+call :CHECK_KN5
+if errorlevel 1 goto REFUSE_KN5
+if not errorlevel 0 goto REFUSE_KN5
+set "OUTRUN_VR_ASSETTO_KN5_TEST=1"
+goto F50_READY
+
+:REFUSE_KN5
+echo [AC-KN5] Refused. Check the isolated copy, KN5 folder, dashboard and PowerShell.
+exit /b 87
+
+:F50_READY
 set "OUTRUN_VR_LAUNCH=1"
 set "OUTRUN_VR_FORCE_DISABLED=0"
 set "OUTRUN_VR_R23_PIXEL_PROBE=0"
@@ -175,25 +188,24 @@ exit /b 0
 :CHECK_KN5
 rem Never interpolate mod names in CMD. Use only local, literal paths.
 rem Check folder and header here; native parser is authoritative for content.
+set "ERRORLEVEL="
+set "OUTRUN_EXT16_KN5_TEST_ROOT=%~dp0"
 echo [AC-KN5] F50 only. Static body and embedded DDS, not AC physics or CSP.
 echo [AC-KN5] Requires ExternalCars\AssettoCorsa\F50 and ExternalCars\Dashboard\car_id_02.ovc
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command ^
- "$ErrorActionPreference='Stop';" ^
+ "$ErrorActionPreference='Stop'; Set-Location -LiteralPath $env:OUTRUN_EXT16_KN5_TEST_ROOT;" ^
  "function Checked($p,$dir){$x=Get-Item -LiteralPath $p -Force; if(($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $x.PSIsContainer -ne $dir -or $x.FullName.Length -ge 260){throw 'Invalid path, link or wrong file type'}; return $x};" ^
- "$root=(Get-Location).Path; $m=Get-Content -LiteralPath '.ferrari16-isolated.json' -Raw | ConvertFrom-Json;" ^
+ "$root=[IO.Path]::GetFullPath($env:OUTRUN_EXT16_KN5_TEST_ROOT).TrimEnd('\','/'); $m=Get-Content -LiteralPath (Join-Path $root '.ferrari16-isolated.json') -Raw | ConvertFrom-Json;" ^
  "if($m.Schema -ne 1 -or $m.Purpose -ne 'FERRARI16_ISOLATED_V003_TEST_COPY' -or $m.TestRoot -ne $root -or !$m.SourceRoot -or $m.SourceRoot -eq $root){throw 'Invalid isolated marker'};" ^
- "foreach($p in 'ExternalCars','ExternalCars\Dashboard','ExternalCars\AssettoCorsa','ExternalCars\AssettoCorsa\F50'){ $base=Checked $p $true };" ^
- "$dash=Checked 'ExternalCars\Dashboard\car_id_02.ovc' $false; if(!$dash.Length){throw 'Empty F50 dashboard'};" ^
+ "foreach($p in 'ExternalCars','ExternalCars\Dashboard','ExternalCars\AssettoCorsa','ExternalCars\AssettoCorsa\F50'){ $base=Checked (Join-Path $root $p) $true };" ^
+ "$dash=Checked (Join-Path $root 'ExternalCars\Dashboard\car_id_02.ovc') $false; if(!$dash.Length){throw 'Empty F50 dashboard'};" ^
  "$items=@(Get-ChildItem -LiteralPath $base.FullName -Force | Select-Object -First 129); if($items.Count -gt 128){throw 'Too many entries in F50'};" ^
  "$paths=@(foreach($x in $items){if($x.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Link under F50'}; if($x.PSIsContainer){Join-Path $x.FullName ($x.Name + '.kn5')}elseif($x.Extension -eq '.kn5' -and $x.Name -ne 'collider.kn5'){$x.FullName}});" ^
  "if($paths.Count -ne 1){throw 'Use one car folder with a matching KN5 name, or one body KN5 by itself'};" ^
  "$body=Checked $paths[0] $false; if($body.Name.StartsWith('.') -or $body.Name -eq 'collider.kn5' -or $body.Length -le 10 -or $body.Length -gt 128MB){throw 'Unsupported KN5 name or size'};" ^
  "$r=[IO.BinaryReader]::new([IO.File]::OpenRead($body.FullName)); try{if([Text.Encoding]::ASCII.GetString($r.ReadBytes(6)) -cne 'sc6969' -or $r.ReadUInt32() -notin 5,6){throw 'Expected unencrypted KN5 v5 or v6'}}finally{$r.Dispose()};" ^
  "Write-Host '[AC-KN5] Header and dashboard presence only. Select F50 in game; check the runtime log for fallback.'"
-if not "%errorlevel%"=="0" (
- echo [AC-KN5] Refused. Check the isolated copy, KN5 folder, dashboard and PowerShell.
- exit /b 87
-)
+if not "%errorlevel%"=="0" exit /b 87
 exit /b 0
 
 :CHECK_HOST
