@@ -1,0 +1,25 @@
+{
+  "TASK_ID": "QUEST-V003-SKY-REWEAR-RUNTIME-20261213",
+  "branch": "vr-quest-cockpit-v2-dec13-sky-rewear-fix",
+  "base": "f205dabdbabcfea04b39dcbfb31cf9e75ae350d7",
+  "result": "199b23fd68112148e1fdcccbabd8e39b978fc9a3",
+  "validation": {
+    "windowsRun": 48994880092,
+    "artifactId": 16625840832,
+    "artifactSha256": "sha256:639f91aea55172cf900988747e2578f1ae6ea786a481d24ddf18f07968b32639",
+    "gameSha256": "864ce26955cc8efb26f2481491528e349482c89539fca188936fe9f1a837b5d9",
+    "hostSha256": "297e0dcfc653d7b65b96684a4d7c06088763aee11e54f6ab4841a7d18d7044a6",
+    "entrypointAndCorrectiveRun": 48994880300,
+    "skyCases": 16576,
+    "viewerPoseComparisons": 40000,
+    "status": "PASS"
+  },
+  "package": {
+    "name": "OutRun2_VR_v003_Sky_Rewear_199b23f.zip",
+    "sha256": "25a165fc6a582f81855b13ee402433e226847162acff6edf8b991a60b5784c1b"
+  },
+  "scope": "R26+HUD native fade ownership outside start with full-slot coverage at start, race-only focus continuity and valid natural LOCAL rebasing, manual yaw-only recenter, paired logs and startup receipt",
+  "RUNTIME_VALIDATION": "UNTESTED",
+  "checkpoint": "C6_REPOSITORY_EVIDENCE_RECORDED",
+  "nextAction": "One optional real v0.03 Quest race; stop without pausing before rewear, check sky around phase changes; use paired field logs to decide acceptance."
+}
