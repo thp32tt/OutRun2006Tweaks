@@ -384,17 +384,19 @@ def gui_play(root):
     (root/'ExternalCars').rename(root/'parked')
     exercise(root,LAUNCHER,sterile(),read_probe,reset)
 
-def retry_after_game_exit(root):
+def retry_after_game_exit(root,delayed=False):
     # Match a field failure with no retail window: the prewarmed host has
     # no game to attach to and won't leave by itself before this retry.
     # Crucially, do NOT signal qa.release until after the user's retry.
     run(root,'--install')
     (root/'game.early').touch()
+    if delayed:(root/'game.delay').touch()
     try:
         run(root,'--launch','vr','--stock',negative=True)
         read_probe(root,'host')
         read_probe(root,'game')
         (root/'game.early').unlink()
+        (root/'game.delay').unlink(missing_ok=True)
         (root/'game.probe').unlink()
         try:run(root,'--launch','2d','--stock')
         except RuntimeError:
@@ -403,7 +405,23 @@ def retry_after_game_exit(root):
         check(read_probe(root,'game')[0].get('OUTRUN_AC_MODE')=='2D','retry did not start desktop')
     finally:reset(root)
     run(root,'--restore')
-    print('PASS: manager recovers from early VR game exit without stranding the start or blocking restore')
+    print('PASS: VR game exit before first window -> 2D retry + restore, delayed 1200ms:',delayed,flush=True)
+
+def keep_independent_host(root):
+    # A different running host must cause a refusal, never a cleanup.
+    other=root.parent/'independent host'
+    other.mkdir()
+    shutil.copyfile(root/HOST,other/HOST)
+    proc=sp.Popen([str(other/HOST)],cwd=other,env=sterile(),stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+    try:
+        check(read_probe(other,'host')[0]['pid']==str(proc.pid),'unrelated host fixture not running')
+        reject(root,'--launch','vr','--stock')
+        reject(root,'--launch','2d','--stock')
+        check(proc.poll() is None,'manager killed a host it did not start')
+    finally:
+        reset(other)
+        check(proc.wait(timeout=6)==0,'external host did not end normally')
+    print('PASS: unrelated existing host remained alive, and no patch or new game launched',flush=True)
 
 def main(src,sha,control):
     check_src(control,CONTROL)
@@ -433,6 +451,8 @@ def main(src,sha,control):
     case('transaction rollback',rollback)
     case('process checks',process_failures)
     case('early VR game exit then immediate retry',retry_after_game_exit)
+    case('delayed VR game exit then immediate retry',lambda r:retry_after_game_exit(r,True))
+    case('unrelated VR host',keep_independent_host)
     case('GUI 실제 실행',gui_play)
     case('invalid KN5 header',refuse_bad_header)
     case('16 slots and 30 aliases',catalog)
