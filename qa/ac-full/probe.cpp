@@ -155,7 +155,10 @@ int wmain(int argc,wchar_t**argv) {
 #endif
     std::ofstream(root/(kind+".probe.part"),std::ios::binary)<<out.str();
     fs::rename(root/(kind+".probe.part"),root/(kind+".probe"));
-    if(fs::exists(root/(kind+".early")))return 23;
+    if(fs::exists(root/(kind+".early"))){
+        if(fs::exists(root/(kind+".delay")))Sleep(1200);
+        return 23;
+    }
     for(int i=0;i<360&&!fs::exists(root/"qa.release");++i)Sleep(25);
     std::ofstream(root/(kind+".exited"))<<"OK";
     return 0;
