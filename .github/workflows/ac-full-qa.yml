@@ -1,0 +1,24 @@
+name: AC full player standalone Windows QA
+on:
+  push:
+    branches: [qa-ac-full-player-win-20261213]
+    paths: ['.github/workflows/ac-full-qa.yml','qa/ac-full/**']
+permissions:
+  contents: read
+jobs:
+  policy-and-launcher:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qa
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: control
+          ref: 07276ab33fbf7dd5c3164991bb35152169597259
+          persist-credentials: false
+      - name: Reproduce old policy gates using synthetic KN5 plus game-shaped test programs
+        shell: cmd
+        run: python qa/qa/ac-full/compile.py control
