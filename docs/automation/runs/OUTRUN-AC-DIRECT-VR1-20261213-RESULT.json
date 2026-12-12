@@ -1,0 +1,19 @@
+{
+  "TASK_ID": "OUTRUN-AC-DIRECT-VR1-20261213",
+  "ACPayloadSha": "07276ab33fbf7dd5c3164991bb35152169597259",
+  "launcherSource": "44b9d88ac7409181836de6299608042d8e14f1c4",
+  "windows": {
+    "run": 48995277687,
+    "job": 150698879334,
+    "status": "SUCCESS",
+    "scope": "Shipped BAT and PS1 exact readback, production rejection of dummy stock, fixture-only positive pins, same copy install/reopen twice, no original writes or additional game directory."
+  },
+  "package": {
+    "zip": "OutRun2_VR_AC_07276ab_Direct_VR1.zip",
+    "sha256": "5225e2af4d3bde16c88039874b7a1f3c2d47e483232d4805653be01d5f8dfd6b",
+    "bat_sha": "4db8ded3c1586f8f89b53292b09bac794062c5714b4d1d6132bd0d57b5cce689",
+    "ps_sha": "329ab5f4a8057bdcbd88493c9674b907384cce8269205b2a65160e6fbffaf448"
+  },
+  "runtimeValidation": "UNTESTED",
+  "nextAction": "Verify real F50 model and headset only when requested; do not write original game folder."
+}
