@@ -5,6 +5,9 @@ on:
     paths: ['.github/workflows/ac-full-qa.yml','qa/ac-full/**']
 permissions:
   contents: read
+env:
+  CANDIDATE_SHA: 5b6d87735aca82fc9462a1638a70566fa2af1084
+  PYTHONUTF8: "1"
 jobs:
   policy-and-launcher:
     runs-on: windows-2022
@@ -22,3 +25,11 @@ jobs:
       - name: Reproduce old policy gates using synthetic KN5 plus game-shaped test programs
         shell: cmd
         run: python qa/qa/ac-full/compile.py control
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+      - name: Independently launch candidate EXE + synthetic Windows child processes
+        shell: cmd
+        run: python -u qa/qa/ac-full/test_portable.py candidate %CANDIDATE_SHA% control
