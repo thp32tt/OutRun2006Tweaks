@@ -3,10 +3,10 @@
   "target_branch": "vr-ac-full-model-dec13-integration",
   "base_head": "07276ab33fbf7dd5c3164991bb35152169597259",
   "verified_plan_commit": "f885ee50bb397c6145b0083241779fbb185a1f9f",
-  "checkpoint": "C3_VALIDATE",
+  "checkpoint": "C6_STATE_RECORDED",
   "lane": "Private full-player AC KN5, hostless 2D plus R26+HUD VR, native Windows package",
   "attempt": 4,
-  "automation_validation": "PENDING_EXACT_CANDIDATE",
+  "automation_validation": "PASS_EXACT_SHA",
   "runtime_validation": "UNTESTED",
   "target_kst": "2026-12-13 evening (earliest interpretation, not a completion claim)",
   "lanes": {
@@ -43,7 +43,7 @@
     "startup": "00-START-AC.exe / native WinForms, precompiled; no end-user PowerShell"
   },
   "runtime_previous": "Direct v2 installed and manager opened 01:41 KST; DirectGPU not ready and zero VR frames with headset intentionally off. No proof of a KN5 failure in that run.",
-  "next_action": "Inspect exact final workflows and independent QA including orphan-host regression. Verify inner ZIP from exact native workflow 49003580493, SHA, membership, independent extraction and embedded binaries; deliver Library attachment only when gate green. Do not deliver earlier package. Do not describe as public/fully hardware-validated release.",
+  "next_action": "When given a real test, verify exact log build a8c3867acaf8. With headset off, compare the selected F50 in selector and chase/cockpit; use VR on a separate pass. Keep base sky/recenter work in a different copy. No public release; actual F50 optical compatibility and hardware remain unverified.",
   "latest_lane_evidence": {
     "old_control": {
       "material": "f7656633f2a6d1f373bcf5eaaa0bd37dd8d0066d",
@@ -109,12 +109,22 @@
     "run": 49003679820,
     "qa": "00354cbf345e597d10ca2aafd17cef609a26e856",
     "linux": "150726103879 PASS",
-    "windows": "150726103590 pending in last report"
+    "windows": "150726103590 PASS 14/14"
   },
   "optical_coverage_limits": [
     "Actual retail application and Quest optics untested",
     "2D eligible START/GAME/GOAL, VR playable GAME plus selector theater source; VR scripted START/GOAL and unknown/faded routes remain original",
     "Bumper/no-model view stays intentionally empty",
     "Creator's actual F50 local asset not available in test environment"
-  ]
+  ],
+  "package": {
+    "ci_run": 49003580493,
+    "artifact": 16629482061,
+    "outer_sha256": "ebf1d88d6e6bc31e6f7c2e4b5699938a90c84427a96fcd9dbc3d7ab7f43adc77",
+    "inner_sha256": "ed3effdbaba2f26c60648e32c6cca6dd80b52b533e4593b0fe4358c5410f81e4",
+    "inner_size": 3576083,
+    "entry": "00-AC-MANAGER.exe",
+    "independent": "outer and inner CRC/manifest, launcher x64, embedded x86 DLL/x64 host hashes, log build prefix",
+    "private_delivery": "completed"
+  }
 }
