@@ -10,7 +10,7 @@ import ctypes as c, ctypes.wintypes as w
 import hashlib, json, os, shutil, subprocess as sp, sys, tempfile, time, zipfile
 
 CONTROL='07276ab33fbf7dd5c3164991bb35152169597259'
-LAUNCHER='00-START-AC.exe'
+LAUNCHER='00-AC-MANAGER.exe'
 MODEL='ferrari_f50_1995'
 CARS=Path('ExternalCars/AssettoCorsa/Cars')
 LIB=CARS/MODEL
@@ -126,6 +126,8 @@ def legacy(root,base):
     (kit/'AC-previous.log').write_text('unchanged')
 def read_probe(root,kind):
     p=root/(kind+'.probe')
+    end=time.monotonic()+8
+    while not p.is_file() and time.monotonic()<end:time.sleep(.06)
     check(p.is_file(),kind+' did not start')
     items=[line.split('=',1) for line in p.read_text(encoding='utf-8').splitlines() if '=' in line]
     args=[v for k,v in items if k=='arg']
@@ -334,6 +336,11 @@ def process_failures(root):
     run(root,'--restore')
     print('PASS: host/game immediate exit, concurrent game launch and restore-while-live refused')
 
+def gui_play(root):
+    from ui_click import exercise
+    (root/'ExternalCars').rename(root/'parked')
+    exercise(root,LAUNCHER,sterile(),read_probe,reset)
+
 def main(src,sha,control):
     check_src(control,CONTROL)
     check_src(src,sha)
@@ -361,6 +368,7 @@ def main(src,sha,control):
     case('restore and tamper',lambda r:tamper(r,stock))
     case('transaction rollback',rollback)
     case('process checks',process_failures)
+    case('GUI 실제 실행',gui_play)
     print('RESULTS',json.dumps(cases),flush=True)
     if os.getenv('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8') as stream:
