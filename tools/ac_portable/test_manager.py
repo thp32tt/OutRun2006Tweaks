@@ -58,6 +58,44 @@ def child(mode,debug,stock=False):
         need(host[1]=='-' and host[7]=='1','host inherited diagnostic switch')
     (root/'stop-fixture').write_bytes(b'done')
     time.sleep(.7)
+def abort_and_retry(mode):
+    # Failure after successful prewarm must not strand an invisible host.
+    for p in root.glob('*.probe'):p.unlink()
+    (root/'stop-fixture').unlink(missing_ok=True)
+    failure=root/'startup-failure'
+    displaced=root/'missing-while-starting'
+    failure.write_text(mode)
+    try:
+        with tempfile.TemporaryFile() as err:
+            p=sp.run([manager,'--launch','vr','--stock','--debug','on'],cwd=root,env=env,
+                     timeout=10,stdout=sp.DEVNULL,stderr=err)
+            err.seek(0)
+            msg=err.read().decode('utf-8','replace')
+        need(p.returncode==1 and msg.strip(),'expected visible failure '+mode)
+        need((root/(host+'.probe')).is_file(),'did not reach VR prewarm')
+        need((root/'AC-Portable'/'launch.log').read_text(encoding='utf-8-sig').count('aborted prewarm host pid=')>=1,
+             'no receipt for exact owned-host cleanup')
+        if mode=='missing':need(displaced.exists(),'fake host did not move test game')
+        else:need('23' in msg,'game failure code lost: '+msg)
+    finally:
+        failure.unlink()
+        if displaced.exists():displaced.rename(root/'OR2006C2C.exe')
+    child('2d','off',stock=True)
+    print('VR failed game + immediate retry PASS',mode,flush=True)
+def unrelated_host():
+    # Independently started host must remain alive; never select a kill target by name.
+    with sp.Popen([temp/host],cwd=temp,env=env,stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL) as p:
+        try:
+            for _ in range(60):
+                if (temp/(host+'.probe')).is_file():break
+                time.sleep(.05)
+            need((temp/(host+'.probe')).is_file(),'foreign host missing')
+            invoke('--launch','vr','--stock','--debug','on',ok=False)
+            need(p.poll() is None,'unrelated pre-existing host was terminated')
+        finally:
+            (temp/'stop-fixture').write_bytes(b'finish')
+            p.wait(timeout=5)
+    print('foreign host remains alive PASS',flush=True)
 def pair():
     return tuple((root/n).read_bytes() for n in (dll,host))
 def seed(p):
@@ -87,6 +125,14 @@ class Probe {
    v.Add(string.Join(" ",args));
    File.WriteAllLines(p+".probe.tmp",v);
    File.Move(p+".probe.tmp",p+".probe");
+   if(File.Exists("startup-failure")){
+      string type=File.ReadAllText("startup-failure");
+      if(p=="outrun-vr-host.exe" && type=="missing")
+          File.Move("OR2006C2C.exe","missing-while-starting");
+      if(p=="OR2006C2C.exe" && type!="missing"){
+          System.Threading.Thread.Sleep(int.Parse(type)); Environment.Exit(23);
+      }
+   }
    for(int i=0;i<300&&!File.Exists("stop-fixture");i++) System.Threading.Thread.Sleep(50);
  }
 }''')
@@ -157,6 +203,8 @@ class Probe {
     (car/'data'/'lods.ini').unlink()
     need((root/'AC-Portable'/'launch.log').stat().st_size>0,'no manager log')
     child('2d','off',stock=True)
+    for reason in ('0','1200','missing'):abort_and_retry(reason)
+    unrelated_host()
     invoke('--restore')
     need(not (root/'legacy-used').exists() and (root/'00-START-AC.bat').read_bytes()==b'@echo stale>legacy-used','old batch launched or altered')
     need(pair()==stock and ini.read_bytes()==b'preserve user settings','stock/settings changed')
