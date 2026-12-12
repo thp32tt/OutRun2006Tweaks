@@ -212,6 +212,37 @@ internal static class Kit {
         Require(catalog!=null,"차량 폴더가 없습니다.");
         return Choices(Path.Combine(Safe(Path.Combine(catalog,car),true),"skins"),true);
     }
+    // Match the existing production reader's file envelope and signature, not
+    // its parser. Packed LOD selection, gauges and rendering still belong to it.
+    static bool PlausibleModel(string path) {
+        try {
+            using(var file=File.OpenRead(Safe(path,false))){
+                if(file.Length<36 || file.Length>134217728)return false;
+                using(var r=new BinaryReader(file)){
+                    if(Encoding.ASCII.GetString(r.ReadBytes(6))!="sc6969")return false;
+                    var version=r.ReadUInt32();
+                    return version==5 || version==6;
+                }
+            }
+        } catch(IOException){return false;}catch(InvalidOperationException){return false;}
+          catch(UnauthorizedAccessException){return false;}
+    }
+    static bool DefaultModel(string raw){
+        var path=Path.Combine(raw,"lods.ini");
+        if(!Exists(path))return true;
+        using(var f=File.OpenRead(Safe(path,false))){
+            Require(f.Length<=65536,"lods.ini 파일 크기를 확인하세요.");
+            using(var reader=new BinaryReader(f)){
+                var rawText=reader.ReadBytes((int)f.Length);
+                int i=rawText.Length>=3 && rawText[0]==0xef && rawText[1]==0xbb && rawText[2]==0xbf ? 3 : 0;
+                while(i<rawText.Length){
+                    byte b=rawText[i++];
+                    if(b!=9 && b!=13 && b!=10 && b!=32)return false;
+                }
+                return true;
+            }
+        }
+    }
     static void CheckModel(Options o) {
         Require(Enumerable.Range(0,Slots.Length).Any(n=>Slot(n)==o.Id),"지원하는 차량 번호를 선택하세요.");
         Require(Leaf(o.Car,false) && Cars().Contains(o.Car),"차량 폴더를 확인하세요. 이름은 영문, 숫자, 밑줄, 하이픈만 가능합니다.");
@@ -220,13 +251,23 @@ internal static class Kit {
         var models=Directory.EnumerateFiles(folder,"*.kn5").Where(f=>String.Equals(Path.GetExtension(f),".kn5",StringComparison.OrdinalIgnoreCase) &&
             !String.Equals(Path.GetFileName(f),"collider.kn5",StringComparison.OrdinalIgnoreCase)).Take(257).ToArray();
         Require(models.Length>0 && models.Length<=256,"차체 KN5 파일이 차량 폴더 바로 아래에 있는지 확인하세요.");
-        foreach(string model in models)Require(new FileInfo(Safe(model,false)).Length>0,"비어 있는 모델: "+model);
         string raw=Path.Combine(folder,"data");
         bool loose=Exists(raw);
         string gauge=loose?Path.Combine(Safe(raw,true),"analog_instruments.ini"):Path.Combine(folder,"data.acd");
         Require(Exists(gauge),"계기판 파일을 찾지 못했습니다: "+gauge);
         var len=new FileInfo(Safe(gauge,false)).Length;
-        Require(len>0 && len<=(loose?65536:16777216),"계기판 데이터 크기를 확인하세요.");
+        Require(len>=(loose?1:8) && len<=(loose?65536:16777216),"계기판 데이터 크기를 확인하세요.");
+        if(loose && DefaultModel(raw)){
+            string expected=o.Car+".kn5";
+            var names=models.Where(p=>String.Equals(Path.GetFileName(p),expected,StringComparison.OrdinalIgnoreCase)).ToArray();
+            Require(names.Length==1,"LOD 지정이 없는 차량은 "+expected+" 파일이 필요합니다. 원본 차량 폴더 이름을 확인하세요.");
+            models=names;
+        }
+        if(models.Length==1){
+            long bytes=new FileInfo(Safe(models[0],false)).Length;
+            Require(bytes<=134217728,"차체 KN5가 128 MiB 제한을 초과합니다 ("+bytes+" 바이트). 다른 차량을 선택하세요.");
+        }
+        Require(models.Any(PlausibleModel),"지원하는 차체 KN5(v5/6, 최대 128 MiB)를 찾지 못했습니다. 파일 형식과 원본 차량 폴더를 확인하세요.");
     }
 
     internal sealed class Options {

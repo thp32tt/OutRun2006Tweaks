@@ -105,7 +105,9 @@ class Probe {
     (car/'skins'/'01 - red').mkdir(parents=True)
     (car/'data').mkdir()
     (car/'data'/'analog_instruments.ini').write_bytes(b'untouched gauge')
-    (car/'car.kn5').write_bytes(b'local placeholder')
+    body=car/(car.name+'.kn5')
+    plausible=b'sc6969'+b'\x05\0\0\0'+b'x'*64
+    body.write_bytes(plausible)
     sp.check_call([sys.executable,here/'build.py','--dll',temp/dll,'--host',temp/host,'--sha',os.environ.get('GITHUB_SHA','2'*40),'--out',root,'--fixture',root],timeout=45)
     manager=root/'00-AC-MANAGER.exe'
     (root/'00-START-AC.bat').write_bytes(b'@echo stale>legacy-used')
@@ -115,6 +117,18 @@ class Probe {
     invoke('--launch','2d','--car','..','--slot','2','--debug','off',ok=False)
     invoke('--launch','2d','--car',car.name,'--slot','15','--debug','off',ok=False)
     invoke('--launch','2d','--car',car.name,'--slot','2','--skin','missing','--debug','off',ok=False)
+    model_cmd=['--launch','2d','--car',car.name,'--slot','2','--debug','off']
+    for malformed in (b'x'*36,b'sc6969'+b'\x04\0\0\0'+b'x'*64,plausible[:35]):
+        body.write_bytes(malformed)
+        invoke(*model_cmd,ok=False)
+        need(not (root/'OR2006C2C.exe.probe').exists(),'started on corrupt model header')
+    body.write_bytes(plausible)
+    misnamed=car/'other.kn5'
+    body.rename(misnamed)
+    invoke(*model_cmd,ok=False)
+    (car/'data'/'lods.ini').write_bytes(b'\xef\xbb\xbf \t\r\n')
+    invoke(*model_cmd,ok=False)
+    misnamed.rename(body)
     need(pair()==stock,'invalid selection wrote runtime files')
     seed((stock[0],new[1]))
     invoke('--install',ok=False)
@@ -133,13 +147,20 @@ class Probe {
     need(pair()==stock,'restore mismatch')
     child('2d','off')
     need(not (root/'AC-Portable'/'launch.log').exists(),'logging while off')
+    alternate=car/'alt-mesh.kn5'
+    body.rename(alternate)
+    (car/'data'/'lods.ini').write_bytes(b'[LOD_0]\r\nFILE=alt-mesh.kn5\r\n')
+    (car/'broken-extra.kn5').write_bytes(b'')
     child('vr','on')
+    (car/'broken-extra.kn5').unlink()
+    alternate.rename(body)
+    (car/'data'/'lods.ini').unlink()
     need((root/'AC-Portable'/'launch.log').stat().st_size>0,'no manager log')
     child('2d','off',stock=True)
     invoke('--restore')
     need(not (root/'legacy-used').exists() and (root/'00-START-AC.bat').read_bytes()==b'@echo stale>legacy-used','old batch launched or altered')
     need(pair()==stock and ini.read_bytes()==b'preserve user settings','stock/settings changed')
-    need((old/'manifest.json').read_bytes()==b'keep old receipts' and (car/'car.kn5').read_bytes()==b'local placeholder','marker/car changed')
+    need((old/'manifest.json').read_bytes()==b'keep old receipts' and body.read_bytes()==plausible,'marker/car changed')
     bad=temp/'OutRun_vr'
     shutil.copytree(root,bad)
     manager=bad/manager.name
