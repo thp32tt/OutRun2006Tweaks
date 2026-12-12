@@ -1,0 +1,85 @@
+{
+  "TASK_ID": "EXT16-AC-PORTABLE-MANAGER-20261213",
+  "lane": "AC portable launcher, pairing and Windows ZIP only",
+  "attempt": 7,
+  "TARGET_BRANCH": "vr-ferrari16-ac-manager-native-20261213",
+  "BASE_HEAD": "07276ab33fbf7dd5c3164991bb35152169597259",
+  "LATEST_VERIFIED_HEAD": "4733fa9e25216922239078456bec463b056efe03",
+  "RESULT_SHA": "4733fa9e25216922239078456bec463b056efe03",
+  "CHECKPOINT": "C6",
+  "AUTOMATION_VALIDATION": "PASS",
+  "RUNTIME_VALIDATION": "UNTESTED",
+  "paths_verified": [
+    ".github/workflows/ac-portable-package.yml",
+    "tools/ac_portable/Manager.cs",
+    "tools/ac_portable/START_KO.txt",
+    "tools/ac_portable/build.py",
+    "tools/ac_portable/test_manager.py",
+    "tools/ac_portable/verify_delivery.py"
+  ],
+  "entry": "00-AC-MANAGER.exe",
+  "fixtures": {
+    "windows_manager": {
+      "run": 49001823444,
+      "job": 150720132392,
+      "sha": "4733fa9e25216922239078456bec463b056efe03",
+      "result": "PASS",
+      "checks": "Visible real GUI, no interpreter PATH, Korean test path, child environment and arguments, backup + restore, protected original and damaged model refusal, no legacy launcher use."
+    },
+    "red": {
+      "run": 49001582325,
+      "job": 150719353748,
+      "sha": "8f01e4b2592c4ffd44f575c82ffd698dc7b130f8",
+      "manager_sha": "47e2ccd048038fee09bb272c828cadc9f3dd3c9f",
+      "outcome": "Expected failure: seven invalid model inputs incorrectly accepted."
+    },
+    "independent_green": {
+      "run": 49001855333,
+      "job": 150720236696,
+      "sha": "1543893dd0f5568d2d984a8ce3dffdd25da92887",
+      "manager_sha": "4733fa9e25216922239078456bec463b056efe03",
+      "result": "PASS",
+      "checks": [
+        "Default and previous Direct-v2 fixture: paired binary installation and reversible restore, old files preserved.",
+        "WinForms GUI click -> x86 probe and dynamic DLL; VR host stub where requested. 2D, VR, stock, diagnostic ON/OFF.",
+        "Rejected links, missing and mixed binaries, bad receipt and damaged backups, concurrent activity and host/game quick exits.",
+        "Read-only second file triggers automatic rollback of first; successful retry. Recognized torn pair repair requires explicit Restore.",
+        "Rejected all seven prior model negatives: signature, version, short v6, 35 bytes, 128 MiB + 1, wrong filename with absent or BOM-blank loose data/lods.ini.",
+        "Parsed two modes x 16 remaps x 30 retail IDs, alternate LOD_0, both gauge needles, DDS skin override and fallback with synthetic model."
+      ]
+    }
+  },
+  "release_constraints": [
+    "No distribution from this branch. It retains baseline renderer 07276ab, not the all-view runtime.",
+    "Synthetic child and model cases do not show game rendering, VR optics, real vehicle compatibility or performance.",
+    "No retail executable or third-party models in user ZIP. Requires supported local test copy and authorized local vehicle.",
+    "Preflight errors remain visible in the GUI; launch.log starts only after preflight. Game-side diagnostic code belongs to merged runtime lane."
+  ],
+  "NEXT_EXECUTABLE_ACTION": "Integrate exactly the six verified files onto vr-ac-full-model-dec13-integration with the all-view and debug runtime changes; rerun exact SHA AC portable native ZIP and independent Windows checks there. Only distribute that merged archive after separate gates.",
+  "package": {
+    "sha": "4733fa9e25216922239078456bec463b056efe03",
+    "run": 49001823424,
+    "job": 150720132053,
+    "workflow": "AC portable native ZIP",
+    "result": "PASS",
+    "x86_dll_sha256": "acc28d140ac9527000081c0f38783b31034850dad8279c91fd356017e11aac91",
+    "x64_host_sha256": "219dfae7e54e38c17633b9e27a0c1debdd542c16b4f274411c9c7113a9e9ddfc",
+    "manager_sha256": "57a72b57f6cbf7bf8b00b8a17a76ad16df9d1ccde07c0afc31c31c02d778d1ef",
+    "manager_bytes": 10441728,
+    "license_texts": 32,
+    "outer": {
+      "id": 16628592777,
+      "name": "AC-Portable-4733fa9e25216922239078456bec463b056efe03",
+      "digest": "sha256:9d7dfd71e853522bba039246f9b4adf5fc09fab90f6c79a3e50f4f0ea8bbd829",
+      "size_in_bytes": 3561663,
+      "expires_at": "2026-12-19T17:14:39Z"
+    },
+    "inner": {
+      "name": "OutRun_AC_4733fa9e25216922239078456bec463b056efe03.zip",
+      "sha256": "e655ffe583a44cbe5b89ced590146b8caa0b0bf58aab05e88eba02e9f6f5f346",
+      "size_in_bytes": 3561441,
+      "members": 7
+    },
+    "checks": "SHA-pinned PE architecture gates, embedded runtime hashes after actual ZIP extraction, exit on missing game, exact member list, CRC and digest readback."
+  }
+}
