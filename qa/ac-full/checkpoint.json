@@ -5,7 +5,7 @@
   "base_head": "07276ab33fbf7dd5c3164991bb35152169597259",
   "integration_branch": "vr-ac-full-model-dec13-integration",
   "runtime_validation": "UNTESTED",
-  "scope": "Independent Windows hosted automation only. Synthetic x86 game/DLL and x64 host, valid synthetic KN5; no retail binaries, player assets or headset. No publication.",
+  "scope": "Independent Windows 2022 synthetic x86 game/DLL plus x64 host, valid/invalid synthetic KN5 and actual WinForms manager controls built with fixture pins. Linux UBSan extracts exact game owner functions against simulated surfaces and callbacks. No real gameplay, user assets, rendered images, production package SHA proof or headset. No publication.",
   "attempts": [
     {
       "attempt": 1,
@@ -64,10 +64,58 @@
         150721962802
       ],
       "result": "PASS Windows 11 groups. UBSan real AcRenderMono and real AcMonoRaster / fake GPU: 222506f pre-fix reads=0 stock=8 draws=0; d74e614 reads=1 stock=2 draws=6; 30x3 supported game inputs, 30x2x2 theater preview inputs, seven owner denials and dirty-state quarantine. Does NOT cover clean-state partial retry or production build identity."
+    },
+    {
+      "attempt": 8,
+      "result_sha": "d945f57c6c02a21df34cbe2189f16fd202121688",
+      "tested_source": "a17901ac711a0a744ccba62303603d17f63c1d6e",
+      "run": 49002938872,
+      "jobs": [
+        150723734148,
+        150723734421
+      ],
+      "result": "PASS Windows 11 groups. UBSan: 222506f exit 17 dead cold, d74e614 exit 18 simulated partial escaped quarantine (120 cooldown), a17901a exit 0 protects partial and superseded resources. Extracted native VR replacement/publication checks across 30x3 IDs/cameras with player, pose, slot, frame, camera, ID revocations. Not proof that production dinput8.dll contains exact SHA; package CI independently checks it."
+    },
+    {
+      "attempt": 9,
+      "result_sha": "462a9ad5306dc472210e9e6bd612fb1917627027",
+      "tested_source": "a17901ac711a0a744ccba62303603d17f63c1d6e",
+      "run": 49003167590,
+      "jobs": [
+        150724467876,
+        150724468114
+      ],
+      "result": "RED: early VR game exit 23 left prewarmed child running, next 2D --stock returned 1, retry blocked. All prior 11 groups and mono checks passed."
+    },
+    {
+      "attempt": 10,
+      "result_sha": "973f04250fba219ddc7e709848613439f77c5e92",
+      "tested_source": "f767005a986801bdece850ce88606e647f989a6d",
+      "run": 49003488374,
+      "jobs": [
+        150725496176
+      ],
+      "result": "PASS Windows 14 groups. Real launcher with synthetic children: both immediate and delayed (1200 ms) game deaths before first window allow a 2D retry and restore. An unrelated pre-existing host remained alive and no install or game launch occurred in that case. Linux control job 150725495937 remained on a17901a, not the manager-only commit."
+    },
+    {
+      "attempt": 11,
+      "result_sha": "00354cbf345e597d10ca2aafd17cef609a26e856",
+      "tested_source": "a8c3867acaf87360d7e244a6cabd230438396aed",
+      "run": 49003679820,
+      "jobs": [
+        150726103590,
+        150726103879
+      ],
+      "result": "PASS exact combined candidate (workflow and both jobs completed success). Windows 14/14 including 3 WinForms controls, 16 remaps per 2D/VR mode, 30-ID map checks, diagnostic ON/OFF, direct-v2 upgrade, tamper/rollback, invalid inputs, early-exit retry 0/1200 ms, unrelated host preservation. Linux UBSan expected 222506f red 17, d74e614 red 18; candidate exit 0, reads=1 stock=2 draws=6, partial quarantine, 30x3 mono and 30x3 native VR ticket inputs, 30x2x2 preview inputs. Production asset, optical and hardware behavior untested. Manager.cs blob matches f767005: 1b2970ef6183359c472ef45989ba18421fb6ca21"
     }
   ],
-  "checkpoint": "awaiting_integrated_partial_and_build_identity_fixes",
-  "next_action": "Repin Windows and UBSan QA to exact combined SHA after mono partial quarantine and build identity fixes, verify terminal job status and linked logs. Keep untested graphics and headset scope separate.",
-  "automation_validation": "PENDING_LATEST_COMBINED_SHA",
-  "result_sha": "b3f63df6ffd83d4881835a4992738d119518b0e9"
+  "checkpoint": "independent_qa_windows_14_and_ubsan_both_green",
+  "next_action": "Parent verifies separate production build and delivery. Field: in an isolated copy with an authorized car, select its mapped player slot; check native and AC comparison, menu preview and race views in 2D and both eyes in VR. Inspect opt-in run diagnostics; an early launch or successful parse is not a visual result. Re-pin the exact workflow SHA if candidate material changes.",
+  "automation_validation": "PASS",
+  "result_sha": "00354cbf345e597d10ca2aafd17cef609a26e856",
+  "residual_limits": [
+    "Code inspection: prewarmed host cleanup on game startup loss is bounded by early startup observation (roughly 2.5 s or earlier game window); no coverage or guarantee for later no-window failures.",
+    "A manager preflight pass or process launch cannot prove visible KN5 render. Check final build test results separately; runtime needs authorized assets and real PC/HMD."
+  ],
+  "latest_verified_source": "a8c3867acaf87360d7e244a6cabd230438396aed"
 }
