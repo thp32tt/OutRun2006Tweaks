@@ -82,12 +82,14 @@ internal static class Kit {
     }
     static string[] Pair(string dir){return Names.Select(n=>Hash(Path.Combine(dir,n))).ToArray();}
     static bool Approved(string[] p){return Build.Allowed.Any(candidate=>candidate.SequenceEqual(p));}
+    static bool Running(string name){
+        var found=Process.GetProcessesByName(name);
+        foreach(var p in found)p.Dispose();
+        return found.Length!=0;
+    }
     static void Idle(){
-        foreach(string name in new[]{"OR2006C2C","outrun-vr-host"}){
-            var found=Process.GetProcessesByName(name);
-            foreach(var p in found)p.Dispose();
-            Require(found.Length==0,"실행 중인 "+name+".exe를 종료한 뒤 다시 시도하세요.");
-        }
+        foreach(string name in new[]{"OR2006C2C","outrun-vr-host"})
+            Require(!Running(name),"실행 중인 "+name+".exe를 종료한 뒤 다시 시도하세요.");
     }
     static string[] VerifyBackup() {
         Safe(Backup,true);
@@ -371,9 +373,35 @@ internal static class Kit {
         }
         File.AppendAllText(path,DateTime.UtcNow.ToString("o")+"  "+s+Environment.NewLine,Encoding.UTF8);
     }
+    // The prewarmed OpenXR host waits indefinitely for a game HWND. Keep the
+    // original Process.Start handles through the startup gate, never reopen by PID.
+    static bool EarlyExit(Process game,Process host){
+        var age=Stopwatch.StartNew();
+        if(game.WaitForExit(700))return true;
+        if(host==null)return false;
+        // Some failed loads die just after the old 700 ms preflight. No window
+        // alone is not a failure: preserve slow but living games and their hosts.
+        while(age.ElapsedMilliseconds<2500 && !host.HasExited){
+            game.Refresh();
+            if(game.HasExited)return true;
+            if(game.MainWindowHandle!=IntPtr.Zero)break;
+            if(game.WaitForExit(50))return true;
+        }
+        return game.HasExited;
+    }
+    static bool AbortPrewarm(Process host,Process game){
+        if(host==null || (game!=null && !game.HasExited))return false;
+        // Let a host that already noticed the failed launch unwind normally.
+        // A racing replacement game vetoes cleanup; no named process is targeted.
+        if(host.WaitForExit(350) || Running("OR2006C2C"))return false;
+        try {host.Kill();}
+        catch(Exception){if(!host.WaitForExit(200))throw;}
+        Require(host.WaitForExit(1500),"VR 호스트 종료를 확인하지 못했습니다.");
+        return true;
+    }
     static string Start(Options o){
         Idle();
-        Process host=null;
+        Process host=null,game=null;
         try {
             if(o.Mode=="vr"){
                 host=Process.Start(StartInfo(o,true));
@@ -381,16 +409,26 @@ internal static class Kit {
                 Note(o,"host START pid="+host.Id);
                 if(host.WaitForExit(700))throw new IOException("VR 호스트가 종료됐습니다. 헤드셋과 OpenXR 연결을 확인하세요. 코드 "+host.ExitCode);
             }
-            using(var game=Process.Start(StartInfo(o,false))){
-                Require(game!=null,"게임을 실행할 수 없습니다.");
-                Note(o,"game START pid="+game.Id+" args="+game.StartInfo.Arguments);
-                if(game.WaitForExit(700))throw new IOException("게임이 시작 직후 종료됐습니다. 코드 "+game.ExitCode);
-                if(host!=null && host.HasExited)throw new IOException("게임은 실행 중이지만 VR 호스트가 종료됐습니다. 코드 "+host.ExitCode);
-                Note(o,"processes alive after startup check; model / XR visibility not inferred");
-                return (o.Mode=="vr"?"VR 호스트와 게임 프로세스를 확인했습니다. ":"2D 게임 프로세스를 확인했습니다. ")+
-                    (o.Stock?"순정 외형입니다.":"게임에서 "+Slots[o.Id=="28"?15:Int32.Parse(o.Id)]+"을 선택하세요.");
+            game=Process.Start(StartInfo(o,false));
+            Require(game!=null,"게임을 실행할 수 없습니다.");
+            Note(o,"game START pid="+game.Id+" args="+game.StartInfo.Arguments);
+            if(EarlyExit(game,host))throw new IOException("게임이 시작 직후 종료됐습니다. 코드 "+game.ExitCode);
+            if(host!=null && host.HasExited)throw new IOException("게임은 실행 중이지만 VR 호스트가 종료됐습니다. 코드 "+host.ExitCode);
+            Note(o,"processes alive after startup check; model / XR visibility not inferred");
+            return (o.Mode=="vr"?"VR 호스트와 게임 프로세스를 확인했습니다. ":"2D 게임 프로세스를 확인했습니다. ")+
+                (o.Stock?"순정 외형입니다.":"게임에서 "+Slots[o.Id=="28"?15:Int32.Parse(o.Id)]+"을 선택하세요.");
+        } catch(Exception original){
+            try {
+                if(AbortPrewarm(host,game))
+                    Note(o,"aborted prewarm host pid="+host.Id+" after failed game startup");
+            } catch(Exception cleanup){
+                throw new IOException(original.Message+" / VR 호스트 정리: "+cleanup.Message,original);
             }
-        } finally {if(host!=null)host.Dispose();}
+            throw;
+        } finally {
+            if(game!=null)game.Dispose();
+            if(host!=null)host.Dispose();
+        }
     }
     internal static string Run(Options o){
         using(var mutex=new Mutex(false,@"Local\OutRun_AC_Portable_Manager_1")){
