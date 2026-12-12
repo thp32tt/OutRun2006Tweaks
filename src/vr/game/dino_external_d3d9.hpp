@@ -93,13 +93,24 @@ inline bool PbrExternalStereoProbeActive() noexcept {
         L"OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST",flag,4)==1 &&
         flag[0]==L'1' && flag[1]==L'\0';
 }
-// Only an isolated launch may replace a generic F50 body. AC gauges are
-// bound directly to the original dashboard, never to an OVC sidecar.
-inline bool AssettoKn5ProbeActive() noexcept {
-    wchar_t flag[4]{};
-    return GetEnvironmentVariableW(
-        L"OUTRUN_VR_ASSETTO_KN5_TEST",flag,4)==1 &&
-        flag[0]==L'1' && flag[1]==L'\0';
+// Read the launch contract once at cold selection. Missing is different
+// from a supplied empty/overflowing field. The worker only sees a value copy.
+template<std::size_t N>
+inline const wchar_t* Kn5LaunchValue(const wchar_t* key,wchar_t (&value)[N]) noexcept {
+    const auto previous=GetLastError();
+    SetLastError(ERROR_SUCCESS);
+    const auto n=GetEnvironmentVariableW(key,value,static_cast<DWORD>(N));
+    const auto error=GetLastError();
+    SetLastError(previous);
+    if(!n&&error==ERROR_ENVVAR_NOT_FOUND)return nullptr;
+    return n&&n<N?value:L"";
+}
+inline Kn5Source::Launch ReadKn5Launch(bool generic,unsigned char id) noexcept {
+    wchar_t mode[2]{},slot[3]{},car[97]{};
+    return Kn5Source::Choose(
+        Kn5LaunchValue(L"OUTRUN_VR_ASSETTO_KN5_TEST",mode),
+        Kn5LaunchValue(L"OUTRUN_VR_ASSETTO_KN5_SLOT",slot),
+        Kn5LaunchValue(L"OUTRUN_VR_ASSETTO_KN5_CAR",car),generic,id);
 }
 enum class FerrariModelSlot : unsigned char { F50, Gto288, F40, GenericId };
 enum class SidecarRole : unsigned char { Vehicle, DashboardOverlay };
@@ -418,9 +429,15 @@ class GpuOwner final {
         if(loaded_)return true;
         if(!loadAttempted_) {
             loadAttempted_=true;
-            kn5Body_=UseAssettoF50Kn5(AssettoKn5ProbeActive(),
-                role_==SidecarRole::Vehicle,selectedSlot_==FerrariModelSlot::GenericId,
-                selectedCarId_);
+            const auto launch=role_==SidecarRole::Vehicle?
+                ReadKn5Launch(selectedSlot_==FerrariModelSlot::GenericId,selectedCarId_):
+                Kn5Source::Launch{};
+            kn5Body_=launch.kind!=Kn5Source::Kind::Ovc;
+            if(launch.kind==Kn5Source::Kind::Rejected){
+                preparation_=Preparation::Failed;
+                cpuLoadFailure_="KN5_MANAGER_SELECTION_INVALID";
+                return false;
+            }
             wchar_t path[MAX_PATH]{};
             if(!BuildSidecarPath(path)) {
                 if(kn5Body_)cpuLoadFailure_="KN5_GAME_ROOT_INVALID";
@@ -434,7 +451,7 @@ class GpuOwner final {
             const std::wstring pathCopy(path);
             const bool batchOpaque=role_==SidecarRole::Vehicle;
             const bool kn5=kn5Body_;
-            cpuLoad_=std::async(std::launch::async,[pathCopy,batchOpaque,kn5]() -> CpuLoad {
+            cpuLoad_=std::async(std::launch::async,[pathCopy,batchOpaque,kn5,launch]() -> CpuLoad {
                 CpuLoad result{};
                 try {
                     {
@@ -443,12 +460,12 @@ class GpuOwner final {
                         std::vector<std::uint8_t> bytes;
                         std::filesystem::path body;
                         Kn5DataFiles config;
-                        if(kn5&&!ResolveAssettoF50Kn5(pathCopy,body,config,result.error,
+                        if(kn5&&!ResolveAssettoKn5(pathCopy,body,config,result.error,
                             [](const std::filesystem::path& path,std::size_t limit,
                                std::vector<std::uint8_t>& data){
                                 const auto source=path.wstring();
                                 return ReadFile(source.c_str(),data,true,0u,limit);
-                            }))return result;
+                            },launch))return result;
                         const std::wstring source=kn5?body.wstring():pathCopy;
                         if(!ReadFile(source.c_str(),bytes,kn5)) {
                             result.error=kn5?"KN5_MISSING_OR_READ_FAILED":"OVC_MISSING_OR_READ_FAILED";

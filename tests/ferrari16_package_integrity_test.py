@@ -115,6 +115,11 @@ class PackageIntegrityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unauthorized"):
             pkg.verify_package(self.zip_path, SHA)
 
+    def test_ac_manager_program_and_wrapper_are_manifested(self):
+        for name in ("MANAGE-ASSETTO-CARS.ps1", "OPEN-ASSETTO-MANAGER.cmd"):
+            self.assertIn(name, pkg.LAUNCHERS)
+            self.assertIn(f"LAUNCHERS/{name}", pkg.STATIC_FILES)
+        self.assertIn("OPEN-ASSETTO-MANAGER.cmd", pkg.README)
     def test_kn5_instructions_not_private_assets(self):
         with zipfile.ZipFile(self.zip_path) as archive:
             readme = archive.read("README_FIRST_KO.txt").decode("utf-8")

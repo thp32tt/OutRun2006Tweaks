@@ -6,8 +6,8 @@ import tempfile
 game = Path(__file__).resolve().parents[1] / "src/vr/game"
 gpu = (game / "dino_external_d3d9.hpp").read_text()
 load = gpu[gpu.index("    bool EnsureLoaded()"):gpu.index("    bool EnsureGpu(")]
-assert "ResolveAssettoF50Kn5(" in load, "native CPU worker never considers a KN5"
-assert load.index("std::async(") < load.index("ResolveAssettoF50Kn5(")
+assert "ResolveAssettoKn5(" in load, "native CPU worker never considers a KN5"
+assert load.index("std::async(") < load.index("ResolveAssettoKn5(")
 path_builder = gpu[gpu.index("    bool BuildSidecarPath("):gpu.index("    bool EnsureLoaded()")]
 assert path_builder.index("if(kn5Body_)return true;") < path_builder.index("GetFileAttributesW(")
 assert "OUTRUN_VR_ASSETTO_KN5_TEST" in gpu
@@ -38,11 +38,27 @@ test = r'''
 using namespace OutRunVR::DinoSidecar;
 namespace fs=std::filesystem;
 constexpr std::size_t MAX_PATH=260;
-static bool enabled=true;
+using DWORD=unsigned;
+constexpr DWORD ERROR_SUCCESS=0,ERROR_ENVVAR_NOT_FOUND=203;
+static DWORD lastError=0;
+static const wchar_t* mode=L"1",*selectedSlot=nullptr,*selectedCar=nullptr;
+static DWORD GetLastError(){return lastError;}
+static void SetLastError(DWORD e){lastError=e;}
+static DWORD GetEnvironmentVariableW(const wchar_t* name,wchar_t* out,DWORD cap){
+    const std::wstring key(name);const wchar_t* value=nullptr;
+    if(key==L"OUTRUN_VR_ASSETTO_KN5_TEST")value=mode;
+    else if(key==L"OUTRUN_VR_ASSETTO_KN5_SLOT")value=selectedSlot;
+    else if(key==L"OUTRUN_VR_ASSETTO_KN5_CAR")value=selectedCar;
+    else assert(false);
+    if(!value){SetLastError(ERROR_ENVVAR_NOT_FOUND);return 0;}
+    const auto n=static_cast<DWORD>(std::wcslen(value));
+    if(n>=cap)return n+1u;
+    std::wcscpy(out,value);return n;
+}
 static const auto caller=std::this_thread::get_id();
 static unsigned reads=0,configs=0;
 static fs::path game,pathRead;
-static bool AssettoKn5ProbeActive(){return enabled;}
+''' + gpu[gpu.index("template<std::size_t N>\ninline const wchar_t* Kn5LaunchValue"):gpu.index("enum class FerrariModelSlot")] + r'''
 ''' + fixtures + r'''
 enum class SidecarRole {Vehicle,DashboardOverlay};
 enum class FerrariModelSlot {F50,GenericId};
@@ -73,6 +89,12 @@ struct Owner {
     }
 ''' + gpu[gpu.index("    bool loaded_="):gpu.index("    std::size_t nextTexture_")] + load + \
     gpu[gpu.index("    const char* SourceName()"):gpu.index("    const char* LastLoadFailureName()")] + r'''
+    void rejected(){
+        reads=configs=0;assert(!EnsureLoaded()&& !cpuLoad_.valid());
+        assert(!loaded_&&preparation_==Preparation::Failed&&kn5Body_&&
+               cpuLoadFailure_=="KN5_MANAGER_SELECTION_INVALID");
+        assert(!EnsureLoaded()&&!reads&&!configs);
+    }
     void check(bool success,bool kn5,const char* reason=nullptr){
         reads=configs=0;pathRead.clear();
         assert(!EnsureLoaded()&&cpuLoad_.valid());
@@ -171,7 +193,33 @@ int main(int argc,char** argv){
     assert(pathRead==game/"default.ovc"&&dash.cpu_.dashboardBindings.size()==1);
     Owner other;other.selectedCarId_=7;other.check(true,false);
     Owner legacy;legacy.selectedSlot_=FerrariModelSlot::F50;legacy.check(true,false);
-    enabled=false;Owner disabled;disabled.check(true,false);
+    mode=nullptr;Owner disabled;disabled.check(true,false);
+    const auto library=packed.parent_path().parent_path()/"Cars";
+    const auto mapped=library/"Car_A";
+    fs::create_directories(mapped/"data");
+    std::ofstream(mapped/"data"/"analog_instruments.ini")<<fixture.analog;
+    save(mapped/"Car_A.kn5",fixture.b);
+    fs::create_directory(library/"other_original");
+    selectedSlot=L"2";selectedCar=L"Car_A";
+    Owner missingMode;missingMode.rejected();
+    mode=L"1";
+    for(unsigned id=0;id<30;++id){
+        const auto label=std::to_wstring(CanonicalFerrariExternalCarId(id));
+        selectedSlot=label.c_str();
+        Owner current;current.selectedCarId_=id;current.check(true,true);
+        assert(reads==1&&configs==1&&pathRead==mapped/"Car_A.kn5");
+        Owner conflict;conflict.selectedCarId_=(id+1u)%30u;conflict.rejected();
+    }
+    selectedSlot=L"2";selectedCar=nullptr;Owner half;half.rejected();
+    selectedCar=L"";Owner empty;empty.rejected();
+    selectedCar=L"Car_A";selectedSlot=L"002";Owner longSlot;longSlot.rejected();
+    selectedSlot=L"2";const std::wstring huge(97,L'x');selectedCar=huge.c_str();
+    Owner longName;longName.rejected();
+    selectedCar=L"other_original";Owner wrongCar;wrongCar.check(false,true);
+    assert(!reads&&!configs);
+    selectedCar=L"Car_A";Owner wrongMode;wrongMode.selectedSlot_=FerrariModelSlot::F50;
+    wrongMode.rejected();
+    std::cout<<"KN5 managed library: 30 stock IDs, 16 canonical targets, no fallback passed\n";
     std::cout<<"Actual GpuOwner CPU worker + KN5 v5/v6 live dials, loose + ACD/LUT, OVC v4 and refusal passed\n";
 }
 '''

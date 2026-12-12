@@ -300,7 +300,8 @@ class LauncherIsolationTest(unittest.TestCase):
     def test_f50_pbr_trace_is_one_car_only(self):
         source = (ROOT / "RUN-FERRARI16-V003-PBR-TRACE.cmd").read_text(encoding="utf-8")
         vr = source.split(":MODE_VR\n", 1)[1].split("\n:CHECK_HOST", 1)[0]
-        self.assertEqual(re.findall(r"-VR\.ExternalFerrariTestCarId=([^\s^]+)", vr), ["2"])
+        self.assertEqual(re.findall(r"-VR\.ExternalFerrariTestCarId=([^\s^]+)", vr), ["%OUTRUN_AC_KN5_TARGET%"])
+        self.assertIn('set "OUTRUN_AC_KN5_TARGET=2"', source)
         self.assertIn("-VR.ExternalFerrariTest=true", vr)
         self.assertIn("-VR.F50ExternalModel=false", vr)
         self.assertIn("-VR.ExternalFerrariNativeCallbackReplacement=true", vr)
@@ -372,6 +373,15 @@ class LauncherIsolationTest(unittest.TestCase):
         self.assertNotIn("OpenRead", kn5_check)  # native selects and parses LOD_0
         self.assertIn(r"ExternalCars\AssettoCorsa\F50", source)
 
+    def test_ac_manager_dispatch_uses_validated_numeric_slot(self):
+        source=(ROOT/"RUN-FERRARI16-V003-PBR-TRACE.cmd").read_text(encoding="ascii")
+        self.assertIn('if /I "%~1"=="ac-kn5-manager" goto MODE_KN5_MANAGER', source)
+        self.assertIn("-VR.ExternalFerrariTestCarId=%OUTRUN_AC_KN5_TARGET%", source)
+        self.assertNotIn("%OUTRUN_VR_ASSETTO_KN5_SLOT%", source)
+        self.assertNotIn("%OUTRUN_VR_ASSETTO_KN5_CAR%", source)
+        self.assertIn("exit (30+$slot)", source)
+        self.assertIn(r"ExternalCars\AssettoCorsa\Cars", source)
+
     @unittest.skipUnless(os.name == "nt", "real F50 CMD and PS5.1 preflight require Windows")
     def test_native_kn5_dispatch(self):
         # Execute real profile selection, marker, path and header checks.
@@ -382,7 +392,7 @@ class LauncherIsolationTest(unittest.TestCase):
                                 'echo FLAT=[%OUTRUN_VR_ASSETTO_KN5_TEST%]')
         fixture = prefix + (
             'echo VR=[%OUTRUN_VR_ASSETTO_KN5_TEST%] FF=%OUTRUN_VR_EXTERNAL_FIXED_FUNCTION_TEST%'
-            ' PBR=%OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST%\nexit /b 0\n:CHECK_KN5\n'
+            ' PBR=%OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST% SLOT=%OUTRUN_AC_KN5_TARGET%\nexit /b 0\n:CHECK_KN5\n'
         ) + source.split('\n:CHECK_KN5\n', 1)[1]
         self.assertNotIn("Start-Process", fixture)
         self.assertNotIn('start ""', fixture)
@@ -394,9 +404,14 @@ class LauncherIsolationTest(unittest.TestCase):
             (root/"scan-stub.cmd").write_text("@echo off\nexit /b 0\n", encoding="ascii")
             for name in ("OR2006C2C.exe", "dinput8.dll", "outrun-vr-host.exe"):
                 (root/name).touch()
-            def run(args, code, receipt=None, case=""):
+            def run(args, code, receipt=None, case="", selected=()):
+                env={**os.environ, "OUTRUN_VR_ASSETTO_KN5_TEST":"1"}
+                for key in ("OUTRUN_VR_ASSETTO_KN5_SLOT","OUTRUN_VR_ASSETTO_KN5_CAR"):
+                    env.pop(key,None)
+                for key,value in zip(("OUTRUN_VR_ASSETTO_KN5_SLOT","OUTRUN_VR_ASSETTO_KN5_CAR"),selected):
+                    env[key]=value
                 result = subprocess.run(["cmd.exe", "/d", "/v:off", "/c", "check.cmd", *args],
-                    cwd=root, env={**os.environ, "OUTRUN_VR_ASSETTO_KN5_TEST":"1"},
+                    cwd=root, env=env,
                     capture_output=True, timeout=30)
                 self.assertEqual(result.returncode, code, (case, args, result.stdout, result.stderr))
                 if receipt:
@@ -458,6 +473,18 @@ class LauncherIsolationTest(unittest.TestCase):
             run(ac, 0, ok, case="standard packed data; content checked natively")
             acd.write_bytes(b"")
             run(ac, 87, case="empty pack")
+            managed=root/"ExternalCars/AssettoCorsa/Cars/my_f50"
+            managed.mkdir(parents=True)
+            (managed/"data.acd").write_bytes(bytes(32))
+            profile=["ac-kn5-manager"]
+            run(profile,87,case="missing manager mapping")
+            run(profile,87,case="missing manager leaf",selected=("2",))
+            run(profile,0,b"VR=[1] FF=1 PBR=0 SLOT=11",case="canonical F40",selected=("11","my_f50"))
+            run(profile,0,b"VR=[1] FF=1 PBR=0 SLOT=28",case="canonical F430 Spider",selected=("28","my_f50"))
+            run(profile,87,case="retail alias not accepted as canonical",selected=("17","my_f50"))
+            run(profile,87,case="path escape rejected",selected=("2","../my_f50"))
+            run(profile,87,case="shell punctuation stays data",selected=("2","my_f50&echo"))
+            run(profile,87,case="device leaf rejected",selected=("2","COM1"))
 
     def test_matched_all_car_gpu_trace_pair(self):
         for name, scene, enabled in (

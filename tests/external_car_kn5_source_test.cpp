@@ -13,6 +13,41 @@ int main() {
         assert(!UseAssettoF50Kn5(true,false,true,id)); // dashboard
         assert(!UseAssettoF50Kn5(true,true,false,id)); // legacy body
     }
+    using Kn5Source::Choose;
+    using Kn5Source::Kind;
+    using Kn5Source::Launch;
+    const auto fixed=Choose(L"1",nullptr,nullptr,true,17);
+    assert(fixed.kind==Kind::F50Folder);
+    assert(Choose(nullptr,nullptr,nullptr,true,2).kind==Kind::Ovc);
+    assert(Choose(L"0",nullptr,nullptr,true,2).kind==Kind::Ovc);
+    unsigned accepted=0;
+    for(unsigned slot=0;slot<=30;++slot){
+        const auto label=std::to_wstring(slot);
+        for(unsigned id=0;id<256;++id){
+            const auto sel=Choose(L"1",label.c_str(),L"Test_2-F",true,id);
+            const bool ok=id<30u&&IsFerrari16CanonicalCarId(slot)&&
+                CanonicalFerrariExternalCarId(id)==slot;
+            assert(sel.kind==(ok?Kind::Manager:Kind::Rejected));
+            assert(Choose(L"1",label.c_str(),L"Test_2-F",false,id).kind==Kind::Rejected);
+            if(ok){
+                assert(std::wstring(sel.car.data())==L"Test_2-F");
+                ++accepted;
+            }
+        }
+    }
+    assert(accepted==30u);
+    for(const auto* bad:{L"-1",L"29",L"17",L"+2",L"02",L"2 ",L"2.0",L"",L" 2",L"\uff12"})
+        assert(Choose(L"1",bad,L"car",true,2).kind==Kind::Rejected);
+    for(const auto* bad:{L"",L".",L"..",L"evil\\file",L"/x",L"abc.1",L"c:ads",L"car ",
+            L"NUL",L"Con",L"prN",L"aux",L"COM0",L"cOM9",L"LPT0",L"LpT9",L"COLLIDER",
+            L"%BAD%",L"x&y",L"\u00e9"})
+        assert(Choose(L"1",L"2",bad,true,2).kind==Kind::Rejected);
+    assert(Choose(L"1",L"2",std::wstring(96,L'A').c_str(),true,2).kind==Kind::Manager);
+    assert(Choose(L"1",L"2",std::wstring(97,L'A').c_str(),true,2).kind==Kind::Rejected);
+    assert(Choose(L"1",nullptr,L"car",true,2).kind==Kind::Rejected);
+    assert(Choose(L"1",L"2",nullptr,true,2).kind==Kind::Rejected);
+    assert(Choose(nullptr,L"2",L"car",true,2).kind==Kind::Rejected);
+    assert(Choose(L"0",L"2",L"car",true,2).kind==Kind::Rejected);
     const auto game=fs::temp_directory_path()/("outrun-ac-source-"+
         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     assert(fs::create_directory(game));
@@ -28,7 +63,7 @@ int main() {
     };
     const std::string config="[SPEED_INDICATOR]\nOBJECT_NAME=ARROW_SPEED\nZERO=0\nSTEP=0.8\n"
         "[RPM_INDICATOR]\nOBJECT_NAME=ARROW_RPM\nZERO=-3\nSTEP=0.03\n";
-    auto expect=[&](fs::path target={}){
+    auto expect=[&](fs::path target={},Launch selection={Kind::F50Folder,{}}){
         fs::path out="must-clear-stale-selection";std::string error="stale-error";
         Kn5DataFiles files{{"stale","stale"}};
         auto read=[](const fs::path& file,std::size_t limit,std::vector<std::uint8_t>& text){
@@ -37,7 +72,7 @@ int main() {
             text.assign(std::istreambuf_iterator<char>(input),std::istreambuf_iterator<char>());
             return !input.bad()&&text.size()<=limit;
         };
-        assert(ResolveAssettoF50Kn5(game,out,files,error,read)==!target.empty());
+        assert(ResolveAssettoKn5(game,out,files,error,read,selection)==!target.empty());
         assert(files.empty()==target.empty());
         if(!target.empty())assert(files.count("analog_instruments.ini")==1&&!files.count("stale"));
         assert(out==target);
@@ -53,6 +88,24 @@ int main() {
     save(analog,"");expect();
     save(analog,std::string(65537,'A'));expect();
     save(analog,config);expect(body);
+    const auto central=root.parent_path()/"Cars";
+    const auto managed=central/"Test_2-F";
+    const auto selected=Choose(L"1",L"28",L"Test_2-F",true,28);
+    expect({},selected); // even with a valid legacy F50 folder
+    fs::create_directories(managed/"data");
+    save(managed/"data"/"analog_instruments.ini",config);
+    fs::create_directory(central/"Test_2-F_OTHER"); // unrelated, no ambiguity
+    touch(managed/"Test_2-F.kn5");expect(managed/"Test_2-F.kn5",selected);
+    expect(body); // old F50 still has its own fixed route
+    expect({},Choose(L"1",L"28",L"Test_2-F_OTHER",true,28));
+    expect({},Choose(L"1",L"28",L"Test_2-F",true,2));
+#ifndef _WIN32
+    fs::create_directory_symlink(managed,central/"redirect");
+    expect({},Choose(L"1",L"28",L"redirect",true,28));
+    fs::rename(central,game/"redirected-cars");
+    fs::create_directory_symlink(game/"redirected-cars",central);expect({},selected);
+    fs::remove(central);fs::rename(game/"redirected-cars",central);
+#endif
     const auto lut=data/"speed.lut";
     save(analog,"[SPEED_INDICATOR]\nLUT=speed.lut\n[RPM_INDICATOR]\nSTEP=0.03\n");
     expect();save(lut,"0|0\n100|120\n");expect(body);

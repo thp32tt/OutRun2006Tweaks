@@ -17,6 +17,8 @@ LAUNCHERS = (
     "RUN-FERRARI16-V003-PBR-TRACE.cmd",
     "RUN-FERRARI16-V003-ALL-CARS-PBR-TRACE.cmd",
     "RUN-FERRARI16-V003-MODEL-OFF-TRACE.cmd",
+    "MANAGE-ASSETTO-CARS.ps1",
+    "OPEN-ASSETTO-MANAGER.cmd",
 )
 SCRIPTS = (
     "PREPARE-FERRARI16-ISOLATED.ps1",
@@ -35,7 +37,16 @@ DO NOT place this ZIP directly into the working v0.03 release.
 Contains a same-source Windows x86 game DLL and x64 OpenXR host, no game EXE,
 no original PMT and no third-party KN5/GLB/OVC/DDS models.
 
-[AC-KN5 / F50 전용 실험판] Windows PowerShell 5.1
+[AC 차량 관리자] Windows PowerShell 5.1
+아래 설치 절차대로 깨끗한 v0.03 테스트 사본을 만들고 설치하세요. 공식 게임 폴더에는 설치하지 마세요.
+테스트 사본에서 OPEN-ASSETTO-MANAGER.cmd를 더블클릭하고 '모델 폴더 열기'를 누르세요.
+ExternalCars\AssettoCorsa\Cars 아래에 사용 권한이 있는 원본 차량 폴더들을 그대로 복사한 뒤 새로고침하세요.
+예: D:\OR-AC\ExternalCars\AssettoCorsa\Cars\my_f50\my_f50.kn5
+왼쪽에서 AC 모델, 오른쪽에서 대체할 아웃런 차량을 골라 VR로 실행한 뒤 게임에서 그 아웃런 차량을 고르세요.
+실행당 한 대만 바뀝니다. 순정 비교 버튼은 교체 없이 VR로 시작합니다. 외부차량 OVC는 필요 없습니다.
+모델과 슬롯을 고른 것만으로 호환이 입증되진 않습니다. 양쪽 눈의 차체/유리/계기판을 확인하세요.
+
+[AC-KN5 / F50 고정 시험 경로] Windows PowerShell 5.1
 원본 v0.03 폴더에는 설치하지 마세요. 게임과 VR 호스트를 종료하고 이 ZIP을 별도 폴더에 풉니다.
 압축 푼 폴더에서 아래 예시 경로를 바꿔 실행하세요. D:\OR-AC는 아직 없는 경로여야 합니다.
   .\PREPARE-FERRARI16-ISOLATED.ps1 -SourceRoot 'D:\OR-v003' -TestRoot 'D:\OR-AC'

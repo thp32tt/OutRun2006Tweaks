@@ -1,0 +1,12 @@
+{
+  "task_id": "EXT16-013-AC-MANAGER",
+  "attempt": 1,
+  "lane": "OutRun isolated AC car catalog manager and target-slot launch",
+  "target_branch": "vr-ferrari16-ac-manager-20261212",
+  "base_head": "3307ef8c89d0866e42e8b1037ab48417bda84126",
+  "base_tree": "c91cfadf0c151424b00a9b47ad4c6409e39a0a49",
+  "design": "Catalogue contains untouched local AC folders. Separate Windows UI picks a single source folder and a single canonical OutRun slot (all sixteen destination selectors). Exact process-scoped selection is used by the asynchronous KN5 worker; nonselected slots retain stock. No OVC, no stock-file edits, no model redistribution. Keep original F50 fixed route and ordinary OVC routes.",
+  "validation": "Run portable catalog/launcher tests, actual Windows manager child dispatch and install/rollback, full exact-SHA x86 DLL + x64 host build, HUD and multicar checks. No Quest 3 or real model assertion.",
+  "runtime_validation": "UNTESTED",
+  "next_action": "Verify exact remote CI and finalized ZIP with matching QA hashes and manager payload before sending."
+}

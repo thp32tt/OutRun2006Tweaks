@@ -1,6 +1,8 @@
 @echo off
 setlocal DisableDelayedExpansion
 set "OUTRUN_VR_ASSETTO_KN5_TEST="
+set "OUTRUN_VR_ASSETTO_KN5_SLOT="
+set "OUTRUN_VR_ASSETTO_KN5_CAR="
 cd /d "%~dp0"
 
 rem Never launch a global mod test from a working v0.03 install.

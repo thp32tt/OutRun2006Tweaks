@@ -92,6 +92,8 @@ $expectedPackageFiles=@(
     'LAUNCHERS/RUN-FERRARI16-V003-PBR-TRACE.cmd',
     'LAUNCHERS/RUN-FERRARI16-V003-ALL-CARS-PBR-TRACE.cmd',
     'LAUNCHERS/RUN-FERRARI16-V003-MODEL-OFF-TRACE.cmd',
+    'LAUNCHERS/MANAGE-ASSETTO-CARS.ps1',
+    'LAUNCHERS/OPEN-ASSETTO-MANAGER.cmd',
     'PREPARE-FERRARI16-ISOLATED.ps1','INSTALL-FERRARI16-ISOLATED.ps1',
     'RESTORE-FERRARI16-ISOLATED.ps1','COLLECT-FERRARI16-LOGS.ps1',
     'PREFLIGHT/verify_all_car_ovc.py','PREFLIGHT/pbr_material_gate.py','PREFLIGHT/run_verified_car.py',
@@ -135,7 +137,9 @@ $launchers=@('RUN-FERRARI16-V003-ALL-CARS.cmd',
              'RUN-FERRARI16-V003-MODEL-OFF.cmd',
              'RUN-FERRARI16-V003-PBR-TRACE.cmd',
              'RUN-FERRARI16-V003-ALL-CARS-PBR-TRACE.cmd',
-             'RUN-FERRARI16-V003-MODEL-OFF-TRACE.cmd')
+             'RUN-FERRARI16-V003-MODEL-OFF-TRACE.cmd',
+             'MANAGE-ASSETTO-CARS.ps1',
+             'OPEN-ASSETTO-MANAGER.cmd')
 foreach($name in $launchers){
     if(Test-Path -LiteralPath (Join-Path $root $name)){
         throw "Launcher already exists at test target: $name"

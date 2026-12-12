@@ -1,7 +1,7 @@
 name: Ferrari16 EXT16-005 Exact SHA Isolated Test Package
 on:
   push:
-    branches: [automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest, vr-ferrari16-ac-kn5-prototype-20261212, vr-ferrari16-ac-drop-in-20261212]
+    branches: [automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest, vr-ferrari16-ac-kn5-prototype-20261212, vr-ferrari16-ac-drop-in-20261212, vr-ferrari16-ac-manager-20261212]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +23,8 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Package tamper gate failed'}
           python tests/ferrari16_launcher_isolation_test.py
           if($LASTEXITCODE -ne 0){throw 'Launcher and AC-KN5 profile isolation tests failed'}
+          python tests/ferrari16_assetto_manager_test.py
+          if($LASTEXITCODE -ne 0){throw 'AC manager selection and child launch gate failed'}
           python tests/ferrari16_verified_slot_test.py
           if($LASTEXITCODE -ne 0){throw 'Verified single-slot package launch preflight failed'}
           python tools/ferrari16/v003_parity_gate.py --self-test
@@ -354,6 +356,9 @@ jobs:
           }
           if(Test-Path (Join-Path $game 'RUN-FERRARI16-V003-ALL-CARS.cmd')){
             throw 'Rollback retained test launcher'
+          }
+          foreach($n in @('MANAGE-ASSETTO-CARS.ps1','OPEN-ASSETTO-MANAGER.cmd')){
+            if(Test-Path -LiteralPath (Join-Path $game $n)){throw "Rollback retained AC manager: $n"}
           }
           Write-Host 'WIN_5_1_INSTALL_ROLLBACK_NEGATIVE_POSITIVE_PASS_SYNTHETIC_ONLY'
 

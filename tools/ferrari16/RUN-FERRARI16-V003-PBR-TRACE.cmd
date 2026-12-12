@@ -1,6 +1,12 @@
 @echo off
 setlocal DisableDelayedExpansion
 set "OUTRUN_VR_ASSETTO_KN5_TEST="
+set "OUTRUN_AC_KN5_MANAGER_PROFILE="
+set "OUTRUN_AC_KN5_TARGET=2"
+if /I not "%~1"=="ac-kn5-manager" (
+ set "OUTRUN_VR_ASSETTO_KN5_SLOT="
+ set "OUTRUN_VR_ASSETTO_KN5_CAR="
+)
 cd /d "%~dp0"
 
 rem Never launch a global mod test from a working v0.03 install.
@@ -13,9 +19,10 @@ if not exist "%~dp0OR2006C2C.exe" (
  exit /b 87
 )
 
-rem The only KN5 entry point is the literal single argument ac-kn5.
+rem KN5 profiles accept exactly one fixed argument.
 if not "%~2"=="" exit /b 87
 if /I "%~1"=="ac-kn5" goto MODE_VR
+if /I "%~1"=="ac-kn5-manager" goto MODE_KN5_MANAGER
 if /I "%~1"=="2d" goto MODE_2D
 if /I "%~1"=="vr" goto MODE_VR
 if not "%~1"=="" exit /b 87
@@ -50,6 +57,10 @@ set "OUTRUN_VR_FILE_LOG=0"
 start "" "%~dp0OR2006C2C.exe"
 exit /b 0
 
+:MODE_KN5_MANAGER
+set "OUTRUN_AC_KN5_MANAGER_PROFILE=1"
+goto MODE_VR
+
 :MODE_VR
 rem EXT16-011 A5 F50-only isolated PBR/normal-map diagnostic, not a release launcher.
 rem Ferrari16 private diagnostic on unmodified v0.03 VR launch settings.
@@ -72,6 +83,7 @@ if not exist "%~dp0outrun-vr-host.exe" (
 )
 rem Keep CALL and the refusal exit out of parenthesized CMD/OR blocks.
 if /I "%~1"=="ac-kn5" goto PREFLIGHT_KN5
+if defined OUTRUN_AC_KN5_MANAGER_PROFILE goto PREFLIGHT_KN5
 if not exist "%~dp0ExternalCars\car_id_02.ovc" if not exist "%~dp0F50_External_Test.ovc" (
  echo [EXT16] Private F50 body missing. Supply canonical or legacy OVC in this test copy.
  exit /b 87
@@ -178,7 +190,7 @@ start "" "%~dp0OR2006C2C.exe" ^
  -HudInspector=false ^
  -VR.FileLogging=true ^
  -VR.ExternalFerrariTest=true ^
- -VR.ExternalFerrariTestCarId=2 ^
+ -VR.ExternalFerrariTestCarId=%OUTRUN_AC_KN5_TARGET% ^
  -VR.F50ExternalModel=false ^
  -VR.ExternalFerrariNativeCallbackReplacement=true ^
  -VR.F50ExternalStabilize=false ^
@@ -190,20 +202,34 @@ rem Never interpolate mod names in CMD. Use only local, literal paths.
 rem Check the original car folder here; native worker owns model selection and content.
 set "ERRORLEVEL="
 set "OUTRUN_EXT16_KN5_TEST_ROOT=%~dp0"
-echo [AC-KN5] F50 only. Use the original car folder, not AC physics or CSP.
-echo [AC-KN5] Requires ExternalCars\AssettoCorsa\F50.
+echo [AC-KN5] Uses the original car folder, not AC physics or CSP.
+if defined OUTRUN_AC_KN5_MANAGER_PROFILE (
+ echo [AC-KN5] Checking the catalog selection.
+) else (
+ echo [AC-KN5] Requires ExternalCars\AssettoCorsa\F50.
+)
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command ^
  "$ErrorActionPreference='Stop'; Set-Location -LiteralPath $env:OUTRUN_EXT16_KN5_TEST_ROOT;" ^
  "function Checked($p,$dir){$x=Get-Item -LiteralPath $p -Force; if(($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $x.PSIsContainer -ne $dir -or $x.FullName.Length -ge 260){throw 'Invalid path, link or wrong file type'}; return $x};" ^
  "$root=[IO.Path]::GetFullPath($env:OUTRUN_EXT16_KN5_TEST_ROOT).TrimEnd('\','/'); $m=Get-Content -LiteralPath (Join-Path $root '.ferrari16-isolated.json') -Raw | ConvertFrom-Json;" ^
  "if($m.Schema -ne 1 -or $m.Purpose -ne 'FERRARI16_ISOLATED_V003_TEST_COPY' -or $m.TestRoot -ne $root -or !$m.SourceRoot -or $m.SourceRoot -eq $root){throw 'Invalid isolated marker'};" ^
- "foreach($p in 'ExternalCars','ExternalCars\AssettoCorsa','ExternalCars\AssettoCorsa\F50'){ $base=Checked (Join-Path $root $p) $true };" ^
- "$items=@(Get-ChildItem -LiteralPath $base.FullName -Force | Select-Object -First 2); if($items.Count -ne 1){throw 'Supply exactly one original AC car folder inside F50'};" ^
- "$car=Checked $items[0].FullName $true; $loose=Join-Path $car.FullName 'data';" ^
- "if(Get-Item -LiteralPath $loose -Force -ErrorAction SilentlyContinue){ $data=Checked $loose $true; $instrument=Checked (Join-Path $data.FullName 'analog_instruments.ini') $false; $limit=64KB } else { $instrument=Checked (Join-Path $car.FullName 'data.acd') $false; $limit=16MB };" ^
+ "foreach($p in 'ExternalCars','ExternalCars\AssettoCorsa'){ $base=Checked (Join-Path $root $p) $true };" ^
+ "$managed=$env:OUTRUN_AC_KN5_MANAGER_PROFILE -eq '1'; if($managed){ $slotText=$env:OUTRUN_VR_ASSETTO_KN5_SLOT; $leaf=$env:OUTRUN_VR_ASSETTO_KN5_CAR; if($slotText -cnotmatch '\A([0-9]|1[0-4]|28)\z' -or $leaf -cnotmatch '\A[A-Za-z0-9_-]{1,96}\z' -or $leaf -match '\A(con|prn|aux|nul|com[0-9]|lpt[0-9]|collider)\z'){throw 'Invalid AC slot or car folder'}; $slot=[int]$slotText; $base=Checked (Join-Path $root 'ExternalCars\AssettoCorsa\Cars') $true; $car=Checked (Join-Path $base.FullName $leaf) $true } else { $base=Checked (Join-Path $root 'ExternalCars\AssettoCorsa\F50') $true; $items=@(Get-ChildItem -LiteralPath $base.FullName -Force | Select-Object -First 2); if($items.Count -ne 1){throw 'Supply exactly one original AC car folder inside F50'}; $car=Checked $items[0].FullName $true };" ^
+ "$loose=Join-Path $car.FullName 'data'; if(Get-Item -LiteralPath $loose -Force -ErrorAction SilentlyContinue){ $data=Checked $loose $true; $instrument=Checked (Join-Path $data.FullName 'analog_instruments.ini') $false; $limit=64KB } else { $instrument=Checked (Join-Path $car.FullName 'data.acd') $false; $limit=16MB };" ^
  "if(!$instrument.Length -or $instrument.Length -gt $limit){throw 'Invalid AC instrument data size'};" ^
- "Write-Host '[AC-KN5] Car folder and instrument file found. Select F50; check the game log for model and instrument compatibility.'"
-if not "%errorlevel%"=="0" exit /b 87
+ "Write-Host '[AC-KN5] Car folder and instrument file found. Check the game log for model and instrument compatibility.'; if($managed){exit (30+$slot)}; exit 0"
+set "OUTRUN_AC_KN5_CHECK_CODE=%errorlevel%"
+if defined OUTRUN_AC_KN5_MANAGER_PROFILE goto CHECK_KN5_MANAGER_STATUS
+if not "%OUTRUN_AC_KN5_CHECK_CODE%"=="0" exit /b 87
+exit /b 0
+
+:CHECK_KN5_MANAGER_STATUS
+rem The only successful manager return codes encode a canonical value checked
+rem by PowerShell. Subtract that fixed offset; never expand untrusted input.
+if %OUTRUN_AC_KN5_CHECK_CODE% LSS 30 exit /b 87
+if %OUTRUN_AC_KN5_CHECK_CODE% GTR 58 exit /b 87
+set /a "OUTRUN_AC_KN5_TARGET=%OUTRUN_AC_KN5_CHECK_CODE%-30" >nul
+if %OUTRUN_AC_KN5_TARGET% GTR 14 if not "%OUTRUN_AC_KN5_TARGET%"=="28" exit /b 87
 exit /b 0
 
 :CHECK_HOST

@@ -1,6 +1,8 @@
 #pragma once
-// Experimental, process-local F50 body source. All directory reads belong
+// Experimental, process-local AC body source. All directory reads belong
 // to the asynchronous CPU worker, never the player callback or either eye.
+#include <algorithm>
+#include <array>
 #include <cwchar>
 #include <filesystem>
 #include <utility>
@@ -22,6 +24,51 @@ constexpr bool UseAssettoF50Kn5(bool enabled,bool vehicle,bool generic,
 
 namespace Kn5Source {
 namespace fs=std::filesystem;
+
+// Exactly one manager mapping per launch. Null means absent; a present but
+// empty, malformed or oversized field cannot activate a different route.
+enum class Kind { Ovc, F50Folder, Manager, Rejected };
+struct Launch {
+    Kind kind=Kind::Ovc;
+    std::array<wchar_t,97> car{};
+};
+inline bool ManagedLeaf(std::wstring_view name) noexcept {
+    if(name.empty()||name.size()>96u)return false;
+    wchar_t lower[97]{};
+    for(std::size_t i=0;i<name.size();++i){
+        const auto c=name[i];
+        if(c>=L'A'&&c<=L'Z')lower[i]=static_cast<wchar_t>(c+L'a'-L'A');
+        else if((c>=L'a'&&c<=L'z')||(c>=L'0'&&c<=L'9')||c==L'_'||c==L'-')lower[i]=c;
+        else return false;
+    }
+    const std::wstring_view s(lower,name.size());
+    if(s==L"aux"||s==L"nul"||s==L"con"||s==L"prn"||s==L"collider")return false;
+    return !(s.size()==4u&&(s.substr(0,3)==L"com"||s.substr(0,3)==L"lpt")&&
+             s[3]>=L'0'&&s[3]<=L'9');
+}
+inline Launch Choose(const wchar_t* mode,const wchar_t* slot,const wchar_t* car,
+                     bool generic,unsigned char id) noexcept {
+    const bool enabled=mode&&std::wstring_view(mode)==L"1";
+    if(!slot&&!car){
+        if(mode&&!enabled&&std::wstring_view(mode)!=L"0")return {Kind::Rejected,{}};
+        return {UseAssettoF50Kn5(enabled,true,generic,id)?Kind::F50Folder:Kind::Ovc,{}};
+    }
+    if(!enabled||!generic||!slot||!car||id>=30u||!ManagedLeaf(car))
+        return {Kind::Rejected,{}};
+    const std::wstring_view digits(slot);
+    if(digits.empty()||digits.size()>2u||(digits.size()>1u&&digits.front()==L'0'))
+        return {Kind::Rejected,{}};
+    unsigned requested=0;
+    for(const auto c:digits){
+        if(c<L'0'||c>L'9')return {Kind::Rejected,{}};
+        requested=requested*10u+static_cast<unsigned>(c-L'0');
+    }
+    if(!IsFerrari16CanonicalCarId(static_cast<unsigned char>(requested))||
+       CanonicalFerrariExternalCarId(id)!=requested)return {Kind::Rejected,{}};
+    Launch result{Kind::Manager,{}};
+    std::copy_n(car,std::wcslen(car),result.car.begin());
+    return result;
+}
 inline std::wstring Fold(std::wstring name) {
     for(auto& c:name)if(c>=L'A' && c<=L'Z')c+=L'a'-L'A';
     return name;
@@ -79,9 +126,9 @@ inline std::string ReferenceKey(const std::string& name,const char* ext) {
 // All reads (including INI, LUT and ACD) share the same handle-bound local
 // file check. Never merge the car's loose config with any stale packed copy.
 template<class Read>
-inline bool ResolveAssettoF50Kn5(const std::filesystem::path& game,
-                                  std::filesystem::path& out,Kn5DataFiles& files,
-                                  std::string& error,Read read) {
+inline bool ResolveAssettoKn5(const std::filesystem::path& game,
+                               std::filesystem::path& out,Kn5DataFiles& files,
+                               std::string& error,Read read,const Kn5Source::Launch& launch) {
     namespace fs=std::filesystem;
     using namespace Kn5Source;
     out.clear();files.clear();
@@ -89,28 +136,39 @@ inline bool ResolveAssettoF50Kn5(const std::filesystem::path& game,
     try {
         if(!game.is_absolute()||!Ordinary(game,true))return fail("KN5_GAME_ROOT_INVALID");
         auto root=game;
-        for(const auto* part:{"ExternalCars","AssettoCorsa","F50"}){
+        for(const auto* part:{"ExternalCars","AssettoCorsa"}){
             root/=part;
             if(!Ordinary(root,true))return fail("KN5_SOURCE_DIRECTORY_INVALID");
         }
         fs::path car;
-        unsigned count=0;
-        for(const auto& entry:fs::directory_iterator(root)){
-            if(++count>128u)return fail("KN5_TOO_MANY_ENTRIES");
-            const auto& p=entry.path();
-            const bool folder=fs::is_directory(entry.symlink_status());
-            if(!Ordinary(p,folder))return fail("KN5_UNSAFE_ENTRY");
-            const auto name=Fold(p.filename().wstring());
-            if(!folder){
-                if(Fold(p.extension().wstring())==L".kn5"&&name!=L"collider.kn5")
-                    return fail("KN5_EXPECT_CAR_FOLDER");
-                continue;
+        if(launch.kind==Kind::Manager){
+            // Do not scan Cars or even inspect unrelated mod folders.
+            const auto cars=root/"Cars";
+            if(launch.car.back()!=0||!ManagedLeaf(launch.car.data())||!Ordinary(cars,true))
+                return fail("KN5_MANAGER_LIBRARY_INVALID");
+            car=cars/launch.car.data();
+            if(!Ordinary(car,true))return fail("KN5_MANAGER_CAR_MISSING_OR_UNSAFE");
+        }else if(launch.kind==Kind::F50Folder){
+            root/="F50";
+            if(!Ordinary(root,true))return fail("KN5_SOURCE_DIRECTORY_INVALID");
+            unsigned count=0;
+            for(const auto& entry:fs::directory_iterator(root)){
+                if(++count>128u)return fail("KN5_TOO_MANY_ENTRIES");
+                const auto& p=entry.path();
+                const bool folder=fs::is_directory(entry.symlink_status());
+                if(!Ordinary(p,folder))return fail("KN5_UNSAFE_ENTRY");
+                const auto name=Fold(p.filename().wstring());
+                if(!folder){
+                    if(Fold(p.extension().wstring())==L".kn5"&&name!=L"collider.kn5")
+                        return fail("KN5_EXPECT_CAR_FOLDER");
+                    continue;
+                }
+                if(!SafeLeaf(name)||name==L"collider")return fail("KN5_UNSAFE_NAME");
+                if(!car.empty())return fail("KN5_AMBIGUOUS_SOURCE");
+                car=p;
             }
-            if(!SafeLeaf(name)||name==L"collider")return fail("KN5_UNSAFE_NAME");
-            if(!car.empty())return fail("KN5_AMBIGUOUS_SOURCE");
-            car=p;
-        }
-        if(car.empty())return fail("KN5_EXPECT_CAR_FOLDER");
+            if(car.empty())return fail("KN5_EXPECT_CAR_FOLDER");
+        }else return fail("KN5_MANAGER_SELECTION_INVALID");
         const auto data=car/"data";
         const bool packed=fs::symlink_status(data).type()==fs::file_type::not_found;
         Kn5DataFiles config;

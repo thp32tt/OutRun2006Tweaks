@@ -50,7 +50,7 @@ Camera* camera(){return &cam;}
 using Game::GameState;
 namespace Settings {
 bool VREnabled=true,VRStereo=true,VRQuestCockpitV2Enabled=true,VRF50ExternalModel=false,VRExternalFerrariTest=true;
-struct Slot {int get()const{return 2;}} VRExternalFerrariTestCarId;
+struct Slot {int id=2;int get()const{return id;}} VRExternalFerrariTestCarId;
 }
 std::atomic<bool> NativeVehicleModelEdgesReady{true},NativeVehiclePmtConsumerReady{true};
 bool HostDirectTransportReady(){return true;}
@@ -82,6 +82,18 @@ void admit(const Ticket& ticket) {
 }
 int main(){
     int d=1;dashOwner.gears=255;dashOwner.kn5Body_=false;
+    for(unsigned id=0;id<30u;++id){
+        Game::player.car_id_10=static_cast<unsigned char>(id);
+        auto& selected=Settings::VRExternalFerrariTestCarId.id;
+        selected=CanonicalFerrariExternalCarId(Game::player.car_id_10);
+        assert(R7NativeAssetsSeedReady(&d));
+        admit(Ticket{SanitizeDashboardTelemetry(80,3000,2),&d,Game::player.car_id_10});
+        assert(!rejected&&!included&&dashOwner.probes==0);
+        selected=selected==2?7:2;
+        assert(!R7NativeAssetsSeedReady(&d));
+    }
+    Game::player.car_id_10=2;
+    Settings::VRExternalFerrariTestCarId.id=2;
     for(unsigned gear=0;gear<=7;++gear){
         Game::player.cur_gear_208=gear;
         Ticket t{SanitizeDashboardTelemetry(120,5000,gear),&d,2};
@@ -100,7 +112,7 @@ int main(){
     bodyOwner.kn5Body_=false;dashOwner.ready=false;assert(!R7NativeAssetsSeedReady(&d));
     dashOwner.ready=true;assert(R7NativeAssetsSeedReady(&d));
     admit(Ticket{SanitizeDashboardTelemetry(10,500,7),&d,2});assert(!rejected&&included);
-    std::cout<<"AC_KN5_ACTUAL_PRESEED_AND_TICKET_PASS no OVC, gears 0..7, stock guards intact\n";
+    std::cout<<"AC_KN5_ACTUAL_PRESEED_AND_TICKET_PASS 30 retail IDs, no OVC, gears 0..7, stock guards intact\n";
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
