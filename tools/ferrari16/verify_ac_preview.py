@@ -1,85 +1,91 @@
-"""Read the same canonical replacement input as Build. Emit only selector
-CALL metadata, never executable bytes, decompiled source, or a file."""
+"""Attest AC preview call sites using Build's pinned canonical input.
+
+Only metadata appears in logs. If given, the local C++ fixture reads
+read-only proof windows by stdin. It never executes the game or writes a dump.
+"""
+import argparse
 from pathlib import Path
-import sys
 import struct
+import subprocess
 
 from capstone import Cs, CS_ARCH_X86, CS_MODE_32
-from capstone.x86 import X86_OP_IMM, X86_OP_REG, X86_OP_MEM
-from verify_original_player_callback_abi import extract_canonical_exe, fnv64, rel_target
+from capstone.x86 import X86_OP_IMM, X86_OP_MEM
+from verify_original_player_callback_abi import extract_canonical_exe, fnv64
 
 
-def inspect(path):
-    # extract_canonical_exe rejects SHA-256, machine layout, PE and range drift
-    # before returning any slice. No disassembly runs before that succeeds.
-    first, last = 0x46A560, 0x46C550
-    source = extract_canonical_exe(path, first, last-first)
+def check(condition, diagnostic):
+    if not condition:
+        raise ValueError(diagnostic)
+
+
+def inspect(path, fixture):
+    # Import the existing SHA256/PE gate. It validates before parsing a slice.
+    windows = [(0x46a560, 0x46ba20), (0x46c0fa, 0x46c1bf),
+               (0x49f4d0, 0x49f510), (0x4052b0, 0x4052bb)]
+    spans = [extract_canonical_exe(path, a, b-a) for a, b in windows]
     md = Cs(CS_ARCH_X86, CS_MODE_32)
     md.detail = True
 
-    def shape(insn):
-        args = []
-        for op in insn.operands:
-            if op.type == X86_OP_REG:
-                args.append(insn.reg_name(op.reg))
-            elif op.type == X86_OP_MEM:
-                args.append(f"mem{op.size}:{insn.reg_name(op.mem.base)}:{op.mem.disp:#x}")
-            elif op.type == X86_OP_IMM and abs(op.imm) < 128:
-                args.append(str(op.imm))
-            else:
-                args.append("imm")
-        return insn.mnemonic + ":" + ",".join(args)
+    def decode(a, b):
+        src = extract_canonical_exe(path, a, b-a)
+        return list(md.disasm(src, a)), fnv64(src)
 
-    for callback in (0x49f4d0,0x49f500):
-        chunk=extract_canonical_exe(path,callback,16)
-        metadata=[(hex(ins.address),ins.mnemonic,hex(ins.operands[0].imm)) for ins in md.disasm(chunk,callback)
-                  if ins.mnemonic in ("jmp","call") and ins.operands[0].type==X86_OP_IMM]
-        print("callback edge",hex(callback),metadata,hex(fnv64(chunk)))
-    tables=extract_canonical_exe(path,0x5b0cb8,30*0x128)
-    indices=extract_canonical_exe(path,0x5b2f68,30*4)
-    for idx in range(30):
-        record=idx*0x128
-        if struct.unpack_from("<I",indices,idx*4)[0]!=0x5b0cb8+record:
-            raise ValueError("canonical model table disagrees")
-        bank,hood=struct.unpack_from("<II",tables,record)
-        aux=struct.unpack_from("<I",tables,record+0x14)[0]
-        print("model tags",idx,hex(bank>>16),hex(hood),hex(aux))
-    print('default alt',struct.unpack("<i",extract_canonical_exe(path,0x64d198,4))[0])
-    race=extract_canonical_exe(path,0x469600,0x9e9)
-    for ins in md.disasm(race,0x469600):
-        if any(o.type == X86_OP_MEM and o.mem.disp==0xe9c for o in ins.operands):
-            print("fade operand",hex(ins.address),shape(ins))
-    for start, stop, target in ((0x46C090, 0x46C140, 0x46A560),
-                                (0x46C140, 0x46C550, 0x46AE70)):
-        code = source[start-first:stop-first]
-        inst = list(md.disasm(code, start))
-        found = [i for i,x in enumerate(inst) if x.mnemonic == "call" and
-                 x.size == 5 and x.operands[0].type == X86_OP_IMM and x.operands[0].imm == target]
-        print("selector candidate", hex(start), [hex(inst[i].address) for i in found])
-        for i in found:
-            print("abi", hex(inst[i].address), [shape(x) for x in inst[i-6:i+3]])
-            begin=inst[i-4].address
-            end=inst[i+2].address+inst[i+2].size
-            print("parent",hex(begin),hex(end),hex(fnv64(source[begin-first:end-first])))
-    for start, stop, shadow in ((0x46A560, 0x46AE70, 0x46AC76),
-                                (0x46AE70, 0x46BA20, 0x46B766)):
-        for a,b in ((start, shadow), (shadow+5, stop)):
-            print("selector fingerprint", hex(a), hex(b), hex(fnv64(source[a-first:b-first])))
-        code = source[start-first:stop-first]
-        insns = list(md.disasm(code, start))
-        boundary = {i.address for i in insns if i.mnemonic == "call"}
-        print("model", hex(start), "last linear instruction", hex(insns[-1].address),
-              "return convention", [(hex(i.address), shape(i)) for i in insns if i.mnemonic=="ret"])
-        for ins in insns:
-            if any(o.type == X86_OP_MEM and o.mem.disp==0x64d198 for o in ins.operands):
-                print("debug alt operand",hex(ins.address),shape(ins))
-        for i in range(len(code)-4):
-            if code[i] != 0xe8:
-                continue
-            t = rel_target(code, i, start)
-            if t in (0x4052B0, 0x4052C0, 0x49A650, 0x422550, 0x422740):
-                print("edge", hex(start+i), hex(t), "decoded", start+i in boundary)
+    def target(instr, kind):
+        return (instr.operands[0].imm if instr.mnemonic == kind and
+                instr.operands[0].type == X86_OP_IMM else None)
+
+    for callback, parent, edge, leaf, stop, ret, abi, groups, shadow in (
+            (0x49f4d0, 0x46c090, 0x46c102, 0x46a560, 0x46ae70, 0x46ae6d,
+             0x0635253dadcf184c, [(0x46a640, 0x46a6c3), (0x46a71d, 0x46ab76),
+                                  (0x46acb7, 0x46ae5d)], 0x46ac76),
+            (0x49f500, 0x46c140, 0x46c1b2, 0x46ae70, 0x46ba20, 0x46ba14,
+             0x45562f052e464afb, [(0x46b02c, 0x46b657), (0x46b7a3, 0x46b9f8)], 0x46b766)):
+        cb, _ = decode(callback, callback+16)
+        check(target(cb[0], 'jmp') == parent, 'event callback target changed')
+        caller, _ = decode(parent, edge+13)
+        ins, digest = decode(edge-8, edge+13)
+        check(digest == abi and any(i.address == edge for i in caller), 'caller drift')
+        check([i.mnemonic for i in ins] ==
+              ['movsx', 'push', 'push', 'push', 'call', 'add', 'call'], 'cdecl sequence')
+        check(ins[0].op_str == 'ecx, byte ptr [edi + 0x11]' and
+              [i.op_str for i in ins[1:4]] == ['0', 'ecx', 'edi'] and
+              ins[4].address == edge and target(ins[4], 'call') == leaf and
+              ins[5].op_str == 'esp, 0x20', 'unexpected model ABI')
+        model, _ = decode(leaf, stop)
+        check([(i.address, i.op_str) for i in model if i.mnemonic == 'ret'] == [(ret, '')],
+              'callee cleanup changed')
+        pairs = [(i.address, target(i, 'call')) for i in model
+                 if target(i, 'call') in (0x4052b0, 0x4052c0)]
+        expected = [(p, t) for a, b in groups for p, t in ((a, 0x4052b0), (b, 0x4052c0))]
+        check(pairs == expected, 'unverified selector queue boundaries')
+        check(any(i.address == shadow and target(i, 'call') == 0x49a650 for i in model),
+              'selector shadow no longer a standalone nullsub')
+        if leaf == 0x46ae70:
+            check(any(i.address == 0x46afb9 and any(o.type == X86_OP_MEM and
+                      o.mem.disp == 0x64d198 and o.size == 4 for o in i.operands) for i in model)
+                  and struct.unpack('<i', extract_canonical_exe(path, 0x64d198, 4))[0] == -1,
+                  'alternate override drift')
+        print(f"AC_PREVIEW_ABI_PASS callback={callback:X} call={edge:X} leaf={leaf:X} "
+              f"groups={len(groups)}")
+
+    tags = extract_canonical_exe(path, 0x5b0cb8, 30 * 0x128)
+    rows = extract_canonical_exe(path, 0x5b2f68, 30 * 4)
+    for n in range(30):
+        off = n * 0x128
+        check(struct.unpack_from('<I', rows, n * 4)[0] == 0x5b0cb8 + off, 'layout pointer drift')
+        body, hood = struct.unpack_from('<II', tags, off)
+        expected = 4 if n in (1, 9, 16, 24) else 16
+        check(hood == (body & 0xffff0000) | expected, 'alternate part drift')
+        aux = struct.unpack_from('<I', tags, off+0x14)[0]
+        check(aux == {0: 0x1001a, 8: 0x9001b, 15: 0x14e001a}.get(n, 0xffffffff), 'aux part drift')
+    print('AC_PREVIEW_MODEL_METADATA_PASS rows=30')
+    if fixture:
+        subprocess.run([str(fixture.resolve()), '--stdin'], input=b''.join(spans), check=True)
 
 
-if __name__ == "__main__":
-    inspect(Path(sys.argv[1]))
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('image', type=Path)
+    parser.add_argument('--fixture', type=Path)
+    args = parser.parse_args()
+    inspect(args.image, args.fixture)
