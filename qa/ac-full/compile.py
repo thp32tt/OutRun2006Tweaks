@@ -22,7 +22,10 @@ def compile_fixture(src,red=False):
         probe=f'"{HERE/"probe.cpp"}"'
         lines=['@echo off',f'call "{vc}" {arch} >nul || exit /b 2']
         if arch=='x86':
-            lines+=[f'{cl} /DQA_GAME {" /DQA_RED" if red else ""} {probe} /Fe:stock\\{GAME} || exit /b 3']
+            # A game witness creates no window; exclude any temporary console
+            # from the launcher's first-window/early-exit detection.
+            subsystem='' if red else '/link /SUBSYSTEM:WINDOWS /ENTRY:wmainCRTStartup'
+            lines+=[f'{cl} /DQA_GAME {" /DQA_RED" if red else ""} {probe} /Fe:stock\\{GAME} {subsystem} || exit /b 3']
             lines += [f'{cl} /LD /DQA_PAIR={n} pair.cpp /Fe:{folder}\\{DLL} /link /DEF:pair.def || exit /b 4'
                       for folder,n in [('stock',7),('new',11)]]
         else:
