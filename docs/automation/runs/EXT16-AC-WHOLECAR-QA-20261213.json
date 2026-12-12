@@ -1,0 +1,67 @@
+{
+  "task_id": "EXT16-AC-WHOLECAR-QA-20261213",
+  "target_branch": "vr-ferrari16-ac-wholecar-qa-20261213",
+  "base_head": "07276ab33fbf7dd5c3164991bb35152169597259",
+  "lane": "Asset admission + actual CPU worker + mock D3D9 whole-vehicle raster submission, no production changes",
+  "attempt": 1,
+  "checkpoint": "C3_VALIDATE",
+  "scope": "F50 manager slot 2, retail alias 17, analytical boxes and cylinders only; no extracted or third-party car assets.",
+  "reproduce": "python3 tests/kn5_stereo_upload_smoke.py",
+  "fixture_blob": "fd3e6a95208b9169cfc1162fc093252df1f14008",
+  "software_validation": {
+    "local": "PASS",
+    "sensor": "After parser transforms, batching and upload, check component tags on every indexed triangle received by the mock isolated eye raster. Check geometry, two moving dial transforms, optional gear, glass blending, selected skin, floor height and state restoration.",
+    "variations": [
+      "KN5 v5 and v6",
+      "embedded diffuse or selected same-basename DDS override",
+      "analog speed/RPM with or without digital gear",
+      "identity and two IPD offsets, each at two Z translations"
+    ],
+    "cases": 8,
+    "mock_view_submissions": 48,
+    "verified_mesh_calls": 264,
+    "per_view": {
+      "tags": 17,
+      "vertices": 228,
+      "triangles": 274,
+      "gear_digit": "extra when configured",
+      "dimensions_m_XYZ": [
+        1.91,
+        1.2,
+        4.44
+      ],
+      "applied_lift_m": 0.035
+    },
+    "expected_exclusions": [
+      "inactive lower cabin",
+      "invisible",
+      "unrenderable",
+      "damage glass",
+      "blur rims",
+      "far LOD and collider"
+    ],
+    "expected_rejections": [
+      "KN5_MAIN_FILE_MISSING",
+      "KN5_SIGNATURE",
+      "KN5_VERSION",
+      "KN5_SKIN_MISSING_OR_UNSAFE",
+      "KN5_GAUGE_SPEED_SECTION"
+    ],
+    "invalid_input_scope": "Opaque synthetic bytes, not a real encrypted file. No decryption, bypass, alternate model or redistribution.",
+    "prior_tests_same_run": {
+      "fixed_mock_pairs": 320,
+      "managed_mock_pairs": 64,
+      "managed_mesh_checks": 1272,
+      "managed_retry_uploads": 48
+    },
+    "observations": [
+      "Cabin-only with intact screen and instrument cluster admitted (5 meshes). Parse success does not imply exterior completeness.",
+      "When both cockpit levels are active, both are admitted (18 meshes). These are observations, not enforced naming rules."
+    ],
+    "sanitizer": "PASS: -fsanitize=address,undefined -fno-sanitize-recover=all with ASAN_OPTIONS=detect_leaks=0; LeakSanitizer unsupported under traced execution, not evaluated."
+  },
+  "ci_validation": "Check Ferrari16 All-Car Sidecar Regression and Build at the commit that introduces fixture_blob. Do not transfer this result to another runtime SHA.",
+  "runtime_validation": "UNTESTED",
+  "limitations": "No actual F50 mod, D3D9 driver, Windows game callback, native camera/stock suppression, steering or wheel motion, pixels, Quest or VR optics measured.",
+  "next_action": "Run the regression on the integrated code, then verify a permitted unencrypted local model in actual 2D and VR views. Keep native invisible-body views clear."
+}

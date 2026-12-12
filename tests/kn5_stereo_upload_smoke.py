@@ -128,6 +128,7 @@ struct Capture {
  }
 };
 void managedSmoke();
+namespace TestCar { void run(); }
 int main(int argc,char** argv){
  assert(argc==2);game=argv[1];
  // The explicit F50 (no manager slot/car) remains the fixed-function control.
@@ -196,6 +197,7 @@ int main(int argc,char** argv){
  }
  std::cout<<"KN5_ACTUAL_OWNER_UPLOAD_TO_DRAW_PASS "<<cases<<" scenarios, "<<pairs<<" mock stereo pairs, "<<cases<<" right glass vetoes, device reset reupload OK\n";
  managedSmoke();
+ TestCar::run();
 }
 """
 src+=r"""
@@ -372,6 +374,7 @@ void managedSmoke(){
 }
 """
 
+src+=(tests/'kn5_wholecar_fixture.inc').read_text()
 dxt='void useDxt3(' in fixture
 src=src.replace('false,DXT3_PRESENT','false,true' if dxt else 'false').replace('DXT3_REWRITE','if(dxt3)useDxt3(g);' if dxt else '')
 with tempfile.TemporaryDirectory() as tmp:
