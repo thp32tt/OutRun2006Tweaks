@@ -226,7 +226,9 @@ class GpuOwner final {
     std::uint64_t isolatedSeedGeneration_=0;
     static bool ReadFile(const wchar_t* path,std::vector<std::uint8_t>& out,
                          bool strictKn5,std::size_t minimum=36u,
-                         std::size_t maximum=MaxSidecarBytes) {
+                         std::size_t maximum=MaxSidecarBytes,
+                         std::uint64_t* observedBytes=nullptr) {
+        if(observedBytes)*observedBytes=0;
         HANDLE f=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
                             strictKn5?FILE_FLAG_OPEN_REPARSE_POINT:FILE_ATTRIBUTE_NORMAL,nullptr);
         if(f==INVALID_HANDLE_VALUE)return false;
@@ -236,8 +238,11 @@ class GpuOwner final {
         } guard{f};
         if(strictKn5&&!Kn5Source::OpenedExpectedFile(f,path))return false;
         LARGE_INTEGER size{};
-        const bool ok=GetFileSizeEx(f,&size)!=FALSE &&
-                      minimum<=maximum && maximum<=MaxSidecarBytes &&
+        if(!GetFileSizeEx(f,&size))return false;
+        // Only trust this already verified handle. No metadata re-open,
+        // additional I/O, larger allocation or change to the size limits.
+        if(observedBytes&&size.QuadPart>0)*observedBytes=static_cast<std::uint64_t>(size.QuadPart);
+        const bool ok=minimum<=maximum && maximum<=MaxSidecarBytes &&
                       size.QuadPart>=static_cast<LONGLONG>(minimum) &&
                       size.QuadPart<=static_cast<LONGLONG>(maximum);
         if(!ok)return false;
@@ -478,8 +483,12 @@ class GpuOwner final {
                         if(kn5&&!ResolveAssettoKn5(pathCopy,body,config,result.error,readAsset,launch))
                             return result;
                         const std::wstring source=kn5?body.wstring():pathCopy;
-                        if(!ReadFile(source.c_str(),bytes,kn5)) {
-                            result.error=kn5?"KN5_MISSING_OR_READ_FAILED":"OVC_MISSING_OR_READ_FAILED";
+                        std::uint64_t observedBytes=0;
+                        if(!ReadFile(source.c_str(),bytes,kn5,36u,MaxSidecarBytes,kn5?&observedBytes:nullptr)) {
+                            if(kn5&&observedBytes>MaxSidecarBytes)
+                                result.error="KN5_BODY_TOO_LARGE_BYTES_"+std::to_string(observedBytes)+
+                                             "_MAX_"+std::to_string(MaxSidecarBytes);
+                            else result.error=kn5?"KN5_MISSING_OR_READ_FAILED":"OVC_MISSING_OR_READ_FAILED";
                             return result;
                         }
                         if(kn5){

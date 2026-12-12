@@ -28,6 +28,55 @@ def wiring():
     assert "AcDebug::Device(" in r7 and "D3DERR_DEVICELOST" in r7 and "TEMPORARIES_RELEASE" in source("overlay/hooks_overlay.cpp")
     print("AC_DIAG_RUNTIME_WIRING_PASS")
 
+def file_gate():
+    """Compile the production reader, including its real handle checks, for x86."""
+    gpu=source("vr/game/dino_external_d3d9.hpp")
+    reader=gpu[gpu.index("    static bool ReadFile("):gpu.index("    template<class Current>",gpu.index("    static bool ReadFile("))]
+    cpp=r'''
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <cassert>
+#include <cstdlib>
+#include "external_car_kn5_source.hpp"
+using namespace OutRunVR::DinoSidecar;
+struct AcDiagnosticReadFixture {
+''' + reader + r'''
+};
+int wmain(int argc,wchar_t** argv){
+    assert(argc==5);
+    std::vector<std::uint8_t> bytes{42};
+    std::uint64_t observed=777;
+    const auto limit=std::wcstoul(argv[2],nullptr,10);
+    const bool ok=AcDiagnosticReadFixture::ReadFile(argv[1],bytes,true,36u,limit,&observed);
+    assert(observed==std::wcstoull(argv[3],nullptr,10));
+    assert(ok==(argv[4][0]==L'1'));
+    if(ok)assert(bytes.size()==observed);
+    else assert(bytes.size()==1&&bytes.front()==42);
+}
+'''
+    with tempfile.TemporaryDirectory(prefix="AC size ") as base:
+        app=Path(base).resolve()
+        (app/"read.cpp").write_text(cpp,encoding="utf-8")
+        subprocess.run(["cl","/nologo","/std:c++17","/EHsc","/W4",
+                        "/I"+str(ROOT/"src/vr/game"),"read.cpp","/Fe:read.exe"],
+                        cwd=app,check=True)
+        path=app/"synthetic.kn5"
+        cap=128*1024*1024
+        def check(limit,observed,accepted):
+            subprocess.run([str(app/"read.exe"),str(path),str(limit),str(observed),str(int(accepted))],
+                           cwd=app,check=True,timeout=10)
+        check(cap,0,False)  # missing path
+        for length,limit,accepted in ((35,cap,False),(36,cap,True),(4096,4096,True),
+                                      (4097,4096,False),(cap+1,cap,False)):
+            with path.open("wb") as handle:
+                handle.truncate(length)
+            check(limit,length,accepted)
+        os.link(path,app/"alias.kn5")
+        check(cap,0,False)  # hard link fails before exposing a size
+        print("AC_DIAG_WIN32_SIZE_PASS missing, 35/36, exact +1, 128MiB+1, hard-link refusal")
+
+
 def smoke(exe):
     with tempfile.TemporaryDirectory(prefix="AC diagnostic ") as temp:
         work = Path(temp)
@@ -93,3 +142,4 @@ if __name__=="__main__":
     wiring()
     if len(sys.argv)>1:
         smoke(Path(sys.argv[1]).resolve(strict=True))
+        file_gate()
