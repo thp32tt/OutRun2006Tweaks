@@ -11,6 +11,7 @@ def source(file):
     return (ROOT / "src" / file).read_text(encoding="utf-8-sig")
 
 def wiring():
+    assert "#define OUTRUN_AC_DEBUG_IDENTITY 1" in source("vr/game/ac_runtime_diagnostics.hpp")
     overlay = source("overlay/hooks_overlay.cpp")
     overlay = overlay.split("static void D3DInit(",1)[1].split("inline static SafetyHookMid",1)[0]
     assert overlay.index("AcDebug::Begin(") < overlay.index("if (ctx.eax == 0)")
@@ -129,6 +130,11 @@ def smoke(exe):
                          "event=pair","event=device","DEVICE_LOST","hr=0x88760868","RESET_BEGIN",
                          "event=load","GPU_READY","KN5_GAUGE_MISSING_BINDINGS","REDACTED"):
                 assert term in text, (term,text)
+            identity=[row.split(" requested=")[-1] for row in text.splitlines() if row.startswith("event=identity ")]
+            assert identity==[
+                "2 model=17 kind=17 lane=3 vm=4", "1 model=17 kind=17 lane=3 vm=4",
+                "2 model=16 kind=17 lane=3 vm=4", "2 model=17 kind=16 lane=3 vm=4",
+                "2 model=17 kind=17 lane=2 vm=4", "2 model=17 kind=17 lane=3 vm=5"],identity
             assert "private" not in text and "secret" not in text and "event_begin" in text
             assert len(text.splitlines())<80
             assert all(row.startswith("event=") for row in text.splitlines())
