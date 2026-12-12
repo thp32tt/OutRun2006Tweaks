@@ -1,0 +1,36 @@
+{
+  "TASK_ID": "QUEST-V003-FIELD-DIAG-20261213",
+  "candidateBranch": "vr-quest-cockpit-v2-dec13-field-diag",
+  "baseSha": "9ec10a8e63462ab7981c00a5e7375780414aebad",
+  "attempt": 2,
+  "rejectedAttempt": {
+    "sha": "3c60f497bda6b9bb2f4a88799e06df3a98c96dc3",
+    "run": 48991102304,
+    "blocker": "C2440 casting existing const char* layer label to unsigned, fixed by preserving the label"
+  },
+  "resultSha": "f205dabdbabcfea04b39dcbfb31cf9e75ae350d7",
+  "windows": {
+    "run": 48991643142,
+    "artifact": 16624267309,
+    "artifactSha256": "b34436934da824f18b1394286a128b591b719b4790825f46e9334cb6229ffc87",
+    "gameSha256": "f276d6795ca91d4c066ac590aaa9061f103719d4416be0ca37171832a0a58e86",
+    "hostSha256": "da1c0ce0f55a8b1f3ede3374d1427d07876410fd86bf953e27654c26e9f32986"
+  },
+  "testZipSha256": "c7ef9b147413efe3028e51ea695eeaa6a4638454820a8f61397d553c92d2c9cb",
+  "windowsCmdFixture": {
+    "run": 48991856350,
+    "conclusion": "SUCCESS"
+  },
+  "windowsNativeFixture": {
+    "run": 48992126310,
+    "conclusion": "SUCCESS",
+    "scenarios": [
+      "prewarm",
+      "no-powershell",
+      "missing DLL"
+    ]
+  },
+  "RUNTIME_VALIDATION": "UNTESTED",
+  "checkpoint": "C6_REPOSITORY_EVIDENCE_RECORDED",
+  "nextAction": "Optional one-race test on a separate v0.03 Quest/VDXR copy with both capped field logs, no routing change or hardware fix claimed."
+}
