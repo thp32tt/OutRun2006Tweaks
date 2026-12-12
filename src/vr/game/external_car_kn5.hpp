@@ -164,7 +164,7 @@ inline bool ValidWindowA8L8(const Picture& p) {
 }
 inline bool ReadDiffuse(const Picture& p,bool glass,Texture& t) {
     if(glass && ValidWindowA8L8(p))return true;
-    if(ParseDds(p.data,p.size,t,false))return true;
+    if(ParseDds(p.data,p.size,t,false,DdsSource::Kn5))return true;
     // A single-level DDS may omit DDSD_MIPMAPCOUNT and leave the field
     // zero. Normalize a bounded private copy only. ParseDds still verifies
     // the exact mip payload, dimensions, format and 2D-only restrictions.
@@ -172,7 +172,7 @@ inline bool ReadDiffuse(const Picture& p,bool glass,Texture& t) {
        (U32(p.data+8)&0x21007u)!=0x1007u)return false;
     std::vector<std::uint8_t> copy(p.data,p.data+p.size);
     copy[28]=1;
-    return ParseDds(copy.data(),copy.size(),t,false);
+    return ParseDds(copy.data(),copy.size(),t,false,DdsSource::Kn5);
 }
 struct Material {
     std::string diffuse;
@@ -355,7 +355,7 @@ class Parser {
         const auto name=r.token();
         const auto children=r.count(8192);
         const bool active=r.flag() && enabled &&
-            name.rfind("damage_glass_",0)!=0 && name.rfind("rim_blur_",0)!=0;
+            name.rfind("damage_glass",0)!=0 && name.rfind("rim_blur_",0)!=0;
         Matrix world=parent;
         if(kind==1)world=Transform(r,parent);
         if(gauges && active)owner=gauges->enter(name,kind,world,owner);

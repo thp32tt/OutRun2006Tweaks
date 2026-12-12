@@ -101,6 +101,16 @@ struct GaugeFixture : Fixture {
         transform(b,"DISPLAY_DATA",0);
     }
 };
+// 8x8 BC2: four blocks then one each for the 4x4, 2x2 and 1x1 mips.
+// Supply a real explicit-alpha payload rather than relabelling a DXT1 block.
+[[maybe_unused]] inline void useDxt3(Fixture& f) {
+    auto& b=f.b;
+    const auto d=f.dds;
+    b.insert(b.begin()+static_cast<std::ptrdiff_t>(d+136),104,0);
+    set(b,d-4,240);set(b,d+12,8);set(b,d+16,8);set(b,d+20,64);
+    set(b,d+28,4);set(b,d+84,0x33545844u);set(b,d+108,0x401008u);
+    for(unsigned i=0;i<112;++i)b[d+128+i]=static_cast<std::uint8_t>(i+1);
+}
 unsigned checks=0;
 #define CHECK(expr) do {++checks;if(!(expr)){std::cerr<<"FAIL line "<<__LINE__<<": " #expr " ("<<why<<")\n";return 1;}}while(0)
 }
@@ -161,6 +171,55 @@ int main() {
     CHECK(mutate(f.body.material,2));CHECK(mutate(f.hidden.indices,32));
     for(auto offset:{f.body.visible,f.body.renderable,f.glass.visible,f.glass.renderable}) {
         Bytes b=f.b;b[offset]=0;CHECK(bad(b));
+    }
+    // A broken pane can itself be active and use a normal glass material.
+    // Match the full AC damage prefix, including its unsuffixed parent, not
+    // just _FRONT_ etc.; still parse and check the hidden subtree's data.
+    for(auto version:{5u,6u})for(const char* damage:{"DAMAGE_GLASS","Damage_Glass0","DAMAGE_GLASS_FRONT_1"}) {
+        Fixture a(version);
+        set(a.b,a.root+12,4);
+        transform(a.b,damage,1);
+        transform(a.b,"PaneGroup",1);
+        const auto broken=triangle(a.b,"FrontCracked",1);
+        Model intact;
+        CHECK(ParseExternalKn5(a.b.data(),a.b.size(),intact,why));
+        CHECK(intact.meshes.size()==2 && intact.vertices==6 && intact.triangles==2);
+        a.b[a.glass.visible]=0;
+        CHECK(bad(a.b) && why=="KN5_NO_WINDOW");
+        set(a.b,broken.indices,3);
+        CHECK(bad(a.b) && why=="KN5_INDEX");
+    }
+    for(auto version:{5u,6u}) {
+        Fixture a(version);
+        useDxt3(a);
+        const auto d=a.dds;
+        const auto source=a.b;
+        Model parsed;
+        CHECK(ParseExternalKn5(a.b.data(),a.b.size(),parsed,why));
+        const auto& paint=parsed.textures.at(parsed.meshes[0].material);
+        CHECK(paint.format==TextureFormat::DXT3);
+        CHECK(paint.width==8 && paint.height==8 && paint.mips==4 && paint.dds.size()==240);
+        CHECK(a.b==source && std::equal(paint.dds.begin(),paint.dds.end(),source.begin()+d));
+        Texture ovc;
+        CHECK(!ParseDds(paint.dds.data(),paint.dds.size(),ovc,false)); // OVC still rejects BC2
+        CHECK(!ParseDds(paint.dds.data(),paint.dds.size(),ovc,true));
+        for(auto field:{80u,108u,20u,28u}) {
+            a.b=source;set(a.b,d+field,0);
+            CHECK(bad(a.b) && why=="KN5_UNSUPPORTED_DDS");
+        }
+        a.b=source;set(a.b,d+112,0x200);
+        CHECK(bad(a.b) && why=="KN5_UNSUPPORTED_DDS");
+        a.b=source;set(a.b,d+84,0x32545844u); // premultiplied DXT2 is different
+        CHECK(bad(a.b) && why=="KN5_UNSUPPORTED_DDS");
+        a.b=source;set(a.b,d-4,239);
+        a.b.erase(a.b.begin()+static_cast<std::ptrdiff_t>(d+239));
+        CHECK(bad(a.b) && why=="KN5_UNSUPPORTED_DDS");
+        a.b=source;set(a.b,d+8,0x81007u);set(a.b,d+28,0);set(a.b,d+108,0x1000u);
+        set(a.b,d-4,192);
+        a.b.erase(a.b.begin()+static_cast<std::ptrdiff_t>(d+192),
+                  a.b.begin()+static_cast<std::ptrdiff_t>(d+240));
+        CHECK(ParseExternalKn5(a.b.data(),a.b.size(),parsed,why));
+        CHECK(parsed.textures.at(parsed.meshes[0].material).mips==1 && !a.b[d+28]);
     }
     CHECK(bad(Fixture(5,false,true).b));
     CHECK(bad(Fixture(6,false,false,"missing.dds").b));

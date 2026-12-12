@@ -1,0 +1,21 @@
+{
+  "task_id": "EXT16-014-AC-DISPLAY-AUDIT",
+  "attempt": 1,
+  "lane": "Isolated original KN5 cockpit + Windows car manager",
+  "target_branch": "vr-ferrari16-ac-manager-20261212",
+  "base_head": "c364c2d7e6deab483f4ace7ffcb7d444d2fb281b",
+  "audit": "Three independent Astra 6.3 Extra High reviews: asset ingest/gauges, stereo draw and reset, and Windows manager/launcher.",
+  "reproduced": [
+    "Healthy cockpit loaded DAMAGE_GLASS and non-underscore damage children; damaged geometry could falsely satisfy intact-window coverage.",
+    "Valid KN5 embedded BC2/DXT3 rejected before model upload. Add bounded KN5-only DDS admission and matching D3D9 upload; no change to OVC acceptance.",
+    "Manager could accept a mixed installed DLL/host/launcher because preparation marker did not attest installed hashes. Bind to the installer receipt; surface game START failure."
+  ],
+  "software_evidence": [
+    "1,814 parser checks including 1,439 truncations; native worker checks for both KN5 revisions and standard ACD/LUT, legacy OVC, 30 ID routes.",
+    "Integrated actual source path from manager selection through loader, DDS/VB/IB and both draw paths: 40 fixture scenarios, 320 simulated stereo pairs, 40 right-glass vetoes with reset reupload. D3D mocked; frames not observed on a headset.",
+    "Windows only exact gate includes actual WinForms to launcher subprocess with inert fixture, not retail game, plus package verification and rollback."
+  ],
+  "runtime_validation": "UNTESTED",
+  "scope_exclusions": "Real KN5 models and Quest 3/VDXR optics, external/AI camera slots, encrypted models, CSP, skinned/deforming models, digital-only speed/RPM profiles, non-DDS diffuse and AC physics.",
+  "next_action": "Require four exact result-SHA CI checks. Verify matching archive roles and hashes. Test privately on clean v0.03, F50 first, both eye views, windshield and live gauges; report source=KN5 or the fallback reason."
+}

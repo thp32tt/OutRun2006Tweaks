@@ -1,0 +1,187 @@
+"""Actual worker -> EnsureGpu (staging levels/mesh) -> DrawNativeScene, using in-memory D3D9."""
+from pathlib import Path
+import re, subprocess, tempfile, sys
+root=Path(__file__).resolve().parents[1]
+game=(Path(sys.argv[1]) if len(sys.argv)>1 else root)/"src/vr/game"
+gpu=(game/"dino_external_d3d9.hpp").read_text()
+def between(s,a,b): return s[s.index(a):s.index(b,s.index(a))]
+tests=root/'tests'
+draw=(tests/'r7_external_vehicle_stage_transport_test.py').read_text().split('# Execute the entire real DrawNativeScene')[1].split("'''")
+worker=(tests/'external_car_kn5_worker_test.py').read_text().split('test = r')[1].split("'''")
+asset=(game.parents[2]/'tests/external_car_kn5_test.cpp').read_text()
+fixture=between(asset,"namespace {","unsigned checks=0;")+"}\n"
+shader=(game/"dino_external_pbr_shader.hpp").read_text()
+pbr=shader[shader.index("    template<class Current>\n    HRESULT SetWorldGuarded("):shader.rindex("\n};")]
+# Include the real owner from the managed path contract through the entire draw member.
+owner=between(gpu,"template<std::size_t N>\ninline const wchar_t* Kn5LaunchValue","\ninline GpuOwner& GlobalGpu()")
+owner=owner.replace(between(owner,"    static bool ReadFile(","    template<class Current>"),worker[5][worker[5].index("    static bool ReadFile("):])
+owner=owner.replace(between(owner,"    bool BuildSidecarPath(","    bool EnsureLoaded()"),between(worker[5],"    bool BuildSidecarPath(","    static bool ReadFile("))
+owner=owner.replace(between(owner,"    bool Installed()","    bool SafeFloorLift("),"")
+names=sorted(set(re.findall(r"\bD3D(?:RS_|TS_|ZB_|CMP_|BLENDOP_|BLEND_|COLORWRITEENABLE_|VBF_|FILL_|CULL_|SAMP_|TADDRESS_|TEXF_|TSS_|TA_|TOP_|TTFF_|FVF_|SBT_|PT_|FMT_|POOL_|USAGE_)\w+",owner+pbr))|{'D3DFMT_DXT3'})
+enums="enum : unsigned { "+",".join(f"{name}={i+1}" for i,name in enumerate(names))+" };"
+mock=draw[3].replace("struct Resource {unsigned refs=0,id=0;void Release(){assert(refs);--refs;}};",r"""
+using D3DFORMAT=unsigned;
+struct D3DLOCKED_RECT {int Pitch=0;void* pBits=nullptr;};
+struct Resource {
+ unsigned refs=0,id=0,format=0;std::vector<std::uint8_t> buf{};std::vector<std::vector<std::uint8_t>> levels{};
+ std::vector<int> pitch{};bool locked=false;
+ void Release(){assert(refs&&!locked);--refs;}
+ int Lock(unsigned off,unsigned bytes,void** data,unsigned){assert(!locked&&off==0&&bytes==buf.size());*data=buf.data();locked=true;return S_OK;}
+ int Unlock(){assert(locked);locked=false;return S_OK;}
+ int LockRect(unsigned i,D3DLOCKED_RECT* dest,void*,unsigned){assert(!locked);*dest={pitch.at(i),levels.at(i).data()};locked=true;return S_OK;}
+ int UnlockRect(unsigned){return Unlock();}
+};
+""").replace(' Physical p{};Resource fvfDecl',r"""
+ unsigned allocations=0,failAt=0,blocksUpdated=0;
+ std::array<Resource,256> staged{};
+ int make(Resource** r){
+  assert(*r==nullptr);if(++allocations==failAt)return E_FAIL;
+  *r=&staged.at(allocations);(*r)->refs=1;(*r)->id=allocations;return S_OK;
+ }
+ int CreateTexture(unsigned w,unsigned h,unsigned mips,unsigned,D3DFORMAT fmt,unsigned,Resource** r,void*){
+  if(FAILED(make(r)))return E_FAIL;
+  auto& t=**r;t.format=fmt;
+  for(unsigned i=0;i<mips;++i){
+   const int row=fmt==D3DFMT_A8R8G8B8?4*w:((w+3)/4)*(fmt==D3DFMT_DXT1?8:16);
+   const int rows=fmt==D3DFMT_A8R8G8B8?h:(h+3)/4;
+   t.pitch.push_back(row+8);t.levels.emplace_back((row+8)*rows,0xdd);
+   w=std::max(1u,w/2);h=std::max(1u,h/2);
+  }return S_OK;
+ }
+ int UpdateTexture(Resource* a,Resource* b){
+  assert(a->format==b->format&&!a->locked&&a->levels.size()==b->levels.size());
+  b->levels=a->levels;++blocksUpdated;return S_OK;
+ }
+ int CreateVertexBuffer(unsigned bytes,unsigned,unsigned,unsigned,Resource** r,void*){
+  if(FAILED(make(r)))return E_FAIL;
+  (*r)->buf.resize(bytes);return S_OK;
+ }
+ int CreateIndexBuffer(unsigned bytes,unsigned,unsigned fmt,unsigned,Resource** r,void*){
+  assert(fmt==D3DFMT_INDEX16);return CreateVertexBuffer(bytes,0,0,0,r,nullptr);
+ }
+ Physical p{};Resource fvfDecl""")
+mock+=r"""
+ enum class Preparation {Pending,Ready};
+ void Release(){}
+ static void Prewarm(){assert(false);}
+ Preparation Ensure(IDirect3DDevice9*){assert(false);return Preparation::Pending;}
+"""+pbr+draw[5]+r"""
+bool FixedFunctionExternalStereoProbeActive(){return true;}
+"""
+src=draw[1]+worker[1]+'\n#include "external_car_mesh_upload.hpp"\n'+fixture+enums+mock+owner+"\n}\n"+r"""
+struct Capture {
+ IDirect3DDevice9* d;GpuOwner* owner;unsigned eye,gear,paintFormat;std::uint64_t gen;
+ unsigned paint=0,glass=0,ink=0,animated=0;bool failRight=false;std::vector<D3DMATRIX> transforms{};
+ bool active(){return owner->CandidateResourceCurrent(d,FerrariModelSlot::GenericId,17,gen,9);}
+ IsolatedEyeRaster raster(){
+  return {this,[](void* x) noexcept {return static_cast<Capture*>(x)->active();},
+               [](void* x) noexcept {return static_cast<Capture*>(x)->active();},
+    [](void* x,UINT v,UINT n,void* mat,IsolatedEyeRaster::MaterialCheck check) noexcept -> HRESULT {
+     auto& c=*static_cast<Capture*>(x);auto& p=c.d->p;
+     assert(c.active()&&check&&check(mat)&&!p.vs&&!p.ps&&p.vb&&p.ib&&p.tex[0]);
+     assert(p.vb->buf.size()==sizeof(Vertex)*v&&p.ib->buf.size()==n*3u*2u);
+     for(unsigned i=0;i<n*3u;++i)assert(U16(p.ib->buf.data()+i*2)<v);
+     assert(p.matrix[D3DTS_VIEW].m[3][0]==(c.eye?.032f:-.032f));
+     const auto w=p.matrix[D3DTS_WORLD];c.transforms.push_back(w);
+     auto& t=*p.tex[0];auto& bytes=t.levels[0];
+     const bool transparent=p.raster[D3DRS_ALPHABLENDENABLE]==TRUE;
+     assert(p.raster[D3DRS_ZWRITEENABLE]==(transparent?FALSE:TRUE));
+     assert(p.raster[D3DRS_SRCBLEND]==D3DBLEND_SRCALPHA&&p.raster[D3DRS_DESTBLEND]==D3DBLEND_INVSRCALPHA);
+     if(transparent){assert(t.format==D3DFMT_A8R8G8B8&&bytes[3]==10&&v==3&&n==1);++c.glass;}
+     else if(t.format==D3DFMT_A8R8G8B8){
+      assert(U32(bytes.data())==0xffff8018u);
+      unsigned dots=0;for(auto row:Kn5GearDetail::Pixels[c.gear])for(int i=0;i<3;++i)dots+=(row>>i)&1;
+      assert(n==2*dots);++c.ink;
+     }else{
+      assert(t.format==c.paintFormat&&n==1&&v==3);
+      if(t.format==D3DFMT_DXT1)assert(bytes[0]==0x55&&bytes[8]==0xdd);
+      else{
+       assert(t.levels.size()==4);
+       unsigned counter=1;for(unsigned i=0;i<4;++i)for(unsigned row=0;row<(i?1u:2u);++row){
+        const unsigned end=i?16u:32u;
+        for(unsigned j=0;j<end;++j)assert(t.levels[i][t.pitch[i]*row+j]==counter++);
+        assert(t.levels[i][t.pitch[i]*row+end]==0xdd);
+       }
+       assert(counter==113);
+      }
+      ++c.paint;if(w.m[0][1]!=0.f)++c.animated;
+     }
+     return c.failRight&&c.eye&&transparent?E_FAIL:S_OK;
+    }};
+ }
+};
+int main(int argc,char** argv){
+ assert(argc==2);game=argv[1];
+ auto dir=game/"ExternalCars"/"AssettoCorsa"/"Cars"/"MyCar";fs::create_directories(dir/"data");
+ selectedSlot=L"2";selectedCar=L"MyCar";mode=L"1";
+ unsigned cases=0,pairs=0;
+ for(unsigned version:{5u,6u})for(bool digital:{false,true})for(bool dxt3:{false,DXT3_PRESENT}){
+  GaugeFixture g(version);
+  DXT3_REWRITE
+  std::ofstream(dir/"data"/"analog_instruments.ini")<<g.analog;
+  std::ofstream(dir/"data"/"digital_instruments.ini")<<(digital?g.digital:"");
+  std::ofstream(dir/"MyCar.kn5",std::ios::binary).write(reinterpret_cast<const char*>(g.b.data()),g.b.size());
+  for(unsigned fail:{0u,1u,2u,7u,8u}){
+   IDirect3DDevice9 d;Resource stock{0,200};d.p.vb=d.p.ib=d.p.vs=d.p.ps=d.p.decl=&stock;
+   d.p.tex={&stock,nullptr,&stock};d.p.freq={3,4};const auto before=d.p;
+   auto slot=FerrariModelSlot::GenericId;
+   {GpuOwner body;assert(body.SelectSidecar(slot,17)&&body.SelectionMatches(slot,2));
+    float lift=0;reads=0;
+    assert(!body.SafeFloorLift(0,lift));
+    for(int n=0;n<5000&&!body.SafeFloorLift(0,lift);++n)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    assert(body.Loaded()&&lift==.035f&&body.UsesKn5Cockpit()&&reads==1);
+    d.failAt=fail;
+    auto upload=[&](){
+     for(unsigned step=0;step<40;++step){
+      const bool ok=body.EnsureResources(&d);
+      assert(body.ReadyForCandidateSeed(&d,slot,17)==ok);
+      if(ok)return true;
+     }return false;
+    };
+    if(fail){
+      assert(!upload()&&d.allocations==fail&&std::string(body.PreparationName())=="FAILED");
+      assert(std::string(body.LastLoadFailureName())==(fail<=2?"ALBEDO_DDS_UPLOAD_FAILED":"GPU_MESH_ALLOCATION_FAILED"));
+      for(auto& r:d.staged)assert(!r.refs&&!r.locked);
+      body.OnDeviceReset();
+    }
+    assert(upload()&&body.HasGlassMeshes()&&body.AllowIsolatedCandidateSeed(9));
+    assert(std::string(body.MaterialModeName())=="FIXED_FN_ALBEDO_ONLY");
+    auto gen=body.CandidateResourceGeneration(&d,slot,17);assert(gen);
+    for(unsigned gear=0;gear<=8;++gear){
+     auto displayed=gear%8;auto telemetry=SanitizeDashboardTelemetry(112.5f,3100,displayed);
+     assert(body.Kn5DashboardReady(telemetry));
+     Capture a{&d,&body,0,displayed,dxt3?D3DFMT_DXT3:D3DFMT_DXT1,gen},b=a;
+     b.eye=1;b.failRight=gear==8;
+     for(auto phase:{IsolatedMeshPass::OpaqueOnly,IsolatedMeshPass::GlassOnly})for(auto* c:{&a,&b}){
+      D3DMATRIX world{},view{},proj{};
+      for(unsigned i=0;i<4;++i)world.m[i][i]=view.m[i][i]=proj.m[i][i]=1;
+      world.m[3][1]=lift;view.m[3][0]=c->eye?.032f:-.032f;proj.m[2][3]=-1.f;
+      auto raster=c->raster();
+      auto result=body.DrawNativeScene(&d,world,view,proj,telemetry,0,12,7,0,&raster,phase);
+      const bool expected=!(b.failRight&&c==&b&&phase==IsolatedMeshPass::GlassOnly);
+      assert(result.isolatedEyeComplete==expected&&result.receipt.stateRestored&&!result.receipt.stateMayBeDirty&&before.Same(d.p));
+      assert(!stock.refs&&!d.fvfDecl.refs);
+     }
+     for(auto* c:{&a,&b})assert(c->paint==3&&c->animated==2&&c->glass==1&&c->ink==digital);
+     assert(a.transforms.size()==b.transforms.size()&&!memcmp(a.transforms.data(),b.transforms.data(),a.transforms.size()*sizeof(D3DMATRIX)));
+     if(gear<8)++pairs;
+    }
+    assert(!body.AllowIsolatedCandidateSeed(10));
+    body.OnDeviceReset();assert(!body.CandidateResourceCurrent(&d,slot,17,gen,9));
+    for(auto& r:d.staged)assert(!r.refs&&!r.locked);
+    assert(upload()&&reads==1&&body.AllowIsolatedCandidateSeed(10)&&body.CandidateResourceGeneration(&d,slot,17)!=gen);
+   }
+   for(auto& r:d.staged)assert(!r.refs&&!r.locked);
+   ++cases;
+  }
+ }
+ std::cout<<"KN5_ACTUAL_OWNER_UPLOAD_TO_DRAW_PASS "<<cases<<" scenarios, "<<pairs<<" mock stereo pairs, "<<cases<<" right glass vetoes, device reset reupload OK\n";
+}
+"""
+dxt='void useDxt3(' in fixture
+src=src.replace('false,DXT3_PRESENT','false,true' if dxt else 'false').replace('DXT3_REWRITE','if(dxt3)useDxt3(g);' if dxt else '')
+with tempfile.TemporaryDirectory() as tmp:
+    cpp=Path(tmp)/'kn5stereo.cpp';exe=cpp.with_suffix('')
+    cpp.write_text(src)
+    subprocess.run(['g++','-std=c++17','-O1','-Wall','-Wextra','-Werror','-pedantic','-pthread','-I',str(game),str(cpp),'-o',str(exe)],check=True)
+    subprocess.run([str(exe),tmp],check=True)

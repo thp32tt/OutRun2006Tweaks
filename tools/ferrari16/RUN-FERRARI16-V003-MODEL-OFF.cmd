@@ -84,6 +84,8 @@ if exist "%OUTRUN_VR_HOST%" (
  powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "Start-Process -FilePath $env:OUTRUN_VR_HOST -WorkingDirectory $env:OUTRUN_VR_ROOT -WindowStyle Hidden" >nul 2>&1
 )
 
+rem A missing optional prewarm must not leave a stale failure for START.
+ver >nul
 start "" "%~dp0OR2006C2C.exe" ^
  -VR.Enabled=true ^
  -VR.HmdlessDebugMode=0 ^
@@ -139,6 +141,8 @@ start "" "%~dp0OR2006C2C.exe" ^
  -VR.F50ExternalModel=false ^
  -VR.ExternalFerrariNativeCallbackReplacement=false ^
  -VR.ExternalFerrariDiag=false
+if errorlevel 1 exit /b 90
+if not errorlevel 0 exit /b 90
 exit /b 0
 
 :CHECK_HOST

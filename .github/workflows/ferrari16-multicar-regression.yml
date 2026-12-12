@@ -32,6 +32,7 @@ jobs:
           /tmp/external-car-kn5-acd
           python3 tests/external_car_kn5_worker_test.py
           python3 tests/ac_kn5_diagnostic_route_test.py
+          python3 tests/kn5_stereo_upload_smoke.py
       - name: Run read-only OVC header, CRC, asset-layout and corruption smoke
         shell: bash
         run: |

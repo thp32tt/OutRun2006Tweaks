@@ -1,5 +1,6 @@
 """Exercise the real manager against an isolated synthetic copy. No game launch."""
 import ast
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,14 @@ CARS = next(ast.literal_eval(t.value) for t in
 
 
 class ManagerFiles(unittest.TestCase):
+    def test_real_vr_launch_does_not_mask_start_failure(self):
+        for name in (AC, STOCK):
+            source = (ROOT/name).read_text(encoding='ascii')
+            vr = source.split('\n:MODE_VR\n', 1)[1]
+            start = vr.split('start "" "%~dp0OR2006C2C.exe"', 1)[1]
+            self.assertEqual(start.split('\nexit /b 0', 1)[0].splitlines()[-2:],
+                             ['if errorlevel 1 exit /b 90', 'if not errorlevel 0 exit /b 90'])
+
     def test_fixed_wrapper(self):
         self.assertTrue((ROOT/PS).read_bytes().startswith(b'\xef\xbb\xbf'), 'PS5.1 Korean source requires BOM')
         wrapper = (ROOT/WRAPPER).read_text(encoding='ascii').lower()
@@ -59,6 +68,19 @@ class ManagerSelection(unittest.TestCase):
         (self.other/'other.kn5').write_bytes(b'fixture')
         (self.other/'data.acd').write_bytes(b'fixture')
         self.receipt = self.game/'receipt.txt'
+
+        self.backup = self.game/'FERRARI16_BACKUP_20261212_000000_0000_12345678'
+        self.backup.mkdir()
+        self.write_install_receipt()
+
+    def write_install_receipt(self):
+        def digest(name):
+            return hashlib.sha256((self.game/name).read_bytes()).hexdigest()
+        receipt = dict(Schema=1, Purpose='FERRARI16_ISOLATED_ROLLBACK', TestRoot=str(self.game),
+            MarkerSha256=digest(self.marker.name), SourceSha='a'*40,
+            PatchedDll=digest('dinput8.dll'), PatchedHost=digest('outrun-vr-host.exe'),
+            Launchers={name:digest(name) for name in (PS, AC, STOCK)})
+        (self.backup/'manifest.json').write_text(json.dumps(receipt), encoding='utf-8-sig')
 
     def run_ps(self, *args, script=PS, ok=True):
         flags = ['-STA'] if os.name == 'nt' else []
@@ -125,6 +147,26 @@ class ManagerSelection(unittest.TestCase):
         self.run_ps('-List',ok=False)
         self.assertFalse(self.receipt.exists())
 
+    def test_mixed_install_must_not_report_ready(self):
+        args = ('-Car', 'other', '-Slot', '28')
+        # A stale backup from an earlier install must not shadow a valid one.
+        old = self.game/'FERRARI16_BACKUP_000'
+        old.mkdir()
+        (old/'manifest.json').write_bytes(b'incomplete')
+        self.run_ps(*args)
+        for name in ('dinput8.dll', 'outrun-vr-host.exe', AC, STOCK, self.marker.name):
+            with self.subTest(name=name):
+                path = self.game/name
+                original = path.read_bytes()
+                try:
+                    path.write_bytes(original + b' ')
+                    self.run_ps(*(['-Stock'] if name == STOCK else args), ok=False)
+                finally:
+                    path.write_bytes(original)
+        self.backup.rename(self.game/'unrelated')
+        self.run_ps(*args, ok=False)
+        self.assertFalse(self.receipt.exists())
+
     def test_all_slots_and_child_only_environment(self):
         fixture = self.game/'probe.ps1'
         fixture.write_text(r'''
@@ -155,6 +197,7 @@ if($env:OUTRUN_VR_ASSETTO_KN5_SLOT -ne '999' -or $env:OUTRUN_VR_ASSETTO_KN5_CAR 
         self.assertEqual(self.receipt.read_text().strip(), STOCK + ':vr:::')
         self.receipt.unlink()
         (self.game/AC).write_text('@exit /b 87\n')
+        self.write_install_receipt()
         self.run_ps('-Car','other','-Slot','0','-Launch', ok=False)
         (self.catalog/'aaa_incomplete').mkdir()
         probe = self.game/'show.ps1'
@@ -171,6 +214,71 @@ try {
 ''',encoding='ascii')
         self.assertIn(b'FORM_PASS', self.run_ps(script=probe.name))
         self.assertFalse(self.receipt.exists())
+
+    @unittest.skipUnless(os.name == 'nt', 'WinForms, CMD and .NET Framework require Windows')
+    def test_windows_click_through_real_launchers(self):
+        # No game, headset or assets. Only the final EXEs are inert probes: the
+        # WinForms click handlers, preflight, tasklist and both CMDs are real.
+        csc = Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework/v4.0.30319/csc.exe'
+        probe = self.base/'receipt.cs'
+        probe.write_text(r'''
+using System;
+using System.Collections.Generic;
+using System.IO;
+class Receipt {
+    static void Main(string[] args) {
+        if (args.Length == 0) return;  // Optional host prewarm, no hardware.
+        var lines = new List<string>(args);
+        foreach (var name in new[] {"LAUNCH", "ASSETTO_KN5_CAR", "ASSETTO_KN5_SLOT",
+                "ASSETTO_KN5_TEST", "EXTERNAL_FIXED_FUNCTION_TEST", "EXTERNAL_PBR_STEREO_TEST"})
+            lines.Add(name + "=" + Environment.GetEnvironmentVariable("OUTRUN_VR_" + name));
+        File.WriteAllLines("receipt.partial", lines);
+        File.Move("receipt.partial", "receipt.txt");
+    }
+}
+''',encoding='ascii')
+        exe = self.game/'OR2006C2C.exe'
+        subprocess.run([str(csc), '/nologo', '/target:winexe', '/out:'+str(exe), str(probe)],
+                       cwd=self.base, timeout=30, check=True)
+        shutil.copyfile(exe, self.game/'outrun-vr-host.exe')
+        for name in (AC, STOCK):
+            shutil.copyfile(ROOT/name, self.game/name)
+        self.write_install_receipt()
+        script = self.game/'click.ps1'
+        script.write_text(r'''
+param([string]$Button, [int]$Index)
+$ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'MANAGE-ASSETTO-CARS.ps1') -List | Out-Null
+$f=New-ManagerForm
+try {
+    $f.Opacity=0
+    $f.ShowInTaskbar=$false
+    $f.Show()
+    $f.Controls['Cars'].SelectedItem='other'
+    $f.Controls['Slots'].SelectedIndex=$Index
+    $f.Controls[$Button].PerformClick()
+    $path=Join-Path $PSScriptRoot 'receipt.txt'
+    for($i=0; $i -lt 100 -and !(Test-Path -LiteralPath $path); $i++){Start-Sleep -Milliseconds 50}
+    if(!(Test-Path -LiteralPath $path)){throw $f.Controls['Status'].Text}
+    Wait-Process -Name OR2006C2C,outrun-vr-host -Timeout 5 -ErrorAction SilentlyContinue
+} finally {$f.Dispose()}
+''',encoding='ascii')
+        for button, index, slot in [('Play', 0, '0'), ('Play', 15, '28'), ('Stock', 2, '')]:
+            with self.subTest(button=button, slot=slot):
+                self.run_ps(button, str(index), script=script.name)
+                lines = self.receipt.read_text(encoding='utf-8-sig').splitlines()
+                self.receipt.unlink()
+                enabled = 'true' if slot else 'false'
+                for value in ('LAUNCH=1', '-VR.Enabled=true', '-VR.Stereo=true',
+                              '-VR.ExternalFerrariTest='+enabled,
+                              '-VR.ExternalFerrariNativeCallbackReplacement='+enabled,
+                              'ASSETTO_KN5_CAR=' + ('other' if slot else ''),
+                              'ASSETTO_KN5_SLOT='+slot, 'ASSETTO_KN5_TEST='+('1' if slot else ''),
+                              'EXTERNAL_FIXED_FUNCTION_TEST='+('1' if slot else '0'),
+                              'EXTERNAL_PBR_STEREO_TEST=0'):
+                    self.assertIn(value, lines)
+                actual = [arg for arg in lines if arg.startswith('-VR.ExternalFerrariTestCarId=')]
+                self.assertEqual(actual, ['-VR.ExternalFerrariTestCarId='+slot] if slot else [])
 
 
 if __name__ == '__main__':

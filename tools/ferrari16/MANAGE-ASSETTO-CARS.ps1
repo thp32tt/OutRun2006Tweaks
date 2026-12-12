@@ -43,6 +43,32 @@ function Assert-ManagerCopy {
     }
 }
 
+# The marker proves the copy was prepared, not that this DLL/host/launcher
+# combination is still installed. Use only fixed paths, never paths in a receipt.
+function Assert-ManagerInstall([string]$Launcher) {
+    $hash=@{}
+    $self='MANAGE-ASSETTO-CARS.ps1'
+    foreach($name in '.ferrari16-isolated.json','dinput8.dll','outrun-vr-host.exe',$self,$Launcher){
+        $item=Get-ManagerEntry (Join-Path $ManagerRoot $name) $false
+        $hash[$name]=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    foreach($dir in Get-ChildItem -LiteralPath $ManagerRoot -Filter 'FERRARI16_BACKUP_*' -Directory -Force){
+        if($dir.Attributes -band [IO.FileAttributes]::ReparsePoint){continue}
+        try {
+            $item=Get-ManagerEntry (Join-Path $dir.FullName 'manifest.json') $false
+            if(!$item.Length -or $item.Length -gt 64KB){continue}
+            $b=Get-Content -LiteralPath $item.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            if($b -is [pscustomobject] -and $b.Schema -eq 1 -and
+               'FERRARI16_ISOLATED_ROLLBACK' -ceq $b.Purpose -and $ManagerRoot -eq $b.TestRoot -and
+               $b.SourceSha -cmatch '^[a-f0-9]{40}$' -and
+               $hash['.ferrari16-isolated.json'] -ceq $b.MarkerSha256 -and
+               $hash['dinput8.dll'] -ceq $b.PatchedDll -and $hash['outrun-vr-host.exe'] -ceq $b.PatchedHost -and
+               $hash[$self] -ceq $b.Launchers.$self -and $hash[$Launcher] -ceq $b.Launchers.$Launcher){return}
+        }catch{continue} # An older, incomplete backup must not hide a current receipt.
+    }
+    throw '설치 기록과 실행 파일이 일치하지 않습니다. 백업 폴더를 보관하고 새 테스트 사본에 같은 패키지를 설치하세요.'
+}
+
 function Get-ManagerCatalog([switch]$Create) {
     Assert-ManagerCopy
     $p=$ManagerRoot
@@ -114,11 +140,11 @@ function New-ManagerProcess([string]$Leaf,[string]$Id,[switch]$Stock) {
         }
     }
     if($Stock){
-        $null=Get-ManagerEntry (Join-Path $ManagerRoot 'RUN-FERRARI16-V003-MODEL-OFF.cmd') $false
+        Assert-ManagerInstall 'RUN-FERRARI16-V003-MODEL-OFF.cmd'
         $p.Arguments='/d /v:off /c .\RUN-FERRARI16-V003-MODEL-OFF.cmd vr'
     }else{
         Assert-ManagerCar $Leaf $Id
-        $null=Get-ManagerEntry (Join-Path $ManagerRoot 'RUN-FERRARI16-V003-PBR-TRACE.cmd') $false
+        Assert-ManagerInstall 'RUN-FERRARI16-V003-PBR-TRACE.cmd'
         $child['OUTRUN_VR_ASSETTO_KN5_CAR']=$Leaf
         $child['OUTRUN_VR_ASSETTO_KN5_SLOT']=$Id
         $p.Arguments='/d /v:off /c .\RUN-FERRARI16-V003-PBR-TRACE.cmd ac-kn5-manager'
@@ -131,6 +157,7 @@ function Start-ManagerChild($Info) {
     $proc=[Diagnostics.Process]::Start($Info)
     try {
         if(!$proc.WaitForExit(30000)){throw '실행 확인이 지연됩니다. 다시 누르기 전에 게임 상태를 확인하세요.'}
+        if($proc.ExitCode -eq 90){throw '게임 실행에 실패했습니다. 게임 실행 파일과 폴더 권한을 확인하세요.'}
         if($proc.ExitCode -ne 0){
             throw "실행 거부 ($($proc.ExitCode)). 기존 게임과 VR 호스트를 닫고 콘솔 메시지를 확인하세요."
         }

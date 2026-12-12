@@ -20,7 +20,7 @@ constexpr unsigned DdsSize=11136;
 constexpr std::size_t MaxSidecarBytes=128u*1024u*1024u;
 constexpr std::size_t MaxGpuPayloadBytes=112u*1024u*1024u;
 constexpr unsigned MaxGroups=512,MaxMaterials=128,MaxVertices=1000000,MaxTriangles=2000000;
-enum class TextureFormat : std::uint8_t { DXT1,DXT5,ARGB32 };
+enum class TextureFormat : std::uint8_t { DXT1,DXT5,ARGB32,DXT3 };
 struct Vertex {float x,y,z,nx,ny,nz,u,v;};
 static_assert(sizeof(Vertex)==32,"Dino fixed function vertex stride");
 struct Mesh {
@@ -105,7 +105,9 @@ inline unsigned Crc32(const std::uint8_t* p,std::size_t size) noexcept {
     for(std::size_t i=0;i<size;++i)c=(c>>8)^OvcCrc32Table[(c^p[i])&0xffu];
     return ~c;
 }
-inline bool ParseDds(const std::uint8_t* d,std::size_t size,Texture& out,bool legacy) {
+enum class DdsSource { Ovc,Kn5 };
+inline bool ParseDds(const std::uint8_t* d,std::size_t size,Texture& out,bool legacy,
+                     DdsSource source=DdsSource::Ovc) {
     if(!d || size<128 || std::memcmp(d,"DDS ",4)!=0 ||
        U32(d+4)!=124 || U32(d+76)!=32 || U32(d+12)==0 || U32(d+16)==0)
         return false;
@@ -126,6 +128,16 @@ inline bool ParseDds(const std::uint8_t* d,std::size_t size,Texture& out,bool le
     unsigned blockBytes=0;
     if(U32(d+84)==0x31545844u) {format=TextureFormat::DXT1;blockBytes=8;}
     else if(U32(d+84)==0x35545844u) {format=TextureFormat::DXT5;blockBytes=16;}
+    else if(source==DdsSource::Kn5 && !legacy && U32(d+84)==0x33545844u) {
+        // Native BC2, explicit alpha (not premultiplied DXT2). The existing
+        // OVC profiles must not silently acquire a new accepted format.
+        const auto flags=U32(d+8);
+        if((flags&0x100fu)!=0x1007u || U32(d+80)!=4u ||
+           !(U32(d+108)&0x1000u) || U32(d+112)!=0u || width<4u || height<4u ||
+           ((flags&0x80000u) && U32(d+20)!=(width/4u)*(height/4u)*16u))
+            return false;
+        format=TextureFormat::DXT3;blockBytes=16;
+    }
     else if(U32(d+84)==0 && U32(d+88)==32 &&
             U32(d+92)==0x00ff0000u && U32(d+96)==0x0000ff00u &&
             U32(d+100)==0x000000ffu && U32(d+104)==0xff000000u) {

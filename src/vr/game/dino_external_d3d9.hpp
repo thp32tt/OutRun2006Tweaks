@@ -255,9 +255,10 @@ class GpuOwner final {
         if(aoLuminance&&texture.format!=TextureFormat::ARGB32)return false;
         const D3DFORMAT format=aoLuminance?D3DFMT_L8:
             texture.format==TextureFormat::DXT1?D3DFMT_DXT1:
+            texture.format==TextureFormat::DXT3?D3DFMT_DXT3:
             texture.format==TextureFormat::DXT5?D3DFMT_DXT5:D3DFMT_A8R8G8B8;
         const unsigned blockBytes=texture.format==TextureFormat::DXT1?8u:
-            texture.format==TextureFormat::DXT5?16u:0u;
+            (texture.format==TextureFormat::DXT3 || texture.format==TextureFormat::DXT5)?16u:0u;
         IDirect3DTexture9* staging=nullptr;
         if(FAILED(dev->CreateTexture(texture.width,texture.height,texture.mips,0,
                                      format,D3DPOOL_SYSTEMMEM,&staging,nullptr))||!staging||!current()) {

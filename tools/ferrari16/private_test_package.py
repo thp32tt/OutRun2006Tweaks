@@ -39,7 +39,7 @@ no original PMT and no third-party KN5/GLB/OVC/DDS models.
 
 [AC 차량 관리자] Windows PowerShell 5.1
 아래 설치 절차대로 깨끗한 v0.03 테스트 사본을 만들고 설치하세요. 공식 게임 폴더에는 설치하지 마세요.
-테스트 사본에서 OPEN-ASSETTO-MANAGER.cmd를 더블클릭하고 '모델 폴더 열기'를 누르세요.
+테스트 사본에서 OPEN-ASSETTO-MANAGER.cmd를 더블클릭하고 '차량 폴더 열기'를 누르세요.
 ExternalCars\AssettoCorsa\Cars 아래에 사용 권한이 있는 원본 차량 폴더들을 그대로 복사한 뒤 새로고침하세요.
 예: D:\OR-AC\ExternalCars\AssettoCorsa\Cars\my_f50\my_f50.kn5
 왼쪽에서 AC 모델, 오른쪽에서 대체할 아웃런 차량을 골라 VR로 실행한 뒤 게임에서 그 아웃런 차량을 고르세요.
@@ -51,7 +51,7 @@ ExternalCars\AssettoCorsa\Cars 아래에 사용 권한이 있는 원본 차량 �
 압축 푼 폴더에서 아래 예시 경로를 바꿔 실행하세요. D:\OR-AC는 아직 없는 경로여야 합니다.
   .\PREPARE-FERRARI16-ISOLATED.ps1 -SourceRoot 'D:\OR-v003' -TestRoot 'D:\OR-AC'
   .\INSTALL-FERRARI16-ISOLATED.ps1 -GameRoot 'D:\OR-AC'
-위 검증이 모두 성공한 경우에만 설치하세요. 백업 경로는 보관하세요.
+위 검증이 모두 성공한 경우에만 설치하세요. 백업 폴더는 이동하지 마세요. 관리자가 실행 전 설치 기록과 DLL·호스트·실행 파일을 대조합니다.
   .\INSTALL-FERRARI16-ISOLATED.ps1 -GameRoot 'D:\OR-AC' -Install
 
 사용 권한이 있는 아세토 코르사 차량 폴더 하나를 그대로 복사하세요. 차체와 계기판 OVC는 필요 없습니다.
