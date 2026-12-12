@@ -1,0 +1,47 @@
+{
+  "task_id": "EXT16-017-AC-FULL-MODEL-NATIVE",
+  "target_branch": "vr-ac-full-model-dec13-integration",
+  "base_head": "07276ab33fbf7dd5c3164991bb35152169597259",
+  "verified_plan_commit": "f885ee50bb397c6145b0083241779fbb185a1f9f",
+  "checkpoint": "C2_IMPLEMENT_IN_PROGRESS",
+  "lane": "Private full-player AC KN5, hostless 2D plus R26+HUD VR, native Windows package",
+  "attempt": 1,
+  "automation_validation": "PENDING_EXACT_CANDIDATE",
+  "runtime_validation": "UNTESTED",
+  "target_kst": "2026-12-13 evening (earliest interpretation, not a completion claim)",
+  "lanes": {
+    "render": {
+      "owner": "ac_full_runtime",
+      "branch": "vr-ferrari16-ac-allviews-runtime-20261213"
+    },
+    "launcher": {
+      "owner": "ac_native_zip",
+      "branch": "vr-ferrari16-ac-manager-native-20261213"
+    },
+    "logs": {
+      "owner": "astra_qa_ac",
+      "branch": "vr-ferrari16-ac-diagnostics-20261213"
+    },
+    "windows_qa": {
+      "owner": "astra_qa_field",
+      "branch": "qa-ac-full-player-win-20261213"
+    },
+    "ownership_review": {
+      "owner": "ac_native_ownership_review",
+      "mode": "independent read-only provenance and calls"
+    },
+    "assets_qa": {
+      "owner": "ac_real_asset_gate",
+      "mode": "legal local-asset validation, no asset redistribution"
+    }
+  },
+  "interfaces": {
+    "debug": "OUTRUN_AC_DEBUG=1 or unset; private AC-Logs per run",
+    "mode": "OUTRUN_AC_MODE=2D|VR",
+    "all_views": "OUTRUN_AC_ALL_VIEWS=1",
+    "compatibility": "existing OUTRUN_VR_ASSETTO_KN5_* manifest; 2D disables XR/runtime auto-enable/auto-host while preserving user configuration",
+    "startup": "00-START-AC.exe / native WinForms, precompiled; no end-user PowerShell"
+  },
+  "runtime_previous": "Direct v2 installed and manager opened 01:41 KST; DirectGPU not ready and zero VR frames with headset intentionally off. No proof of a KN5 failure in that run.",
+  "next_action": "Collect lane commits and executable tests; first integrate disjoint diagnostics/runtime, then launcher; test full ZIP fixture on exact Windows SHA and compare per-view coverage against physical/static route evidence. Resolve reproducible failures before repackage. Keep unsupported edges and real hardware separate."
+}
