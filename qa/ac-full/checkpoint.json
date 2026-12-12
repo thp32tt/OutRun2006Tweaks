@@ -1,0 +1,73 @@
+{
+  "task_id": "EXT16-017-AC-FULL-MODEL-NATIVE",
+  "lane": "windows_qa",
+  "target_branch": "qa-ac-full-player-win-20261213",
+  "base_head": "07276ab33fbf7dd5c3164991bb35152169597259",
+  "integration_branch": "vr-ac-full-model-dec13-integration",
+  "runtime_validation": "UNTESTED",
+  "scope": "Independent Windows hosted automation only. Synthetic x86 game/DLL and x64 host, valid synthetic KN5; no retail binaries, player assets or headset. No publication.",
+  "attempts": [
+    {
+      "attempt": 1,
+      "result_sha": "f7656633f2a6d1f373bcf5eaaa0bd37dd8d0066d",
+      "tested_source": "07276ab33fbf7dd5c3164991bb35152169597259",
+      "run": 49000706744,
+      "result": "EXPECTED_RED: old 2D and non-cockpit policies denied; 17/18 synthetic requests failed despite valid parsed model."
+    },
+    {
+      "attempt": 2,
+      "result_sha": "554d23b5b002600ffb29176cf0d7cb03df69fa86",
+      "tested_source": "5b6d87735aca82fc9462a1638a70566fa2af1084",
+      "run": 49001190806,
+      "job": 150718081793,
+      "result": "PASS 8 groups: opened WinForms and used CLI, Korean + shell metacharacters path, clean and legacy v2 simulation, cold load and host contract, rollback failure and guard cases."
+    },
+    {
+      "attempt": 3,
+      "result_sha": "5cd59541d608194b6b6453dbdcb1585519b7b605",
+      "tested_source": "47e2ccd048038fee09bb272c828cadc9f3dd3c9f",
+      "run": 49001413714,
+      "job": 150718812571,
+      "result": "PASS 9 groups, adds real 00-AC-MANAGER.exe WinForms controls: empty model blocked, refresh, 2D launch, debug ON VR, debug OFF stock."
+    },
+    {
+      "attempt": 4,
+      "result_sha": "8f01e4b2592c4ffd44f575c82ffd698dc7b130f8",
+      "tested_source": "47e2ccd048038fee09bb272c828cadc9f3dd3c9f",
+      "run": 49001582325,
+      "job": 150719353748,
+      "result": "RED: seven unsupported KN5 inputs accepted. Garbage, version 7, truncated, body under 36, over 128 MiB, wrong basename without LOD, wrong basename with blank LOD. Previous nine groups unchanged PASS."
+    },
+    {
+      "attempt": 5,
+      "result_sha": "1543893dd0f5568d2d984a8ce3dffdd25da92887",
+      "tested_source": "4733fa9e25216922239078456bec463b056efe03",
+      "run": 49001855333,
+      "job": 150720236696,
+      "result": "PASS 11 groups including seven formerly red invalid models; 32 live synthetic launches across 16 model slots and 2 modes, 30 retail-ID checks each, LOD_0 alternate and actual DDS override, both needles. Runtime draw not tested."
+    },
+    {
+      "attempt": 6,
+      "result_sha": "b46d45207e4a0887f8c193185c0648a324aaf454",
+      "tested_source": "6124ff68dc56816db06e055a9ba62cb45f05b303",
+      "run": 49002313117,
+      "job": 150721698202,
+      "result": "PASS 11 groups on integrated candidate. Real game diagnostic Begin() rows verified 2D/VR with log ON, absent OFF; fixture did not define build macro."
+    },
+    {
+      "attempt": 7,
+      "result_sha": "b3f63df6ffd83d4881835a4992738d119518b0e9",
+      "tested_source": "d74e614a4ed124bc8a16bd2b8b61cc7c5ce69861",
+      "run": 49002394462,
+      "jobs": [
+        150721963047,
+        150721962802
+      ],
+      "result": "PASS Windows 11 groups. UBSan real AcRenderMono and real AcMonoRaster / fake GPU: 222506f pre-fix reads=0 stock=8 draws=0; d74e614 reads=1 stock=2 draws=6; 30x3 supported game inputs, 30x2x2 theater preview inputs, seven owner denials and dirty-state quarantine. Does NOT cover clean-state partial retry or production build identity."
+    }
+  ],
+  "checkpoint": "awaiting_integrated_partial_and_build_identity_fixes",
+  "next_action": "Repin Windows and UBSan QA to exact combined SHA after mono partial quarantine and build identity fixes, verify terminal job status and linked logs. Keep untested graphics and headset scope separate.",
+  "automation_validation": "PENDING_LATEST_COMBINED_SHA",
+  "result_sha": "b3f63df6ffd83d4881835a4992738d119518b0e9"
+}
