@@ -1,0 +1,24 @@
+name: OutRun AC direct launch on an existing v0.03 copy
+on:
+  push:
+    branches: [qa-dec13-ac-vr1-direct]
+    paths: ['.github/workflows/vr-ac-vr1-direct.yml','qa/ac-direct/**']
+permissions:
+  contents: read
+jobs:
+  existing-copy-native:
+    runs-on: windows-2022
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qa
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 07276ab33fbf7dd5c3164991bb35152169597259
+          path: source
+          persist-credentials: false
+      - name: Run shipped batch on exact test-copy paths with a disposable Windows fixture
+        shell: cmd
+        run: python qa/qa/ac-direct/smoke_ac_direct.py source qa/qa/ac-direct
