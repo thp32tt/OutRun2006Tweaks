@@ -27,6 +27,7 @@ pre=r"""
 #include <array>
 #include <cassert>
 #include <cstdio>
+#include <cstdint>
 #define __stdcall
 using HRESULT=int; using DWORD=unsigned; using UINT=unsigned; using HWND=void*; using RGNDATA=int;
 struct RECT { int left,top,right,bottom; }; struct D3DVIEWPORT9{UINT X,Y,Width,Height; float MinZ,MaxZ;};
@@ -39,7 +40,19 @@ D3DCOLORWRITEENABLE_RED,D3DCOLORWRITEENABLE_GREEN,D3DCOLORWRITEENABLE_BLUE,D3DCO
 D3DRS_SCISSORTESTENABLE,D3DPT_TRIANGLESTRIP, FALSE=0, TRUE=1 };
 bool SUCCEEDED(int h){return h>=0;} bool FAILED(int h){return h<0;}
 namespace spdlog {template<class... T>void info(T...){} template<class... T>void warn(T...){}}
-namespace Settings { bool VRTelemetry=false; int SkyGlowFactor=2;
+std::uint64_t GetTickCount64(){return 0;}
+namespace OutRunVR::FieldSky {
+bool Enabled() noexcept { return false; }
+struct SampleBudget { bool Allow(std::uint64_t, std::uint64_t) noexcept { return false; } };
+template<class... T> void Write(const char*, T...) noexcept {}
+}
+namespace Settings { bool VRTelemetry=false;
+struct MockSkyGlowFactor {
+ int value=2;
+ int get() const {return value;}
+ operator int() const {return value;}
+ MockSkyGlowFactor& operator=(int next){value=next;return *this;}
+} SkyGlowFactor;
 struct { bool get(){return true;} } SkyGlowTwoStep; }
 enum class GameState {STATE_WARP,STATE_RESTART,STATE_GOAL,STATE_TIMEUP,STATE_LINK_TIMEUP,STATE_GIVEUP};
 namespace Game{int* current_mode=nullptr;}

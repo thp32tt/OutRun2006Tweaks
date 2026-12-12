@@ -1,0 +1,14 @@
+{
+  "taskId": "QUEST-V003-FIELD-DIAG-20261213",
+  "branch": "vr-quest-cockpit-v2-dec13-field-diag",
+  "baseSha": "9ec10a8e63462ab7981c00a5e7375780414aebad",
+  "publicReleaseControl": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+  "backend": "DX9Ex R26+HUD Quest v0.03",
+  "attempt": 1,
+  "observedHardwareBase": "Menu centering improved. Mid-race rewear camera offset persists; start/end sky flicker worsened. A frame-production gap was visible in the watchdog, but it did not prove optics, sky ownership, or the tested binary identity.",
+  "resultIdentity": "Resolve this isolated branch commit and verify both binary hashes from its exact GitHub Actions artifact.",
+  "scope": "Opt-in instrumentation only. Preserve release arguments, recenter behavior, sky selection, and eye rendering.",
+  "checkpoint": "C4_SOURCE_CANDIDATE",
+  "nextAction": "Run the GitHub General Test Build for the exact commit, verify its Windows game and host, assemble diagnostic overlay and run one Quest/VDXR race using the dedicated launcher.",
+  "runtimeValidation": "UNTESTED"
+}

@@ -26,6 +26,7 @@
 #include <cstring>
 #include <cwchar>
 #include <fstream>
+#include <filesystem>
 #include <sstream>
 #include <iostream>
 #include <stdexcept>
@@ -71,6 +72,49 @@
 
 namespace
 {
+    // Independent of normal Release logging; writes only during field captures.
+    struct R23FieldHostLog
+    {
+        std::ofstream sink;
+        unsigned rows = 0;
+        bool sampleSeen = false;
+        ULONGLONG nextPoseBaselineMs = 0;
+        unsigned poseBaselineRows = 0;
+        std::array<std::uint64_t, 9> sampleKey{};
+        R23FieldHostLog() noexcept
+        {
+            try
+            {
+                wchar_t enabled[2]{};
+                if (GetEnvironmentVariableW(L"OUTRUN_VR_FIELD_DIAG", enabled, 2) != 1 ||
+                    enabled[0] != L'1') return;
+                wchar_t directory[4096]{};
+                const auto n = GetEnvironmentVariableW(L"OUTRUN_VR_FIELD_DIAG_DIR", directory, 4096);
+                if (n == 0 || n >= 4096) return;
+                const std::filesystem::path root(directory);
+                if (!root.is_absolute()) return;
+                sink.open(root / L"field-host.log", std::ios::out | std::ios::app);
+                Row("start", OUTRUN_VR_BUILD_SHA);
+            }
+            catch (...) {} // A logging failure never stops rendering.
+        }
+        explicit operator bool() const noexcept { return sink.is_open() && sink.good() && rows < 512; }
+        template <typename... T> void Row(const char* event, const T&... values) noexcept
+        {
+            if (!*this) return;
+            try
+            {
+                sink << GetTickCount64() << '\t' << event;
+                ((sink << '\t' << values), ...);
+                sink << '\n';
+                ++rows;
+                if (rows == 512) sink << GetTickCount64() << "\trow_limit\n";
+                sink.flush();
+            }
+            catch (...) { rows = 512; }
+        }
+    };
+
     float R23ConfiguredMenuScale = 1.0f;
 
     float ReadMenuScaleOverride(const wchar_t* path, float fallback) noexcept
@@ -3693,6 +3737,8 @@ int main(int argc, char** argv)
         // A zero-time F10/focus event must not replace a runtime change
         // announced for a later display time, or vice versa.
         std::vector<XrTime> pendingReferenceSpaceChanges;
+        R23FieldHostLog fieldHost;
+        std::uint64_t fieldTransition = 0;
 
         while (!quit)
         {
@@ -3749,6 +3795,11 @@ int main(int argc, char** argv)
                 {
                     auto* e = reinterpret_cast<XrEventDataSessionStateChanged*>(&event);
                     state = e->state;
+                    if (fieldHost)
+                    {
+                        ++fieldTransition;
+                        fieldHost.Row("session_state", static_cast<int>(state), e->time, e->session == session, running);
+                    }
                     if (state == XR_SESSION_STATE_READY && !running)
                     {
                         XrSessionBeginInfo begin{ XR_TYPE_SESSION_BEGIN_INFO };
@@ -3779,6 +3830,15 @@ int main(int argc, char** argv)
                 else if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)
                 {
                     const auto* e = reinterpret_cast<XrEventDataReferenceSpaceChangePending*>(&event);
+                    if (fieldHost)
+                    {
+                        ++fieldTransition;
+                        fieldHost.Row("space_event", static_cast<int>(e->referenceSpaceType), e->changeTime,
+                            e->session == session, e->poseValid,
+                            e->poseInPreviousSpace.position.x, e->poseInPreviousSpace.position.y, e->poseInPreviousSpace.position.z,
+                            e->poseInPreviousSpace.orientation.x, e->poseInPreviousSpace.orientation.y,
+                            e->poseInPreviousSpace.orientation.z, e->poseInPreviousSpace.orientation.w);
+                    }
                     // Compare only this session's runtime XrTimes with its
                     // predicted display time. R26 synthetic F10 has no session.
                     if (e->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL &&
@@ -3823,6 +3883,13 @@ int main(int argc, char** argv)
                 OutRunVR::SharedRenderFrameState rf{};
                 lastProcessedStereoFrame = renderFrames.Read(rf) ? rf.frameId : shared.ReadStereoMeta().frame;
                 spatialCachesInvalidatedThisFrame = true;
+                if (fieldHost)
+                {
+                    ++fieldTransition;
+                    fieldHost.Row("cache_invalidated", fs.predictedDisplayTime,
+                        OutRunVrR26RecenterHardening::ApplicationSpaceGeneration.load(std::memory_order_acquire),
+                        lastProcessedStereoFrame);
+                }
             };
             // Coalesce changes effective by this frame only. A startup quad
             // rebuilt between poll and changeTime still belongs to the old LOCAL.
@@ -4768,6 +4835,33 @@ int main(int argc, char** argv)
             const bool actualSubmittedLayer =
                 OutRunVrR23RuntimeHardening::LastSubmittedLayer.load(
                     std::memory_order_acquire);
+            if (fieldHost)
+            {
+                const auto gen = OutRunVrR26RecenterHardening::ApplicationSpaceGeneration.load(std::memory_order_acquire);
+                const std::array<std::uint64_t, 9> key{{fieldTransition, gen,
+                    static_cast<std::uint64_t>(state), fs.shouldRender == XR_TRUE ? 1ULL : 0ULL,
+                    head.locationFlags, vs.viewStateFlags, vc,
+                    static_cast<std::uint64_t>(requestedPresentation), static_cast<std::uint64_t>(presentation)}};
+                const auto nowMs = GetTickCount64();
+                const bool baseline = fieldHost.poseBaselineRows < 96 && nowMs >= fieldHost.nextPoseBaselineMs;
+                if (!fieldHost.sampleSeen || fieldHost.sampleKey != key || baseline)
+                {
+                    if (baseline) { ++fieldHost.poseBaselineRows; fieldHost.nextPoseBaselineMs = nowMs + 2000; }
+                    fieldHost.sampleSeen = true;
+                    fieldHost.sampleKey = key;
+                    fieldHost.Row("pose_basis", fs.predictedDisplayTime, fieldTransition, gen,
+                        static_cast<int>(state), fs.shouldRender, head.locationFlags, vs.viewStateFlags, vc,
+                        static_cast<unsigned>(requestedPresentation), static_cast<unsigned>(presentation),
+                        hostSequence, actualSubmittedFrameId, actualSubmittedSourceKind,
+                        static_cast<unsigned>(actualFinalLayerKind), actualSubmittedLayer,
+                        menuProjectionAnchorValid,
+                        head.pose.position.x, head.pose.position.y, head.pose.position.z,
+                        head.pose.orientation.x, head.pose.orientation.y, head.pose.orientation.z, head.pose.orientation.w,
+                        menuProjectionAnchor.position.x, menuProjectionAnchor.position.y, menuProjectionAnchor.position.z,
+                        menuProjectionAnchor.orientation.x, menuProjectionAnchor.orientation.y,
+                        menuProjectionAnchor.orientation.z, menuProjectionAnchor.orientation.w);
+                }
+            }
             R23Pixels.NoteFinalSubmission(
                 submissionSerialBefore, submissionSerialAfter);
             CheckXr(endResult, "xrEndFrame");

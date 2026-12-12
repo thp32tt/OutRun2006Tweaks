@@ -1047,6 +1047,15 @@ namespace OutRunVRStereo
 				if (rotationOnly)
 				{
 					++FixedFunctionSkyRotationOnlyDraws;
+                    if (OutRunVR::FieldSky::Enabled())
+                    {
+                        static thread_local OutRunVR::FieldSky::SampleBudget budget{};
+                        const unsigned key = exactWorldSky ? 1u : 0u;
+                        if (budget.Allow(GetTickCount64(), key))
+                            OutRunVR::FieldSky::Write(
+                                "sky_eye_basis path=fixed exact=%u matrices=3 basis=rotation_fallback pose=%llu",
+                                key, static_cast<unsigned long long>(stereo.poseSequence));
+                    }
                     if(Settings::VRQuestCockpitV2SkyProbe &&
                        (FixedFunctionSkyRotationOnlyDraws<=12u ||
                         FixedFunctionSkyRotationOnlyDraws%180u==0u))
@@ -1178,6 +1187,16 @@ namespace OutRunVRStereo
 				const D3DMATRIX eyeWvpT = TransposeMatrix(eyeWvp); std::memcpy(state.eyeConstants[eye], &eyeWvpT, sizeof(eyeWvpT));
 			}
 
+            if (exactWorldSky && OutRunVR::FieldSky::Enabled())
+            {
+                static thread_local OutRunVR::FieldSky::SampleBudget budget{};
+                const unsigned nativeMask = (exactSkyNativeEye[0] ? 1u : 0u) |
+                    (exactSkyNativeEye[1] ? 2u : 0u);
+                if (budget.Allow(GetTickCount64(), nativeMask))
+                    OutRunVR::FieldSky::Write(
+                        "sky_eye_basis path=programmable exact=1 matrices=3 native_mask=%u pose=%llu",
+                        nativeMask, static_cast<unsigned long long>(stereo.poseSequence));
+            }
             if (Settings::VRQuestCockpitV2SkyProbe) {
                 if(exactWorldSky) {
                     ++ProgrammableExactWorldSkyDraws;

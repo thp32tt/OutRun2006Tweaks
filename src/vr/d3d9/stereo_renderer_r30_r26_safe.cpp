@@ -1456,6 +1456,7 @@ namespace OutRunVRStereo
             // The two final draws still cannot be atomic on D3D9. A failure
             // during either must veto the *real* downstream stereo publisher.
             const float composite[4]{ 0.38f, 0, 0, 0 };
+            unsigned fieldCompositeMask = 0;
             for (int eye = 0; eye < 2 && ok; ++eye)
             {
                 liveCompositeAttempted = true;
@@ -1464,6 +1465,7 @@ namespace OutRunVRStereo
                     BackBufferDesc.Width,
                     BackBufferDesc.Height,
                     finalBlur[eye], R30SkyGlow.composite, composite, true);
+                if (ok) fieldCompositeMask |= 1u << eye;
             }
 
             // Apply the captured pipeline state first, then explicitly restore
@@ -1489,6 +1491,16 @@ namespace OutRunVRStereo
             if (savedDepth) savedDepth->Release();
             stateBlock->Release();
 
+            if (OutRunVR::FieldSky::Enabled())
+            {
+                static thread_local OutRunVR::FieldSky::SampleBudget budget{};
+                const unsigned key = fieldCompositeMask | (restoreOk ? 4u : 0u);
+                if (budget.Allow(GetTickCount64(), key))
+                    OutRunVR::FieldSky::Write(
+                        "sky_glow_composite epoch=%llu eye_mask=%u restore_ok=%u pre_hud_pair=%u",
+                        static_cast<unsigned long long>(PresentEpoch), fieldCompositeMask,
+                        restoreOk ? 1u : 0u, R30SkyGlowSceneCaptureEpoch == PresentEpoch ? 1u : 0u);
+            }
             if (ok && restoreOk)
             {
                 ++R30SkyGlowFrames;
@@ -1593,6 +1605,7 @@ namespace OutRunVRStereo
                     device, sourceRect, destRect, destWindowOverride, dirtyRegion);
 
             R30MaybeLogTelemetry();
+            const bool field = OutRunVR::FieldSky::Enabled() && IsGameDevice(device);
             if (Settings::SkyGlowFactor > 0 && IsGameDevice(device) &&
                 StereoWanted() && FrameHadWorldStereo &&
                 FrameHadDuplicatedDraw &&
@@ -1603,6 +1616,31 @@ namespace OutRunVRStereo
                 if (!R30ApplyStereoSkyGlow(device, veto) &&
                     veto != OutRunVR::StereoFailureNone)
                     R9Poison(veto, "R30/SkyGlow bilateral commit");
+            }
+            if (field)
+            {
+                static thread_local OutRunVR::FieldSky::SampleBudget budget{};
+                const int factor = Settings::SkyGlowFactor.get();
+                const unsigned twoStep = Settings::SkyGlowTwoStep.get() ? 1u : 0u;
+                const unsigned mode = Game::current_mode ?
+                    static_cast<unsigned>(*Game::current_mode) : 0xffffffffu;
+                const unsigned world = FrameHadWorldStereo ? 1u : 0u;
+                const unsigned dup = FrameHadDuplicatedDraw ? 1u : 0u;
+                const unsigned rightFailed = FrameRightDrawFailed ? 1u : 0u;
+                const unsigned incomplete = FrameStereoIncomplete ? 1u : 0u;
+                const auto key = (static_cast<std::uint64_t>(
+                    static_cast<unsigned>(factor)) << 32) ^
+                    (static_cast<std::uint64_t>(mode) << 5) ^
+                    (twoStep << 4) ^ (world << 3) ^ (dup << 2) ^
+                    (rightFailed << 1) ^ incomplete;
+                if (budget.Allow(GetTickCount64(), key))
+                    OutRunVR::FieldSky::Write(
+                        "sky_present epoch=%llu mode=%u factor=%d two_step=%u world=%u duplicated=%u right_failed=%u incomplete=%u glow_pairs=%llu glow_failures=%llu pre_hud_skips=%llu",
+                        static_cast<unsigned long long>(PresentEpoch), mode, factor,
+                        twoStep, world, dup, rightFailed, incomplete,
+                        static_cast<unsigned long long>(R30SkyGlowFrames),
+                        static_cast<unsigned long long>(R30SkyGlowFailures),
+                        static_cast<unsigned long long>(R30SkyGlowUiCaptureSkips));
             }
             return R30PresentR29Hook.stdcall<HRESULT>(
                 device, sourceRect, destRect,

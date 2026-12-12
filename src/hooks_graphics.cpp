@@ -16,6 +16,7 @@
 #include "vr/game/quest_cockpit_v2_visibility.hpp"
 #include "vr/game/quest_cockpit_v2_native_frame.hpp"
 #include "vr/game/quest_cockpit_v2_sky_transition.hpp"
+#include "vr/game/field_sky_diagnostics.hpp"
 #include "vr/game/quest_cockpit_v2_glass_hook.hpp"
 #include "vr/game/reflection_frame_budget.hpp"
 #include "vr/game/car_base_shadow_stereo.hpp"
@@ -1257,9 +1258,10 @@ class VrOriginalRaceSkyOwner final : public Hook
     public:
         explicit ScopedQuestSkyTransitionProbe(void* work) noexcept
         {
+            const bool field=OutRunVR::FieldSky::Enabled();
             if(!work || !Settings::VREnabled ||
                !Settings::VRQuestCockpitV2Enabled ||
-               !Settings::VRQuestCockpitV2SkyProbe ||
+               (!field && !Settings::VRQuestCockpitV2SkyProbe) ||
                !Game::current_mode)
                 return;
             const auto state=*Game::current_mode;
@@ -1310,6 +1312,19 @@ class VrOriginalRaceSkyOwner final : public Hook
                     maxDelta,std::fabs(newer-older));
             }
             const int phase=(newLayerDraw?1:0)|(oldLayerDraw?2:0);
+            if (field)
+            {
+                static thread_local OutRunVR::FieldSky::SampleBudget budget{};
+                const auto key = (static_cast<std::uint64_t>(state) << 2) |
+                    static_cast<unsigned>(phase);
+                if (budget.Allow(GetTickCount64(), key))
+                    OutRunVR::FieldSky::Write(
+                        "sky_source state=%u phase=%u rotation_delta=%.6f in_alpha=%.4f,%.4f out_alpha=%.4f,%.4f",
+                        static_cast<unsigned>(state), static_cast<unsigned>(phase),
+                        maxDelta, a30, a34, ac0, ac4);
+            }
+            if (!Settings::VRQuestCockpitV2SkyProbe)
+                return;
             static thread_local int lastPhase=-1;
             static thread_local std::uint64_t phaseChanges=0;
             if(phase==lastPhase)return;
@@ -1387,6 +1402,21 @@ class VrOriginalRaceSkyOwner final : public Hook
                 fc8,fcc,ac0,ac4,o0,o1,o2};
             const auto plan=OutRunVR::QuestSkyTransition::Plan(
                 true,state,incoming,outgoing);
+            if (OutRunVR::FieldSky::Enabled())
+            {
+                static thread_local OutRunVR::FieldSky::SampleBudget budget{};
+                const unsigned in = OutRunVR::QuestSkyTransition::DrawableMask(incoming);
+                const unsigned out = OutRunVR::QuestSkyTransition::DrawableMask(outgoing);
+                const unsigned droppedIn = plan.incomingMask, droppedOut = plan.outgoingMask;
+                const unsigned overlapKept = (in & out) & ~(droppedIn | droppedOut);
+                const unsigned inOnly = in & ~out, outOnly = out & ~in;
+                const unsigned key = (state << 8) | (in << 6) | (out << 4) |
+                    (droppedIn << 2) | droppedOut;
+                if (budget.Allow(GetTickCount64(), key))
+                    OutRunVR::FieldSky::Write(
+                        "sky_plan state=%u drawable_in=%u drawable_out=%u drop_in=%u drop_out=%u kept_overlap=%u unmatched_in=%u unmatched_out=%u",
+                        state,in,out,droppedIn,droppedOut,overlapKept,inOnly,outOnly);
+            }
             if(!plan.Active())return;
             base_=base;
             new38_=f38;

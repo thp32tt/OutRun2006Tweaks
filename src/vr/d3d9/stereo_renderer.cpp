@@ -28,6 +28,7 @@
 #include <intrin.h>
 #include <cstdlib>
 #include <cstring>
+#include "vr/game/field_sky_diagnostics.hpp"
 #include "stereo_renderer_r7.inc"
 #include "vr/game/offscreen_depth_clear_lineage.hpp"
 

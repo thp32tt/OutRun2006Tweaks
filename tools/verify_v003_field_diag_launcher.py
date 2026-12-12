@@ -1,0 +1,17 @@
+from pathlib import Path
+import re
+
+launcher = Path("RUN-V003-FIELD-DIAG.cmd").read_text(encoding="ascii")
+for component in ("OR2006C2C.exe", "dinput8.dll", "outrun-vr-host.exe", "Start-OutRun.cmd"):
+    assert component in launcher, component
+for clause in ('DisableDelayedExpansion', 'pushd "%~dp0"',
+               'set "OUTRUN_VR_FIELD_DIAG=1"', 'set "OUTRUN_VR_FIELD_DIAG_DIR=',
+               'call "%~dp0Start-OutRun.cmd" vr', 'mkdir', 'if errorlevel 1 goto :mkdir_failed',
+               'field-game.log', 'field-host.log', 'tasklist'):
+    assert clause in launcher, clause
+assert launcher.index('mkdir') < launcher.index('set "OUTRUN_VR_FIELD_DIAG=1"') < launcher.index('call "%~dp0Start-OutRun.cmd" vr')
+assert not any(bad in launcher.lower() for bad in ('taskkill', 'executionpolicy', 'setx', 'copy /', 'move /'))
+labels = set(re.findall(r"(?mi)^:([a-z_]+)", launcher))
+assert set(re.findall(r"(?i)goto :([a-z_]+)", launcher)) <= labels
+assert re.search(r'(?im)^set "OUTRUN_VR_FILE_LOG=0"$', Path("Start-OutRun.cmd").read_text()), "launcher must not depend on broad file logging"
+print("field diagnostic launcher: preflights paired binaries and keeps release launch arguments unchanged")

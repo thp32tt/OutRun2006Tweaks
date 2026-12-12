@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include "field_sky_diagnostics.hpp"
 #include <Windows.h>
 #include <d3d9.h>
 
@@ -1448,12 +1449,27 @@ namespace OutRunVRRenderer
 			ResetFrameState();
 			RestoreCullingCamera();
 
-			if (!GameRendererIsActive())
-				return;
+            const bool fieldDiag = OutRunVR::FieldSky::Enabled();
+            // State only on the game render thread; no extra pose reads.
+            static int fieldLastPoseState = -1;
+            static unsigned fieldPoseRows = 0;
+            const auto fieldTransition = [&](int state, const char* reason) {
+                if (fieldDiag && fieldLastPoseState != state && fieldPoseRows < 200) {
+                    ++fieldPoseRows;
+                    OutRunVR::FieldSky::Write("pose_state state=%s centerValid=%u ref=%u",
+                        reason, unsigned(CenterValid), unsigned(CenterReferenceSpaceGeneration));
+                }
+                if (fieldDiag) fieldLastPoseState = state;
+            };
+            if (!GameRendererIsActive()) {
+                fieldTransition(0, "renderer_inactive");
+                return;
+            }
 
-			PoseSample sample{};
+            PoseSample sample{};
 			if (!ReadHostPose(sample))
 			{
+                fieldTransition(1, "no_host_pose");
 				// A torn seqlock read or one stale sample must not redefine forward.
 				// Keep the existing center and simply render this scene without a VR
 				// transform. Centers change only on F10, host replacement, or an
@@ -1590,6 +1606,24 @@ namespace OutRunVRRenderer
 			LatchedHeadInverse = InverseRigid(MatrixFromPose(relativeOrientation, relativePosition));
 			LatchedHeadInverseValid = MatrixFinite(LatchedHeadInverse);
 			LatchedPoseSequence = sample.sequence;
+            if (fieldDiag) {
+                const bool resumed = fieldLastPoseState != 2;
+                fieldLastPoseState = 2;
+                if ((resumed || hostChanged || referenceSpaceChanged || recenter) && fieldPoseRows < 200) {
+                    ++fieldPoseRows;
+                    OutRunVR::FieldSky::Write(
+                        "pose_latch first=%u host_change=%u space_change=%u manual=%u quest_mode1=%u "
+                        "seq=%u ref=%u pos_valid=%u stereo_valid=%u matrix_valid=%u "
+                        "center_p=%.5f,%.5f,%.5f center_q=%.5f,%.5f,%.5f,%.5f "
+                        "relative_p=%.5f,%.5f,%.5f relative_q=%.5f,%.5f,%.5f,%.5f",
+                        unsigned(resumed), unsigned(hostChanged), unsigned(referenceSpaceChanged), unsigned(recenter),
+                        unsigned(questNativeMode1), unsigned(sample.sequence), unsigned(sample.referenceSpaceGeneration),
+                        unsigned(sample.positionValid), unsigned(sample.stereoValid), unsigned(LatchedHeadInverseValid),
+                        CenterPosition.x, CenterPosition.y, CenterPosition.z, CenterOrientation.x, CenterOrientation.y,
+                        CenterOrientation.z, CenterOrientation.w, relativePosition.x, relativePosition.y, relativePosition.z,
+                        relativeOrientation.x, relativeOrientation.y, relativeOrientation.z, relativeOrientation.w);
+                }
+            }
 
 			if (LatchedHeadInverseValid && sample.stereoValid)
 			{

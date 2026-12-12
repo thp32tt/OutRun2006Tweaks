@@ -110,7 +110,16 @@ class HostEdgeMock(unittest.TestCase):
 #include <vector>
 using namespace OutRunVrR26RecenterHardening;
 constexpr int XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING=9;
-struct XrEventDataReferenceSpaceChangePending {int type,referenceSpaceType;XrTime changeTime;XrSession session;};
+struct MockVector{float x{},y{},z{};};
+struct MockRotation{float x{},y{},z{},w{};};
+struct XrEventDataReferenceSpaceChangePending {
+ int type,referenceSpaceType; XrTime changeTime; XrSession session;
+ bool poseValid{}; struct {MockVector position;MockRotation orientation;} poseInPreviousSpace{};
+};
+struct R23FieldHostLog {
+ explicit operator bool() const {return false;}
+ template<typename... T> void Row(const char*,const T&...) {}
+};
 namespace OutRunVR {struct SharedRenderFrameState {int frameId;};}
 namespace OutRunVrR23VerifiedBundle {int drops=0;void Invalidate(){++drops;}}
 struct Mock {int changes=0;void ReferenceSpaceChanged(){++changes;}
