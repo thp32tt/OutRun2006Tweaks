@@ -1,0 +1,79 @@
+name: OutRun field diagnostic Windows entry point
+on:
+  push:
+    branches: [qa-v003-field-diag-20261213]
+    paths: ['.github/workflows/vr-field-entrypoint-qa.yml']
+permissions:
+  contents: read
+jobs:
+  actual-cmd-entrypoint:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f205dabdbabcfea04b39dcbfb31cf9e75ae350d7
+          persist-credentials: false
+      - name: Execute the actual BAT and release launcher with two fake Windows programs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fixture = Join-Path $env:RUNNER_TEMP 'OutRun field ! & (spaces)'
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+          Copy-Item -Path 'RUN-V003-FIELD-DIAG.cmd','Start-OutRun.cmd' -Destination $fixture
+          $cs = Join-Path $fixture 'fixture.cs'
+          @'
+          using System;
+          using System.IO;
+          using System.Diagnostics;
+          using System.Threading;
+          internal static class Program {
+              static int Main(string[] args) {
+                  var root = Environment.GetEnvironmentVariable("OUTRUN_VR_FIELD_DIAG_DIR");
+                  var enabled = Environment.GetEnvironmentVariable("OUTRUN_VR_FIELD_DIAG");
+                  var name = Path.GetFileNameWithoutExtension(Process.GetCurrentProcess().MainModule.FileName);
+                  if (enabled != "1" || !Path.IsPathRooted(root) || !Directory.Exists(root)) return 19;
+                  var output = Path.Combine(root, name + ".probe");
+                  File.WriteAllText(output, "enabled=" + enabled + "\r\n" +
+                      "cwd=" + Directory.GetCurrentDirectory() + "\r\n" +
+                      "args=" + string.Join(" ",args));
+                  return 0;
+              }
+          }
+          '@ | Set-Content -LiteralPath $cs -Encoding ascii
+          $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          $game = Join-Path $fixture 'OR2006C2C.exe'
+          & $csc /nologo /target:exe "/out:$game" $cs
+          if ($LASTEXITCODE -ne 0) { throw 'fixture compilation failed' }
+          Copy-Item -LiteralPath $game -Destination (Join-Path $fixture 'outrun-vr-host.exe')
+          Push-Location -LiteralPath $fixture
+          try {
+            $negative = cmd.exe /d /c 'echo.|call RUN-V003-FIELD-DIAG.cmd'
+            if ($LASTEXITCODE -ne 1 -or ($negative -join ' ') -notmatch 'Missing dinput8.dll') {
+                throw "missing payload guard failed: $negative"
+            }
+            if (Test-Path -LiteralPath 'FieldDiag') { throw 'negative case wrote a session' }
+            [IO.File]::WriteAllText((Join-Path $fixture 'dinput8.dll'),'sentinel')
+            $positive = cmd.exe /d /c 'echo.|call RUN-V003-FIELD-DIAG.cmd'
+            if ($LASTEXITCODE -ne 0) { throw "launcher failed: $positive" }
+            $sessions = @(Get-ChildItem -LiteralPath 'FieldDiag' -Directory)
+            if ($sessions.Count -ne 1) { throw 'expected one session' }
+            $session = $sessions[0].FullName
+            $gameProbe = Join-Path $session 'OR2006C2C.probe'
+            $hostProbe = Join-Path $session 'outrun-vr-host.probe'
+            for ($i=0; $i -lt 60; $i++) {
+              if ((Test-Path -LiteralPath $gameProbe) -and (Test-Path -LiteralPath $hostProbe)) { break }
+              Start-Sleep -Milliseconds 250
+            }
+            $gameResult = Get-Content -LiteralPath $gameProbe -Raw
+            $hostResult = Get-Content -LiteralPath $hostProbe -Raw
+            if (!$gameResult.Contains('enabled=1') -or !$hostResult.Contains('enabled=1') -or
+                !$gameResult.Contains("cwd=$fixture") -or !$hostResult.Contains("cwd=$fixture") -or
+                !$gameResult.Contains('-SkyGlowFactor=0') -or !$gameResult.Contains('-VR.PreferD3D9Ex=true')) {
+              throw "wrong environment or original release arguments: $gameResult $hostResult"
+            }
+            if ((Get-Content -LiteralPath 'dinput8.dll' -Raw) -cne 'sentinel') { throw 'launcher overwrote payload' }
+            Write-Host 'PASS: real CMD entrypoint and release launcher started both test programs; shared writable session, correct release options, missing payload stops before changes. No real game or headset run.'
+          } finally {
+            Pop-Location
+          }
