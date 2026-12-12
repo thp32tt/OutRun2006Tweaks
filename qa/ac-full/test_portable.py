@@ -384,6 +384,27 @@ def gui_play(root):
     (root/'ExternalCars').rename(root/'parked')
     exercise(root,LAUNCHER,sterile(),read_probe,reset)
 
+def retry_after_game_exit(root):
+    # Match a field failure with no retail window: the prewarmed host has
+    # no game to attach to and won't leave by itself before this retry.
+    # Crucially, do NOT signal qa.release until after the user's retry.
+    run(root,'--install')
+    (root/'game.early').touch()
+    try:
+        run(root,'--launch','vr','--stock',negative=True)
+        read_probe(root,'host')
+        read_probe(root,'game')
+        (root/'game.early').unlink()
+        (root/'game.probe').unlink()
+        try:run(root,'--launch','2d','--stock')
+        except RuntimeError:
+            print('FAILED: retry blocked after early game exit; prewarmed host not reaped',flush=True)
+            raise
+        check(read_probe(root,'game')[0].get('OUTRUN_AC_MODE')=='2D','retry did not start desktop')
+    finally:reset(root)
+    run(root,'--restore')
+    print('PASS: manager recovers from early VR game exit without stranding the start or blocking restore')
+
 def main(src,sha,control):
     check_src(control,CONTROL)
     check_src(src,sha)
@@ -411,6 +432,7 @@ def main(src,sha,control):
     case('restore and tamper',lambda r:tamper(r,stock))
     case('transaction rollback',rollback)
     case('process checks',process_failures)
+    case('early VR game exit then immediate retry',retry_after_game_exit)
     case('GUI 실제 실행',gui_play)
     case('invalid KN5 header',refuse_bad_header)
     case('16 slots and 30 aliases',catalog)
