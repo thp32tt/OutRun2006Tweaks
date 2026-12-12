@@ -1,0 +1,24 @@
+name: OutRun AC isolated setup and reopen (fixtures)
+on:
+  push:
+    branches: [qa-v003-field-diag-20261213]
+    paths: ['.github/workflows/vr-ac-manager-entrypoint-qa.yml','qa/ac-field/**']
+permissions:
+  contents: read
+jobs:
+  isolated-test-copy-and-reopen:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: qa
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 07276ab33fbf7dd5c3164991bb35152169597259
+          path: source
+          persist-credentials: false
+      - name: Exercise actual setup and reopen on a non-retail isolated fixture
+        shell: pwsh
+        run: python qa/qa/ac-field/smoke_ac_setup.py source qa/qa/ac-field
