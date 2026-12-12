@@ -1,0 +1,189 @@
+// Only fixtures. No retail EXE or model. C++ members are inserted from the pinned SHA.
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <string>
+#include <utility>
+#include "vr/game/ac_view_policy.hpp"
+#include "vr/game/external_car_dashboard.hpp"
+#define __cdecl
+using UINT=unsigned;
+using HRESULT=int;
+#define SUCCEEDED(x) ((x)>=0)
+constexpr int E_FAIL=-1,D3DPT_TRIANGLELIST=4;
+using namespace OutRunVR::DinoSidecar;
+struct D3DMATRIX{
+    union {float m[4][4];struct {float _11,_12,_13,_14,_21,_22,_23,_24,_31,_32,_33,_34,_41,_42,_43,_44;};};
+    D3DMATRIX():m{}{}
+};
+D3DMATRIX identity(){D3DMATRIX m;m._11=m._22=m._33=m._44=1.f;return m;}
+struct D3DVIEWPORT9 {unsigned X=0,Y=0,Width=800,Height=600;float MinZ=0.f,MaxZ=1.f;};
+struct IDirect3DSurface9 {int refs=0;void Release(){assert(refs>0);--refs;}};
+struct IDirect3DDevice9{
+    IDirect3DSurface9 colour,depth;
+    D3DVIEWPORT9 viewport;
+    bool main=true;
+    unsigned count=0;
+    HRESULT GetRenderTarget(int,IDirect3DSurface9** out){*out=&colour;++colour.refs;return 0;}
+    HRESULT GetDepthStencilSurface(IDirect3DSurface9** out){*out=&depth;++depth.refs;return 0;}
+    HRESULT GetViewport(D3DVIEWPORT9* out){*out=viewport;return 0;}
+    HRESULT DrawIndexedPrimitive(int,int,int,int,int,int){++count;return 0;}
+} device;
+struct EVWORK_CAR{
+    std::uint32_t flags_4=0x4000;
+    int car_kind_11=2,car_id_10=0;
+    unsigned dword20C=3000,cur_gear_208=3;
+    float field_1F8=123;
+    D3DMATRIX matrix_B0=identity(),matrix_F0=identity();
+} player;
+namespace Game {
+struct Camera{int cam_mode_34A=0;} cam;
+Camera* camera(){return &cam;}
+EVWORK_CAR* pl_car(){return &player;}
+IDirect3DDevice9* D3DDevice(){return &device;}
+bool gameplay=true;
+bool is_vr_gameplay_presentation(){return gameplay;}
+}
+namespace Settings{
+bool VREnabled=false,VRExternalFerrariTest=true,VRF50ExternalModel=false,VRExternalFerrariNativeCallbackReplacement=true;
+struct ID{int id=2;int get()const{return id;}} VRExternalFerrariTestCarId;
+}
+namespace Module{D3DMATRIX m=identity();template<class T> T* exe_ptr(unsigned){return &m;}}
+namespace QuestCockpitGlassLive{bool Memory(const void*,size_t){return true;}}
+namespace OutRunVR::State::StateBlockTracker{bool busy=false;bool Recording(){return busy;}}
+namespace OutRunVR::QuestCockpitV2{
+struct Trace{unsigned epoch=4;bool Active(){return epoch!=0;}unsigned ActiveEpoch(){return epoch;}} trace;
+Trace& NativeFrameTrace(){return trace;}
+bool InSceneEffect(){return false;}
+}
+namespace OutRunVR::AcPreview{
+bool Current(EVWORK_CAR* car,int model,bool){return car==&player&&model==player.car_kind_11;}
+}
+namespace OutRunVR::RuntimeEligibility{bool MayInjectStereo(){return false;}}
+namespace OutRunVR::DinoSidecar{
+bool AcStereoMode(){return Settings::VREnabled;}
+bool AcDesktopMode(){return !Settings::VREnabled;}
+bool AcManagerSource(int id){return id>=0&&id<30;}
+bool MainBackbufferActive(IDirect3DDevice9* d){return d->main;}
+enum class FerrariModelSlot{GenericId};
+@EYE@
+struct GPU {
+    int selected=-1,reads=0,polls=0,uploads=0;
+    bool kn5=false,quarantined=false,dirty=false;
+    bool SelectSidecar(FerrariModelSlot,unsigned char id){
+        if(selected==id)return false;
+        selected=id;kn5=false;polls=uploads=0;return true;
+    }
+    bool SelectionMatches(FerrariModelSlot,unsigned char id){return id==selected;}
+    bool UsesKn5Cockpit(){return kn5;}
+    bool SafeFloorLift(float,float& lift){
+        if(!kn5){kn5=true;++reads;}
+        lift=.035f;return ++polls>=2;
+    }
+    bool EnsureResources(IDirect3DDevice9*){return ++uploads>=2;}
+    @PREPARE@
+    const char* LastLoadFailureName(){return "FAILED";}
+    const char* PreparationName(){return "WAITING";}
+    bool HasGlassMeshes(){return true;}
+    bool Kn5DashboardReady(const DashboardTelemetry& t){return t.valid;}
+    unsigned CandidateResourceGeneration(IDirect3DDevice9*,FerrariModelSlot,unsigned char){return 54;}
+    bool AllowIsolatedCandidateSeed(std::uint64_t){return !quarantined;}
+    bool CandidateResourceCurrent(IDirect3DDevice9*,FerrariModelSlot,unsigned char id,
+            std::uint64_t generation,std::uint64_t epoch){
+        return kn5&&uploads>=2&&selected==id&&generation==54&&epoch&&!quarantined;
+    }
+    struct Result{bool isolatedEyeComplete;struct {bool stateRestored,stateMayBeDirty,possiblySubmitted;}receipt;};
+    Result DrawNativeScene(IDirect3DDevice9*,D3DMATRIX,D3DMATRIX,D3DMATRIX,DashboardTelemetry,
+            int,std::uint64_t epoch,int pose,int,IsolatedEyeRaster* raster){
+        assert(epoch&&!pose&&raster->desktop);
+        auto ok=raster->draw(raster->context,3,1,nullptr,[](void*)noexcept{return true;})==0;
+        return {ok,{!dirty,dirty,true}};
+    }
+    void QuarantineUnsafeFrame(IDirect3DDevice9*){quarantined=true;}
+} gpu;
+GPU& GlobalGpu(){return gpu;}
+struct Filter{void Reset(){}void Apply(D3DMATRIX&,std::uint64_t,std::uintptr_t,float lift,bool){
+        assert(std::fabs(lift-.035f)<0.001f);}} filter;
+Filter& GlobalF50PoseFilter(){return filter;}
+}
+@RASTER@
+EVWORK_CAR* NativeModelPlayer=&player;
+bool IsPlayableCarGameplay(){return Game::gameplay;}
+bool NativeModelQueueEmpty(){return true;}
+bool AcLayout(int id,const std::uint32_t*& p){
+    static std::uint32_t layout[64]{};
+    layout[1]=AcAlternateId(id);p=layout;return true;
+}
+bool AcSteadyAlternate(EVWORK_CAR*,int){return false;}
+std::string result,reason;
+void AcEvent(int,int,const char* a,const char* b){result=a;reason=b;}
+using AcOriginal=void(*)(EVWORK_CAR*,int,int);
+@ENABLED@
+@OWNER@
+@WORLD@
+@HOOK@
+unsigned calls=0,stock=0,omissions=0;
+bool interrupt=false,foreign=false;
+void render(EVWORK_CAR*,int id,int){
+    ++calls;
+    auto* tx=ActiveAcMonoRaster;
+    if(!tx){++stock;return;}
+    if(interrupt)device.viewport.Width++;
+    auto profile=NativeModelProfileFor(id);
+    for(unsigned g=0;g<tx->groups.Expected();++g){
+        tx->groups.Begin(true);
+        tx->groups.Started(true);
+        auto mask=profile->parts[g];
+        if(tx->groups.c2c)mask=g==0?(profile->parts[0]|profile->parts[1]):profile->parts[2];
+        auto object=foreign?0xdeadbeefu:profile->prefix|__builtin_ctz(mask);
+        if(tx->Omit(tx->groups.Owns(object)))++omissions;
+        tx->groups.End(true);
+    }
+    if(interrupt)device.viewport.Width--;
+}
+int main(){
+    NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;AcDesktopResetCovered=true;
+    auto step=[](int camera,bool preview=false,bool c2c=false){
+        const auto n=calls;
+        Game::gameplay=!preview;Game::cam.cam_mode_34A=camera;
+        ++OutRunVR::QuestCockpitV2::trace.epoch;
+        AcRenderMono(&player,player.car_kind_11,0,camera,preview,c2c,render);
+        assert(calls==n+1&&!ActiveAcMonoRaster&&!device.depth.refs&&!device.colour.refs);
+    };
+    for(int i=0;i<8;++i)step(2);
+    std::cout<<"reads="<<gpu.reads<<" stock="<<stock<<" draws="<<device.count<<"\n";
+    if(!gpu.reads&&stock==8&&!device.count)return 17;
+    assert(gpu.reads==1&&stock==2&&device.count==6&&result=="DRAWN");
+    // Selected retail rows and aliases, three visible camera modes, 2D + VR theater.
+    for(int id=0;id<30;++id){
+        player.car_kind_11=id;Settings::VRExternalFerrariTestCarId.id=CanonicalFerrariExternalCarId(id);
+        for(int i=0;i<2;++i)step(-2,true);
+        for(int camera=0;camera<=2;++camera){
+            const auto before=device.count,skip=omissions;
+            step(camera);
+            assert(result=="DRAWN"&&reason=="KN5_MONO"&&device.count==before+1&&omissions==skip+3);
+        }
+        for(bool vr:{false,true})for(bool c2c:{false,true}){
+            Settings::VREnabled=vr;
+            const auto before=device.count,skip=omissions;
+            step(c2c?-3:-2,true,c2c);
+            assert(result=="DRAWN"&&reason==(c2c?"KN5_C2C":"KN5_O2SP")&&device.count==before+1&&
+                omissions==skip+(c2c?2u:3u));
+        }
+        Settings::VREnabled=false;
+    }
+    const auto before=device.count,skip=omissions;
+    NativeModelPlayer=nullptr;step(2);NativeModelPlayer=&player;
+    player.flags_4=0;step(0);player.flags_4=0x4000;
+    Settings::VRExternalFerrariTestCarId.id=0;step(1);Settings::VRExternalFerrariTestCarId.id=14;
+    OutRunVR::State::StateBlockTracker::busy=true;step(1);OutRunVR::State::StateBlockTracker::busy=false;
+    device.main=false;step(2);device.main=true;
+    foreign=true;step(1);foreign=false;
+    interrupt=true;step(1);interrupt=false;
+    assert(device.count==before&&omissions==skip);
+    gpu.dirty=true;step(1);
+    assert(gpu.quarantined&&result=="UNVERIFIED"&&omissions==skip);
+    step(1);
+    assert(result=="STOCK"&&device.count==before+1);
+    std::cout<<"PASS: AcRenderMono cold -> draw, 30x3 visible game inputs, 30x2x2 theater previews, seven denials and dirty quarantine; simulated GPU\n";
+}
