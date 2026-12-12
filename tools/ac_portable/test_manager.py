@@ -2,6 +2,8 @@
 import ctypes as ct, hashlib, os, pathlib, subprocess as sp, sys, tempfile, time, shutil, json, zipfile
 from ctypes import wintypes as wt
 from pathlib import Path
+sys.stdout.reconfigure(encoding='utf-8',errors='replace')
+sys.stderr.reconfigure(encoding='utf-8',errors='replace')
 here=Path(__file__).resolve().parent
 def need(cond,msg):
     if not cond: raise RuntimeError(msg)
