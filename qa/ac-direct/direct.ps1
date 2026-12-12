@@ -9,7 +9,10 @@ $pins=[ordered]@{
  'dinput8.dll'='5d3c4fa550f3589323d1bddf65f475915f97b1bcdd3904ba50df865e002b7443'
  'outrun-vr-host.exe'='8c7e574214eb39a11db906e97465da77e69402bc7aeaeb835bc8e732ad3d661f'
 }
-$knownIni='630fc782a7b99666bc6f62ee0c791f160bddb6b1a879ef97f39f38763ac77358'
+$knownGeneral=@{
+ 'dinput8.dll'='4eabbf0e20e959e8cf2eeb5c67525afdd734a89241cb7ca837ac508e6d3510eb'
+ 'outrun-vr-host.exe'='73848000bc537d7a1e4b657022d8353bebfc00c22582bbb2445529e7415ae6a5'
+}
 $knownQA='5b80b94faf255b6f1c99c0c33b5e003be695f0a1ed37709ffccd954a9b8eb807'
 $marker=Join-Path $root '.ferrari16-isolated.json'
 $installer=Join-Path $kit 'INSTALL-FERRARI16-ISOLATED.ps1'
@@ -44,6 +47,11 @@ function Checksum([string]$p) {
 function MatchFile([string]$p,[string]$expected) {
     if((Checksum $p) -cne $expected) { throw "Unexpected SHA256 for $p. No mixed builds allowed." }
 }
+function KnownRuntimePair([string]$dll,[string]$vrHost) {
+    if($dll -ceq $pins['dinput8.dll'] -and $vrHost -ceq $pins['outrun-vr-host.exe']) { return 'STOCK' }
+    if($dll -ceq $knownGeneral['dinput8.dll'] -and $vrHost -ceq $knownGeneral['outrun-vr-host.exe']) { return 'GENERAL_9ec10a8' }
+    return ''
+}
 function Receipt {
     MatchFile (Join-Path $root 'OR2006C2C.exe') $pins['OR2006C2C.exe']
     foreach($name in $runtime){ MatchFile (Join-Path $root $name) $qa.ContentSha256.("PAYLOAD/"+$name) }
@@ -51,10 +59,28 @@ function Receipt {
     $mh=Checksum $marker
     $m=Get-Content -LiteralPath $marker -Raw -Encoding UTF8 | ConvertFrom-Json
     if($m.Schema -ne 1 -or $m.Purpose -cne 'FERRARI16_ISOLATED_V003_TEST_COPY' -or
-       $m.TestRoot -ne $root -or $m.SourceRoot -ne $stock -or $m.Proof -cne 'MANUAL_COPY_VERIFIED_07276ab') {
+       $m.TestRoot -ne $root -or $m.SourceRoot -ne $stock -or
+       $m.OriginalHashes.'OR2006C2C.exe' -cne $pins['OR2006C2C.exe'] -or
+       $m.OriginalHashes.$ini -cnotmatch '^[0-9a-f]{64}$') {
         throw 'Unknown manual copy marker; no changes made.'
     }
-    foreach($name in $pins.Keys){ if($m.OriginalHashes.$name -cne $pins[$name]){ throw "Bad marker for $name" } }
+    $dllBefore=$m.OriginalHashes.'dinput8.dll'
+    $hostBefore=$m.OriginalHashes.'outrun-vr-host.exe'
+    if($dllBefore -cnotmatch '^[0-9a-f]{64}$' -or $hostBefore -cnotmatch '^[0-9a-f]{64}$') {
+        throw 'Missing original runtime fingerprints.'
+    }
+    $pair=KnownRuntimePair $dllBefore $hostBefore
+    if($m.Proof -ceq 'MANUAL_COPY_VERIFIED_07276ab'){
+        if($pair -cne 'STOCK'){throw 'Version 1 requires the original stock runtime pair.'}
+    } elseif($m.Proof -ceq 'MANUAL_COPY_PAIR_VERIFIED_07276ab'){
+        if(!$pair){
+            if($m.ComparedSourceDll -cne $dllBefore -or $m.ComparedSourceHost -cne $hostBefore){
+                throw 'Incomplete source-match evidence in the isolation marker.'
+            }
+            $pair='SOURCE_MATCH'
+        }
+        if($m.RuntimePair -cne $pair){throw 'Runtime evidence does not match the isolation marker.'}
+    } else {throw 'Unknown isolation proof.'}
     $dirs=@(Get-ChildItem -LiteralPath $root -Filter 'FERRARI16_BACKUP_*' -Directory -Force)
     if($dirs.Count -ne 1){ throw 'Expected one verified backup. Keep the original backup folder.' }
     $backupDir=$dirs[0].FullName
@@ -63,10 +89,11 @@ function Receipt {
     $null=Checksum $fp
     $b=Get-Content -LiteralPath $fp -Raw -Encoding UTF8 | ConvertFrom-Json
     if($b.SourceSha -cne $sha -or $b.MarkerSha256 -cne $mh -or
-       $b.OriginalDll -cne $pins['dinput8.dll'] -or $b.OriginalHost -cne $pins['outrun-vr-host.exe']) {
+       $b.OriginalDll -cne $dllBefore -or $b.OriginalHost -cne $hostBefore) {
         throw 'Wrong backup receipt. Do not reinstall on top of this copy.'
     }
-    foreach($name in $runtime){ MatchFile (Join-Path $backupDir $name) $pins[$name] }
+    foreach($name in $runtime){ MatchFile (Join-Path $backupDir $name) $m.OriginalHashes.$name }
+    Note "  Verified rollback pair: $pair"
     # Real production receipt and executable validation; this never launches the game.
     $stockPlan=(& $manager -Stock | ConvertFrom-Json)
     if($stockPlan.Checked -cne 'FILES_ONLY' -or !$stockPlan.Stock){throw 'Manager verification failed.'}
@@ -127,20 +154,35 @@ public static class AcDirectIdentity {
         if(@(Get-ChildItem -LiteralPath $root -Filter 'FERRARI16_BACKUP_*' -Force).Count) {
             throw 'A prior backup exists without an isolation marker. Refusing ambiguous state.'
         }
-        foreach($name in $pins.Keys) {
-            Note "  Checking original and manual copy: $name"
-            MatchFile (Join-Path $stock $name) $pins[$name]
-            MatchFile (Join-Path $root $name) $pins[$name]
+        Note '  Checking supported game executable in both distinct folders...'
+        MatchFile (Join-Path $stock 'OR2006C2C.exe') $pins['OR2006C2C.exe']
+        MatchFile (Join-Path $root 'OR2006C2C.exe') $pins['OR2006C2C.exe']
+        $hashes=[ordered]@{'OR2006C2C.exe'=$pins['OR2006C2C.exe']}
+        foreach($name in $runtime){
+            $p=Join-Path $root $name
+            $hashes[$name]=Checksum $p
+            Note "  VR1 SHA256 $name = $($hashes[$name])"
+            if(!(Get-Item -LiteralPath $p).Length){throw "Empty VR1 runtime file: $name"}
         }
-        $iniHash=Checksum (Join-Path $root $ini)
-        $srcIniHash=Checksum (Join-Path $stock $ini)
-        if($iniHash -cne $knownIni -and $iniHash -cne $srcIniHash) {
-            throw 'OutRun2006Tweaks.ini is neither stock nor identical to your original. Settings not touched.'
+        $pair=KnownRuntimePair $hashes['dinput8.dll'] $hashes['outrun-vr-host.exe']
+        $sourceDllHash=$null
+        $sourceHostHash=$null
+        if($pair){
+            Note "  Approved complete VR1 runtime pair: $pair. Original runtime version not required."
+        } else {
+            # Compare the entire pair, never mix one known file with one new file.
+            Note '  Checking whether both VR1 files are identical to the separate original...'
+            $sourceDllHash=Checksum (Join-Path $stock 'dinput8.dll')
+            $sourceHostHash=Checksum (Join-Path $stock 'outrun-vr-host.exe')
+            if($sourceDllHash -cne $hashes['dinput8.dll'] -or $sourceHostHash -cne $hashes['outrun-vr-host.exe']){
+                throw 'VR1 pair mismatch. Both hashes are in the AC log. No installation performed.'
+            }
+            $pair='SOURCE_MATCH'
+            Note '  SOURCE_MATCH: both VR1 files verified against the separate original.'
         }
+        # Settings are neither installed nor restored. Pin actual VR1 bytes for the installer.
+        $hashes[$ini]=Checksum (Join-Path $root $ini)
         if(!(Get-Item -LiteralPath (Join-Path $root $ini)).Length){throw 'Empty OutRun2006Tweaks.ini'}
-        $hashes=[ordered]@{}
-        foreach($name in $pins.Keys){$hashes[$name]=$pins[$name]}
-        $hashes[$ini]=$iniHash
         $prior=@()
         foreach($name in $launchers) {
             $dest=Join-Path $root $name
@@ -150,6 +192,9 @@ public static class AcDirectIdentity {
                     $allowed+='34720fe5f7acc417e0aee0bb912054a6ec32d75ad9714bd9473df3c494d2fdc0'
                     $allowed+='921d806f0f9dc583da64f1bd0e3fa518d6313df867049320a9456e80e219fef9'
                 }
+                if($name -ceq 'RUN-FERRARI16-V003-PBR-TRACE.cmd'){
+                    $allowed+='c384d5f6554eda2af5a2c3493df0782e24712253714259b613969ddab97e71c2'
+                }
                 if($allowed -cnotcontains (Checksum $dest)){throw "Unknown existing launcher: $dest"}
                 $prior+=$name
             }
@@ -157,8 +202,9 @@ public static class AcDirectIdentity {
         Note '[4/5] Preparing rollback and installing only into OutRun_vr_1...'
         $stash=Join-Path $kit ('prior-'+[guid]::NewGuid().ToString('N'))
         $null=New-Item -Path $stash -ItemType Directory
-        $m=[ordered]@{Schema=1;Purpose='FERRARI16_ISOLATED_V003_TEST_COPY';Proof='MANUAL_COPY_VERIFIED_07276ab'
-             SourceRoot=$stock;TestRoot=$root;OriginalHashes=$hashes;SourceIniSha256=$srcIniHash
+        $m=[ordered]@{Schema=1;Purpose='FERRARI16_ISOLATED_V003_TEST_COPY';Proof='MANUAL_COPY_PAIR_VERIFIED_07276ab'
+             SourceRoot=$stock;TestRoot=$root;OriginalHashes=$hashes;RuntimePair=$pair
+             ComparedSourceDll=$sourceDllHash;ComparedSourceHost=$sourceHostHash
              CreatedUtc=[DateTime]::UtcNow.ToString('o')}
         $tmp=Join-Path $stash 'proof.json'
         $m|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $tmp -Encoding UTF8

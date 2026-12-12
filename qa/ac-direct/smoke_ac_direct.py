@@ -206,37 +206,93 @@ int main() {
     check(rc!=0 and b'link' in out.lower(),'hard link not rejected')
     verify_intact()
     old.unlink(); shutil.copyfile(src/old.name,old)
-    old=d/'OutRun2006Tweaks.ini'; old.write_bytes(b'other user')
+    dll,hostfile='dinput8.dll','outrun-vr-host.exe'
+    old=d/'OutRun2006Tweaks.ini'; old.write_bytes(b'')
     rc,out=run_bat(d,SET,None,False)
-    check(rc!=0 and b'OutRun2006Tweaks.ini' in out,'unknown INI must not be overwritten')
-    check(old.read_bytes()==b'other user','wrote unknown INI')
+    check(rc!=0 and b'OutRun2006Tweaks.ini' in out and not old.read_bytes(),'empty VR1 INI guard')
     shutil.copyfile(src/old.name,old)
     verify_intact()
-    # A failed manual extraction may already have copied the exact manager to game root.
-    for leaf in [PS,OPEN]: shutil.copyfile(folder/'LAUNCHERS'/leaf,d/leaf)
+    # V1 is a test-only historical fixture, never packaged.
+    v1=crlf((staging/'direct-v1.ps1').read_bytes())
+    check(sha(v1)=='329ab5f4a8057bdcbd88493c9674b907384cce8269205b2a65160e6fbffaf448','wrong V1')
+    v1=replacepin(v1.decode('utf-8-sig'),'5b80b94faf255b6f1c99c0c33b5e003be695f0a1ed37709ffccd954a9b8eb807',qa_hash)
+    for name,pin in pins.items(): v1=replacepin(v1,pin,original[name])
+    general={dll:b'known previously tested DLL',hostfile:b'known previously tested host'}
+    for name,pin in [(dll,'4eabbf0e20e959e8cf2eeb5c67525afdd734a89241cb7ca837ac508e6d3510eb'),
+                     (hostfile,'73848000bc537d7a1e4b657022d8353bebfc00c22582bbb2445529e7415ae6a5')]:
+        template=replacepin(template,pin,sha(general[name]))
+    stock={n:(d/n).read_bytes() for n in (dll,hostfile)}
+    # Support actual old installed receipts; reopening must never overwrite or re-create them.
+    def rollback(receipt,expected):
+        ps=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+        r=sp.run([str(ps),'-NoProfile','-ExecutionPolicy','Bypass','-File',str(folder/'RESTORE-FERRARI16-ISOLATED.ps1'),
+                  '-GameRoot',str(d),'-BackupPath',str(receipt.parent)],
+                 env=dict(os.environ,PSModulePath=str(ps.parent/'Modules')),capture_output=True,timeout=45)
+        check(r.returncode==0 and b'PASS:' in r.stdout,repr((r.stdout,r.stderr)))
+        check(all(sha((d/n).read_bytes())==h for n,h in expected.items()),'rollback mismatch')
+        check(snapshot(src)==original,'rollback touched original')
+        # Archive only in disposable CI scratch between distinct test cases.
+        archive=Path(tempfile.mkdtemp(dir=tmp))
+        shutil.move(str(receipt.parent),str(archive/'old'))
+        shutil.move(str(d/'.ferrari16-isolated.json'),str(archive/'marker'))
+    write_ps(v1)
+    rc,out=run_bat(d,SET,None,True)
+    check(rc==0,'V1 fixture install')
+    backup,=d.glob('FERRARI16_BACKUP_*/manifest.json')
+    write_ps(template)
+    rc,out=run_bat(d,SET,None,True)
+    check(rc==0 and b'PASS: isolated test runtime installed' not in out,'V1 receipt not reusable')
+    rollback(backup,original)
+    # Reproduce the reported failure where a separate general install has changed.
+    (src/dll).write_bytes(b'changed source DLL')
+    (src/hostfile).write_bytes(b'changed source host')
+    original=snapshot(src)
+    write_ps(v1)
+    rc,out=run_bat(d,SET,None,False)
+    check(rc!=0 and b'Unexpected SHA256 for I:\\game\\OutRun_vr\\dinput8.dll' in out,'V1 source DLL repro')
+    print('CONFIRMED: V1 rejected source DLL before changing the VR1 test copy.')
+    write_ps(template)
+    old.write_bytes(b'custom VR1 user settings')
+    for bad in [{dll:general[dll],hostfile:stock[hostfile]},
+                {dll:(src/dll).read_bytes(),hostfile:stock[hostfile]},
+                {dll:stock[dll],hostfile:(src/hostfile).read_bytes()}]:
+        for n,v in bad.items(): (d/n).write_bytes(v)
+        rc,out=run_bat(d,SET,None,False)
+        check(rc!=0 and b'pair mismatch' in out.lower(),'partial pair not refused')
+        check(snapshot(src)==original and not (d/'.ferrari16-isolated.json').exists(),'mixed pair wrote marker')
+        check(all((d/n).read_bytes()==v for n,v in bad.items()),'mixed pair modified')
     car=d/'ExternalCars/AssettoCorsa/Cars'/MODEL
     (car/'data').mkdir(parents=True)
     (car/'skins/01 Red').mkdir(parents=True)
     (car/'test.kn5').write_bytes(b'synthetic preflight only')
     (car/'data/analog_instruments.ini').write_bytes(b'not a real model')
     before=snapshot(car)
-    for attempt in (1,2):
-        rc,out=run_bat(d,SET,None,True)
-        check(rc==0,'manager failed '+str(attempt))
-        check((b'PASS: isolated test runtime installed' in out)==(attempt==1),'repeat install')
-        check(sha((d/PS).read_bytes())==qa['ContentSha256']['LAUNCHERS/'+PS],'wrong manager')
-        backup,=d.glob('FERRARI16_BACKUP_*/manifest.json')
-        marker=d/'.ferrari16-isolated.json'
-        marker_data=json.loads(marker.read_bytes().decode('utf-8-sig'))
-        check(marker_data['OriginalHashes']==original and marker_data['SourceRoot']==str(src),'marker source/hash')
-        manifest=json.loads(backup.read_bytes().decode('utf-8-sig'))
-        check(manifest['SourceSha']==SHA and manifest['MarkerSha256']==sha(marker.read_bytes()),'real receipt')
-        for name in ('dinput8.dll','outrun-vr-host.exe'):
-            check(sha((backup.parent/name).read_bytes())==original[name],'rollback copy')
-            check(sha((d/name).read_bytes())==qa['ContentSha256']['PAYLOAD/'+name],'runtime payload')
-        check(snapshot(src)==original and snapshot(car)==before,'original or model changed')
-        check(sha((d/'OutRun2006Tweaks.ini').read_bytes())==original['OutRun2006Tweaks.ini'],'settings changed')
-        check(len(list(src.parent.iterdir()))==2,'another copy created')
+    for mode,pair in [('STOCK',stock),('GENERAL_9ec10a8',general),
+                      ('SOURCE_MATCH',{n:(src/n).read_bytes() for n in (dll,hostfile)})]:
+        for n,v in pair.items(): (d/n).write_bytes(v)
+        expected={n:sha((d/n).read_bytes()) for n in original}
+        for leaf in [PS,OPEN]: shutil.copyfile(folder/'LAUNCHERS'/leaf,d/leaf)
+        for attempt in (1,2):
+            rc,out=run_bat(d,SET,None,True)
+            check(rc==0,'manager failed '+str(attempt))
+            check((b'PASS: isolated test runtime installed' in out)==(attempt==1),'repeat install')
+            check(mode.encode() in out,'missing exact pair evidence')
+            backup,=d.glob('FERRARI16_BACKUP_*/manifest.json')
+            marker=d/'.ferrari16-isolated.json'
+            marker_data=json.loads(marker.read_bytes().decode('utf-8-sig'))
+            check(marker_data['OriginalHashes']==expected and marker_data['SourceRoot']==str(src),'marker source/hash')
+            manifest=json.loads(backup.read_bytes().decode('utf-8-sig'))
+            check(manifest['SourceSha']==SHA and manifest['MarkerSha256']==sha(marker.read_bytes()),'real receipt')
+            for name in (dll,hostfile):
+                check(sha((backup.parent/name).read_bytes())==expected[name],'rollback copy')
+                check(sha((d/name).read_bytes())==qa['ContentSha256']['PAYLOAD/'+name],'runtime payload')
+            check(snapshot(src)==original and snapshot(car)==before,'original or model changed')
+            check(sha(old.read_bytes())==expected[old.name],'settings changed')
+            check(len(list(src.parent.iterdir()))==2,'another copy created')
+            if mode=='SOURCE_MATCH' and attempt==1:
+                (src/dll).write_bytes(b'evolved original after install')
+                original=snapshot(src)
+        if mode!='SOURCE_MATCH': rollback(backup,expected)
     selection=['-Car',MODEL,'-Slot','2','-Skin','01 Red']
     check(manager(d,'-List')['Cars']==[MODEL],'model discovery')
     check(manager(d,*selection)['Checked']=='FILES_ONLY','model preflight')
@@ -251,9 +307,14 @@ int main() {
             check(t in text.splitlines(),'missing '+t+' in '+text)
     check('-VR.ExternalFerrariTestCarId=2' in game.read_text(encoding='utf-8-sig'),'bad slot')
     check(original==snapshot(src) and before==snapshot(car),'source or model changed')
+    good_receipt=backup.read_bytes()
     backup.write_bytes(b'{}')
     rc,out=run_bat(d,SET,None,False)
     check(rc!=0 and snapshot(src)==original,'tampered receipt')
+    backup.write_bytes(good_receipt)
+    rollback(backup,expected)
+    print('PASS: V1 rejection reproduced; stock, known 9ec10a8 and full source mirror installed, reopened and restored; '
+          'single-file and mixed pairs refused, old V1 receipt reused, settings unchanged.')
     print('PASS: one direct BAT at I:/game/OutRun_vr_1, two real manager GUI launches, real installer and backups, '
           'no new game directory, synthetic model/skin and two dummy programs. No retail game, real VR DLL, headset or KN5 decoder tested.')
 

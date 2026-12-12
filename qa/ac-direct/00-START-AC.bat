@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-echo [AC] OutRun VR - Assetto Corsa 07276ab
+echo [AC] OutRun VR - Assetto Corsa 07276ab Direct v2
 if /I not "%~dp0"=="I:\game\OutRun_vr_1\" goto wrong
 if not exist "%~dp0AC-KIT-07276ab\direct.ps1" goto missing
 set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
