@@ -4853,7 +4853,7 @@ int main(int argc, char** argv)
                         static_cast<int>(state), fs.shouldRender, head.locationFlags, vs.viewStateFlags, vc,
                         static_cast<unsigned>(requestedPresentation), static_cast<unsigned>(presentation),
                         hostSequence, actualSubmittedFrameId, actualSubmittedSourceKind,
-                        static_cast<unsigned>(actualFinalLayerKind), actualSubmittedLayer,
+                        actualFinalLayerKind, actualSubmittedLayer,
                         menuProjectionAnchorValid,
                         head.pose.position.x, head.pose.position.y, head.pose.position.z,
                         head.pose.orientation.x, head.pose.orientation.y, head.pose.orientation.z, head.pose.orientation.w,
