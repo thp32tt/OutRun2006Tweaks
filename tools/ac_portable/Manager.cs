@@ -385,7 +385,10 @@ internal static class Kit {
         bool cli=args.Length>0;
         try {
             if(cli){
-                Console.OutputEncoding=new UTF8Encoding(false);
+                // WinExe has no console: setting Console.OutputEncoding calls SetConsoleOutputCP
+                // and fails for a valid detached GUI process with redirected streams.
+                Console.SetOut(new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)){AutoFlush=true});
+                Console.SetError(new StreamWriter(Console.OpenStandardError(),new UTF8Encoding(false)){AutoFlush=true});
                 if(args.Length==1 && args[0]=="--verify-bundle"){
                     Require(Build.Banner.Length==0,"Not a distribution build");
                     using(var sha=SHA256.Create()){
