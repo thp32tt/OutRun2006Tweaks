@@ -6,6 +6,7 @@
 #include <utility>
 #include "vr/game/ac_view_policy.hpp"
 #include "vr/game/external_car_dashboard.hpp"
+#include "vr/game/external_car_stereo_retry.hpp"
 #define __cdecl
 using UINT=unsigned;
 using HRESULT=int;
@@ -70,6 +71,9 @@ enum class FerrariModelSlot{GenericId};
 struct GPU {
     int selected=-1,reads=0,polls=0,uploads=0;
     bool kn5=false,quarantined=false,dirty=false;
+    bool partial=false,retire=false;
+    unsigned resource=54;
+    ExternalIsolatedRetryPolicy retry;
     bool SelectSidecar(FerrariModelSlot,unsigned char id){
         if(selected==id)return false;
         selected=id;kn5=false;polls=uploads=0;return true;
@@ -86,17 +90,24 @@ struct GPU {
     const char* PreparationName(){return "WAITING";}
     bool HasGlassMeshes(){return true;}
     bool Kn5DashboardReady(const DashboardTelemetry& t){return t.valid;}
-    unsigned CandidateResourceGeneration(IDirect3DDevice9*,FerrariModelSlot,unsigned char){return 54;}
-    bool AllowIsolatedCandidateSeed(std::uint64_t){return !quarantined;}
+    unsigned CandidateResourceGeneration(IDirect3DDevice9*,FerrariModelSlot,unsigned char id){
+        return id==selected&&!quarantined?resource:0;
+    }
+    bool AllowIsolatedCandidateSeed(std::uint64_t epoch){return !quarantined&&retry.AllowSeed(epoch);}
     bool CandidateResourceCurrent(IDirect3DDevice9*,FerrariModelSlot,unsigned char id,
             std::uint64_t generation,std::uint64_t epoch){
-        return kn5&&uploads>=2&&selected==id&&generation==54&&epoch&&!quarantined;
+        return kn5&&uploads>=2&&selected==id&&generation==resource&&retry.Admitted(epoch)&&!quarantined;
     }
     struct Result{bool isolatedEyeComplete;struct {bool stateRestored,stateMayBeDirty,possiblySubmitted;}receipt;};
     Result DrawNativeScene(IDirect3DDevice9*,D3DMATRIX,D3DMATRIX,D3DMATRIX,DashboardTelemetry,
             int,std::uint64_t epoch,int pose,int,IsolatedEyeRaster* raster){
         assert(epoch&&!pose&&raster->desktop);
         auto ok=raster->draw(raster->context,3,1,nullptr,[](void*)noexcept{return true;})==0;
+        if(partial){
+            if(retire)++resource;
+            else retry.OnCleanStageFailure(); // actual clean failure revokes its seed before returning
+            return {false,{true,false,true}};
+        }
         return {ok,{!dirty,dirty,true}};
     }
     void QuarantineUnsafeFrame(IDirect3DDevice9*){quarantined=true;}
@@ -185,5 +196,15 @@ int main(){
     assert(gpu.quarantined&&result=="UNVERIFIED"&&omissions==skip);
     step(1);
     assert(result=="STOCK"&&device.count==before+1);
+    gpu.quarantined=false;gpu.dirty=false;gpu.partial=true;gpu.retire=true;
+    step(1);
+    assert(!gpu.quarantined&&result=="UNVERIFIED"&&omissions==skip);
+    gpu.retire=false;
+    step(1);
+    if(!gpu.quarantined){
+        std::cout<<"RED: clean-state partial escaped quarantine, cooldown="<<gpu.retry.remaining<<"\n";
+        return 18;
+    }
+    assert(result=="UNVERIFIED"&&reason=="AC_PARTIAL_RASTER"&&omissions==skip);
     std::cout<<"PASS: AcRenderMono cold -> draw, 30x3 visible game inputs, 30x2x2 theater previews, seven denials and dirty quarantine; simulated GPU\n";
 }
