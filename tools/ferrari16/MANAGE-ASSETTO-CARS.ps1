@@ -43,6 +43,20 @@ function Assert-ManagerCopy {
     }
 }
 
+# Use Framework SHA256 without depending on Get-FileHash module discovery
+# in a clean Windows PowerShell process. Keep the manifest's SHA contract.
+function Get-ManagerSha256([string]$Path) {
+    $stream=$null
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try {
+        $stream=[IO.File]::OpenRead($Path)
+        return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','').ToLowerInvariant()
+    } finally {
+        if($null -ne $stream){$stream.Dispose()}
+        $sha.Dispose()
+    }
+}
+
 # The marker proves the copy was prepared, not that this DLL/host/launcher
 # combination is still installed. Use only fixed paths, never paths in a receipt.
 function Assert-ManagerInstall([string]$Launcher) {
@@ -50,7 +64,7 @@ function Assert-ManagerInstall([string]$Launcher) {
     $self='MANAGE-ASSETTO-CARS.ps1'
     foreach($name in '.ferrari16-isolated.json','dinput8.dll','outrun-vr-host.exe',$self,$Launcher){
         $item=Get-ManagerEntry (Join-Path $ManagerRoot $name) $false
-        $hash[$name]=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $hash[$name]=Get-ManagerSha256 $item.FullName
     }
     foreach($dir in Get-ChildItem -LiteralPath $ManagerRoot -Filter 'FERRARI16_BACKUP_*' -Directory -Force){
         if($dir.Attributes -band [IO.FileAttributes]::ReparsePoint){continue}

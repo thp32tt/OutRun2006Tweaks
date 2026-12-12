@@ -1,6 +1,6 @@
 {
   "task_id": "EXT16-014-AC-DISPLAY-AUDIT",
-  "attempt": 1,
+  "attempt": 2,
   "lane": "Isolated original KN5 cockpit + Windows car manager",
   "target_branch": "vr-ferrari16-ac-manager-20261212",
   "base_head": "c364c2d7e6deab483f4ace7ffcb7d444d2fb281b",
@@ -17,5 +17,12 @@
   ],
   "runtime_validation": "UNTESTED",
   "scope_exclusions": "Real KN5 models and Quest 3/VDXR optics, external/AI camera slots, encrypted models, CSP, skinned/deforming models, digital-only speed/RPM profiles, non-DDS diffuse and AC physics.",
-  "next_action": "Require four exact result-SHA CI checks. Verify matching archive roles and hashes. Test privately on clean v0.03, F50 first, both eye views, windshield and live gauges; report source=KN5 or the fallback reason."
+  "next_action": "Require four exact result-SHA CI checks. Verify matching archive roles and hashes. Test privately on clean v0.03, F50 first, both eye views, windshield and live gauges; report source=KN5 or the fallback reason.",
+  "windows_retry": {
+    "red_sha": "2cb32bc23da9a782d533d935daa2093ffd162670",
+    "red_run": 48935031253,
+    "red_job": 150506182123,
+    "reproduction": "Clean Windows PowerShell child could not resolve Get-FileHash; manager click and CLI preflight failed rather than starting.",
+    "correction": "Use the same SHA256 contract via a disposed .NET read stream and SHA256 instance, no cmdlet/module dependency. Portable regression explicitly makes Get-FileHash fail."
+  }
 }

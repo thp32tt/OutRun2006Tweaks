@@ -172,6 +172,7 @@ class ManagerSelection(unittest.TestCase):
         fixture.write_text(r'''
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'MANAGE-ASSETTO-CARS.ps1') -List | Out-Null
+function Get-FileHash { throw 'Hash cmdlet not available in this PS host' }
 foreach($s in $ManagerSlots) {
     $pi=New-ManagerProcess 'Car_1-X' ([string]$s.Id)
     if($pi.Arguments -cne '/d /v:off /c .\RUN-FERRARI16-V003-PBR-TRACE.cmd ac-kn5-manager' -or
