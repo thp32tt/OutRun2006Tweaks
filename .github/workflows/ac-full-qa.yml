@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  CANDIDATE_SHA: a17901ac711a0a744ccba62303603d17f63c1d6e
+  CANDIDATE_SHA: a8c3867acaf87360d7e244a6cabd230438396aed
   PYTHONUTF8: "1"
 jobs:
   mono-cold-start:
@@ -35,8 +35,6 @@ jobs:
       - name: Compile cold AcRenderMono and partial-failure AcMonoRaster using simulated surfaces
         run: python3 qa/qa/ac-full/mono_contract.py cold_control candidate "$CANDIDATE_SHA" partial_control
   policy-and-launcher:
-    env:
-      CANDIDATE_SHA: f767005a986801bdece850ce88606e647f989a6d
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
