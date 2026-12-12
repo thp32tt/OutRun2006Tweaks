@@ -370,7 +370,9 @@ jobs:
           assert 'if(!current()){hr=E_FAIL;break;}\n            lastMaterial=m.material;' in native
           assert 'D3DMATRIX lastWorld=world;' in native
           assert 'if(!isolated||std::memcmp(&lastWorld,&meshWorld,sizeof(meshWorld))!=0)' in native
-          assert 'if(!isolated||!passBound||lastGlass!=m.glass)' in native
+          assert 'if(!isolated||!passBound||lastGlass!=m.glass||lastCull!=requiredCull)' in native
+          assert native.index('AcGlassCullFace(true,true,') < native.index('SetRenderState(D3DRS_CULLMODE,requiredCull)')
+          assert 'meshRaster.Verify(owned,readRaster)' in native
           assert 'const bool bindMaterial=!isolated||lastMaterial!=m.material;' in native
           assert native.index('lastMaterial=m.material;') < native.index('isolated->draw(isolated->context')
           assert 'D3DRS_ZWRITEENABLE,m.glass?FALSE:TRUE' in native
