@@ -47,6 +47,16 @@ namespace OutRunVrR26RecenterHardening
     inline std::atomic<std::uint32_t> PendingApplicationRecenterSources{ 0 };
     inline std::atomic<std::uint64_t> ApplicationSpaceGeneration{ 0 };
     inline std::atomic<std::uint64_t> PendingGameTargetGeneration{ 0 };
+    // LOCAL offsets are relative to the runtime's *natural* origin, not
+    // relative to the previous application-created LOCAL handle.
+    inline XrPosef NaturalFromApplication{{0,0,0,1},{}};
+    struct TimedOrigin
+    {
+        XrTime when{};
+        bool runtimeLocal = false;
+        bool valid = false;
+        XrPosef previousFromNext{};
+    };
     inline bool FallbackAnchorValid = false;
     inline XrPosef FallbackAnchor{};
     inline std::uint64_t ReferenceChangesNormalized = 0;
@@ -132,6 +142,7 @@ namespace OutRunVrR26RecenterHardening
         PendingApplicationRecenter.store(false, std::memory_order_release);
         PendingApplicationRecenterSources.store(0, std::memory_order_release);
         ApplicationSpaceGeneration.store(0, std::memory_order_release);
+        NaturalFromApplication = XrPosef{{0,0,0,1},{}};
         InvalidateFallbackAnchor();
     }
 
@@ -141,6 +152,72 @@ namespace OutRunVrR26RecenterHardening
             source, std::memory_order_acq_rel);
         PendingApplicationRecenter.store(true, std::memory_order_release);
         InvalidateFallbackAnchor();
+    }
+
+    // Focus is an instruction to refresh theater anchors. It is NOT a
+    // driver's request to aim straight ahead in the current head direction.
+    // Keep manual receipt/ownership intact even if both events arrive together.
+    inline void ConsumeGameplayFocus() noexcept
+    {
+        if (!(PendingApplicationRecenterSources.load(std::memory_order_acquire) &
+              ApplicationRecenterSourceFocus)) return;
+        std::lock_guard<std::mutex> lock(GameOwnershipMutex);
+        const auto remaining = PendingApplicationRecenterSources.fetch_and(
+            ~ApplicationRecenterSourceFocus, std::memory_order_acq_rel) &
+            ~ApplicationRecenterSourceFocus;
+        PendingApplicationRecenter.store(remaining != 0, std::memory_order_release);
+    }
+
+    inline bool NormalizeRigidPose(XrPosef& p) noexcept
+    {
+        auto& q = p.orientation;
+        const float n = q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w;
+        if (!std::isfinite(n) || std::fabs(n - 1.f) > 0.01f ||
+            !std::isfinite(p.position.x) || !std::isfinite(p.position.y) ||
+            !std::isfinite(p.position.z)) return false;
+        const float k = 1.f / std::sqrt(n);
+        q = {q.x*k, q.y*k, q.z*k, q.w*k};
+        return true;
+    }
+
+    inline bool RebaseOffset(XrPosef& nextFromApp, XrPosef oldFromNext) noexcept
+    {
+        // OpenXR poseInPreviousSpace specifies oldNatural <- newNatural
+        // without app offsets. Invert, then compose with oldNatural <- app.
+        if (!NormalizeRigidPose(oldFromNext)) return false;
+        const auto& q = oldFromNext.orientation;
+        const XrQuaternionf a{-q.x,-q.y,-q.z,q.w};
+        const auto b = nextFromApp.orientation;
+        const auto p = nextFromApp.position;
+        const auto t = oldFromNext.position;
+        nextFromApp.position = RotateVector(a,{p.x-t.x,p.y-t.y,p.z-t.z});
+        nextFromApp.orientation = {
+            a.w*b.x+a.x*b.w+a.y*b.z-a.z*b.y,
+            a.w*b.y-a.x*b.z+a.y*b.w+a.z*b.x,
+            a.w*b.z+a.x*b.y-a.y*b.x+a.z*b.w,
+            a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z};
+        return NormalizeRigidPose(nextFromApp);
+    }
+
+    // Commit exactly one replacement for a complete chain of supported
+    // transforms. Neither base LOCAL nor F10's request generation is retired.
+    inline bool RebindGameplayLocal(XrSession session, XrSpace& localSpace,
+        const XrPosef& nextFromApp) noexcept
+    {
+        const XrSpace base = OutRunVrFinalTest::BaseLocalSpace;
+        if (base == XR_NULL_HANDLE || session == XR_NULL_HANDLE ||
+            localSpace == XR_NULL_HANDLE) return false;
+        XrReferenceSpaceCreateInfo info{ XR_TYPE_REFERENCE_SPACE_CREATE_INFO };
+        info.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
+        info.poseInReferenceSpace = nextFromApp;
+        XrSpace next = XR_NULL_HANDLE;
+        if (XR_FAILED(::xrCreateReferenceSpace(session, &info, &next)) ||
+            next == XR_NULL_HANDLE) return false;
+        const XrSpace previous = localSpace;
+        OutRunVrFinalTest::LocalSpace = localSpace = next;
+        NaturalFromApplication = nextFromApp;
+        if (previous != base && previous != next) ::xrDestroySpace(previous);
+        return true;
     }
 
     inline bool RequesterMatchesCurrentGameProcess(
@@ -270,6 +347,15 @@ namespace OutRunVrR26RecenterHardening
         XrReferenceSpaceCreateInfo create{ XR_TYPE_REFERENCE_SPACE_CREATE_INFO };
         create.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
         create.poseInReferenceSpace = location.pose;
+        // Keep the host's recenter axis consistent with the game. The menu
+        // itself still captures the full head pose after locate. Do not
+        // silently bake headset pitch/roll into the race horizon.
+        if (!NormalizeRigidPose(create.poseInReferenceSpace)) return false;
+        const auto forward = RotateVector(create.poseInReferenceSpace.orientation,
+            {0.f,0.f,-1.f});
+        if (forward.x*forward.x + forward.z*forward.z < 1.e-8f) return false;
+        const float halfYaw = .5f * std::atan2(-forward.x,-forward.z);
+        create.poseInReferenceSpace.orientation = {0.f,std::sin(halfYaw),0.f,std::cos(halfYaw)};
         XrSpace recentered = XR_NULL_HANDLE;
         if (XR_FAILED(::xrCreateReferenceSpace(session, &create, &recentered)) ||
             recentered == XR_NULL_HANDLE)
@@ -278,6 +364,7 @@ namespace OutRunVrR26RecenterHardening
         const XrSpace previous = localSpace;
         localSpace = recentered;
         OutRunVrFinalTest::LocalSpace = recentered;
+        NaturalFromApplication = create.poseInReferenceSpace;
         std::uint64_t generation =
             ApplicationSpaceGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
         if (generation == 0)
@@ -476,14 +563,8 @@ namespace OutRunVrR26RecenterHardening
 
         if (eventData->type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)
         {
-            auto* change = reinterpret_cast<XrEventDataReferenceSpaceChangePending*>(
-                eventData);
-
-            // The existing host loop already has the correct invalidation and
-            // re-anchor path; make every runtime reference-space change enter it.
-            // The frame loop retires both anchors at changeTime, not at
-            // poll time while the previous LOCAL may still be in effect.
-            change->referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
+            // Preserve the original space type. Every space may refresh menu
+            // caches at changeTime, but STAGE/VIEW are NOT LOCAL transforms.
             ++ReferenceChangesNormalized;
             if (!FirstReferenceChangeLogged)
             {

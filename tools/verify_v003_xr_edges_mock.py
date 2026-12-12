@@ -52,6 +52,7 @@ preamble = r"""
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <mutex>
@@ -70,8 +71,9 @@ constexpr int XR_NULL_HANDLE=0, XR_TYPE_SPACE_LOCATION=1, XR_TYPE_REFERENCE_SPAC
 struct XrSpaceLocation{int type, locationFlags; XrPosef pose;};
 struct XrReferenceSpaceCreateInfo{int type,referenceSpaceType; XrPosef poseInReferenceSpace;};
 int flags=3, creates=0, destroys=0, sessionResult=0, instanceResult=0, instanceDestroys=0, sessionDestroys=0;
-int xrLocateSpace(int,int,int,XrSpaceLocation* l){l->locationFlags=flags;return 0;}
-int xrCreateReferenceSpace(int, XrReferenceSpaceCreateInfo*,int* s){*s=20+ ++creates;return 0;}
+XrPosef located{{0,0,0,1},{}}, created{}; int createResult=0;
+int xrLocateSpace(int,int,int,XrSpaceLocation* l){l->locationFlags=flags;l->pose=located;return 0;}
+int xrCreateReferenceSpace(int, XrReferenceSpaceCreateInfo* i,int* s){created=i->poseInReferenceSpace;if(createResult)return createResult; *s=20+ ++creates;return 0;}
 int xrDestroySpace(int){++destroys;return 0;} int xrDestroyInstance(int){++instanceDestroys;return instanceResult;}
 namespace OutRunVrFinalTest {int BaseLocalSpace=10, LocalSpace=10,Session=1; bool LastSubmittedInLocal=false, LastFrameHadLayer=false;}
 namespace OutRunVrSbsCaptureOverride {DWORD pid=99; DWORD FindGamePid(){return pid;}}
@@ -100,6 +102,82 @@ void accept(){PendingGameRequestId=3;PendingGameRequesterPid=99;PendingGameTarge
 QueueApplicationRecenter(ApplicationRecenterSourceGame);}
 """
 class HostEdgeMock(unittest.TestCase):
+    def test_race_focus_keeps_the_forward_basis(self):
+        # Exercise the actual frame transaction on baseline as well as fixed hosts.
+        declarations=H[H.index("        bool refreshMenuAnchorAfterLocate = true;"):H.index("        while (!quit)")]
+        event=function(H,"if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)")
+        transaction=H[H.index("bool spatialCachesInvalidatedThisFrame ="):H.index("XrSpaceLocation head{",H.index("bool spatialCachesInvalidatedThisFrame ="))]
+        code=recenter+seed+r"""
+#include <vector>
+constexpr int XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING=9, XR_TRUE=1, XR_SESSION_STATE_FOCUSED=5, XR_TYPE_FRAME_BEGIN_INFO=8;
+struct XrFrameBeginInfo{int type;};
+struct XrEventDataReferenceSpaceChangePending {
+ int type,referenceSpaceType; XrTime changeTime; XrSession session;
+ bool poseValid; XrPosef poseInPreviousSpace;
+};
+int xrBeginFrame(int,XrFrameBeginInfo*){return 0;}
+void CheckXr(int,const char*){}
+struct R23FieldHostLog { explicit operator bool() const {return false;}
+ template<typename... T> void Row(const char*,const T&...) {}};
+namespace OutRunVR {struct SharedRenderFrameState {int frameId;};constexpr int PresentationGameplay=1;}
+namespace OutRunVrR23VerifiedBundle {int drops=0;void Invalidate(){++drops;}}
+struct Mock {int changes=0,mode=1;int Presentation(){return mode;} void ReferenceSpaceChanged(){++changes;}
+ void Clear(){++changes;} bool Read(OutRunVR::SharedRenderFrameState&){return false;}
+ struct Meta{int frame;};Meta ReadStereoMeta(){return {99};}
+} shared,compositor,viewHistory,renderFrames;
+int main(int argc,char** argv){
+ int mode=std::atoi(argv[1]);
+ bool matchedStereoValid=true,cachedProjectionValid=true,cachedMenuProjectionValid=true,
+      cachedMenuSourceFovValid=true,awaitingFirstGameplayStereo=true,menuProjectionAnchorValid=true;
+ int cachedProjectionRenderedMs=1,lastProcessedStereoFrame=0;
+"""+declarations+r"""
+ const int session=1, viewSpace=2, state=XR_SESSION_STATE_FOCUSED;
+ int localSpace=10;flags=15;
+ auto notify=[&](int time,int type,bool valid,XrPosef transform){
+   XrEventDataReferenceSpaceChangePending event{9,type,time,session,valid,transform};
+"""+event+r"""
+ };
+ auto tick=[&](int time) {
+   struct {int predictedDisplayTime, shouldRender;} fs{time,1};
+"""+transaction+r"""
+ };
+ const float s=.70710678118f;
+ const auto near=[](float a,float b){return std::fabs(a-b)<0.0001f;};
+ const XrPosef turn{{0,s,0,s},{1,2,3}}, move{{0,0,0,1},{.5f,0,0}};
+ located={{.5f,0,0,.8660254f},{.1f,.2f,.3f}};
+ if(mode<3){
+   QueueApplicationRecenter(ApplicationRecenterSourceFocus);
+   if(mode==1)shared.mode=2;
+   if(mode==2)accept();
+   notify(0,4,false,{});tick(10);
+   CHECK(!cachedProjectionValid && !cachedMenuProjectionValid && !matchedStereoValid && !menuProjectionAnchorValid);
+   CHECK(compositor.changes==1 && viewHistory.changes==1 && OutRunVrR23VerifiedBundle::drops==1);
+   if(!mode){CHECK(creates==0 && shared.changes==0 && localSpace==10 && !PendingApplicationRecenter);}
+   else {CHECK(creates==1 && shared.changes==1);CHECK(near(created.orientation.x,0));CHECK(near(created.position.z,.3f));}
+   if(mode==2)CHECK(ApplicationRecenterAppliedForPendingGameRequest());
+   return 0;
+ }
+ if(mode==3||mode==4||mode==5||mode==6||mode==7||mode==8||mode==9){
+   if(mode==4)notify(30,4,true,move);
+   if(mode==6) createResult=-1;
+   if(mode==8) { accept();located=move;tick(1);CHECK(creates==1 && shared.changes==1); }
+   const int previous=creates, generation=shared.changes;
+   notify(20,mode==7?77:4,mode!=5,mode==9?XrPosef{}:turn);
+   tick(19);CHECK(creates==previous && shared.changes==generation);
+   tick(mode==4?31:20);
+   if(mode==5||mode==6||mode==9){CHECK(creates==0 && shared.changes==1 && localSpace==10);return 0;}
+   if(mode==7){CHECK(creates==0 && shared.changes==0 && compositor.changes==1);return 0;}
+   CHECK(creates==previous+1 && shared.changes==generation);
+   CHECK(near(created.orientation.y,-s) && near(created.orientation.w,s));
+   CHECK(near(created.position.x,mode==4?2.5f:3.f) && near(created.position.y,-2.f));
+   CHECK(near(created.position.z,mode==8?-.5f:-1.f));
+   CHECK(destroys==(mode==8));tick(40);CHECK(creates==previous+1);return 0;
+ }
+ return 1;
+}
+"""
+        cpp(code,range(10))
+
     def test_overlapping_reference_changes_and_fallback_pose(self):
         # Execute the actual event-to-frame transaction. Each simulated
         # intervening frame can reacquire the LOCAL fallback in the old space.
@@ -110,19 +188,18 @@ class HostEdgeMock(unittest.TestCase):
 #include <vector>
 using namespace OutRunVrR26RecenterHardening;
 constexpr int XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING=9;
-struct MockVector{float x{},y{},z{};};
-struct MockRotation{float x{},y{},z{},w{};};
+
 struct XrEventDataReferenceSpaceChangePending {
  int type,referenceSpaceType; XrTime changeTime; XrSession session;
- bool poseValid{}; struct {MockVector position;MockRotation orientation;} poseInPreviousSpace{};
+ bool poseValid{}; XrPosef poseInPreviousSpace{};
 };
 struct R23FieldHostLog {
  explicit operator bool() const {return false;}
  template<typename... T> void Row(const char*,const T&...) {}
 };
-namespace OutRunVR {struct SharedRenderFrameState {int frameId;};}
+namespace OutRunVR {struct SharedRenderFrameState {int frameId;}; constexpr int PresentationGameplay=1;}
 namespace OutRunVrR23VerifiedBundle {int drops=0;void Invalidate(){++drops;}}
-struct Mock {int changes=0;void ReferenceSpaceChanged(){++changes;}
+struct Mock {int changes=0;int Presentation(){return 2;}void ReferenceSpaceChanged(){++changes;}
  void Clear(){++changes;} bool Read(OutRunVR::SharedRenderFrameState&){return false;}
  struct Meta{int frame;};Meta ReadStereoMeta(){return {99};}
 } shared,compositor,viewHistory,renderFrames;
@@ -132,7 +209,7 @@ int main(int argc,char** argv){
       cachedMenuSourceFovValid=true,awaitingFirstGameplayStereo=true,menuProjectionAnchorValid=true;
  int cachedProjectionRenderedMs=1,lastProcessedStereoFrame=0;
 """+declarations+r"""
- const XrSession session=1;
+ const XrSession session=1; int localSpace=10;
  auto notify=[&](XrTime time,int type=XR_REFERENCE_SPACE_TYPE_LOCAL,XrSession owner=1){
   XrEventDataReferenceSpaceChangePending event{XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING,type,time,owner};
 """+event+r"""
@@ -152,12 +229,12 @@ int main(int argc,char** argv){
  if(mode==3){notify(30);notify(20);}
  if(mode==4){notify(20);}            // Fallback rebuilt before the effective time
  if(mode==5){notify(15);notify(20);notify(20);} // One invalidation per frame
- if(mode==6){notify(20,77);}          // Ignore non-LOCAL input at this layer
+ if(mode==6){notify(20,77);}          // Preserve menu invalidation, not race rebase
  if(mode==7){notify(20,XR_REFERENCE_SPACE_TYPE_LOCAL,9);} // Foreign session
  if(mode==8){notify(20,XR_REFERENCE_SPACE_TYPE_LOCAL,XR_NULL_HANDLE);} // Not synthetic
  int n=mode<2;
  tick(10);CHECK(invalidated(n));
- if(mode>=6){tick(20);CHECK(invalidated(0));return 0;}
+ if(mode>=6){tick(20);CHECK(invalidated(mode==6?1:0));return 0;}
  if(mode!=5){tick(19);CHECK(invalidated(n));CHECK(FallbackAnchorValid);}
  tick(20);CHECK(invalidated(++n));CHECK(!FallbackAnchorValid);
  tick(21);CHECK(invalidated(n));CHECK(FallbackAnchorValid);

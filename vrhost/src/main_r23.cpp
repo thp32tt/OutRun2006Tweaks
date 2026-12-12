@@ -3736,7 +3736,9 @@ int main(int argc, char** argv)
         bool refreshMenuAnchorAfterLocate = true;
         // A zero-time F10/focus event must not replace a runtime change
         // announced for a later display time, or vice versa.
-        std::vector<XrTime> pendingReferenceSpaceChanges;
+        using TimedOrigin = OutRunVrR26RecenterHardening::TimedOrigin;
+        std::vector<TimedOrigin> pendingReferenceSpaceChanges;
+        bool needTrackedRaceOrigin = false;
         R23FieldHostLog fieldHost;
         std::uint64_t fieldTransition = 0;
 
@@ -3830,21 +3832,30 @@ int main(int argc, char** argv)
                 else if (event.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)
                 {
                     const auto* e = reinterpret_cast<XrEventDataReferenceSpaceChangePending*>(&event);
+                    // poseInPreviousSpace is undefined when poseValid is false.
+                    const auto transform = e->poseValid ? e->poseInPreviousSpace : XrPosef{};
                     if (fieldHost)
                     {
                         ++fieldTransition;
                         fieldHost.Row("space_event", static_cast<int>(e->referenceSpaceType), e->changeTime,
                             e->session == session, e->poseValid,
-                            e->poseInPreviousSpace.position.x, e->poseInPreviousSpace.position.y, e->poseInPreviousSpace.position.z,
-                            e->poseInPreviousSpace.orientation.x, e->poseInPreviousSpace.orientation.y,
-                            e->poseInPreviousSpace.orientation.z, e->poseInPreviousSpace.orientation.w);
+                            transform.position.x, transform.position.y, transform.position.z,
+                            transform.orientation.x, transform.orientation.y, transform.orientation.z, transform.orientation.w);
                     }
-                    // Compare only this session's runtime XrTimes with its
-                    // predicted display time. R26 synthetic F10 has no session.
-                    if (e->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL &&
-                        (e->session == session ||
-                         (e->session == XR_NULL_HANDLE && e->changeTime == 0)))
-                        pendingReferenceSpaceChanges.push_back(e->changeTime);
+                    if (e->session == session ||
+                        (e->session == XR_NULL_HANDLE && e->changeTime == 0 &&
+                         e->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL))
+                    {
+                        // Immediate synthetic signals have no natural-space
+                        // transform. Never reinterpret STAGE as LOCAL.
+                        const bool natural = e->changeTime != 0 &&
+                            e->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL;
+                        const TimedOrigin change{e->changeTime, natural, e->poseValid != 0, transform};
+                        const auto pos = std::upper_bound(pendingReferenceSpaceChanges.begin(),
+                            pendingReferenceSpaceChanges.end(), change.when,
+                            [](XrTime t, const TimedOrigin& x){return t < x.when;});
+                        pendingReferenceSpaceChanges.insert(pos,change);
+                    }
                 }
             }
 
@@ -3868,9 +3879,15 @@ int main(int argc, char** argv)
             lastXrWaitReturnQpc = we;
 
             bool spatialCachesInvalidatedThisFrame = false;
+            const bool race = shared.Presentation() == OutRunVR::PresentationGameplay;
+            bool keepGameBasis = race;
+            if (race) OutRunVrR26RecenterHardening::ConsumeGameplayFocus();
+            else needTrackedRaceOrigin = false;
             const auto invalidateSpatialCaches = [&]()
             {
-                shared.ReferenceSpaceChanged(); compositor.ReferenceSpaceChanged(); viewHistory.Clear();
+                // Cache invalidation is not itself a change to gameplay forward.
+                if (!keepGameBasis) shared.ReferenceSpaceChanged();
+                compositor.ReferenceSpaceChanged(); viewHistory.Clear();
                 OutRunVrR26RecenterHardening::InvalidateFallbackAnchor();
                 matchedStereoValid = false; cachedProjectionValid = false;
                 cachedProjectionRenderedMs = 0;
@@ -3893,14 +3910,32 @@ int main(int argc, char** argv)
             };
             // Coalesce changes effective by this frame only. A startup quad
             // rebuilt between poll and changeTime still belongs to the old LOCAL.
-            const auto due = std::remove_if(pendingReferenceSpaceChanges.begin(),
-                pendingReferenceSpaceChanges.end(), [&](XrTime when) {
-                    return when == 0 || fs.predictedDisplayTime >= when;
-                });
-            if (due != pendingReferenceSpaceChanges.end())
+            auto due = pendingReferenceSpaceChanges.begin();
+            bool moved = false;
+            XrPosef nextOffset = OutRunVrR26RecenterHardening::NaturalFromApplication;
+            for (; due != pendingReferenceSpaceChanges.end(); ++due)
             {
+                const XrTime when = due->when;
+                if (!(when == 0 || fs.predictedDisplayTime >= when)) break;
+                if (keepGameBasis && due->runtimeLocal)
+                {
+                    moved = true;
+                    keepGameBasis = due->valid && OutRunVrR26RecenterHardening::RebaseOffset(
+                        nextOffset, due->previousFromNext);
+                }
+            }
+            if (due != pendingReferenceSpaceChanges.begin())
+            {
+                if (moved && keepGameBasis)
+                    keepGameBasis = OutRunVrR26RecenterHardening::RebindGameplayLocal(
+                        session, localSpace, nextOffset);
+                // An unknown transform cannot carry forward the previous
+                // origin. Only let a fresh tracked, focused pose seed it.
+                if (race && !keepGameBasis) needTrackedRaceOrigin = true;
+                if (fieldHost) fieldHost.Row("race_basis", fs.predictedDisplayTime,
+                    race, moved, keepGameBasis, needTrackedRaceOrigin);
                 invalidateSpatialCaches();
-                pendingReferenceSpaceChanges.erase(due, pendingReferenceSpaceChanges.end());
+                pendingReferenceSpaceChanges.erase(pendingReferenceSpaceChanges.begin(), due);
             }
 
             XrFrameBeginInfo bi{ XR_TYPE_FRAME_BEGIN_INFO };
@@ -3910,6 +3945,8 @@ int main(int argc, char** argv)
             // anchor rebuilt in the OLD LOCAL. Invalidate at actual generation
             // commit as well; do not submit an old-coordinate quad in new LOCAL.
             // For the immediate-success case the event already did the work.
+            const auto beforeRecenter = OutRunVrR26RecenterHardening::ApplicationSpaceGeneration.load(
+                std::memory_order_acquire);
             OutRunVrRecenterGeneration::ApplyAndInvalidate(
                 spatialCachesInvalidatedThisFrame,
                 [] {
@@ -3922,6 +3959,13 @@ int main(int argc, char** argv)
                         state == XR_SESSION_STATE_FOCUSED && fs.shouldRender == XR_TRUE);
                 },
                 invalidateSpatialCaches);
+            if (keepGameBasis && beforeRecenter !=
+                OutRunVrR26RecenterHardening::ApplicationSpaceGeneration.load(std::memory_order_acquire))
+            {
+                // An explicit, successfully committed F10 overrides continuity.
+                shared.ReferenceSpaceChanged();
+                needTrackedRaceOrigin = false;
+            }
             XrSpaceLocation head{ XR_TYPE_SPACE_LOCATION };
             CheckXr(xrLocateSpace(viewSpace, localSpace, fs.predictedDisplayTime, &head), "xrLocateSpace");
             std::array<XrView, 2> views{}; for (auto& v : views) v = { XR_TYPE_VIEW };
@@ -3947,8 +3991,17 @@ int main(int argc, char** argv)
                     << "[R45 menu] LOCAL projection anchor captured from current HMD center\n";
             }
 
+            if (needTrackedRaceOrigin && state == XR_SESSION_STATE_FOCUSED &&
+                fs.shouldRender == XR_TRUE && vc == 2 &&
+                (head.locationFlags & R45MenuAnchorFlags) == R45MenuAnchorFlags &&
+                (head.locationFlags & XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT) &&
+                (head.locationFlags & XR_SPACE_LOCATION_POSITION_TRACKED_BIT) &&
+                (vs.viewStateFlags & XR_VIEW_STATE_ORIENTATION_VALID_BIT) &&
+                (vs.viewStateFlags & XR_VIEW_STATE_POSITION_VALID_BIT))
+                needTrackedRaceOrigin = false;
             const std::uint32_t hostSequence = shared.Write(head, views, vc, configs,
-                state, vs.viewStateFlags, fs.shouldRender == XR_TRUE, directTransportEnabled,
+                state, vs.viewStateFlags, fs.shouldRender == XR_TRUE && !needTrackedRaceOrigin,
+                directTransportEnabled,
                 compositor.DirectTransportReady(), ip.runtimeName);
             if (directTransportEnabled) shared.ServiceInteropProbe(d3d.device, d3d.context);
             const XrViewStateFlags neededViews = XR_VIEW_STATE_ORIENTATION_VALID_BIT |
@@ -4884,7 +4937,7 @@ int main(int argc, char** argv)
                     << " refSpacePending="
                     << (pendingReferenceSpaceChanges.empty() ? 0 : 1)
                     << " refSpaceChangeTime=" << (pendingReferenceSpaceChanges.empty() ? 0 :
-                        *std::min_element(pendingReferenceSpaceChanges.begin(), pendingReferenceSpaceChanges.end()))
+                        pendingReferenceSpaceChanges.front().when)
                     << " headFlags=0x" << std::hex
                     << static_cast<unsigned long long>(head.locationFlags)
                     << std::dec

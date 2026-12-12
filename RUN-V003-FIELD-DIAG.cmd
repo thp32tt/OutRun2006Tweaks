@@ -16,6 +16,10 @@ set "OUTRUN_VR_FIELD_DIAG_DIR=%~dp0FieldDiag\run-%RANDOM%-%RANDOM%-%RANDOM%"
 mkdir "%OUTRUN_VR_FIELD_DIAG_DIR%" 2>nul
 if errorlevel 1 goto :mkdir_failed
 set "OUTRUN_VR_FIELD_DIAG=1"
+set "OUTRUN_VR_FIELD_RECEIPT=%OUTRUN_VR_FIELD_DIAG_DIR%\launcher.txt"
+>"%OUTRUN_VR_FIELD_RECEIPT%" echo status=START_REQUESTED
+if errorlevel 1 goto :mkdir_failed
+if exist "%~dp0SOURCE_SHA.txt" type "%~dp0SOURCE_SHA.txt" >>"%OUTRUN_VR_FIELD_RECEIPT%"
 echo.
 echo Test one race: countdown, take the headset off and put it back on during the race,
 echo then check the sky at the next transition and at the finish.
@@ -25,8 +29,11 @@ echo After closing the game, send only field-game.log and field-host.log from:
 echo "%OUTRUN_VR_FIELD_DIAG_DIR%"
 echo.
 call "%~dp0Start-OutRun.cmd" vr
-if errorlevel 1 goto :failed
-echo This window can be closed. The game and host write the logs independently.
+set "OUTRUN_VR_STARTER_CODE=%ERRORLEVEL%"
+>>"%OUTRUN_VR_FIELD_RECEIPT%" echo status=STARTER_RETURNED code=%OUTRUN_VR_STARTER_CODE%
+if not "%OUTRUN_VR_STARTER_CODE%"=="0" goto :failed
+echo The starter exit code does not prove that VR started.
+echo Once the game is visible, this console can be closed. Logs are independent.
 pause
 popd
 exit /b 0

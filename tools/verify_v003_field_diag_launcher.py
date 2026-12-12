@@ -14,4 +14,9 @@ assert not any(bad in launcher.lower() for bad in ('taskkill', 'executionpolicy'
 labels = set(re.findall(r"(?mi)^:([a-z_]+)", launcher))
 assert set(re.findall(r"(?i)goto :([a-z_]+)", launcher)) <= labels
 assert re.search(r'(?im)^set "OUTRUN_VR_FILE_LOG=0"$', Path("Start-OutRun.cmd").read_text()), "launcher must not depend on broad file logging"
-print("field diagnostic launcher: preflights paired binaries and keeps release launch arguments unchanged")
+assert 'launcher.txt' in launcher
+assert launcher.index('status=START_REQUESTED') < launcher.index('call "%~dp0Start-OutRun.cmd" vr')
+assert launcher.index('call "%~dp0Start-OutRun.cmd" vr') < launcher.index('status=STARTER_RETURNED')
+assert 'The starter exit code does not prove that VR started.' in launcher
+
+print("field diagnostic launcher: paired preflight, receipt, unchanged release flags")

@@ -1,0 +1,32 @@
+{
+  "taskId": "QUEST-V003-SKY-REWEAR-RUNTIME-20261213",
+  "branch": "vr-quest-cockpit-v2-dec13-sky-rewear-fix",
+  "baseSha": "f205dabdbabcfea04b39dcbfb31cf9e75ae350d7",
+  "userTestedCandidate": "9ec10a8e63462ab7981c00a5e7375780414aebad (user identified package; uploaded watchdog did not embed the component SHA)",
+  "publicReleaseControl": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+  "backend": "DX9Ex R26+HUD Quest v0.03",
+  "attempt": 1,
+  "runtimeEvidence": "Menu centering improved. In-race headset rewear still misaligned. Sky flicker was reported worse. The appended watchdog also records a focus/render/publish interruption and subsequent resumed frames; it does not establish which draw flickered.",
+  "repairLanes": [
+    "Original sky transition owner only: compare stock release and first regressed candidate, preserve optical diagnostics and leave SkyGlow OFF.",
+    "OpenXR focus and reference-space ownership: preserve race forward without losing menu recovery or manual F10.",
+    "Default opt-in field test batch, bounded logs in one folder, and launch receipt when XR never initializes."
+  ],
+  "isolation": "No public tag/release, no R84/DXVK/DX11 change or INI replacement.",
+  "checkpoint": "C4_SOURCE_CANDIDATE",
+  "validationGate": "Exact Windows general build and real CMD/native writer fixture tests. Hardware result is separate.",
+  "runtimeValidation": "UNTESTED",
+  "nextAction": "Publish a freshly verified exact-SHA private test ZIP, then one optional race to capture both behaviors.",
+  "referenceSpaceContract": "https://registry.khronos.org/OpenXR/specs/1.1/man/html/XrEventDataReferenceSpaceChangePending.html",
+  "skySyntheticEvidence": {
+    "productionPath": "R26+HUD original 4521C0 transition transaction",
+    "cases": 16576,
+    "wrongStartAfter": 0,
+    "nonStartMutationsAfter": 0,
+    "memoryRestoreFailures": 0,
+    "publicComparisonCases": 18944,
+    "alphaCrossingSourceChoiceChangesBefore": 1813,
+    "alphaCrossingSourceChoiceChangesAfter": 0,
+    "qualification": "Synthetic choice test, not a count of observed headset flicker."
+  }
+}

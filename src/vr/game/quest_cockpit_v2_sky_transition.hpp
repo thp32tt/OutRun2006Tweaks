@@ -67,6 +67,16 @@ namespace OutRunVR::QuestSkyTransition
         if (!enabled || !EligiblePhase(state) ||
             !Finite(incoming) || !Finite(outgoing))
             return {};
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+        // v0.03 (2446269aa): leave native cross-fades alone outside START.
+        // Alpha order can reverse between draws; comparing it per group
+        // changes the selected object and can even mix two different skies.
+        // Keep EligiblePhase broad for observation, not for suppressing draws.
+        if (state != 0x0du) return {};
+        constexpr bool preferDestination = true;
+#else
+        constexpr bool preferDestination = false;
+#endif
         // Overlap must be within the SAME original group. If a destination
         // only has group B, dropping the older group's A base sky would leave
         // a hole. Keep non-overlapping groups entirely native.
@@ -75,10 +85,9 @@ namespace OutRunVR::QuestSkyTransition
         const auto select = [&](std::uint8_t bit, float inAlpha, float outAlpha)
         {
             if ((overlap & bit) == 0) return;
-            // Prefer the more visible record; a low-alpha destination must
-            // not erase an opaque outgoing sky prematurely. Stable tie goes
-            // to the destination. Original alpha values are never forced.
-            if (inAlpha >= outAlpha)
+            // R26+HUD uses the destination throughout START once drawable;
+            // other renderers retain the existing alpha comparison and tie.
+            if (preferDestination || inAlpha >= outAlpha)
                 result.outgoingMask |= bit;
             else
                 result.incomingMask |= bit;
@@ -91,7 +100,7 @@ namespace OutRunVR::QuestSkyTransition
             return (loser.objectA == None || winner.objectA != None) &&
                    (loser.objectB == None || winner.objectB != None);
         };
-        const bool incomingWinsA = incoming.alphaA >= outgoing.alphaA;
+        const bool incomingWinsA = preferDestination || incoming.alphaA >= outgoing.alphaA;
         if (incomingWinsA ? coversGroupA(incoming, outgoing) :
                             coversGroupA(outgoing, incoming))
             select(1u, incoming.alphaA, outgoing.alphaA);

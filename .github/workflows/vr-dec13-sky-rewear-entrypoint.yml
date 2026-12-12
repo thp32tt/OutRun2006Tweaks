@@ -1,0 +1,173 @@
+name: OutRun rewear and sky test entry point (Windows fixtures)
+on:
+  push:
+    branches: [vr-quest-cockpit-v2-dec13-sky-rewear-fix]
+permissions:
+  contents: read
+jobs:
+  native-field-diagnostic-fixtures:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Execute exact CMD pair with native Win32 and x64 fixtures, including no PowerShell
+        shell: python
+        run: |
+          # Only run in the disposable Windows runner. No real DLL, game or XR runtime is used.
+          import os, shutil, subprocess as sp, sys, tempfile, time
+          from pathlib import Path
+
+          source = Path.cwd()
+          def section(file, first, stop):
+              s = (source / file).read_text(encoding="utf-8-sig")
+              assert s.count(first) == 1
+              a = s.index(first)
+              return s[a:s.index(stop, a)]
+
+          cpp = r'''
+          #define WIN32_LEAN_AND_MEAN
+          #define NOMINMAX
+          #include <windows.h>
+          #include <array>
+          #include <filesystem>
+          #include <fstream>
+          #include <iostream>
+          #include <string>
+          #include "field_sky_diagnostics.hpp"
+          #define OUTRUN_VR_BUILD_SHA "fixture-not-release"
+          namespace fs = std::filesystem;
+          namespace Module { fs::path ExePath; }
+          namespace Settings {
+              constexpr bool VRDirectGpuOnly = true, VRDisableDesktopDuplication = false;
+              struct Option { int v; int get() const { return v; } };
+              constexpr Option VRTargetRefreshRateHz{0}, VRFrameCadenceMode{1}, VRFrameCadenceTargetHz{0},
+                               VRFrameCadenceMaxHz{120}, VRFrameCadenceTimeoutMs{35};
+          }
+          namespace spdlog {
+              template<class... A> void info(A...) {}
+              template<class... A> void warn(A...) {}
+          }
+          ''' + section('src/vr/settings.cpp','bool VRLaunchHostOnce() noexcept','DWORD WINAPI VRAutoLaunchHostThread') + section('vrhost/src/main_r23.cpp','struct R23FieldHostLog','float R23ConfiguredMenuScale') + r'''
+          std::string env(const char* k) {
+              char value[4096]{};
+              auto n = GetEnvironmentVariableA(k,value,sizeof(value));
+              return n && n < sizeof(value) ? value : "";
+          }
+          int main(int argc, char** argv) {
+              wchar_t binary[4096]{};
+              if (!GetModuleFileNameW(nullptr, binary, 4096)) return 2;
+              Module::ExePath = binary;
+              if (fs::current_path() != Module::ExePath.parent_path() ||
+                  env("OUTRUN_VR_FIELD_DIAG") != "1" || env("OUTRUN_VR_FILE_LOG") != "0" ||
+                  env("OUTRUN_VR_DIRECT_ONLY") != "1" || env("OUTRUN_VR_LAUNCH") != "1") return 3;
+          #ifdef FIXTURE_HOST
+              R23FieldHostLog host;
+              host.Row("fixture", env("QA_ROUTE"));
+              return host ? 0 : 4;
+          #else
+              const auto arg = [&](const std::string& x) {
+                  for (int i=1; i<argc; ++i) if (argv[i] == x) return true;
+                  return false;
+              };
+              for (const char* x : {"-VR.Enabled=true", "-VR.AutoLaunchHost=true", "-SkyGlowFactor=0",
+                      "-VR.PreferD3D9Ex=true", "-VR.DirectGpuOnly=true", "-VR.FileLogging=false",
+                      "-VR.RenderWidth=2496", "-VR.RenderHeight=2688"})
+                  if (!arg(x)) return 5;
+              if (!OutRunVR::FieldSky::Enabled()) return 6;
+              OutRunVR::FieldSky::Write("fixture game release_args_valid=1");
+              if (env("QA_ROUTE") == "no-powershell") {
+                  SetEnvironmentVariableA("QA_ROUTE","native-fallback");
+                  if (!VRLaunchHostOnce()) return 7;
+              }
+              return 0;
+          #endif
+          }
+          '''
+
+          if sys.platform != 'win32':
+              if sys.argv[1:] != ['--extract-only']: raise SystemExit('Windows CI only')
+              print(cpp)
+              raise SystemExit
+          assert os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
+          root = Path(tempfile.mkdtemp(prefix='fieldqa-', dir=os.environ['RUNNER_TEMP']))
+          fixture = root / 'OutRun ! & (spaces)'
+          fixture.mkdir()
+          for name in ['Start-OutRun.cmd','RUN-V003-FIELD-DIAG.cmd']:
+              (fixture / name).write_bytes((source/name).read_text(encoding='ascii').replace('\n','\r\n').encode('ascii'))
+          for name in ['field_sky_diagnostics.hpp','field_sky_budget.hpp']:
+              shutil.copy(source/'src/vr/game'/name,root/name)
+          (root/'probe.cpp').write_text(cpp,encoding='utf-8')
+          vswhere = Path(os.environ['ProgramFiles(x86)']) / 'Microsoft Visual Studio/Installer/vswhere.exe'
+          vs = sp.check_output([str(vswhere),'-latest','-products','*','-requires','Microsoft.VisualStudio.Component.VC.Tools.x86.x64','-property','installationPath'],text=True).strip()
+          vc = Path(vs)/'VC/Auxiliary/Build/vcvarsall.bat'
+          assert vc.is_file()
+          cmd = os.environ['ComSpec']
+          for arch, name, switches in [('x86','OR2006C2C.exe',''), ('x64','outrun-vr-host.exe','/DFIXTURE_HOST')]:
+              (root/'compile.cmd').write_text(f'@echo off\ncall "{vc}" {arch} >nul || exit /b 9\ncl /nologo /std:c++17 /utf-8 /EHsc /MT {switches} probe.cpp /Fe:{name}\nexit /b %errorlevel%\n',encoding='ascii')
+              sp.run([cmd,'/d','/c','compile.cmd'],cwd=root,check=True,timeout=85)
+              shutil.copy(root/name,fixture/name)
+          ini = fixture/'OutRun2006Tweaks.ini'
+          ini.write_bytes(b'[VR]\r\nFileLogging=false\r\n')
+          before = {p.name:p.read_bytes() for p in fixture.iterdir()}
+          def execute(route):
+              env = dict(os.environ,QA_ROUTE=route,OUTRUN_VR_FILE_LOG='1')
+              if route=='no-powershell':
+                  env['PATH'] = str(Path(os.environ['SystemRoot'])/'System32')
+                  assert not shutil.which('powershell.exe',path=env['PATH'])
+              # This workflow is intentionally restricted to an isolated hosted runner:
+              # the stock launcher invokes taskkill by image name after the wrapper's guard.
+              for _ in range(50):
+                  active = sp.check_output(['tasklist.exe','/nh','/fo','csv']).lower()
+                  if b'or2006c2c.exe' not in active and b'outrun-vr-host.exe' not in active: break
+                  time.sleep(.1)
+              else: raise RuntimeError("fixture process still alive before launcher")
+              r = sp.run([cmd,'/d','/v:off','/c','RUN-V003-FIELD-DIAG.cmd'],cwd=fixture,env=env,
+                         input=b'x\r\n',stdout=sp.PIPE,stderr=sp.STDOUT,timeout=40)
+              print(route, r.returncode, r.stdout.decode('ascii','replace'))
+              return r
+          out = fixture/'FieldDiag'
+          negative = execute('missing')
+          assert negative.returncode == 1 and b'Missing dinput8.dll' in negative.stdout and not out.exists()
+          (fixture/'dinput8.dll').write_bytes(b'inert fixture only')
+          before['dinput8.dll'] = b'inert fixture only'
+          sessions = set()
+          for route, expected in [('prewarm','prewarm'), ('no-powershell','native-fallback')]:
+              run = execute(route)
+              assert run.returncode == 0
+              new = set(out.glob('run-*')) - sessions
+              assert len(new)==1
+              session, = new
+              sessions.add(session)
+              receipt = (session/'launcher.txt').read_text('ascii')
+              assert 'status=START_REQUESTED' in receipt and 'status=STARTER_RETURNED code=0' in receipt
+              assert str(session).lower().encode('ascii') in run.stdout.lower()
+              logs = [session/'field-game.log',session/'field-host.log']
+              for _ in range(100):
+                  if all(p.is_file() and b'fixture' in p.read_bytes() for p in logs):
+                      if b'\tfixture\t' in logs[1].read_bytes(): break
+                  time.sleep(.1)
+              game, host = (p.read_text('ascii') for p in logs)
+              assert 'fixture game release_args_valid=1' in game and host.count('\tstart\tfixture-not-release') == 1
+              assert '\tfixture\t'+expected+'\n' in host
+              assert {p.name:p.read_bytes() for p in fixture.iterdir() if p.is_file()}==before
+              print('PASS:',route,'real CMDs + field writers, new paired log directory, release CLI and unchanged fixtures')
+          print('Control: dummy Win32 game and x64 host only. Native helper exercised directly with mock settings. No game DLL, full XR startup or HMD validation.')
+  corrective-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Corrective sky, lifecycle, and launcher gates
+        run: |
+          python3 tools/test_r26_sky_transition_owner.py
+          python3 tools/test_r26_skyglow_transaction.py
+          python3 tools/verify_v003_xr_edges_mock.py
+          python3 tools/verify_v003_race_rewear_eye_continuity.py
+          python3 tools/verify_vr_recenter_contract.py
+          python3 tools/verify_v003_field_diag_launcher.py

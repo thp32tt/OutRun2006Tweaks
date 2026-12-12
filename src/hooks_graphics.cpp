@@ -1351,13 +1351,10 @@ class VrOriginalRaceSkyOwner final : public Hook
             const ScopedQuestSkyTransitionProbe&)=delete;
     };
 
-    // The original 4521C0 owns both of the 0x90-byte sky records. The old
-    // START-only mitigation missed the same overlap during a course change
-    // in GAME/WARP/RESTART and the finish transition. Limit the single-layer
-    // candidate to proven same-group two-record overlap at this exact source,
-    // not all world/alpha draws. Keep the stronger alpha per original group
-    // and preserve any unmatched base/cloud component. Do not mutate PC 2D,
-    // single-layer steady gameplay, alpha or persistent transition/step state.
+    // Observe every eligible course transition, but separate observation
+    // from mutation. On R26+HUD the original 4521C0 owns all non-START
+    // fades. START keeps the destination only for fully covered groups;
+    // unmatched sky slots, alpha and persistent step state remain native.
     static_assert(STATE_START==0x0d && STATE_WARP==0x0e &&
                   STATE_RESTART==0x0f && STATE_GAME==0x10 &&
                   STATE_GOAL==0x13 && STATE_TIMEUP==0x14 &&
