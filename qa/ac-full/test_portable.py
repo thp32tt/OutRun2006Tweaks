@@ -144,9 +144,9 @@ def reset(root):
     time.sleep(.15)
     for name in ['qa.release','game.early','host.early','game.probe','host.probe','game.exited','host.exited']:
         (root/name).unlink(missing_ok=True)
-def launch(root,mode,debug,stock=False,skin=False):
+def launch(root,mode,debug,stock=False,skin=False,slot=2):
     params=['--launch',mode,'--debug','on' if debug else 'off']
-    params+=['--stock'] if stock else ['--car',MODEL,'--slot','2']
+    params+=['--stock'] if stock else ['--car',MODEL,'--slot',str(slot)]
     if skin:params+=['--skin','red_01']
     vr=mode=='vr'
     oldlog=snap(root/'AC-Logs')
@@ -162,21 +162,27 @@ def launch(root,mode,debug,stock=False,skin=False):
                   'OUTRUN_VR_ASSETTO_KN5_CAR':'' if stock else MODEL,
                   'OUTRUN_VR_ASSETTO_KN5_SKIN':'red_01' if skin else '',
                   'OUTRUN_VR_ASSETTO_KN5_TEST':'' if stock else '1',
-                  'OUTRUN_VR_ASSETTO_KN5_SLOT':'' if stock else '2',
+                  'OUTRUN_VR_ASSETTO_KN5_SLOT':'' if stock else str(slot),
                   'OUTRUN_EXT16_REQUEST_SLOT':'','OUTRUN_EXT16_SLOT_2':'',
                   'OUTRUN_VR_EXTERNAL_FIXED_FUNCTION_TEST':'0',
                   'OUTRUN_VR_EXTERNAL_PBR_STEREO_TEST':'0' if stock else '1',
                   'OUTRUN_VR_FORCE_DISABLED':'0' if vr else '1',
                   'OUTRUN_VR_FILE_LOG':'1' if debug else '0'}
         for key,want in required.items():check(game.get(key)==want,(key,game.get(key),want))
-        expected={'VR.Enabled':vr,'VR.AutoLaunchHost':vr}
+        expected={'VR.Enabled':vr,'VR.AutoLaunchHost':vr,'VR.FileLogging':debug,
+                  'VR.ExternalFerrariTest':not stock,'VR.ExternalFerrariNativeCallbackReplacement':not stock}
         if not vr:expected.update({'VR.Stereo':False,'VR.AutoEnableWhenHostPresent':False})
-        if not stock:expected.update({'VR.ExternalFerrariTest':True,'VR.ExternalFerrariNativeCallbackReplacement':True,'VR.ExternalFerrariTestCarId':2})
+        if not stock:expected['VR.ExternalFerrariTestCarId']=slot
         for key,value in expected.items():
             vals=[s.split('=',1)[1].lower() for s in args if s.lower().startswith('-'+key.lower()+'=')]
             check(vals==[str(value).lower()],('missing/wrong/duplicate option',key,vals,args))
         check(not any(MODEL in s for s in args),'raw car folder present in command line')
-        if vr:check(read_probe(root,'host')[0].get('host')=='11','wrong x64 VR host started')
+        if vr:
+            host=read_probe(root,'host')[0]
+            check(host.get('host')=='11','wrong x64 VR host started')
+            check(not any(host[k] for k in ('OUTRUN_AC_DEBUG','OUTRUN_AC_ALL_VIEWS','OUTRUN_VR_ASSETTO_KN5_TEST',
+                  'OUTRUN_VR_ASSETTO_KN5_CAR','OUTRUN_VR_ASSETTO_KN5_SLOT','OUTRUN_VR_ASSETTO_KN5_SKIN')),
+                  'game-only AC flags leaked into the host')
         else:check(not (root/'host.probe').exists(),'2D wrongly started a VR host')
         if debug:
             check(trace.is_file() and trace.stat().st_size>0,'no launcher progress log with debug on')
@@ -185,6 +191,10 @@ def launch(root,mode,debug,stock=False,skin=False):
                 check(len(add)==1,('new diagnostic files',add))
                 data=(root/'AC-Logs'/next(iter(add))).read_text('utf-8-sig')
                 check('event=begin' in data and ('route='+mode.upper()) in data,'missing real diagnostic begin row')
+                if not stock:
+                    for key in ('car='+MODEL,'slot='+str(slot),'skin='+('red_01' if skin else 'NONE'),'allViews=1','kn5=1'):
+                        check(key in data.splitlines()[0].split(),('diagnostic selection mismatch',key))
+                print('PASS: game-side diagnostic',data.splitlines()[0])
         else:
             check(oldlog==snap(root/'AC-Logs'),'runtime wrote log while off')
             check(oldtrace==(trace.read_bytes() if trace.is_file() else None),'manager wrote log while off')
@@ -360,6 +370,15 @@ def process_failures(root):
     run(root,'--restore')
     print('PASS: host/game immediate exit, concurrent game launch and restore-while-live refused')
 
+def catalog(root):
+    # Use an alternate model selected via LOD_0, not the fallback basename.
+    (root/LIB/(MODEL+'.kn5')).rename(root/LIB/'main_body.kn5')
+    (root/LIB/'data'/'lods.ini').write_bytes(b'[LOD_0]\r\nFILE=main_body.kn5\r\nIN=0\r\nOUT=150\r\n')
+    for mode in ['2d','vr']:
+        for slot in [*range(15),28]:
+            launch(root,mode,False,skin=(slot%2==0),slot=slot)
+    print('PASS: 2 modes x 16 remaps x 30 retail IDs, LOD_0, both dashboard needles, optional DDS override and embedded fallback')
+
 def gui_play(root):
     from ui_click import exercise
     (root/'ExternalCars').rename(root/'parked')
@@ -394,6 +413,7 @@ def main(src,sha,control):
     case('process checks',process_failures)
     case('GUI 실제 실행',gui_play)
     case('invalid KN5 header',refuse_bad_header)
+    case('16 slots and 30 aliases',catalog)
     print('RESULTS',json.dumps(cases),flush=True)
     if os.getenv('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8') as stream:
