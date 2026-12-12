@@ -33,6 +33,9 @@ def compile_and_run(root,sha,red):
                          ('OWNER',member(graphics,'static bool AcOwnerCurrent(')),
                          ('WORLD',member(graphics,'static D3DMATRIX AcPreviewWorld(')),
                          ('ENABLED',member(graphics,'static bool AcEnabled(')),
+                         ('TICKET',member(gpu,'struct ExternalVehicleStageInput {')+';'),
+                         ('PUBLISH',member(graphics,'static bool NativePublicationTicketCurrent(')),
+                         ('CURRENT',member(graphics,'static bool NativeReplacementTicketCurrent(')),
                          ('EYE',member(gpu,'struct IsolatedEyeRaster {')+';')]:
         assert '@'+tag+'@' in code
         code=code.replace('@'+tag+'@',fragment)
