@@ -1,7 +1,7 @@
 name: Ferrari16 All-Car Sidecar Regression
 on:
   push:
-    branches: [vr-ferrari16-v003-multicar-debug-20261122, fix/ferrari16-stereo-loader-guard-20261122, fix/ferrari16-pbr-stereo-20261123, automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211]
+    branches: [vr-ferrari16-v003-multicar-debug-20261122, fix/ferrari16-stereo-loader-guard-20261122, fix/ferrari16-pbr-stereo-20261123, automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest]
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,6 +34,7 @@ jobs:
           python3 tests/ferrari16_pbr_derivative_gate_test.py
           python3 tests/ferrari16_overlay_status_test.py
           python3 tests/ferrari16_launcher_isolation_test.py
+          python3 tests/ferrari16_verified_slot_test.py
           python3 tools/ferrari16/v003_parity_gate.py --self-test
           python3 tests/ferrari16_exact_variant_quality_gate_test.py
           python3 tools/ferrari16/verify_all_car_ovc.py --self-test

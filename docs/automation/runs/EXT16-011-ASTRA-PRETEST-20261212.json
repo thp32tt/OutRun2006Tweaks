@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "task_id": "EXT16-011",
+  "attempt": "ASTRA-6.3-EXTRA-HIGH-PRETEST-20261212",
+  "branch": "vr-ferrari16-dec12-astra-pretest",
+  "base_head": "7db47d1b42dd2d91ac12d6a14e17e9744780ff12",
+  "finding": "Structural sidecar/needle coverage alone could certify a body invisible in some gears or permanently stationary speed/RPM, including when a frozen embedded binding suppresses an otherwise valid overlay.",
+  "fix": "Static readiness follows body mesh visibility and native floating-point needle endpoint/precedence; F50 checks gears 0 through 6, other verified slots check neutral and first. No native graphics or distribution-default changes.",
+  "red_green": "Seven synthetic exact-package false approvals on the old runner are now refused; matched good body/dashboard, F50 alias mapping and other slot positives remain. Verified-slot, package integrity and OVC self-test pass locally.",
+  "limits": "No new inspection of private model assets; this structural probe does not certify calibration, transparent glass, all 16 physical models, strict PBR or Quest headset output.",
+  "required_exact_ci": ["Build", "OutRun EXE HUD Inspector CI", "Ferrari16 All-Car Sidecar Regression", "Ferrari16 EXT16-005 Exact SHA Isolated Test Package"],
+  "runtime_validation": "UNTESTED",
+  "next_action": "Verify exact-SHA Windows package. Prepare F50 from a pristine v0.03 copy before changing the other installation, run the new slot input check, and compare MODEL-OFF versus F50 both eyes, glass and gauges."
+}

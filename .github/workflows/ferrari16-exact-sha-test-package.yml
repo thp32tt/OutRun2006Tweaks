@@ -1,7 +1,7 @@
 name: Ferrari16 EXT16-005 Exact SHA Isolated Test Package
 on:
   push:
-    branches: [automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211]
+    branches: [automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest]
   workflow_dispatch:
 permissions:
   contents: read

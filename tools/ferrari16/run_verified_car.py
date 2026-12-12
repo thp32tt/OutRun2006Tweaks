@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from verify_all_car_ovc import CARS, audit, select_model
+from verify_all_car_ovc import CARS, audit, render_input_issues, select_model
 
 LAUNCHER = 'RUN-FERRARI16-V003-ALL-CARS-PBR-TRACE.cmd'
 IDS = tuple(i for i, _ in CARS)
@@ -81,6 +81,10 @@ def verify(game, package, slot, body_sha, dash_sha, strict):
         or not {1,2}.issubset(row['dashboard_needle_coverage'])
         or not {0,1}.issubset(row['dashboard_gear_coverage'])):
         raise ValueError('native input lacks opaque/tagged glass, both needles, or neutral/first gear')
+    if slot != 2:
+        issues = render_input_issues(row, range(2))
+        if issues:
+            raise ValueError('slot input failed: ' + '; '.join(issues))
     if select_model(game, slot) != body:
         raise ValueError('selected body changed during preflight')
     checked(body, body_sha)

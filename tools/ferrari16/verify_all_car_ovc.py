@@ -99,6 +99,19 @@ def dds_length(data: bytes, offset: int, count: int, legacy: bool) -> int:
     return count
 
 
+def needle_can_move(kind: int, calibration) -> bool:
+    # Match SanitizeDashboardTelemetry + DashboardAngle: linear in double,
+    # returned as float. If both clamped endpoints coincide, no valid game
+    # sample can move this mesh. A nonzero sweep is not a calibration proof.
+    lo, hi, start, end = calibration
+
+    def angle(value: float) -> float:
+        u = min(1., max(0., (value - lo) / (hi - lo)))
+        return f32(start + (end - start) * u)
+
+    return angle(0.) != angle(500. if kind == 1 else 20000.)
+
+
 def inspect(path: Path, dashboard_overlay: bool = False) -> dict:
     require(path.is_file(), "missing file")
     require(36 <= path.stat().st_size <= MAX_FILE, "OVC size")
@@ -120,6 +133,8 @@ def inspect(path: Path, dashboard_overlay: bool = False) -> dict:
     min_y = math.inf
     zero_normals = 0
     glass_triangles = 0
+    always_opaque: set[int] = set()
+    gear_opaque: set[int] = set()
     # Match the runtime's exact glass tag; all other mesh materials are
     # opaque and must own their own PBR maps for strict map certification.
     used_materials: set[int] = set()
@@ -132,7 +147,7 @@ def inspect(path: Path, dashboard_overlay: bool = False) -> dict:
     normal_materials: set[int] = set()
     disabled_normal_strength: set[int] = set()
     orm_materials: set[int] = set()
-    for _ in range(groups):
+    for group_index in range(groups):
         head = 12 if version == 1 else 16
         require(at + head <= len(data), "mesh header")
         name_bytes, material, count_v, count_i = struct.unpack_from(
@@ -155,6 +170,7 @@ def inspect(path: Path, dashboard_overlay: bool = False) -> dict:
             glass_triangles += count_i // 3
         else:
             opaque_materials.add(material)
+            always_opaque.add(group_index)
         at += name_bytes
         vertex_start = at
         for i in range(count_v):
@@ -266,6 +282,7 @@ def inspect(path: Path, dashboard_overlay: bool = False) -> dict:
                 require(gpu_bytes <= MAX_GPU, "PBR GPU budget")
     dashboards = 0
     needles: set[int] = set()
+    moving_needles: set[int] = set()
     gears: set[int] = set()
     if version == 4:
         require(data[at:at + 8] == b"OVCDASH4", "dashboard header")
@@ -291,6 +308,9 @@ def inspect(path: Path, dashboard_overlay: bool = False) -> dict:
             if kind == 3:
                 require(gear <= 7, "gear bound")
                 gears.add(gear)
+                if mesh_index in always_opaque:
+                    always_opaque.remove(mesh_index)
+                    gear_opaque.add(gear)
             else:
                 needles.add(kind)
                 # ValidDashboardBinding uses float32 constants and rounds
@@ -307,6 +327,8 @@ def inspect(path: Path, dashboard_overlay: bool = False) -> dict:
                         abs(vals[8]) <= f32(12.566371) and
                         abs(vals[9]) <= f32(12.566371),
                         "dashboard needle calibration")
+                if needle_can_move(kind, vals[6:]):
+                    moving_needles.add(kind)
             at += 56
     require(at == len(data), "OVC trailing bytes")
     if dashboard_overlay:
@@ -330,6 +352,7 @@ def inspect(path: Path, dashboard_overlay: bool = False) -> dict:
             "vertices": vertices, "materials": materials,
             "glass_triangles": glass_triangles,
             "opaque_triangles": tris - glass_triangles,
+            "opaque_visible_gears": list(range(8)) if always_opaque else sorted(gear_opaque),
             "normal_maps": normal_maps, "orm_maps": orm_maps,
             "disabled_normal_strength_materials": sorted(disabled_normal_strength),
             "zero_normal_vertices": zero_normals,
@@ -342,6 +365,7 @@ def inspect(path: Path, dashboard_overlay: bool = False) -> dict:
             "pbr_all_opaque_covered": not any(uncovered.values()),
             "ovc_sha256": hashlib.sha256(data).hexdigest(),
             "dashboard_bindings": dashboards,
+            "stationary_needles": sorted(needles - moving_needles),
             "dashboard_needles": sorted(needles), "dashboard_gears": sorted(gears),
             "floor_min_y": round(min_y, 4)}
 
@@ -365,6 +389,18 @@ def select_model(game_root: Path, car_id: int) -> Path:
         # Access/sharing/IO errors are not evidence the canonical file is absent.
         return canonical
     return canonical
+
+
+def render_input_issues(row: dict, required_gears: range) -> list[str]:
+    # The native OpaqueOnly pass cannot complete with an empty body, even
+    # when the separate overlay has a perfectly valid opaque dashboard.
+    issues = []
+    blank = sorted(set(required_gears) - set(row["body"]["opaque_visible_gears"]))
+    if blank:
+        issues.append("no visible opaque body for gears " + str(blank))
+    for kind in row["dashboard_stationary_needles"]:
+        issues.append("stationary dashboard needle: " + ("speed" if kind == 1 else "RPM"))
+    return issues
 
 
 def audit(game_root: Path, require_pbr_maps: bool = False,
@@ -428,7 +464,12 @@ def audit(game_root: Path, require_pbr_maps: bool = False,
             else:
                 status = "FAIL"
                 details = {**details, "reason": overlay_reason}
+        # DashboardOverlayMeshVisible suppresses a duplicate overlay needle
+        # whenever its kind is embedded, even if that body needle is frozen.
+        stationary = set(details.get("stationary_needles", [])) | (
+            set(od.get("stationary_needles", [])) - set(details.get("dashboard_needles", [])))
         results.append({"id": car_id, "car": name, "status": status,
+                        "dashboard_stationary_needles": sorted(stationary),
                         "selected_asset": model.name, "body": details,
                         "dashboard_overlay": overlay_status,
                         "dashboard_needle_coverage": sorted(set(details.get("dashboard_needles", [])) |
@@ -439,7 +480,7 @@ def audit(game_root: Path, require_pbr_maps: bool = False,
         row = results[0]
         if row["status"] == "PASS":
             body = row["body"]
-            missing = []
+            missing = render_input_issues(row, range(7))
             if not body["glass_triangles"]:
                 missing.append("tagged body glass")
             if not body["opaque_triangles"]:
