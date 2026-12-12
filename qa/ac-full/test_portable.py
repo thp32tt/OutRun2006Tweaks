@@ -285,6 +285,30 @@ def refuse_pair(root,patch):
         link.unlink()
     print('PASS: absent, empty, unexpected, linked or mismatched pair refused; no partial update')
 
+def refuse_bad_header(root):
+    kn5=root/LIB/(MODEL+'.kn5')
+    expected=kn5.read_bytes()
+    check(expected[:10]==b'sc6969\x06\0\0\0','fixture must be a complete KN5 v6')
+    failed=[]
+    for name,invalid in [('garbage',bytes(32)),('version',b'sc6969\x07\0\0\0'+bytes(32)),
+                         ('truncated v6',expected[:12]),('short body',expected[:35]),
+                         ('over 128 MiB',expected),('wrong name without LOD',None),
+                         ('wrong name blank LOD',None)]:
+        here=shutil.copytree(root,root.parent/('bad '+name))
+        model=here/LIB/kn5.name
+        if invalid is None:model.rename(model.with_name('wrong_name.kn5'))
+        else:model.write_bytes(invalid)
+        if name=='over 128 MiB':
+            with open(model,'ab') as f:f.truncate(128*1024*1024+1)
+        if name=='wrong name blank LOD':
+            (model.parent/'data'/'lods.ini').write_bytes(b'\xef\xbb\xbf \r\n')
+        try:reject(here,*VALID)
+        except RuntimeError as ex:
+            failed.append(name)
+            print('FAILED preflight:',name,ex,flush=True)
+        else:print('PASS: refused',name,flush=True)
+    check(not failed,('unsupported files accepted by launcher',failed))
+
 def tamper(root,stock):
     run(root,'--install')
     for item in (root/DATA/'state.txt',root/DATA/'backup'/HOST,root/DATA/'backup'/DLL,root/HOST,root/DLL):
@@ -369,6 +393,7 @@ def main(src,sha,control):
     case('transaction rollback',rollback)
     case('process checks',process_failures)
     case('GUI 실제 실행',gui_play)
+    case('invalid KN5 header',refuse_bad_header)
     print('RESULTS',json.dumps(cases),flush=True)
     if os.getenv('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8') as stream:
