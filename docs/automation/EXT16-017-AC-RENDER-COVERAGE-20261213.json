@@ -1,0 +1,177 @@
+{
+  "task_id": "EXT16-017-AC-FULL-MODEL-NATIVE",
+  "lane": "ac_full_runtime",
+  "owner_branch": "vr-ferrari16-ac-allviews-runtime-20261213",
+  "target_branch": "vr-ac-full-model-dec13-integration",
+  "attempt": 3,
+  "base_head": "07276ab33fbf7dd5c3164991bb35152169597259",
+  "result_sha": "4d0e2b84182b6358b15af14170402682973e250c",
+  "latest_verified_head": "a8c3867acaf87360d7e244a6cabd230438396aed",
+  "runtime_validation": "UNTESTED",
+  "scope": "AC vehicle rendering only; excludes general sky/recenter hotfix builds. No game, vehicle model or executable bundled here. Models must come from an authorized user-local AC folder.",
+  "change_provenance": [
+    {
+      "sha": "222506f7f383b610c73aa41e17d4b7f32776e50c",
+      "status": "SUPERSEDED",
+      "reason": "Managed cold admission checked KN5 readiness before starting the loader. Negative control exits 17 after 8 stock callbacks, 0 reads."
+    },
+    {
+      "sha": "4d0e2b84182b6358b15af14170402682973e250c",
+      "status": "ISOLATED_SOURCE",
+      "reason": "Start asynchronous loader before sampling KN5 route. Classify VR Theater from game phase, not host eligibility. Role + camera receipts."
+    },
+    {
+      "sha": "d74e614a4ed124bc8a16bd2b8b61cc7c5ce69861",
+      "status": "SUPERSEDED",
+      "reason": "Clean-state partial revoked the admission seed, so checking Generation() incorrectly discarded the quarantine. Negative control exits 18 (cooldown 120), not a durable stop."
+    },
+    {
+      "sha": "a17901ac711a0a744ccba62303603d17f63c1d6e",
+      "status": "INTEGRATED_CHECKPOINT",
+      "reason": "Recheck selected owner and true resource generation independently after the GPU operation. Old owner cannot quarantine a reset successor. Also update the auxiliary test-only OVC adapter and assert desktop vs XR pose separation, cold route, camera and signed-ID guards."
+    }
+  ],
+  "matrix": [
+    {
+      "route": "2D race",
+      "entry": "49F3E0 > 46BD30 > 469600",
+      "phases": "GAME, START only progress 65, GOAL",
+      "visible": "Cameras 0/1/2 only where the game emits a visible full body ((flags & 0xc000) == 0x4000). Camera 1 steady alternate 0x8000 only at opacity 1.0 and timer 0.",
+      "owner": "Exact current player; signed model +0x11, never lane +0x10. Primary colour+depth, native frame, matching PMT object and pass. Real KN5 owner + validated materials, no synthetic XR pose.",
+      "limits": "Native hidden bumper remains empty. D3D9 cannot roll back submitted pixels: a queue that changes later may leave AC and stock content in the same frame (UNVERIFIED). An unsafe or partially submitted GPU stage cuts off retry for that owner until reset. Actual game pixels unobserved."
+    },
+    {
+      "route": "VR race",
+      "entry": "R7 seed > 49F3E0 > 46BD30 > 469600 > isolated eyes > candidate publication",
+      "phases": "GAME only",
+      "visible": "Same supported model types and camera IDs. Camera 1 native pair, cameras 0/2 regular world center view * latched head inverse * eye inverse; projections from each eye FOV.",
+      "owner": "Current signed model + alias selector, frame+pose, exact camera, same player, both matching resource generations and pair publication required.",
+      "limits": "START/GOAL are NOT promised: R7NativeAssetsSeedReady explicitly requires STATE_GAME and quest_cockpit_v2_seat.hpp OriginalQuestGameCameraState permits 0x10 only. Fades, device/host gaps, missing coverage and non-player leaves retain stock. No in-game active-host frame or HMD optics observed."
+    },
+    {
+      "route": "2D selector and VR Theater",
+      "entry": "O2SP 49F4D0 > 46C090 > 46A560 (three queues); C2C 49F500 > 46C140 > 46AE70 (two queues)",
+      "phases": "MENU, SELECTOR, SUMO_FE only when verified event 8 owns this exact leaf",
+      "visible": "Ordinary unlocked full model only. F0 * B0, neutral dashboard telemetry. Single theater input, never duplicated as gameplay eyes.",
+      "owner": "Verified caller, event-8 work pointer, signed model, flags, bank, PMT group, main render attachment. Game::is_vr_gameplay_presentation() must be false. O2SP can follow FrameEnd.",
+      "limits": "No promise for offscreen preview textures or hidden/locked/faded variants. Steering, wheel animation, passenger and model fit not certified."
+    },
+    {
+      "route": "Other",
+      "phases": "AI, loading, ending, reflections, replay-only models, non-player callbacks, unknown cameras",
+      "visible": "No broad replacement hook.",
+      "limits": "Native or unverified. No file mutation, physics replacement or global PMT bank rewriting."
+    }
+  ],
+  "source_evidence": {
+    "decomp": "r4dius/outrun2-decomp@e1e1c592b802a6f3f7020a676abd3ba1be479e62: src/platform/vehicle_constructor.cpp, pc_vehicle_display.cpp, vehicle_model_draw.cpp, pc_camera.cpp",
+    "canonical_model_metadata_ci": 49001258248,
+    "preview_ci": 49001633285,
+    "original_baseline": "2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7",
+    "isolated_runtime_ci": 49002158596,
+    "field_ubsan_ci": {
+      "run_id": 49002938872,
+      "job_id": 150723734148,
+      "status": "success",
+      "note": "Independent fixture, not a live game or DirectGPU test."
+    },
+    "integrated_ubuntu": {
+      "run_id": 49002893353,
+      "job_id": 150723576720,
+      "head": "a17901ac711a0a744ccba62303603d17f63c1d6e",
+      "status": "success",
+      "r7_auxiliary_cases": 3797,
+      "r7_transport_cases": 1233,
+      "stock_replay_cases": 3072
+    },
+    "integrated_windows": {
+      "head": "a17901ac711a0a744ccba62303603d17f63c1d6e",
+      "win32_build": {
+        "run_id": 49002893435,
+        "job_id": 150723577382,
+        "status": "success",
+        "diag_release_binary_id": "a17901ac711a",
+        "canonical_abi": "EXT16_A4_EXACT_NATIVE_MODEL_QUEUE_EDGES_PASS"
+      },
+      "native_zip": {
+        "run_id": 49002893421,
+        "job_id": 150723577252,
+        "status": "success",
+        "artifact_id": 16629197011,
+        "inner_sha256": "2c59209be5e70600dbb5abaa97cc08bc8d5f784945beb308bb28a220395104c3",
+        "inner_zip_bytes": 3575598,
+        "note": "Historic checkpoint, not the current distribution."
+      }
+    },
+    "integrated_selector": {
+      "run_id": 49002893392,
+      "status": "success"
+    },
+    "launcher_followup": {
+      "sha": "a8c3867acaf87360d7e244a6cabd230438396aed",
+      "base": "a17901ac711a0a744ccba62303603d17f63c1d6e",
+      "only_changed_files": [
+        "tools/ac_portable/Manager.cs",
+        "tools/ac_portable/test_manager.py"
+      ],
+      "selector_ci": {
+        "run_id": 49003580479,
+        "status": "success"
+      },
+      "multicar_ci": {
+        "run_id": 49003580490,
+        "job_id": 150725795076,
+        "status": "success",
+        "win32_diagnostic_job": 150725795080,
+        "hlsl_job": 150725794747
+      },
+      "owner_probes": "The read-only mock probes above ran on a17901a. The launcher follow-up did not touch renderer or test source used by those probes.",
+      "build_ci": {
+        "run_id": 49003580511,
+        "job_id": 150725794951,
+        "status": "success",
+        "diag_release_binary_id": "a8c3867acaf8",
+        "abi": "EXT16_A4_EXACT_NATIVE_MODEL_QUEUE_EDGES_PASS"
+      },
+      "native_zip": {
+        "run_id": 49003580493,
+        "job_id": 150725794764,
+        "status": "success",
+        "diag_release_binary_id": "a8c3867acaf8",
+        "artifact_id": 16629482061,
+        "inner_sha256": "ed3effdbaba2f26c60648e32c6cca6dd80b52b533e4593b0fe4358c5410f81e4",
+        "inner_zip_bytes": 3576083,
+        "inner_members": 7,
+        "extracted_dll_sha256": "fa7b6f36b35a75f356b8660ff400c61344dc0a3a0cdc569effa3d66471c2b361",
+        "extracted_host_sha256": "d27b479e370c6c4f0a2208a784369c6d12fa65d2bf21141d666afea7be21c571"
+      }
+    }
+  },
+  "next": "Use a verified integrated build and authorized local car. Compare cold desktop stock -> manager with the same selected player slot, both selectors, full race view cycle, restart/reset, then VR and diagnostics disabled. Record last repeated view, identity, fallback and DRAWN/paired event separately from pixels. Require CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED for a VR publisher receipt; ELIGIBLE and PRIVATE_STAGE_COMPLETE alone are not publication.",
+  "automation_validation": "INTEGRATED_CI_PASS_NO_LIVE_GAME",
+  "active_candidate_disclaimer": "The isolated renderer branch exists for review. Use the integrated SHA for the post-seed quarantine fix and current launcher/diagnostics; never package this proof branch.",
+  "independent_local_mock_probes": [
+    {
+      "script": "tests/ac_mono_owner_stress.py",
+      "target": "a17901ac711a0a744ccba62303603d17f63c1d6e",
+      "cases": 1589,
+      "status": "PASS",
+      "checks": "Compiled unmodified owner, preview, queue dispatch and raster paths with mock COM/engine/telemetry sinks. 30 model IDs x 8 lanes x cameras 0/1/2, steady alternate, fade; 2D and VR single preview + invalid evidence, 29 other failure cases. Assert exactly one original invocation and no false DRAWN on negatives."
+    },
+    {
+      "script": "tests/ac_stereo_queue_test.py",
+      "target": "a17901ac711a0a744ccba62303603d17f63c1d6e",
+      "cases": 600,
+      "status": "PASS",
+      "checks": "Compiled R7 transaction path, all 30 retail model banks x cameras 0/1/2 and alternate two-queue car, normal admission plus foreign object, camera, generation and FOV drift. Fake materials, host and device. No pixels or live game."
+    }
+  ],
+  "reproduction": "On Linux with g++, run python3 <path-to-each-proof-script> <absolute-target-repo-checkout>, where target checkout HEAD matches the recorded target SHA. The scripts do not make Git or network requests.",
+  "field_blocker": {
+    "type": "REQUIRES_USER_LOCAL_GAME_AND_HARDWARE",
+    "operation": "Visually validate actual selected KN5 desktop + VR raster output, scale, orientation, glass, dashboard motion, first-person visibility and any stock cutover.",
+    "evidence": "No actual permitted Assetto car folder, live game render device, DirectGPU host or HMD capture attached to this proof lane.",
+    "dependency": "Run locally with a supported, authorized unencrypted AC car on the exact game build. Do not share the game or vehicle files.",
+    "independent_work": "Canonical ABI verification, Windows Release build and package checks, mock PMT/selector/R7/queue owner sweeps and negative controls."
+  }
+}
