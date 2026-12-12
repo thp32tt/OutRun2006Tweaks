@@ -43,5 +43,34 @@
     "startup": "00-START-AC.exe / native WinForms, precompiled; no end-user PowerShell"
   },
   "runtime_previous": "Direct v2 installed and manager opened 01:41 KST; DirectGPU not ready and zero VR frames with headset intentionally off. No proof of a KN5 failure in that run.",
-  "next_action": "Collect lane commits and executable tests; first integrate disjoint diagnostics/runtime, then launcher; test full ZIP fixture on exact Windows SHA and compare per-view coverage against physical/static route evidence. Resolve reproducible failures before repackage. Keep unsupported edges and real hardware separate."
+  "next_action": "Collect lane commits and executable tests; first integrate disjoint diagnostics/runtime, then launcher; test full ZIP fixture on exact Windows SHA and compare per-view coverage against physical/static route evidence. Resolve reproducible failures before repackage. Keep unsupported edges and real hardware separate.",
+  "latest_lane_evidence": {
+    "old_control": {
+      "material": "f7656633f2a6d1f373bcf5eaaa0bd37dd8d0066d",
+      "windows_run": 49000706744,
+      "result": "expected RED before change: VR cockpit only"
+    },
+    "retail_preview_metadata": {
+      "material": "2fafc1409fc232e0244524fc0b6f8cd314f0f4a5",
+      "windows_run": 49001126670,
+      "job": 150717873472,
+      "result": "exact SHA-pinned metadata proof for O2SP/C2C callers; adapter branch implementation continues"
+    },
+    "logs": {
+      "material": "246feb1c503c512721f53ed311a9c9b2857deeba",
+      "windows_run": 49001156355,
+      "diagnostic_test_run": 49001156240,
+      "result": "CI pending as of lane report"
+    },
+    "launcher": {
+      "material": "95dffa2dec133fecacb333dd3450c56511b6babc",
+      "windows_run": 49001188401,
+      "result": "CI pending; prior 2574c5f4 not deliverable"
+    },
+    "asset_fixture": {
+      "material": "19f443d5c95db3de691b306d7cc2143fb01571bb",
+      "result": "48 mock views, 264 mesh ops under ASan/UBSan; actual F50 unknown; CI pending"
+    }
+  },
+  "protected_validation_input_change": "885abddd76aa87e92977abad276698c179c955a5"
 }
