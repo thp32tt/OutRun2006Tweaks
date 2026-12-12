@@ -1,0 +1,27 @@
+{
+  "TASK_ID": "OUTRUN-AC-DIRECT-VR1-20261213",
+  "attempt": 2,
+  "issue": "User's read-only original DLL differs from release pin; v1 stopped before writes.",
+  "launcherSha": "ee3756585722b1e3dd9b3385ec1eb0dfb3e0278f",
+  "payloadSha": "07276ab33fbf7dd5c3164991bb35152169597259",
+  "windows": {
+    "run": 48997088938,
+    "job": 150704759448,
+    "status": "SUCCESS",
+    "cases": [
+      "v1 rejection reproduced",
+      "stock, exact previously delivered 9ec10a8, and full pair mirror install/reopen/rollback",
+      "mixed refused",
+      "v1 receipt reused",
+      "settings and original untouched"
+    ]
+  },
+  "package": {
+    "zip": "OutRun2_VR_AC_07276ab_Direct_VR1_v2.zip",
+    "sha256": "56836e7d4515f423082d2fa5a4f0d105245034a73563f5cc6b83df2391a87ac9",
+    "bat_sha": "04a25d631d80f3b24abca0c547a2ec24e8285e9ecc71ffb011a49a50c5bdbd0b",
+    "ps_sha": "595d9d3643d55563a0673519e8e30f6785b0ea9d8d439aaf4d866e7093785e5f"
+  },
+  "runtimeValidation": "UNTESTED",
+  "nextAction": "If requested, use the real original F50 model and Quest on this user's existing OutRun_vr_1; keep general corrective ZIP separate."
+}
