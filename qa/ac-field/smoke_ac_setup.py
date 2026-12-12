@@ -129,7 +129,35 @@ class Probe {
     (src/'dinput8.dll').write_bytes(b'original test only')
     (src/'OutRun2006Tweaks.ini').write_bytes(b'original ini')
     compile_to(tmp/'dinput8.dll','x86','library')
-    compile_to(tmp/'outrun-vr-host.exe','x64','winexe')
+    # CLR-only x64 assemblies may have AddressOfEntryPoint=0. Use a native
+    # host so the real package's PE envelope checker can run unchanged.
+    vswhere=Path(os.environ['ProgramFiles(x86)'])/'Microsoft Visual Studio/Installer/vswhere.exe'
+    vs=sp.check_output([str(vswhere),'-latest','-products','*','-requires',
+          'Microsoft.VisualStudio.Component.VC.Tools.x86.x64','-property','installationPath'],text=True).strip()
+    vc=Path(vs)/'VC/Auxiliary/Build/vcvars64.bat'
+    check(vc.is_file(),'missing MSVC environment')
+    (tmp/'host.cpp').write_text(r'''
+#include <Windows.h>
+#include <fstream>
+#include <string>
+#include <cstdlib>
+int main() {
+    char root[MAX_PATH]={};
+    if(!GetCurrentDirectoryA(MAX_PATH,root)) return 2;
+    std::ofstream file("outrun-vr-host.exe.probe.part");
+    file << root << "\n";
+    for(auto field : {"TEST","CAR","SLOT","SKIN"}) {
+        auto value=std::getenv((std::string("OUTRUN_VR_ASSETTO_KN5_")+field).c_str());
+        file << field << "=" << (value?value:"") << "\n";
+    }
+    file.close();
+    return MoveFileA("outrun-vr-host.exe.probe.part","outrun-vr-host.exe.probe") ? 0 : 1;
+}
+''',encoding='ascii')
+    (tmp/'compile.cmd').write_bytes(crlf(('@echo off\ncall "'+str(vc)+'" >nul || exit /b 1\n'+
+         'cl /nologo /EHsc /MT /D_CRT_SECURE_NO_WARNINGS /Fe:outrun-vr-host.exe host.cpp\n'+
+         'exit /b %errorlevel%\n').encode('ascii')))
+    sp.run([os.environ['COMSPEC'],'/d','/c','compile.cmd'],cwd=tmp,check=True)
     original=snapshot(src)
     artifact=tmp/'test.zip'
     pkg.build_package(repo,tmp/'dinput8.dll',tmp/'outrun-vr-host.exe',SHA,artifact)
