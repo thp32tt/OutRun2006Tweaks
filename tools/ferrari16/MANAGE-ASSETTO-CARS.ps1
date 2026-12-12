@@ -245,7 +245,7 @@ function Update-ManagerCatalog($Window) {
             if($box.SelectedIndex -lt 0){$box.SelectedIndex=0}
         }
         $Window.Controls['Play'].Enabled=$true
-        $Window.Controls['Status'].Text="차량 폴더 $count개 · 실행 후 게임에서 오른쪽에 고른 차량을 선택하세요."
+        $Window.Controls['Status'].Text="차량 폴더 ${count}개 · 실행 후 게임에서 오른쪽에 고른 차량을 선택하세요."
     }else{
         Update-ManagerSkins $Window
         $Window.Controls['Status'].Text='차량 폴더를 연 뒤 원본 AC 차량 폴더를 넣고 새로 고침을 누르세요.'

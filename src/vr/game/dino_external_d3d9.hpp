@@ -20,6 +20,7 @@
 #include <vector>
 #include "dino_external_sidecar.hpp"
 #include "external_car_kn5.hpp"
+#include "external_car_ac_glass_face.hpp"
 #include "external_car_kn5_source.hpp"
 #include "external_car_kn5_skin.hpp"
 #include "external_car_dds_upload.hpp"
@@ -869,7 +870,28 @@ public:
             "FIXED_FN_ALBEDO_ONLY";
     }
     NormalRepairStats NormalRecovery() const noexcept {return normalRepairStats_;}
+    unsigned CountAcMaterialTextures(unsigned AcMaterial::Material::*slot,bool uploaded) const noexcept {
+        if(!cpu_.acVisual||(uploaded&&!pbrReady_))return 0;
+        std::array<bool,MaxMaterials> seen{};
+        unsigned count=0;
+        for(const auto& material:cpu_.acMaterials){
+            const auto id=material.*slot;
+            if(id>=cpu_.textures.size()||id>=seen.size())continue;
+            if(uploaded&&!ResolveExternalTexture(textures_,textureAliases_.albedo,id))continue;
+            const auto key=uploaded?textureAliases_.albedo[id]:id;
+            if(key<seen.size()&&!seen[key]){seen[key]=true;++count;}
+        }
+        return count;
+    }
+    unsigned AcReflectionMasksOnGpu() const noexcept {
+        return CountAcMaterialTextures(&AcMaterial::Material::maps,true);
+    }
+    unsigned AcSkippedShiftParts() const noexcept { return cpu_.acSkippedShiftParts; }
+    unsigned AcDetailMapsOnGpu() const noexcept {
+        return CountAcMaterialTextures(&AcMaterial::Material::detail,true);
+    }
     unsigned NormalMapsInAsset() const noexcept {
+        if(cpu_.acVisual)return CountAcMaterialTextures(&AcMaterial::Material::normal,false);
         unsigned count=0;
         for(const auto& p:cpu_.pbrMaterials)
             if(!p.normal.dds.empty())++count;
@@ -882,6 +904,7 @@ public:
         return count;
     }
     unsigned NormalMapsOnGpu() const noexcept {
+        if(cpu_.acVisual)return CountAcMaterialTextures(&AcMaterial::Material::normal,true);
         if(!pbrReady_)return 0;
         unsigned count=0;
         for(unsigned i=0;i<textureAliases_.normal.size();++i)
@@ -1162,14 +1185,14 @@ public:
         // Initial and per-material fixed-function transforms are consumed
         // directly by D3D9. PBR consumes its separate VS constant witness.
         meshTransforms.values={world,view,projection};
-        auto expectRaster=[&](bool glass) noexcept {
+        auto expectRaster=[&](bool glass,DWORD cull=D3DCULL_NONE) noexcept {
             meshRaster.values={D3DZB_TRUE,static_cast<DWORD>(glass?FALSE:TRUE),D3DCMP_LESSEQUAL,
                 0u,0u,static_cast<DWORD>(glass?TRUE:FALSE),D3DBLENDOP_ADD,D3DBLEND_SRCALPHA,
                 D3DBLEND_INVSRCALPHA,FALSE,
                 D3DCOLORWRITEENABLE_RED|D3DCOLORWRITEENABLE_GREEN|
                     D3DCOLORWRITEENABLE_BLUE|D3DCOLORWRITEENABLE_ALPHA,FALSE,
                 FALSE,FALSE,FALSE,TRUE,0u,D3DVBF_DISABLE,FALSE,FALSE,D3DFILL_SOLID,
-                0xffffffffu,D3DCULL_NONE,FALSE,0u,0u,0u};
+                0xffffffffu,cull,FALSE,0u,0u,0u};
         };
         // Sampler identity alone cannot prove correct albedo/normal/ORM
         // sampling. Own the actual filter, address, mip and sRGB settings
@@ -1375,7 +1398,9 @@ public:
         const DWORD fvf=D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1;
         // Re-establish the entire eye pipeline after a nested owner, not just
         // the texture cache. A successful nested Apply is not a new cache key.
+        DWORD lastCull=D3DCULL_NONE;
         auto configureMeshPipeline=[&]() noexcept {
+        lastCull=D3DCULL_NONE; // a nested dashboard or new eye rebinds the setup raster bank
         meshPipeline.Release();
         if(isolated){
             expectRaster(configuredGlass);
@@ -1628,8 +1653,19 @@ public:
                 if(isolated)meshTransforms.values[0]=meshWorld;
                 lastWorld=meshWorld;
             }
-            if(!isolated||!passBound||lastGlass!=m.glass) {
-                if(!current() || FAILED(device->SetRenderState(D3DRS_ZWRITEENABLE,m.glass?FALSE:TRUE)) ||
+            // Use the actual per-mesh world and this eye's matrices. Guessing a
+            // winding, or treating unknown handedness as two-sided, can hide the road.
+            DWORD requiredCull=D3DCULL_NONE;
+            if(isolated&&acVisual&&m.glass) {
+                const auto policy=AcGlassCullFace(true,true,&meshWorld.m[0][0],
+                    &view.m[0][0],&projection.m[0][0]);
+                if(policy==AcCullFace::Unproven){hr=E_FAIL;break;}
+                requiredCull=policy==AcCullFace::Clockwise?D3DCULL_CW:D3DCULL_CCW;
+            }
+            if(!isolated||!passBound||lastGlass!=m.glass||lastCull!=requiredCull) {
+                if((lastCull!=requiredCull&&(!current()||
+                       FAILED(device->SetRenderState(D3DRS_CULLMODE,requiredCull)))) ||
+                   !current() || FAILED(device->SetRenderState(D3DRS_ZWRITEENABLE,m.glass?FALSE:TRUE)) ||
                    !current() || FAILED(device->SetRenderState(D3DRS_ALPHABLENDENABLE,m.glass?TRUE:FALSE)) ||
                    (!isolated&&(
                     !current() || FAILED(device->SetRenderState(D3DRS_SRCBLEND,D3DBLEND_SRCALPHA)) ||
@@ -1638,8 +1674,8 @@ public:
                     hr=E_FAIL;break;
                 }
                 if(!current()){hr=E_FAIL;break;}
-                if(isolated)expectRaster(m.glass);
-                lastGlass=m.glass;passBound=true;
+                if(isolated)expectRaster(m.glass,requiredCull);
+                lastCull=requiredCull;lastGlass=m.glass;passBound=true;
             }
             if(!current() || FAILED(device->SetStreamSource(0,m.vb,0,sizeof(Vertex))) ||
                !current() || FAILED(device->SetIndices(m.ib)) || !current()) {hr=E_FAIL;break;}

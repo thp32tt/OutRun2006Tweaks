@@ -5420,6 +5420,7 @@ with tempfile.TemporaryDirectory() as temp:
 #include "external_car_texture_alias.hpp"
 #include "external_car_pbr_constants.hpp"
 #include "external_car_draw_order.hpp"
+#include "external_car_ac_glass_face.hpp"
 #include "external_car_pbr_eye_math.hpp"
 #include "external_car_pbr_normal_math.hpp"
 #include "external_car_stereo_retry.hpp"

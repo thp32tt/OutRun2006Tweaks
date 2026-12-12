@@ -235,6 +235,7 @@ inline bool HasWindowAlpha(const Texture& t) noexcept {
 struct Material {
     std::string diffuse,normal,maps,detail;
     AcMaterial::Params params;
+    bool stockMirrorSurface=false;
     bool window=false,alpha=false,broken=false,multiMap=false,alphaTested=false,blended=false;
 };
 // A rejected model can be untrusted: keep its filename useful in one log line.
@@ -247,6 +248,66 @@ inline bool WindowName(const std::string& name) {
     for(const auto* key:{"windscreen","windshield","glass","window","vetro","vetri"})
         if(name.find(key)!=std::string::npos)return true;
     return false;
+}
+
+// Verified names and rig topology: open-ac b6a88e2d5, docs/formats/assetto_corsa.md,
+// Models (Abarth lever & X-Bow boot). Never use substring "shift"/"gear" to
+// excuse an unsupported skinned body, dashboard, steering wheel or occupant.
+inline unsigned ShiftPart(const std::string& name) noexcept {
+    return name=="geo_shift_sub0"?1u:name=="geo_shift_sub1"?2u:name=="guaina_cambio"?4u:0u;
+}
+inline bool ShiftGeometry(const std::uint8_t* vb,unsigned n,unsigned count,
+                          unsigned bones,const Matrix& world) noexcept {
+    if(n<3 || n>8192 || count<3 || count>49152 || !bones || bones>8)return false;
+    std::array<double,3> low{},high{};
+    for(unsigned i=0;i<n;++i){
+        const auto* p=vb+76u*i;
+        float f[19];
+        for(unsigned j=0;j<19;++j){
+            f[j]=F32(p+4*j);
+            if(!std::isfinite(f[j]) || std::abs(f[j])>10000.f)return false;
+        }
+        // Parent-transformed bind extents only for identifying a small accessory.
+        // Do not use this unskinned placement to generate any rendered vertices.
+        for(unsigned axis=0;axis<3;++axis){
+            const double pos=double(f[0])*world[axis]+double(f[1])*world[4+axis]+
+                             double(f[2])*world[8+axis]+world[12+axis];
+            if(!std::isfinite(pos)||std::abs(pos)>10.)return false;
+            low[axis]=i?(std::min)(low[axis],pos):pos;
+            high[axis]=i?(std::max)(high[axis],pos):pos;
+        }
+        float sum=0;
+        for(unsigned j=0;j<4;++j){
+            const float w=f[11+j],b=f[15+j];
+            if(w<0.f||w>1.f||b!=std::floor(b)||b< -1.f||b>=float(bones)||
+               (w>0.f&&b<0.f))return false;
+            sum+=w;
+        }
+        if(std::abs(sum-1.f)>.025f)return false;
+    }
+    double diagonal2=0;
+    for(unsigned j=0;j<3;++j){const double d=high[j]-low[j];diagonal2+=d*d;}
+    return diagonal2>1.e-8 && diagonal2<=.65*.65;
+}
+inline bool StockMirrorGlass(const Material& m,const std::string& name,bool transparent,
+                             const IndexedMeshBounds& bounds) {
+    // Abarth GLOBAL_Specchio is reflective mirror coating, not a see-through
+    // windscreen (open-ac, Materials/Mirrors). Require corroborating author
+    // shader, opaque state, mirror node token AND small bounds, not "glass" alone.
+    if(!m.stockMirrorSurface || m.alpha || transparent)return false;
+    if(name.find("window")!=name.npos || name.find("windshield")!=name.npos ||
+       name.find("windscreen")!=name.npos || name.find("vetro")!=name.npos)return false;
+    bool mirror=false;
+    for(auto i=std::size_t{0};i<name.size();){
+        const auto j=name.find_first_of(" _.-",i);
+        const auto token=std::string_view(name).substr(i,j==name.npos?j:j-i);
+        mirror|=token=="mirror" || token=="specchio";
+        if(j==name.npos)break;
+        i=j+1;
+    }
+    double diagonal2=0;
+    for(unsigned j=0;j<3;++j){const double d=bounds.high[j]-bounds.low[j];diagonal2+=d*d;}
+    return mirror && diagonal2<=.60*.60;
 }
 
 // The existing FFP pass uses both sides and texture alpha directly; a
@@ -281,6 +342,7 @@ class Parser {
     std::map<std::string,Picture> pictures;
     std::vector<Material> materials;
     std::size_t gpuBytes=0;
+    unsigned seenShiftParts=0;
     unsigned nodes=0,glassSwatch=MaxMaterials,opaqueSwatch=MaxMaterials;
     bool hasOpaque=false,hasWindow=false;
     float floorY=10.f;
@@ -402,6 +464,7 @@ class Parser {
             Material mat;
             const auto name=r.token(),shader=r.token();
             mat.window=shader=="kswindscreen" || WindowName(name);
+            mat.stockMirrorSurface=name=="global_specchio" && shader=="ksperpixelreflection";
             mat.broken=shader=="ksbrokenglass";
             mat.multiMap=shader.rfind("ksperpixelmultimap",0)==0;
             const auto blend=r.byte();
@@ -448,12 +511,30 @@ class Parser {
             materials.push_back(std::move(mat));
         }
     }
-    void mesh(const Matrix& world,const std::string& name,bool active,bool skin,int owner) {
+    void mesh(const Matrix& world,const std::string& name,bool active,bool skin,int owner,unsigned children) {
         r.flag(); // casts shadows
         const bool visible=r.flag(),transparent=r.flag();
+        const auto part=(skin&&overrides&&active&&visible)?ShiftPart(name):0u;
+        unsigned bones=0,shiftBones=0;
+        bool validRig=true;
         if(skin) {
-            const auto bones=r.count(256);
-            for(unsigned j=0;j<bones;++j){r.token();r.take(64);}
+            bones=r.count(256);
+            std::array<std::string,8> names{};
+            for(unsigned j=0;j<bones;++j){
+                auto bone=r.token();
+                const auto* matrix=r.take(64);
+                if(!part||bones>names.size())continue;
+                if(bone.empty()||std::find(names.begin(),names.begin()+j,bone)!=names.begin()+j)
+                    validRig=false;
+                shiftBones|=bone=="bone_shift_1"?1u:bone=="bone_shift_2"?2u:0u;
+                names[j]=std::move(bone);
+                for(unsigned k=0;k<16;++k){
+                    const float f=F32(matrix+k*4);
+                    if(!std::isfinite(f)||std::abs(f)>1000.f||
+                       ((k==3||k==7||k==11)&&std::abs(f)>1.e-5f)||
+                       (k==15&&std::abs(f-1.f)>1.e-5f))validRig=false;
+                }
+            }
         }
         const auto n=r.count(65535);
         const auto* vb=r.take(std::size_t(n)*(skin?76u:44u));
@@ -474,7 +555,16 @@ class Parser {
             renderable=r.flag();
         }
         if(!active || !visible || !renderable || mat.broken || lodIn>0.f)return;
-        Check(!skin,"KN5_VISIBLE_SKINNED_MESH");
+        if(skin){
+            if(!overrides)throw Rejection{"KN5_VISIBLE_SKINNED_MESH"};
+            if(!part)throw Rejection{"KN5_VISIBLE_SKINNED_MESH: "+DiagnosticId(name)};
+            if((seenShiftParts&part) || owner>=0 || children || transparent || mat.alpha || mat.window ||
+               !validRig || (part!=4u && (bones!=2 || shiftBones!=3)) ||
+               !ShiftGeometry(vb,n,count,bones,world))
+                throw Rejection{"KN5_SHIFT_ACCESSORY_NOT_OMITTABLE: "+DiagnosticId(name)};
+            seenShiftParts|=part;++model.acSkippedShiftParts;
+            return; // no posed mesh, no gauge binding, no credit for a body or window
+        }
         Check(n>=3 && count>=3,"KN5_EMPTY_MESH");
         Check(model.meshes.size()<MaxGroups && n<=MaxVertices-model.vertices &&
               count/3u<=MaxTriangles-model.triangles,"KN5_MODEL_LIMIT");
@@ -493,7 +583,9 @@ class Parser {
         IndexedMeshBounds bounds;
         Check(ComputeIndexedMeshBounds(m,bounds),"KN5_INDEXED_BOUNDS");
         floorY=(std::min)(floorY,bounds.low[1]);
-        const bool glass=mat.window || WindowName(name);
+        const bool candidateGlass=mat.window || WindowName(name);
+        const bool mirror=overrides && StockMirrorGlass(mat,name,transparent,bounds);
+        const bool glass=candidateGlass && !mirror;
         // Approximate other alpha/cutout surfaces with the sorted blended
         // pass. Decals cannot on their own satisfy the window requirement.
         const bool blended=glass || (overrides?mat.blended:mat.alpha) || transparent;
@@ -503,7 +595,7 @@ class Parser {
             Check(!glass,"KN5_GAUGE_WINDOW_SURFACE");
             gauges->bind(owner,model);
         }
-        hasOpaque|=!blended && owner<0;
+        hasOpaque|=!blended && !mirror && owner<0;
         hasWindow|=glass;
         model.vertices+=n;model.triangles+=count/3u;
         model.meshes.push_back(std::move(m));
@@ -519,7 +611,7 @@ class Parser {
         Matrix world=parent;
         if(kind==1)world=Transform(r,parent);
         if(gauges && active)owner=gauges->enter(name,kind,world,owner);
-        if(kind!=1)mesh(world,name,active,kind==3,owner);
+        if(kind!=1)mesh(world,name,active,kind==3,owner,children);
         for(unsigned i=0;i<children;++i)node(world,active,depth+1u,owner);
     }
 public:

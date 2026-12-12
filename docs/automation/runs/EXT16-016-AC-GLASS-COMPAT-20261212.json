@@ -1,0 +1,12 @@
+{
+  "task_id": "EXT16-016-AC-GLASS-COMPAT",
+  "target_branch": "vr-ferrari16-ac-visual-fix-20261212",
+  "base_head": "0912d02fe1747b9427ddfa60b72aa23c2912daa2",
+  "lane": "R26+HUD isolated AC visual candidate; user-requested corrections after independent review",
+  "attempt": 1,
+  "checkpoint": "C3_VALIDATE",
+  "ci_validation": "REQUIRE_EXACT_PUSH_WINDOWS_AND_PORTABLE_GATES",
+  "runtime_validation": "UNTESTED",
+  "protected": "Existing test ZIP and source branch, public v0.03, OVC and direct KN5 fixed-function lane.",
+  "next_action": "Verify new Windows ZIP and both-eye face rejection; compare lawful local F50 and authored windshield transmission on Quest."
+}

@@ -74,6 +74,7 @@ struct Model {
     std::vector<PbrMaterial> pbrMaterials;
     std::vector<AcMaterial::Material> acMaterials;
     bool acVisual=false;
+    unsigned acSkippedShiftParts=0; // read-only warning: recognized dynamic cosmetics, deliberately not drawn
     std::vector<DashboardBinding> dashboardBindings;
     unsigned vertices=0,triangles=0;
     bool highQuality=false,pbrEnabled=false,dashboardEnabled=false;

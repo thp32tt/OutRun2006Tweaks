@@ -160,6 +160,118 @@ struct VisualFixture : GaugeFixture {
 };
 unsigned checks=0;
 #define CHECK(expr) do {++checks;if(!(expr)){std::cerr<<"FAIL line "<<__LINE__<<": " #expr " ("<<why<<")\n";return 1;}}while(0)
+// A lever is a cosmetic omission, never a guess about the pose of arbitrary weighted meshes.
+int shiftPartChecks(std::string& why) {
+    struct Part {std::size_t weights,indices,boneMatrix,visible;};
+    auto add=[](VisualFixture& f,const char* mesh,const char* boneA="BONE_SHIFT_1",
+                const char* boneB="BONE_SHIFT_2",unsigned materialId=0,float span=.10f,
+                unsigned children=0)->Part{
+        auto& b=f.b;auto k=U32(b.data()+f.root+12);set(b,f.root+12,k+1);
+        put(b,3);name(b,mesh);put(b,children);b.push_back(1);b.push_back(1);
+        const auto visible=b.size();b.push_back(1);b.push_back(0);put(b,2);
+        name(b,boneA);const auto matrix=b.size();for(float x:Identity)real(b,x);
+        name(b,boneB);for(float x:Identity)real(b,x);
+        put(b,3);auto first=b.size();
+        for(unsigned i=0;i<3;++i){
+            real(b,i==1?span:0.f);real(b,i==2?.05f:0.f);real(b,0.f);
+            for(float x:{0.f,1.f,0.f,.5f,.5f,0.f,0.f,1.f})real(b,x);
+            for(float x:{.5f,.5f,0.f,0.f,0.f,1.f,-1.f,-1.f})real(b,x);
+        }
+        put(b,3);auto ib=b.size();b.insert(b.end(),{0,0,1,0,2,0});
+        put(b,materialId);put(b,0);real(b,0);real(b,60);
+        if(children)transform(b,"unexpected",0);
+        return {first+44,ib,matrix,visible};
+    };
+    Model result;
+    const auto read=[&](const VisualFixture& f){
+        return ParseExternalKn5Visual(f.b.data(),f.b.size(),result,why,{{"analog_instruments.ini",f.analog}});
+    };
+    for(unsigned version:{5u,6u}){
+        VisualFixture f(version);add(f,"GEO_SHIFT_SUB0");add(f,"GEO_SHIFT_SUB1");
+        CHECK(read(f));
+        CHECK(result.meshes.size()==6 && result.dashboardBindings.size()==2 && result.acSkippedShiftParts==2);
+        VisualFixture boot(version);add(boot,"Guaina_Cambio","Rig_A","Rig_B");
+        CHECK(read(boot) && result.meshes.size()==6 && result.acSkippedShiftParts==1);
+    }
+    auto rejected=[&](const VisualFixture& f,const char* reason){
+        return !read(f) && why.find(reason)==0 && result.meshes.size()==6 && result.acSkippedShiftParts==1;
+    };
+    for(const auto* other:{"gear","shift","GEO_SHIFT_SUB01","GEO_SHIFT_SUB0_SHELL","ClothDriver","Steer_HR"}) {
+        VisualFixture f;add(f,other);
+        CHECK(rejected(f,"KN5_VISIBLE_SKINNED_MESH"));
+    }
+    for(unsigned kind=0;kind<13;++kind){
+        VisualFixture f;
+        const auto o=add(f,"GEO_SHIFT_SUB0","BONE_SHIFT_1",kind==0?"AnotherRig":"BONE_SHIFT_2",
+                         kind==1?1:kind==2?2:0,kind==3?1.25f:.10f,kind==4?1:0);
+        if(kind==5)f.b[o.visible+1]=1; // explicitly transparent
+        if(kind==6)set(f.b,o.weights,0x7fc00000u);
+        if(kind==7)set(f.b,o.weights+16,0x40000000u); // bone index 2 into two bones
+        if(kind==8)set(f.b,o.weights,0u); // total weight .5
+        if(kind==9)set(f.b,o.boneMatrix,0x7f800000u);
+        if(kind==10)add(f,"GEO_SHIFT_SUB0");
+        if(kind==11)set(f.b,o.indices,7);
+        if(kind==12){
+            // Move the real speed needle's name to its ancestor, so this exact
+            // cosmetic leaf is now the sole candidate for an authored gauge.
+            const std::string before="ARROW_SPEED",after="OTHER_SPEED";
+            auto needle=std::search(f.b.begin()+static_cast<std::ptrdiff_t>(f.root),f.b.end(),before.begin(),before.end());
+            CHECK(needle!=f.b.end());std::copy(after.begin(),after.end(),needle);
+            // Derive the skinned node's exact start from its length-prefixed name, not offsets in another fixture.
+            const std::string rawName="GEO_SHIFT_SUB0";
+            auto at=std::search(f.b.begin()+static_cast<std::ptrdiff_t>(f.root),f.b.end(),rawName.begin(),rawName.end());
+            CHECK(at!=f.b.end());Bytes parent;transform(parent,"ARROW_SPEED",1);f.b.insert(at-8,parent.begin(),parent.end());
+        }
+        CHECK(rejected(f,kind==11?"KN5_INDEX":"KN5_SHIFT_ACCESSORY_NOT_OMITTABLE"));
+    }
+    // Hidden extras aren't reported and do not affect the old, non-visual route.
+    VisualFixture hidden;auto o=add(hidden,"GEO_SHIFT_SUB0");hidden.b[o.visible]=0;
+    CHECK(read(hidden) && result.acSkippedShiftParts==0);
+    hidden.b[o.visible]=1;
+    CHECK(!ParseExternalKn5(hidden.b.data(),hidden.b.size(),result,why) && why=="KN5_VISIBLE_SKINNED_MESH");
+    return 0;
+}
+int mirrorChecks(std::string& why) {
+    Model result;
+    auto read=[&](const char* mat,const char* shader,const char* mesh,float width,bool admitRealPane=true,bool admitBody=true){
+        VisualFixture f;
+        const auto first=f.root;
+        Bytes added;
+        name(added,mat);name(added,shader);added.push_back(0);added.push_back(0);put(added,0);
+        put(added,0);put(added,1);name(added,"txDiffuse");put(added,0);name(added,"car.dds");
+        f.b.insert(f.b.begin()+static_cast<std::ptrdiff_t>(first),added.begin(),added.end());
+        f.root+=added.size();
+        const auto materialCount=f.dds+136u;
+        // Skip four further named DDS entries to reach the existing material table.
+        auto at=materialCount;
+        for(unsigned j=0;j<4;++j){at+=4;at+=4+U32(f.b.data()+at);at+=4+U32(f.b.data()+at);}
+        set(f.b,at,4);
+        set(f.b,f.root+12,7);
+        const auto panel=triangle(f.b,mesh,3);
+        auto bits=[](float v){unsigned u=0;std::memcpy(&u,&v,4);return u;};
+        set(f.b,panel.vertices+44,bits(width));
+        set(f.b,panel.vertices+2*44+4,bits(.08f));
+        auto hide=[&](std::string_view label){
+            const auto it=std::search(f.b.begin()+static_cast<std::ptrdiff_t>(f.root),
+                                      f.b.end(),label.begin(),label.end());
+            if(it==f.b.end())return false;
+            *(it+static_cast<std::ptrdiff_t>(label.size())+4+1+1)=0;
+            return true;
+        };
+        if(!admitRealPane && !hide("Front"))return false;
+        if(!admitBody && (!hide("Panels") || !hide("Badge")))return false;
+        return ParseExternalKn5Visual(f.b.data(),f.b.size(),result,why,{{"analog_instruments.ini",f.analog}});
+    };
+    CHECK(read("GLOBAL_Specchio","ksPerPixelReflection","Mirror_Glass",.16f));
+    CHECK(!IsExternalGlassMesh(result.meshes.back()) && !result.acMaterials.at(result.meshes.back().material).blended);
+    CHECK(!read("GLOBAL_Specchio","ksPerPixelReflection","Mirror_Glass",.16f,false) && why=="KN5_NO_WINDOW");
+    CHECK(!read("GLOBAL_Specchio","ksPerPixelReflection","Mirror_Glass",.16f,true,false) && why=="KN5_NO_OPAQUE_BODY");
+    CHECK(!read("unknown","ksPerPixelReflection","Mirror_Glass",.16f) && why=="KN5_VISUAL_WINDOW_FULLY_OPAQUE");
+    CHECK(!read("GLOBAL_Specchio","ksWindscreen","Mirror_Glass",.16f) && why=="KN5_VISUAL_WINDOW_FULLY_OPAQUE");
+    CHECK(!read("GLOBAL_Specchio","ksPerPixelReflection","Windscreen_Mirror_Glass",.16f) && why=="KN5_VISUAL_WINDOW_FULLY_OPAQUE");
+    CHECK(!read("GLOBAL_Specchio","ksPerPixelReflection","Mirror_Glass",.9f) && why=="KN5_VISUAL_WINDOW_FULLY_OPAQUE");
+    return 0;
+}
 int visualChecks(std::string& why) {
     using R=Kn5OverrideResult;
     for(unsigned version:{5u,6u})for(bool digital:{false,true}){
@@ -335,6 +447,8 @@ int main() {
         CHECK(p.u==0.25f && p.v==0.75f);
         CHECK(BatchExternalOpaqueMeshes(m)==0 && DeduplicateExternalVertices(m)==0);
     }
+    CHECK(mirrorChecks(why)==0);
+    CHECK(shiftPartChecks(why)==0);
     CHECK(visualChecks(why)==0);
     const Fixture f;
     auto rejected=[&](const std::uint8_t* data,std::size_t size) {

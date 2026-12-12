@@ -218,6 +218,7 @@ struct MaterialEye {
     case 2: p.pc[20]+=.75f;break;
     case 3: p.sample[3][D3DSAMP_ADDRESSU]=0xbeef;break;
     case 4: return E_FAIL;
+    case 5: p.raster[D3DRS_CULLMODE]=D3DCULL_NONE;break;
     default: assert(false);
    }
    assert(!check(mat));return E_FAIL;
@@ -231,6 +232,9 @@ struct MaterialEye {
   assert(!std::memcmp(p.vc.data(),&w.m[0][0],sizeof(D3DMATRIX)));
   assert(p.vc[16+12]==x&&p.vc[32+11]==-1.f);
   const bool blend=p.raster[D3DRS_ALPHABLENDENABLE]==TRUE;
+  // RH projection, reflected X in the right eye fixture: reject the opposite
+  // winding in that eye, prove the actual physical state before the DIP.
+  assert(p.raster[D3DRS_CULLMODE]==(!blend?D3DCULL_NONE:(eye?D3DCULL_CCW:D3DCULL_CW)));
   assert(p.raster[D3DRS_ZWRITEENABLE]==(blend?FALSE:TRUE));
   assert(p.raster[D3DRS_SRCBLEND]==D3DBLEND_SRCALPHA&&p.raster[D3DRS_DESTBLEND]==D3DBLEND_INVSRCALPHA);
   assert(p.pc[19]==(blend?1.f:0.f)&&p.pc[23]==0.f);
@@ -295,7 +299,7 @@ void managedSmoke(){
   std::ofstream(dir/"data"/"analog_instruments.ini")<<car.analog;
   std::ofstream(dir/"data"/"digital_instruments.ini")<<(digital?car.digital:"");
   save(dir/"MyCar.kn5",car.b);selectedSkin=skin?L"Red":nullptr;
-  for(unsigned fault=0;fault<=4;++fault){
+  for(unsigned fault=0;fault<=5;++fault){
    IDirect3DDevice9 d;Resource stock{0,200};d.p.vb=d.p.ib=d.p.vs=d.p.ps=d.p.decl=&stock;
    d.p.tex.fill(&stock);d.p.freq={3,4};d.p.sample[3].fill(0x1234);d.p.vc.fill(42.f);d.p.pc.fill(-111.f);
    const Physical before=d.p;const auto slot=FerrariModelSlot::GenericId;
@@ -319,6 +323,9 @@ void managedSmoke(){
     body.OnDeviceReset();d.shaderFail=false;
     assert(upload()&&body.AllowIsolatedCandidateSeed(9)&&d.shaderAttempts==2);
     assert(std::string(body.MaterialModeName())=="KN5_AC_MATERIAL_SHADER"&&body.HasGlassMeshes());
+    assert(body.NormalMapsInAsset()==1u&&body.NormalMapsOnGpu()==1u);
+    assert(body.AcReflectionMasksOnGpu()==1u&&body.AcDetailMapsOnGpu()==1u);
+    assert(body.OrmMapsInAsset()==0u&&body.OrmMapsOnGpu()==0u);
     auto gen=body.CandidateResourceGeneration(&d,slot,17);assert(gen);
     const unsigned count=fault?1u:8u;
     for(unsigned gear=0;gear<count;++gear){
@@ -332,6 +339,7 @@ void managedSmoke(){
       for(auto* eye:{&left,&right}){
        const bool fail=eye==&right&&fault&&pass==IsolatedMeshPass::GlassOnly;
        eye->fault=fail?fault:0;view.m[3][0]=eye->eye?.032f:-.032f;
+       proj.m[0][0]=eye->eye?-1.f:1.f;proj.m[2][0]=eye->eye?.17f:-.13f;
        auto raster=eye->raster();const unsigned old=eye->verified;
        const auto result=body.DrawNativeScene(&d,world,view,proj,sample,0,12,7,0,&raster,pass);
        assert(result.isolatedEyeComplete==!fail&&result.receipt.stateRestored&&!result.receipt.stateMayBeDirty);

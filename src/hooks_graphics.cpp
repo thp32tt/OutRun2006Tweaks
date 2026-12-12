@@ -1557,12 +1557,14 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
                 spdlog::info("VR EXTERNAL ATOMIC NATIVE F50: frame={} pose={} model={} car={} groups={}/{} "
                     "stockOnlyL={} stockOnlyR={} privateStage={} source={} material={} normalGpu={} ormGpu={} "
                     "speedKph={:.1f} rpm={:.0f} gear={} needleMask={} gearMask={} kn5GearDisplay={} "
-                    "stockCpuMs={:.3f} stageCpuMs={:.3f} original=RETAINED",
+                    "acReflectionMaskGpu={} acDetailGpu={} kn5SkippedShiftParts={} stockCpuMs={:.3f} stageCpuMs={:.3f} original=RETAINED",
                     input.nativeFrame,input.pose,model,static_cast<unsigned>(input.carId),replay.opened,replay.closed,
                     replay.omitted[0],replay.omitted[1],static_cast<unsigned>(result),
                     GlobalGpu().SourceName(),GlobalGpu().MaterialModeName(),GlobalGpu().NormalMapsOnGpu(),GlobalGpu().OrmMapsOnGpu(),
                     input.dashboard.speedKph,input.dashboard.rpm,input.dashboard.gear,bodyNeedles,bodyGears,
                     kn5Cockpit?(bodyGears?"SEGMENT_FONT":"ABSENT"):"NA",
+                    GlobalGpu().AcReflectionMasksOnGpu(),GlobalGpu().AcDetailMapsOnGpu(),
+                    GlobalGpu().AcSkippedShiftParts(),
                     timing&&stockQpc.QuadPart-beginQpc.QuadPart>=queueStage.ticks?
                         1000.0*double(stockQpc.QuadPart-beginQpc.QuadPart-queueStage.ticks)/double(frequency.QuadPart):-1.0,
                     timing&&endQpc.QuadPart>=stockQpc.QuadPart&&stockQpc.QuadPart!=0?

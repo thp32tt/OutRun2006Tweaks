@@ -92,6 +92,34 @@ class ManagerSelection(unittest.TestCase):
         self.assertEqual(result.returncode == 0, ok, (args, result.stdout, result.stderr))
         return result.stdout
 
+    def test_catalog_status_updates_actual_vehicle_count(self):
+        # Real refresh and fixture directories on both platforms; use real
+        # WinForms controls on Windows and a minimal control surface elsewhere.
+        probe = self.game/'refresh-count.ps1'
+        probe.write_text(r"""
+$ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'MANAGE-ASSETTO-CARS.ps1') -List | Out-Null
+$windows=[Environment]::OSVersion.Platform -eq 'Win32NT'
+if($windows){$f=New-ManagerForm}
+else{
+    $cars=[pscustomobject]@{Items=[Collections.ArrayList]::new();SelectedItem=$null;SelectedIndex=-1}
+    $f=[pscustomobject]@{Controls=@{Cars=$cars;Play=[pscustomobject]@{Enabled=$false};Status=[pscustomobject]@{Text=''}}}
+}
+try{
+    foreach($expected in 2,3){
+        if($expected -eq 3){
+            $null=[IO.Directory]::CreateDirectory((Join-Path (Get-ManagerCatalog) 'another'))
+        }
+        Update-ManagerCatalog $f
+        $actual=$f.Controls['Status'].Text
+        if(!$actual.StartsWith(('차량 폴더 {0}개' -f $expected))){
+            throw "Wrong catalog count; expected=$expected; status=[$actual]"
+        }
+    }
+}finally{if($windows){$f.Dispose()}}
+""",encoding='utf-8-sig')
+        self.run_ps(script=probe.name)
+
     def test_list_and_read_only_selection(self):
         for name in ('bad name', 'foo&bar', 'x'*97, 'collider'):
             (self.catalog/name).mkdir()
