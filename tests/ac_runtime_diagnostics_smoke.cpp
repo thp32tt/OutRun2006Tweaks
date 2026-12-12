@@ -9,6 +9,12 @@ int main(int argc, char** argv) {
     Begin(vr);
     if(GetLastError()!=8921) return 10;
     Begin(vr);
+    Identity(2,17,17,3,4);
+    Identity(1,17,17,3,4);
+    Identity(2,16,17,3,4);
+    Identity(2,17,16,3,4);
+    Identity(2,17,17,2,4);
+    Identity(2,17,17,3,5);
     Load("REQUEST","KN5");
     Load("GPU_READY","AC_VISUAL");
     View(vr,1,17,"PLAYER");
@@ -22,6 +28,7 @@ int main(int argc, char** argv) {
     const auto spam=[vr]{
         for(unsigned i=0;i<20000;++i){
             View(vr,static_cast<int>(i%4),17,"PLAYER");
+            Identity(2,17,17,3,4);
             Pair("CANDIDATE_EVENT_QUEUED",0,i,i+1,i+2,i+3);
             Pair("CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED",0,i,i+1,i+2,i+3);
             Result("REPLACED","NATIVE_MODEL",static_cast<int>(i));

@@ -1,4 +1,5 @@
 #pragma once
+#define OUTRUN_AC_DEBUG_IDENTITY 1
 // Optional, game-process-only AC diagnostics. Independent of the normal
 // release logger and all existing probes. Begin at D3DInit, not in DllMain.
 #include <windows.h>
@@ -22,7 +23,7 @@ inline bool Enabled() noexcept {
     return enabled;
 }
 
-enum Channel : unsigned {ViewLog,LoadLog,ResultLog,FallbackLog,PairLog,DeviceLog,Count};
+enum Channel : unsigned {ViewLog,LoadLog,ResultLog,FallbackLog,PairLog,DeviceLog,IdentityLog,Count};
 inline std::atomic_flag busy=ATOMIC_FLAG_INIT;
 struct Guard {
     bool held=!busy.test_and_set(std::memory_order_acquire);
@@ -131,6 +132,24 @@ inline void Begin(bool vr) noexcept {
         Field(L"OUTRUN_VR_ASSETTO_KN5_SKIN",skin),Field(L"OUTRUN_AC_ALL_VIEWS",all),
         Field(L"OUTRUN_VR_ASSETTO_KN5_TEST",kn5),GetCurrentProcessId());
     Write(row,n);
+}
+// Capture the observed routing tuple, not a claim of replacement. In particular
+// requested slot, model, vehicle kind and the lane can legitimately differ.
+inline void Identity(int requested,int model,int kind,int lane,int vm) noexcept {
+    if(!Detail::Enabled())return;
+    Detail::LastError restore;
+    Detail::Guard lock;
+    if(!lock.held||Detail::file==INVALID_HANDLE_VALUE)return;
+    const int fields[]={requested,model,kind,lane,vm};
+    std::uint64_t signature=14695981039346656037ULL;
+    for(int field:fields)signature=(signature^static_cast<unsigned>(field))*1099511628211ULL;
+    const auto now=GetTickCount64();
+    if(!Detail::channels[Detail::IdentityLog].Admit(signature?signature:1,now))return;
+    char row[768]{};
+    const int n=std::snprintf(row,sizeof(row),
+        "event=identity ms=%llu requested=%d model=%d kind=%d lane=%d vm=%d\r\n",
+        static_cast<unsigned long long>(now-Detail::epoch),requested,model,kind,lane,vm);
+    Detail::Write(row,n);
 }
 inline void View(bool vr,int camera,int carId,const char* reason) noexcept {
     Detail::Event(Detail::ViewLog,"view",reason,nullptr,vr?"VR":"2D",carId,camera,
