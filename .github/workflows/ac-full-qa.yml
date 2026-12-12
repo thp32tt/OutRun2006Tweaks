@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  CANDIDATE_SHA: 5b6d87735aca82fc9462a1638a70566fa2af1084
+  CANDIDATE_SHA: 47e2ccd048038fee09bb272c828cadc9f3dd3c9f
   PYTHONUTF8: "1"
 jobs:
   policy-and-launcher:
