@@ -10,6 +10,20 @@ ROOT = Path(__file__).resolve().parents[1]
 def source(file):
     return (ROOT / "src" / file).read_text(encoding="utf-8-sig")
 
+def release(dll,sha):
+    # The smoke fixture defines a build ID explicitly. Ensure cmkr also puts
+    # the actual checked-out identity into the shipped DLL, not "unknown".
+    raw=Path(dll).read_bytes()
+    assert len(sha)==40 and set(sha)<=set("0123456789abcdef")
+    for text in (sha[:12],"event=begin build=","route=%s","D3D_INIT_FAILED",
+                 "CPU_READY","GPU_FAILED","GPU_READY","PRIVATE_STAGE_COMPLETE",
+                 "CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","KN5_BODY_TOO_LARGE_BYTES_"):
+        assert text.encode("ascii") in raw, "missing game diagnostic marker: "+text
+    for key in ("OUTRUN_AC_DEBUG","OUTRUN_AC_MODE","OUTRUN_AC_ALL_VIEWS",
+                "OUTRUN_VR_ASSETTO_KN5_CAR","OUTRUN_VR_ASSETTO_KN5_SLOT","OUTRUN_VR_ASSETTO_KN5_SKIN"):
+        assert key.encode("utf-16le") in raw,key
+    print("AC_DIAG_RELEASE_BINARY_PASS",sha[:12])
+
 def wiring():
     assert "#define OUTRUN_AC_DEBUG_IDENTITY 1" in source("vr/game/ac_runtime_diagnostics.hpp")
     overlay = source("overlay/hooks_overlay.cpp")
@@ -145,7 +159,10 @@ def smoke(exe):
         print("AC_DIAG_WIN32_PROCESS_PASS off/malformed, blocked path/junction, VR/2D, privacy, persistence, bounded concurrency")
 
 if __name__=="__main__":
-    wiring()
-    if len(sys.argv)>1:
-        smoke(Path(sys.argv[1]).resolve(strict=True))
-        file_gate()
+    if len(sys.argv)==4 and sys.argv[1]=="--release":
+        release(sys.argv[2],sys.argv[3])
+    else:
+        wiring()
+        if len(sys.argv)>1:
+            smoke(Path(sys.argv[1]).resolve(strict=True))
+            file_gate()

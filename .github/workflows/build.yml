@@ -59,6 +59,10 @@ jobs:
       - name: Build
         run: cmake --build build --config ${{matrix.build_type}}
 
+      - name: Verify deployed AC diagnostic markers and checkout identity
+        shell: cmd
+        run: python tests/ac_runtime_diagnostics_test.py --release build/bin/dinput8.dll "%GITHUB_SHA%"
+
       - name: Copy settings
         shell: pwsh
         run: |

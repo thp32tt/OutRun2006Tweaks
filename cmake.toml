@@ -353,6 +353,22 @@ set(SAFETYHOOK_FETCH_ZYDIS ON)
 
 [target.outrun2006tweaks]
 type = "shared"
+# cmkr regenerates the CMake project in CI. Retain the same checked-out
+# 12-hex tag as the host's fixed-width cross-process build field.
+cmake-after = '''
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
+    execute_process(
+        COMMAND git rev-parse --short=12 --verify HEAD
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        OUTPUT_VARIABLE OUTRUN_VR_GIT_SHA
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE OUTRUN_VR_GIT_STATUS
+    )
+    if(OUTRUN_VR_GIT_STATUS EQUAL 0 AND OUTRUN_VR_GIT_SHA MATCHES "^[0-9a-f]+$")
+        target_compile_definitions(outrun2006tweaks PRIVATE "OUTRUN_VR_BUILD_SHA=\"${OUTRUN_VR_GIT_SHA}\"")
+    endif()
+endif()
+'''
 sources = ["*.ini", "src/**.cpp", "src/**.c", "src/**.def", "src/Resource.rc",
     "external/ModUtils/Patterns.cpp",
     "external/xxHash/xxhash.c",
