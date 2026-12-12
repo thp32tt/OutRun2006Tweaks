@@ -28,8 +28,8 @@ def compile_fixture(src,red=False):
         else:
             lines += [f'{cl} /DQA_HOST={n} {probe} /Fe:{folder}\\{HOST} || exit /b 5'
                       for folder,n in [('stock',7),('new',11)]]
-        (tmp/'cl.cmd').write_text('\n'.join(lines+['exit /b 0','']),encoding='ascii')
-        sp.run([os.environ['COMSPEC'],'/d','/v:off','/c','cl.cmd'],cwd=tmp,check=True,timeout=125)
+        (tmp/'compile_fixture.cmd').write_text('\n'.join(lines+['exit /b 0','']),encoding='ascii')
+        sp.run([os.environ['COMSPEC'],'/d','/v:off','/c','compile_fixture.cmd'],cwd=tmp,check=True,timeout=125)
     (stock/INI).write_bytes(b'[VR]\r\nWorldScale=1.125\r\nFileLogging=false\r\n')
     sp.run([str(stock/GAME),'--generate'],cwd=stock,check=True,timeout=10)
     if red:
