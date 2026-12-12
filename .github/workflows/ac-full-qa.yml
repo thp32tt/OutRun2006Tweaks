@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  CANDIDATE_SHA: d74e614a4ed124bc8a16bd2b8b61cc7c5ce69861
+  CANDIDATE_SHA: a17901ac711a0a744ccba62303603d17f63c1d6e
   PYTHONUTF8: "1"
 jobs:
   mono-cold-start:
@@ -27,8 +27,13 @@ jobs:
           path: candidate
           ref: ${{ env.CANDIDATE_SHA }}
           persist-credentials: false
-      - name: Compile real cold AcRenderMono and AcMonoRaster with simulated render surfaces
-        run: python3 qa/qa/ac-full/mono_contract.py cold_control candidate "$CANDIDATE_SHA"
+      - uses: actions/checkout@v4
+        with:
+          path: partial_control
+          ref: d74e614a4ed124bc8a16bd2b8b61cc7c5ce69861
+          persist-credentials: false
+      - name: Compile cold AcRenderMono and partial-failure AcMonoRaster using simulated surfaces
+        run: python3 qa/qa/ac-full/mono_contract.py cold_control candidate "$CANDIDATE_SHA" partial_control
   policy-and-launcher:
     runs-on: windows-2022
     timeout-minutes: 12
