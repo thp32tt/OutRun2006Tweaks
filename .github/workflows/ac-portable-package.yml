@@ -107,6 +107,7 @@ jobs:
       - name: Create and independently read back the actual ZIP (no interpreter shipped)
         shell: cmd
         run: |
+          python tests/ac_runtime_diagnostics_test.py --release build-ferrari16/game/bin/dinput8.dll %GITHUB_SHA% || exit /b 1
           python tools/ac_portable/build.py --dll build-ferrari16/game/bin/dinput8.dll --host build-ferrari16/host/bin/outrun-vr-host.exe --sha %GITHUB_SHA% --out portable --zip dist/OutRun_AC_%GITHUB_SHA%.zip || exit /b 1
           python tools/ac_portable/verify_delivery.py dist/OutRun_AC_%GITHUB_SHA%.zip build-ferrari16/game/bin/dinput8.dll build-ferrari16/host/bin/outrun-vr-host.exe || exit /b 1
       - name: Upload only the verified native archive

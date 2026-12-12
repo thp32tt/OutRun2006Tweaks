@@ -347,7 +347,17 @@ jobs:
           assert 'BODY_GLASS_NOT_TAGGED' in model
           assert 'EnsureResources(' not in stage
           seed_ready=r7[r7.index('bool R7NativeAssetsSeedReady('):r7.index('R7CandidateSeedResult R7BeginExternalAtomicResourceTransaction(')]
-          assert 'camera->cam_mode_34A!=1' in seed_ready and 'MatchesFerrariSelection' in seed_ready
+          # OVC is still cockpit-only. Broader admission requires the pinned
+          # manager route, the signed model field and a KN5 body.
+          policy=Path('src/vr/game/ac_view_policy.hpp').read_text()
+          assert 'const bool ac=AcStereoMode();' in seed_ready and 'MatchesFerrariSelection' in seed_ready
+          assert '!AcView(ac,camera->cam_mode_34A)' in seed_ready
+          assert 'return all?(camera>=0&&camera<=2):camera==1;' in policy
+          assert 'AcModel(ac,player->car_kind_11,player->car_id_10)' in seed_ready
+          assert '!AcSelected(id,player->car_kind_11,' in seed_ready
+          assert '(ac&&!body.UsesKn5Cockpit())' in seed_ready
+          assert 'input.acCamera==camera->cam_mode_34A' in source
+          assert 'input.acCamera=acCamera;' in model
           assert 'DashboardCoverageComplete(needles,gears,' in seed_ready and 'HostDirectTransportReady()' in seed_ready
           assert 'body.AllowIsolatedCandidateSeed(PresentEpoch)' in seed_ready
           assert 'dash.AllowIsolatedCandidateSeed(PresentEpoch)' in seed_ready
@@ -398,7 +408,11 @@ jobs:
           assert 'D3DRS_ZWRITEENABLE,m.glass?FALSE:TRUE' in native
           assert 'D3DRS_ALPHABLENDENABLE,m.glass?TRUE:FALSE' in native
           assert 'RuntimeExternalCarAtomicStageReady()' in native
-          assert native.index('RuntimeExternalCarAtomicStageReady()') < native.index('if(!device || expectedNativeFrame==0 || expectedPose==0)') < native.index('stereoRetry_.AllowNativeAttempt()') < native.index('EnsureResources(device)')
+          assert native.index('RuntimeExternalCarAtomicStageReady()') < native.index('const bool mono=isolated&&isolated->desktop;') < native.index('if(!device||!expectedNativeFrame||(mono?') < native.index('stereoRetry_.AllowNativeAttempt()') < native.index('EnsureResources(device)')
+          assert 'expectedPose||phase!=IsolatedMeshPass::All||' in native
+          assert '!UsesKn5Cockpit()||role_!=SidecarRole::Vehicle):!expectedPose))return result;' in native
+          assert 'SafeFloorLift(0.f,lift)&&UsesKn5Cockpit()&&EnsureResources(device)' in gpu
+          assert 'if(!body.PrepareManagedMono(tx.device,id,lift))' in source
           assert native.index('CaptureExternalDrawState(saved,stereoRetry_') < native.index('saved->Capture()') < native.index('device->SetVertexShader(nullptr)')
           assert 'return SUCCEEDED(device->CreateStateBlock(D3DSBT_ALL,out));' in native
           assert '[&]() noexcept {saved->Release();}' in native

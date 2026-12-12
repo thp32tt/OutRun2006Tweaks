@@ -453,6 +453,12 @@ OutRunVRRenderer::LatchedStereoFrame FrameStereoMetadata,R7StagedVehicleStereo;
 UINT R7StagedVehicleTargets=0;
 using NativeEyeMatrices=float[2][16];NativeEyeMatrices nativeEyes{};
 const NativeEyeMatrices* GetQuestNativeEyePairForPresent(std::uint32_t pose){return pose==FrameStereoPoseSequence?&nativeEyes:nullptr;}
+// This fixture is OVC-only. A non-cockpit AC branch here is a regression,
+// not permission to substitute an identity head transform.
+const D3DMATRIX* GetQuestHeadInverseForPresent(std::uint32_t){assert(false);return nullptr;}
+D3DMATRIX MatrixFromQuaternionTranslation(const float*,const float*,float){assert(false);return {};}
+D3DMATRIX InverseRigid(const D3DMATRIX&){assert(false);return {};}
+namespace Settings {float VRWorldScale=1.f,VRStereoDepth=1.f;}
 bool MatrixFinite(const D3DMATRIX& m){for(auto& row:m.m)for(float f:row)if(!std::isfinite(f))return false;return true;}
 D3DMATRIX MultiplyMatrix(const D3DMATRIX& a,const D3DMATRIX& b){
  D3DMATRIX m{};for(unsigned i=0;i<4;++i)for(unsigned j=0;j<4;++j)for(unsigned k=0;k<4;++k)m.m[i][j]+=a.m[i][k]*b.m[k][j];return m;}
@@ -519,6 +525,7 @@ struct PbrShaders{
 };
 ''' + gpu_types + r'''
 class OrderedGpu {
+ bool UsesKn5Cockpit() const noexcept{return false;}
 ''' + mesh_type + r'''
  Model cpu_{};ExternalTextureAliasPlan textureAliases_{};
  std::vector<GpuMesh> meshes_;

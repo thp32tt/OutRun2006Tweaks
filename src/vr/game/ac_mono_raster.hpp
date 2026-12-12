@@ -76,7 +76,14 @@ struct AcMonoRaster final {
             !result.receipt.stateMayBeDirty&&Attachments();
         dirty=result.receipt.stateMayBeDirty;
         partial=!ok&&result.receipt.possiblySubmitted;
-        if((partial||dirty)&&Generation())gpu.QuarantineUnsafeFrame(device);
+        // A clean-state partial draw has already revoked this frame's seed.
+        // Requiring Current() here would silently reduce the device quarantine
+        // to a 120-frame retry. Verify the actual owner *after* GpuOperation
+        // unwinds, independently of that expired seed. Never retire a reset's
+        // successor, even if it reuses this exact D3D device and car.
+        if((partial||dirty)&&generation&&gpu.CandidateResourceGeneration(device,
+            FerrariModelSlot::GenericId,static_cast<unsigned char>(groups.model))==generation)
+            gpu.QuarantineUnsafeFrame(device);
         return ok;
     }
     bool Omit(bool owned) noexcept {
