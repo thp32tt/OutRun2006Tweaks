@@ -548,6 +548,14 @@ public:
 };
 QuestCockpitV2GlassRuntimeHook QuestCockpitV2GlassRuntimeHook::instance;
 
+#include "vr/game/ac_mono_raster.hpp"
+#if __has_include("vr/game/ac_runtime_diagnostics.hpp")
+#include "vr/game/ac_runtime_diagnostics.hpp"
+#endif
+#if __has_include("vr/game/ac_preview.hpp")
+#include "vr/game/ac_preview.hpp"
+#endif
+
 // Original retail PC frame-render clock: distinct from Present and XR.
 class QuestCockpitV2NativeFrameProbe final : public Hook
 {
@@ -741,7 +749,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         // Camera control for the next tick reads this persistent live table.
         // Re-sync here only for live F11/tuning changes; startup apply below
         // installs the profile before the first playable camera tick.
-        const bool synced=SyncNativeSeatProfile(true);
+        const bool synced=Settings::VREnabled&&SyncNativeSeatProfile(true);
         if(Settings::VRQuestCockpitV2Enabled &&
            Settings::VRQuestCockpitV2NativeSeatProfile &&
            Game::current_mode &&
@@ -997,7 +1005,10 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
             !Game::current_mode || *Game::current_mode != STATE_GAME ||
             !player || player != Game::pl_car())
             return ticket;
-        const unsigned char carId=player->car_id_10;
+        const bool ac=OutRunVR::DinoSidecar::AcStereoMode();
+        const unsigned char carId=OutRunVR::DinoSidecar::AcModel(ac,player->car_kind_11,player->car_id_10);
+        if(ac&&(!AcEnabled()||!OutRunVR::DinoSidecar::AcSelected(carId,player->car_kind_11,
+            Settings::VRExternalFerrariTestCarId.get())))return ticket;
         // Retail guest vehicle selection IDs are bounded by the native 30-row
         // player car/seat table. Existing aliases remain compatible:
         // 7/22=288 GTO, 11/26=F40. Every other ID uses a fixed car_id_XX.ovc.
@@ -1033,7 +1044,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         gate.carId=carId;
         gate.expectedCarId=carId;
         gate.vr=Settings::VREnabled.get();
-        gate.seat=camera && camera->cam_mode_34A==1 &&
+        gate.seat=camera && OutRunVR::DinoSidecar::AcView(ac,camera->cam_mode_34A) &&
             NativeFrameTrace().Active();
         gate.gameplay=true;
         // A player callback can run during auxiliary reflection/shadow
@@ -1328,8 +1339,12 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         if(!selected)return false;
         const auto* player=Game::pl_car();
         const auto* camera=Game::camera();
+        const bool ac=AcStereoMode();
         return player&&reinterpret_cast<std::uintptr_t>(player)==input.player&&
-            player->car_id_10==input.carId&&camera&&camera->cam_mode_34A==1&&
+            AcModel(ac,player->car_kind_11,player->car_id_10)==input.carId&&
+            camera&&AcView(ac,camera->cam_mode_34A)&&
+            (ac?(input.acCamera==camera->cam_mode_34A&&input.slot==FerrariModelSlot::GenericId):
+                input.acCamera==-1)&&
             NativeEpochCounter.load(std::memory_order_acquire)==input.nativeFrame;
     }
     static bool NativeReplacementTicketCurrent(
@@ -1356,29 +1371,209 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
     static void __cdecl NativeModelQueueBegin()
     {
         using namespace OutRunVR::DinoSidecar;
+        auto* mono=ActiveAcMonoRaster;
+        if(mono)mono->groups.Begin(NativeModelQueueEmpty());
         ExecuteNativeQueueBegin(NativeModelQueueEmpty,[](){
             Module::fn_ptr<void(__cdecl*)()>(0x52B0)();
         },[](){
             const auto* mode=Module::exe_ptr<const std::uint32_t>(0x4999b0);
             return QuestCockpitGlassLive::Memory(mode,sizeof(*mode))&&*mode==0u;
         });
+        if(mono){
+            const auto* mode=Module::exe_ptr<const std::uint32_t>(0x4999b0);
+            mono->groups.Started(mono==ActiveAcMonoRaster&&QuestCockpitGlassLive::Memory(mode,sizeof(*mode))&&*mode==0u);
+        }
     }
     static void __cdecl NativeModelQueueEnd()
     {
         using namespace OutRunVR::DinoSidecar;
+        auto* mono=ActiveAcMonoRaster;
         ExecuteNativeQueueEnd(NativeModelQueueEmpty,[](){
             Module::fn_ptr<void(__cdecl*)()>(0x52C0)();
         });
+        if(mono)mono->groups.End(mono==ActiveAcMonoRaster&&NativeModelQueueEmpty());
+    }
+    static bool AcEnabled() noexcept {
+        using namespace OutRunVR::DinoSidecar;
+        return (Settings::VREnabled?AcStereoMode():AcDesktopMode())&&
+            Settings::VRExternalFerrariTest&&!Settings::VRF50ExternalModel&&
+            Settings::VRExternalFerrariNativeCallbackReplacement&&
+            AcManagerSource(Settings::VRExternalFerrariTestCarId.get());
+    }
+    static void AcEvent(int camera,int model,const char* result,const char* reason) noexcept {
+#if __has_include("vr/game/ac_runtime_diagnostics.hpp")
+        OutRunVR::AcDebug::View(Settings::VREnabled.get(),camera,model,reason);
+        OutRunVR::AcDebug::Result(result,reason,model);
+#else
+        (void)camera;(void)model;(void)result;(void)reason;
+#endif
+    }
+    static bool AcLayout(int model,const std::uint32_t*& layout) noexcept {
+        using namespace OutRunVR::DinoSidecar;
+        const auto* table=Module::exe_ptr<const std::uint32_t>(0x1b2f68);
+        if(!NativeModelProfileFor(model)||!QuestCockpitGlassLive::Memory(table,30u*sizeof(*table)))return false;
+        layout=reinterpret_cast<const std::uint32_t*>(static_cast<std::uintptr_t>(table[model]));
+        return layout==Module::exe_ptr<const std::uint32_t>(0x1b0cb8+model*0x128)&&
+            QuestCockpitGlassLive::Memory(layout,0xf8u)&&NativeModelLayoutMatches(model,layout,0x3eu)&&
+            layout[1]==AcAlternateId(model)&&layout[5]==AcAuxId(model);
+    }
+    static bool AcSteadyAlternate(const EVWORK_CAR* player,int camera) noexcept {
+        if(!player||camera!=1||(player->flags_4&0xc000u)!=0x8000u)return false;
+        // The alternate model at +04 takes a different native queue while
+        // fading. Never suppress a fade or an intentionally hidden bumper.
+        const auto* state=reinterpret_cast<const unsigned char*>(player)+0xe9c;
+        if(!QuestCockpitGlassLive::Memory(state,8))return false;
+        float opacity=0;std::uint32_t timer=0;
+        std::memcpy(&opacity,state,4);std::memcpy(&timer,state+4,4);
+        return opacity==1.f&&timer==0;
+    }
+    static bool AcOwnerCurrent(const OutRunVR::DinoSidecar::AcMonoRaster& tx) noexcept {
+        using namespace OutRunVR::DinoSidecar;
+        using namespace OutRunVR::QuestCockpitV2;
+        auto* player=reinterpret_cast<EVWORK_CAR*>(tx.owner);
+        if(!player||tx.device!=Game::D3DDevice())return false;
+        if(tx.preview){
+#if __has_include("vr/game/ac_preview.hpp")
+            return !OutRunVR::RuntimeEligibility::MayInjectStereo()&&
+                OutRunVR::AcPreview::Current(player,tx.groups.model,tx.groups.c2c);
+#else
+            return false;
+#endif
+        }
+        if(Settings::VREnabled||!AcDesktopMode()||!NativeFrameTrace().Active()||
+            tx.epoch!=NativeFrameTrace().ActiveEpoch()||NativeModelPlayer!=player||
+            !IsPlayableCarGameplay()||player!=Game::pl_car()||InSceneEffect()||
+            player->car_kind_11!=tx.groups.model||!Settings::VRExternalFerrariTest||
+            !MatchesFerrariSelection(static_cast<unsigned char>(tx.groups.model),
+                Settings::VRExternalFerrariTestCarId.get()))return false;
+        const auto* camera=Game::camera();
+        return camera&&camera->cam_mode_34A==tx.camera&&
+            (tx.groups.alternate?(player->flags_4&0xc000u)==0x8000u:(player->flags_4&0xc000u)==0x4000u);
+    }
+    static D3DMATRIX AcPreviewWorld(const EVWORK_CAR* player) noexcept {
+        D3DMATRIX world{};
+        for(unsigned i=0;i<4;++i)for(unsigned j=0;j<4;++j)for(unsigned k=0;k<4;++k)
+            world.m[i][j]+=player->matrix_F0.m[i][k]*player->matrix_B0.m[k][j];
+        return world;
+    }
+    using AcOriginal=void(__cdecl*)(EVWORK_CAR*,int,int);
+    static void AcRenderMono(EVWORK_CAR* player,int model,int variant,int camera,
+        bool preview,bool c2c,AcOriginal original)
+    {
+        using namespace OutRunVR::DinoSidecar;
+        using namespace OutRunVR::QuestCockpitV2;
+        const auto stock=[&](const char* reason){
+            AcEvent(camera,model,"STOCK",reason);
+            original(player,model,variant);
+        };
+        if(ActiveAcMonoRaster||ActiveNativeVehicleStockReplay||!player||variant||
+            !AcEnabled()||!AcSelected(model,player->car_kind_11,Settings::VRExternalFerrariTestCarId.get())||
+            !NativeVehicleModelEdgesReady.load(std::memory_order_acquire)||
+            !NativeVehiclePmtConsumerReady.load(std::memory_order_acquire)||
+            !AcDesktopResetCovered.load(std::memory_order_acquire)){
+            stock("AC_OWNER_OR_HOOK");return;
+        }
+        const auto vm=player->flags_4&0xc000u;
+        const auto alternate=!preview&&AcSteadyAlternate(player,camera);
+        if(vm!=0x4000u&&!alternate){stock(vm==0?"NATIVE_HIDDEN":"NATIVE_FADE");return;}
+        const std::uint32_t* layout=nullptr;
+        if(!AcLayout(model,layout)||!NativeModelQueueEmpty()){stock("AC_LAYOUT_OR_QUEUE");return;}
+        AcMonoRaster tx{};
+        tx.device=Game::D3DDevice();tx.sourceCurrent=AcOwnerCurrent;
+        tx.owner=reinterpret_cast<std::uintptr_t>(player);tx.camera=camera;
+        tx.preview=preview;tx.groups.model=model;tx.groups.c2c=c2c;
+        if(alternate){tx.groups.alternate=layout[1];tx.groups.alternateParts=AcAlternateParts(layout);}
+        // O2SP can display AFTER native FrameEnd. The nonzero preview serial
+        // belongs only to the verified synchronous event-8 callback.
+        static thread_local std::uint64_t previewSerial=0;
+        tx.epoch=preview?((std::uint64_t{1}<<63)|++previewSerial):NativeFrameTrace().ActiveEpoch();
+        if(!tx.device||!tx.epoch||!AcOwnerCurrent(tx)||!MainBackbufferActive(tx.device)||
+            OutRunVR::State::StateBlockTracker::Recording()){
+            stock("AC_NOT_MAIN_COLOUR");return;
+        }
+        const auto* view=Module::exe_ptr<const D3DMATRIX>(0x55D860);
+        const auto* projection=Module::exe_ptr<const D3DMATRIX>(0x55D8A0);
+        if(!QuestCockpitGlassLive::Memory(view,sizeof(*view))||
+            !QuestCockpitGlassLive::Memory(projection,sizeof(*projection))){
+            stock("AC_CAMERA_UNREADABLE");return;
+        }
+        tx.view=*view;tx.projection=*projection;
+        tx.world=preview?AcPreviewWorld(player):player->matrix_B0;
+        for(const auto* matrix:{&tx.world,&tx.view,&tx.projection}){
+            for(const auto& row:matrix->m)for(const auto value:row)
+                if(!std::isfinite(value)){stock("AC_MATRIX_INVALID");return;}
+        }
+        if(tx.projection._11==0.f||tx.projection._22==0.f||
+            tx.world._44==0.f||tx.view._44==0.f){stock("AC_MATRIX_DEGENERATE");return;}
+        tx.sample=preview?SanitizeDashboardTelemetry(0.f,0,0):SanitizeDashboardTelemetry(
+            player->field_1F8,player->dword20C,player->cur_gear_208);
+        const auto id=static_cast<unsigned char>(model);
+        auto& body=GlobalGpu();
+        constexpr auto slot=FerrariModelSlot::GenericId;
+        if(body.SelectSidecar(slot,id))GlobalF50PoseFilter().Reset();
+        float lift=0;
+        if(!body.SelectionMatches(slot,id)||!body.UsesKn5Cockpit()||
+            !body.SafeFloorLift(0.f,lift)||!body.EnsureResources(tx.device)){
+            stock(std::strcmp(body.PreparationName(),"FAILED")==0?body.LastLoadFailureName():"AC_LOADING");return;
+        }
+        if(!body.HasGlassMeshes()||!body.Kn5DashboardReady(tx.sample)){
+            stock("AC_GLASS_OR_GAUGES");return;
+        }
+        GlobalF50PoseFilter().Apply(tx.world,tx.epoch,tx.owner,lift,false);
+        tx.generation=body.CandidateResourceGeneration(tx.device,slot,id);
+        if(!tx.generation||!body.AllowIsolatedCandidateSeed(tx.epoch)||!tx.Capture()){
+            stock("AC_TARGET_OR_GENERATION");return;
+        }
+        {
+            ScopedAcMono scope(tx);
+            // Always run the complete original lighting, shadows, native
+            // state changes, material queue fills and resets, exactly once.
+            original(player,model,variant);
+        }
+        if(tx.groups.Complete()&&NativeModelQueueEmpty()&&tx.Current()){
+            AcEvent(camera,model,"DRAWN",preview?(c2c?"KN5_C2C":"KN5_O2SP"):"KN5_MONO");
+        }else{
+            AcEvent(camera,model,"UNVERIFIED",tx.dirty?"AC_RESTORE_FAILED":
+                tx.partial?"AC_PARTIAL_RASTER":tx.groups.drawn?"AC_QUEUE_CHANGED":"AC_DRAW_REFUSED");
+        }
+    }
+    static void __cdecl OnAcPreview(EVWORK_CAR* player,int model,int variant,bool c2c,
+        AcOriginal original)
+    {
+        AcRenderMono(player,model,variant,c2c?-3:-2,true,c2c,original);
     }
     static void __cdecl OnNativeRaceModel(EVWORK_CAR* player,int model,int variant)
     {
         using namespace OutRunVR::DinoSidecar;
         const auto original=Module::fn_ptr<void(__cdecl*)(EVWORK_CAR*,int,int)>(0x69600);
-        if(NativeModelPlayer&&NativeModelPlayer==player)
+        if(NativeModelPlayer&&NativeModelPlayer==player&&Settings::VREnabled)
             OutRunVRStereo::RetireRepeatedNativeVehicle(reinterpret_cast<std::uintptr_t>(player));
-        // Do not poll diagnostics or sidecar files for the OFF run.
-        if(!NativeModelPlayer||NativeModelPlayer!=player||!player||variant!=0||
-            model!=static_cast<int>(player->car_kind_11)||!NativeModelProfileFor(model)||
+        if(!NativeModelPlayer||NativeModelPlayer!=player||!player||variant!=0){
+            original(player,model,variant);return;
+        }
+        const bool ac=AcLaunchMode()!=AcMode::Off;
+        int acCamera=-1;
+        if(ac){
+            if(!IsPlayableCarGameplay()||player!=Game::pl_car()||
+                !OutRunVR::QuestCockpitV2::NativeFrameTrace().Active()||
+                OutRunVR::QuestCockpitV2::InSceneEffect()){
+                AcEvent(-1,model,"STOCK","AC_NOT_PLAYER_GAMEPLAY");
+                original(player,model,variant);return;
+            }
+            const auto* cam=Game::camera();
+            if(cam)acCamera=static_cast<int>(cam->cam_mode_34A);
+            const auto selected=Settings::VRExternalFerrariTestCarId.get();
+            if(!AcEnabled()||!AcView(true,acCamera)||!AcSelected(model,player->car_kind_11,selected)){
+                AcEvent(acCamera,model,"STOCK",model!=player->car_kind_11?"MODEL_ARG_MISMATCH":
+                    !AcSelected(model,player->car_kind_11,selected)?"SELECTED_SLOT_MISMATCH":
+                    !AcView(true,acCamera)?"UNKNOWN_CAMERA":"AC_CONTRACT_REJECTED");
+                original(player,model,variant);return;
+            }
+            if(AcDesktopMode()){
+                AcRenderMono(player,model,variant,acCamera,false,false,original);return;
+            }
+            AcEvent(acCamera,model,"ELIGIBLE","VR_PLAYER");
+        }else if(model!=static_cast<int>(player->car_kind_11)||!NativeModelProfileFor(model)||
             player->car_id_10>=30||
             CanonicalFerrariExternalCarId(static_cast<unsigned char>(model))!=
                 CanonicalFerrariExternalCarId(player->car_id_10)||
@@ -1386,7 +1581,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
                 (Settings::VRF50ExternalModel&&IsF50RetailCarId(player->car_id_10)))){
             original(player,model,variant);return;
         }
-        const auto fallbackCarId=static_cast<unsigned>(player->car_id_10);
+        const auto fallbackCarId=static_cast<unsigned>(AcModel(ac,model,player->car_id_10));
         auto fallback=[&](const char* reason,const char* detail="NONE",const char* source="NONE"){
             if(Settings::VRExternalFerrariDiag){
                 static thread_local const char* previous=nullptr;
@@ -1410,8 +1605,11 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
             !NativeModelLayoutMatches(model,layout,0x3eu)){
             fallback("NATIVE_LAYOUT_MISMATCH");return;
         }
-        // Native mode-1 only. Unknown / faded alternate body remains stock.
-        if((player->flags_4&0xc000u)!=0x4000u){fallback("NATIVE_MODE_NOT_ONE");return;}
+        const bool alternate=ac&&AcSteadyAlternate(player,acCamera);
+        if(ac&&(layout[1]!=AcAlternateId(model)||layout[5]!=AcAuxId(model))){
+            fallback("AC_LAYOUT_OBJECT_MISMATCH");return;
+        }
+        if((player->flags_4&0xc000u)!=0x4000u&&!alternate){fallback("NATIVE_MODE_NOT_ONE");return;}
         if(!NativeModelQueueEmpty()){fallback("NATIVE_QUEUE_NOT_EMPTY");return;}
         if(const char* reason=OutRunVRStereo::NativeVehicleReplacementBlockReason()){
             // Seed occurs before this native leaf. Load/upload on stock-only
@@ -1422,13 +1620,13 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
                 Settings::VREnabled&&Settings::VRStereo&&Settings::VRQuestCockpitV2Enabled&&
                 Game::current_mode&&*Game::current_mode==STATE_GAME&&
                 player==Game::pl_car()&&!OutRunVR::QuestCockpitV2::InSceneEffect()){
-                const auto carId=player->car_id_10;
+                const auto carId=AcModel(ac,model,player->car_id_10);
                 const bool legacy=Settings::VRF50ExternalModel&&IsF50RetailCarId(carId);
                 const bool selected=legacy||(Settings::VRExternalFerrariTest&&
                     MatchesFerrariSelection(carId,Settings::VRExternalFerrariTestCarId.get()));
                 const auto* camera=Game::camera();
                 auto* device=Game::D3DDevice();
-                if(selected&&camera&&camera->cam_mode_34A==1&&device&&
+                if(selected&&camera&&AcView(ac,camera->cam_mode_34A)&&device&&
                     PermitGenericSidecar(true,FixedFunctionExternalStereoProbeActive(),
                         PbrExternalStereoProbeActive(),
                         Settings::VRExternalFerrariNativeCallbackReplacement.get())){
@@ -1511,6 +1709,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         ExternalVehicleStageInput input{};
         input.world=ticket.world;input.centerView=ticket.view;input.centerProjection=ticket.projection;
         input.dashboard=ticket.dashboard;input.slot=ticket.slot;input.carId=ticket.carId;
+        input.acCamera=acCamera;
         input.nativeFrame=ticket.nativeFrame;input.pose=ticket.xrPose;input.player=ticket.originalPlayer;
         input.nativeCurrent=NativeReplacementTicketCurrent;
         input.publishCurrent=NativePublicationTicketCurrent;
@@ -1527,6 +1726,8 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
             QueryPerformanceFrequency(&frequency)&&frequency.QuadPart>0&&
             QueryPerformanceCounter(&beginQpc);
         replay.model=model;
+        if(ac&&layout[5]!=0xffffffffu)replay.auxObject=layout[5];
+        if(alternate){replay.alternateBody=layout[1];replay.alternateParts=AcAlternateParts(layout);}
         struct QueueStageContext {
             IDirect3DDevice9* device;const ExternalVehicleStageInput* input;
             bool timing;LONGLONG ticks=0;
@@ -1706,8 +1907,8 @@ public:
         return "QuestCockpitV2NativeFrameProbe";
     }
     bool validate() override {
-        return Settings::VREnabled &&
-            (Settings::VRCockpitFrameProbe||Settings::VRQuestCockpitV2Enabled);
+        if(!Settings::VREnabled)return AcEnabled();
+        return Settings::VRCockpitFrameProbe||Settings::VRQuestCockpitV2Enabled;
     }
     bool apply() override {
         // Prologue bytes were extracted from the user's owned canonical PC
@@ -1755,7 +1956,11 @@ public:
             spdlog::warn("VR external atomic native model: canonical model edges unavailable; original retained");
         OutRunVR::QuestCockpitV2::NativeOriginalHooksReady.store(true,std::memory_order_release);
         OutRunVR::GameResetEvents::Configure(&ReleaseExternalBeforeDeviceReset);
-        if(!SyncNativeSeatProfile(false) &&
+#if __has_include("vr/game/ac_preview.hpp")
+        if(AcEnabled()&&!OutRunVR::AcPreview::Install(&OnAcPreview,&NativeModelQueueBegin,&NativeModelQueueEnd))
+            AcEvent(-1,-1,"STOCK","PREVIEW_EDGE_NOT_VERIFIED");
+#endif
+        if(Settings::VREnabled&&!SyncNativeSeatProfile(false) &&
            Settings::VRQuestCockpitV2NativeSeatProfile)
             spdlog::info("VR COCKPIT: initial seat table sync deferred; "
                 "will retry after original 30-car table initialization");
@@ -3259,13 +3464,14 @@ class VRLensFlareProjected2D : public Hook
     {
         using namespace OutRunVR::DinoSidecar;
         auto* replay=ActiveNativeVehicleStockReplay;
-        if(!replay||!replay->group)return false;
+        auto* mono=ActiveAcMonoRaster;
+        if(mono?(replay||!mono->groups.active):(!replay||!replay->group))return false;
         const auto* q=Module::exe_ptr<const std::uint32_t>(0x464ef8);
         if(!QuestCockpitGlassLive::Memory(q,8u*sizeof(std::uint32_t))||
             !NativeQueueEntryInPool(q[0],q[1],q[5],reinterpret_cast<std::uintptr_t>(entry))||
             !QuestCockpitGlassLive::Memory(entry,0x3cu)||
             entry[8]>1u||!entry[5]||!entry[6]||!entry[7]||
-            !replay->OwnsObject(entry[14]))return false;
+            !(mono?mono->groups.Owns(entry[14]):replay->OwnsObject(entry[14])))return false;
         // 4058FE/405A9C select pass bits from the node flags; the
         // separate 405BE4 branch is pass 1 with bit 0x200 set.
         const auto* flags=reinterpret_cast<const std::uint32_t*>(entry[6]);
@@ -3279,6 +3485,8 @@ class VRLensFlareProjected2D : public Hook
         // Canonical 405BE4 -> 405CF0 owns sorted triangle rendering and
         // emits raw indexed draws (405ECF), bypassing both 404700 edges.
         // Keep the actual sorter, texture binding and all stock DIPs.
+        if(auto* mono=OutRunVR::DinoSidecar::ActiveAcMonoRaster)
+            if(mono->Omit(NativeVehicleQueueEntryOwned(entry,true)))return;
         OutRunVR::DinoSidecar::ScopedNativeVehiclePhysical stockOnly(
             NativeVehicleQueueEntryOwned(entry,true));
         Module::fn_ptr<void(__cdecl*)(const std::uint32_t*)>(0x5CF0)(entry);
@@ -3290,9 +3498,18 @@ class VRLensFlareProjected2D : public Hook
         return QuestCockpitGlassLive::Memory(call,expected.size())&&
             std::memcmp(call,expected.data(),expected.size())==0;
     }
+    static void __cdecl TraceAcDesktopPmtEntry(const std::uint32_t* entry)
+    {
+        if(auto* mono=OutRunVR::DinoSidecar::ActiveAcMonoRaster)
+            if(mono->Omit(NativeVehicleQueueEntryOwned(entry,false)))return;
+        Module::fn_ptr<LensOpaquePmtEntryFn>(0x4700)(entry);
+    }
     static void __cdecl TraceLensOpaquePmtEntry(
         const std::uint32_t* entry)
     {
+        if(OutRunVR::DinoSidecar::ActiveAcMonoRaster){
+            TraceAcDesktopPmtEntry(entry);return;
+        }
         using namespace OutRunVR::GameSemantic;
         const auto queuedSkyIndex=
             OutRunVR::WorldSkyOpaqueQueue::Find(entry);
@@ -4028,6 +4245,19 @@ class VRLensFlareProjected2D : public Hook
     }
 
 public:
+    static bool InstallDesktopAcConsumers() noexcept {
+        using namespace OutRunVR::DinoSidecar;
+        if(Settings::VREnabled||!AcDesktopMode()||!Settings::VRExternalFerrariTest||
+            !Settings::VRExternalFerrariNativeCallbackReplacement||
+            !AcManagerSource(Settings::VRExternalFerrariTestCarId.get())||
+            !OutRunVR::WorldSkyOpaqueQueue::PhysicalEntryEdgesCanonical()||
+            !NativeSortedAlphaEdgeCanonical())return false;
+        for(int site:{0x5A41,0x5C44})
+            Memory::VP::InjectHook(Module::exe_ptr(site),TraceAcDesktopPmtEntry,Memory::HookType::Call);
+        Memory::VP::InjectHook(Module::exe_ptr(0x5BE4),TraceNativeVehicleSortedAlpha,Memory::HookType::Call);
+        NativeVehiclePmtConsumerReady.store(true,std::memory_order_release);
+        return true;
+    }
 	std::string_view description() override
 	{
 		return "VRLensFlareProjected2D";
@@ -4104,6 +4334,18 @@ public:
 	static VRLensFlareProjected2D instance;
 };
 VRLensFlareProjected2D VRLensFlareProjected2D::instance;
+
+// HookManager intentionally skips every VR-prefixed hook on the desktop.
+// Only the three verified PMT consumers are needed, never VR lens/sky hooks.
+class AcDesktopVehiclePmt final : public Hook {
+public:
+    std::string_view description() override {return "AcDesktopVehiclePmt";}
+    bool apply() override {
+        if(Settings::VREnabled||!OutRunVR::DinoSidecar::AcDesktopMode())return true;
+        return VRLensFlareProjected2D::InstallDesktopAcConsumers();
+    }
+};
+static AcDesktopVehiclePmt acDesktopVehiclePmt;
 
 // Restores the console's lighting dynamic range, which the PC port didn't make
 // use of, costing roughly a third of the sun on surfaces facing it.

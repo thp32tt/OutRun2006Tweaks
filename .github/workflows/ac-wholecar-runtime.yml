@@ -1,0 +1,82 @@
+name: AC direct whole-car renderer - isolated runtime
+on:
+  push:
+    branches: [vr-ferrari16-ac-allviews-runtime-20261213]
+permissions:
+  contents: read
+jobs:
+  win32:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          clean: true
+      - name: Verify source
+        shell: pwsh
+        run: |
+          if((git rev-parse HEAD).Trim() -ne $env:GITHUB_SHA){throw 'Wrong checkout SHA'}
+      - name: Configure Win32 x86 game DLL
+        shell: pwsh
+        run: |
+          Remove-Item Env:CI -ErrorAction SilentlyContinue
+          cmake -S . -B build-ferrari16/game -G "Visual Studio 17 2022" -A Win32
+          if($LASTEXITCODE -ne 0){throw 'Game configure failed'}
+          foreach($p in @(
+            'build-ferrari16/game/_deps/safetyhook-build/src/safetyhook.vcxproj',
+            'build-ferrari16/game/_deps/zydis-build/Zydis.vcxproj',
+            'build-ferrari16/game/_deps/zydis-build/zycore/Zycore.vcxproj')){
+            if(!(Test-Path $p)){throw "Missing dependency: $p"}
+            $t=Get-Content -LiteralPath $p -Raw
+            if($t -notmatch '_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR'){
+              $t=$t -replace 'ZYCORE_STATIC_BUILD','_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;ZYCORE_STATIC_BUILD'
+              Set-Content -LiteralPath $p -Value $t
+            }
+          }
+          $sdl=@(
+            'build-ferrari16/game/_deps/sdl-src/src/joystick/gdk/SDL_gameinputjoystick.c',
+            'build-ferrari16/game/_deps/sdl-src/src/joystick/gdk/SDL_gameinputjoystick.cpp') |
+            Where-Object {Test-Path $_} | Select-Object -First 1
+          if(!$sdl){throw 'SDL GameInput source missing'}
+          Set-Content -LiteralPath $sdl -Value ''
+          $cfg='build-ferrari16/game/_deps/sdl-build/include-config-release/build_config/SDL_build_config.h'
+          if(!(Test-Path $cfg)){throw 'SDL GameInput config missing'}
+          (Get-Content -LiteralPath $cfg -Raw) -replace '#define SDL_JOYSTICK_GAMEINPUT 1','/* #undef SDL_JOYSTICK_GAMEINPUT */' | Set-Content -LiteralPath $cfg
+      - name: Build exact-SHA x86 DLL
+        shell: pwsh
+        run: |
+          cmake --build build-ferrari16/game --config Release --target outrun2006tweaks --parallel 4
+          if($LASTEXITCODE -ne 0){throw 'Game x86 build failed'}
+          if(!(Test-Path build-ferrari16/game/bin/dinput8.dll)){throw 'Missing game x86 DLL'}
+      - name: Build exact-SHA x64 OpenXR host
+        shell: pwsh
+        run: |
+          Remove-Item Env:CI -ErrorAction SilentlyContinue
+          cmake -S vrhost -B build-ferrari16/host -G "Visual Studio 17 2022" -A x64
+          if($LASTEXITCODE -ne 0){throw 'Host x64 configure failed'}
+          cmake --build build-ferrari16/host --config Release --target outrun-vr-host --parallel 4
+          if($LASTEXITCODE -ne 0){throw 'Host x64 build failed'}
+          if(!(Test-Path build-ferrari16/host/bin/outrun-vr-host.exe)){throw 'Missing OpenXR host'}
+      - name: Hash binaries
+        shell: pwsh
+        run: |
+          Get-FileHash build-ferrari16/game/bin/dinput8.dll
+          Get-FileHash build-ferrari16/host/bin/outrun-vr-host.exe
+  ownership:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Camera, mono, preview, stereo, and refusal coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          for test in ac_wholecar ac_preview external_car_native_stock_replay; do
+            g++ -std=c++17 -Isrc/vr/game -Wall -Wextra -Werror -pedantic "tests/${test}_test.cpp" -o "$RUNNER_TEMP/$test"
+            "$RUNNER_TEMP/$test"
+          done
+          python3 tests/ac_kn5_diagnostic_route_test.py
+          python3 tests/kn5_stereo_upload_smoke.py
+          python3 tests/r7_external_vehicle_stage_transport_test.py

@@ -327,6 +327,20 @@ void managedSmoke(){
     assert(body.AcReflectionMasksOnGpu()==1u&&body.AcDetailMapsOnGpu()==1u);
     assert(body.OrmMapsInAsset()==0u&&body.OrmMapsOnGpu()==0u);
     auto gen=body.CandidateResourceGeneration(&d,slot,17);assert(gen);
+    if(!fault){
+      MaterialEye mono{d,body,0,0,skin,digital,gen};
+      auto raster=mono.raster();
+      D3DMATRIX w{},v{},p{};for(int i=0;i<4;++i)w.m[i][i]=v.m[i][i]=p.m[i][i]=1;
+      w.m[3][1]=lift;p.m[2][3]=-1.f;v.m[3][0]=-.032f;p.m[2][0]=-.13f;
+      auto sample=SanitizeDashboardTelemetry(112.5f,3100,0);
+      auto draw=[&](unsigned pose){return body.DrawNativeScene(&d,w,v,p,sample,0,12,pose,0,&raster);};
+      assert(!draw(0).isolatedEyeComplete&&!mono.verified);
+      raster.desktop=true;
+      assert(!draw(7).isolatedEyeComplete&&!mono.verified);
+      const auto result=draw(0);
+      assert(result.isolatedEyeComplete&&result.receipt.stateRestored&&before.Same(d.p));
+      assert(mono.paint==3&&mono.animated==2&&mono.pane==1&&mono.decal==1);
+    }
     const unsigned count=fault?1u:8u;
     for(unsigned gear=0;gear<count;++gear){
      const auto sample=SanitizeDashboardTelemetry(112.5f,3100,gear);

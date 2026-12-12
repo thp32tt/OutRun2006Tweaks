@@ -12,6 +12,8 @@
 #include "vr/ui/menu_letterbox_geometry.hpp"
 #include "input_manager.hpp"
 #include "vr/game/render_semantics.hpp"
+#include "vr/game/ac_view_policy.hpp"
+#include "vr/state/game_reset_events.hpp"
 #include "vr/core/r23_eye_extent_api.hpp"
 #include <algorithm>
 #include <cmath>
@@ -612,6 +614,8 @@ class D3DHooks : public Hook
 	inline static SafetyHookMid midhook_d3dTemporariesRelease{};
 	static void D3DTemporariesRelease(SafetyHookContext& ctx)
 	{
+        if(!Settings::VREnabled&&OutRunVR::DinoSidecar::AcDesktopResetCovered.load(std::memory_order_acquire))
+            OutRunVR::GameResetEvents::NotifyBeforeReset();
 		if (overlayInited)
 			ImGui_ImplDX9_InvalidateDeviceObjects();
 
@@ -665,6 +669,8 @@ public:
 		midhook_d3dendscene = safetyhook::create_mid(Module::exe_ptr(Direct3D_EndScene_CallerAddr), D3DEndScene);
 
 		midhook_d3dTemporariesRelease = safetyhook::create_mid(Module::exe_ptr(D3D_ReleaseTemporaries_Addr), D3DTemporariesRelease);
+        OutRunVR::DinoSidecar::AcDesktopResetCovered.store(static_cast<bool>(midhook_d3dTemporariesRelease),
+            std::memory_order_release);
 		midhook_d3dTemporariesCreate = safetyhook::create_mid(Module::exe_ptr(D3D_CreateTemporaries_Addr), D3DTemporariesCreate);
 
 		Overlay::init();

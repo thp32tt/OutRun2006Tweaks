@@ -44,6 +44,7 @@
 #include "external_car_stereo_retry.hpp"
 #include "render_semantics.hpp"
 #include "../d3d9/internal_wvp_write.hpp"
+#include "ac_view_policy.hpp"
 
 namespace OutRunVR::DinoSidecar {
 // Independent of an optional R29 linked renderer TU: release builds can
@@ -132,6 +133,7 @@ struct IsolatedEyeRaster {
     bool (*restoreCurrent)(void*) noexcept=nullptr;
     using MaterialCheck=bool(*)(void*) noexcept;
     HRESULT (*draw)(void*,UINT,UINT,void*,MaterialCheck) noexcept=nullptr;
+    bool desktop=false; // Only the separately validated mono main-target transaction.
     bool Current() const noexcept {return current&&restoreCurrent&&draw&&current(context);}
     bool Restorable() const noexcept {return restoreCurrent&&restoreCurrent(context);}
 };
@@ -148,6 +150,7 @@ struct ExternalVehicleStageInput {
     DashboardTelemetry dashboard{};
     FerrariModelSlot slot=FerrariModelSlot::F50;
     unsigned char carId=255;
+    int acCamera=-1; // -1: original cockpit-only path; 0,1,2: pinned manager camera
     std::uint64_t nativeFrame=0,pose=0;
     std::uintptr_t player=0;
     // The future body-only native owner must validate the original ticket.
@@ -1057,7 +1060,9 @@ public:
         else if(!isolated->Current())return result;
         // A stale/invalid ticket must not consume retry budget or start
         // any expensive DDS/mesh preparation.
-        if(!device || expectedNativeFrame==0 || expectedPose==0)return result;
+        const bool mono=isolated&&isolated->desktop;
+        if(!device||!expectedNativeFrame||(mono?(expectedPose||phase!=IsolatedMeshPass::All||
+            !UsesKn5Cockpit()||role_!=SidecarRole::Vehicle):!expectedPose))return result;
         if(!isolated) {
             if(!stereoRetry_.AllowNativeAttempt())return result;
             if(!EnsureResources(device))return result;
@@ -1854,6 +1859,21 @@ public:
 inline GpuOwner& GlobalGpu() noexcept {static GpuOwner owner{SidecarRole::Vehicle};return owner;}
 inline GpuOwner& GlobalDashboardGpu() noexcept {
     static GpuOwner owner{SidecarRole::DashboardOverlay};return owner;
+}
+inline AcMode AcLaunchMode() noexcept {
+    static const auto value=[](){
+        wchar_t mode[3]{},enabled[2]{};
+        return AcRequested(Kn5LaunchValue(L"OUTRUN_AC_MODE",mode),
+            Kn5LaunchValue(L"OUTRUN_AC_ALL_VIEWS",enabled));
+    }();
+    return value;
+}
+inline bool AcStereoMode() noexcept {return AcLaunchMode()==AcMode::Stereo;}
+inline bool AcDesktopMode() noexcept {return AcLaunchMode()==AcMode::Desktop;}
+inline bool AcManagerSource(int model) noexcept {
+    if(model<0||model>=30||AcLaunchMode()==AcMode::Off)return false;
+    return ReadKn5Launch(true,static_cast<unsigned char>(model)).kind==Kn5Source::Kind::Manager&&
+        PbrExternalStereoProbeActive()&&!FixedFunctionExternalStereoProbeActive();
 }
 } // OutRunVR::DinoSidecar
 

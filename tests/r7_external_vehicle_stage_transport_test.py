@@ -328,6 +328,18 @@ OutRunVRRenderer::LatchedStereoFrame FrameStereoMetadata;
 using NativeEyeMatrices=float[2][16];
 NativeEyeMatrices nativeEyes{};
 bool nativeEyesAvailable=true;
+D3DMATRIX acHead{};
+bool acHeadValid=true;
+const D3DMATRIX* GetQuestHeadInverseForPresent(std::uint32_t pose){
+    return acHeadValid&&pose==FrameStereoPoseSequence?&acHead:nullptr;
+}
+D3DMATRIX MatrixFromQuaternionTranslation(const float*,const float* offset,float scale){
+    D3DMATRIX out{};for(int i=0;i<4;++i)out.m[i][i]=1;
+    for(int i=0;i<3;++i)out.m[3][i]=scale*offset[i];
+    return out;
+}
+D3DMATRIX InverseRigid(D3DMATRIX x){for(int i=0;i<3;++i)x.m[3][i]*=-1;return x;}
+namespace Settings { float VRWorldScale=1.f,VRStereoDepth=1.f; }
 const NativeEyeMatrices* GetQuestNativeEyePairForPresent(std::uint32_t pose){
     return nativeEyesAvailable&&pose==FrameStereoPoseSequence?&nativeEyes:nullptr;
 }
@@ -1437,6 +1449,19 @@ struct Fixture {
     ~Fixture(){for(unsigned i=0;i<2;++i)assert(!stock[i].refs&&!stockZ[i].refs&&!priv[i].refs&&!privZ[i].refs);}
 };
 int main(){unsigned cases=0;
+    { Fixture f; D3DMATRIX v[2]{},p[2]{};
+      f.input.acCamera=2;nativeEyesAvailable=false;
+      for(int i=0;i<4;++i)acHead.m[i][i]=1;
+      acHead.m[3][1]=3.f;
+      FrameStereoMetadata.eyeOffset[0][0]=-.03f;FrameStereoMetadata.eyeOffset[1][0]=.03f;
+      assert(R7PrepareVehicleEyeTransforms(f.input,v,p));
+      assert(v[0].m[3][0]>v[1].m[3][0]&&v[0].m[3][1]==3.f);
+      const auto raster=NativeVehicleStageRaster::Capture(f.input);
+      f.input.acCamera=0;assert(!raster.Matches(f.input));
+      assert(R7PrepareVehicleEyeTransforms(f.input,v,p));
+      acHeadValid=false;assert(!R7PrepareVehicleEyeTransforms(f.input,v,p));
+      acHeadValid=true;f.input.acCamera=1;assert(!R7PrepareVehicleEyeTransforms(f.input,v,p));
+      nativeEyesAvailable=true; }
 
     // Exact original game source routes use the actual R30/R33 caller bodies,
     // exact typed producer proofs and metadata getters. Fast-world uses the
@@ -5525,6 +5550,7 @@ struct PbrShaders {
 };
 ''' + types + r'''
 class TestOwner {
+ bool UsesKn5Cockpit() const noexcept{return false;} // OVC mock, never a desktop AC owner
 ''' + mesh_type + r'''
  Model cpu_{};ExternalTextureAliasPlan textureAliases_{};
  std::vector<GpuMesh> meshes_;
