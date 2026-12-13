@@ -120,8 +120,38 @@ internal static class Kit {
             Require(Hash(dest)==expected,"교체 파일 검증 실패: "+dest);
         } finally {RemoveTemp(tmp);}
     }
+    static string Receipt(string[] prev,string[] target,string sha) {
+        return "OutRun-AC-v1\n"+String.Join("\n",prev)+"\n"+String.Join("\n",target)+"\n"+sha+"\n";
+    }
     static string Receipt(string[] prev) {
-        return "OutRun-AC-v1\n"+String.Join("\n",prev)+"\n"+String.Join("\n",Build.Pair)+"\n"+Build.Source+"\n";
+        return Receipt(prev,Build.Pair,Build.Source);
+    }
+    static bool MatchesState(string expected){
+        if(new FileInfo(Safe(State,false)).Length!=expected.Length)return false;
+        return File.ReadAllBytes(State).SequenceEqual(Encoding.ASCII.GetBytes(expected));
+    }
+    // Accept only our pinned previous release with its exact original receipt.
+    // Restore first. Until both originals verify, the old receipt remains valid
+    // for explicit recovery. The receipt transition itself is a single rename.
+    static void UpgradeKnown(string verb,string[] live){
+        if(verb=="--check" || !Exists(State) || !Exists(Backup))return;
+        string[] prev=VerifyBackup();
+        string old=Receipt(prev,Build.PreviousPair,Build.PreviousSource);
+        if(!MatchesState(old))return;
+        bool intact=live.SequenceEqual(prev) || live.SequenceEqual(Build.PreviousPair);
+        bool torn=Enumerable.Range(0,2).All(i=>live[i]==prev[i] || live[i]==Build.PreviousPair[i]);
+        Require(intact || (torn && verb=="--restore"),
+            "기존 DLL과 호스트의 버전이 다릅니다. 실행을 중단하고 이전 버전 복원을 확인하세요.");
+        Idle();
+        if(!live.SequenceEqual(prev))ChangePair(prev,false,live);
+        Array.Copy(prev,live,2);
+        string temp=Temp(Work);
+        try {
+            WriteNew(temp,Encoding.ASCII.GetBytes(Receipt(prev)));
+            Require(MatchesState(old) && VerifyBackup().SequenceEqual(prev) && Pair(Root).SequenceEqual(prev),
+                "업그레이드 중 기존 파일이 변경되었습니다. 백업을 보관하세요.");
+            File.Replace(temp,State,null);
+        } finally {RemoveTemp(temp);}
     }
     static string[] Initialize(string[] live,bool install) {
         if(!Exists(Backup)){
@@ -140,8 +170,7 @@ internal static class Kit {
             try {WriteNew(temp,Encoding.ASCII.GetBytes(Receipt(prev)));File.Move(temp,State);}
             finally {RemoveTemp(temp);}
         }
-        Require(new FileInfo(Safe(State,false)).Length<1024 &&
-            File.ReadAllText(State,Encoding.ASCII)==Receipt(prev),"설치 기록이 다릅니다. 이전 관리자로 복원한 뒤 같은 빌드의 패키지를 사용하세요.");
+        Require(MatchesState(Receipt(prev)),"설치 기록이 다릅니다. 백업과 설치 기록을 보관하고 해당 버전 관리자로 복원하세요.");
         return prev;
     }
     static void ChangePair(string[] prev,bool install,string[] live) {
@@ -159,6 +188,7 @@ internal static class Kit {
     static void Patch(string verb) {
         bool install=verb=="--install" || verb=="--launch";
         var live=Pair(Root);
+        UpgradeKnown(verb,live);
         var prev=Initialize(live,install);
         if(verb=="--check"){
             Require(live.SequenceEqual(Build.Pair),"아직 설치되지 않았거나 실행 파일 쌍이 다릅니다.");
@@ -214,36 +244,70 @@ internal static class Kit {
         Require(catalog!=null,"차량 폴더가 없습니다.");
         return Choices(Path.Combine(Safe(Path.Combine(catalog,car),true),"skins"),true);
     }
-    // Match the existing production reader's file envelope and signature, not
-    // its parser. Packed LOD selection, gauges and rendering still belong to it.
-    static bool PlausibleModel(string path) {
+    // Match the existing production reader's file signature. The manager
+    // checks just ten bytes; an Int64 length is not an allocation request.
+    // Only the runtime can select packed LODs and validate the entire model.
+    static bool ProbeModel(string path,Options o,out string why){
+        string name=Path.GetFileName(path);
+        why=name+": KN5_OPEN";
         try {
             using(var file=File.OpenRead(Safe(path,false))){
-                if(file.Length<36 || file.Length>134217728)return false;
-                using(var r=new BinaryReader(file)){
-                    if(Encoding.ASCII.GetString(r.ReadBytes(6))!="sc6969")return false;
-                    var version=r.ReadUInt32();
-                    return version==5 || version==6;
+                long bytes=file.Length;
+                string label=name+" ("+bytes+" 바이트)";
+                if(bytes<36)why=label+": KN5_TRUNCATED · 파일이 너무 짧습니다.";
+                else using(var r=new BinaryReader(file)){
+                    if(Encoding.ASCII.GetString(r.ReadBytes(6))!="sc6969")
+                        why=label+": KN5_SIGNATURE · 원본 KN5 헤더를 확인하세요.";
+                    else{
+                        var version=r.ReadUInt32();
+                        if(version==5 || version==6){
+                            Note(o,"KN5_HEADER_OK file="+name+" bytes="+bytes+" version="+version+"; runtime validation pending");
+                            return true;
+                        }
+                        why=label+": KN5_VERSION · v"+version+"은 지원하지 않습니다 (v5/6 필요).";
+                    }
                 }
             }
-        } catch(IOException){return false;}catch(InvalidOperationException){return false;}
-          catch(UnauthorizedAccessException){return false;}
+        } catch(IOException ex){why+=" · "+ex.Message;}
+          catch(InvalidOperationException ex){why+=" · "+ex.Message;}
+          catch(UnauthorizedAccessException ex){why+=" · "+ex.Message;}
+        return false;
     }
-    static bool DefaultModel(string raw){
+    static string LooseModel(string raw,string car) {
         var path=Path.Combine(raw,"lods.ini");
-        if(!Exists(path))return true;
+        if(!Exists(path))return car+".kn5";
+        string config;
         using(var f=File.OpenRead(Safe(path,false))){
             Require(f.Length<=65536,"lods.ini 파일 크기를 확인하세요.");
             using(var reader=new BinaryReader(f)){
-                var rawText=reader.ReadBytes((int)f.Length);
-                int i=rawText.Length>=3 && rawText[0]==0xef && rawText[1]==0xbb && rawText[2]==0xbf ? 3 : 0;
-                while(i<rawText.Length){
-                    byte b=rawText[i++];
-                    if(b!=9 && b!=13 && b!=10 && b!=32)return false;
-                }
-                return true;
+                var bytes=reader.ReadBytes((int)f.Length);
+                int i=bytes.Length>=3 && bytes[0]==0xef && bytes[1]==0xbb && bytes[2]==0xbf ? 3 : 0;
+                config=Encoding.ASCII.GetString(bytes,i,bytes.Length-i);
             }
         }
+        if(config.Trim(' ','\t','\r','\n').Length==0)return car+".kn5";
+        const string bad="lods.ini의 [LOD_0] FILE 항목을 확인하세요.";
+        string selected=null;
+        bool found=false,active=false;
+        foreach(string rawLine in config.Split('\n')){
+            string line=rawLine.Split(new[]{";","//"},StringSplitOptions.None)[0].Trim(' ','\t','\r');
+            if(line.Length==0 || line[0]=='#')continue;
+            if(line[0]=='['){
+                Require(line.Length>=2 && line.EndsWith("]",StringComparison.Ordinal),bad);
+                active=String.Equals(line.Substring(1,line.Length-2).Trim(),"LOD_0",StringComparison.OrdinalIgnoreCase);
+                if(active){Require(!found,bad);found=true;}
+            }else if(active){
+                int eq=line.IndexOf('=');
+                Require(eq>0,bad);
+                if(!String.Equals(line.Substring(0,eq).Trim(),"FILE",StringComparison.OrdinalIgnoreCase))continue;
+                Require(selected==null,bad);
+                selected=line.Substring(eq+1).Trim();
+            }
+        }
+        Require(selected!=null && selected.Length<=128 &&
+            Regex.IsMatch(selected,@"\A[A-Za-z0-9_() -][A-Za-z0-9_.() -]*\.kn5\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant) &&
+            !String.Equals(selected,"collider.kn5",StringComparison.OrdinalIgnoreCase),bad);
+        return selected;
     }
     static void CheckModel(Options o) {
         Require(Enumerable.Range(0,Slots.Length).Any(n=>Slot(n)==o.Id),"지원하는 차량 번호를 선택하세요.");
@@ -259,17 +323,18 @@ internal static class Kit {
         Require(Exists(gauge),"계기판 파일을 찾지 못했습니다: "+gauge);
         var len=new FileInfo(Safe(gauge,false)).Length;
         Require(len>=(loose?1:8) && len<=(loose?65536:16777216),"계기판 데이터 크기를 확인하세요.");
-        if(loose && DefaultModel(raw)){
-            string expected=o.Car+".kn5";
-            var names=models.Where(p=>String.Equals(Path.GetFileName(p),expected,StringComparison.OrdinalIgnoreCase)).ToArray();
-            Require(names.Length==1,"LOD 지정이 없는 차량은 "+expected+" 파일이 필요합니다. 원본 차량 폴더 이름을 확인하세요.");
-            models=names;
+        if(loose){
+            string expected=LooseModel(raw,o.Car);
+            models=models.Where(p=>String.Equals(Path.GetFileName(p),expected,StringComparison.OrdinalIgnoreCase)).ToArray();
+            Require(models.Length==1,"선택된 차체 파일을 찾지 못했습니다: "+expected+" · lods.ini 또는 차량 폴더 이름을 확인하세요.");
         }
-        if(models.Length==1){
-            long bytes=new FileInfo(Safe(models[0],false)).Length;
-            Require(bytes<=134217728,"차체 KN5가 128 MiB 제한을 초과합니다 ("+bytes+" 바이트). 다른 차량을 선택하세요.");
+        string firstFailure=null;
+        foreach(string model in models){
+            string reason;
+            if(ProbeModel(model,o,out reason))return;
+            if(firstFailure==null)firstFailure=reason;
         }
-        Require(models.Any(PlausibleModel),"지원하는 차체 KN5(v5/6, 최대 128 MiB)를 찾지 못했습니다. 파일 형식과 원본 차량 폴더를 확인하세요.");
+        throw new InvalidOperationException(firstFailure??"KN5 파일을 확인하세요.");
     }
 
     internal sealed class Options {
@@ -416,7 +481,7 @@ internal static class Kit {
             if(host!=null && host.HasExited)throw new IOException("게임은 실행 중이지만 VR 호스트가 종료됐습니다. 코드 "+host.ExitCode);
             Note(o,"processes alive after startup check; model / XR visibility not inferred");
             return (o.Mode=="vr"?"VR 호스트와 게임 프로세스를 확인했습니다. ":"2D 게임 프로세스를 확인했습니다. ")+
-                (o.Stock?"순정 외형입니다.":"게임에서 "+Slots[o.Id=="28"?15:Int32.Parse(o.Id)]+"을 선택하세요.");
+                (o.Stock?"순정 외형입니다.":"게임에서 "+Slots[o.Id=="28"?15:Int32.Parse(o.Id)]+"을 선택하세요. 모델 표시 여부는 아직 확인되지 않았습니다.");
         } catch(Exception original){
             try {
                 if(AbortPrewarm(host,game))
@@ -438,12 +503,12 @@ internal static class Kit {
             try {
                 GuardRoot();
                 if(o.Verb!="--check")Idle();
-                if(o.Verb=="--launch"&&!o.Stock)CheckModel(o);
                 if(o.Verb=="--check")Safe(Work,true);else Folder(Work);
                 if(o.Debug)Folder(Logs);
                 Note(o,"build="+Build.Source+" mode="+o.Mode+" stock="+o.Stock+" car="+o.Car+
                      " slot="+o.Id+" skin="+o.Skin+" debug=on");
                 try {
+                    if(o.Verb=="--launch"&&!o.Stock)CheckModel(o);
                     Patch(o.Verb);
                     if(o.Verb=="--restore")return "처음 백업한 DLL과 호스트를 복원했습니다. 설정과 차량은 그대로입니다.";
                     Note(o,"pair verified: "+String.Join(" ",Build.Pair));
