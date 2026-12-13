@@ -1,0 +1,15 @@
+{
+  "TASK_ID": "QUEST-V003-SKY-REWEAR-RUNTIME-20261213",
+  "key": "QUEST-V003-SKY-TRANSITION-FLICKER-20261211",
+  "base": "d127fce9e5fb8367480f0687b3d5197d9b8b6e88",
+  "branch": "vr-quest-cockpit-v2-dec14-sky-route-stable",
+  "status": "REOPENED",
+  "attempt": 3,
+  "lane": "R26+HUD exact programmable WorldSky only",
+  "evidence": "320-frame field window, two initial unseeded frames. 238 x rot=4, 80 x flat=4, every flat at epoch % 4 == 3 in START and GAME. 48 flat publications joined to successful direct XR submissions (24 START). Source signature stable, no drop, eye HRESULT or restore faults. Four STEREO_PAIR shader=0 traces reproduce observed 1fff8534; hash is not unique proof of live binding or masking origin.",
+  "decision": "Exercise same-epoch case omitted by the R28 rebind route. Exempt only a current physically bound, independently verified exact WorldSky draw from the depth-off legacy R13 identity mask in this R26+HUD build. Retain original R7 rotation-only path, all state and all existing fallbacks. No reflection-rate, sky source, race-origin, input or general classifier changes.",
+  "diagnostic": "sky_start keep counts accepted exceptions, veto ORs hex bits: 1 class/source, 2 guard/semantic, 4 tracking, 8 physical VS, 10 verified upload/serial, 20 latched pose, 40 c64, 80 projection, 100 missing head, 200 epoch changed. Existing trace signatures, host serial + submitted IDs remain authoritative for comparisons.",
+  "AUTOMATION_VALIDATION": "tools/test_v003_sky_route.py: red on parent; green on candidate using actual R27/R13 dispatch boundaries, mock device and R9 observer. See exact Actions for full build.",
+  "RUNTIME_VALIDATION": "UNTESTED",
+  "nextAction": "Require matching Quest+VDXR capture and observation. Confirm four rotation-only sky draws on presented IDs including every fourth frame and no invalid promotions. Inspect any rejected proof before changing policy."
+}

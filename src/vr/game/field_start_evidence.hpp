@@ -16,7 +16,7 @@ namespace OutRunVR::FieldSky
             unsigned queued=0, tags=0, match=0, rejected=0, published=0;
             unsigned rot=0, fixed=0, flat=0, single=0, bad=0;
             unsigned pose=0, left=0, right=0, attempted=0, restored=0;
-            unsigned sourceKey=0, routeKey=0;
+            unsigned sourceKey=0, routeKey=0, skyKeeps=0, skyVeto=0;
         } x;
         static constexpr unsigned Limit=320;
         bool armed=false;
@@ -89,6 +89,12 @@ namespace OutRunVR::FieldSky
             if(route)for(const char* p=route;*p;++p)
                 Mix(x.routeKey,static_cast<unsigned char>(*p));
         }
+        void SkyMask(unsigned veto) noexcept
+        {
+            if(!Active())return;
+            if(!veto)++x.skyKeeps;
+            x.skyVeto|=veto;
+        }
         void Published(unsigned id) noexcept { if(Active())x.published=id; }
 
         template<class Flush>
@@ -102,13 +108,13 @@ namespace OutRunVR::FieldSky
                 "tick=%llu sky_start epoch=%llu mode=%u pending=%u published=%u pose=%u/%u "
                 "src=%u phase=%u mask=%u/%u drop=%u/%u plans=%u "
                 "queue=%u tag=%u match=%u reject=%u rot=%u flat=%u single=%u bad=%u "
-                "fixed=%u eyes=%u left=%08x right=%08x restore=%u sig=%08x/%08x "
+                "fixed=%u eyes=%u left=%08x right=%08x restore=%u sig=%08x/%08x keep=%u veto=%x "
                 "eligible=%u direct=%u defer=%u hold=%u failure=%u hr=%08x build=%.16s\r\n",
                 static_cast<unsigned long long>(tick),static_cast<unsigned long long>(epoch),
                 mode,pending,x.published,framePose,x.pose,x.sources,x.phases,
                 x.in,x.out,x.dropIn,x.dropOut,x.plans,x.queued,x.tags,x.match,x.rejected,
                 x.rot,x.flat,x.single,x.bad,x.fixed,x.attempted,x.left,x.right,x.restored,
-                x.sourceKey,x.routeKey,eligible?1u:0u,direct?1u:0u,deferred?1u:0u,
+                x.sourceKey,x.routeKey,x.skyKeeps,x.skyVeto,eligible?1u:0u,direct?1u:0u,deferred?1u:0u,
                 held?1u:0u,reason,hr,build);
             if(n>0 && static_cast<std::size_t>(n)<sizeof(batch)-used)
                 used+=static_cast<std::size_t>(n);
