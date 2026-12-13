@@ -11,6 +11,11 @@ DLL='dinput8.dll'
 HOST='outrun-vr-host.exe'
 MANAGER='00-AC-MANAGER.exe'
 RETAIL='68ceb386829066f8455b9d027320af962584321f3e2e8a79c72841495a6134c3'
+# a8c3867 distribution QA.json from the verified ed3effdbaba2f26c60648e32c6cca6dd80b52b533e4593b0fe4358c5410f81e4 ZIP.
+# These hashes are only used with a matching prior receipt + known-good original backup.
+PREVIOUS_SHA='a8c3867acaf87360d7e244a6cabd230438396aed'
+PREVIOUS_PAIR=('fa7b6f36b35a75f356b8660ff400c61344dc0a3a0cdc569effa3d66471c2b361',
+               'd27b479e370c6c4f0a2208a784369c6d12fa65d2bf21141d666afea7be21c571')
 ACCEPTED=[
     # v0.03 unmodified
     ('5d3c4fa550f3589323d1bddf65f475915f97b1bcdd3904ba50df865e002b7443',
@@ -29,7 +34,9 @@ def build(a):
     if not all(0<len(b)<=128*1024**2 for b in bits): raise ValueError('bad payload size')
     retail=RETAIL
     approved=ACCEPTED
+    previous=PREVIOUS_PAIR
     if a.fixture:
+        previous=(digest(b'previous fixture dll'),digest(b'previous fixture host'))
         retail=digest((a.fixture/GAME).read_bytes())
         if retail==RETAIL: raise ValueError('never use a retail EXE as a fixture')
         approved=[tuple(digest((a.fixture/n).read_bytes()) for n in (DLL,HOST))]
@@ -43,11 +50,14 @@ def build(a):
     pins='''internal static class Build {
     internal const string Game = "%s", Source = "%s", Banner = "%s";
     internal static readonly string[] Pair = {"%s","%s"};
+    internal const string PreviousSource = "%s";
+    internal static readonly string[] PreviousPair = {"%s","%s"};
     internal static readonly string[][] Allowed = {
 %s
     };
 }
 '''%(retail,a.sha,'FIXTURE / ' if a.fixture else '',digest(bits[0]),digest(bits[1]),
+     PREVIOUS_SHA,*previous,
      ',\n'.join('      new string[]{"%s","%s"}'%p for p in approved))
     csc=Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     with tempfile.TemporaryDirectory() as d:

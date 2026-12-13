@@ -104,7 +104,7 @@ class Child {
         string name=Path.GetFileName(System.Reflection.Assembly.GetExecutingAssembly().Location);
         File.WriteAllText(name+".probe",(Environment.GetEnvironmentVariable("OUTRUN_AC_MODE")??"-")+":"+
             (Environment.GetEnvironmentVariable("OUTRUN_VR_ASSETTO_KN5_CAR")??"-"));
-        Thread.Sleep(1700);
+        Thread.Sleep(Environment.GetEnvironmentVariable("OUTRUN_AC_MODE")=="VR"?4400:1200);
     }
 }''')
     game=root/'OR2006C2C.exe'
@@ -171,7 +171,7 @@ class Child {
     need(state.read_bytes()==receipt(current,source) and read(root)==current and read(backup)==stock,'upgrade lost backup/identity')
     need(str(lo*2+23) in log.read_text(encoding='utf-8-sig'),'missing size from debug log')
     print('LARGE_VR_AND_UPGRADE_PASS',body.stat().st_size)
-    time.sleep(2)
+    time.sleep(5)
     run('--restore')
     state.write_bytes(old)
     put(root,(stock[0],prior[1]))
