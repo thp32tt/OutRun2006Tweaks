@@ -1,0 +1,188 @@
+"""Actual Windows manager/child processes; synthetic KN5 headers, not rendered assets."""
+import ctypes as ct
+from ctypes import wintypes as wt
+import hashlib
+import os
+from pathlib import Path
+import subprocess as sp
+import sys
+import tempfile
+import time
+
+here=Path(__file__).resolve().parent
+old_sha='a8c3867acaf87360d7e244a6cabd230438396aed'
+prior=(b'previous fixture dll',b'previous fixture host')
+stock=(b'initial fixture dll',b'initial fixture host')
+names=('dinput8.dll','outrun-vr-host.exe')
+lo=128*1024**2
+
+def need(v,msg):
+    if not v: raise RuntimeError(msg)
+
+def pins(pair): return [hashlib.sha256(b).hexdigest() for b in pair]
+def receipt(pair,sha): return ('\n'.join(['OutRun-AC-v1',*pins(stock),*pins(pair),sha,''])).encode()
+def put(directory,pair):
+    for n,b in zip(names,pair): (directory/n).write_bytes(b)
+def read(directory): return tuple((directory/n).read_bytes() for n in names)
+
+def sample(body,size,version=5):
+    with body.open('wb') as f:
+        f.write(b'sc6969'+version.to_bytes(4,'little')+bytes(26))
+        f.truncate(size)
+
+def run(*args,bad=False):
+    p=sp.run([exe,*args],cwd=temp,env=env,stdin=sp.DEVNULL,capture_output=True,timeout=20)
+    err=p.stderr.decode('utf-8','replace')
+    need(p.returncode==int(bad),repr((args,p.returncode,err)))
+    if bad: need(err.strip(),'failed silently')
+    return err
+
+def win_click():
+    # Drive the shipped WinForms handler rather than just a helper or CLI.
+    u=ct.windll.user32
+    enum=ct.WINFUNCTYPE(wt.BOOL,wt.HWND,wt.LPARAM)
+    windows=[]
+    buttons=[]
+    @enum
+    def find(h,_):
+        pid=wt.DWORD()
+        u.GetWindowThreadProcessId(wt.HWND(h),ct.byref(pid))
+        if pid.value==p.pid and u.IsWindowVisible(wt.HWND(h)):
+            title=ct.create_unicode_buffer(256)
+            u.GetWindowTextW(wt.HWND(h),title,len(title))
+            if 'OutRun' in title.value and 'AC' in title.value: windows.append(h)
+        return True
+    @enum
+    def child(h,_):
+        b=ct.create_unicode_buffer(256)
+        u.GetWindowTextW(wt.HWND(h),b,len(b))
+        if b.value.startswith('2D ') and u.IsWindowEnabled(wt.HWND(h)): buttons.append(h)
+        return True
+    with sp.Popen([exe],cwd=temp,env=env) as p:
+        try:
+            for _ in range(130):
+                if not windows: u.EnumWindows(find,0)
+                if windows: u.EnumChildWindows(wt.HWND(windows[0]),child,0)
+                if buttons: break
+                time.sleep(.1)
+            need(buttons,'no enabled 2D launch button')
+            time.sleep(.45)
+            need(u.PostMessageW(wt.HWND(buttons[0]),0x00f5,0,0),'BM_CLICK failed')
+            for _ in range(100):
+                if mark.is_file(): break
+                time.sleep(.1)
+            need(mark.is_file(),'GUI rejected >128 MiB or did not launch fixture')
+            time.sleep(1.6)
+            u.PostMessageW(wt.HWND(windows[0]),0x10,0,0)
+            need(p.wait(timeout=8)==0,'GUI did not close')
+        finally:
+            if p.poll() is None: p.kill()
+
+if sys.platform!='win32':
+    # Portable source regression. The full black box is mandatory on Windows.
+    src=(here/'Manager.cs').read_text(encoding='utf-8')
+    probe=src[src.index('    // Match the existing production reader'):src.index('    internal sealed class Options')]
+    need('134217728' not in probe and '128 MiB' not in probe,'legacy KN5 size cutoff')
+    need('Build.PreviousPair' in src and 'Build.PreviousSource' in src,'upgrade missing')
+    print('AC_MANAGER_LARGE_SOURCE_PASS (Windows execution pending)')
+    sys.exit(0)
+
+sys.stdout.reconfigure(encoding='utf-8',errors='replace')
+with tempfile.TemporaryDirectory() as tmp:
+    temp=Path(tmp)
+    root=temp/'OutRun_vr_1'
+    root.mkdir()
+    env=dict(os.environ,PATH=str(temp),PSModulePath=str(temp),ComSpec=str(temp/'missing.exe'))
+    csc=Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    probe=temp/'child.cs'
+    probe.write_text('''
+using System;
+using System.IO;
+using System.Threading;
+class Child {
+    static void Main(){
+        string name=Path.GetFileName(System.Reflection.Assembly.GetExecutingAssembly().Location);
+        File.WriteAllText(name+".probe",(Environment.GetEnvironmentVariable("OUTRUN_AC_MODE")??"-")+":"+
+            (Environment.GetEnvironmentVariable("OUTRUN_VR_ASSETTO_KN5_CAR")??"-"));
+        Thread.Sleep(1700);
+    }
+}''')
+    game=root/'OR2006C2C.exe'
+    mark=root/'OR2006C2C.exe.probe'
+    dll=temp/names[0]
+    host=temp/names[1]
+    dll.write_bytes(b'new fixture dll')
+    for target,platform in ((game,'x86'),(host,'x64')):
+        sp.check_call([csc,'/nologo','/target:winexe','/platform:'+platform,'/out:'+str(target),str(probe)],timeout=45)
+    current=(dll.read_bytes(),host.read_bytes())
+    ini=root/'OutRun2006Tweaks.ini'
+    ini.write_bytes(b'preserve settings')
+    put(root,stock)
+    car=root/'ExternalCars'/'AssettoCorsa'/'Cars'/'ferrari_f50_1995'
+    data=car/'data'
+    data.mkdir(parents=True)
+    (data/'analog_instruments.ini').write_bytes(b'gauge fixture')
+    body=car/(car.name+'.kn5')
+    lod=data/'lods.ini'
+    source=os.environ.get('GITHUB_SHA','4'*40)
+    sp.check_call([sys.executable,here/'build.py','--dll',dll,'--host',host,'--sha',source,
+                   '--out',root,'--fixture',root],timeout=60)
+    exe=root/'00-AC-MANAGER.exe'
+    work=root/'AC-Portable'
+    backup=work/'backup'
+    state=work/'state.txt'
+    log=work/'launch.log'
+    args=['--car',car.name,'--slot','2','--debug','on']
+    sample(body,lo+1)
+    win_click()
+    need(mark.read_text(encoding='utf-8-sig')=='2D:'+car.name,'wrong GUI mode/car')
+    mark.unlink()
+    need(read(root)==current and read(backup)==stock,'first install and backup mismatch')
+    run('--restore')
+    print('LARGE_GUI_2D_PASS',body.stat().st_size)
+    # Stand in for the preexisting 2026-12-13 manager with a fixture-only pair.
+    put(root,prior)
+    old=receipt(prior,old_sha)
+    state.write_bytes(old)
+    sample(body,lo+1,7)
+    e=run('--launch','2d',*args,bad=True)
+    need(body.name in e and str(lo+1) in e and 'KN5_VERSION' in e,'incomplete rejection '+e)
+    need('KN5_VERSION' in log.read_text(encoding='utf-8-sig'),'failed preflight not logged')
+    need(read(root)==prior and state.read_bytes()==old and not mark.exists(),'bad file modified install')
+    low=car/'other.kn5'
+    sample(low,128)
+    lod.write_text('[LOD_0]\nFILE='+body.name+'\n')
+    need('KN5_VERSION' in run('--launch','2d',*args,bad=True),'ignored corrupt selected LOD0')
+    lod.write_text('[LOD_0]\nFILE=../other.kn5\n')
+    run('--launch','2d',*args,bad=True)
+    lod.write_bytes(b'\xef\xbb\xbf[LOD_0]\r\nFILE='+body.name.encode()+b' ;selected\r\n')
+    sample(body,lo*2+23,6)
+    state.write_bytes(old+b'?')
+    run('--install',bad=True)
+    need(state.read_bytes()==old+b'?' and read(root)==prior,'overwrote unknown receipt')
+    state.write_bytes(old)
+    put(root,(prior[0],b'foreign host'))
+    run('--install',bad=True)
+    run('--restore',bad=True)
+    need(state.read_bytes()==old and read(root)[1]==b'foreign host','overwrote unknown host')
+    put(root,prior)
+    run('--launch','vr',*args)
+    need(mark.read_text(encoding='utf-8-sig')=='VR:'+car.name and (root/(names[1]+'.probe')).exists(),'VR did not reach game and host')
+    need(state.read_bytes()==receipt(current,source) and read(root)==current and read(backup)==stock,'upgrade lost backup/identity')
+    need(str(lo*2+23) in log.read_text(encoding='utf-8-sig'),'missing size from debug log')
+    print('LARGE_VR_AND_UPGRADE_PASS',body.stat().st_size)
+    time.sleep(2)
+    run('--restore')
+    state.write_bytes(old)
+    put(root,(stock[0],prior[1]))
+    run('--install',bad=True)
+    need(state.read_bytes()==old and read(root)==(stock[0],prior[1]),'silent mixed migration')
+    run('--restore')
+    need(read(root)==stock,'old torn recovery failed')
+    state.write_bytes(old)
+    run('--install')
+    run('--check')
+    run('--restore')
+    need(read(root)==stock and read(backup)==stock and ini.read_bytes()==b'preserve settings','lost original state')
+    need(body.stat().st_size==lo*2+23,'modified car')
+    print('AC_MANAGER_LARGE_PASS: GUI, slots, 2D, VR, v5/v6, wrong LOD, rollback, a8c3867 migration; no game render claim')

@@ -1,0 +1,20 @@
+name: AC native manager large KN5 admission and migration
+on:
+  push:
+    branches: [vr-ac-large-kn5-manager-dec14]
+permissions:
+  contents: read
+jobs:
+  native-manager:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Real WinForms 2D click and VR command, no PowerShell
+        shell: cmd
+        run: python tools/ac_portable/test_large_manager.py
+      - name: Existing native manager suite
+        shell: cmd
+        run: python tools/ac_portable/test_manager.py
