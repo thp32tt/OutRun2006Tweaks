@@ -325,7 +325,7 @@ public:
 			if (section == "VR" && cockpitViewSearch)
 			{
 				ImGui::SeparatorText("Cockpit View");
-				ImGui::TextWrapped("During VR driving: Ctrl+1 cockpit, Ctrl+2 previous view. With Num Lock on, Ctrl+Num 8/2 moves forward/back, 9/3 up/down, 4/6 left/right. Use Save Cockpit View below to keep changes.");
+				ImGui::TextWrapped("During VR driving: Ctrl+1 cockpit, Ctrl+2 previous view. Hold Ctrl: I/K forward/back, U/O up/down, J/L left/right. No number pad needed. Use Save Cockpit View below to keep changes.");
 				ImGui::TextWrapped("Seat Back / Down / Right and passenger mode save to OutRun2006Tweaks.user.ini.");
                 const bool showPassenger=search.empty() ||
                     matches_search("Cockpit View", search) ||

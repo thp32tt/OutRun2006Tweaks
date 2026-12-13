@@ -143,7 +143,7 @@ namespace Settings
     Setting<bool> VRQuestCockpitV2Enabled{ "VR", "QuestCockpitV2Enabled", false,
         "EXPERIMENTAL Quest mode1 car camera + 30-car native VR seat profile; opt-in only; restart required." };
     Setting<bool> VRQuestCockpitV2Hotkeys{ "VR", "QuestCockpitV2Hotkeys", true,
-        "VR driving only: Ctrl+1 cockpit, Ctrl+2 previous view, Ctrl+NumPad seat trim. Existing Change View binding stays unchanged." };
+        "VR driving only: Ctrl+1 cockpit, Ctrl+2 previous view, Ctrl+I/K forward/back, Ctrl+U/O up/down, Ctrl+J/L left/right (no number pad). Existing Change View binding stays unchanged." };
     Setting<bool> VRQuestCockpitV2ApkNativeCamera{ "VR", "QuestCockpitV2ApkNativeCamera", true,
         "Quest mode1 guest XYZ after original ARM64 captured-profile Y+0.32/Z+0.55, applied once before mode1 swing/blend. HMD tracking and eye views remain separate; hardware parity is not yet verified. OFF = manual seat A/B." };
     Setting<bool> VRQuestCockpitV2NativeSeatProfile{ "VR", "QuestCockpitV2NativeSeatProfile", true,

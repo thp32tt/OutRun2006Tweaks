@@ -74,13 +74,27 @@ int main(){
  Game::c.cam_mode_34A=2; assert(tick()==steeringIndependent);
  assert(tick()==(view|steeringIndependent)); // second separate native edge
  Game::c.cam_mode_34A=1; assert(tick()==steeringIndependent);
- held['1']=false; held[VK_NUMPAD8]=true; Overlay::IsActive=true;
+ held['1']=false; held['I']=true; Overlay::IsActive=true;
  assert(tick()==steeringIndependent);
  assert(Settings::VRQuestCockpitV2SeatBack.get()==0);
  Overlay::IsActive=false; tick(); // held across close
  assert(Settings::VRQuestCockpitV2SeatBack.get()==0);
- held[VK_NUMPAD8]=false; tick(); held[VK_NUMPAD8]=true; tick();
+ held['I']=false; tick(); held['I']=true; tick();
  assert(Settings::VRQuestCockpitV2SeatBack.get()==-.02f);
+ held['I']=false; tick();
+ const auto push=[&](char key) { held[key]=true; tick(); held[key]=false; tick(); };
+ push('K'); assert(Settings::VRQuestCockpitV2SeatBack.get()==0.f);
+ push('U'); assert(Settings::VRQuestCockpitV2SeatDown.get()==-.02f);
+ push('O'); assert(Settings::VRQuestCockpitV2SeatDown.get()==0.f);
+ push('J'); assert(Settings::VRQuestCockpitV2SeatRight.get()==-.02f);
+ push('L'); assert(Settings::VRQuestCockpitV2SeatRight.get()==0.f);
+ held[VK_CONTROL]=false; push('I');
+ assert(Settings::VRQuestCockpitV2SeatBack.get()==0.f);
+ held[VK_CONTROL]=true; held[VK_SHIFT]=true; push('U');
+ assert(Settings::VRQuestCockpitV2SeatDown.get()==0.f);
+ held[VK_SHIFT]=false;
+ held[VK_NUMPAD8]=true; tick(); held[VK_NUMPAD8]=false; tick();
+ assert(Settings::VRQuestCockpitV2SeatBack.get()==0.f); // no numpad binding
  held['2']=true; assert(tick()==(view|steeringIndependent));
  Game::c.cam_mode_34A=0; assert(tick()==steeringIndependent);
  held['1']=true; held['2']=false;

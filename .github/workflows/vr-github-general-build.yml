@@ -587,7 +587,7 @@ jobs:
           retention-days: 7
 
       - name: Prepare v0.03 isolated hotfix overlay ZIP (no game EXE)
-        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-crashfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-dec12-astra-pretest' || github.ref_name == 'vr-quest-cockpit-v2-dec14-cockpit-hotkeys' || github.ref_name == 'vr-quest-cockpit-v2-dec14-field-combined' || github.ref_name == 'vr-quest-cockpit-v2-dec14-start-host-bridge'
+        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-crashfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-dec12-astra-pretest' || github.ref_name == 'vr-quest-cockpit-v2-dec14-cockpit-hotkeys' || github.ref_name == 'vr-quest-cockpit-v2-dec14-field-combined' || github.ref_name == 'vr-quest-cockpit-v2-dec14-start-host-bridge' || github.ref_name == 'vr-quest-cockpit-v2-dec14-tkl'
         shell: pwsh
         run: |
           $overlay='build-general/v003-hotfix'
@@ -599,7 +599,7 @@ jobs:
             Copy-Item -LiteralPath $source -Destination $overlay -Force
           }
           $testReadme=if($env:GITHUB_REF_NAME -eq 'vr-quest-cockpit-v2-dec14-cockpit-hotkeys'){'docs/automation/QUEST_V003_COCKPIT_HOTKEYS_20261214.md'}else{'docs/automation/QUEST_V003_HOTFIX_TEST_20261211.md'}
-          if($env:GITHUB_REF_NAME -in @('vr-quest-cockpit-v2-dec14-field-combined', 'vr-quest-cockpit-v2-dec14-start-host-bridge')){
+          if($env:GITHUB_REF_NAME -in @('vr-quest-cockpit-v2-dec14-field-combined', 'vr-quest-cockpit-v2-dec14-start-host-bridge', 'vr-quest-cockpit-v2-dec14-tkl')){
             $testReadme='docs/automation/QUEST_V003_DEC14_FIELD_COMBINED.md'
             Copy-Item -LiteralPath 'RUN-V003-FIELD-DIAG.cmd' -Destination $overlay
           }
@@ -618,7 +618,7 @@ jobs:
             foreach($name in @('dinput8.dll','outrun-vr-host.exe','HOTFIX_TEST.md','SOURCE_SHA.txt','SHA256SUMS.txt')){
               if($name -notin $names){throw "missing hotfix ZIP entry $name"}
             }
-            $combined=$env:GITHUB_REF_NAME -in @('vr-quest-cockpit-v2-dec14-field-combined', 'vr-quest-cockpit-v2-dec14-start-host-bridge')
+            $combined=$env:GITHUB_REF_NAME -in @('vr-quest-cockpit-v2-dec14-field-combined', 'vr-quest-cockpit-v2-dec14-start-host-bridge', 'vr-quest-cockpit-v2-dec14-tkl')
             if($combined -and 'RUN-V003-FIELD-DIAG.cmd' -notin $names){throw 'missing native field launcher'}
             $expectedCount=if($combined){6}else{5}
             if($names.Count -ne $expectedCount){throw 'unexpected hotfix ZIP entry'}
@@ -626,7 +626,7 @@ jobs:
           "V003_HOTFIX_ZIP=$zip" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Upload isolated v0.03 hotfix overlay ZIP
-        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-crashfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-dec12-astra-pretest' || github.ref_name == 'vr-quest-cockpit-v2-dec14-cockpit-hotkeys' || github.ref_name == 'vr-quest-cockpit-v2-dec14-field-combined' || github.ref_name == 'vr-quest-cockpit-v2-dec14-start-host-bridge'
+        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-crashfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-dec12-astra-pretest' || github.ref_name == 'vr-quest-cockpit-v2-dec14-cockpit-hotkeys' || github.ref_name == 'vr-quest-cockpit-v2-dec14-field-combined' || github.ref_name == 'vr-quest-cockpit-v2-dec14-start-host-bridge' || github.ref_name == 'vr-quest-cockpit-v2-dec14-tkl'
         uses: actions/upload-artifact@v4
         with:
           name: OutRun2-VR-v0.03-HOTFIX-CANDIDATE-${{ github.sha }}

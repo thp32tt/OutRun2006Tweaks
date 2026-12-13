@@ -138,12 +138,12 @@ void InputManager::applyVrCockpitHotkeys()
 	{
 		if(key('1')) keys|=Enter;
 		if(key('2')) keys|=Back;
-		if(key(VK_NUMPAD8)) keys|=SeatForward;
-		if(key(VK_NUMPAD2)) keys|=SeatBack;
-		if(key(VK_NUMPAD9)) keys|=SeatUp;
-		if(key(VK_NUMPAD3)) keys|=SeatDown;
-		if(key(VK_NUMPAD4)) keys|=SeatLeft;
-		if(key(VK_NUMPAD6)) keys|=SeatRight;
+		if(key('I')) keys|=SeatForward;
+		if(key('K')) keys|=SeatBack;
+		if(key('U')) keys|=SeatUp;
+		if(key('O')) keys|=SeatDown;
+		if(key('J')) keys|=SeatLeft;
+		if(key('L')) keys|=SeatRight;
 	}
 	const bool inRace=Game::current_mode && *Game::current_mode==STATE_GAME;
 	const bool newRace=Game::current_mode && *Game::current_mode==STATE_START;
