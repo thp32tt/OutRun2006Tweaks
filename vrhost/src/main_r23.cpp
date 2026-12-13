@@ -2884,6 +2884,13 @@ namespace
             return false;
         std::uint32_t image = 0;
         c.Acquire(c.theater_, image);
+        // A waited image must be released even if its view cannot be
+        // rendered. Never turn an unusable release into a menu receipt.
+        if (image >= c.theater_.rtvs.size() || !c.theater_.rtvs[image][0])
+        {
+            c.Release(c.theater_);
+            return false;
+        }
         const bool ok = c.RenderTo(c.theater_.rtvs[image][0], c.theater_.width,
             c.theater_.height, theaterUv, c.sourceSrv_, c.sourceFormat_);
         if (ok) R23Pixels.ScheduleTheater(c, image);

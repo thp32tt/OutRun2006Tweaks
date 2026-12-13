@@ -7,6 +7,7 @@
 #include <string>
 #include <stdexcept>
 #include "runtime/primary_projection_pixels.hpp"
+#include "runtime/theater_image_receipt.hpp"
 #include "runtime/projection_pair_pipeline.hpp"
 
 using XrSwapchain = unsigned;
@@ -31,6 +32,7 @@ struct UvRect { float x,y,w,h; };
 struct ID3D11ShaderResourceView {};
 struct ID3D11RenderTargetView { int color = -1; };
 struct SwapchainSet {
+    OutRunVrStartupQuad::ImageReceipt imageReceipt{};
     XrSwapchain handle = 7;
     unsigned width = 128, height = 128;
     std::vector<std::array<ID3D11RenderTargetView*,2>> rtvs;
@@ -72,7 +74,7 @@ struct StereoCompositor {
     Context context{}, *context_ = &context;
     ID3D11ShaderResourceView srv{}, *stereoSourceSrv_ = &srv;
     DXGI_FORMAT stereoSourceFormat_ = COLOR;
-    SwapchainSet projection_;
+    SwapchainSet projection_, theater_;
     ID3D11RenderTargetView surfaces[2][2]{};
     int color = 0;
     StereoCompositor() {
@@ -164,6 +166,32 @@ int main() {
     std::uint32_t image = 0;
     c.Acquire(c.projection_,image); c.Release(c.projection_); // alternate writer, no gameplay proof
     assert(!owns(good) && !owns(proof.serial));
+
+    // Run the exact shared primary acquire/wait/release with two distinct
+    // handles. Only the theater writer can revoke or issue a menu receipt.
+    c.theater_.handle = 9;
+    auto& menu = c.theater_.imageReceipt;
+    xr = {}; c.Acquire(c.theater_, image); assert(menu.serial == 0);
+    c.Release(c.theater_); const auto menuId = menu.serial;
+    xr = {}; assert(menuId && draw(13) && menu.serial == menuId);
+    good = proof.serial;
+    for (int step=0; step<4; ++step) {
+        xr = {};
+        if (step == 0) xr.acquireFail = true;
+        if (step == 1) xr.waitFail = true;
+        if (step == 2) xr.releaseResult = XR_SESSION_LOSS_PENDING;
+        if (step == 3) xr.releaseFail = true;
+        try {
+            c.Acquire(c.theater_, image);
+            assert(!menu.serial);
+            c.Release(c.theater_);
+            assert(false);
+        } catch (const std::runtime_error&) {}
+        assert(owns(good));
+        assert(menu.serial == (step == 0 ? menuId : 0));
+    }
+    xr = {}; c.Acquire(c.theater_, image); c.Release(c.theater_);
+    assert(owns(good) && menu.serial && menu.serial != menuId);
 
     // Exercise the checked R19/R24 fallback ownership path independently. A
     // different writer's full successful release cannot resurrect R24 provenance.

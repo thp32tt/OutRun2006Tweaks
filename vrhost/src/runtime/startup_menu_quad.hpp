@@ -1,23 +1,11 @@
 #pragma once
 #include <cstdint>
+#include "theater_image_receipt.hpp"
 
 // XR types come from the host TU. This single-threaded receipt never owns a
 // swapchain image: xrEndFrame resolves the latest release of the same handle.
 namespace OutRunVrStartupQuad
 {
-    struct ImageReceipt
-    {
-        std::uint64_t writes = 0, serial = 0;
-
-        void Acquired() noexcept
-        {
-            serial = 0; // no reuse between acquire and a checked release
-            if (++writes == 0) ++writes;
-        }
-
-        void Released() noexcept { serial = writes; }
-    };
-
     struct Tick
     {
         XrSession session{};

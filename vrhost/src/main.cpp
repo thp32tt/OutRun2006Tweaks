@@ -34,7 +34,7 @@
 #include "runtime/host_terminal_recovery.hpp"
 #include "runtime/projection_pair_pipeline.hpp"
 #include "runtime/primary_projection_pixels.hpp"
-#include "runtime/startup_menu_quad.hpp"
+#include "runtime/theater_image_receipt.hpp"
 
 static bool OutRunVrParseBool(const wchar_t* text, bool fallback) noexcept
 {
