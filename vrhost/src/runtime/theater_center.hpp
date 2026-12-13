@@ -1,0 +1,105 @@
+#pragma once
+#include <cmath>
+#include <cstdint>
+
+// Included after R26. This owns only the flat theater object, never the
+// application LOCAL transform, cockpit, pose publication or recenter IPC.
+namespace OutRunVrTheaterCenter
+{
+    // CurrentPresentationMode can arrive a word before ClientGameState.
+    // Never spend the one-shot on the old race camera, START/loading,
+    // GAMEEXIT / reset, or a synthetic Theater hold awaiting stereo.
+    constexpr bool IsMenu(std::uint32_t state) noexcept
+    {
+        return state < 0x0du || (state >= 0x16u && state < 0x1cu) ||
+            (state >= 0x1fu && state <= 0x24u);
+    }
+
+    // Keep the HMD's actual sight line. Remove roll around that line so
+    // a head tilt during loading doesn't permanently tilt the picture.
+    inline bool Upright(XrPosef& head) noexcept
+    {
+        using namespace OutRunVrR26RecenterHardening;
+        if (!NormalizeRigidPose(head)) return false;
+        const auto f = OutRunVrR26RecenterHardening::RotateVector(head.orientation, {0.f,0.f,-1.f});
+        const float horizontal = std::sqrt(f.x*f.x + f.z*f.z);
+        if (horizontal < 1.e-4f) return false;
+        const float yaw = .5f * std::atan2(-f.x, -f.z);
+        const float pitch = .5f * std::atan2(f.y, horizontal);
+        const float x = std::sin(pitch), y = std::sin(yaw);
+        const float cx = std::cos(pitch), cy = std::cos(yaw);
+        head.orientation = {x*cy, y*cx, -x*y, cx*cy};
+        return NormalizeRigidPose(head);
+    }
+
+    inline XrPosef Plane(XrPosef head, float meters) noexcept
+    {
+        const auto forward = OutRunVrR26RecenterHardening::RotateVector(
+            head.orientation, {0.f, 0.f, -meters});
+        head.position.x += forward.x;
+        head.position.y += forward.y;
+        head.position.z += forward.z;
+        return head;
+    }
+
+    struct Latch
+    {
+        bool pending = true;
+        bool returning = false;
+        bool sampled = false;
+        bool candidate = false;
+        bool proposed = false;
+        bool valid = false;
+        XrPosef center{};
+        XrSpace space = XR_NULL_HANDLE;
+        std::uint64_t generation = 0;
+
+        void Enter(bool fromGame) noexcept
+        {
+            *this = Latch{};
+            returning = fromGame;
+            OutRunVrR26RecenterHardening::InvalidateFallbackAnchor();
+        }
+
+        // A fallback or an in-flight game render is not the first real
+        // menu. Give it one provisional fixed anchor while we wait. Sample
+        // again once, on the first actual game-owned front-end screen.
+        bool Prepare(XrSpace local, std::uint64_t gen, bool refresh,
+            bool ready, bool explicitRequest, bool liveMenu, XrPosef head) noexcept
+        {
+            sampled = candidate = false;
+            if (refresh || space != local || generation != gen) valid = proposed = false;
+            if (!ready || !local || !Upright(head)) return false;
+            if (explicitRequest) pending = false; // never override a completed F10
+            candidate = pending && liveMenu;
+            if (!valid || (candidate && !proposed))
+            {
+                space = local;
+                generation = gen;
+                center = head;
+                proposed = candidate;
+                sampled = valid = true;
+            }
+            return true;
+        }
+
+        template<class Compositor>
+        void Bind(Compositor& c) const noexcept
+        {
+            // These two independent caches previously performed independent
+            // xrLocateSpace calls. R26 can retire its cache on a visible F10
+            // receipt. Repopulate it from the FIXED sample, not the new HMD.
+            using namespace OutRunVrR26RecenterHardening;
+            c.theaterAnchor_ = Plane(center, 1.f);
+            c.theaterAnchorValid_ = true;
+            FallbackAnchor = Plane(center, 1.5f);
+            FallbackAnchorValid = true;
+        }
+
+        void Finish(bool acceptedPrimary) noexcept
+        {
+            if (candidate && acceptedPrimary) pending = false;
+            candidate = false;
+        }
+    };
+}

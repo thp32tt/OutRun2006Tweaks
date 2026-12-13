@@ -167,6 +167,7 @@ jobs:
         run: |
           python3 tools/test_v003_start_handoff.py
           python3 tools/test_v003_sky_route.py
+          python3 tools/test_v003_theater_center.py
           python3 tools/test_v003_start_quad.py
           python3 tools/verify_v003_xr_lifecycle.py
           python3 tools/verify_v003_primary_host_recovery.py

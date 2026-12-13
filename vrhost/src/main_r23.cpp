@@ -70,6 +70,7 @@
 #undef main
 #undef protected
 #undef private
+#include "runtime/theater_center.hpp"
 
 namespace
 {
@@ -3768,6 +3769,8 @@ int main(int argc, char** argv)
         std::array<XrFovf, 2> cachedMenuSourceFov{};
         bool cachedMenuSourceFovValid = false;
         bool awaitingFirstGameplayStereo = false;
+        OutRunVrTheaterCenter::Latch theaterCenter;
+        bool theaterWaiting = false;
         XrPosef menuProjectionAnchor{};
         menuProjectionAnchor.orientation.w = 1.0f;
         bool menuProjectionAnchorValid = false;
@@ -3863,6 +3866,7 @@ int main(int argc, char** argv)
                         menuProjectionAnchorValid = false;
                         refreshMenuAnchorAfterLocate = true;
                         compositor.ReferenceSpaceChanged();
+                        theaterCenter.Enter(false);
                         R23RetireSessionDirectGpu(compositor);
                         OutRunVrR23VerifiedBundle::Invalidate();
                         OutRunVR::SharedRenderFrameState rf{};
@@ -4022,18 +4026,6 @@ int main(int argc, char** argv)
             constexpr XrSpaceLocationFlags R45MenuAnchorFlags =
                 XR_SPACE_LOCATION_ORIENTATION_VALID_BIT |
                 XR_SPACE_LOCATION_POSITION_VALID_BIT;
-            if (refreshMenuAnchorAfterLocate &&
-                (head.locationFlags & R45MenuAnchorFlags) ==
-                    R45MenuAnchorFlags)
-            {
-                menuProjectionAnchor = head.pose;
-                menuProjectionAnchorValid = true;
-                refreshMenuAnchorAfterLocate = false;
-                cachedMenuProjectionValid = false;
-                std::cout
-                    << "[R45 menu] LOCAL projection anchor captured from current HMD center\n";
-            }
-
             if (needTrackedRaceOrigin && state == XR_SESSION_STATE_FOCUSED &&
                 fs.shouldRender == XR_TRUE && vc == 2 &&
                 (head.locationFlags & R45MenuAnchorFlags) == R45MenuAnchorFlags &&
@@ -4102,21 +4094,16 @@ int main(int argc, char** argv)
                     cachedProjectionRenderedMs = 0;
                     cachedMenuProjectionValid = false;
                     awaitingFirstGameplayStereo = false;
-                    if ((head.locationFlags & R45MenuAnchorFlags) ==
-                        R45MenuAnchorFlags)
-                    {
-                        menuProjectionAnchor = head.pose;
-                        menuProjectionAnchorValid = true;
-                        refreshMenuAnchorAfterLocate = false;
-                    }
-                    else
-                    {
-                        menuProjectionAnchorValid = false;
-                        refreshMenuAnchorAfterLocate = true;
-                    }
+                    menuProjectionAnchorValid = false;
+                    refreshMenuAnchorAfterLocate = true;
+                    theaterCenter.Enter(lastPresentation == OutRunVR::PresentationGameplay);
                 }
                 else
                 {
+                    // R26's texture fallback does not own the independent
+                    // released menu receipt. Never inherit a pre-race anchor.
+                    OutRunVrR26RecenterHardening::InvalidateFallbackAnchor();
+                    menuProjectionAnchorValid = false;
                     // Keep an eligible last visible menu quad only until
                     // the first actual stereo projection or the short deadline.
                     awaitingFirstGameplayStereo = true;
@@ -4167,6 +4154,10 @@ int main(int argc, char** argv)
             };
             bool layerReady = false;
             bool intentionalMonoProjection = false;
+            bool theaterBlocked = presentation == OutRunVR::PresentationTheater &&
+                fs.shouldRender == XR_TRUE;
+            bool theaterSampled = false, theaterCandidate = false;
+            std::uint32_t theaterState = 0xffffffffu;
             const char* finalLayerKind = "none";
             const char* candidateRejectReason = "not-evaluated";
             std::uint32_t candidateGameFrameId = 0;
@@ -4912,7 +4903,46 @@ int main(int argc, char** argv)
                             OutRunVR::PresentationTheater &&
                         (menuMirrorFrame.flags &
                             OutRunVR::RenderFramePresentInFlight) == 0;
-                    if (capture.available &&
+                    // One sample per real theater entry, not per capture,
+                    // scale, title/selector, cached frame or stereo grace tick.
+                    // Do not use startupBasisPending(): a committed F10 needs
+                    // a visible LOCAL submission before the IPC ID can clear.
+                    {
+                        using namespace OutRunVrR26RecenterHardening;
+                        theaterState = clientGameState;
+                        constexpr auto trackedHead = R45MenuAnchorFlags |
+                            XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT | XR_SPACE_LOCATION_POSITION_TRACKED_BIT;
+                        const auto trackedViews = neededViews |
+                            XR_VIEW_STATE_ORIENTATION_TRACKED_BIT | XR_VIEW_STATE_POSITION_TRACKED_BIT;
+                        const bool manual = PendingGameRequestId.load(std::memory_order_acquire) != 0;
+                        const bool ready = running && !exitRequested && state == XR_SESSION_STATE_FOCUSED &&
+                            fs.shouldRender == XR_TRUE && fs.predictedDisplayTime > 0 &&
+                            waitResult == XR_SUCCESS && beginResult == XR_SUCCESS &&
+                            headResult == XR_SUCCESS && viewsResult == XR_SUCCESS && vc == 2 &&
+                            (head.locationFlags & trackedHead) == trackedHead &&
+                            (vs.viewStateFlags & trackedViews) == trackedViews &&
+                            session == OutRunVrFinalTest::Session && localSpace == OutRunVrFinalTest::LocalSpace &&
+                            !PendingFocusRecenter && !PendingApplicationRecenter.load(std::memory_order_acquire) &&
+                            (!manual || ApplicationRecenterAppliedForPendingGameRequest()) &&
+                            (pendingReferenceSpaceChanges.empty() || menuProjectionAnchorValid);
+                        const bool liveMenu = requestedPresentation == OutRunVR::PresentationTheater &&
+                            OutRunVrTheaterCenter::IsMenu(clientGameState) &&
+                            publishedClientPid == gamePid && gamePid != 0 && capture.available && capture.fresh &&
+                            (!haveMenuOwner || (haveMenuMirrorFrame && menuMirrorFrame.clientPid == gamePid));
+                        theaterBlocked = !theaterCenter.Prepare(localSpace,
+                            ApplicationSpaceGeneration.load(std::memory_order_acquire),
+                            refreshMenuAnchorAfterLocate, ready, manual, liveMenu, head.pose);
+                        if (!theaterBlocked)
+                        {
+                            theaterCenter.Bind(compositor);
+                            theaterSampled = theaterCenter.sampled;
+                            theaterCandidate = theaterCenter.candidate;
+                            menuProjectionAnchor = theaterCenter.center;
+                            menuProjectionAnchorValid = true;
+                            refreshMenuAnchorAfterLocate = false;
+                        }
+                    }
+                    if (!theaterBlocked && capture.available &&
                         R23RenderTheater(
                             compositor, viewSpace, localSpace,
                             fs.predictedDisplayTime, quad, false,
@@ -4960,7 +4990,11 @@ int main(int argc, char** argv)
                 (spatialCachesInvalidatedThisFrame ||
                  (awaitingFirstGameplayStereo && startupBasisPending()));
             if (emptyStartup) finalLayerKind = "direct-empty-spatial-change";
-            const XrResult endResult = emptyStartup
+            // A zero layer sent through normal R26/R24 may be rebuilt
+            // with a stale or untracked anchor. Keep ACK retirement but
+            // do not let fallback bypass the theater tracking gate.
+            if (theaterBlocked) finalLayerKind = "theater-wait-tracked-local";
+            const XrResult endResult = (emptyStartup || theaterBlocked)
                 ? OutRunVrR32DirectSubmit::EndEmptyStartupFrame(session, &end)
                 : OutRunVrR32DirectSubmit::EndFrame(
                     session, &end, fs.shouldRender == XR_TRUE);
@@ -4991,8 +5025,29 @@ int main(int argc, char** argv)
                   OutRunVrFinalTest::LastSubmittedInLocal, actualFinalLayerKind == finalLayerKind,
                   actualSubmittedFrameId, actualSubmittedSourceKind },
                 menuQuadCandidate, bootstrapQuadHeld);
+            const bool primaryTheaterReceipt = presentation == OutRunVR::PresentationTheater &&
+                layerReady && endResult == XR_SUCCESS && submissionSerialAfter == submissionSerialBefore + 1 &&
+                actualSubmittedLayer && OutRunVrFinalTest::LastSubmittedInLocal &&
+                finalLayerKind == actualFinalLayerKind;
+            theaterCenter.Finish(primaryTheaterReceipt);
             if (fieldHost)
             {
+                if (theaterSampled || theaterBlocked != theaterWaiting)
+                {
+                    theaterWaiting = theaterBlocked;
+                    const bool fallback = finalAfter.anchoredLocal != finalBefore.anchoredLocal;
+                    const bool submitted = primaryTheaterReceipt ||
+                        (fallback && endResult == XR_SUCCESS && actualSubmittedLayer &&
+                         submissionSerialAfter == submissionSerialBefore + 1 &&
+                         OutRunVrFinalTest::LastSubmittedInLocal);
+                    const auto pose = !submitted ? XrPosef{} : (primaryTheaterReceipt ? quad.pose :
+                        OutRunVrTheaterCenter::Plane(theaterCenter.center, 1.5f));
+                    fieldHost.Row("theater_center", fs.predictedDisplayTime, hostSequence,
+                        theaterState, theaterCenter.generation, theaterCenter.returning,
+                        theaterBlocked, theaterSampled, theaterCandidate, actualFinalLayerKind,
+                        submitted, pose.position.x, pose.position.y, pose.position.z,
+                        pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w);
+                }
                 fieldHost.StartHandoff(requestedPresentation == OutRunVR::PresentationGameplay,
                     fs.predictedDisplayTime,hostSequence,static_cast<unsigned>(requestedPresentation),
                     static_cast<unsigned>(presentation),fs.shouldRender,

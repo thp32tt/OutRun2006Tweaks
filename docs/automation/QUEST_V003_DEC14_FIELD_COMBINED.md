@@ -8,6 +8,7 @@
 - 게임 창이 활성화된 실제 VR 주행에서만 동작하며, 메뉴와 F11을 열었을 때는 동작하지 않습니다. 기본 `UseNewInput=true` 경로에서 지원합니다.
 - 메뉴에서 첫 입체 주행 화면으로 넘어갈 때, 직전 정상 메뉴 화면을 최대 0.5초만 유지하도록 바꿨습니다. 새 주행 화면이 준비되는 즉시 전환합니다. 헤드셋을 벗거나 기준점이 바뀌면 이전 화면을 재사용하지 않습니다.
 - 출발 하늘이 확인된 두 렌더 경로를 번갈아 쓰지 않도록, 정상적인 셰이더와 현재 자세가 확인된 하늘만 같은 양안 회전 경로에 남깁니다. 모의 재현은 통과했고 실제 Quest 화면은 아직 확인하지 못했습니다. 출발 카운트다운과 첫 주행에서 깜빡이면 종료 후 `FieldDiag` 아래 같은 실행 폴더의 `field-game.log`, `field-host.log`만 보내 주세요. 두 로그에는 헤드셋 자세 값이 일부 들어갑니다.
+- 시어터는 게임 첫 실행과 레이스에서 돌아올 때, 추적이 유효해진 첫 정면을 한 번만 잡습니다. 고개를 돌려도 화면이 따라오지 않아야 합니다. 주행 화면·운전석 설정 및 수동 리센터는 그대로입니다. 이 두 시점은 우선 수동 리센터를 누르지 않고 확인해 주세요.
 - 일반 모드로만 플레이할 때는 기존 `Start-OutRun.cmd`를 사용하면 이번 하늘 진단 기록은 켜지지 않습니다. 실제 Quest 실기 검증 전입니다.
 
 Engineering checkpoint: `QUEST-V003-COCKPIT-HOTKEYS-20261214`. Native `ChangeView` from 0→2→1→0; transition snapshots remain owned by the game. Read up to two confirmed native edges; do not mutate destination camera memory or input outside this action. Portable fixture checks restore from either non-cockpit view, physical input priority, overlay/focus, ignored pulses, and bounded signed seat trims.
