@@ -7,7 +7,7 @@
   "base": "7540d485531bf5781a35df557f71f40755508d4e",
   "branch": "vr-quest-cockpit-v2-dec14-r41-retire",
   "lane": "v0.03 R26+HUD general only; XR host DirectGPU skipped-slot retirement and matching field launcher",
-  "attempt": 2,
+  "attempt": 3,
   "checkpoint": "C3",
   "cause": "At START the first stable direct pair became lastProcessedStereoFrame without display or retirement; STOPPING/LOCAL invalidation and theater could also advance past unacknowledged pairs. R41 one-shot skip publication lost ownership after a rejected mapping/write. A delayed stable snapshot may include pairs submitted after the transition, particularly when the earlier latest row was mono or unstable.",
   "change": "Preserve START eligibility; drain only stable discarded direct pairs at explicit boundaries. Re-prove exact pinned physical slot, frame, generation, run, PID and R32 EVENT ownership before each retry. Independent CMD guards verify both components and source record, live processes and AC marker isolation. No release, tags, game content, shader policy, cockpit controls or XR pose-policy changes. Preserve the R9 Present QPC boundary so delayed retirement cannot spend subsequent frames.",
@@ -20,5 +20,6 @@
   "RUNTIME_VALIDATION": "UNTESTED",
   "nextAction": "Verify both workflow conclusions and overlay at this exact commit. On a clean v0.03 copy observe START, repeated theater returns, tracking loss/return and manual F12. Correlate final direct_retirement row: released, deferred attempts, retries, pending slot mask, closed discard windows, pending snapshot. Do not infer a sky-flicker fix or headset acceptance from synchronization results.",
   "rollback": "Re-extract the entire previously tested 7540d485 overlay into its own clean v0.03 copy. Do not mix hosts, DLLs, launchers or manifests.",
-  "supersedes": "91abf86b188ff8119020c6ef7de0a37d9e7ccec5"
+  "supersedes": "4aeb2f48616962b0e88d6260d71767585e8038d0",
+  "launcherRegression": "91abf86b Windows job 151289016184: the staged path passed negative controls but positive/return-code validation stopped with diagnostic directory failure. Preserve the general-only 6-file pairing guard, create a fresh relative session with atomic bounded collision handling, and deliberately repeat an identical RANDOM value under a Korean/metacharacter path in both native fixtures and the exact staged overlay. Do not conflate this with the transport fix."
 }

@@ -37,17 +37,29 @@ for /f "tokens=1 delims=," %%P in ('%SystemRoot%\System32\tasklist.exe /NH /FO C
     if /I "%%~P"=="cmd.exe" set "FIELD_TASKLIST_OK=1"
 )
 if not defined FIELD_TASKLIST_OK goto :tasklist_failed
-set "OUTRUN_VR_FIELD_DIAG_DIR=%~dp0FieldDiag\run-%RANDOM%-%RANDOM%-%RANDOM%"
-mkdir "%OUTRUN_VR_FIELD_DIAG_DIR%" 2>nul
-if errorlevel 1 goto :mkdir_failed
+rem Separate CMD processes can start with identical random sequences. An
+rem existing run is never reused. Use relative paths for all file operations.
+set "FIELD_PREFIX=FieldDiag\run-%RANDOM%-%RANDOM%-%RANDOM%"
+set "FIELD_ATTEMPT=0"
+:reserve_session
+set /a FIELD_ATTEMPT+=1 >nul
+if %FIELD_ATTEMPT% GTR 64 goto :mkdir_failed
+set "FIELD_SESSION=%FIELD_PREFIX%-%FIELD_ATTEMPT%"
+if exist "%FIELD_SESSION%" goto :reserve_session
+mkdir "%FIELD_SESSION%" 2>nul
+if errorlevel 1 (
+    if exist "%FIELD_SESSION%" goto :reserve_session
+    goto :mkdir_failed
+)
+set "OUTRUN_VR_FIELD_DIAG_DIR=%~dp0%FIELD_SESSION%"
 set "OUTRUN_VR_FIELD_DIAG=1"
-set "OUTRUN_VR_FIELD_RECEIPT=%OUTRUN_VR_FIELD_DIAG_DIR%\launcher.txt"
+set "OUTRUN_VR_FIELD_RECEIPT=%FIELD_SESSION%\launcher.txt"
 >"%OUTRUN_VR_FIELD_RECEIPT%" echo status=START_REQUESTED
-if errorlevel 1 goto :mkdir_failed
+if errorlevel 1 goto :receipt_failed
 >>"%OUTRUN_VR_FIELD_RECEIPT%" echo status=PAIR_VERIFIED
-if errorlevel 1 goto :mkdir_failed
+if errorlevel 1 goto :receipt_failed
 type "SOURCE_SHA.txt" >>"%OUTRUN_VR_FIELD_RECEIPT%"
-if errorlevel 1 goto :mkdir_failed
+if errorlevel 1 goto :receipt_failed
 echo.
 echo Test one race: countdown, take the headset off and put it back on during the race,
 echo then check the sky at the next transition and at the finish.
@@ -94,6 +106,9 @@ echo Windows could not check running games and hosts. Nothing was started.
 goto :failed
 :already_running
 echo Close the running game and VR host before diagnostic launch. Nothing was stopped.
+goto :failed
+:receipt_failed
+echo Could not write launcher.txt in the new diagnostic folder.
 goto :failed
 :mkdir_failed
 echo Could not create the diagnostic directory. Use a writable v0.03 game copy.

@@ -6,7 +6,7 @@ for component in ("OR2006C2C.exe", "dinput8.dll", "outrun-vr-host.exe", "Start-O
     assert component in launcher, component
 for clause in ('DisableDelayedExpansion', 'pushd "%~dp0"',
                'set "OUTRUN_VR_FIELD_DIAG=1"', 'set "OUTRUN_VR_FIELD_DIAG_DIR=',
-               r'call ".\Start-OutRun.cmd" vr', 'mkdir', 'if errorlevel 1 goto :mkdir_failed',
+               r'call ".\Start-OutRun.cmd" vr', 'mkdir', 'if errorlevel 1 goto :receipt_failed', 'goto :mkdir_failed', 'goto :reserve_session',
                'field-game.log', 'field-host.log', 'tasklist'):
     assert clause in launcher, clause
 assert launcher.index('mkdir') < launcher.index('set "OUTRUN_VR_FIELD_DIAG=1"') < launcher.index(r'call ".\Start-OutRun.cmd" vr')

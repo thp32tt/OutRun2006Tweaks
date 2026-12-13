@@ -135,6 +135,14 @@ jobs:
           (fixture/'SHA256SUMS.txt').write_bytes(''.join(
               hashlib.sha256((fixture/name).read_bytes()).hexdigest() + '  ' + name + '\r\n'
               for name in ('dinput8.dll', 'outrun-vr-host.exe', 'SOURCE_SHA.txt')).encode('ascii'))
+          # Exercise mixed-pair, active process and repeated-session guards
+          # here too. The full build repeats check() with the exact DLL/host.
+          sys.path.insert(0, str(source/'tools'))
+          from test_v003_field_package import check
+          paired = {n:(fixture/n).read_bytes() for n in (
+              'dinput8.dll','outrun-vr-host.exe','RUN-V003-FIELD-DIAG.cmd','SOURCE_SHA.txt','SHA256SUMS.txt')}
+          with tempfile.TemporaryDirectory(dir=root) as scratch:
+              check(paired, os.environ['GITHUB_SHA'], Path(scratch))
           before = {p.name:p.read_bytes() for p in fixture.iterdir()}
           sessions = set()
           for route, expected in [('prewarm','prewarm'), ('no-powershell','native-fallback')]:

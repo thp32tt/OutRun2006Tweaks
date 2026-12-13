@@ -86,11 +86,14 @@ def check(images, sha, parent):
                 proc.communicate(b'exit\r\n', timeout=10)
 
     before = {p.name: p.read_bytes() for p in root.iterdir()}
+    # Same-seed launches (or a defined RANDOM environment variable) must not
+    # overwrite the previous session or fail because its directory exists.
+    env['RANDOM'] = '5173'
     seen = set()
     for code in (0, 17):
         env['QA_RC'] = str(code)
         r = run()
-        assert r.returncode == int(code != 0) and marker.is_file(), (r.returncode, r.stdout)
+        assert r.returncode == int(code != 0) and marker.is_file(), (code, r.returncode, marker.exists(), sorted(p.name for p in out.glob('run-*')), r.stdout)
         marker.unlink()
         new, = set(out.glob('run-*')) - seen
         seen.add(new)
