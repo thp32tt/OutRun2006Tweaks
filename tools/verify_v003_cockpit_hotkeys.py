@@ -24,6 +24,7 @@ int GetForegroundWindow() { return 1; }
 DWORD front=7;
 DWORD GetWindowThreadProcessId(int,DWORD* pid) {return *pid=front;}
 DWORD GetCurrentProcessId() {return 7;}
+struct InputState {}; // existing input_manager.hpp type in Windows PCH context
 struct EvWorkCamera { char cam_mode_34A=0; };
 enum { STATE_START=13,STATE_GAME=16 };
 namespace Game {

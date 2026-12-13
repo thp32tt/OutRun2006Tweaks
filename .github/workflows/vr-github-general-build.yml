@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/vr-github-general-build.yml'
       - 'src/hooks_graphics.cpp'
+      - 'src/input_manager.cpp'
+      - 'src/input_manager.hpp'
+      - 'src/vr/game/v003_cockpit_hotkeys.hpp'
       - 'src/overlay/settings_ui.cpp'
       - 'src/plugin.hpp'
       - 'src/vr/game/quest_cockpit_v2_passenger_event.hpp'

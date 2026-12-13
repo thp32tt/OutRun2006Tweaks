@@ -128,7 +128,7 @@ void InputManager::init(HWND hwnd)
 void InputManager::applyVrCockpitHotkeys()
 {
 	using namespace OutRunVR::CockpitKeys;
-	static InputState state;
+	static OutRunVR::CockpitKeys::InputState state;
 	static const EvWorkCamera* priorCamera=nullptr;
 	const bool enabled=Settings::VREnabled && Settings::VRQuestCockpitV2Enabled &&
 		Settings::VRQuestCockpitV2Hotkeys;
