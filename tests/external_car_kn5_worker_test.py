@@ -70,6 +70,36 @@ namespace OutRunVR::AcDebug {
 }
 static unsigned reads=0,configs=0;
 static fs::path game,pathRead;
+static std::uint64_t bodyBytesRead=0,lastRange=0;
+static bool failPicture=false;
+// Only the native handle is replaced. The worker, bounded range selection,
+// DDS lookup, hierarchy and publication still use the production reader.
+namespace OutRunVR::DinoSidecar::Kn5Source {
+class BodyFile {
+    std::ifstream stream;
+    std::uint64_t size=0;
+    static bool ReadAt(void* owner,std::uint64_t pos,std::uint8_t* to,std::size_t n){
+        assert(std::this_thread::get_id()!=caller);
+        auto& f=*static_cast<BodyFile*>(owner);
+        assert(pos<=f.size&&n<=f.size-pos);
+        lastRange=(std::max)(lastRange,pos);
+        bodyBytesRead+=n;
+        if(failPicture && n==136)return false;
+        f.stream.seekg(static_cast<std::streamoff>(pos));
+        return bool(f.stream.read(reinterpret_cast<char*>(to),static_cast<std::streamsize>(n)));
+    }
+public:
+    bool Open(const fs::path& p){
+        assert(std::this_thread::get_id()!=caller);
+        ++reads;pathRead=p;bodyBytesRead=lastRange=0;
+        stream.open(p,std::ios::binary|std::ios::ate);
+        if(!stream||stream.tellg()<std::streampos{36})return false;
+        size=static_cast<std::uint64_t>(stream.tellg());
+        return true;
+    }
+    Kn5Detail::Input Source(){return {size,this,&ReadAt};}
+};
+}
 ''' + gpu[gpu.index("template<std::size_t N>\ninline const wchar_t* Kn5LaunchValue"):gpu.index("enum class FerrariModelSlot")] + r'''
 ''' + fixtures + r'''
 enum class SidecarRole {Vehicle,DashboardOverlay};
@@ -127,7 +157,7 @@ struct Owner {
         const unsigned events=OutRunVR::AcDebug::calls;
         assert(loaded_==success&&modelBoundsReady_==success);
         assert(std::string(SourceName())==(kn5?"KN5":"OVC"));
-        if(reason)assert(cpuLoadFailure_==reason);
+        if(reason && cpuLoadFailure_!=reason){std::cerr<<cpuLoadFailure_<<" != "<<reason<<"\n";assert(false);}
         assert((preparation_==Preparation::CpuReady)==success);
         const auto old=reads,oldConfigs=configs;
         for(int i=0;i<50;++i)assert(EnsureLoaded()==success);
@@ -153,8 +183,32 @@ int main(int argc,char** argv){
     save(file,Make());Owner bad;bad.check(false,true,"KN5_SIGNATURE");
     assert(reads==1&&pathRead==file);
     fs::resize_file(file,MaxSidecarBytes+1u);
-    Owner largeBody;largeBody.check(false,true,"KN5_BODY_TOO_LARGE_BYTES_134217729_MAX_134217728");
+    Owner largeBody;largeBody.check(false,true,"KN5_SIGNATURE");
     assert(reads==1&&pathRead==file);
+    // Unused embedded images exceed the historical file-size cap. Place the
+    // real materials, referenced DDS and geometry beyond those ranges.
+    auto saveLarge=[](const fs::path& p,const Fixture& f,bool over4GiB){
+        Bytes head(f.b.begin(),f.b.begin()+f.textures);
+        const auto imageCount=U32(f.b.data()+f.textures);
+        put(head,imageCount+(over4GiB?2u:1u));
+        std::ofstream stream(p,std::ios::binary);
+        for(unsigned i=0;i<(over4GiB?2u:1u);++i){
+            put(head,0);name(head,"unused"+std::to_string(i)+".dds");
+            const unsigned extent=over4GiB?0x80000003u:134217729u;
+            put(head,extent);
+            stream.write(reinterpret_cast<const char*>(head.data()),head.size());
+            stream.seekp(extent,std::ios::cur);
+            head.clear();
+        }
+        stream.write(reinterpret_cast<const char*>(f.b.data()+f.textures+4),f.b.size()-f.textures-4);
+        assert(stream.good());
+    };
+    saveLarge(file,fixture,false);
+    Owner bigKn5;bigKn5.check(true,true);assert(reads==1&&pathRead==file);
+    assert(bigKn5.cpu_.textures.at(0).dds.at(128)==0x55);
+    assert(bigKn5.cpu_.dashboardBindings.size()==2);
+    assert(bodyBytesRead<100000 && lastRange>MaxSidecarBytes);
+    std::cout<<"KN5_LARGE_STREAM_PASS live="<<fs::file_size(file)<<" bytes\n";
     fs::resize_file(file,35u);
     Owner shortFile;shortFile.check(false,true,"KN5_MISSING_OR_READ_FAILED");
     auto high=fixture.b;
@@ -242,7 +296,24 @@ int main(int argc,char** argv){
         assert(reads==1&&configs==1&&pathRead==mapped/"Car_A.kn5"&&current.cpu_.acVisual);
         Owner conflict;conflict.selectedCarId_=(id+1u)%30u;conflict.rejected();
     }
-    selectedSlot=L"2";selectedCar=L"Car_A";selectedSkin=L"Rosso Corsa";
+    selectedSlot=L"2";selectedCar=L"Car_A";
+    const auto large=mapped/"Car_A.kn5";
+    saveLarge(large,VisualFixture(6),true);
+    Owner wide;wide.check(true,true);
+    assert(reads==1&&wide.cpu_.acVisual&&wide.cpu_.meshes.size()>=4);
+    assert(bodyBytesRead<150000&&lastRange>0xffffffffull);
+    const auto diffuse=wide.cpu_.acMaterials.at(wide.cpu_.meshes[0].material).diffuse;
+    assert(wide.cpu_.textures.at(diffuse).dds.at(128)==0x55);
+    std::cout<<"KN5_LARGE_STREAM_PASS visual="<<fs::file_size(large)
+             <<" read="<<bodyBytesRead<<" highOffset="<<lastRange<<"\n";
+    failPicture=true;
+    Owner ioFailure;ioFailure.check(false,true,"KN5_RANGE_READ_FAILED");
+    failPicture=false;
+    fs::resize_file(large,fs::file_size(large)-1);
+    Owner truncated;truncated.check(false,true,"KN5_TRUNCATED");
+    assert(truncated.cpu_.meshes.empty() && truncated.cpu_.textures.empty());
+    save(large,VisualFixture(6).b);
+    selectedSkin=L"Rosso Corsa";
     Owner badSkin;badSkin.check(false,true);
     assert(badSkin.cpuLoadFailure_=="KN5_SKINS_DIRECTORY_INVALID");
     fs::create_directories(mapped/"skins"/"Rosso Corsa");

@@ -485,16 +485,12 @@ class GpuOwner final {
                         };
                         if(kn5&&!ResolveAssettoKn5(pathCopy,body,config,result.error,readAsset,launch))
                             return result;
-                        const std::wstring source=kn5?body.wstring():pathCopy;
-                        std::uint64_t observedBytes=0;
-                        if(!ReadFile(source.c_str(),bytes,kn5,36u,MaxSidecarBytes,kn5?&observedBytes:nullptr)) {
-                            if(kn5&&observedBytes>MaxSidecarBytes)
-                                result.error="KN5_BODY_TOO_LARGE_BYTES_"+std::to_string(observedBytes)+
-                                             "_MAX_"+std::to_string(MaxSidecarBytes);
-                            else result.error=kn5?"KN5_MISSING_OR_READ_FAILED":"OVC_MISSING_OR_READ_FAILED";
-                            return result;
-                        }
                         if(kn5){
+                            Kn5Source::BodyFile input;
+                            if(!input.Open(body)){
+                                result.error="KN5_MISSING_OR_READ_FAILED";
+                                return result;
+                            }
                             if(launch.kind==Kn5Source::Kind::Manager){
                                 Kn5Skin::Index index;
                                 if(!Kn5Skin::Open(body.parent_path(),launch.skin.data(),index,result.error))
@@ -508,16 +504,19 @@ class GpuOwner final {
                                     default:return Kn5OverrideResult::Rejected;
                                     }
                                 };
-                                if(!ParseExternalKn5Visual(bytes.data(),bytes.size(),result.model,
-                                                          result.error,config,override))
+                                if(!ParseExternalKn5Stream(input.Source(),result.model,
+                                                          result.error,config,&override))
                                     return result;
-                            }else if(!ParseExternalKn5(bytes.data(),bytes.size(),result.model,result.error,config))
+                            }else if(!ParseExternalKn5Stream(input.Source(),result.model,result.error,config))
                                 return result;
                             const auto& gauges=result.model.dashboardBindings;
                             if(DashboardNeedleMask(gauges.data(),gauges.size())!=DashboardBothNeedles){
                                 result.error="KN5_GAUGE_MISSING_BINDINGS";
                                 return result;
                             }
+                        }else if(!ReadFile(pathCopy.c_str(),bytes,false)){
+                            result.error="OVC_MISSING_OR_READ_FAILED";
+                            return result;
                         }else if(!Parse(bytes.data(),bytes.size(),result.model,result.error))
                             return result;
                     }

@@ -42,15 +42,52 @@ using Kn5TextureOverride=std::function<Kn5OverrideResult(
     std::string_view,std::vector<std::uint8_t>&,std::string&)>;
 namespace Kn5Detail {
 
-// Never advance before validating the entire field, including on x86.
+// A KN5 is a container, not an upload. Its aggregate byte length must
+// never be narrowed to a 32-bit buffer length. ReadAt is synchronous on
+// the CPU worker; no pointer to the input survives a parse.
+struct Input {
+    using ReadAt=bool(*)(void*,std::uint64_t,std::uint8_t*,std::size_t);
+    std::uint64_t length=0;
+    void* context=nullptr;
+    ReadAt readAt=nullptr;
+};
+// Validate each range before advancing, including on x86. Only small
+// fields share a sliding window. VB, IB and referenced picture lifetimes
+// are independent, so one lookup cannot invalidate the next one.
 struct Reader {
-    const std::uint8_t* cursor;
-    std::size_t left;
-    const std::uint8_t* take(std::size_t n) {
+    const std::uint8_t* memory=nullptr;
+    Input file{};
+    std::uint64_t left=0;
+    std::vector<std::uint8_t> window{};
+    std::uint64_t start=0;
+    std::size_t valid=0;
+    Reader(const std::uint8_t* bytes,std::size_t n):memory(bytes),file{n},left(n){}
+    explicit Reader(Input source):file(source),left(file.length),window(65536u){}
+    std::uint64_t skip(std::size_t n) {
         Check(n<=left,"KN5_TRUNCATED");
-        const auto* p=cursor;
-        cursor+=n;left-=n;
-        return p;
+        const auto pos=file.length-left;
+        left-=n;
+        return pos;
+    }
+    const std::uint8_t* range(std::uint64_t pos,std::size_t n,
+                             std::vector<std::uint8_t>& storage) const {
+        Check(pos<=file.length && n<=file.length-pos,"KN5_TRUNCATED");
+        if(memory)return memory+static_cast<std::size_t>(pos);
+        storage.resize(n);
+        Check(!n || file.readAt(file.context,pos,storage.data(),n),"KN5_RANGE_READ_FAILED");
+        return storage.data();
+    }
+    const std::uint8_t* take(std::size_t n) {
+        const auto pos=skip(n);
+        if(memory)return memory+static_cast<std::size_t>(pos);
+        Check(n<=window.size(),"KN5_FIELD_SIZE");
+        if(pos<start || pos-start>valid || n>valid-(pos-start)) {
+            start=pos;
+            valid=static_cast<std::size_t>((std::min)(file.length-pos,
+                                                    std::uint64_t(window.size())));
+            Check(!valid || file.readAt(file.context,pos,window.data(),valid),"KN5_RANGE_READ_FAILED");
+        }
+        return window.data()+static_cast<std::size_t>(pos-start);
     }
     unsigned word(){return U32(take(4));}
     unsigned byte(){return *take(1);}
@@ -140,7 +177,17 @@ struct Picture {
     std::size_t size;
     unsigned index=MaxMaterials;
     bool checked=false;
+    std::uint64_t offset=0;
 };
+// Largest supported ordinary 2D DDS: 4096x4096 BGRA, complete mip chain.
+// Reject a bogus multi-gigabyte selected blob before any allocation. This
+// is a decoded image envelope only; unreferenced pictures are never copied.
+inline Picture Materialize(const Reader& r,Picture p,std::vector<std::uint8_t>& scratch) {
+    constexpr std::size_t maxImageBytes=128u+4u*(4u*4096u*4096u-1u)/3u;
+    Check(p.size<=maxImageBytes,"KN5_PICTURE_ENVELOPE");
+    if(!p.data)p.data=r.range(p.offset,p.size,scratch);
+    return p;
+}
 // AC inner window A8L8 (open-ac docs/formats/assetto_corsa.md, Pictures).
 // Validate all levels before substituting the neutral glass tint. Do not
 // pass this non-colour format to the OutRun GPU uploader or accept it as paint.
@@ -367,8 +414,9 @@ class Parser {
                 // Only a referenced txDiffuse is a colour map. txMaps is
                 // NOT ORM; never reinterpret it as an OutRun material.
                 Texture t;
+                std::vector<std::uint8_t> scratch;
                 Check(p.size<=MaxGpuPayloadBytes-gpuBytes &&
-                      ReadDiffuse(p,glass,t),"KN5_UNSUPPORTED_DDS");
+                      ReadDiffuse(Materialize(r,p,scratch),glass,t),"KN5_UNSUPPORTED_DDS");
                 p.checked=true;
                 if(!glass) {
                     p.index=publish(std::move(t));
@@ -406,6 +454,8 @@ class Parser {
                 p=embedded->second;
             }
             Check(p.size>=128 && p.size<=MaxGpuPayloadBytes-gpuBytes,"KN5_VISUAL_TEXTURE_SIZE");
+            std::vector<std::uint8_t> scratch;
+            p=Materialize(r,p,scratch);
             const bool windowOnly=ValidWindowA8L8(p);
             Check(!windowOnly||window,"KN5_VISUAL_A8L8_WINDOW_ONLY");
             Texture t;
@@ -453,7 +503,8 @@ class Parser {
             r.word(); // KN5's in-use metadata, not a file location.
             auto key=r.token();
             const auto bytes=r.word();
-            const Picture picture{r.take(bytes),bytes};
+            Picture picture{nullptr,bytes};
+            picture.offset=r.skip(bytes);
             Check(!key.empty() && pictures.emplace(std::move(key),picture).second,
                   "KN5_PICTURE_ID");
         }
@@ -537,10 +588,14 @@ class Parser {
             }
         }
         const auto n=r.count(65535);
-        const auto* vb=r.take(std::size_t(n)*(skin?76u:44u));
+        const auto vertexBytes=std::size_t(n)*(skin?76u:44u);
+        const auto vertexOffset=r.skip(vertexBytes);
         const auto count=r.count(MaxTriangles*3u);
         Check(count%3==0,"KN5_PARTIAL_TRIANGLE");
-        const auto* ib=r.take(std::size_t(count)*2u);
+        const auto indexBytes=std::size_t(count)*2u;
+        const auto indexOffset=r.skip(indexBytes);
+        std::vector<std::uint8_t> rawIndices;
+        const auto* ib=r.range(indexOffset,indexBytes,rawIndices);
         for(unsigned j=0;j<count;++j)
             Check(U16(ib+j*2u)<n,"KN5_INDEX");
         const auto id=r.word();
@@ -555,6 +610,8 @@ class Parser {
             renderable=r.flag();
         }
         if(!active || !visible || !renderable || mat.broken || lodIn>0.f)return;
+        std::vector<std::uint8_t> rawVertices;
+        const auto* vb=r.range(vertexOffset,vertexBytes,rawVertices);
         if(skin){
             if(!overrides)throw Rejection{"KN5_VISIBLE_SKINNED_MESH"};
             if(!part)throw Rejection{"KN5_VISIBLE_SKINNED_MESH: "+DiagnosticId(name)};
@@ -617,6 +674,7 @@ class Parser {
 public:
     Parser(const std::uint8_t* bytes,std::size_t size,const Kn5TextureOverride* source=nullptr)
         :r{bytes,size},overrides(source){}
+    Parser(Input input,const Kn5TextureOverride* source):r(input),overrides(source){}
     Model read(Kn5Gauges::Profile* profile=nullptr) {
         gauges=profile;
         Check(std::memcmp(r.take(6),"sc6969",6)==0,"KN5_SIGNATURE");
@@ -654,12 +712,30 @@ public:
 };
 } // namespace Kn5Detail
 
+// Live KN5 path. Overrides == nullptr retains the non-manager F50 route.
+// Keep out transactional even if a later seek encounters truncated data.
+inline bool ParseExternalKn5Stream(Kn5Detail::Input source,Model& out,
+                                   std::string& failure,const Kn5DataFiles& files,
+                                   const Kn5TextureOverride* overrides=nullptr) {
+    try {
+        Kn5Detail::Check(source.readAt && source.length>=10,"KN5_FILE_SIZE");
+        Kn5Gauges::Profile profile(files);
+        out=Kn5Detail::Parser(source,overrides).read(&profile);
+        failure.clear();
+        return true;
+    } catch(const Kn5Detail::Rejection& e) {
+        failure=e.reason;
+    } catch(...) {
+        failure="KN5_RESOURCE";
+    }
+    return false;
+}
 // Transactional: bytes are borrowed only for this call. Never publish a
 // partially parsed car or keep references into the caller's input buffer.
 inline bool ParseExternalKn5(const std::uint8_t* bytes,std::size_t size,
                              Model& out,std::string& failure) {
     try {
-        Kn5Detail::Check(bytes && size>=10 && size<=MaxSidecarBytes,"KN5_FILE_SIZE");
+        Kn5Detail::Check(bytes && size>=10,"KN5_FILE_SIZE");
         out=Kn5Detail::Parser(bytes,size).read();
         failure.clear();
         return true;
@@ -675,7 +751,7 @@ inline bool ParseExternalKn5(const std::uint8_t* bytes,std::size_t size,
 inline bool ParseExternalKn5(const std::uint8_t* bytes,std::size_t size,
                              Model& out,std::string& failure,const Kn5DataFiles& files) {
     try {
-        Kn5Detail::Check(bytes && size>=10 && size<=MaxSidecarBytes,"KN5_FILE_SIZE");
+        Kn5Detail::Check(bytes && size>=10,"KN5_FILE_SIZE");
         Kn5Gauges::Profile profile(files);
         out=Kn5Detail::Parser(bytes,size).read(&profile);
         failure.clear();
@@ -693,7 +769,7 @@ inline bool ParseExternalKn5Visual(const std::uint8_t* bytes,std::size_t size,
                                    Model& out,std::string& failure,const Kn5DataFiles& files,
                                    const Kn5TextureOverride& overrides={}) {
     try {
-        Kn5Detail::Check(bytes && size>=10 && size<=MaxSidecarBytes,"KN5_FILE_SIZE");
+        Kn5Detail::Check(bytes && size>=10,"KN5_FILE_SIZE");
         Kn5Gauges::Profile profile(files);
         out=Kn5Detail::Parser(bytes,size,&overrides).read(&profile);
         failure.clear();
