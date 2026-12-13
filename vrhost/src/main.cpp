@@ -34,6 +34,7 @@
 #include "runtime/host_terminal_recovery.hpp"
 #include "runtime/projection_pair_pipeline.hpp"
 #include "runtime/primary_projection_pixels.hpp"
+#include "runtime/startup_menu_quad.hpp"
 
 static bool OutRunVrParseBool(const wchar_t* text, bool fallback) noexcept
 {
@@ -105,10 +106,11 @@ namespace
         if (p) { p->Release(); p = nullptr; }
     }
 
-    void CheckXr(XrResult r, const char* what)
+    XrResult CheckXr(XrResult r, const char* what)
     {
         if (XR_FAILED(r))
             throw std::runtime_error(std::string(what) + " failed, XrResult=" + std::to_string(r));
+        return r;
     }
 
     void CheckHr(HRESULT r, const char* what)
@@ -1166,6 +1168,7 @@ namespace
         XrSwapchain handle = XR_NULL_HANDLE;
         std::uint32_t width = 0, height = 0, arraySize = 1;
         DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
+        OutRunVrStartupQuad::ImageReceipt imageReceipt{};
         std::vector<XrSwapchainImageD3D11KHR> images;
         std::vector<std::array<ID3D11RenderTargetView*, 2>> rtvs;
 
@@ -2190,6 +2193,8 @@ namespace
             // An acquire rejection above leaves the last released pair intact.
             if (XR_SUCCEEDED(acquired) && &s == &projection_)
                 OutRunVrPrimaryProjection::Pixels<XrSwapchain>.BeginWrite();
+            if (XR_SUCCEEDED(acquired) && &s == &theater_)
+                s.imageReceipt.Acquired();
             CheckImageResult(acquired, "xrAcquireSwapchainImage");
             XrSwapchainImageWaitInfo wi{ XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO };
             wi.timeout = XR_INFINITE_DURATION;
@@ -2200,6 +2205,7 @@ namespace
         {
             XrSwapchainImageReleaseInfo ri{ XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO };
             CheckImageResult(xrReleaseSwapchainImage(s.handle, &ri), "xrReleaseSwapchainImage");
+            if (&s == &theater_) s.imageReceipt.Released();
         }
 
         void CreateShaders()

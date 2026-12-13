@@ -1,3 +1,9 @@
+# 2026-12-14 v0.03 direct START layer gap (separate from world sky rendering)
+
+User-tested 199b23f field-host pose samples: LOCAL theater quad → direct-only with shouldRender=1 and layer=0 → direct stereo. Samples do not prove gap duration, HMD output, or the cause of any sky-only flicker. On 5b56c79, the old bootstrap read a projection cache never populated by R23RenderTheater. That path releases a session-owned, independent theater swapchain and submits a single LOCAL quad through R24 unchanged. The [OpenXR release contract](https://github.com/KhronosGroup/OpenXR-Docs/blob/main/specification/sources/chapters/rendering.adoc) resolves the last release of the submitted handle.
+
+Isolated host bridge: copy only a successful unmodified LOCAL quad with current serial; require a matching release, origin, focused/tracked views, PID/run, device and session. Expire at 500 ms on either clock from the last menu release, never roll the deadline. An invalid/expired direct-only START waits empty rather than entering R26 desktop recovery. No sky, 2D, FFB, input or direct slot acquisition changes. Portable C++ and actual route mocks: tools/test_v003_start_quad.py. Quest/VDXR UNTESTED. Compare sky_handoff actual layer + serial delta + first direct frame with sky_start world-eye events. Roll back via the clean 5b56c79 overlay, not mixed binaries.
+
 # 2026-12-11 QuestCockpitV2 v0.03 public feedback / isolated hotfix
 
 TASK_ID=QUEST-V003-FIELD-HOTFIX-20261211. Isolated candidate from v0.03 release SHA `2446269aa33bc3c90a2a57f36a650cdd4d4fd5d7`; do not merge/tag/public release before HMD acceptance. See [acceptance and rollback](automation/QUEST_V003_HOTFIX_TEST_20261211.md).

@@ -1,7 +1,7 @@
 name: v0.03 cockpit shortcut regression
 on:
   push:
-    branches: [vr-quest-cockpit-v2-dec14-cockpit-hotkeys, vr-quest-cockpit-v2-dec14-field-combined]
+    branches: [vr-quest-cockpit-v2-dec14-cockpit-hotkeys, vr-quest-cockpit-v2-dec14-field-combined, vr-quest-cockpit-v2-dec14-start-host-bridge]
 permissions:
   contents: read
 jobs:

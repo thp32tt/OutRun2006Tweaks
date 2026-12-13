@@ -48,6 +48,7 @@
 #include "runtime/menu_projection_slice_copy.hpp"
 #include "runtime/menu_content_aspect.hpp"
 #include "runtime/recenter_generation.hpp"
+#include "runtime/startup_menu_quad.hpp"
 #include "runtime/cadence_presented_wait.hpp"
 #include "runtime/cadence_schedule.hpp"
 #include "vr/ipc/cadence_v1.hpp"
@@ -3735,8 +3736,7 @@ int main(int argc, char** argv)
         std::uint32_t cachedProjectionFrameId = 0;
         std::uint32_t cachedProjectionPoseSequence = 0;
         ULONGLONG cachedProjectionRenderedMs = 0;
-        std::array<XrCompositionLayerProjectionView, 2>
-            cachedMenuProjectionViews{};
+        OutRunVrStartupQuad::Bridge bootstrapQuad{};
         bool cachedMenuProjectionValid = false;
         std::uint32_t cachedMenuGameState = 0xFFFFFFFFu;
         float cachedMenuScale = -1.0f;
@@ -3808,8 +3808,12 @@ int main(int argc, char** argv)
                 }
                 CheckXr(poll, "xrPollEvent");
                 if (poll != XR_SUCCESS) break; // no event payload on other statuses
+                if (event.type == XR_TYPE_EVENT_DATA_EVENTS_LOST)
+                    bootstrapQuad.Reset();
                 if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED)
                 {
+                    // A focus loss and regain may arrive in a single pump.
+                    bootstrapQuad.Reset();
                     auto* e = reinterpret_cast<XrEventDataSessionStateChanged*>(&event);
                     state = e->state;
                     if (fieldHost)
@@ -3881,7 +3885,7 @@ int main(int argc, char** argv)
             XrFrameWaitInfo wi{ XR_TYPE_FRAME_WAIT_INFO };
             XrFrameState fs{ XR_TYPE_FRAME_STATE };
             LARGE_INTEGER ws{}, we{}; QueryPerformanceCounter(&ws);
-            CheckXr(xrWaitFrame(session, &wi, &fs), "xrWaitFrame");
+            const auto waitResult = CheckXr(xrWaitFrame(session, &wi, &fs), "xrWaitFrame");
             QueryPerformanceCounter(&we);
             const double xrWaitFrameMs = timings.Ms(ws, we);
             timings.wait.Add(xrWaitFrameMs);
@@ -3954,7 +3958,8 @@ int main(int argc, char** argv)
             }
 
             XrFrameBeginInfo bi{ XR_TYPE_FRAME_BEGIN_INFO };
-            CheckXr(xrBeginFrame(session, &bi), "xrBeginFrame");
+            const auto beginResult = xrBeginFrame(session, &bi);
+            CheckXr(beginResult, "xrBeginFrame");
             // A failed automatic/explicit recenter stays pending. The one-shot
             // synthetic event may have already been consumed and a theater
             // anchor rebuilt in the OLD LOCAL. Invalidate at actual generation
@@ -3982,14 +3987,14 @@ int main(int argc, char** argv)
                 needTrackedRaceOrigin = false;
             }
             XrSpaceLocation head{ XR_TYPE_SPACE_LOCATION };
-            CheckXr(xrLocateSpace(viewSpace, localSpace, fs.predictedDisplayTime, &head), "xrLocateSpace");
+            const auto headResult = CheckXr(xrLocateSpace(viewSpace, localSpace, fs.predictedDisplayTime, &head), "xrLocateSpace");
             std::array<XrView, 2> views{}; for (auto& v : views) v = { XR_TYPE_VIEW };
             XrViewState vs{ XR_TYPE_VIEW_STATE };
             XrViewLocateInfo vl{ XR_TYPE_VIEW_LOCATE_INFO };
             vl.viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
             vl.displayTime = fs.predictedDisplayTime; vl.space = localSpace;
             std::uint32_t vc = 0;
-            CheckXr(xrLocateViews(session, &vl, &vs, 2, &vc, views.data()), "xrLocateViews");
+            const auto viewsResult = CheckXr(xrLocateViews(session, &vl, &vs, 2, &vc, views.data()), "xrLocateViews");
 
             constexpr XrSpaceLocationFlags R45MenuAnchorFlags =
                 XR_SPACE_LOCATION_ORIENTATION_VALID_BIT |
@@ -4089,8 +4094,8 @@ int main(int argc, char** argv)
                 }
                 else
                 {
-                    // Keep the last visible menu/loading projection only until
-                    // the first actual gameplay stereo projection is released.
+                    // Keep an eligible last visible menu quad only until
+                    // the first actual stereo projection or the short deadline.
                     awaitingFirstGameplayStereo = true;
                 }
                 lastPresentation = presentation;
@@ -4099,6 +4104,40 @@ int main(int argc, char** argv)
                     << ".\n";
             }
 
+            // ReferenceSpaceChanged() on a presentation switch only clears
+            // the compositor anchor. A real basis change invalidates this
+            // independent receipt even if OpenXR reuses a handle value.
+            bool menuQuadCandidate = false, bootstrapQuadHeld = false;
+            OutRunVrStartupQuad::Tick quadTick{};
+            const auto startupQuadTick = [&](const OutRunVR::SharedRenderFrameState& owner)
+            {
+                using namespace OutRunVrR26RecenterHardening;
+                constexpr auto headFlags = R45MenuAnchorFlags |
+                    XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT | XR_SPACE_LOCATION_POSITION_TRACKED_BIT;
+                const auto eyeFlags = neededViews |
+                    XR_VIEW_STATE_ORIENTATION_TRACKED_BIT | XR_VIEW_STATE_POSITION_TRACKED_BIT;
+                const bool eligible = running && !exitRequested && directTransportOnly &&
+                    state == XR_SESSION_STATE_FOCUSED && fs.shouldRender == XR_TRUE &&
+                    waitResult == XR_SUCCESS && beginResult == XR_SUCCESS &&
+                    headResult == XR_SUCCESS && viewsResult == XR_SUCCESS && vc == 2 &&
+                    (head.locationFlags & headFlags) == headFlags &&
+                    (vs.viewStateFlags & eyeFlags) == eyeFlags &&
+                    !spatialCachesInvalidatedThisFrame && pendingReferenceSpaceChanges.empty() &&
+                    !needTrackedRaceOrigin && !PendingFocusRecenter &&
+                    !PendingApplicationRecenter.load(std::memory_order_acquire) &&
+                    !PendingGameRequestId.load(std::memory_order_acquire) &&
+                    owner.clientPid == gamePid && publishedClientPid == gamePid &&
+                    session == OutRunVrFinalTest::Session && localSpace == OutRunVrFinalTest::LocalSpace &&
+                    compositor.device_ && compositor.device_ == OutRunVrFinalTest::Device &&
+                    compositor.context_ == OutRunVrFinalTest::Context &&
+                    compositor.device_->GetDeviceRemovedReason() == S_OK;
+                return OutRunVrStartupQuad::Tick{
+                    session, localSpace, compositor.theater_.handle, compositor.device_, compositor.context_,
+                    ApplicationSpaceGeneration.load(std::memory_order_acquire),
+                    compositor.captureOutputGeneration_, compositor.theater_.imageReceipt.serial,
+                    owner.clientPid, owner.reserved[OutRunVR::RenderFrameRunGenerationIndex],
+                    GetTickCount64(), fs.predictedDisplayTime, eligible};
+            };
             bool layerReady = false;
             bool intentionalMonoProjection = false;
             const char* finalLayerKind = "none";
@@ -4170,6 +4209,7 @@ int main(int argc, char** argv)
                                         frame.reserved[OutRunVR::RenderFrameRunGenerationIndex],
                                         frame.clientPid }))
                                 {
+                                    bootstrapQuad.Reset();
                                     lastProcessedStereoFrame = 0;
                                     matchedStereoValid = false;
                                     cachedProjectionValid = false;
@@ -4646,29 +4686,27 @@ int main(int argc, char** argv)
                     }
 
                     // If Gameplay was announced before a releasable stereo
-                    // projection, keep the last LOCAL-fixed menu/loading image
-                    // visible in direct-only mode. This is strictly a bootstrap
-                    // bridge; the first fresh gameplay projection disables it.
+                    // image, reuse only the exact last submitted LOCAL quad.
+                    // The theater and projection swapchains are independent;
+                    // this does not acquire, render, fetch or ACK a source.
                     if (!layerReady && directTransportOnly &&
-                        awaitingFirstGameplayStereo &&
-                        cachedMenuProjectionValid)
+                        awaitingFirstGameplayStereo && bootstrapQuad.Armed())
                     {
-                        pv = cachedMenuProjectionViews;
-                        projection.space = localSpace;
-                        projection.viewCount = 2;
-                        projection.views = pv.data();
-                        layers[0] =
-                            reinterpret_cast<const XrCompositionLayerBaseHeader*>(
-                                &projection);
-                        layerReady = true;
-                        intentionalMonoProjection = true;
-                        finalLayerKind = "gameplay-bootstrap-menu-hold";
+                        OutRunVR::SharedRenderFrameState owner{};
+                        if (renderFrames.Read(owner))
+                            quadTick = startupQuadTick(owner);
+                        if (bootstrapQuad.TryHold(quadTick,
+                            OutRunVrR23RuntimeHardening::SubmissionSerial.load(std::memory_order_acquire), quad))
+                        {
+                            layers[0] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quad);
+                            layerReady = true;
+                            bootstrapQuadHeld = true;
+                            finalLayerKind = "gameplay-bootstrap-local-quad";
+                        }
                     }
 
-                    // Never submit a zero-layer frame just because Desktop
-                    // Duplication missed the stereo grace window. VDXR can show a
-                    // solid compositor colour / severe HMD stutter even while the
-                    // desktop game keeps running normally.
+                    // Classic recovery remains separate. A direct-only miss
+                    // does not authorize a new desktop capture during START.
                     if (!layerReady && directTransportOnly)
                     {
                         finalLayerKind = "direct-only-no-classic-fallback";
@@ -4840,8 +4878,9 @@ int main(int argc, char** argv)
                     // placement and both eyes see the same centred 2D plane.
                     // This same path also covers post-race restart/title/menu.
                     OutRunVR::SharedRenderFrameState menuMirrorFrame{};
+                    const bool haveMenuOwner = renderFrames.Read(menuMirrorFrame);
                     const bool haveMenuMirrorFrame =
-                        renderFrames.Read(menuMirrorFrame) &&
+                        haveMenuOwner &&
                         menuMirrorFrame.presentationMode ==
                             OutRunVR::PresentationTheater &&
                         (menuMirrorFrame.flags &
@@ -4856,6 +4895,12 @@ int main(int argc, char** argv)
                         cachedMenuProjectionValid = false;
                         cachedMenuSourceFovValid = false;
                         cachedMenuLetterbox = currentMenuLetterbox;
+                        if (directTransportOnly && haveMenuOwner &&
+                            presentation == OutRunVR::PresentationTheater)
+                        {
+                            menuQuadCandidate = true;
+                            quadTick = startupQuadTick(menuMirrorFrame);
+                        }
                         layers[0] =
                             reinterpret_cast<const XrCompositionLayerBaseHeader*>(
                                 &quad);
@@ -4881,8 +4926,13 @@ int main(int argc, char** argv)
                 OutRunVrR23RuntimeHardening::SubmissionSerial.load(
                     std::memory_order_acquire);
             QueryPerformanceCounter(&es);
-            const XrResult endResult = OutRunVrR32DirectSubmit::EndFrame(
-                session, &end, fs.shouldRender == XR_TRUE);
+            const bool emptyStartup = !layerReady && directTransportOnly &&
+                presentation == OutRunVR::PresentationGameplay && fs.shouldRender == XR_TRUE &&
+                (awaitingFirstGameplayStereo || spatialCachesInvalidatedThisFrame);
+            const XrResult endResult = emptyStartup
+                ? OutRunVrR32DirectSubmit::EndEmptyStartupFrame(session, &end)
+                : OutRunVrR32DirectSubmit::EndFrame(
+                    session, &end, fs.shouldRender == XR_TRUE);
             QueryPerformanceCounter(&ee);
             const std::uint64_t submissionSerialAfter =
                 OutRunVrR23RuntimeHardening::SubmissionSerial.load(
@@ -4903,6 +4953,13 @@ int main(int argc, char** argv)
             const bool actualSubmittedLayer =
                 OutRunVrR23RuntimeHardening::LastSubmittedLayer.load(
                     std::memory_order_acquire);
+            // A zero/failed/different submission, including first stereo,
+            // terminates the chain. Held ticks never reset the 500 ms budget.
+            bootstrapQuad.Observe(quadTick, quad,
+                { endResult, submissionSerialBefore, submissionSerialAfter, actualSubmittedLayer,
+                  OutRunVrFinalTest::LastSubmittedInLocal, actualFinalLayerKind == finalLayerKind,
+                  actualSubmittedFrameId, actualSubmittedSourceKind },
+                menuQuadCandidate, bootstrapQuadHeld);
             if (fieldHost)
             {
                 fieldHost.StartHandoff(requestedPresentation == OutRunVR::PresentationGameplay,

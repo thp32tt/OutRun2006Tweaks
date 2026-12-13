@@ -595,6 +595,19 @@ namespace OutRunVrR32DirectSubmit
         return result;
     }
 
+    // Direct-only START explicitly refused an expired/invalid LOCAL hold.
+    // Do not let R26 turn this empty tick into a desktop capture. Preserve
+    // the same GPU retirement and single final receipt as a hidden frame.
+    inline XrResult EndEmptyStartupFrame(
+        XrSession session, const XrFrameEndInfo* endInfo) noexcept
+    {
+        if (SyncAckDeviceOwner()) PollCompletedAcks();
+        const XrResult result =
+            OutRunVrR23RuntimeHardening::SubmitNoLayer(session, endInfo);
+        return OutRunVrR23RuntimeHardening::RecordFinalSubmissionResult(
+            result, 0, OutRunVrR23VerifiedBundle::SourceKind::None, false);
+    }
+
     // Compatibility entry for the legacy two-argument interception.
     inline XrResult XRAPI_CALL EndFrame(
         XrSession session, const XrFrameEndInfo* endInfo) noexcept
