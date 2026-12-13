@@ -666,6 +666,131 @@ namespace
             static_cast<std::int32_t>(candidate - reference) < 0;
     }
 
+    // Frame.v2 publication is pinned to the physical R26 producer slot
+    // until an exact per-slot ACK (R26SelectFrameDescriptor). Retain release
+    // intent, NOT a second copy of the shared texture or an unchecked IPC
+    // snapshot. Every retry must prove the same live descriptor and pass the
+    // common R32 EVENT/quarantine gate again on the host graphics thread.
+    struct R41DirectRetirement
+    {
+        using Frame = OutRunVR::SharedRenderFrameState;
+        using Identity = OutRunVrDirectRingSkipAck::FrameIdentity;
+        using Owner = OutRunVrDirectRingSkipAck::SlotReadOwnership;
+        std::array<Identity, OutRunVR::RenderFrameRingSize> retry{};
+        std::uint32_t retryMask = 0;
+        bool discardPending = false;
+        Identity cutoff{};
+        std::uint64_t released = 0, deferred = 0, retried = 0, discarded = 0;
+
+        void Release(const Frame& frame) noexcept
+        {
+            using namespace OutRunVrR32DirectSubmit;
+            const auto slot = frame.reserved[OutRunVR::RenderFrameDirectSlotIndex];
+            const auto id = FrameIdentity(frame);
+            if (slot >= retry.size()) return;
+            const auto bit = 1u << slot;
+            retryMask &= ~bit;
+            if (PublishSkippedFrame(frame))
+            {
+                ++released;
+                R37BootstrapSubmittedFrame[slot] = id.frameId;
+                R37BootstrapSubmittedGeneration[slot] = id.generation;
+                return;
+            }
+
+            // An EVENT, quarantine, or already-published watermark for this
+            // epoch is not a second release owner. An old epoch's busy EVENT
+            // can temporarily obstruct this slot even after a producer reset.
+            const auto& owner = Pending[slot].ownership;
+            if (!OutRunVrDirectRingSkipAck::CanObserveEpoch(
+                    {0, ActiveAckGeneration, ActiveAckRunGeneration, ActiveAckGamePid}, id, Before) ||
+                (Owner::SameRun(owner.frame, id) && owner.frame.generation == id.generation &&
+                 !owner.CanStart(id, Before)))
+                return;
+            retry[slot] = id;
+            retryMask |= bit;
+            ++deferred;
+        }
+
+        void Service(RenderFrameReader& reader, OutRunVrDirectRunEpoch::Cursor& run,
+            std::uint32_t& cursor) noexcept
+        {
+            if (!discardPending && !retryMask) return;
+            std::array<Frame, OutRunVR::RenderFrameRingSize> history{};
+            std::size_t count = 0;
+            // A torn transition snapshot cannot grant either release or
+            // presentation authority. Retry on the next pump, even in Theater.
+            if (!reader.ReadHistory(history, count)) return;
+            const bool hadDiscard = std::exchange(discardPending, false);
+            const auto mask = std::exchange(retryMask, 0u);
+            const auto direct = [&](const Frame& f) noexcept {
+                // An unsampled, completed pair may already carry Theater
+                // telemetry at race exit. It still owns a producer slot.
+                return f.frameId && f.state == OutRunVR::StereoSbsActive &&
+                    (f.flags & OutRunVR::RenderFrameDirectGpuTransport) != 0 &&
+                    (f.flags & OutRunVR::RenderFramePresentInFlight) == 0 &&
+                    f.reserved[OutRunVR::RenderFrameDirectGenerationIndex] &&
+                    f.reserved[OutRunVR::RenderFrameDirectSlotIndex] ==
+                        static_cast<std::size_t>(&f - history.data());
+            };
+            const auto newest = OutRunVrDirectRingLatest::Pick(history.data(), count,
+                direct, direct, [](const Frame& f) noexcept {
+                    return f.reserved[OutRunVR::RenderFrameDirectGenerationIndex];
+                }, R37FrameIdBefore);
+            if (newest.index == OutRunVrDirectRingLatest::NoIndex) return;
+            const auto top = OutRunVrR32DirectSubmit::FrameIdentity(history[newest.index]);
+            const bool discard = hadDiscard &&
+                (!cutoff.gamePid || Owner::SameRun(cutoff, top)) &&
+                (!cutoff.generation || cutoff.generation == top.generation);
+            if (discard && run.Observe({top.runGeneration, top.gamePid})) cursor = 0;
+            const auto through = cutoff.frameId && R37FrameIdBefore(cutoff.frameId, top.frameId)
+                ? cutoff.frameId : top.frameId;
+
+            for (std::size_t i = 0; i < count; ++i)
+            {
+                const auto& frame = history[i];
+                if (!direct(frame)) continue;
+                const auto id = OutRunVrR32DirectSubmit::FrameIdentity(frame);
+                if (!Owner::SameRun(id, top) || id.generation != top.generation) continue;
+                const auto& old = retry[i];
+                const bool retryLive = (mask & (1u << i)) && Owner::SameRun(id, old) &&
+                    id.generation == old.generation && id.frameId == old.frameId;
+                const bool skip = discard && (!cursor || R37FrameIdBefore(cursor, id.frameId)) &&
+                    (id.frameId == through || R37FrameIdBefore(id.frameId, through));
+                if (!retryLive && !skip) continue;
+                if (retryLive) ++retried;
+                Release(frame);
+            }
+
+            // The discarded window is closed only after transferring every
+            // never-read release. Do not reset the cursor for a frame-zero
+            // mono marker, or move it backwards in the same run.
+            if (discard && (!cursor || R37FrameIdBefore(cursor, through)))
+            {
+                cursor = through;
+                ++discarded;
+            }
+        }
+
+        void Discard(RenderFrameReader& reader, OutRunVrDirectRunEpoch::Cursor& run,
+            std::uint32_t& cursor) noexcept
+        {
+            // A different row may be torn while latestSlot is stable. Do
+            // not widen this discard across a restart or a later fresh pair.
+            cutoff = {0, 0, run.active.runGeneration, run.active.gamePid};
+            Frame boundary{};
+            if (reader.Read(boundary))
+            {
+                cutoff = OutRunVrR32DirectSubmit::FrameIdentity(boundary);
+                if ((boundary.flags & OutRunVR::RenderFrameDirectGpuTransport) == 0 ||
+                    (boundary.flags & OutRunVR::RenderFramePresentInFlight) != 0)
+                    cutoff.frameId = cutoff.generation = 0;
+            }
+            discardPending = true;
+            Service(reader, run, cursor);
+        }
+    };
+
     void R23ReleaseDirectHoldResources() noexcept
     {
         for (int eye = 0; eye < 2; ++eye)
@@ -3785,6 +3910,7 @@ int main(int argc, char** argv)
         std::uint32_t matchedStereoPoseSequence = 0;
         std::uint32_t lastProcessedStereoFrame = 0;
         OutRunVrDirectRunEpoch::Cursor directRunEpoch{};
+        R41DirectRetirement directRetirement{};
         ULONGLONG lastStereoMatchMs = 0;
         std::array<XrCompositionLayerProjectionView, 2>
             cachedProjectionViews{};
@@ -3902,8 +4028,13 @@ int main(int argc, char** argv)
                         theaterCenter.Enter(false);
                         R23RetireSessionDirectGpu(compositor);
                         OutRunVrR23VerifiedBundle::Invalidate();
-                        OutRunVR::SharedRenderFrameState rf{};
-                        if (renderFrames.Read(rf)) lastProcessedStereoFrame = rf.frameId;
+                        if (directTransportOnly)
+                            directRetirement.Discard(renderFrames, directRunEpoch, lastProcessedStereoFrame);
+                        else
+                        {
+                            OutRunVR::SharedRenderFrameState rf{};
+                            if (renderFrames.Read(rf)) lastProcessedStereoFrame = rf.frameId;
+                        }
                     }
                     else if (state == XR_SESSION_STATE_EXITING || state == XR_SESSION_STATE_LOSS_PENDING)
                         quit = true;
@@ -3940,6 +4071,8 @@ int main(int argc, char** argv)
 
             if (quit) break;
             if (exitRequested && GetTickCount64() - exitRequestMs > 2000) break;
+            if (directTransportOnly)
+                directRetirement.Service(renderFrames, directRunEpoch, lastProcessedStereoFrame);
             if (!running) { Sleep(10); continue; }
 
             XrFrameWaitInfo wi{ XR_TYPE_FRAME_WAIT_INFO };
@@ -3976,8 +4109,13 @@ int main(int argc, char** argv)
                 menuProjectionAnchorValid = false;
                 refreshMenuAnchorAfterLocate = true;
                 OutRunVrR23VerifiedBundle::Invalidate();
-                OutRunVR::SharedRenderFrameState rf{};
-                lastProcessedStereoFrame = renderFrames.Read(rf) ? rf.frameId : shared.ReadStereoMeta().frame;
+                if (directTransportOnly)
+                    directRetirement.Discard(renderFrames, directRunEpoch, lastProcessedStereoFrame);
+                else
+                {
+                    OutRunVR::SharedRenderFrameState rf{};
+                    lastProcessedStereoFrame = renderFrames.Read(rf) ? rf.frameId : shared.ReadStereoMeta().frame;
+                }
                 spatialCachesInvalidatedThisFrame = true;
                 if (fieldHost)
                 {
@@ -4119,8 +4257,22 @@ int main(int argc, char** argv)
             {
                 compositor.ReferenceSpaceChanged(); matchedStereoValid = false;
                 OutRunVrR23VerifiedBundle::Invalidate();
-                OutRunVR::SharedRenderFrameState rf{};
-                lastProcessedStereoFrame = renderFrames.Read(rf) ? rf.frameId : shared.ReadStereoMeta().frame;
+                if (directTransportOnly)
+                {
+                    // A valid first Gameplay packet is a candidate, not a
+                    // receipt. R41 must select it (or a newer packet) and
+                    // advance only on projection. Never cross an earlier
+                    // STOPPING/origin watermark when re-entering Gameplay.
+                    if (presentation != OutRunVR::PresentationGameplay &&
+                        (lastPresentation == OutRunVR::PresentationGameplay ||
+                         requestedPresentation != OutRunVR::PresentationGameplay))
+                        directRetirement.Discard(renderFrames, directRunEpoch, lastProcessedStereoFrame);
+                }
+                else
+                {
+                    OutRunVR::SharedRenderFrameState rf{};
+                    lastProcessedStereoFrame = renderFrames.Read(rf) ? rf.frameId : shared.ReadStereoMeta().frame;
+                }
                 if (presentation != OutRunVR::PresentationGameplay)
                 {
                     cachedProjectionValid = false;
@@ -4239,7 +4391,8 @@ int main(int argc, char** argv)
                         std::size_t historyCount = 0;
                         OutRunVR::SharedRenderFrameState selectedDirect{};
                         bool foundDirect = false;
-                        if (renderFrames.ReadHistory(history, historyCount))
+                        if (!directRetirement.discardPending &&
+                            renderFrames.ReadHistory(history, historyCount))
                         {
                             // The Frame.v2 reader filters stale game-run
                             // identities. The host, however, may still hold a
@@ -4319,7 +4472,7 @@ int main(int argc, char** argv)
                                     if (frame.state != OutRunVR::StereoSbsActive ||
                                         (frame.flags & OutRunVR::RenderFramePresentInFlight) != 0 ||
                                         (frame.flags & OutRunVR::RenderFrameDirectGpuTransport) == 0 ||
-                                        slot >= OutRunVR::RenderFrameRingSize ||
+                                        slot >= OutRunVR::RenderFrameRingSize || slot != i ||
                                         !OutRunVrDirectRingSkipAck::CanAcknowledge(
                                             {frame.frameId, generation,
                                              frame.reserved[OutRunVR::RenderFrameRunGenerationIndex],
@@ -4333,14 +4486,7 @@ int main(int argc, char** argv)
 
                                     // A failed projection or SafeEye timeout
                                     // can leave an older candidate GPU-owned.
-                                    if (OutRunVrR32DirectSubmit::
-                                            PublishSkippedFrame(frame))
-                                    {
-                                        R37BootstrapSubmittedFrame[slot] =
-                                            frame.frameId;
-                                        R37BootstrapSubmittedGeneration[slot] =
-                                            generation;
-                                    }
+                                    directRetirement.Release(frame);
                                 }
 
                                 before = selectedDirect;
@@ -5383,6 +5529,11 @@ int main(int argc, char** argv)
                     << " captureQpc=" << candidateCaptureQpc
                     << " captureAgeMs=" << candidateCaptureAgeMs
                     << " committedFrameId=" << lastProcessedStereoFrame
+                    << " skipReleased=" << directRetirement.released
+                    << " skipDeferred=" << directRetirement.deferred
+                    << " skipRetried=" << directRetirement.retried
+                    << " skipPendingMask=" << directRetirement.retryMask
+                    << " discardWindows=" << directRetirement.discarded
                     << " sourcePoseSequence=" << candidatePoseSequence
                     << " rejectReason=" << candidateRejectReason
                     << " requestedLayer=" << finalLayerKind
@@ -5434,6 +5585,10 @@ int main(int argc, char** argv)
                       << pacingBuffer.Dropped()
                       << "; no native FPS claim; HMD UNTESTED\n";
         }
+        if (fieldHost && directTransportOnly)
+            fieldHost.Row("direct_retirement", directRetirement.released,
+                directRetirement.deferred, directRetirement.retried, directRetirement.retryMask,
+                directRetirement.discarded, directRetirement.discardPending);
         OutRunVrR23VerifiedBundle::Invalidate();
         compositor.Shutdown();
         const bool clean = TeardownHostXr(d3d, viewSpace, localSpace, session, instance);

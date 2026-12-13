@@ -125,11 +125,16 @@ struct Mock {int changes=0,mode=1;int Presentation(){return mode;} void Referenc
  void Clear(){++changes;} bool Read(OutRunVR::SharedRenderFrameState&){return false;}
  struct Meta{int frame;};Meta ReadStereoMeta(){return {99};}
 } shared,compositor,viewHistory,renderFrames;
+// R41 is executed against the real reader/ACK owner in test_v003_direct_retirement.
+// Stub ONLY the transport side effect here; run every XR case with both paths.
+int directRunEpoch=0;
+struct Retirement {void Discard(Mock&, int&, int& cursor){cursor=101;}} directRetirement;
 int main(int argc,char** argv){
  int mode=std::atoi(argv[1]);
  bool matchedStereoValid=true,cachedProjectionValid=true,cachedMenuProjectionValid=true,
       cachedMenuSourceFovValid=true,awaitingFirstGameplayStereo=true,menuProjectionAnchorValid=true;
  int cachedProjectionRenderedMs=1,lastProcessedStereoFrame=0;
+ const bool directTransportOnly=mode>=100; if(directTransportOnly)mode-=100;
 """+declarations+r"""
  const int session=1, viewSpace=2, state=XR_SESSION_STATE_FOCUSED;
  int localSpace=10;flags=15;
@@ -152,6 +157,7 @@ int main(int argc,char** argv){
    notify(0,4,false,{});tick(10);
    CHECK(!cachedProjectionValid && !cachedMenuProjectionValid && !matchedStereoValid && !menuProjectionAnchorValid);
    CHECK(compositor.changes==1 && viewHistory.changes==1 && OutRunVrR23VerifiedBundle::drops==1);
+   CHECK(lastProcessedStereoFrame==(directTransportOnly?101:99));
    if(!mode){CHECK(creates==0 && shared.changes==0 && localSpace==10 && !PendingApplicationRecenter);}
    else {CHECK(creates==1 && shared.changes==1);CHECK(near(created.orientation.x,0));CHECK(near(created.position.z,.3f));}
    if(mode==2)CHECK(ApplicationRecenterAppliedForPendingGameRequest());
@@ -176,7 +182,7 @@ int main(int argc,char** argv){
  return 1;
 }
 """
-        cpp(code,range(10))
+        cpp(code,[*range(10), *range(100,110)])
 
     def test_overlapping_reference_changes_and_fallback_pose(self):
         # Execute the actual event-to-frame transaction. Each simulated
@@ -203,11 +209,16 @@ struct Mock {int changes=0;int Presentation(){return 2;}void ReferenceSpaceChang
  void Clear(){++changes;} bool Read(OutRunVR::SharedRenderFrameState&){return false;}
  struct Meta{int frame;};Meta ReadStereoMeta(){return {99};}
 } shared,compositor,viewHistory,renderFrames;
+// R41 is executed against the real reader/ACK owner in test_v003_direct_retirement.
+// Stub ONLY the transport side effect here; run every XR case with both paths.
+int directRunEpoch=0;
+struct Retirement {void Discard(Mock&, int&, int& cursor){cursor=101;}} directRetirement;
 int main(int argc,char** argv){
  int mode=std::atoi(argv[1]);
  bool matchedStereoValid=true,cachedProjectionValid=true,cachedMenuProjectionValid=true,
       cachedMenuSourceFovValid=true,awaitingFirstGameplayStereo=true,menuProjectionAnchorValid=true;
  int cachedProjectionRenderedMs=1,lastProcessedStereoFrame=0;
+ const bool directTransportOnly=mode>=100; if(directTransportOnly)mode-=100;
 """+declarations+r"""
  const XrSession session=1; int localSpace=10;
  auto notify=[&](XrTime time,int type=XR_REFERENCE_SPACE_TYPE_LOCAL,XrSession owner=1){
@@ -221,7 +232,7 @@ int main(int argc,char** argv){
  };
  auto invalidated=[&](int n){
   return shared.changes==n && compositor.changes==n && viewHistory.changes==n &&
-    OutRunVrR23VerifiedBundle::drops==n && (!n || lastProcessedStereoFrame==99);
+    OutRunVrR23VerifiedBundle::drops==n && (!n || lastProcessedStereoFrame==(directTransportOnly?101:99));
  };
  if(mode==0){notify(20);notify(0,XR_REFERENCE_SPACE_TYPE_LOCAL,XR_NULL_HANDLE);}  // Runtime then synthetic F10/focus
  if(mode==1){notify(0);notify(20);}  // Opposite poll order
@@ -242,7 +253,7 @@ int main(int argc,char** argv){
  tick(32);CHECK(invalidated(n));CHECK(FallbackAnchorValid);
  return 0;}
 """
-        cpp(code,range(9))
+        cpp(code,[*range(9), *range(100,109)])
 
     def test_focus_does_not_spend_manual_request(self):
         cpp(recenter + seed + r"""
