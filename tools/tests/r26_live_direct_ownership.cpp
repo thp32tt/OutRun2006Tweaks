@@ -2,6 +2,8 @@
 // flow, Frame.v2 writer, producer EVENT, R13 seqlock read and ring scan are
 // compiled verbatim in live_producer.inc; there is no second state machine.
 #include "vr/ipc/protocol.hpp"
+#include "vr/game/field_start_evidence.hpp"
+namespace OutRunVR::FieldSky { bool Enabled() noexcept { return true; } }
 #include "vr/ipc/direct_ack_r13.hpp"
 #include <array>
 #include <atomic>
@@ -155,13 +157,28 @@ int main(int argc, char** argv){
               ring.slots[3].frameId==4);
     } else if(scenario=="timeout-and-error"){
         for(auto& f:fences) f.status=S_FALSE;
-        for(int i=0;i<5;++i) present();
+        auto& trace=OutRunVR::FieldSky::StartTrace;
+        std::string receipt;
+        trace.Source(13,1,1,2,3,4,5,6);
+        auto observe=[&](unsigned i) {
+            trace.Finish(1000+i,i,13,i,5,0,0,true,true,false,false,"fixture",
+                         [&](const char* p,std::size_t n){ receipt.append(p,n); });
+        };
+        for(unsigned i=1;i<=5;++i) {present(); observe(i);}
         CHECK(preDirect==0 && ring.publishSequence==0 && !R9MonoElisionArmed);
         for(const auto& s:DirectTransportSlots) CHECK(s.producerPending && !s.published);
         fences[2].status=S_OK; present();
         CHECK(latest().frameId==6 && DirectTransportSlots[2].published);
+        observe(6);
         fences[3].status=E_FAIL; present();
+        observe(7);
         CHECK(R13DirectCopyPathRejected && latest().frameId==6);
+        observe(8); // exercise the actual batch output, without an eighth Present
+        for(unsigned i=1;i<=8;++i) {
+            const auto expected="pending="+std::to_string(i)+" published="+
+                (i==6 ? "6 " : "0 ");
+            CHECK(receipt.find(expected)!=std::string::npos);
+        }
     } else if(scenario=="failed-present"){
         nativeHr=E_FAIL; present();
         CHECK(preDirect==0 && !(latest().flags & OutRunVR::RenderFrameDirectGpuTransport));
