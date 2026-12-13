@@ -29,6 +29,7 @@
 #include <cstdlib>
 #include <cstring>
 #include "vr/game/field_sky_diagnostics.hpp"
+#include "vr/game/field_start_evidence.hpp"
 #include "stereo_renderer_r7.inc"
 #include "vr/game/offscreen_depth_clear_lineage.hpp"
 
@@ -997,6 +998,14 @@ namespace OutRunVRStereo
             // the legacy R7 PresentDest is bypassed. Keep sky diagnosis
             // after the actual R9 stereo publish and before frame flags
             // reset, or SkyProbe=true records exactly zero samples.
+            if(OutRunVR::FieldSky::Enabled() && OutRunVR::FieldSky::StartTrace.Active()) {
+                const unsigned mode=Game::current_mode ?
+                    static_cast<unsigned>(*Game::current_mode) : 0xffffffffu;
+                OutRunVR::FieldSky::StartTrace.Finish(GetTickCount64(),PresentEpoch,mode,
+                    pendingFrameId,FrameStereoPoseSequence,static_cast<unsigned>(FrameFailureReason),
+                    static_cast<unsigned>(hr),frameEligible,directTransport,directDeferred,
+                    holdVerifiedStereo,OUTRUN_VR_BUILD_SHA,OutRunVR::FieldSky::AppendBatch);
+            }
             MaybeLogCockpitSkyProbe(stereoRequested, composedStereo,
                 directTransport, hr);
 			FrameHadDuplicatedDraw = false;

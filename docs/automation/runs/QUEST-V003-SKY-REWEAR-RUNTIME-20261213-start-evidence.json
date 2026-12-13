@@ -1,0 +1,16 @@
+{
+  "TASK_ID": "QUEST-V003-SKY-REWEAR-RUNTIME-20261213",
+  "key": "QUEST-V003-SKY-TRANSITION-FLICKER-20261211",
+  "branch": "vr-quest-cockpit-v2-dec14-start-sky-evidence",
+  "base": "199b23fd68112148e1fdcccbabd8e39b978fc9a3",
+  "attempt": 2,
+  "lane": "R26+HUD START observation only; no alternate optical policy or release",
+  "status": "REOPENED",
+  "evidence": "Field test reported START flicker. First two START source samples show only group A incoming, no suppression or SkyGlow. Submitted pixels and between-sample eye outcomes are unknown. No new conclusion on headset rewear.",
+  "checkpoint": "C4_DIAGNOSTIC_SOURCE",
+  "AUTOMATION_VALIDATION": "Check exact commit Actions for Windows and diagnostic fixture; portable local red->green verified.",
+  "RUNTIME_VALIDATION": "UNTESTED",
+  "capture": "Existing RUN-V003-FIELD-DIAG.cmd only. Thread-local game start sequence starts at first observed 4521C0 START, 320 consecutive R9 Presents. Zero sources after arming are meaningful. Source/route signatures are within-session fingerprints. phase and masks are unions. rot/flat/single are attempts, bad includes HRESULT/restore failures. published is nonzero only after active Frame.v2 ring release. Rows flush in groups of 8; order by epoch/tick and account for a possible incomplete trailing group.",
+  "hostColumns": "tick sky_handoff predictedDisplayTime hostSequence requestedPresentation effectivePresentation shouldRender submissionSerialChanged lastFrameId lastKind lastLayer finalLayerKind xrEndFrameResult. Up to 384 calls beginning at first gameplay request; ignore stale last* when serial not advanced. Join nonzero published to submitted ID and inspect menu->projection boundaries.",
+  "nextAction": "Verify exact Windows DLL/host/launcher gates; collect both logs in one START run. Inspect sky route discontinuities, PMT match gaps, paired eye HRESULT, defers and final layer changes before changing any visual route."
+}

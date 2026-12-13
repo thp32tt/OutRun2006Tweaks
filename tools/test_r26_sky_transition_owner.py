@@ -23,6 +23,7 @@ assert "add_compile_definitions(OUTRUN_VR_R26_HUD_COMPARE=1)" in (root / "CMakeL
 stubs = r"""
 #include "src/vr/game/quest_cockpit_v2_sky_transition.hpp"
 #include "src/vr/game/field_sky_budget.hpp"
+#include "src/vr/game/field_start_evidence.hpp"
 #include <algorithm>
 #include <array>
 #include <cassert>
