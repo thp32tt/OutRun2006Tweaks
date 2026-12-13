@@ -1345,6 +1345,8 @@ public:
 		return mask;
 	}
 
+	void applyVrCockpitHotkeys();
+
 	void update()
 	{
 		pumpSdlEvents();
@@ -1387,7 +1389,7 @@ public:
 			switch_current = 0;
 
 		updateModActions(gamepad);
-
+		applyVrCockpitHotkeys();
 		updateRawDInputState();
 	}
 

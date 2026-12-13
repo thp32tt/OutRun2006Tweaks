@@ -584,7 +584,7 @@ jobs:
           retention-days: 7
 
       - name: Prepare v0.03 isolated hotfix overlay ZIP (no game EXE)
-        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-crashfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-dec12-astra-pretest'
+        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-crashfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-dec12-astra-pretest' || github.ref_name == 'vr-quest-cockpit-v2-dec14-cockpit-hotkeys'
         shell: pwsh
         run: |
           $overlay='build-general/v003-hotfix'
@@ -595,7 +595,8 @@ jobs:
             if(!(Test-Path -LiteralPath $source)){throw "missing hotfix component $name"}
             Copy-Item -LiteralPath $source -Destination $overlay -Force
           }
-          Copy-Item -LiteralPath 'docs/automation/QUEST_V003_HOTFIX_TEST_20261211.md' -Destination (Join-Path $overlay 'HOTFIX_TEST.md')
+          $testReadme=if($env:GITHUB_REF_NAME -eq 'vr-quest-cockpit-v2-dec14-cockpit-hotkeys'){'docs/automation/QUEST_V003_COCKPIT_HOTKEYS_20261214.md'}else{'docs/automation/QUEST_V003_HOTFIX_TEST_20261211.md'}
+          Copy-Item -LiteralPath $testReadme -Destination (Join-Path $overlay 'HOTFIX_TEST.md')
           $env:GITHUB_SHA | Set-Content (Join-Path $overlay 'SOURCE_SHA.txt') -Encoding ascii
           foreach($name in @('dinput8.dll','outrun-vr-host.exe')){
             $hash=(Get-FileHash -LiteralPath (Join-Path $overlay $name) -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -615,7 +616,7 @@ jobs:
           "V003_HOTFIX_ZIP=$zip" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Upload isolated v0.03 hotfix overlay ZIP
-        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-crashfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-dec12-astra-pretest'
+        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-crashfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-dec12-astra-pretest' || github.ref_name == 'vr-quest-cockpit-v2-dec14-cockpit-hotkeys'
         uses: actions/upload-artifact@v4
         with:
           name: OutRun2-VR-v0.03-HOTFIX-CANDIDATE-${{ github.sha }}

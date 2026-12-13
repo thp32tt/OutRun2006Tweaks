@@ -4,6 +4,13 @@
 #endif
 #include <Windows.h>
 #include <dinput.h>
+#include "vr/game/v003_cockpit_hotkeys.hpp"
+#include "vr/game/quest_cockpit_v2_native_frame.hpp"
+
+namespace Settings
+{
+	extern Setting<bool> VREnabled, VRQuestCockpitV2Enabled, VRQuestCockpitV2Hotkeys;
+}
 
 #pragma comment(lib, "dinput8.lib")
 #pragma comment(lib, "dxguid.lib")
@@ -115,6 +122,57 @@ void InputManager::init(HWND hwnd)
 		setupDefaultBindings();
 
 	ensureOverlayBindable();
+}
+
+
+void InputManager::applyVrCockpitHotkeys()
+{
+	using namespace OutRunVR::CockpitKeys;
+	static InputState state;
+	static const EvWorkCamera* priorCamera=nullptr;
+	const bool enabled=Settings::VREnabled && Settings::VRQuestCockpitV2Enabled &&
+		Settings::VRQuestCockpitV2Hotkeys;
+	const auto key=[](int vk) { return (GetAsyncKeyState(vk)&0x8000)!=0; };
+	unsigned keys=0;
+	if(enabled && key(VK_CONTROL) && !key(VK_MENU) && !key(VK_SHIFT))
+	{
+		if(key('1')) keys|=Enter;
+		if(key('2')) keys|=Back;
+		if(key(VK_NUMPAD8)) keys|=SeatForward;
+		if(key(VK_NUMPAD2)) keys|=SeatBack;
+		if(key(VK_NUMPAD9)) keys|=SeatUp;
+		if(key(VK_NUMPAD3)) keys|=SeatDown;
+		if(key(VK_NUMPAD4)) keys|=SeatLeft;
+		if(key(VK_NUMPAD6)) keys|=SeatRight;
+	}
+	const bool inRace=Game::current_mode && *Game::current_mode==STATE_GAME;
+	const bool newRace=Game::current_mode && *Game::current_mode==STATE_START;
+	const bool viewOwner=enabled && inRace &&
+		OutRunVR::QuestCockpitV2::NativeOriginalHooksReady.load(std::memory_order_acquire);
+	const auto* camera=viewOwner && Game::pl_car() ? Game::camera() : nullptr;
+	const bool replaced=camera && camera!=priorCamera;
+	if(camera || newRace) priorCamera=camera;
+	const bool canReadKeys=camera && !suppressGameUntilRelease &&
+		!Overlay::IsBindingDialogActive && !Overlay::IsActive;
+	DWORD foregroundProcess=0;
+	if(canReadKeys)
+		GetWindowThreadProcessId(GetForegroundWindow(),&foregroundProcess);
+	constexpr auto mask=std::uint32_t{1}<<int(SwitchId::ChangeView);
+	static_assert(mask==0x40000u);
+	const auto out=state.Update(keys,camera?int(camera->cam_mode_34A):-1,
+		(switch_current & mask)!=0,(switch_previous & mask)!=0,
+		canReadKeys && foregroundProcess==GetCurrentProcessId(),viewOwner,
+		newRace || replaced);
+	// Apply after overlay/physical input policy and before either native
+	// SwitchOn or raw DirectInput consumers see the finalized masks.
+	if(out.advance) switch_current|=mask;
+	const auto trim=[](Settings::Setting<float>& setting,int direction) {
+		if(direction)
+			setting=Trim(setting.get(),direction,setting.range().min,setting.range().max);
+	};
+	trim(Settings::VRQuestCockpitV2SeatBack,out.back);
+	trim(Settings::VRQuestCockpitV2SeatDown,out.down);
+	trim(Settings::VRQuestCockpitV2SeatRight,out.right);
 }
 
 void InputManager_Update()

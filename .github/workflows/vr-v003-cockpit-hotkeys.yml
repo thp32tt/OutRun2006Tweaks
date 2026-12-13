@@ -1,0 +1,18 @@
+name: v0.03 cockpit shortcut regression
+on:
+  push:
+    branches: [vr-quest-cockpit-v2-dec14-cockpit-hotkeys]
+permissions:
+  contents: read
+jobs:
+  hotkeys:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise native view edge protocol and seat trim
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -I. tools/tests/quest_v003_cockpit_hotkeys.cpp -o /tmp/hotkeys
+          /tmp/hotkeys
+          python3 tools/verify_v003_cockpit_hotkeys.py

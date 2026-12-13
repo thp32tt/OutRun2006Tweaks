@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Compile and execute the real input adapter with deterministic OS/game fixtures."""
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+repo=Path(__file__).resolve().parents[1]
+src=(repo/'src/input_manager.cpp').read_text(encoding='utf-8-sig')
+start=src.index('void InputManager::applyVrCockpitHotkeys()')
+body=src[start:src.index('void InputManager_Update()',start)]
+h=(repo/'src/input_manager.hpp').read_text(encoding='utf-8-sig')
+assert 'updateModActions(gamepad);\n\t\tapplyVrCockpitHotkeys();\n\t\tupdateRawDInputState();' in h
+stubs=r'''
+#include <atomic>
+#include <array>
+#include <cassert>
+#include <cstdint>
+#include "src/vr/game/v003_cockpit_hotkeys.hpp"
+using DWORD=unsigned long;
+enum { VK_CONTROL=1,VK_MENU,VK_SHIFT,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD6,VK_NUMPAD8,VK_NUMPAD9 };
+static std::array<bool,256> held{};
+int GetAsyncKeyState(int key) { return held[key]?0x8000:0; }
+int GetForegroundWindow() { return 1; }
+DWORD front=7;
+DWORD GetWindowThreadProcessId(int,DWORD* pid) {return *pid=front;}
+DWORD GetCurrentProcessId() {return 7;}
+struct EvWorkCamera { char cam_mode_34A=0; };
+enum { STATE_START=13,STATE_GAME=16 };
+namespace Game {
+int mode=STATE_START;
+int* current_mode=&mode;
+EvWorkCamera c;
+bool hasCar=true;
+bool pl_car() { return hasCar; }
+EvWorkCamera* camera() { return &c; }
+}
+namespace Settings {
+bool VREnabled=true,VRQuestCockpitV2Enabled=true,VRQuestCockpitV2Hotkeys=true;
+template<class T> struct Setting {
+ T v{},lo=-1.f,hi=1.f;
+ struct Bounds { T min,max; };
+ Bounds range() const { return {lo,hi}; }
+ T get() const { return v; }
+ Setting& operator=(T x) { v=x; return *this; }
+};
+Setting<float> VRQuestCockpitV2SeatBack,VRQuestCockpitV2SeatDown,VRQuestCockpitV2SeatRight;
+}
+namespace Overlay { bool IsBindingDialogActive=false,IsActive=false; }
+namespace OutRunVR::QuestCockpitV2 { std::atomic<bool> NativeOriginalHooksReady{true}; }
+enum class SwitchId { ChangeView=18 };
+struct InputManager {
+ std::uint32_t switch_current=0,switch_previous=0;
+ bool suppressGameUntilRelease=false;
+ void applyVrCockpitHotkeys();
+};
+'''
+exercise=r'''
+int main(){
+ InputManager i;
+ constexpr auto view=0x40000u, steeringIndependent=0x80u;
+ auto tick=[&](unsigned physical=0x80u) {
+  i.switch_previous=i.switch_current; i.switch_current=physical;
+  i.applyVrCockpitHotkeys(); return i.switch_current;
+ };
+ held[VK_CONTROL]=true; held['1']=true;
+ assert(tick()==steeringIndependent); // state START
+ Game::mode=STATE_GAME; assert(tick()==steeringIndependent); // still held
+ held['1']=false; tick();
+ held['1']=true; front=9; assert(tick()==steeringIndependent);
+ front=7; assert(tick()==steeringIndependent); // focus regained, but still held
+ held['1']=false; tick();
+ held['1']=true; assert(tick()==(view|steeringIndependent));
+ Game::c.cam_mode_34A=2; assert(tick()==steeringIndependent);
+ assert(tick()==(view|steeringIndependent)); // second separate native edge
+ Game::c.cam_mode_34A=1; assert(tick()==steeringIndependent);
+ held['1']=false; held[VK_NUMPAD8]=true; Overlay::IsActive=true;
+ assert(tick()==steeringIndependent);
+ assert(Settings::VRQuestCockpitV2SeatBack.get()==0);
+ Overlay::IsActive=false; tick(); // held across close
+ assert(Settings::VRQuestCockpitV2SeatBack.get()==0);
+ held[VK_NUMPAD8]=false; tick(); held[VK_NUMPAD8]=true; tick();
+ assert(Settings::VRQuestCockpitV2SeatBack.get()==-.02f);
+ held['2']=true; assert(tick()==(view|steeringIndependent));
+ Game::c.cam_mode_34A=0; assert(tick()==steeringIndependent);
+ held['1']=true; held['2']=false;
+ // The user presses the existing normal view button at the same time.
+ assert(tick(view|steeringIndependent)==(view|steeringIndependent));
+ assert(tick()==steeringIndependent);
+}
+'''
+with TemporaryDirectory() as temp:
+    f=Path(temp)/'test.cpp'
+    exe=Path(temp)/'test'
+    f.write_text(stubs+body+exercise,encoding='utf-8')
+    subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-fsanitize=undefined',
+                    '-I',str(repo),str(f),'-o',str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+print('Native-adapter fixtures PASS')
