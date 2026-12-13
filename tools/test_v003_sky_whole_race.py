@@ -60,20 +60,26 @@ int main() {
 
 #ifdef HAVE_HOST
     Host h;
-    h.SkyReceipt(9,false,0,0,0,true,999,12,true,"menu",0);
+    assert(Host::FreshSkyReceipt(true,true,true,true,false,7,7,true));
+    assert(!Host::FreshSkyReceipt(true,true,true,true,true,7,7,true));
+    assert(!Host::FreshSkyReceipt(true,true,true,true,false,0,7,true));
+    assert(!Host::FreshSkyReceipt(true,true,true,true,false,7,8,true));
+    assert(!Host::FreshSkyReceipt(true,true,true,true,false,7,7,false));
+    assert(!Host::FreshSkyReceipt(true,false,true,true,false,7,7,true));
+    h.SkyReceipt(9,false,0,0,0,true,999,12,true,"menu",0,false,false);
     assert(h.sink.str().empty());
-    h.SkyReceipt(13,false,0,1,0,true,100,12,true,"start",0);
+    h.SkyReceipt(13,false,0,1,0,true,100,12,true,"start",0,false,false);
     for(unsigned i=2;i<30000;++i)
-        h.SkyReceipt(16,true,0,i,0,true,i,12,true,"direct",0);
-    h.SkyReceipt(19,true,0,30001,0,false,48888,12,true,"failed",-2);
-    h.SkyReceipt(19,true,0,30002,0,true,7777,12,true,"goal",0);
-    h.SkyReceipt(9,false,0,30003,0,true,5555,1,true,"menu",0);
+        h.SkyReceipt(16,true,0,i,0,true,i,12,true,"direct",0,true,false);
+    h.SkyReceipt(19,true,0,30001,0,false,48888,12,true,"failed",-2,false,false);
+    h.SkyReceipt(19,true,0,30002,0,true,7777,12,true,"goal",0,true,false);
+    h.SkyReceipt(9,false,0,30003,0,true,5555,1,true,"menu",0,false,false);
     for(unsigned i=0;i<400;++i)
-        h.SkyReceipt(9,false,0,30004+i,0,true,0,1,true,"menu",0);
+        h.SkyReceipt(9,false,0,30004+i,0,true,0,1,true,"menu",0,false,false);
     const auto result=h.sink.str();
-    assert(result.find("\t30001\t0\t0\t0\t0\t0\tfailed\t-2")!=std::string::npos);
-    assert(result.find("\t30002\t0\t1\t7777\t12\t1\tgoal\t0")!=std::string::npos);
-    assert(result.find("\t30003\t0\t1\t5555\t1\t1\tmenu\t0")!=std::string::npos);
+    assert(result.find("\t30001\t0\t0\t0\t0\t0\tfailed\t-2\t0\t0")!=std::string::npos);
+    assert(result.find("\t30002\t0\t1\t7777\t12\t1\tgoal\t0\t1\t0")!=std::string::npos);
+    assert(result.find("\t30003\t0\t1\t5555\t1\t1\tmenu\t0\t0\t0")!=std::string::npos);
     assert(result.find("\t30403\t")==std::string::npos);
     assert(result.find("\t48888\t12\t")==std::string::npos);
 #else
@@ -85,7 +91,7 @@ int main() {
 if has_host:
     work = host[host.index("const XrResult endResult ="):]
     assert work.index("const std::uint64_t submissionSerialAfter") < work.index("fieldHost.SkyReceipt(")
-    assert "endResult == XR_SUCCESS && submissionSerialAfter == submissionSerialBefore + 1" in work
+    assert "endResult == XR_SUCCESS &&\n                    submissionSerialAfter == submissionSerialBefore + 1" in work
 with tempfile.TemporaryDirectory() as d:
     cpp,exe=Path(d)/"test.cpp",Path(d)/"test"
     cpp.write_text(code,encoding="utf-8")
@@ -104,7 +110,7 @@ assert not audit(game, head+row(0,7,1,route,0))["matched_per_game_mode"]
 assert not audit(game, head+row(1,7,1,route,-1))["matched_per_game_mode"]
 assert not audit(game, head+row(1,7,1,"fallback-cached-image",0))["matched_per_game_mode"]
 assert not audit(game+"\n"+game, head+row(1,7,1,route,0))["matched_per_game_mode"]
-assert audit(game, head+row(1,7,1,route,0))["matched_per_game_mode"][13]["flat"]==1
+assert audit(game, head+row(1,7,1,route,0))["legacy_freshness_unproven"][13]["flat"]==1
 try:
     audit(game,head.replace(stamp,"012345abcdef")+row(1,7,1,route,0))
 except ValueError:
@@ -112,3 +118,11 @@ except ValueError:
 else:
     raise AssertionError("mismatched binaries allowed")
 print("PASS receipt join rejects failed, cached, reused-ID and mismatched-build evidence")
+
+v2 = lambda fresh, cached, kind: (
+    f"99\tsky_receipt_v2\t13\t0\t1\t1\t1\t7\t{kind}\t1\t{route}\t0\t{fresh}\t{cached}\n"
+)
+assert not audit(game, head+row(1,7,1,route,0)+v2(0,1,2))["matched_per_game_mode"], "cached serial claims fresh sky"
+assert not audit(game, head+v2(1,0,1))["matched_per_game_mode"], "non-DirectGpu claims fresh sky"
+assert audit(game, head+v2(1,0,2))["matched_per_game_mode"].get(13,{}).get("flat") == 1, "fresh XR just before Present finishes is lost"
+print("PASS fresh v2 receipt vs reused, wrong source, duplicate legacy row and adjacent tick")

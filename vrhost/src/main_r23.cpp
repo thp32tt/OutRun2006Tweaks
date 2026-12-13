@@ -103,9 +103,17 @@ namespace
         // exported LastSubmitted values can otherwise still name an older one.
         unsigned skyReceiptRows=0, skyTail=0;
         bool SkySinkReady() const noexcept { return sink.is_open() && sink.good(); }
+        static bool FreshSkyReceipt(bool visible,bool validReceipt,bool layer,
+            bool freshProjection,bool cachedProjection,std::uint32_t newDirectId,
+            std::uint32_t submittedId,bool directSource) noexcept
+        {
+            return visible && validReceipt && layer && freshProjection &&
+                !cachedProjection && newDirectId && newDirectId==submittedId && directSource;
+        }
         void SkyReceipt(std::uint32_t mode,bool gameplay,std::uint64_t predicted,
             std::uint64_t hostSequence,unsigned shouldRender,bool receipt,
-            std::uint32_t id,std::uint32_t kind,bool layer,const char* route,int result) noexcept
+            std::uint32_t id,std::uint32_t kind,bool layer,const char* route,int result,
+            bool freshDirect,bool reusedPixels) noexcept
         {
             constexpr unsigned MaxRows=54000, Tail=96;
             if(skyReceiptRows>=MaxRows || !SkySinkReady())return;
@@ -115,11 +123,11 @@ namespace
             else if(!skyTail)return;
             else --skyTail;
             try {
-                sink << GetTickCount64() << "\tsky_receipt\t" << mode << '\t'
+                sink << GetTickCount64() << "\tsky_receipt_v2\t" << mode << '\t'
                      << predicted << '\t' << hostSequence << '\t' << shouldRender << '\t'
                      << receipt << '\t' << (receipt?id:0u) << '\t'
                      << (receipt?kind:0u) << '\t' << (receipt&&layer) << '\t'
-                     << route << '\t' << result << '\n';
+                     << route << '\t' << result << '\t' << freshDirect << '\t' << reusedPixels << '\n';
                 if(++skyReceiptRows%32u==0u || !skyTail || skyReceiptRows==MaxRows)sink.flush();
             } catch(...) { skyReceiptRows=MaxRows; }
         }
@@ -4192,6 +4200,7 @@ int main(int argc, char** argv)
             double candidateConsumeAgeMs = -1.0;
             bool frameFreshProjection = false;
             bool frameCachedProjection = false;
+            std::uint32_t skyNewDirectFrameId = 0;
             std::int64_t candidateCaptureQpc = 0;
             double candidateCaptureAgeMs = -1.0;
             double candidateCaptureMs = 0.0;
@@ -4662,6 +4671,7 @@ int main(int argc, char** argv)
                                 if (slot < OutRunVR::RenderFrameRingSize &&
                                     generation != 0)
                                 {
+                                    skyNewDirectFrameId = pendingBundleFrame.frameId;
                                     R37BootstrapSubmittedFrame[slot] =
                                         pendingBundleFrame.frameId;
                                     R37BootstrapSubmittedGeneration[slot] =
@@ -5056,12 +5066,24 @@ int main(int argc, char** argv)
                 finalLayerKind == actualFinalLayerKind;
             theaterCenter.Finish(primaryTheaterReceipt);
             if (fieldHost.SkySinkReady())
+            {
+                const bool skyReceipt = endResult == XR_SUCCESS &&
+                    submissionSerialAfter == submissionSerialBefore + 1;
+                const bool freshDirect = R23FieldHostLog::FreshSkyReceipt(
+                    fs.shouldRender == XR_TRUE, skyReceipt, actualSubmittedLayer,
+                    frameFreshProjection, frameCachedProjection, skyNewDirectFrameId,
+                    actualSubmittedFrameId, actualSubmittedSourceKind ==
+                        static_cast<std::uint32_t>(OutRunVrR23VerifiedBundle::SourceKind::DirectGpu));
+                // A redraw from old stereo pixels is reused too, even when
+                // it did not go through the explicit cached projection path.
+                const bool reusedPixels = frameCachedProjection ||
+                    (frameFreshProjection && skyNewDirectFrameId==0);
                 fieldHost.SkyReceipt(shared.GameState(),
                     requestedPresentation == OutRunVR::PresentationGameplay,
-                    fs.predictedDisplayTime,hostSequence,fs.shouldRender,
-                    endResult == XR_SUCCESS && submissionSerialAfter == submissionSerialBefore + 1,
+                    fs.predictedDisplayTime,hostSequence,fs.shouldRender,skyReceipt,
                     actualSubmittedFrameId,actualSubmittedSourceKind,actualSubmittedLayer,
-                    actualFinalLayerKind,static_cast<int>(endResult));
+                    actualFinalLayerKind,static_cast<int>(endResult),freshDirect,reusedPixels);
+            }
             if (fieldHost)
             {
                 if (theaterSampled || theaterBlocked != theaterWaiting)

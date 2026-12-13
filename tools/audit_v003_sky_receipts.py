@@ -24,14 +24,21 @@ def audit(game_text, host_text):
         totals["game_flat_rows"] += flat > 0
         if frame:
             game[frame].append((tick, mode, rot, flat, single, bad))
-    for line in host_text.splitlines():
+    host_lines = host_text.splitlines()
+    has_v2 = any("\tsky_receipt_v2\t" in line for line in host_lines)
+    for line in host_lines:
         fields = line.split("\t")
         if len(fields) == 3 and fields[1] == "start" and fields[2] != "unknown":
             host_builds.add(fields[2])
         try:
-            if len(fields) == 12 and fields[1] == "sky_receipt":
+            if len(fields) == 14 and fields[1] == "sky_receipt_v2":
+                tick, _, mode, _, _, should, serial, frame, kind, layer, route, result, fresh, cached = fields
+                if int(fresh) != 1 or int(cached) != 0 or int(kind) != 2:
+                    totals["v2_not_proven_fresh"] += 1
+                    continue
+            elif not has_v2 and len(fields) == 12 and fields[1] == "sky_receipt":
                 tick, _, mode, _, _, should, serial, frame, kind, layer, route, result = fields
-            elif len(fields) == 13 and fields[1] == "sky_handoff":
+            elif not has_v2 and len(fields) == 13 and fields[1] == "sky_handoff":
                 tick, _, _, _, _, _, should, serial, frame, kind, layer, route, result = fields
             else:
                 continue
@@ -56,12 +63,17 @@ def audit(game_text, host_text):
             totals["ambiguous_frame_ids"] += 1
             continue
         tick, mode, rot, flat, single, bad = rows[0]
-        if not any(0 <= received-tick <= 500 for received in host.get(frame, ())):
+        # A separate consumer can submit after ring publication but before
+        # the game's Present trace finishes on its own thread.
+        if not any(-25 <= received-tick <= 500 for received in host.get(frame, ())):
             continue
         per_mode[mode].update({
             "matched": 1, "rot": int(rot > 0), "flat": int(flat > 0),
             "single": int(single > 0), "bad": int(bad > 0)})
-    return {"build_pair_checked": bool(game_builds and host_builds), "totals": dict(totals), "matched_per_game_mode": {m: dict(v) for m, v in sorted(per_mode.items())}}
+    pairs = {m: dict(v) for m, v in sorted(per_mode.items())}
+    return {"build_pair_checked": bool(game_builds and host_builds),
+            "totals": dict(totals), "matched_per_game_mode": pairs if has_v2 else {},
+            "legacy_freshness_unproven": pairs if not has_v2 else {}}
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
