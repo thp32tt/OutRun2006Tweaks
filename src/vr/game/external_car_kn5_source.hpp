@@ -117,6 +117,45 @@ inline bool OpenedExpectedFile(HANDLE file,const wchar_t* expected) noexcept {
     return n>4u && n<MAX_PATH+4u && std::wcsncmp(actual,L"\\\\?\\",4u)==0 &&
         CompareStringOrdinal(actual+4,-1,expected,-1,TRUE)==CSTR_EQUAL;
 }
+
+// One verified handle per active load. FILE_SHARE_READ prevents writers,
+// replacement and truncation across the parser's independent range reads.
+class BodyFile final {
+    HANDLE file_=INVALID_HANDLE_VALUE;
+    std::uint64_t length_=0;
+    static bool ReadAt(void* context,std::uint64_t pos,std::uint8_t* out,
+                       std::size_t count) noexcept {
+        const auto& self=*static_cast<const BodyFile*>(context);
+        if(pos>self.length_ || count>self.length_-pos)return false;
+        LARGE_INTEGER offset{};
+        offset.QuadPart=static_cast<LONGLONG>(pos);
+        if(!SetFilePointerEx(self.file_,offset,nullptr,FILE_BEGIN))return false;
+        while(count){
+            const auto step=static_cast<DWORD>((std::min)(count,std::size_t{1024u*1024u}));
+            DWORD got=0;
+            if(!::ReadFile(self.file_,out,step,&got,nullptr) || got!=step)return false;
+            count-=step;
+            out+=step;
+        }
+        return true;
+    }
+public:
+    BodyFile()=default;
+    BodyFile(const BodyFile&)=delete;
+    BodyFile& operator=(const BodyFile&)=delete;
+    ~BodyFile() noexcept {if(file_!=INVALID_HANDLE_VALUE)CloseHandle(file_);}
+    bool Open(const fs::path& p) noexcept {
+        if(file_!=INVALID_HANDLE_VALUE)return false;
+        file_=CreateFileW(p.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,
+                          OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+        LARGE_INTEGER bytes{};
+        if(file_==INVALID_HANDLE_VALUE || !OpenedExpectedFile(file_,p.c_str()) ||
+           !GetFileSizeEx(file_,&bytes) || bytes.QuadPart<36)return false;
+        length_=static_cast<std::uint64_t>(bytes.QuadPart);
+        return true;
+    }
+    Kn5Detail::Input Source() noexcept {return {length_,this,&ReadAt};}
+};
 #endif
 inline bool SingleFile(const fs::path& p) {
     return Ordinary(p,false)&&fs::hard_link_count(p)==1u;

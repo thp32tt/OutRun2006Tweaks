@@ -462,7 +462,11 @@ int main() {
         Bytes b=f.b;set(b,pos,value);return bad(b);
     };
     CHECK(rejected(nullptr,f.b.size()));
-    CHECK(rejected(f.b.data(),MaxSidecarBytes+1));
+    // Never describe a short buffer as a giant allocation. The aggregate
+    // KN5 size is not an OVC sidecar bound; real over-limit files and
+    // >32-bit seek offsets are covered by external_car_kn5_worker_test.py.
+    auto trailing=f.b;trailing.push_back(0);
+    CHECK(rejected(trailing.data(),trailing.size()) && why=="KN5_TRAILING_DATA");
     for(std::size_t n=0;n<f.b.size();++n)CHECK(rejected(f.b.data(),n));
     CHECK(mutate(0,0));CHECK(mutate(6,7));CHECK(mutate(6,4));
     CHECK(mutate(f.textures,0xffffffffu));CHECK(mutate(f.textures+8,0xffffffffu));
