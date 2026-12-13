@@ -248,7 +248,9 @@ struct MaterialEye {
   const bool blend=p.raster[D3DRS_ALPHABLENDENABLE]==TRUE;
   // RH projection, reflected X in the right eye fixture: reject the opposite
   // winding in that eye, prove the actual physical state before the DIP.
-  assert(p.raster[D3DRS_CULLMODE]==(!blend?D3DCULL_NONE:(eye?D3DCULL_CCW:D3DCULL_CW)));
+  const bool glyph=digital&&!blend&&p.tex[0]->format==D3DFMT_A8R8G8B8&&
+     U32(p.tex[0]->levels.at(0).data())==0xffff8018u&&p.pc[0]==1.f&&p.pc[1]==0.f;
+  assert(p.raster[D3DRS_CULLMODE]==(glyph?D3DCULL_NONE:(eye?D3DCULL_CCW:D3DCULL_CW)));
   assert(p.raster[D3DRS_ZWRITEENABLE]==(blend?FALSE:TRUE));
   assert(p.raster[D3DRS_SRCBLEND]==D3DBLEND_SRCALPHA&&p.raster[D3DRS_DESTBLEND]==D3DBLEND_INVSRCALPHA);
   assert(p.pc[19]==(blend?1.f:0.f)&&p.pc[23]==0.f);

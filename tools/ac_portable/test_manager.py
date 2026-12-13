@@ -82,6 +82,41 @@ def abort_and_retry(mode):
         if displaced.exists():displaced.rename(root/'OR2006C2C.exe')
     child('2d','off',stock=True)
     print('VR failed game + immediate retry PASS',mode,flush=True)
+def delayed_exit_and_retry():
+    # Cross the initial gate. Neither manager exit nor the 2.5 s preflight
+    # may dispose the owned process handles while no game window exists.
+    for p in root.glob('*.probe'): p.unlink()
+    (root/'stop-fixture').unlink(missing_ok=True)
+    log=root/'AC-Portable'/'launch.log'
+    prior=log.read_bytes()
+    failure=root/'startup-failure'
+    failure.write_text('3500')
+    try:
+        with sp.Popen([manager,'--launch','vr','--stock','--debug','on'],cwd=root,env=env,
+                      stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL) as p:
+            need(p.wait(timeout=12) in (0,1),'unexpected late-exit launcher failure')
+        delta=log.read_bytes()[len(prior):].decode('utf-8-sig')
+        need('aborted prewarm host pid=' in delta and 'code=23' in delta,
+             'delayed game exit left a prewarmed host: '+delta)
+    finally:
+        failure.unlink()
+    child('2d','off',stock=True)
+    invoke('--restore')
+    need(pair()==stock,'late failure blocked restore')
+    print('VR no-window late exit 3500 ms + 2D retry + restore PASS',flush=True)
+
+def slow_window():
+    flag=root/'slow-window'
+    flag.write_text('3500')
+    try:
+        child('vr','on',stock=True)
+        for name in ('window-shown','host-alive-on-stop','game-alive-on-stop'):
+            need((root/name).exists(),'late visible window or owned process lost: '+name)
+            (root/name).unlink()
+    finally:
+        flag.unlink()
+    print('VR slow real window 3500 ms, live game and host preserved PASS',flush=True)
+
 def unrelated_host():
     # Independently started host must remain alive; never select a kill target by name.
     with sp.Popen([temp/host],cwd=temp,env=env,stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL) as p:
@@ -117,6 +152,7 @@ with tempfile.TemporaryDirectory() as d:
 using System;
 using System.IO;
 class Probe {
+ [STAThread]
  static void Main(string[] args) {
    string p=Path.GetFileName(System.Reflection.Assembly.GetExecutingAssembly().Location);
    string k="OUTRUN_VR_ASSETTO_KN5_"; var v=new System.Collections.Generic.List<string>();
@@ -133,11 +169,25 @@ class Probe {
           System.Threading.Thread.Sleep(int.Parse(type)); Environment.Exit(23);
       }
    }
-   for(int i=0;i<300&&!File.Exists("stop-fixture");i++) System.Threading.Thread.Sleep(50);
+   bool slow=File.Exists("slow-window"),game=p=="OR2006C2C.exe";
+   System.Windows.Forms.Form form=null;
+   if(game && Environment.GetEnvironmentVariable("OUTRUN_AC_MODE")=="VR"){
+      if(slow)System.Threading.Thread.Sleep(int.Parse(File.ReadAllText("slow-window")));
+      form=new System.Windows.Forms.Form();
+      form.Text="AC launch test fixture"; form.Show();
+      if(slow)File.WriteAllText("window-shown","yes");
+   }
+   for(int i=0;i<300&&!File.Exists("stop-fixture");i++){
+      if(form!=null)System.Windows.Forms.Application.DoEvents();
+      System.Threading.Thread.Sleep(50);
+   }
+   if(slow && File.Exists("stop-fixture"))
+      File.WriteAllText(game?"game-alive-on-stop":"host-alive-on-stop","yes");
+   if(form!=null)form.Dispose();
  }
 }''')
-    sp.check_call([csc,'/nologo','/target:winexe','/platform:x86','/out:'+str(root/'OR2006C2C.exe'),str(source)],timeout=40)
-    sp.check_call([csc,'/nologo','/target:winexe','/platform:x64','/out:'+str(temp/host),str(source)],timeout=40)
+    sp.check_call([csc,'/nologo','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/target:winexe','/platform:x86','/out:'+str(root/'OR2006C2C.exe'),str(source)],timeout=40)
+    sp.check_call([csc,'/nologo','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/target:winexe','/platform:x64','/out:'+str(temp/host),str(source)],timeout=40)
     (temp/dll).write_bytes(b'replacement dll')
     stock=(b'stock dll',b'stock host')
     new=((temp/dll).read_bytes(),(temp/host).read_bytes())
@@ -204,6 +254,8 @@ class Probe {
     need((root/'AC-Portable'/'launch.log').stat().st_size>0,'no manager log')
     child('2d','off',stock=True)
     for reason in ('0','1200','missing'):abort_and_retry(reason)
+    delayed_exit_and_retry()
+    slow_window()
     unrelated_host()
     invoke('--restore')
     need(not (root/'legacy-used').exists() and (root/'00-START-AC.bat').read_bytes()==b'@echo stale>legacy-used','old batch launched or altered')

@@ -16,6 +16,7 @@ def release(dll,sha):
     raw=Path(dll).read_bytes()
     assert len(sha)==40 and set(sha)<=set("0123456789abcdef")
     for text in (sha[:12],"event=begin build=","route=%s","D3D_INIT_FAILED",
+                 "KN5_NO_EXTERIOR_BODY","KN5_VISUAL_UNSUPPORTED_PNG","SKIN_UNMATCHED",
                  "CPU_READY","GPU_FAILED","GPU_READY","PRIVATE_STAGE_COMPLETE",
                  "CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","KN5_RANGE_READ_FAILED",
                  "KN5_MEMORY_BUDGET_USED_","KN5_D3D9_OUT_OF_VIDEO_MEMORY",
@@ -145,6 +146,9 @@ def smoke(exe):
             for term in ("event=view","camera=1","camera=2","event=fallback","DIRECTGPU_NOT_READY",
                          "event=result","REPLACED","CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED",
                          "event=pair","event=device","DEVICE_LOST","hr=0x88760868","RESET_BEGIN",
+                         "event=images","status=SKIN_UNMATCHED","status=SKIN_MATCHED","status=EMBEDDED",
+                         "references=5 skinMatches=0 embeddedPng=1","references=5 skinMatches=1 embeddedPng=0",
+                         "detail=KN5_VISUAL_UNSUPPORTED_PNG ","detail=KN5_VISUAL_UNSUPPORTED_DDS ",
                          "event=load","GPU_READY","KN5_GAUGE_MISSING_BINDINGS","REDACTED"):
                 assert term in text, (term,text)
             identity=[row.split(" requested=")[-1] for row in text.splitlines() if row.startswith("event=identity ")]

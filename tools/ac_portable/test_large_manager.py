@@ -14,6 +14,8 @@ old_sha='a8c3867acaf87360d7e244a6cabd230438396aed'
 prior=(b'previous fixture dll',b'previous fixture host')
 large_sha='cd52cd81bae1bacd6a7343d7668d44df63547691'
 large=(b'large fixture dll',b'large fixture host')
+slot_sha='22233dda930f93e3af0db7a39fd659779202dbc0'
+slot=(b'physical fixture dll',b'physical fixture host')
 stock=(b'initial fixture dll',b'initial fixture host')
 names=('dinput8.dll','outrun-vr-host.exe')
 lo=128*1024**2
@@ -86,7 +88,7 @@ if sys.platform!='win32':
     probe=src[src.index('    // Match the existing production reader'):src.index('    internal sealed class Options')]
     need('134217728' not in probe and '128 MiB' not in probe,'legacy KN5 size cutoff')
     build=(here/'build.py').read_text(encoding='utf-8')
-    need('Build.Previous' in src and all(release in build for release in (old_sha,large_sha)), 'upgrade missing')
+    need('Build.Previous' in src and all(release in build for release in (old_sha,large_sha,slot_sha)), 'upgrade missing')
     print('AC_MANAGER_LARGE_SOURCE_PASS (Windows execution pending)')
     sys.exit(0)
 
@@ -211,12 +213,24 @@ class Child {
     run('--check')
     run('--restore')
     unchanged(stock,target_state)
+    slot_state=receipt(slot,slot_sha)
+    reset(slot,slot_state)
+    run('--launch','2d',*args)
+    unchanged(current,target_state)
+    need(mark.read_text(encoding='utf-8-sig')=='2D:'+car.name,'22233dda did not launch game')
+    time.sleep(1.6)
+    mark.unlink()
+    run('--check')
+    run('--restore')
+    unchanged(stock,target_state)
+    print('MANAGER_22233DDA_LAUNCH_RESTORE_PASS',flush=True)
     transcript=log.read_text(encoding='utf-8-sig')
-    for key in (old_sha,large_sha):
+    for key in (old_sha,large_sha,slot_sha):
         need('MIGRATE_READY from='+key+' to='+source in transcript,'missing upgrade evidence '+key)
     need('slot=2 slot_kind=menu' in transcript,'manager menu slot lost')
     print('MANAGER_CD52CD81_LAUNCH_LOG_PASS',flush=True)
     for pair,metadata in [
+            (slot,large_state),(large,slot_state),((slot[0],large[1]),slot_state),
             (large,receipt(large,old_sha)), (prior,receipt(prior,large_sha)),
             (large,receipt(large,'b'*40)), (large,large_state+b'!'),
             (large,large_state.replace(b'\n',b'\r\n')), (prior,large_state),
@@ -251,7 +265,7 @@ class Child {
     kernel.CreateFileW.restype=wt.HANDLE
     kernel.CreateFileW.argtypes=(wt.LPCWSTR,wt.DWORD,wt.DWORD,wt.LPVOID,wt.DWORD,wt.DWORD,wt.HANDLE)
     kernel.CloseHandle.argtypes=(wt.HANDLE,)
-    for pair,metadata in ((large,large_state),(prior,old)):
+    for pair,metadata in ((large,large_state),(prior,old),(slot,slot_state)):
         reset(pair,metadata)
         lock=kernel.CreateFileW(str(root/names[1]),0x80000000,1,None,3,0,None)
         need(lock!=ct.c_void_p(-1).value,'cannot lock prior host: '+str(ct.get_last_error()))
@@ -262,7 +276,7 @@ class Child {
         unchanged(pair,metadata)
         need(not mark.exists(),'game started during failed migration')
     transcript=log.read_text(encoding='utf-8-sig')
-    for key in (old_sha,large_sha):
+    for key in (old_sha,large_sha,slot_sha):
         need('MIGRATE_ROLLED_BACK from='+key in transcript,'missing rollback detail '+key)
     for pair in (large,stock):
         reset(pair,large_state)
@@ -274,5 +288,5 @@ class Child {
     need(log.read_text(encoding='utf-8-sig')==transcript,'logged with debug disabled')
     need(ini.read_bytes()==b'preserve settings' and body.stat().st_size==lo*2+23,'changed INI or car')
     need(not list(work.glob('ac-*.tmp')),'orphaned temporary file')
-    print('AC_MANAGER_MIGRATION_PASS: a8c3867 and cd52cd81, wrong receipts/pairs, rollback on locked host, restore, logs')
+    print('AC_MANAGER_MIGRATION_PASS: a8c3867, cd52cd81 and 22233dda, wrong receipts/pairs, rollback on locked host, restore, logs')
     print('AC_MANAGER_LARGE_PASS: GUI, slots, 2D, VR, v5/v6, wrong LOD, rollback, a8c3867 migration; no game render claim')

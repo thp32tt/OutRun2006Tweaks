@@ -158,6 +158,54 @@ struct VisualFixture : GaugeFixture {
         root=b.size();b.insert(b.end(),geometry.begin(),geometry.end());
     }
 };
+// Synthetic RGBA, PNG rows in top-to-bottom order. Pixel i is
+// (10+i,20+i,30+i,40+i). The 2x2 image is smaller than a DDS header.
+[[maybe_unused]] inline Bytes samplePng(unsigned edge=2,bool opaque=false) {
+    if(opaque)return {
+        137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,2,0,0,
+        0,2,8,6,0,0,0,114,182,13,36,0,0,0,26,73,68,65,84,120,156,99,
+        224,18,145,251,207,45,42,255,159,129,71,76,225,63,175,184,226,127,0,38,245,4,
+        255,239,70,219,222,0,0,0,0,73,69,78,68,174,66,96,130};
+    if(edge==8)return {
+        137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,8,0,0,
+        0,8,8,6,0,0,0,196,15,190,139,0,0,0,170,73,68,65,84,120,156,13,
+        202,69,66,2,80,0,64,193,191,166,187,91,26,165,27,164,187,67,64,186,225,254,
+        55,224,205,122,132,68,231,8,74,245,206,144,204,224,10,203,141,238,136,194,228,249,
+        86,154,191,126,84,22,111,84,109,245,197,132,198,230,143,107,237,129,4,47,201,75,
+        241,210,188,12,47,203,203,9,98,158,88,224,21,121,37,94,153,247,203,171,240,170,
+        130,88,35,214,121,13,94,147,215,226,181,121,29,94,87,16,123,196,62,111,192,27,
+        242,70,188,49,111,194,155,10,226,140,56,231,45,120,75,222,31,111,197,91,243,54,
+        130,248,79,220,242,118,188,61,239,192,59,242,78,188,179,32,94,136,87,222,141,119,
+        231,61,120,79,222,139,247,254,0,152,225,56,129,46,40,118,184,0,0,0,0,73,
+        69,78,68,174,66,96,130};
+    return {
+        137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,2,0,0,
+        0,2,8,6,0,0,0,114,182,13,36,0,0,0,26,73,68,65,84,120,156,99,
+        224,18,145,211,224,22,149,215,100,224,17,83,208,226,21,87,212,6,0,13,218,1,
+        169,106,244,237,8,0,0,0,0,73,69,78,68,174,66,96,130};
+}
+[[maybe_unused]] inline void embedded(VisualFixture& f,unsigned slot,const Bytes& png) {
+    // Preserve the length of each key, including references of mixed case.
+    const std::string key=slot==0?"car.dds":slot==3?"fine.dds":"inside.dds";
+    std::string repl=key;repl.replace(repl.size()-3,3,"png");
+    auto& b=f.b;
+    for(std::size_t i=0;i+key.size()<=b.size();++i) {
+        if(!std::equal(key.begin(),key.end(),b.begin()+i,[](char c,std::uint8_t v){
+            return c==(v>='A'&&v<='Z'?v+32:v);
+        }))continue;
+        std::copy(repl.begin(),repl.end(),b.begin()+i);
+    }
+    auto pos=f.textures+4u;
+    for(unsigned i=0;i<slot;++i){
+        pos+=8u+U32(b.data()+pos+4);
+        pos+=4u+U32(b.data()+pos);
+    }
+    pos+=8u+U32(b.data()+pos+4);
+    const auto previous=U32(b.data()+pos);
+    set(b,pos,static_cast<unsigned>(png.size()));pos+=4;
+    b.erase(b.begin()+pos,b.begin()+pos+previous);
+    b.insert(b.begin()+pos,png.begin(),png.end());
+}
 unsigned checks=0;
 #define CHECK(expr) do {++checks;if(!(expr)){std::cerr<<"FAIL line "<<__LINE__<<": " #expr " ("<<why<<")\n";return 1;}}while(0)
 // A lever is a cosmetic omission, never a guess about the pose of arbitrary weighted meshes.
@@ -413,6 +461,10 @@ int visualChecks(std::string& why) {
     auto it=std::search(grey.b.begin(),grey.b.end(),multi.begin(),multi.end());
     CHECK(it!=grey.b.end());
     *it='x'; // no longer a MultiMap shader: unrelated txMaps is not a production material
+    CHECK(!ParseExternalKn5Visual(grey.b.data(),grey.b.size(),visual,why,live)&&why=="KN5_NO_EXTERIOR_BODY");
+    // Keep the missing-diffuse swatch test on a car with an actual exterior.
+    set(grey.b,grey.root+12,5);
+    triangle(grey.b,"ExteriorPanel",0);
     CHECK(ParseExternalKn5Visual(grey.b.data(),grey.b.size(),visual,why,live));
     CHECK(visual.textures.at(visual.acMaterials.at(1).diffuse).dds.at(131)==10);
     return 0;

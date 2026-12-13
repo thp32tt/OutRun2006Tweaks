@@ -204,6 +204,7 @@ class GpuOwner final {
     bool kn5Body_=false;
     struct CpuLoad {
         Model model{};
+        Kn5VisualImages images{};
         ExternalTextureAliasPlan textureAliases{};
         NormalRepairStats normalStats{};
         std::string error{};
@@ -519,8 +520,10 @@ class GpuOwner final {
                                     default:return Kn5OverrideResult::Rejected;
                                     }
                                 };
+                                result.images.decodePng=&Kn5Skin::DecodePng;
+                                result.images.skinRequested=launch.skin[0]!=0;
                                 if(!ParseExternalKn5Stream(input.Source(),result.model,
-                                                          result.error,config,&override))
+                                                          result.error,config,&override,&result.images))
                                     return result;
                             }else if(!ParseExternalKn5Stream(input.Source(),result.model,result.error,config))
                                 return result;
@@ -613,6 +616,10 @@ class GpuOwner final {
         normalRepairStats_=result.normalStats;
         loaded_=true;
         preparation_=Preparation::CpuReady;
+        if(cpu_.acVisual){
+            const auto& info=result.images;
+            OutRunVR::AcDebug::Images(info.skinRequested,info.references,info.skinMatches,info.embeddedPng);
+        }
         OutRunVR::AcDebug::Load("CPU_READY",SourceName());
         return true;
     }
@@ -1719,7 +1726,9 @@ public:
             // Use the actual per-mesh world and this eye's matrices. Guessing a
             // winding, or treating unknown handedness as two-sided, can hide the road.
             DWORD requiredCull=D3DCULL_NONE;
-            if(isolated&&acVisual&&m.glass) {
+            // Authored KN5 fronts include paint and alpha-tested decals.
+            // Generated dashboard ink has no source winding; keep it two-sided.
+            if(isolated&&acVisual&&(!binding||binding->kind!=DashboardKind::GearVisible)) {
                 const auto policy=AcGlassCullFace(true,true,&meshWorld.m[0][0],
                     &view.m[0][0],&projection.m[0][0]);
                 if(policy==AcCullFace::Unproven){hr=E_FAIL;break;}

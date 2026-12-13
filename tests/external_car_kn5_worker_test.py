@@ -63,6 +63,12 @@ static const auto caller=std::this_thread::get_id();
 namespace OutRunVR::AcDebug {
     static std::string stage,detail;
     static unsigned calls=0;
+    static bool skinRequested=false;
+    static unsigned references=0,hits=0,embeddedPng=0,imageEvents=0;
+    inline void Images(bool selected,unsigned total,unsigned matches,unsigned decoded){
+        assert(std::this_thread::get_id()==caller);
+        skinRequested=selected;references=total;hits=matches;embeddedPng=decoded;++imageEvents;
+    }
     inline void Load(const char* status,const char* message){
         assert(std::this_thread::get_id()==caller && status && message);
         stage=status;detail=message;++calls;
@@ -127,7 +133,7 @@ struct Owner {
         else{
             ++configs;
             assert(minimum==0u&&maximum<=
-                 (path.extension()==".dds"?Kn5Skin::MaxPictureBytes:16u*1024u*1024u));
+                 ((path.extension()==".dds"||path.extension()==".png")?Kn5Skin::MaxPictureBytes:16u*1024u*1024u));
         }
         assert(strict==(path.extension()!=".ovc"));
         std::error_code ec;
@@ -324,6 +330,74 @@ int main(int argc,char** argv){
     const auto paint=matchedSkin.cpu_.acMaterials[matchedSkin.cpu_.meshes[0].material].diffuse;
     assert(matchedSkin.cpu_.textures.at(paint).dds.at(128)==0xdd);
     assert(configs==2);
+    {
+        using namespace OutRunVR::AcDebug;
+        const auto skinFile=mapped/"skins"/"Rosso Corsa"/"car.png";
+        for(unsigned version:{5u,6u})for(unsigned edge:{2u,8u}){
+            const auto png=samplePng(edge);
+            assert((png.size()<128u)==(edge==2u));
+            VisualFixture car(version);
+            embedded(car,0,png);save(large,car.b);
+            auto decoded=[&](Owner& carOwner) {
+                const auto& m=carOwner.cpu_;
+                const auto& t=m.textures.at(m.acMaterials.at(m.meshes.front().material).diffuse);
+                assert(t.width==edge&&t.height==edge&&t.mips==1&&t.format==TextureFormat::ARGB32);
+                for(unsigned i=0;i<edge*edge;++i){
+                    const auto* texel=t.dds.data()+128+4*i;
+                    assert(texel[0]==30+i&&texel[1]==20+i&&texel[2]==10+i&&texel[3]==40+i);
+                }
+                return t.dds;
+            };
+            selectedSkin=nullptr;
+            Owner builtIn;builtIn.check(true,true);
+            const auto reference=decoded(builtIn);
+            assert(!skinRequested&&hits==0&&embeddedPng==1&&references==5);
+            selectedSkin=L"Rosso Corsa";
+            Owner noMatch;noMatch.check(true,true);
+            assert(decoded(noMatch)==reference&&skinRequested&&!hits&&embeddedPng==1&&references==5);
+            save(skinFile,png);
+            Owner sameSkin;sameSkin.check(true,true);
+            assert(decoded(sameSkin)==reference&&skinRequested&&hits==1&&!embeddedPng&&references==5);
+            auto badImage=png;badImage.back()^=1;
+            const unsigned before=imageEvents;
+            save(skinFile,badImage);
+            Owner denied;denied.check(false,true,"KN5_SKIN_PNG_UNSUPPORTED");
+            fs::remove(skinFile);
+            VisualFixture corrupt(version);embedded(corrupt,0,badImage);save(large,corrupt.b);
+            Owner broken;broken.check(false,true,"KN5_VISUAL_UNSUPPORTED_PNG: car.png");
+            assert(imageEvents==before&&broken.cpu_.meshes.empty()&&broken.cpu_.textures.empty());
+            save(skinFile,png);
+            Owner skinFirst;skinFirst.check(true,true);
+            assert(decoded(skinFirst)==reference&&hits==1&&!embeddedPng);
+            fs::remove(skinFile);
+        }
+        selectedSkin=nullptr;
+        VisualFixture glass(6);embedded(glass,4,samplePng(2,true));save(large,glass.b);
+        Owner opaque;opaque.check(false,true,"KN5_VISUAL_WINDOW_FULLY_OPAQUE");
+        VisualFixture pane(5);embedded(pane,4,samplePng());save(large,pane.b);
+        Owner clear;clear.check(true,true);assert(embeddedPng==1);
+        // Memory and streaming profiles use the same decoder contract.
+        // An invalid final image must never publish a partial car or report.
+        Kn5VisualImages info{};info.decodePng=&Kn5Skin::DecodePng;
+        Model last;std::string why;
+        auto parse=[&](VisualFixture& f){
+            const Kn5DataFiles config{{"analog_instruments.ini",f.analog}};
+            return ParseExternalKn5Visual(f.b.data(),f.b.size(),last,why,config,{},&info);
+        };
+        assert(parse(pane)&&info.references==5&&info.embeddedPng==1&&last.meshes.size()==6);
+        const auto before=last.textures.at(last.acMaterials.at(1).diffuse).dds;
+        assert(!parse(glass)&&why=="KN5_VISUAL_WINDOW_FULLY_OPAQUE");
+        for(unsigned edge:{0u,3u,8192u,0xffffffffu}){
+            VisualFixture invalid(6);auto bytes=samplePng();
+            for(unsigned i=0;i<4;++i)bytes[16+i]=static_cast<std::uint8_t>(edge>>(24-8*i));
+            embedded(invalid,0,bytes);
+            info.decodePng=[](const std::uint8_t*,std::size_t,Bytes&){assert(false);return false;};
+            assert(!parse(invalid)&&why=="KN5_VISUAL_UNSUPPORTED_PNG: car.png");
+        }
+        assert(info.references==5&&info.embeddedPng==1&&last.meshes.size()==6);
+        assert(before==last.textures.at(last.acMaterials.at(1).diffuse).dds);
+        std::cout<<"AC_EMBEDDED_PNG_WORKER_PASS 4 pairs, override precedence, no-match, CRC and alpha guards\n";
+    }
     selectedSkin=nullptr;
     selectedSlot=L"2";selectedCar=nullptr;Owner half;half.rejected();
     selectedCar=L"";Owner empty;empty.rejected();

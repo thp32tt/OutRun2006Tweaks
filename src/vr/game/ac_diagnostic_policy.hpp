@@ -43,6 +43,15 @@ inline const char* Leaf(char (&out)[97],const wchar_t* input) noexcept {
 }
 inline const char* Token(char (&out)[97],const char* input) noexcept {
     if(!input||!*input)return "NONE";
+    // These parser rejections append an untrusted texture/mesh name after
+    // ": ". Keep only the allowlisted reason, not any part of that suffix.
+    constexpr const char* reasons[]={"KN5_VISUAL_MISSING_TEXTURE","KN5_VISUAL_UNSUPPORTED_DDS",
+        "KN5_VISUAL_UNSUPPORTED_PNG","KN5_VISIBLE_SKINNED_MESH","KN5_SHIFT_ACCESSORY_NOT_OMITTABLE"};
+    for(const auto* reason:reasons){
+        const auto length=std::strlen(reason);
+        if(!std::strncmp(input,reason,length)&&input[length]==':'&&input[length+1]==' ')
+            return reason;
+    }
     std::size_t n=0;
     while(input[n]){
         const auto c=static_cast<unsigned char>(input[n]);

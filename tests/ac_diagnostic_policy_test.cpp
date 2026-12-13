@@ -39,5 +39,9 @@ int main() {
     assert(!std::strcmp(Token(out,"bad\r\nevent=begin"),"bad__event_begin"));
     assert(!std::strcmp(Token(out,nullptr),"NONE"));
     assert(!std::strcmp(Token(out,"C:\\a\\private"),"REDACTED"));
+    assert(!std::strcmp(Token(out,"KN5_VISUAL_UNSUPPORTED_DDS: C:\\private\\image.dds"),"KN5_VISUAL_UNSUPPORTED_DDS"));
+    assert(!std::strcmp(Token(out,"KN5_VISUAL_UNSUPPORTED_PNG: private.png"),"KN5_VISUAL_UNSUPPORTED_PNG"));
+    assert(!std::strcmp(Token(out,"KN5_X/secret: private.png"),"REDACTED"));
+    assert(!std::strcmp(Token(out,"KN5_SECRET: secret"),"REDACTED"));
     std::puts("AC_DIAG_POLICY_PASS rate, cap, independent channels, leaf sanitization");
 }

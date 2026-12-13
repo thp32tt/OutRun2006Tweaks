@@ -36,12 +36,22 @@ SOFTWARE.
 #include "external_car_kn5_gauges.hpp"
 #include <map>
 #include <functional>
+#include <bitset>
 #include <string_view>
 
 namespace OutRunVR::DinoSidecar {
 enum class Kn5OverrideResult { Missing, Found, Rejected };
 using Kn5TextureOverride=std::function<Kn5OverrideResult(
     std::string_view,std::vector<std::uint8_t>&,std::string&)>;
+// Decoder injection keeps the CPU-only DDS/OVC readers independent of
+// miniz. The manager opts in on its worker only. Counts refer to distinct
+// material-referenced images, not the number of meshes or files present.
+struct Kn5VisualImages {
+    using Decode=bool(*)(const std::uint8_t*,std::size_t,std::vector<std::uint8_t>&);
+    Decode decodePng=nullptr;
+    bool skinRequested=false;
+    unsigned references=0,skinMatches=0,embeddedPng=0;
+};
 namespace Kn5Detail {
 
 // A KN5 is a container, not an upload. Its aggregate byte length must
@@ -374,6 +384,7 @@ class Parser {
     Reader r;
     Model model;
     const Kn5TextureOverride* overrides=nullptr; // non-null selects the visual profile
+    Kn5VisualImages images{};
     struct ResolvedTexture { unsigned index;bool windowOnly,windowChecked; };
     std::map<std::string,ResolvedTexture> visualTextures;
     // A KN5 material may also occur on a transparent/opaque node or ordinary/window mesh.
@@ -385,7 +396,11 @@ class Parser {
     std::size_t gpuBytes=0;
     unsigned seenShiftParts=0;
     unsigned nodes=0,glassSwatch=Kn5MaxTextures,opaqueSwatch=Kn5MaxTextures;
-    bool hasOpaque=false,hasWindow=false;
+    bool hasOpaque=false,hasWindow=false,hasExterior=false;
+    // Sibling HR and LR subtrees can appear in either order. Node indices
+    // are stable across the two walks, including hidden and far-LOD nodes.
+    std::bitset<8193> activeHrParents{};
+    bool survey=false;
     float floorY=10.f;
 
     void requireBudget(std::size_t bytes) const {
@@ -452,10 +467,34 @@ class Parser {
                 if(embedded==pictures.end())throw Rejection{"KN5_VISUAL_MISSING_TEXTURE: "+DiagnosticId(name)};
                 p=embedded->second;
             }
-            Check(p.size>=128,"KN5_VISUAL_TEXTURE_SIZE");
             requireBudget(p.size);
-            std::vector<std::uint8_t> scratch;
+            std::vector<std::uint8_t> scratch,decoded;
             p=Materialize(r,p,scratch);
+            // KN5 keys are identifiers, not reliable format indicators.
+            // The worker already decoded external PNGs; never reinterpret
+            // an invalid selected override as the embedded default.
+            constexpr std::uint8_t magic[]{137,80,78,71,13,10,26,10};
+            const bool png=status==Kn5OverrideResult::Missing && p.size>=sizeof(magic) &&
+                           std::memcmp(p.data,magic,sizeof(magic))==0;
+            if(png){
+                auto bad=[&]{return Rejection{"KN5_VISUAL_UNSUPPORTED_PNG: "+DiagnosticId(name)};};
+                if(!images.decodePng || p.size<33 ||
+                   std::memcmp(p.data+12,"IHDR",4)!=0)throw bad();
+                auto big=[](const std::uint8_t* d){
+                    return (std::uint32_t(d[0])<<24)|(std::uint32_t(d[1])<<16)|
+                           (std::uint32_t(d[2])<<8)|d[3];
+                };
+                const auto w=big(p.data+16),h=big(p.data+20);
+                if(!w || !h || w>Kn5MaxTextureEdge || h>Kn5MaxTextureEdge ||
+                   (w&(w-1)) || (h&(h-1)))throw bad();
+                const std::size_t expanded=128u+4u*std::size_t(w)*h;
+                requireBudget(expanded); // before allocating or inflating on x86
+                if(!images.decodePng(p.data,p.size,decoded) || decoded.size()!=expanded)
+                    throw bad();
+                p={decoded.data(),decoded.size()};
+                std::vector<std::uint8_t>().swap(scratch);
+            }
+            Check(p.size>=128,"KN5_VISUAL_TEXTURE_SIZE");
             const bool windowOnly=ValidWindowA8L8(p);
             Check(!windowOnly||window,"KN5_VISUAL_A8L8_WINDOW_ONLY");
             Texture t;
@@ -465,6 +504,9 @@ class Parser {
             }
             else if(!ReadDiffuse(p,false,t))throw Rejection{"KN5_VISUAL_UNSUPPORTED_DDS: "+DiagnosticId(name)};
             it=visualTextures.emplace(name,ResolvedTexture{publish(std::move(t)),windowOnly,false}).first;
+            ++images.references;
+            images.skinMatches+=unsigned(status==Kn5OverrideResult::Found);
+            images.embeddedPng+=unsigned(png);
         }
         auto& cached=it->second;
         Check(!cached.windowOnly||window,"KN5_VISUAL_A8L8_WINDOW_ONLY");
@@ -565,10 +607,11 @@ class Parser {
             materials.push_back(std::move(mat));
         }
     }
-    void mesh(const Matrix& world,const std::string& name,bool active,bool skin,int owner,unsigned children) {
+    void mesh(const Matrix& world,const std::string& name,bool active,bool skin,int owner,unsigned children,
+              bool cabin,unsigned hrParent) {
         r.flag(); // casts shadows
         const bool visible=r.flag(),transparent=r.flag();
-        const auto part=(skin&&overrides&&active&&visible)?ShiftPart(name):0u;
+        const auto part=(!survey&&skin&&overrides&&active&&visible)?ShiftPart(name):0u;
         unsigned bones=0,shiftBones=0;
         bool validRig=true;
         if(skin) {
@@ -598,8 +641,8 @@ class Parser {
         const auto indexBytes=std::size_t(count)*2u;
         const auto indexOffset=r.skip(indexBytes);
         std::vector<std::uint8_t> rawIndices;
-        const auto* ib=r.range(indexOffset,indexBytes,rawIndices);
-        for(unsigned j=0;j<count;++j)
+        const auto* ib=survey?nullptr:r.range(indexOffset,indexBytes,rawIndices);
+        if(!survey)for(unsigned j=0;j<count;++j)
             Check(U16(ib+j*2u)<n,"KN5_INDEX");
         const auto id=r.word();
         Check(id<materials.size(),"KN5_MATERIAL");
@@ -613,6 +656,14 @@ class Parser {
             renderable=r.flag();
         }
         if(!active || !visible || !renderable || mat.broken || lodIn>0.f)return;
+        if(survey){
+            // Empty, hidden, far-LOD or transparent-only HR placeholders
+            // cannot veto a real LR cabin in the same transform.
+            if(hrParent && !skin && n>=3 && count>=3 && !transparent &&
+               !mat.blended && !mat.window && !WindowName(name))
+                activeHrParents.set(hrParent);
+            return;
+        }
         std::vector<std::uint8_t> rawVertices;
         const auto* vb=r.range(vertexOffset,vertexBytes,rawVertices);
         if(skin){
@@ -656,40 +707,67 @@ class Parser {
             Check(!glass,"KN5_GAUGE_WINDOW_SURFACE");
             gauges->bind(owner,model);
         }
-        hasOpaque|=!blended && !mirror && owner<0;
+        const bool bodyCandidate=!blended && !mirror && owner<0;
+        hasOpaque|=bodyCandidate;
+        hasExterior|=bodyCandidate && !cabin;
         hasWindow|=glass;
         model.vertices+=n;model.triangles+=count/3u;
         model.meshes.push_back(std::move(m));
     }
-    void node(const Matrix& parent,bool enabled,unsigned depth,int owner=-1) {
+    void node(const Matrix& parent,bool enabled,unsigned depth,int owner=-1,
+              unsigned parentId=0,bool cabin=false,unsigned hrParent=0) {
         Check(depth<=64 && ++nodes<=8192,"KN5_TREE_LIMIT");
+        const auto nodeId=nodes;
         const auto kind=r.word();
         Check(kind>=1 && kind<=3,"KN5_NODE_KIND");
         const auto name=r.token();
         const auto children=r.count(8192);
-        const bool active=r.flag() && enabled &&
+        bool active=r.flag() && enabled &&
             name.rfind("damage_glass",0)!=0 && name.rfind("rim_blur_",0)!=0;
+        if(overrides && active && kind==1){
+            if(name=="cockpit_hr"){
+                cabin=true;hrParent=parentId;
+            }else if(name=="cockpit_lr"){
+                cabin=true;hrParent=0;
+                if(!survey && activeHrParents.test(parentId))active=false;
+            }
+        }
         Matrix world=parent;
         if(kind==1)world=Transform(r,parent);
-        if(gauges && active)owner=gauges->enter(name,kind,world,owner);
-        if(kind!=1)mesh(world,name,active,kind==3,owner,children);
-        for(unsigned i=0;i<children;++i)node(world,active,depth+1u,owner);
+        if(!survey && gauges && active)owner=gauges->enter(name,kind,world,owner);
+        if(kind!=1)mesh(world,name,active,kind==3,owner,children,cabin,hrParent);
+        for(unsigned i=0;i<children;++i)node(world,active,depth+1u,owner,nodeId,cabin,hrParent);
     }
 public:
     Parser(const std::uint8_t* bytes,std::size_t size,const Kn5TextureOverride* source=nullptr)
         :r{bytes,size},overrides(source){}
     Parser(Input input,const Kn5TextureOverride* source):r(input),overrides(source){}
-    Model read(Kn5Gauges::Profile* profile=nullptr) {
+    Model read(Kn5Gauges::Profile* profile=nullptr,Kn5VisualImages* request=nullptr) {
+        if(request && overrides){
+            images.decodePng=request->decodePng;
+            images.skinRequested=request->skinRequested;
+        }
         gauges=profile;
         Check(std::memcmp(r.take(6),"sc6969",6)==0,"KN5_SIGNATURE");
         const auto version=r.word();
         Check(version==5 || version==6,"KN5_VERSION");
         if(version==6)r.word();
         tables();
+        if(overrides){
+            // Metadata only: skip VB/IB ranges, pictures, overrides, gauge
+            // binding and resource charges. Second pass still validates all
+            // indices, even on unselected meshes. Same verified input handle.
+            const auto tree=r.left;
+            survey=true;node(ToCar,true,0);survey=false;
+            nodes=0;r.left=tree;
+        }
         node(ToCar,true,0);
         Check(!r.left,"KN5_TRAILING_DATA");
         Check(hasOpaque,"KN5_NO_OPAQUE_BODY");
         Check(hasWindow,"KN5_NO_WINDOW");
+        // Necessary, not sufficient, evidence for a whole car: a dashboard
+        // in a named cabin cannot count as a replacement exterior.
+        Check(!overrides || hasExterior,"KN5_NO_EXTERIOR_BODY");
         float lift=0;
         Check(ComputeExternalFloorLift(0.f,floorY,lift),"KN5_FLOOR_ENVELOPE");
         // Source nodes are already bounded by the tree/geometry checks.
@@ -719,6 +797,7 @@ public:
             }
         }
         model.acVisual=overrides!=nullptr;
+        if(request && overrides)*request=images; // publish only on whole-model success
         return std::move(model);
     }
 };
@@ -728,11 +807,12 @@ public:
 // Keep out transactional even if a later seek encounters truncated data.
 inline bool ParseExternalKn5Stream(Kn5Detail::Input source,Model& out,
                                    std::string& failure,const Kn5DataFiles& files,
-                                   const Kn5TextureOverride* overrides=nullptr) {
+                                   const Kn5TextureOverride* overrides=nullptr,
+                                   Kn5VisualImages* images=nullptr) {
     try {
         Kn5Detail::Check(source.readAt && source.length>=10,"KN5_FILE_SIZE");
         Kn5Gauges::Profile profile(files);
-        out=Kn5Detail::Parser(source,overrides).read(&profile);
+        out=Kn5Detail::Parser(source,overrides).read(&profile,images);
         failure.clear();
         return true;
     } catch(const Kn5Detail::Rejection& e) {
@@ -779,11 +859,12 @@ inline bool ParseExternalKn5(const std::uint8_t* bytes,std::size_t size,
 // an explicitly rejected/read-but-invalid replacement never falls through.
 inline bool ParseExternalKn5Visual(const std::uint8_t* bytes,std::size_t size,
                                    Model& out,std::string& failure,const Kn5DataFiles& files,
-                                   const Kn5TextureOverride& overrides={}) {
+                                   const Kn5TextureOverride& overrides={},
+                                   Kn5VisualImages* images=nullptr) {
     try {
         Kn5Detail::Check(bytes && size>=10,"KN5_FILE_SIZE");
         Kn5Gauges::Profile profile(files);
-        out=Kn5Detail::Parser(bytes,size,&overrides).read(&profile);
+        out=Kn5Detail::Parser(bytes,size,&overrides).read(&profile,images);
         failure.clear();
         return true;
     } catch(const Kn5Detail::Rejection& e){

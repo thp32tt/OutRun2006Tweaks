@@ -1,7 +1,7 @@
 name: Ferrari16 All-Car Sidecar Regression
 on:
   push:
-    branches: [vr-ferrari16-v003-multicar-debug-20261122, fix/ferrari16-stereo-loader-guard-20261122, fix/ferrari16-pbr-stereo-20261123, automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest, vr-ferrari16-ac-kn5-prototype-20261212, vr-ferrari16-ac-drop-in-20261212, vr-ferrari16-ac-manager-20261212, vr-ferrari16-ac-visual-20261212, vr-ferrari16-ac-visual-fix-20261212, vr-ferrari16-ac-diagnostics-20261213, vr-ac-full-model-dec13-integration, vr-ac-large-kn5-dec14-integration, vr-ac-c2c-physical-slot-integration-dec14]
+    branches: [vr-ferrari16-v003-multicar-debug-20261122, fix/ferrari16-stereo-loader-guard-20261122, fix/ferrari16-pbr-stereo-20261123, automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest, vr-ferrari16-ac-kn5-prototype-20261212, vr-ferrari16-ac-drop-in-20261212, vr-ferrari16-ac-manager-20261212, vr-ferrari16-ac-visual-20261212, vr-ferrari16-ac-visual-fix-20261212, vr-ferrari16-ac-diagnostics-20261213, vr-ac-full-model-dec13-integration, vr-ac-large-kn5-dec14-integration, vr-ac-c2c-physical-slot-integration-dec14, vr-ac-kn5-visual-integrity-dec14]
   workflow_dispatch:
 permissions:
   contents: read
@@ -60,11 +60,12 @@ jobs:
           python3 tests/external_car_kn5_worker_test.py
           python3 tests/ac_kn5_diagnostic_route_test.py
           python3 tests/kn5_stereo_upload_smoke.py | tee /tmp/ac-kn5-upload.log
-          if [ "$GITHUB_REF_NAME" = "vr-ac-large-kn5-dec14-integration" ] || [ "$GITHUB_REF_NAME" = "vr-ac-c2c-physical-slot-integration-dec14" ]; then
+          if [ "$GITHUB_REF_NAME" = "vr-ac-large-kn5-dec14-integration" ] || [ "$GITHUB_REF_NAME" = "vr-ac-c2c-physical-slot-integration-dec14" ] || [ "$GITHUB_REF_NAME" = "vr-ac-kn5-visual-integrity-dec14" ]; then
             grep -F 'AC_LARGE_KN5_SUBMISSION_PASS 3 full cars, 18 mock views, 96 mesh calls, 6 fail-closed probes' /tmp/ac-kn5-upload.log
+            grep -F 'AC_PNG_CABIN_SUBMISSION_PASS 2 cars, 12 views' /tmp/ac-kn5-upload.log
           fi
       - name: Verify large KN5 resources and selected payload on portable production code
-        if: github.ref_name == 'vr-ac-large-kn5-dec14-integration' || github.ref_name == 'vr-ac-c2c-physical-slot-integration-dec14'
+        if: github.ref_name == 'vr-ac-large-kn5-dec14-integration' || github.ref_name == 'vr-ac-c2c-physical-slot-integration-dec14' || github.ref_name == 'vr-ac-kn5-visual-integrity-dec14'
         shell: bash
         run: |
           set -euo pipefail

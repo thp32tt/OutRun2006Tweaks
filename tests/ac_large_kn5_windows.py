@@ -31,6 +31,7 @@ def driver():
 
 PRELUDE = r"""
 #include "external_car_kn5_source.hpp"
+#include "external_car_kn5_skin.hpp"
 #include "ac_vehicle_identity.hpp"
 #include <iostream>
 #include <fstream>
@@ -59,7 +60,8 @@ int main(int argc,char** argv) try {
     if(flag=="--write-v5" || flag=="--write-v6"){
         const bool selected=flag=="--write-v6";
         fs::create_directories(car/"data");
-        TestCar::Shape shape(selected?6:5);
+        TestCar::Shape shape(selected?6:5,true,!selected);
+        if(!selected)embedded(shape,3,samplePng()); // v5: dual cabin and embedded detail after 128 MiB
         std::ofstream(car/"data"/"analog_instruments.ini",std::ios::binary)<<shape.analog;
         const auto bytes=selected?TestCar::saveSelected4K(expected,shape):TestCar::saveLarge(expected,shape);
         assert(bytes>134217728u);
@@ -89,7 +91,8 @@ int main(int argc,char** argv) try {
     assert(input.Open(body));
     assert(input.Source().length==fs::file_size(body));
     Kn5TextureOverride visual;Model model;
-    const bool ok=ParseExternalKn5Stream(input.Source(),model,error,config,&visual);
+    Kn5VisualImages images{};images.decodePng=&Kn5Skin::DecodePng;
+    const bool ok=ParseExternalKn5Stream(input.Source(),model,error,config,&visual,&images);
     if(negative){
         assert(!ok&&model.meshes.empty()&&model.textures.empty());
         assert(error==(flag=="--trailing"?"KN5_TRAILING_DATA":"KN5_TRUNCATED"));
@@ -97,6 +100,13 @@ int main(int argc,char** argv) try {
     }
     if(!ok)throw std::runtime_error(error);
     assert(model.acVisual&&model.dashboardEnabled&&model.meshes.size()==17u);
+    assert(images.references==5u&&!images.skinMatches);
+    if(images.embeddedPng){
+        const auto& material=model.acMaterials.at(model.meshes.at(0).material);
+        const auto& png=model.textures.at(material.detail);
+        assert(png.width==2&&png.height==2&&png.mips==1&&png.format==TextureFormat::ARGB32);
+        assert(U32(png.dds.data()+128)==0x280a141eu&&U32(png.dds.data()+140)==0x2b0d1721u);
+    }
     assert(model.vertices==228u&&model.triangles==274u&&model.textures.size()==5u);
     unsigned mask=0,large=0;
     for(const auto& mesh:model.meshes)for(const auto& v:mesh.vertices){
@@ -111,7 +121,7 @@ int main(int argc,char** argv) try {
     // Stay alive through the manager's healthy-child gate, then publish a
     // receipt only after the production reader completed and all checks held.
     Sleep(1200);
-    std::ofstream("decoded.tmp")<<input.Source().length<<" "<<large<<" "<<mask<<"\n";
+    std::ofstream("decoded.tmp")<<input.Source().length<<" "<<large<<" "<<mask<<" "<<images.embeddedPng<<"\n";
     fs::rename("decoded.tmp","decoded.txt");
     return 0;
 } catch(const std::exception& e) {
@@ -140,9 +150,12 @@ def test(temp):
     child = game / "OR2006C2C.exe"
     source = temp / "large.cpp"
     source.write_text(driver(), encoding="utf8")
+    mini = temp / "miniz.obj"
+    sp.check_call(["cl.exe", "/nologo", "/TC", "/O2", "/MT", "/c", str(REPO / "external/miniz/miniz.c"),
+                   "/Fo" + str(mini)], cwd=temp, timeout=90)
     sp.check_call(["cl.exe", "/nologo", "/std:c++17", "/utf-8", "/EHsc", "/O2", "/MT",
                    "/D_CRT_SECURE_NO_WARNINGS", "/DNOMINMAX", "/DWIN32_LEAN_AND_MEAN",
-                   "/I" + str(INCLUDE), str(source), "/Fe:" + str(child)], cwd=temp, timeout=90)
+                   "/I" + str(INCLUDE), str(source), str(mini), "/Fe:" + str(child)], cwd=temp, timeout=90)
     ini = game / "OutRun2006Tweaks.ini"
     ini.write_bytes(b"keep user settings")
     dll, host = "dinput8.dll", "outrun-vr-host.exe"
@@ -168,7 +181,7 @@ def test(temp):
                     break
                 time.sleep(.1)
             need(done.exists(), "missing x86 model decode receipt")
-            need(done.read_text().split() == [str(size), str(selected), str(0x3fffe)], "bad model receipt")
+            need(done.read_text().split() == [str(size), str(selected), str(0x3fffe), str(int(version == 5))], "bad model receipt")
             done.unlink()
             # Receipt is published immediately before child exit. The
             # manager refuses restoration until the probe has exited.
@@ -190,7 +203,7 @@ def test(temp):
                 f.truncate(size - 1)
             sp.check_call([child, "--truncated"], cwd=game, env=env, timeout=30)
             print("AC_X86_LARGE_KN5_PASS", "version", version, "bytes", size,
-                  "selected_4K", selected, "tags 17 triangles 274 negatives 2", flush=True)
+                  "selected_4K", selected, "embeddedPNG", int(version == 5), "tags 17 triangles 274 negatives 2", flush=True)
         finally:
             if error.exists():
                 print("x86 probe:", error.read_text(errors="replace"), flush=True)

@@ -469,7 +469,8 @@ internal static class Kit {
     }
     // The prewarmed OpenXR host waits indefinitely for a game HWND. Keep the
     // original Process.Start handles through the startup gate, never reopen by PID.
-    static bool EarlyExit(Process game,Process host){
+    static bool EarlyExit(Process game,Process host,out bool pending){
+        pending=false;
         var age=Stopwatch.StartNew();
         if(game.WaitForExit(700))return true;
         if(host==null)return false;
@@ -478,9 +479,10 @@ internal static class Kit {
         while(age.ElapsedMilliseconds<2500 && !host.HasExited){
             game.Refresh();
             if(game.HasExited)return true;
-            if(game.MainWindowHandle!=IntPtr.Zero)break;
+            if(game.MainWindowHandle!=IntPtr.Zero)return game.HasExited;
             if(game.WaitForExit(50))return true;
         }
+        pending=true;
         return game.HasExited;
     }
     static bool AbortPrewarm(Process host,Process game){
@@ -492,6 +494,31 @@ internal static class Kit {
         catch(Exception){if(!host.WaitForExit(200))throw;}
         Require(host.WaitForExit(1500),"VR 호스트 종료를 확인하지 못했습니다.");
         return true;
+    }
+    // Hand off the original handles only while the prewarmed host is waiting
+    // for a window. No elapsed-time threshold is proof that a live game failed.
+    // The foreground worker survives the GUI/CLI closing, without holding the
+    // installer mutex. A visible game window ends our ownership immediately.
+    static void WatchPending(Options o,Process game,Process host){
+        var watch=new Thread(delegate(){
+            try {
+                while(!host.HasExited){
+                    if(game.WaitForExit(100))break;
+                    game.Refresh();
+                    try {if(game.MainWindowHandle!=IntPtr.Zero)return;}
+                    catch(InvalidOperationException){if(!game.HasExited)throw;}
+                }
+                if(game.HasExited && AbortPrewarm(host,game))
+                    Note(o,"aborted prewarm host pid="+host.Id+" after delayed no-window exit code="+game.ExitCode);
+            } catch(Exception ex){
+                try {Note(o,"prewarm watch stopped: "+ex.Message);}catch(Exception){}
+            } finally {
+                game.Dispose();
+                host.Dispose();
+            }
+        });
+        watch.IsBackground=false;
+        watch.Start();
     }
     static string Start(Options o){
         Idle();
@@ -506,15 +533,20 @@ internal static class Kit {
             game=Process.Start(StartInfo(o,false));
             Require(game!=null,"게임을 실행할 수 없습니다.");
             Note(o,"game START pid="+game.Id+" args="+game.StartInfo.Arguments);
-            if(EarlyExit(game,host))throw new IOException("게임이 시작 직후 종료됐습니다. 코드 "+game.ExitCode);
+            bool pending;
+            if(EarlyExit(game,host,out pending))throw new IOException("게임이 시작 직후 종료됐습니다. 코드 "+game.ExitCode);
             if(host!=null && host.HasExited)throw new IOException("게임은 실행 중이지만 VR 호스트가 종료됐습니다. 코드 "+host.ExitCode);
             Note(o,"processes alive after startup check; model / XR visibility not inferred");
+            if(pending && host!=null){
+                WatchPending(o,game,host);
+                game=null;host=null; // only the watcher may dispose the original handles now
+            }
             return (o.Mode=="vr"?"VR 호스트와 게임 프로세스를 확인했습니다. ":"2D 게임 프로세스를 확인했습니다. ")+
                 (o.Stock?"순정 외형입니다.":"게임에서 "+Slots[o.Id=="28"?15:Int32.Parse(o.Id)]+"을 선택하세요. 모델 표시 여부는 아직 확인되지 않았습니다.");
         } catch(Exception original){
             try {
                 if(AbortPrewarm(host,game))
-                    Note(o,"aborted prewarm host pid="+host.Id+" after failed game startup");
+                    Note(o,"aborted prewarm host pid="+host.Id+" after failed game startup code="+(game==null?"missing":game.ExitCode.ToString()));
             } catch(Exception cleanup){
                 throw new IOException(original.Message+" / VR 호스트 정리: "+cleanup.Message,original);
             }

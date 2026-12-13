@@ -24,7 +24,7 @@ inline bool Enabled() noexcept {
     return enabled;
 }
 
-enum Channel : unsigned {ViewLog,LoadLog,ResultLog,FallbackLog,PairLog,DeviceLog,IdentityLog,Count};
+enum Channel : unsigned {ViewLog,LoadLog,ResultLog,FallbackLog,PairLog,DeviceLog,IdentityLog,ImageLog,Count};
 inline std::atomic_flag busy=ATOMIC_FLAG_INIT;
 struct Guard {
     bool held=!busy.test_and_set(std::memory_order_acquire);
@@ -161,6 +161,12 @@ inline void View(bool vr,int camera,int carId,const char* reason) noexcept {
 }
 inline void Load(const char* status,const char* detail) noexcept {
     Detail::Event(Detail::LoadLog,"load",status,detail,nullptr,-1,0,"");
+}
+// CPU intake only, not a claim that the GPU presented this skin.
+inline void Images(bool requested,unsigned total,unsigned hits,unsigned png) noexcept {
+    const auto* status=!requested?"EMBEDDED":hits?"SKIN_MATCHED":"SKIN_UNMATCHED";
+    Detail::Event(Detail::ImageLog,"images",status,"CPU","KN5",-1,static_cast<int>(hits),
+        " references=%u skinMatches=%u embeddedPng=%u",total,hits,png);
 }
 inline void Result(const char* status,const char* detail,int carId=-1) noexcept {
     Detail::Event(Detail::ResultLog,"result",status,detail,nullptr,carId,0,"");

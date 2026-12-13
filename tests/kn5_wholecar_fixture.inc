@@ -106,7 +106,7 @@ struct Seen {
     }
 };
 struct Trace {
-    GpuOwner& owner; IDirect3DDevice9& d; std::uint64_t gen; bool skin; float viewX, viewZ; Seen seen{};bool selected4K=false;
+    GpuOwner& owner; IDirect3DDevice9& d; std::uint64_t gen; bool skin; float viewX, viewZ; Seen seen{};bool selected4K=false,embeddedPaint=false;
     bool active(){return owner.CandidateResourceCurrent(&d,FerrariModelSlot::GenericId,17,gen,9);}
     IsolatedEyeRaster raster(){return {this,[](void* x)noexcept{return static_cast<Trace*>(x)->active();},
         [](void* x)noexcept{return static_cast<Trace*>(x)->active();},
@@ -137,9 +137,22 @@ struct Trace {
                 }
                 if(tag)++s.indexed.at(tag);
             }
+            assert(p.raster[D3DRS_CULLMODE]==(bmask?D3DCULL_CW:D3DCULL_NONE));
             if(bmask) {
                 assert(blend==(bmask==(1u<<5)));
-                if(!blend){assert(p.tex[0]->format==D3DFMT_DXT1);assert(p.tex[0]->levels[0][0]==(self.skin?0xdd:0x55));}
+                if(!blend&&self.embeddedPaint) {
+                    const auto* tex=p.tex[0];
+                    assert(tex->format==D3DFMT_A8R8G8B8&&tex->levels.size()==1&&tex->pitch[0]==16);
+                    const auto& data=tex->levels[0];
+                    for(unsigned y=0;y<2;++y) {
+                        const auto* row=data.data()+y*16;
+                        for(unsigned x=0;x<2;++x){
+                            const auto k=y*2+x;const auto* pixel=row+4*x;
+                            assert(pixel[0]==30+k&&pixel[1]==20+k&&pixel[2]==10+k&&pixel[3]==40+k);
+                        }
+                        for(unsigned pad=8;pad<16;++pad)assert(row[pad]==0xdd);
+                    }
+                }else if(!blend){assert(p.tex[0]->format==D3DFMT_DXT1);assert(p.tex[0]->levels[0][0]==(self.skin?0xdd:0x55));}
                 if(!blend&&self.selected4K) {
                     for(unsigned stage:{1u,2u}){
                         const auto* map=p.tex[stage];
@@ -270,9 +283,8 @@ void run() {
     save(panel,sample.b);selectedSkin=L"Missing";refuse("KN5_SKIN_MISSING_OR_UNSAFE");selectedSkin=nullptr;
     std::ofstream(dir/"data"/"analog_instruments.ini")<<"[RPM_INDICATOR]\nSTEP=0.03\n";
     refuse("KN5_GAUGE_SPEED_SECTION");std::ofstream(dir/"data"/"analog_instruments.ini")<<sample.analog;
-    // These observations are not admission criteria. An opaque dash can
-    // satisfy hasOpaque; both cabin LODs can be active. Log what this build
-    // actually chose rather than enforcing that a limitation stay in place.
+    // Visible windows and a dashboard must not authorize hiding the stock
+    // body. A sibling LR cabin must not be drawn over an active HR cabin.
     for(int n=0;n<2;++n) {
         Shape f(6,n,n);Model m;std::string error;Kn5DataFiles data{{"analog_instruments.ini",f.analog}};
         bool accepted=ParseExternalKn5Visual(f.b.data(),f.b.size(),m,error,data);
@@ -282,8 +294,27 @@ void run() {
                  <<" accepted="<<accepted<<" meshes="<<m.meshes.size()
                  <<" chassis="<<bool(s.mask&(1u<<6))<<" hr="<<bool(s.mask&(1u<<1))
                  <<" lr="<<bool(s.mask&(1u<<24))<<" reason="<<(error.empty()?"-":error)<<"\n";
+        if(n)assert(accepted&&s.mask==0x3fffeu&&s.verts==228u&&m.triangles==274u);
+        else assert(!accepted&&error=="KN5_NO_EXTERIOR_BODY");
     }
-    auto submit=[&](bool skin,bool gear,const Shape& body,bool selected4K=false){
+    // A live LR-only cabin must not be discarded because another parent
+    // has an HR, or because of an empty HR sibling under the same parent.
+    {
+        Shape lowOnly(6,true,false);
+        const std::string marker="COCKPIT_HR";
+        auto at=std::search(lowOnly.b.begin(),lowOnly.b.end(),marker.begin(),marker.end());
+        assert(at!=lowOnly.b.end());at[8]='L';
+        set(lowOnly.b,lowOnly.root+12,10u);
+        transform(lowOnly.b,"COCKPIT_HR",0);
+        transform(lowOnly.b,"OTHER_PARENT",1);
+        transform(lowOnly.b,"COCKPIT_HR",1);
+        box(lowOnly.b,"OTHER_DASH",24,{0,.7,0},{1.4,.1,.1});
+        Model m;std::string error;
+        assert(ParseExternalKn5Visual(lowOnly.b.data(),lowOnly.b.size(),m,error,
+            {{"analog_instruments.ini",lowOnly.analog}}));
+        assert(m.meshes.size()==18u&&m.dashboardBindings.size()==2u);
+    }
+    auto submit=[&](bool skin,bool gear,const Shape& body,bool selected4K=false,bool embeddedPaint=false){
         native=skin?15:0;
         const auto beforeBytes=fs::file_size(panel);
         selectedSkin=skin?L"Test Red":nullptr;
@@ -307,7 +338,7 @@ void run() {
         assert(!owner.CandidateResourceGeneration(&d,slot,AcMenuVariant(1)));
         const auto telemetry=SanitizeDashboardTelemetry(120.f,3750.f,4);assert(owner.Kn5DashboardReady(telemetry));
         for(float eye:{0.f,-.032f,.032f}) for(float depth:{-5.f,0.f}) {
-            Trace t{owner,d,gen,skin,eye,depth};t.selected4K=selected4K;auto raster=t.raster();
+            Trace t{owner,d,gen,skin,eye,depth};t.selected4K=selected4K;t.embeddedPaint=embeddedPaint;auto raster=t.raster();
             D3DMATRIX world{},view{},proj{};for(int i=0;i<4;++i)world.m[i][i]=view.m[i][i]=proj.m[i][i]=1.f;
             world.m[3][1]=lift;view.m[3][0]=eye;view.m[3][2]=depth;proj.m[2][3]=-1;
             for(auto phase:{IsolatedMeshPass::OpaqueOnly,IsolatedMeshPass::GlassOnly}) {
@@ -353,6 +384,22 @@ void run() {
     submit(false,false,sample,true);
     assert(passes==66u&&calls-priorCalls==96u);
     std::cout<<"KN5_4K_SELECTED_ACCEPTED bytes="<<selectedBytes<<" two 4096x4096 ARGB32 maps, all views verified\n";
+    Shape cabinOnly(5,false);save(panel,cabinOnly.b);refuse("KN5_NO_EXTERIOR_BODY");
+    for(unsigned version:{5u,6u}){
+        Shape car(version,true,true);
+        // Both active sibling orders. Keep the HR cabin and suppress LR only.
+        if(version==6){
+            auto find=[&](const std::string& id){
+                auto it=std::search(car.b.begin()+car.root,car.b.end(),id.begin(),id.end());
+                assert(it!=car.b.end());return it-8;
+            };
+            std::rotate(find("COCKPIT_HR"),find("COCKPIT_LR"),find("OPTIONAL_INVISIBLE"));
+        }
+        embedded(car,0,samplePng());save(panel,car.b);
+        submit(false,true,car,false,true);
+    }
+    assert(passes==78u);
+    std::cout<<"AC_PNG_CABIN_SUBMISSION_PASS 2 cars, 12 views, HR both orders, PNG paint, dials, gear, state restore\n";
     std::cout<<"AC_LARGE_KN5_SUBMISSION_PASS 3 full cars, 18 mock views, 96 mesh calls, "
              <<"6 fail-closed probes; synthetic only, not Windows/Quest runtime\n";
 }

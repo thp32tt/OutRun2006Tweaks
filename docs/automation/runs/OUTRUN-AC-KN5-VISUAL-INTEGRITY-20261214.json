@@ -1,0 +1,24 @@
+{
+  "TASK_ID": "OUTRUN-AC-KN5-VISUAL-INTEGRITY-20261214",
+  "branch": "vr-ac-kn5-visual-integrity-dec14",
+  "base": "22233dda930f93e3af0db7a39fd659779202dbc0",
+  "attempt": 1,
+  "lane": "Private AC whole-player replacement, 2D + R26/HUD; no other backend or public release",
+  "checkpoint": "C4_INTEGRATED_SOURCE",
+  "red": [
+    "v5/v6: same 2x2 and 8x8 PNGs read as external skins but rejected as embedded (KN5_VISUAL_TEXTURE_SIZE or KN5_VISUAL_UNSUPPORTED_DDS).",
+    "A named cabin-only model satisfied the old opaque-body guard; enabled sibling HR/LR meshes could both reach upload.",
+    "Authored opaque and alpha-tested geometry had no facing rule, unlike transparent KN5 surfaces. Named rejection details including the reason were redacted.",
+    "The previous AC release is absent from its own successor migration set. Startup handles previously expired at 2.5 s even when there was still no window."
+  ],
+  "changes": [
+    "Manager-only PNG admission via the bounded worker codec; selected override priority, pre-inflate size check, original alpha, transactional image counters. Separate optional image status identifies unmatched skins; retain safe reason codes, never paths.",
+    "Sibling HR/LR arbitration before gauge binding or material requests. Reject cabin-only opaque evidence; this is not proof that every arbitrary export has a complete exterior.",
+    "Apply the existing proven eye-specific winding to authored KN5 faces, not generated gear ink or OVC.",
+    "Pin all three prior private managers with receipt and backup validation. Track the prewarmed host until a window or child exit using only the original process handles."
+  ],
+  "local": "Synthetic v5/v6 worker, corruption/skin/cache/alpha, native callback and R7 tests. 48 original + 18 large + 12 PNG/duplicate cabin mock view submissions. No external game or car data in tests or distribution.",
+  "ci": "Pending exact push SHA; require Win32 diagnostics, Ubuntu + Windows Ferrari16, preview, Build and AC portable ZIP including migration, late-start and large-model probes. Independently read back the ZIP and its PE payloads.",
+  "RUNTIME_VALIDATION": "UNTESTED",
+  "nextAction": "Check exact Actions runs and artifact digest. Test the same F50 menu slot 02 in the isolated copy, first hostless 2D then VR. Verify full body, cabin and glass with a lawful local car. Treat debug image counts as CPU intake, not display proof."
+}

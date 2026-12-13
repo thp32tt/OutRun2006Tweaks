@@ -18,6 +18,11 @@ int main(int argc, char** argv) {
     Identity(2,0,0,2,1);
     Identity(2,0,0,0,2);
     Load("REQUEST","KN5");
+    Load("CPU_FAILED","KN5_VISUAL_UNSUPPORTED_DDS: private.dds");
+    Load("CPU_FAILED","KN5_VISUAL_UNSUPPORTED_PNG: private.png");
+    Images(true,5,0,1);
+    Images(true,5,1,0);
+    Images(false,5,0,1);
     Load("GPU_READY","AC_VISUAL");
     View(vr,1,17,"PLAYER");
     Fallback("DIRECTGPU_NOT_READY","WAIT","KN5",17);
