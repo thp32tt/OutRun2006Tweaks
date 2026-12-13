@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Native v0.03 LOCAL theater latch checks, no HMD or game assets required."""
+from verify_v003_xr_edges_mock import H, M, R, cpp, function, recenter
+
+# Runs against d127fce too. The host previously accepted untracked seeds
+# and kept R26's startup anchor when the first post-race screen arrived.
+if 'theater_center.hpp' not in H:
+    legacy = recenter + r"""
+namespace OutRunVrSbsCaptureOverride { bool EnsureViewSpace(int){return true;} int ViewSpace=1; }
+namespace OutRunVrR26RecenterHardening {
+""" + function(R, 'inline bool EnsureFallbackAnchor(') + r"""
+}
+using OutRunVrR26RecenterHardening::RotateVector;
+struct Legacy { XrPosef theaterAnchor_{};bool theaterAnchorValid_=false;
+""" + function(M, 'bool EnsureTheaterAnchor(') + r"""
+};
+int main(int argc,char** argv){
+ Legacy c;
+ using namespace OutRunVrR26RecenterHardening;
+ switch(std::atoi(argv[1])){
+ case 0: flags=3;CHECK(!c.EnsureTheaterAnchor(1,2,3));break;
+ case 1: flags=15; CHECK(EnsureFallbackAnchor(1,2));
+         located.position.x=0.25f;CHECK(c.EnsureTheaterAnchor(1,2,3));
+         CHECK(EnsureFallbackAnchor(1,3));CHECK(FallbackAnchor.position.x==c.theaterAnchor_.position.x);break;
+ case 2: flags=15; located.orientation={0,0,0.2f,0.9797959f};
+         CHECK(c.EnsureTheaterAnchor(1,2,3));
+         CHECK(std::abs(RotateVector(c.theaterAnchor_.orientation,{1,0,0}).y)<1.e-5f);break;
+ }
+ return 0;
+}
+"""
+    cpp(legacy, range(3))
+    raise AssertionError("production theater latch missing")
+
+assert H.index('theaterCenter.Enter(lastPresentation == OutRunVR::PresentationGameplay)') > H.index('if (presentation != lastPresentation)')
+assert H.index('theaterCenter.Bind(compositor);') < H.index('if (!theaterBlocked && capture.available &&')
+assert '(emptyStartup || theaterBlocked)' in H
+assert H.index('theaterCenter.Finish(primaryTheaterReceipt)') > H.index('const bool actualSubmittedLayer =')
+gate = H[H.index('                        using namespace OutRunVrR26RecenterHardening;',H.index('// One sample per real theater entry')):]
+gate = gate[:gate.index('\n                    }\n                    if (!theaterBlocked')]
+for forbidden in ('ReferenceSpaceChanged(', 'QueueApplicationRecenter(', 'xrLocateSpace(', 'shared.Write('):
+    assert forbidden not in gate
+code = recenter + r"""
+#include <limits>
+#include <vector>
+#include <random>
+#include "runtime/theater_center.hpp"
+namespace OutRunVR {constexpr int PresentationTheater=2;}
+using namespace OutRunVrTheaterCenter;
+using namespace OutRunVrR26RecenterHardening;
+constexpr int XR_TRUE=1,XR_SESSION_STATE_FOCUSED=5,R45MenuAnchorFlags=3,neededViews=3,
+    XR_VIEW_STATE_ORIENTATION_TRACKED_BIT=4,XR_VIEW_STATE_POSITION_TRACKED_BIT=8;
+struct Compositor{XrPosef theaterAnchor_{};bool theaterAnchorValid_=false;};
+int main(int argc,char** argv){
+ const int mode=std::atoi(argv[1]);
+ Latch theaterCenter;
+ Compositor compositor;
+ int session=1,localSpace=10,state=5,vc=2,waitResult=0,beginResult=0,viewsResult=0,headResult=0;
+ bool running=true,exitRequested=false,refreshMenuAnchorAfterLocate=true,menuProjectionAnchorValid=false;
+ unsigned gamePid=123,publishedClientPid=123,clientGameState=4,theaterState=0;
+ int requestedPresentation=2;
+ std::vector<int> pendingReferenceSpaceChanges;
+ struct {int shouldRender=1,predictedDisplayTime=2000;} fs;
+ struct {int viewStateFlags=15;} vs;
+ struct {bool fresh=true,available=true;} capture;
+ struct {unsigned clientPid=123;} menuMirrorFrame;
+ bool haveMenuOwner=true,haveMenuMirrorFrame=true;
+ bool theaterBlocked=true,theaterSampled=false,theaterCandidate=false;
+ XrPosef menuProjectionAnchor{};
+ XrSpaceLocation head{1,15,{{0,0,0.2f,0.9797959f},{0.2f,0.1f,0.3f}}};
+ auto update=[&](){
+  theaterBlocked=true;theaterSampled=theaterCandidate=false;
+""" + gate + r"""
+ };
+ ApplicationSpaceGeneration=3;
+ switch(mode) {
+ case 0: state=2;break; // actual READY before FOCUSED
+ case 1: head.locationFlags=3;break;case 2:vs.viewStateFlags=3;break;
+ case 3: vc=1;break;case 4: beginResult=1;break;case 5: headResult=1;break;
+ case 6: viewsResult=1;break;case 7:waitResult=1;break;
+ case 8: fs.shouldRender=0;break;case 9: exitRequested=true;break;
+ case 10: pendingReferenceSpaceChanges.push_back(1);break;
+ case 11: PendingFocusRecenter=true;break;case 12: PendingApplicationRecenter=true;break;
+ case 13: PendingGameRequestId=7;break;case 14:head.pose.orientation={0,0,0,0};break;
+ case 15: head.pose.position.y=std::numeric_limits<float>::quiet_NaN();break;
+ case 16: localSpace=11;break;case 17: session=2;break;
+ case 18:head.pose.orientation={.70710678f,0,0,.70710678f};break;
+ case 19: clientGameState=0x10;break; // stale race word
+ case 20: clientGameState=0x1c;break; // GAMEEXIT
+ case 21: requestedPresentation=1;break; // stereo not ready, still drawing old menu
+ case 22: capture.fresh=false;break;case 23: publishedClientPid=234;break;
+ case 24: haveMenuMirrorFrame=false;break;case 25: clientGameState=0xd;break;
+ case 26: capture.available=false;break;case 27:clientGameState=0xffffffffu;break;
+ case 28: menuMirrorFrame.clientPid=456;break;
+ case 29: PendingGameRequestId=7;PendingGameTargetGeneration=3;break;
+ case 30: break;
+ case 31: {
+   std::mt19937 rand(123);
+   std::uniform_real_distribution<float> d(-1.f,1.f);
+   for(int i=0;i<20000;++i){
+     auto q=XrQuaternionf{d(rand),d(rand),d(rand),d(rand)};
+     float k=1.f/std::sqrt(q.x*q.x+q.y*q.y+q.z*q.z+q.w*q.w);
+     XrPosef a{{q.x*k,q.y*k,q.z*k,q.w*k},{d(rand),d(rand),d(rand)}};
+     const auto f=RotateVector(a.orientation,{0,0,-1});
+     CHECK(Upright(a));const auto p=Plane(a,1);
+     CHECK(std::abs(RotateVector(p.orientation,{1,0,0}).y)<1.e-5f);
+     CHECK(std::abs(p.position.x-a.position.x-f.x)<1.e-5f);
+     CHECK(std::abs(p.position.y-a.position.y-f.y)<1.e-5f);
+     CHECK(std::abs(p.position.z-a.position.z-f.z)<1.e-5f);
+   }
+   return 0;
+ }
+ }
+ update();
+ if(mode<=18) {
+   CHECK(theaterBlocked&&!theaterSampled&&!theaterCandidate&&!menuProjectionAnchorValid);
+   CHECK(!compositor.theaterAnchorValid_&&!FallbackAnchorValid);return 0;
+ }
+ CHECK(!theaterBlocked&&theaterSampled&&menuProjectionAnchorValid&&FallbackAnchorValid);
+ CHECK(compositor.theaterAnchorValid_&&compositor.theaterAnchor_.position.x==0.2f);
+ CHECK(std::abs(RotateVector(compositor.theaterAnchor_.orientation,{1,0,0}).y)<1.e-5f);
+ CHECK(std::abs(FallbackAnchor.position.z+1.2f)<1.e-5f);
+ CHECK(std::abs(compositor.theaterAnchor_.position.z+.7f)<1.e-5f);
+ CHECK(theaterCandidate==(mode==30));
+ theaterCenter.Finish(true);
+ PendingGameRequestId=0;PendingGameTargetGeneration=0;
+ capture.available=capture.fresh=haveMenuMirrorFrame=true;
+ publishedClientPid=menuMirrorFrame.clientPid=123;requestedPresentation=2;clientGameState=0x20;
+ head.pose.position.x=.4f;update();
+ CHECK(theaterCandidate==(mode<29));
+ CHECK(compositor.theaterAnchor_.position.x==(mode<29?.4f:.2f));theaterCenter.Finish(true);
+ const float old=compositor.theaterAnchor_.position.x;
+ for(int i=0;i<500;++i){
+   head.pose.position.x+=.01f;clientGameState=i%2?0x04:0x20;
+   InvalidateFallbackAnchor();update();
+   CHECK(!theaterBlocked&&!theaterSampled&&!theaterCandidate);
+   CHECK(compositor.theaterAnchor_.position.x==old&&FallbackAnchor.position.x==old);
+ }
+ // GAME -> GAMEEXIT -> RESULT, independent LOCAL anchor, no new cockpit basis.
+ theaterCenter.Enter(true);refreshMenuAnchorAfterLocate=true;menuProjectionAnchorValid=false;
+ CHECK(!FallbackAnchorValid);clientGameState=0x1c;head.pose.position.x=.68f;update();
+ CHECK(theaterSampled&&!theaterCandidate&&theaterCenter.returning);
+ CHECK(FallbackAnchor.position.x==.68f);
+ clientGameState=0x16;head.pose.position.x=.72f;update();CHECK(theaterCandidate);
+ theaterCenter.Finish(false);CHECK(theaterCenter.pending);
+ head.pose.position.x=.82f;update();
+ CHECK(FallbackAnchor.position.x==.72f); // no head-lock if primary fails repeatedly
+ theaterCenter.Finish(true);CHECK(!theaterCenter.pending);
+ head.pose.position.x=.87f;update();
+ CHECK(!theaterSampled&&FallbackAnchor.position.x==.72f);
+ ++ApplicationSpaceGeneration;refreshMenuAnchorAfterLocate=true;
+ head.locationFlags=3;update();CHECK(theaterBlocked);
+ head.locationFlags=15;update();CHECK(!theaterBlocked&&theaterSampled);
+ CHECK(FallbackAnchor.position.x==.87f);
+ CHECK(creates==0&&destroys==0&&ApplicationSpaceGeneration==4);
+ return 0;
+}
+"""
+cpp(code,range(32))
+print('PASS: real host theater gate, 32 routes, 20k rigid poses, LOCAL plane and fallback, F10, startup and game exit')

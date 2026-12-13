@@ -121,7 +121,7 @@ int main(){
     Tick menu{1,2,3,&gpu,&ctx,10,2,1,42,5,229125,1000000000,true};
     XrCompositionLayerQuad quad{};
     bootstrapQuad.Observe(menu,quad,Receipt{0,77,78,true,true,true,0,0},true,false);
-    bool running=true,exitRequested=false,directTransportOnly=true,spatialCachesInvalidatedThisFrame=false,
+    bool theaterBlocked=false,running=true,exitRequested=false,directTransportOnly=true,spatialCachesInvalidatedThisFrame=false,
         needTrackedRaceOrigin=false,awaitingFirstGameplayStereo=true,layerReady=false,bootstrapQuadHeld=false;
     int waitResult=0,beginResult=0,headResult=0,viewsResult=0,vc=2,state=5,session=1,localSpace=2,presentation=1;
     unsigned gamePid=42,publishedClientPid=42;
