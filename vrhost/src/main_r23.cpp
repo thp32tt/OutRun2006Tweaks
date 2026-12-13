@@ -680,6 +680,7 @@ namespace
         std::uint32_t retryMask = 0;
         bool discardPending = false;
         Identity cutoff{};
+        std::int64_t cutoffQpc = 0;
         std::uint64_t released = 0, deferred = 0, retried = 0, discarded = 0;
 
         void Release(const Frame& frame) noexcept
@@ -743,8 +744,7 @@ namespace
                 (!cutoff.gamePid || Owner::SameRun(cutoff, top)) &&
                 (!cutoff.generation || cutoff.generation == top.generation);
             if (discard && run.Observe({top.runGeneration, top.gamePid})) cursor = 0;
-            const auto through = cutoff.frameId && R37FrameIdBefore(cutoff.frameId, top.frameId)
-                ? cutoff.frameId : top.frameId;
+            std::uint32_t through = 0;
 
             for (std::size_t i = 0; i < count; ++i)
             {
@@ -755,8 +755,16 @@ namespace
                 const auto& old = retry[i];
                 const bool retryLive = (mask & (1u << i)) && Owner::SameRun(id, old) &&
                     id.generation == old.generation && id.frameId == old.frameId;
+                // R9 stamps the start of Present in the same QPC domain.
+                // latestSlot can be mono/zero or unreadable at the boundary.
+                // In that case a later stable snapshot may contain *new*
+                // frames. Never consume them as part of the old discard.
                 const bool skip = discard && (!cursor || R37FrameIdBefore(cursor, id.frameId)) &&
-                    (id.frameId == through || R37FrameIdBefore(id.frameId, through));
+                    (!cutoffQpc || frame.presentQpc <= cutoffQpc) &&
+                    (!cutoff.frameId || id.frameId == cutoff.frameId ||
+                     R37FrameIdBefore(id.frameId, cutoff.frameId));
+                if (skip && (!through || R37FrameIdBefore(through, id.frameId)))
+                    through = id.frameId;
                 if (!retryLive && !skip) continue;
                 if (retryLive) ++retried;
                 Release(frame);
@@ -765,7 +773,7 @@ namespace
             // The discarded window is closed only after transferring every
             // never-read release. Do not reset the cursor for a frame-zero
             // mono marker, or move it backwards in the same run.
-            if (discard && (!cursor || R37FrameIdBefore(cursor, through)))
+            if (through)
             {
                 cursor = through;
                 ++discarded;
@@ -777,6 +785,8 @@ namespace
         {
             // A different row may be torn while latestSlot is stable. Do
             // not widen this discard across a restart or a later fresh pair.
+            LARGE_INTEGER now{};
+            cutoffQpc = QueryPerformanceCounter(&now) ? now.QuadPart : 0;
             cutoff = {0, 0, run.active.runGeneration, run.active.gamePid};
             Frame boundary{};
             if (reader.Read(boundary))

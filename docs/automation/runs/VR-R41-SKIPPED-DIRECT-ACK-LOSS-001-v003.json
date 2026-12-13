@@ -7,17 +7,18 @@
   "base": "7540d485531bf5781a35df557f71f40755508d4e",
   "branch": "vr-quest-cockpit-v2-dec14-r41-retire",
   "lane": "v0.03 R26+HUD general only; XR host DirectGPU skipped-slot retirement and matching field launcher",
-  "attempt": 1,
+  "attempt": 2,
   "checkpoint": "C3",
-  "cause": "At START the first stable direct pair became lastProcessedStereoFrame without display or retirement; STOPPING/LOCAL invalidation and theater could also advance past unacknowledged pairs. R41 one-shot skip publication lost ownership after a rejected mapping/write.",
-  "change": "Preserve START eligibility; drain only stable discarded direct pairs at explicit boundaries. Re-prove exact pinned physical slot, frame, generation, run, PID and R32 EVENT ownership before each retry. Independent CMD guards verify both components and source record, live processes and AC marker isolation. No release, tags, game content, shader policy, cockpit controls or XR pose-policy changes.",
+  "cause": "At START the first stable direct pair became lastProcessedStereoFrame without display or retirement; STOPPING/LOCAL invalidation and theater could also advance past unacknowledged pairs. R41 one-shot skip publication lost ownership after a rejected mapping/write. A delayed stable snapshot may include pairs submitted after the transition, particularly when the earlier latest row was mono or unstable.",
+  "change": "Preserve START eligibility; drain only stable discarded direct pairs at explicit boundaries. Re-prove exact pinned physical slot, frame, generation, run, PID and R32 EVENT ownership before each retry. Independent CMD guards verify both components and source record, live processes and AC marker isolation. No release, tags, game content, shader policy, cockpit controls or XR pose-policy changes. Preserve the R9 Present QPC boundary so delayed retirement cannot spend subsequent frames.",
   "checks": [
-    "Compile tools/test_v003_direct_retirement.py; real R23 selection, reader, R32 EVENT/skip, ACK writer, R13 snapshot and R26 descriptor admission; platform stubs only. 54/106 failed on 7540d485; 106/106 succeeded after correction.",
+    "tools/test_v003_direct_retirement.py: real R23 selection, reader, R32 EVENT/skip, ACK writer, R13 snapshot and R26 descriptor admission. Focused case failure counts: 7540d485 59/115, 91abf86b 6/115, current 0/115. Plus 15,120 deterministic ordering, rollover, ownership and failure-injection cases.",
     "tools/verify_v003_xr_edges_mock.py: XR overlap/forward transactions run through both direct and classic transport interfaces.",
     "Native field CMD smoke and staged pair checks on Windows; inspect the exact-SHA build, archive and image stamps before delivery."
   ],
   "AUTOMATION_VALIDATION": "Portable red/green PASS; exact Windows builds and staged launcher tests required at this commit.",
   "RUNTIME_VALIDATION": "UNTESTED",
   "nextAction": "Verify both workflow conclusions and overlay at this exact commit. On a clean v0.03 copy observe START, repeated theater returns, tracking loss/return and manual F12. Correlate final direct_retirement row: released, deferred attempts, retries, pending slot mask, closed discard windows, pending snapshot. Do not infer a sky-flicker fix or headset acceptance from synchronization results.",
-  "rollback": "Re-extract the entire previously tested 7540d485 overlay into its own clean v0.03 copy. Do not mix hosts, DLLs, launchers or manifests."
+  "rollback": "Re-extract the entire previously tested 7540d485 overlay into its own clean v0.03 copy. Do not mix hosts, DLLs, launchers or manifests.",
+  "supersedes": "91abf86b188ff8119020c6ef7de0a37d9e7ccec5"
 }

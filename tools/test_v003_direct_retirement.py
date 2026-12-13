@@ -33,6 +33,7 @@ source = r"""
 #include "runtime/direct_run_epoch.hpp"
 #include "runtime/direct_ring_latest.hpp"
 #include "runtime/direct_ring_skip_ack.hpp"
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdio>
@@ -47,6 +48,8 @@ R13::DirectGpuAckState receipts;
 using LONG = std::uint32_t;
 using ULONGLONG = std::uint64_t;
 inline void MemoryBarrier() {}
+struct LARGE_INTEGER {std::int64_t QuadPart;};
+bool QueryPerformanceCounter(LARGE_INTEGER* now){now->QuadPart=15000;return true;}
 inline LONG InterlockedIncrement(volatile LONG* value){return ++*value;}
 inline ULONGLONG GetTickCount64(){static ULONGLONG tick=100;return tick+=20;}
 struct RenderFrameReader {
@@ -301,6 +304,80 @@ int main(){
         ring.slots[2].reserved[RenderFrameDirectGenerationIndex]=7;
         h.invalidate();CHECK(ack::writes[0]+ack::writes[1]+ack::writes[2]==0);
         CHECK(ack::writes[3]==1 && game::recycled(3,104));
+    }
+    { // No prior producer observed: shutdown of empty origin cannot retire the next owner.
+        reset();Loop h;
+        h.lastPresentation=PresentationUnknown;ring.reserved0=0;ring.clientPid=0;
+        h.present(PresentationTheater);
+        reset(41,901,1);put(0,1).presentQpc=20000;
+        h.tick();h.present(PresentationGameplay);
+        CHECK(h.select()==1);CHECK(ack::writes[0]==0);
+    }
+    { // Mono latestSlot at a real exit with old ring entries still eligible.
+        reset();Loop h;h.lastPresentation=PresentationGameplay;
+        put(2,61).presentQpc=12500;ring.latestSlot=1;
+        ring.slots[1].presentQpc=12600;ring.slots[1].presentationMode=PresentationTheater;
+        ring.slots[0].sequence=1;h.present(PresentationTheater);ring.slots[0].sequence=2;
+        put(0,62).presentQpc=20000;h.tick();h.present(PresentationGameplay);
+        CHECK(h.select()==62);CHECK(ack::writes[0]==0);CHECK(game::recycled(2,61));
+    }
+    { // Entire ring unavailable at invalidate; fresh producer finishes after a new stable origin.
+        reset();Loop h;put(2,61).presentQpc=12500;CHECK(h.select()==61);
+        ring.publishSequence=1;h.invalidate();ring.publishSequence=2;
+        put(0,62).presentQpc=20000;h.tick();h.present(PresentationGameplay);
+        CHECK(h.select()==62);CHECK(ack::writes[0]==0);CHECK(game::recycled(2,61));
+    }
+    std::fprintf(stderr,"R41 focused: %u checks, %u failures\n",checks,failures);
+    { // External deterministic validation only: every length/order, rollover, EVENT splits and transport fault.
+        std::cout.setstate(std::ios_base::failbit); // Avoid repeated synthetic transition output.
+        unsigned scenarios=0;
+        std::array<unsigned,4> order{0,1,2,3};
+        do {
+            for(unsigned n=1;n<=4;n++)for(unsigned path=0;path<4;path++)
+            for(unsigned mode=0;mode<3;mode++)for(unsigned seed=0;seed<2;seed++)
+            for(unsigned sampled=0;sampled<(1u<<n);sampled++){
+                if(path==0&&(sampled&(1u<<(n-1))))continue;
+                reset();Loop h;
+                unsigned id=seed ? 0xfffffffdU : 100;
+                h.lastProcessedStereoFrame=id;
+                unsigned ids[4]{};
+                for(unsigned i=0;i<n;i++){
+                    if(!++id)++id;
+                    unsigned s=order[i];ids[s]=id;put(s,id);
+                    if(sampled&(1u<<i))readEyes(ring.slots[s]);
+                }
+                if(mode==1)ack::mapOK=false;
+                if(mode==2)ack::publishOK=false;
+                if(path==0){
+                    h.present(PresentationGameplay);CHECK(h.select()==id);
+                    CHECK(ack::writes[order[n-1]]==0);
+                    h.lastProcessedStereoFrame=id;
+                } else {
+                    h.lastPresentation=PresentationGameplay;
+                    if(path==1)h.stop();
+                    if(path==2)h.invalidate();
+                    if(path==3)h.present(PresentationTheater);
+                    CHECK(h.lastProcessedStereoFrame==id);
+                }
+                h.tick();fence::PollCompletedAcks();
+                ack::mapOK=ack::publishOK=true;
+                h.tick();fence::PollCompletedAcks();
+                if(!path)readEyes(ring.slots[order[n-1]]);
+                for(unsigned i=0;i<n;i++){
+                    unsigned s=order[i];bool held=(sampled&(1u<<i))||(!path&&i==n-1);
+                    CHECK(game::recycled(s,ids[s])==!held);
+                    if(held)fence::Pending[s].fence->result=S_OK;
+                }
+                fence::PollCompletedAcks();h.tick();fence::PollCompletedAcks();h.tick();
+                for(unsigned i=0;i<n;i++){
+                    unsigned s=order[i];CHECK(game::recycled(s,ids[s]));
+                    CHECK(ack::writes[s]==1);
+                }
+                CHECK(h.select()==0);
+                ++scenarios;
+            }
+        }while(std::next_permutation(order.begin(),order.end()));
+        std::fprintf(stderr,"R41 ordering/rollover/ownership stress: %u scenarios\n",scenarios);
     }
     fence::ReleasePending();
     std::fprintf(stderr,"R41 host/IPC/producer: %u checks, %u failures\n",checks,failures);
