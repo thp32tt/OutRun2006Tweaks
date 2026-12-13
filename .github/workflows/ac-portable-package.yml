@@ -1,7 +1,7 @@
 name: AC portable native ZIP
 on:
   push:
-    branches: [vr-ferrari16-ac-manager-native-20261213, vr-ac-full-model-dec13-integration, vr-ac-large-kn5-dec14-integration]
+    branches: [vr-ferrari16-ac-manager-native-20261213, vr-ac-full-model-dec13-integration, vr-ac-large-kn5-dec14-integration, vr-ac-c2c-physical-slot-integration-dec14]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
         shell: cmd
         run: python tools/ac_portable/test_manager.py
       - name: Verify Windows manager and actual x86 KN5 loader beyond 128 MiB
-        if: github.ref_name == 'vr-ac-large-kn5-dec14-integration'
+        if: github.ref_name == 'vr-ac-large-kn5-dec14-integration' || github.ref_name == 'vr-ac-c2c-physical-slot-integration-dec14'
         shell: cmd
         run: |
           python tools/ac_portable/test_large_manager.py || exit /b 1

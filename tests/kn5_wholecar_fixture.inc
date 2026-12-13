@@ -2,6 +2,7 @@
 // Entirely original analytical fixture. No AC, Ferrari or game data. UV carries
 // a component ID so the raster witness can follow merged & uploaded meshes.
 // This is a submission proof, not a camera-hook, image or runtime test.
+#include "ac_vehicle_identity.hpp"
 namespace TestCar {
 using Pos = std::array<float,3>;
 using IX = std::vector<unsigned>;
@@ -245,9 +246,12 @@ void run() {
     save(dir/"qa_wholecar.kn5",bad);save(dir/"collider.kn5",bad);save(dir/"far.kn5",bad);
     Shape sample(6);std::ofstream(dir/"data"/"analog_instruments.ini")<<sample.analog;
     std::ofstream(dir/"data"/"lods.ini")<<"[LOD_0]\nFILE=display.kn5\n[LOD_1]\nFILE=far.kn5\n";
+    int native=0;
     auto wait=[&](GpuOwner& owner,float& lift){
         reads=configs=0;pathRead.clear();
-        assert(owner.SelectSidecar(slot,17)&&owner.SelectionMatches(slot,2));
+        assert(AcNativeSelected(native,native,2));
+        assert(owner.SelectSidecar(slot,AcMenuVariant(native))&&owner.SelectionMatches(slot,2));
+        assert(!owner.SelectionMatches(slot,AcMenuVariant(1))&&!owner.SelectionMatches(slot,AcMenuVariant(2)));
         for(int n=0;n<5000;++n){
             if(owner.SafeFloorLift(0,lift))return true;
             if(std::string(owner.PreparationName())=="FAILED")return false;
@@ -280,6 +284,7 @@ void run() {
                  <<" lr="<<bool(s.mask&(1u<<24))<<" reason="<<(error.empty()?"-":error)<<"\n";
     }
     auto submit=[&](bool skin,bool gear,const Shape& body,bool selected4K=false){
+        native=skin?15:0;
         const auto beforeBytes=fs::file_size(panel);
         selectedSkin=skin?L"Test Red":nullptr;
         std::ofstream(dir/"data"/"digital_instruments.ini")<<(gear?body.digital:"");
@@ -297,7 +302,9 @@ void run() {
         assert(ready&&owner.HasGlassMeshes()&&owner.AllowIsolatedCandidateSeed(9));
         assert(owner.AcReflectionMasksOnGpu()==1&&owner.AcDetailMapsOnGpu()==1&&owner.NormalMapsOnGpu()==1);
         assert(d.blocksUpdated==(gear?6u:5u)); // no optional texture upload
-        auto gen=owner.CandidateResourceGeneration(&d,slot,17);assert(gen);
+        auto gen=owner.CandidateResourceGeneration(&d,slot,AcMenuVariant(native));assert(gen);
+        assert(!owner.CandidateResourceGeneration(&d,slot,AcMenuVariant(2)));
+        assert(!owner.CandidateResourceGeneration(&d,slot,AcMenuVariant(1)));
         const auto telemetry=SanitizeDashboardTelemetry(120.f,3750.f,4);assert(owner.Kn5DashboardReady(telemetry));
         for(float eye:{0.f,-.032f,.032f}) for(float depth:{-5.f,0.f}) {
             Trace t{owner,d,gen,skin,eye,depth};t.selected4K=selected4K;auto raster=t.raster();

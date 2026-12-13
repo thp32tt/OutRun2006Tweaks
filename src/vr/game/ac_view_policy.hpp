@@ -1,7 +1,7 @@
 #pragma once
 #include <atomic>
 #include <string_view>
-#include "external_car_selection.hpp"
+#include "ac_vehicle_identity.hpp"
 #include "external_car_native_stock_replay.hpp"
 
 namespace OutRunVR::DinoSidecar {
@@ -14,15 +14,6 @@ inline AcMode AcRequested(const wchar_t* mode,const wchar_t* all) noexcept {
     return value==L"2D"?AcMode::Desktop:value==L"VR"?AcMode::Stereo:AcMode::Off;
 }
 inline std::atomic<bool> AcDesktopResetCovered{false};
-// Retail creation queue: +10 is the player/lane index, +11 is the signed
-// vehicle model argument used at the display edge. Never alias a PMT layout.
-constexpr unsigned char AcModel(bool all,int model,unsigned char legacy) noexcept {
-    return !all?legacy:static_cast<unsigned char>(model>=0&&model<30?model:255);
-}
-constexpr bool AcSelected(int model,int signedKind,int selected) noexcept {
-    return model==signedKind&&model>=0&&model<30&&selected>=0&&selected<=29&&
-        MatchesFerrariSelection(static_cast<unsigned char>(model),selected);
-}
 constexpr bool AcView(bool all,int camera) noexcept {
     return all?(camera>=0&&camera<=2):camera==1;
 }
@@ -45,7 +36,7 @@ inline std::uint32_t AcAlternateParts(const std::uint32_t* layout) noexcept {
 // A desktop leaf is NEVER a stereo replay owner. A real mesh receipt must
 // precede the first omission. Unknown groups and nested scopes fail closed.
 struct AcMonoGroups {
-    int model=-1;
+    int model=-1; // physical callback ID; never canonicalize the PMT owner
     bool c2c=false;
     std::uint32_t alternate=0;
     bool active=false,started=false,failed=false,rendering=false,drawn=false;

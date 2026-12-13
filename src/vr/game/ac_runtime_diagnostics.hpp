@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cwchar>
 #include "ac_diagnostic_policy.hpp"
+#include "ac_vehicle_identity.hpp"
 
 namespace OutRunVR::AcDebug {
 namespace Detail {
@@ -135,20 +136,23 @@ inline void Begin(bool vr) noexcept {
 }
 // Capture the observed routing tuple, not a claim of replacement. In particular
 // requested slot, model, vehicle kind and the lane can legitimately differ.
-inline void Identity(int requested,int model,int kind,int lane,int vm) noexcept {
+inline void Identity(int requested,int model,int kind,int lane,int vm,bool preview=false) noexcept {
     if(!Detail::Enabled())return;
     Detail::LastError restore;
     Detail::Guard lock;
     if(!lock.held||Detail::file==INVALID_HANDLE_VALUE)return;
-    const int fields[]={requested,model,kind,lane,vm};
+    const int fields[]={requested,model,kind,lane,vm,preview};
     std::uint64_t signature=14695981039346656037ULL;
     for(int field:fields)signature=(signature^static_cast<unsigned>(field))*1099511628211ULL;
     const auto now=GetTickCount64();
     if(!Detail::channels[Detail::IdentityLog].Admit(signature?signature:1,now))return;
     char row[768]{};
     const int n=std::snprintf(row,sizeof(row),
-        "event=identity ms=%llu requested=%d model=%d kind=%d lane=%d vm=%d\r\n",
-        static_cast<unsigned long long>(now-Detail::epoch),requested,model,kind,lane,vm);
+        "event=identity ms=%llu requested=%d model=%d kind=%d lane=%d vm=%d "
+        "owner=%s menuVariant=%d assetSlot=%d match=%d\r\n",
+        static_cast<unsigned long long>(now-Detail::epoch),requested,model,kind,lane,vm,
+        preview?"PREVIEW":"PLAYER",DinoSidecar::AcMenuVariant(model),DinoSidecar::AcAssetSlot(model),
+        static_cast<int>(DinoSidecar::AcNativeSelected(model,kind,requested)));
     Detail::Write(row,n);
 }
 inline void View(bool vr,int camera,int carId,const char* reason) noexcept {

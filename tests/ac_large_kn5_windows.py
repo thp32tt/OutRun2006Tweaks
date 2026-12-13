@@ -31,6 +31,7 @@ def driver():
 
 PRELUDE = r"""
 #include "external_car_kn5_source.hpp"
+#include "ac_vehicle_identity.hpp"
 #include <iostream>
 #include <fstream>
 #include <stdexcept>
@@ -65,9 +66,16 @@ int main(int argc,char** argv) try {
         return 0;
     }
     const bool negative=flag=="--trailing"||flag=="--truncated";
-    const auto launch=negative?Kn5Source::Choose(L"1",L"2",L"qa_wholecar",true,2):
+    for(int native:{0,15,1,16,2,17,27,28}){
+        const bool f50=native==0||native==15;
+        const auto variant=AcMenuVariant(native);
+        const auto source=Kn5Source::Choose(L"1",L"2",L"qa_wholecar",true,variant);
+        assert(AcNativeSelected(native,native,2)==f50);
+        assert(source.kind==(f50?Kn5Source::Kind::Manager:Kn5Source::Kind::Rejected));
+    }
+    const auto launch=negative?Kn5Source::Choose(L"1",L"2",L"qa_wholecar",true,AcMenuVariant(15)):
         Kn5Source::Choose(_wgetenv(L"OUTRUN_VR_ASSETTO_KN5_TEST"),_wgetenv(L"OUTRUN_VR_ASSETTO_KN5_SLOT"),
-                          _wgetenv(L"OUTRUN_VR_ASSETTO_KN5_CAR"),true,2,_wgetenv(L"OUTRUN_VR_ASSETTO_KN5_SKIN"));
+                          _wgetenv(L"OUTRUN_VR_ASSETTO_KN5_CAR"),true,AcMenuVariant(0),_wgetenv(L"OUTRUN_VR_ASSETTO_KN5_SKIN"));
     assert(launch.kind==Kn5Source::Kind::Manager);
     if(!negative){
         assert(_wgetenv(L"OUTRUN_AC_MODE")&&std::wstring(_wgetenv(L"OUTRUN_AC_MODE"))==L"2D");
