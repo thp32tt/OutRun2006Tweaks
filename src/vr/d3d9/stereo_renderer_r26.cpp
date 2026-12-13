@@ -665,6 +665,72 @@ namespace OutRunVRStereo
             return !effect.zKnown || !effect.zEnabled;
         }
 
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+        // R28's shader *change* repair intentionally ignores a matching epoch.
+        // For an exact 4521C0 same-epoch draw, prove the current live binding
+        // before R13 masks the shader solely because the draw is depth-off.
+        // A zero bitset means "let R9/R7 validate and rotate"; never fabricate
+        // a shader, synthesize eye transforms, or borrow a previous frame.
+        unsigned R26SkyMaskVeto(IDirect3DDevice9* device,
+            const R13EffectSnapshot& effect) noexcept
+        {
+            using namespace OutRunVR::GameSemantic;
+            const auto physical = CapturePhysicalDrawCommand();
+            if (physical.scope != RenderScope::WorldSky ||
+                physical.producer == ProducerToken::LensFlareCentre ||
+                effect.classification != R13EffectClass::Flat ||
+                !effect.zKnown || effect.zEnabled)
+                return 1u;
+            if (!device || InternalStereoPass || !IsGameDevice(device) ||
+                !TargetIsBackBuffer() || !StereoWanted() || !R9StereoSeeded ||
+                R13ForceMonoShadow || AnyAuxRenderTargetActive() ||
+                OcclusionQueryTrackingUnavailable.load(std::memory_order_acquire) ||
+                ActiveOcclusionQueries.load(std::memory_order_acquire) ||
+                OutRunVR::State::StateBlockTracker::Recording() ||
+                !OutRunVRRenderer::R28PerspectiveWorldSemantic())
+                return 2u;
+
+            std::uintptr_t shader = 0, verifiedShader = 0;
+            std::uint64_t serial = 0, verifiedSerial = 0;
+            if (!GetCurrentShaderEpoch(shader, serial) || !shader || !serial)
+                return 4u;
+            IDirect3DVertexShader9* bound = nullptr;
+            const HRESULT hr = device->GetVertexShader(&bound);
+            const bool same = !FAILED(hr) && bound &&
+                reinterpret_cast<std::uintptr_t>(bound) == shader;
+            if (bound) bound->Release();
+            if (!same) return 8u;
+
+            float verified[16]{}, live[16]{}, savedProjection[16]{};
+            std::uint32_t generation = 0, pose = 0, projGeneration = 0, projPose = 0;
+            if (!OutRunVRRenderer::GetLastVerifiedWvp(verified, generation, pose,
+                    verifiedShader, verifiedSerial) || !generation || !pose ||
+                shader != verifiedShader || serial != verifiedSerial)
+                return 16u;
+            OutRunVRRenderer::LatchedStereoFrame stereo{};
+            if (!OutRunVRRenderer::GetLatchedStereoFrame(stereo) ||
+                stereo.poseSequence != pose ||
+                (FrameStereoPoseSequence && FrameStereoPoseSequence != pose))
+                return 32u;
+            if (FAILED(device->GetVertexShaderConstantF(OutRunWvpRegister, live,
+                    OutRunWvpRegisterCount)) ||
+                !FloatArrayNear(live, verified, 16, VerifiedWvpEpsilon))
+                return 64u;
+            D3DMATRIX projection{};
+            if (!OutRunVRRenderer::GetR28VerifiedProjection(savedProjection,
+                    projGeneration, projPose) || projGeneration != generation ||
+                projPose != pose || !ReadProjection(projection) ||
+                !FloatArrayNear(reinterpret_cast<const float*>(&projection),
+                    savedProjection, 16, VerifiedWvpEpsilon))
+                return 128u;
+            if (!GetQuestHeadInverseForPresent(pose)) return 256u;
+            std::uintptr_t endShader = 0;
+            std::uint64_t endSerial = 0;
+            return GetCurrentShaderEpoch(endShader, endSerial) &&
+                endShader == shader && endSerial == serial ? 0u : 512u;
+        }
+#endif
+
         template <typename R9Draw, typename LegacyR13Draw>
         HRESULT R27GuardWorldEffect(IDirect3DDevice9* device,
             R9Draw&& r9Draw, LegacyR13Draw&& legacyR13Draw)
@@ -726,7 +792,19 @@ namespace OutRunVRStereo
             // Screen-space veto remains conservative: unknown state fails closed.
             // Only the positively verified-world path above may bypass it.
             if (R37DepthDisabledFragileOverlay(effect))
+            {
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+                if (OutRunVR::GameSemantic::CapturePhysicalDrawCommand().scope ==
+                    OutRunVR::GameSemantic::RenderScope::WorldSky)
+                {
+                    const unsigned veto = R26SkyMaskVeto(device, effect);
+                    if (OutRunVR::FieldSky::Enabled())
+                        OutRunVR::FieldSky::StartTrace.SkyMask(veto);
+                    if (!veto) return r9Draw();
+                }
+#endif
                 return legacyWithSnapshot();
+            }
 
             if (!R27ShouldBypassLegacyZeroDisparity(device, effect))
                 return legacyWithSnapshot();

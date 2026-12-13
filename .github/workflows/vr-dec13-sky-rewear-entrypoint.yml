@@ -1,7 +1,7 @@
 name: OutRun rewear and sky test entry point (Windows fixtures)
 on:
   push:
-    branches: [vr-quest-cockpit-v2-dec13-sky-rewear-fix, vr-quest-cockpit-v2-dec14-start-sky-evidence, vr-quest-cockpit-v2-dec14-field-combined, vr-quest-cockpit-v2-dec14-start-host-bridge]
+    branches: [vr-quest-cockpit-v2-dec13-sky-rewear-fix, vr-quest-cockpit-v2-dec14-start-sky-evidence, vr-quest-cockpit-v2-dec14-field-combined, vr-quest-cockpit-v2-dec14-start-host-bridge, vr-quest-cockpit-v2-dec14-sky-route-stable]
 permissions:
   contents: read
 jobs:
@@ -166,6 +166,7 @@ jobs:
       - name: Corrective sky, lifecycle, and launcher gates
         run: |
           python3 tools/test_v003_start_handoff.py
+          python3 tools/test_v003_sky_route.py
           python3 tools/test_v003_start_quad.py
           python3 tools/verify_v003_xr_lifecycle.py
           python3 tools/verify_v003_primary_host_recovery.py
