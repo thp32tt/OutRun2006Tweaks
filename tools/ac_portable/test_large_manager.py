@@ -214,7 +214,7 @@ class Child {
     transcript=log.read_text(encoding='utf-8-sig')
     for key in (old_sha,large_sha):
         need('MIGRATE_READY from='+key+' to='+source in transcript,'missing upgrade evidence '+key)
-    need('slot=2' in transcript,'manager menu slot lost')
+    need('slot=2 slot_kind=menu' in transcript,'manager menu slot lost')
     print('MANAGER_CD52CD81_LAUNCH_LOG_PASS',flush=True)
     for pair,metadata in [
             (large,receipt(large,old_sha)), (prior,receipt(prior,large_sha)),
