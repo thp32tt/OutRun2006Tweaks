@@ -1,0 +1,20 @@
+name: AC manager C2C upgrade QA
+on:
+  push:
+    branches: [vr-ac-c2c-manager-migration-dec14]
+permissions:
+  contents: read
+jobs:
+  windows-manager:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify actual Windows upgrade, rollback and launch
+        shell: cmd
+        run: python tools/ac_portable/test_large_manager.py
+      - name: Recheck GUI, host, launcher and restore
+        shell: cmd
+        run: python tools/ac_portable/test_manager.py
