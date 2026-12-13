@@ -17,8 +17,10 @@ def release(dll,sha):
     assert len(sha)==40 and set(sha)<=set("0123456789abcdef")
     for text in (sha[:12],"event=begin build=","route=%s","D3D_INIT_FAILED",
                  "CPU_READY","GPU_FAILED","GPU_READY","PRIVATE_STAGE_COMPLETE",
-                 "CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","KN5_BODY_TOO_LARGE_BYTES_"):
+                 "CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","KN5_RANGE_READ_FAILED",
+                 "KN5_MEMORY_BUDGET_USED_","KN5_D3D9_OUT_OF_VIDEO_MEMORY"):
         assert text.encode("ascii") in raw, "missing game diagnostic marker: "+text
+    assert b"KN5_BODY_TOO_LARGE_BYTES_" not in raw, "old KN5 file-size rejection leaked into release"
     for key in ("OUTRUN_AC_DEBUG","OUTRUN_AC_MODE","OUTRUN_AC_ALL_VIEWS",
                 "OUTRUN_VR_ASSETTO_KN5_CAR","OUTRUN_VR_ASSETTO_KN5_SLOT","OUTRUN_VR_ASSETTO_KN5_SKIN"):
         assert key.encode("utf-16le") in raw,key

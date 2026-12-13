@@ -15,6 +15,7 @@
 #include <cmath>
 #include <iterator>
 #include <future>
+#include <new>
 #include <chrono>
 #include <string>
 #include <vector>
@@ -227,6 +228,16 @@ class GpuOwner final {
     ExternalStereoRetryPolicy stereoRetry_{};
     ExternalIsolatedRetryPolicy isolatedRetry_{};
     std::uint64_t isolatedSeedGeneration_=0;
+    // Observe the driver HRESULT at the exact stage where it failed. Do not
+    // keep driver pointers or perform log I/O inside a lock/unlock pair.
+    struct AllocationStatus {
+        HRESULT hr=S_OK;
+        const char* stage=nullptr;
+        HRESULT record(HRESULT result,const char* step) noexcept {
+            if(FAILED(result)){hr=result;stage=step;}
+            return result;
+        }
+    };
     static bool ReadFile(const wchar_t* path,std::vector<std::uint8_t>& out,
                          bool strictKn5,std::size_t minimum=36u,
                          std::size_t maximum=MaxSidecarBytes,
@@ -260,7 +271,11 @@ class GpuOwner final {
     }
     template<class Current>
     static bool UploadDDS(IDirect3DDevice9* dev,const Texture& texture,
-                          IDirect3DTexture9** out,Current current,bool aoLuminance=false) noexcept {
+                          IDirect3DTexture9** out,Current current,bool aoLuminance=false,
+                          AllocationStatus* allocation=nullptr) noexcept {
+        auto record=[&](HRESULT result,const char* stage){
+            return allocation?allocation->record(result,stage):result;
+        };
         if(!current() || !dev || !out || texture.dds.size()<128 || !texture.width ||
            !texture.height || !texture.mips)return false;
         *out=nullptr;
@@ -272,8 +287,8 @@ class GpuOwner final {
         const unsigned blockBytes=texture.format==TextureFormat::DXT1?8u:
             (texture.format==TextureFormat::DXT3 || texture.format==TextureFormat::DXT5)?16u:0u;
         IDirect3DTexture9* staging=nullptr;
-        if(FAILED(dev->CreateTexture(texture.width,texture.height,texture.mips,0,
-                                     format,D3DPOOL_SYSTEMMEM,&staging,nullptr))||!staging||!current()) {
+        if(FAILED(record(dev->CreateTexture(texture.width,texture.height,texture.mips,0,
+                  format,D3DPOOL_SYSTEMMEM,&staging,nullptr),"DDS_STAGING"))||!staging||!current()) {
             if(staging)staging->Release();
             return false;
         }
@@ -289,7 +304,7 @@ class GpuOwner final {
                 staging->Release();return false;
             }
             D3DLOCKED_RECT locked{};
-            if(FAILED(staging->LockRect(mip,&locked,nullptr,0))) {
+            if(FAILED(record(staging->LockRect(mip,&locked,nullptr,0),"DDS_LOCK"))) {
                 staging->Release();return false;
             }
             // A successful LockRect must be paired with exactly one unlock.
@@ -297,15 +312,15 @@ class GpuOwner final {
             // allocate/publish the default-pool texture from this staging data.
             if(!CopyAndUnlockDdsMip(current()?locked.pBits:nullptr,locked.Pitch,
                     texture.dds.data()+pos,rows,row,[&]() noexcept {
-                        return SUCCEEDED(staging->UnlockRect(mip));
+                        return SUCCEEDED(record(staging->UnlockRect(mip),"DDS_UNLOCK"));
                     },aoLuminance)||!current()) {
                 staging->Release();return false;
             }
             pos+=std::size_t(rows)*row;
         }
-        HRESULT hr=current()?dev->CreateTexture(texture.width,texture.height,texture.mips,0,
-            format,D3DPOOL_DEFAULT,out,nullptr):E_FAIL;
-        if(SUCCEEDED(hr) && *out&&current())hr=dev->UpdateTexture(staging,*out);
+        HRESULT hr=current()?record(dev->CreateTexture(texture.width,texture.height,texture.mips,0,
+            format,D3DPOOL_DEFAULT,out,nullptr),"DDS_DEFAULT"):E_FAIL;
+        if(SUCCEEDED(hr) && *out&&current())hr=record(dev->UpdateTexture(staging,*out),"DDS_UPDATE");
         else hr=E_FAIL;
         staging->Release();
         if(FAILED(hr) || !*out || !current()) {
@@ -619,6 +634,17 @@ class GpuOwner final {
         const auto generation=gpuGeneration_;
         const auto current=[&](){return gpuGeneration_==generation&&owner_==dev&&!gpuRetirementDepth_;};
         const auto reject=[&](const char* reason){return current()?RejectGpu(dev,reason):false;};
+        AllocationStatus allocation{};
+        const auto rejectResource=[&](const char* fallback){
+            if(!current())return false;
+            if(kn5Body_&&(allocation.hr==E_OUTOFMEMORY||allocation.hr==D3DERR_OUTOFVIDEOMEMORY)){
+                const char* reason=allocation.hr==D3DERR_OUTOFVIDEOMEMORY?
+                    "KN5_D3D9_OUT_OF_VIDEO_MEMORY":"KN5_D3D9_OUT_OF_MEMORY";
+                OutRunVR::AcDebug::Fallback(reason,allocation.stage,SourceName(),selectedCarId_);
+                return reject(reason);
+            }
+            return reject(fallback);
+        };
         const bool fixedFunctionStereoProbe=ForceFixedFunctionStereoProbe();
         // Start the shared CPU compile in parallel with incremental texture
         // upload. Pending bytecode is not a GPU failure or a reset request.
@@ -635,8 +661,8 @@ class GpuOwner final {
                 ++nextTexture_;continue;
             }
             IDirect3DTexture9* pending=nullptr;
-            if(!UploadDDS(dev,cpu_.textures[material],&pending,current))
-                return reject("ALBEDO_DDS_UPLOAD_FAILED");
+            if(!UploadDDS(dev,cpu_.textures[material],&pending,current,false,&allocation))
+                return rejectResource("ALBEDO_DDS_UPLOAD_FAILED");
             PublishExternalGpuResource(pending,current,[&](auto* texture){
                 textures_[material]=texture;++nextTexture_;
             });
@@ -712,29 +738,30 @@ class GpuOwner final {
             next.indexCount=static_cast<UINT>(m.indices.size());
             const UINT vertexBytes=next.vertexCount*sizeof(Vertex);
             const UINT indexBytes=next.indexCount*(m.index32?4u:2u);
-            if(!current()||FAILED(dev->CreateVertexBuffer(vertexBytes,D3DUSAGE_WRITEONLY,
-                    D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1,D3DPOOL_DEFAULT,&next.vb,nullptr)) || !next.vb || !current() ||
-               FAILED(dev->CreateIndexBuffer(indexBytes,D3DUSAGE_WRITEONLY,
+            if(!current()||FAILED(allocation.record(dev->CreateVertexBuffer(vertexBytes,D3DUSAGE_WRITEONLY,
+                    D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1,D3DPOOL_DEFAULT,&next.vb,nullptr),
+                    "MESH_VERTEX")) || !next.vb || !current() ||
+               FAILED(allocation.record(dev->CreateIndexBuffer(indexBytes,D3DUSAGE_WRITEONLY,
                     m.index32?D3DFMT_INDEX32:D3DFMT_INDEX16,
-                    D3DPOOL_DEFAULT,&next.ib,nullptr)) || !next.ib || !current()) {
+                    D3DPOOL_DEFAULT,&next.ib,nullptr),"MESH_INDEX")) || !next.ib || !current()) {
                 if(next.vb)next.vb->Release();
                 if(next.ib)next.ib->Release();
-                return reject("GPU_MESH_ALLOCATION_FAILED");
+                return rejectResource("GPU_MESH_ALLOCATION_FAILED");
             }
             if(!UploadExternalMeshBuffer(
                     [&](void** data) noexcept {
-                        return SUCCEEDED(next.vb->Lock(0,vertexBytes,data,0));
+                        return SUCCEEDED(allocation.record(next.vb->Lock(0,vertexBytes,data,0),"VERTEX_LOCK"));
                     },
                     [&](void* data) noexcept {
                         std::memcpy(data,m.vertices.data(),vertexBytes);
                     },
-                    [&]() noexcept {return SUCCEEDED(next.vb->Unlock());},current)) {
+                    [&]() noexcept {return SUCCEEDED(allocation.record(next.vb->Unlock(),"VERTEX_UNLOCK"));},current)) {
                 next.vb->Release();next.ib->Release();
-                return reject("VERTEX_BUFFER_UPLOAD_FAILED");
+                return rejectResource("VERTEX_BUFFER_UPLOAD_FAILED");
             }
             if(!UploadExternalMeshBuffer(
                     [&](void** data) noexcept {
-                        return SUCCEEDED(next.ib->Lock(0,indexBytes,data,0));
+                        return SUCCEEDED(allocation.record(next.ib->Lock(0,indexBytes,data,0),"INDEX_LOCK"));
                     },
                     [&](void* data) noexcept {
                         if(m.index32)
@@ -746,9 +773,9 @@ class GpuOwner final {
                                 indexOut[i]=static_cast<std::uint16_t>(m.indices[i]);
                         }
                     },
-                    [&]() noexcept {return SUCCEEDED(next.ib->Unlock());},current)) {
+                    [&]() noexcept {return SUCCEEDED(allocation.record(next.ib->Unlock(),"INDEX_UNLOCK"));},current)) {
                 next.vb->Release();next.ib->Release();
-                return reject("INDEX_BUFFER_UPLOAD_FAILED");
+                return rejectResource("INDEX_BUFFER_UPLOAD_FAILED");
             }
             // Both buffers are local and their final Unlock was fenced.
             // No driver call occurs before this owner-local publication.
@@ -897,7 +924,7 @@ public:
     NormalRepairStats NormalRecovery() const noexcept {return normalRepairStats_;}
     unsigned CountAcMaterialTextures(unsigned AcMaterial::Material::*slot,bool uploaded) const noexcept {
         if(!cpu_.acVisual||(uploaded&&!pbrReady_))return 0;
-        std::array<bool,MaxMaterials> seen{};
+        std::array<bool,Kn5MaxTextures> seen{};
         unsigned count=0;
         for(const auto& material:cpu_.acMaterials){
             const auto id=material.*slot;
@@ -1021,7 +1048,10 @@ public:
     bool EnsureResources(IDirect3DDevice9* device) noexcept {
         if(gpuBusy_||gpuRetirementDepth_)return false;
         GpuOperation operation(gpuBusy_);
-        try{return EnsureGpu(device);}catch(...){
+        try{return EnsureGpu(device);}catch(const std::bad_alloc&){
+            return owner_==device&&device?RejectGpu(device,
+                kn5Body_?"KN5_D3D9_OUT_OF_MEMORY":"GPU_RESOURCE_FAILURE"):false;
+        }catch(...){
             return owner_==device&&device?RejectGpu(device):false;
         }
     }
@@ -1052,7 +1082,7 @@ public:
             // Reject a broken visible glass group before either private
             // eye, and before the ordered stock omission window opens.
             if(count==capacity||!m.vb||!m.ib||!m.vertexCount||!m.indexCount||
-                m.indexCount%3u||m.material>=MaxMaterials)return false;
+                m.indexCount%3u||m.material>=(cpu_.acVisual?cpu_.acMaterials.size():MaxMaterials))return false;
             const D3DMATRIX meshWorld=AnimatedWorld(world,binding,dashboard);
             output[count++]={base+i,ExternalGlassViewDepth(m.glassCenter,
                 &meshWorld.m[0][0],&view.m[0][0],projection._34)};
@@ -1595,7 +1625,7 @@ public:
         // not mutate D3D9 transforms, textures or blend state. Never carry
         // these keys across an Apply, Reset, eye, or legacy hooked draw.
         D3DMATRIX lastWorld=world;
-        unsigned lastMaterial=MaxMaterials;
+        unsigned lastMaterial=~0u;
         ExternalTextureBindCache<IDirect3DTexture9> textureBinding{};
         textureBinding.activeSlots=acVisual?4u:3u;
         auto bindTexture=[&](unsigned slot,IDirect3DTexture9* texture) noexcept {
@@ -1643,7 +1673,7 @@ public:
             configuredGlass=true;
             if(!configureMeshPipeline()){hr=E_FAIL;break;}
             lastWorld=world;
-            lastMaterial=MaxMaterials;passBound=false;textureBinding.Invalidate();
+            lastMaterial=~0u;passBound=false;textureBinding.Invalidate();
             // Setup already installed the exact glass state. The next
             // material still binds independently, but no duplicate pass writes.
             if(isolated){passBound=true;lastGlass=configuredGlass;}
@@ -1665,7 +1695,7 @@ public:
             // The prepared GPU owner is immutable, but never let a bad
             // material index or incomplete VB/IB enter the raw raster path.
             if(isolated&&(!m.vb||!m.ib||!m.vertexCount||!m.indexCount||
-                m.indexCount%3u||m.material>=MaxMaterials)){
+                m.indexCount%3u||m.material>=(cpu_.acVisual?cpu_.acMaterials.size():MaxMaterials))){
                 hr=E_FAIL;break;
             }
             const DashboardBinding* binding=DashboardFor(m);

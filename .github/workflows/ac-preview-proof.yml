@@ -1,7 +1,7 @@
 name: AC selector proof (no binary artifacts)
 on:
   push:
-    branches: [vr-ac-full-model-dec13-integration]
+    branches: [vr-ac-full-model-dec13-integration, vr-ac-large-kn5-dec14-integration]
 permissions:
   contents: read
 jobs:

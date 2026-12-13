@@ -1,0 +1,18 @@
+{
+  "TASK_ID": "OUTRUN-AC-LARGE-KN5-20261214",
+  "branch": "vr-ac-large-kn5-dec14-integration",
+  "base": "a8c3867acaf87360d7e244a6cabd230438396aed",
+  "intermediate": "c947e2df9aa66c2aaad3b4b705e348080c737386",
+  "inputs": {
+    "manager": "36ec31ecff2cbed77c59d499e52fcb7be01f99eb",
+    "parser": "434339c28afd9ba275c8ee94976cd2ae39d26620",
+    "gpu": "693c85c36993156a755010e548e29815f959191f",
+    "qa": "cac4a9713c318026b0e0dfa998c09eb6d79b283c"
+  },
+  "checkpoint": "C4_INTEGRATED_SOURCE",
+  "symptom": "Previously shipped native manager refuses top-level KN5 >128 MiB; its game-side reader independently repeated that arbitrary file-byte gate. Reproduced on exact historical path, no copyrighted fixture files.",
+  "contract": "No fixed KN5 container file-size rejection or full file materialization. Verified handle and checked 64-bit offsets; retain only selected textures/meshes with explicit host/D3D9 allocation errors. Previous a8c3867 pair and backup retained during migration. Use one isolated v0.03 copy and native Windows launcher.",
+  "tests": "Win32 portable manager lab, real x86 KN5 reader, package integrity, actual model parsing and mock GPU route with >128 MiB files, selected 4K test, old 2D/VR state checks plus failure rollback. No external asset distributed.",
+  "runtimeValidation": "UNTESTED_OWN_GAME_AND_HEADSET",
+  "nextAction": "Poll exact GitHub Windows package and Ferrari16 regression/selector checks. Fix any failed gate. Only deliver independently read-back exact AC-Portable package after all pass."
+}

@@ -251,14 +251,16 @@ public:
         model.dashboardBindings.push_back(std::move(b));
         ++n.count;
     }
-    void finish(Model& model,std::size_t& bytes,float floorY) {
+    unsigned extraGroups() const noexcept {return gear.parent.empty()?0u:Kn5GearGlyphCount;}
+    void finish(Model& model,std::size_t& bytes,float floorY,
+                std::size_t budget,unsigned textureLimit) {
         Check(needles[0].count!=0,"KN5_GAUGE_SPEED_MESH_MISSING");
         Check(needles[1].count!=0,"KN5_GAUGE_RPM_MESH_MISSING");
         if(!gear.parent.empty()) {
             Check(displayFound,"KN5_GEAR_PARENT_MISSING");
             const auto first=model.meshes.size();
             std::string why;
-            if(!AppendKn5GearDisplay(model,gear,displayWorld,bytes,why))
+            if(!AppendKn5GearDisplay(model,gear,displayWorld,bytes,why,budget,textureLimit))
                 throw Kn5Detail::Rejection{why};
             // Never let a malformed display position move the car when the
             // runtime recomputes the floor over all indexed vertices.

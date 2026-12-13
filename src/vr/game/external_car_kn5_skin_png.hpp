@@ -2,6 +2,7 @@
 // Narrow CPU-only PNG decoder for a KN5 skin. No code from car assets is run.
 // Inflate and CRC use the project's existing vendored miniz library. Pixel filtering
 // follows W3C PNG section 9; output is a single straight-alpha D3D9 ARGB level.
+#include "dino_external_sidecar.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -20,7 +21,7 @@
 #endif
 
 namespace OutRunVR::DinoSidecar::Kn5Skin {
-inline constexpr std::size_t MaxPictureBytes=24u*1024u*1024u;
+inline constexpr std::size_t MaxPictureBytes=Kn5MaxPictureBytes;
 namespace PngDetail {
 inline std::uint32_t Big(const std::uint8_t* d) noexcept {
     return (std::uint32_t(d[0])<<24)|(std::uint32_t(d[1])<<16)|(std::uint32_t(d[2])<<8)|d[3];
@@ -60,7 +61,7 @@ inline bool DecodePng(const std::uint8_t* p,std::size_t size,std::vector<std::ui
             if(head||chunks!=1||n!=13)return false;
             w=Big(d);h=Big(d+4);type=d[9];
             bpp=type==0||type==3?1:type==2?3:type==4?2:type==6?4:0;
-            if(!bpp||!w||!h||w>2048||h>2048||(w&(w-1))||(h&(h-1))||
+            if(!bpp||!w||!h||w>Kn5MaxTextureEdge||h>Kn5MaxTextureEdge||(w&(w-1))||(h&(h-1))||
                d[8]!=8||d[10]||d[11]||d[12])return false;
             head=true;
         }else if(!head)return false;

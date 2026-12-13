@@ -105,7 +105,7 @@ struct Seen {
     }
 };
 struct Trace {
-    GpuOwner& owner; IDirect3DDevice9& d; std::uint64_t gen; bool skin; float viewX, viewZ; Seen seen{};
+    GpuOwner& owner; IDirect3DDevice9& d; std::uint64_t gen; bool skin; float viewX, viewZ; Seen seen{};bool selected4K=false;
     bool active(){return owner.CandidateResourceCurrent(&d,FerrariModelSlot::GenericId,17,gen,9);}
     IsolatedEyeRaster raster(){return {this,[](void* x)noexcept{return static_cast<Trace*>(x)->active();},
         [](void* x)noexcept{return static_cast<Trace*>(x)->active();},
@@ -139,6 +139,21 @@ struct Trace {
             if(bmask) {
                 assert(blend==(bmask==(1u<<5)));
                 if(!blend){assert(p.tex[0]->format==D3DFMT_DXT1);assert(p.tex[0]->levels[0][0]==(self.skin?0xdd:0x55));}
+                if(!blend&&self.selected4K) {
+                    for(unsigned stage:{1u,2u}){
+                        const auto* map=p.tex[stage];
+                        assert(map&&map->format==D3DFMT_A8R8G8B8&&map->levels.size()==1);
+                        const auto pitch=4096u*4u+8u;
+                        assert(map->pitch[0]==int(pitch)&&map->levels[0].size()==4096u*pitch);
+                        const auto& pixels=map->levels[0];
+                        for(unsigned y:{0u,1u,1023u,4095u}) {
+                            const auto i=y*pitch;
+                            assert(pixels[i]==stage*0x11u+(y&31u));
+                            assert(pixels[i+4096u*4u-1]==stage*0x11u);
+                            for(unsigned x=4096u*4u;x<pitch;++x)assert(pixels[i+x]==0xdd);
+                        }
+                    }
+                }
                 if(bmask==8||bmask==16) {assert(world.m[0][1]!=0);++s.dials;}
                 else if(bmask&((1u<<6)|(1u<<7)|(1u<<8)|(1u<<9))) {
                     // Chassis must not inherit any moving gauge transform.
@@ -149,6 +164,69 @@ struct Trace {
             ++s.calls;return S_OK;
         }};}
 };
+// Build a structurally valid large car, NOT a file with bytes appended after
+// the root. 64 ordinary BC1 2048x2048 images precede all material-referenced
+// images and all geometry. They are intentionally unreferenced. This proves
+// file size is distinct from the selected GPU payload, not a 128 MiB VRAM test.
+std::uintmax_t saveLarge(const fs::path& path,const Shape& shape) {
+    const auto& b=shape.b;
+    const auto count=shape.textures;
+    assert(U32(b.data()+count)==5u);
+    Bytes head(b.begin(),b.begin()+count);put(head,64u+5u);
+    Bytes dds(b.begin()+shape.dds,b.begin()+shape.dds+128);
+    constexpr unsigned bytes=2048u*2048u/2u;
+    assert(U32(dds.data())==0x20534444u&&U32(dds.data()+84)==0x31545844u);
+    set(dds,8,0x81007u);set(dds,12,2048u);set(dds,16,2048u);set(dds,20,bytes);
+    dds.resize(128u+bytes,0u);
+    std::ofstream f(path,std::ios::binary|std::ios::trunc);
+    auto write=[&](const Bytes& v){
+        f.write(reinterpret_cast<const char*>(v.data()),static_cast<std::streamsize>(v.size()));
+        assert(f.good());
+    };
+    write(head);
+    for(unsigned i=0;i<64u;++i) {
+        Bytes record;put(record,1);name(record,"Optional_"+std::to_string(i)+".dds");
+        put(record,static_cast<unsigned>(dds.size()));dds[128]=std::uint8_t(i);
+        write(record);write(dds);
+    }
+    assert(static_cast<std::streamoff>(f.tellp())>134217728);
+    write(Bytes(b.begin()+count+4,b.end()));
+    f.close();assert(f.good());return fs::file_size(path);
+}
+// An independent case where *selected* uncompressed GPU textures alone
+// exceed 112 MiB. Preserve explicit row markers to catch mip/stride errors.
+std::uintmax_t saveSelected4K(const fs::path& path,const Shape& shape) {
+    const auto& b=shape.b;
+    std::ofstream f(path,std::ios::binary|std::ios::trunc);
+    auto write=[&](const std::uint8_t* first,std::size_t n){
+        f.write(reinterpret_cast<const char*>(first),static_cast<std::streamsize>(n));
+        assert(f.good());
+    };
+    auto pos=shape.textures+4u;
+    write(b.data(),pos);
+    for(unsigned i=0;i<5u;++i){
+        const auto start=pos;
+        pos+=8u+U32(b.data()+pos+4u);
+        const auto size=U32(b.data()+pos);pos+=4u;
+        assert(size==136u&&pos+size<=b.size());
+        if(i==1||i==2){
+            write(b.data()+start,pos-start-4u);
+            Bytes h;put(h,128u+4096u*4096u*4u);
+            h.insert(h.end(),b.begin()+pos,b.begin()+pos+128u);
+            set(h,4+8,0x100fu);set(h,4+12,4096);set(h,4+16,4096);set(h,4+20,4096u*4u);
+            set(h,4+80,0x41);set(h,4+84,0);set(h,4+88,32);
+            set(h,4+92,0xff0000);set(h,4+96,0xff00);set(h,4+100,0xff);set(h,4+104,0xff000000);
+            write(h.data(),h.size());
+            Bytes row(4096u*4u,std::uint8_t(i*0x11u));
+            for(unsigned y=0;y<4096;++y){
+                row[0]=std::uint8_t(i*0x11u+(y&31u));write(row.data(),row.size());
+            }
+        }else write(b.data()+start,pos-start+size);
+        pos+=size;
+    }
+    write(b.data()+pos,b.size()-pos);
+    f.close();assert(f.good());return fs::file_size(path);
+}
 void run() {
     auto dir=game/"ExternalCars"/"AssettoCorsa"/"Cars"/"qa_wholecar";
     fs::create_directories(dir/"data");fs::create_directories(dir/"skins"/"Test Red");
@@ -201,21 +279,28 @@ void run() {
                  <<" chassis="<<bool(s.mask&(1u<<6))<<" hr="<<bool(s.mask&(1u<<1))
                  <<" lr="<<bool(s.mask&(1u<<24))<<" reason="<<(error.empty()?"-":error)<<"\n";
     }
-    for(auto version:{5u,6u})for(bool skin:{false,true})for(bool gear:{false,true}) {
-        Shape body(version);save(panel,body.b);
+    auto submit=[&](bool skin,bool gear,const Shape& body,bool selected4K=false){
+        const auto beforeBytes=fs::file_size(panel);
         selectedSkin=skin?L"Test Red":nullptr;
         std::ofstream(dir/"data"/"digital_instruments.ini")<<(gear?body.digital:"");
         IDirect3DDevice9 d;Resource stock{0,200};
-        GpuOwner owner;float lift=0;assert(wait(owner,lift)&&owner.Loaded()&&reads==1&&pathRead==panel);
+        GpuOwner owner;float lift=0;
+        if(!wait(owner,lift)){
+            std::cerr<<"worker rejected "<<beforeBytes<<" byte KN5: "<<owner.LastLoadFailureName()<<"\n";
+            assert(false);
+        }
+        assert(owner.Loaded()&&reads==1&&pathRead==panel&&owner.UsesKn5Cockpit());
         assert(std::abs(lift-.035f)<1e-5f);
         d.p.vb=d.p.ib=d.p.vs=d.p.ps=d.p.decl=&stock;
         d.p.tex.fill(&stock);d.p.freq={3,4};auto before=d.p;
         bool ready=false;for(int n=0;n<128&&!ready;++n)ready=owner.EnsureResources(&d);
         assert(ready&&owner.HasGlassMeshes()&&owner.AllowIsolatedCandidateSeed(9));
+        assert(owner.AcReflectionMasksOnGpu()==1&&owner.AcDetailMapsOnGpu()==1&&owner.NormalMapsOnGpu()==1);
+        assert(d.blocksUpdated==(gear?6u:5u)); // no optional texture upload
         auto gen=owner.CandidateResourceGeneration(&d,slot,17);assert(gen);
         const auto telemetry=SanitizeDashboardTelemetry(120.f,3750.f,4);assert(owner.Kn5DashboardReady(telemetry));
         for(float eye:{0.f,-.032f,.032f}) for(float depth:{-5.f,0.f}) {
-            Trace t{owner,d,gen,skin,eye,depth};auto raster=t.raster();
+            Trace t{owner,d,gen,skin,eye,depth};t.selected4K=selected4K;auto raster=t.raster();
             D3DMATRIX world{},view{},proj{};for(int i=0;i<4;++i)world.m[i][i]=view.m[i][i]=proj.m[i][i]=1.f;
             world.m[3][1]=lift;view.m[3][0]=eye;view.m[3][2]=depth;proj.m[2][3]=-1;
             for(auto phase:{IsolatedMeshPass::OpaqueOnly,IsolatedMeshPass::GlassOnly}) {
@@ -226,10 +311,42 @@ void run() {
             ++passes;calls+=t.seen.calls;
         }
         owner.OnDeviceReset();for(auto& r:d.staged)assert(!r.refs&&!r.locked);
+        assert(fs::file_size(panel)==beforeBytes);
+    };
+    for(auto version:{5u,6u})for(bool skin:{false,true})for(bool gear:{false,true}) {
+        Shape body(version);save(panel,body.b);submit(skin,gear,body);
     }
     assert(passes==48);
     std::cout<<"SYNTHETIC_WHOLECAR_PASS 8 configurations, "<<passes<<" mock view submissions, "
              <<calls<<" mesh calls; per view: 17 tags, 228 vertices, 274 triangles + optional digit;"
              <<" dimensions 1.91 x 1.20 x 4.44 m; floor lift .035m\n";
+    const auto priorCalls=calls;
+    for(auto version:{5u,6u}){
+        Shape body(version);
+        const auto bytes=saveLarge(panel,body);
+        assert(bytes>134217728u);
+        submit(version==6,version==6,body);
+        std::cout<<"KN5_LARGE_ACCEPTED version="<<version<<" bytes="<<bytes<<" views=6\n";
+        selectedSkin=nullptr;
+        // Each negative case remains >128 MiB with a plausible v5/v6 header.
+        // Verify the worker reports the structural cause and no other LOD is read.
+        std::ofstream(panel,std::ios::binary|std::ios::app).put('x');
+        refuse("KN5_TRAILING_DATA");
+        fs::resize_file(panel,bytes-1u);
+        refuse("KN5_TRUNCATED");
+        std::fstream badLength(panel,std::ios::binary|std::ios::in|std::ios::out);
+        const auto at=body.textures+4u+8u+std::string("Optional_0.dds").size();
+        badLength.seekp(static_cast<std::streamoff>(at));
+        badLength.write("\xff\xff\xff\xff",4);badLength.close();assert(badLength.good());
+        refuse("KN5_TRUNCATED");
+    }
+    assert(passes==60u&&calls-priorCalls==66u);
+    const auto selectedBytes=saveSelected4K(panel,sample);
+    assert(selectedBytes>134217728u);
+    submit(false,false,sample,true);
+    assert(passes==66u&&calls-priorCalls==96u);
+    std::cout<<"KN5_4K_SELECTED_ACCEPTED bytes="<<selectedBytes<<" two 4096x4096 ARGB32 maps, all views verified\n";
+    std::cout<<"AC_LARGE_KN5_SUBMISSION_PASS 3 full cars, 18 mock views, 96 mesh calls, "
+             <<"6 fail-closed probes; synthetic only, not Windows/Quest runtime\n";
 }
 }

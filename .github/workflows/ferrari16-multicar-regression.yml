@@ -1,7 +1,7 @@
 name: Ferrari16 All-Car Sidecar Regression
 on:
   push:
-    branches: [vr-ferrari16-v003-multicar-debug-20261122, fix/ferrari16-stereo-loader-guard-20261122, fix/ferrari16-pbr-stereo-20261123, automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest, vr-ferrari16-ac-kn5-prototype-20261212, vr-ferrari16-ac-drop-in-20261212, vr-ferrari16-ac-manager-20261212, vr-ferrari16-ac-visual-20261212, vr-ferrari16-ac-visual-fix-20261212, vr-ferrari16-ac-diagnostics-20261213, vr-ac-full-model-dec13-integration]
+    branches: [vr-ferrari16-v003-multicar-debug-20261122, fix/ferrari16-stereo-loader-guard-20261122, fix/ferrari16-pbr-stereo-20261123, automation/ferrari16-external-20261123, vr-ferrari16-astra-completion-20261211, vr-ferrari16-dec12-astra-pretest, vr-ferrari16-ac-kn5-prototype-20261212, vr-ferrari16-ac-drop-in-20261212, vr-ferrari16-ac-manager-20261212, vr-ferrari16-ac-visual-20261212, vr-ferrari16-ac-visual-fix-20261212, vr-ferrari16-ac-diagnostics-20261213, vr-ac-full-model-dec13-integration, vr-ac-large-kn5-dec14-integration]
   workflow_dispatch:
 permissions:
   contents: read
@@ -59,7 +59,17 @@ jobs:
           done
           python3 tests/external_car_kn5_worker_test.py
           python3 tests/ac_kn5_diagnostic_route_test.py
-          python3 tests/kn5_stereo_upload_smoke.py
+          python3 tests/kn5_stereo_upload_smoke.py | tee /tmp/ac-kn5-upload.log
+          if [ "$GITHUB_REF_NAME" = "vr-ac-large-kn5-dec14-integration" ]; then
+            grep -F 'AC_LARGE_KN5_SUBMISSION_PASS 3 full cars, 18 mock views, 96 mesh calls, 6 fail-closed probes' /tmp/ac-kn5-upload.log
+          fi
+      - name: Verify large KN5 resources and selected payload on portable production code
+        if: github.ref_name == 'vr-ac-large-kn5-dec14-integration'
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic tests/external_car_kn5_resources_test.cpp -o /tmp/external-car-kn5-resources
+          /tmp/external-car-kn5-resources
       - name: Run read-only OVC header, CRC, asset-layout and corruption smoke
         shell: bash
         run: |
@@ -101,15 +111,15 @@ jobs:
           r7=Path('src/vr/d3d9/stereo_renderer_r7.inc').read_text()
           upload=gpu[gpu.index('static bool UploadDDS('):gpu.index('std::uint64_t ReleaseGpu()')]
           assert upload.index('if(!CopyAndUnlockDdsMip(') < upload.index('D3DPOOL_DEFAULT,out')
-          assert 'return SUCCEEDED(staging->UnlockRect(mip));' in upload
+          assert 'return SUCCEEDED(record(staging->UnlockRect(mip),"DDS_UNLOCK"));' in upload
           assert 'staging->Release();return false;' in upload[upload.index('if(!CopyAndUnlockDdsMip('):upload.index('D3DPOOL_DEFAULT,out')]
           mesh=gpu[gpu.index('const UINT vertexBytes='):gpu.index('const DashboardBinding* DashboardFor(')]
           assert '|| !next.vb || !current() ||' in mesh and '|| !next.ib || !current()' in mesh
           assert mesh.count('if(!UploadExternalMeshBuffer(')==2
-          assert mesh.index('return SUCCEEDED(next.vb->Unlock());') < mesh.index('return reject("VERTEX_BUFFER_UPLOAD_FAILED");') < mesh.index('return SUCCEEDED(next.ib->Unlock());') < mesh.index('return reject("INDEX_BUFFER_UPLOAD_FAILED");') < mesh.index('meshes_.push_back(next);') < mesh.index('++nextMesh_;')
+          assert mesh.index('return SUCCEEDED(allocation.record(next.vb->Unlock(),"VERTEX_UNLOCK"));') < mesh.index('return rejectResource("VERTEX_BUFFER_UPLOAD_FAILED");') < mesh.index('return SUCCEEDED(allocation.record(next.ib->Unlock(),"INDEX_UNLOCK"));') < mesh.index('return rejectResource("INDEX_BUFFER_UPLOAD_FAILED");') < mesh.index('meshes_.push_back(next);') < mesh.index('++nextMesh_;')
           assert mesh.count('next.vb->Release();next.ib->Release();')==2
           assert mesh.count('},current))')==2
-          assert 'UploadDDS(dev,cpu_.textures[material],&pending,current)' in gpu
+          assert 'UploadDDS(dev,cpu_.textures[material],&pending,current,false,&allocation)' in gpu
           assert 'UploadDDS(dev,src,&pending,current)' in gpu
           assert gpu.count('PublishExternalGpuResource(pending,current,')==2
           assert 'retiredMeshes.swap(meshes_)' in gpu

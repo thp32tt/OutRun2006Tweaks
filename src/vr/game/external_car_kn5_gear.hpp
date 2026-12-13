@@ -47,9 +47,11 @@ inline constexpr std::uint8_t Pixels[8][5]{
     {5,5,7,1,1},{7,4,7,1,7},{7,4,7,5,7},{7,1,2,2,2}};
 } // namespace Kn5GearDetail
 
+inline constexpr unsigned Kn5GearGlyphCount=8u;
 inline bool AppendKn5GearDisplay(Model& model,const Kn5GearDisplay& style,
                                  const DashboardMatrix& world,std::size_t& gpuBytes,
-                                 std::string& failure) {
+                                 std::string& failure,std::size_t budget=MaxGpuPayloadBytes,
+                                 unsigned textureLimit=MaxMaterials) {
     using namespace Kn5GearDetail;
     auto fail=[&](const char* why){failure=why;return false;};
     if(style.parent.empty()||!std::isfinite(style.size)||style.size<0.001f||
@@ -71,9 +73,9 @@ inline bool AppendKn5GearDisplay(Model& model,const Kn5GearDisplay& style,
     if(!Unit(normal))return fail("KN5_GEAR_TRANSFORM");
     // Follow AC readout's authored -Z face; sub-mm lift avoids z-fighting.
     for(unsigned j=0;j<3u;++j)origin[j]+=normal[j]*0.0003f;
-    constexpr unsigned glyphs=8u;
-    if(model.meshes.size()>MaxGroups-glyphs||model.textures.size()>=MaxMaterials||
-       gpuBytes>MaxGpuPayloadBytes||model.vertices>MaxVertices||model.triangles>MaxTriangles)
+    constexpr unsigned glyphs=Kn5GearGlyphCount;
+    if(model.meshes.size()>MaxGroups-glyphs||model.textures.size()>=textureLimit||
+       gpuBytes>budget||model.vertices>MaxVertices||model.triangles>MaxTriangles)
         return fail("KN5_GEAR_BUDGET");
     const auto material=static_cast<unsigned>(model.textures.size());
     std::array<Mesh,glyphs> meshes{};
@@ -103,7 +105,7 @@ inline bool AppendKn5GearDisplay(Model& model,const Kn5GearDisplay& style,
     auto texture=SolidInk(style.color);
     const auto added=texture.dds.size()+std::size_t(newVertices)*sizeof(Vertex)+
         std::size_t(newTriangles)*3u*2u;
-    if(added>MaxGpuPayloadBytes-gpuBytes||newVertices>MaxVertices-model.vertices||
+    if(added>budget-gpuBytes||newVertices>MaxVertices-model.vertices||
        newTriangles>MaxTriangles-model.triangles)return fail("KN5_GEAR_BUDGET");
     model.textures.reserve(model.textures.size()+1u);
     model.meshes.reserve(model.meshes.size()+glyphs);

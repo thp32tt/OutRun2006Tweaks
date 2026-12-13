@@ -4620,7 +4620,7 @@ struct Input {int fault,calls=0,setup=0;bool live=true;int world=99;
   assert(start==64&&count==4);std::memcpy(out,wvp.data(),sizeof(wvp));return S_OK;}
 };
 int main(){unsigned cases=0;for(int fault=0;fault<8;++fault){
- Input in{fault};int world=7,lastWorld=42;unsigned MaxMaterials=512,lastMaterial=3;
+ Input in{fault};int world=7,lastWorld=42;unsigned lastMaterial=3;
  bool passBound=true,interleaveDirty=false,interleaveFailed=false,configuredGlass=false,lastGlass=false,isolated=true;TextureCache textureBinding;HRESULT hr=S_OK;
  auto current=[&](){return in.live;};
  auto restorable=current;
@@ -4647,7 +4647,7 @@ interleave_end=r'''
  assert(in.calls==int(fault!=6));assert(in.setup==int(fault==0||fault==4||fault==5));
  assert(glass==unsigned(fault==0));assert(interleaveFailed==((fault>=1&&fault<=3)||fault>=6));
  assert(interleaveDirty==(fault==2));
- if(!fault){assert(lastWorld==world&&in.world==world&&lastMaterial==MaxMaterials&&passBound&&configuredGlass&&lastGlass&&!textureBinding.valid&&hr==S_OK);}
+ if(!fault){assert(lastWorld==world&&in.world==world&&lastMaterial==~0u&&passBound&&configuredGlass&&lastGlass&&!textureBinding.valid&&hr==S_OK);}
  else assert(hr==E_FAIL);
  ++cases;
  }std::cout<<"INTERLEAVE_REBIND_PASS "<<cases<<"\n";}

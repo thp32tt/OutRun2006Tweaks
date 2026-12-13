@@ -109,6 +109,10 @@ inline unsigned Crc32(const std::uint8_t* p,std::size_t size) noexcept {
     for(std::size_t i=0;i<size;++i)c=(c>>8)^OvcCrc32Table[(c^p[i])&0xffu];
     return ~c;
 }
+// KN5 visuals share the DDS verifier but must not loosen the OVC wire format.
+// One texture per shader slot per live draw, plus two tints and gear ink.
+constexpr unsigned Kn5MaxTextures=4u*MaxGroups+3u,Kn5MaxTextureEdge=4096u;
+constexpr std::size_t Kn5MaxPictureBytes=128u+4u*(4u*Kn5MaxTextureEdge*Kn5MaxTextureEdge-1u)/3u;
 enum class DdsSource { Ovc,Kn5 };
 inline bool ParseDds(const std::uint8_t* d,std::size_t size,Texture& out,bool legacy,
                      DdsSource source=DdsSource::Ovc) {
@@ -120,10 +124,16 @@ inline bool ParseDds(const std::uint8_t* d,std::size_t size,Texture& out,bool le
     if((U32(d+112)&0x0020fe00u)!=0u || (U32(d+8)&0x00800000u)!=0u ||
        U32(d+24)>1u)return false;
     const unsigned width=U32(d+16),height=U32(d+12);
-    if(width>2048 || height>2048 ||
+    const bool kn5=source==DdsSource::Kn5 && !legacy;
+    const unsigned maxEdge=kn5?Kn5MaxTextureEdge:2048u;
+    if(width>maxEdge || height>maxEdge ||
        (width&(width-1))!=0 || (height&(height-1))!=0)
         return false;
-    const unsigned mip=U32(d+28);
+    // A KN5 single-level image can omit DDSD_MIPMAPCOUNT. Validate the
+    // exact payload first, then normalize only the retained copy, not a
+    // second temporary copy of a potentially 64 MiB skin.
+    const bool omitted=kn5 && !U32(d+28) && (U32(d+8)&0x21007u)==0x1007u;
+    const unsigned mip=omitted?1u:U32(d+28);
     const unsigned maxDim=width>height?width:height;
     unsigned fullMips=1;
     for(unsigned dim=maxDim;dim>1;dim>>=1)++fullMips;
@@ -165,6 +175,7 @@ inline bool ParseDds(const std::uint8_t* d,std::size_t size,Texture& out,bool le
         return false;
     out.width=width;out.height=height;out.mips=mip;out.format=format;
     out.dds.assign(d,d+size);
+    if(omitted)out.dds[28]=1;
     return true;
 }
 inline bool Parse(const std::uint8_t* d,std::size_t size,Model& out,std::string& error) {

@@ -29,6 +29,8 @@ SOFTWARE.
 */
 #include "dino_external_sidecar.hpp"
 #include "external_car_ground.hpp"
+#include "external_car_kn5_resources.hpp"
+#include "external_car_mesh_batch.hpp"
 #include "external_car_normal_repair.hpp"
 #include "external_car_pbr_normal_math.hpp"
 #include "external_car_kn5_gauges.hpp"
@@ -175,7 +177,7 @@ inline bool Drawable(const Mesh& mesh) noexcept {
 struct Picture {
     const std::uint8_t* data;
     std::size_t size;
-    unsigned index=MaxMaterials;
+    unsigned index=Kn5MaxTextures;
     bool checked=false;
     std::uint64_t offset=0;
 };
@@ -183,8 +185,7 @@ struct Picture {
 // Reject a bogus multi-gigabyte selected blob before any allocation. This
 // is a decoded image envelope only; unreferenced pictures are never copied.
 inline Picture Materialize(const Reader& r,Picture p,std::vector<std::uint8_t>& scratch) {
-    constexpr std::size_t maxImageBytes=128u+4u*(4u*4096u*4096u-1u)/3u;
-    Check(p.size<=maxImageBytes,"KN5_PICTURE_ENVELOPE");
+    Check(p.size<=Kn5MaxPictureBytes,"KN5_PICTURE_ENVELOPE");
     if(!p.data)p.data=r.range(p.offset,p.size,scratch);
     return p;
 }
@@ -200,11 +201,11 @@ inline bool ValidWindowA8L8(const Picture& p) {
        U32(d+24)>1)return false;
     const auto flags=U32(d+8);
     unsigned w=U32(d+16),h=U32(d+12),levels=U32(d+28);
-    if(!w || !h || w>2048 || h>2048 || (w&(w-1)) || (h&(h-1)) ||
+    if(!w || !h || w>Kn5MaxTextureEdge || h>Kn5MaxTextureEdge || (w&(w-1)) || (h&(h-1)) ||
        (flags&0x881007u)!=0x1007u || ((flags&8u) && U32(d+20)!=2*w))
         return false;
     if(!(flags&0x20000u) && levels==0)levels=1;
-    if(!levels || levels>12)return false;
+    if(!levels || levels>13)return false;
     std::size_t end=128;
     for(unsigned i=0;i<levels;++i) {
         end+=std::size_t(w)*h*2u;
@@ -216,15 +217,7 @@ inline bool ValidWindowA8L8(const Picture& p) {
 }
 inline bool ReadDiffuse(const Picture& p,bool glass,Texture& t) {
     if(glass && ValidWindowA8L8(p))return true;
-    if(ParseDds(p.data,p.size,t,false,DdsSource::Kn5))return true;
-    // A single-level DDS may omit DDSD_MIPMAPCOUNT and leave the field
-    // zero. Normalize a bounded private copy only. ParseDds still verifies
-    // the exact mip payload, dimensions, format and 2D-only restrictions.
-    if(p.size<128 || p.size>128u+2048u*2048u*4u || U32(p.data+28)!=0 ||
-       (U32(p.data+8)&0x21007u)!=0x1007u)return false;
-    std::vector<std::uint8_t> copy(p.data,p.data+p.size);
-    copy[28]=1;
-    return ParseDds(copy.data(),copy.size(),t,false,DdsSource::Kn5);
+    return ParseDds(p.data,p.size,t,false,DdsSource::Kn5);
 }
 // Visual mode keeps every authored A8L8 texel, including the smaller mips.
 inline Texture ExpandWindowA8L8(const Picture& p,std::size_t budget) {
@@ -388,18 +381,24 @@ class Parser {
     Kn5Gauges::Profile* gauges=nullptr;
     std::map<std::string,Picture> pictures;
     std::vector<Material> materials;
+    const std::size_t payloadBudget=Kn5ProcessBudget();
     std::size_t gpuBytes=0;
     unsigned seenShiftParts=0;
-    unsigned nodes=0,glassSwatch=MaxMaterials,opaqueSwatch=MaxMaterials;
+    unsigned nodes=0,glassSwatch=Kn5MaxTextures,opaqueSwatch=Kn5MaxTextures;
     bool hasOpaque=false,hasWindow=false;
     float floorY=10.f;
 
+    void requireBudget(std::size_t bytes) const {
+        if(gpuBytes>payloadBudget || bytes>payloadBudget-gpuBytes)
+            throw Rejection{"KN5_MEMORY_BUDGET_USED_"+std::to_string(gpuBytes)+
+                            "_NEXT_"+std::to_string(bytes)+"_BUDGET_"+std::to_string(payloadBudget)};
+    }
     void charge(std::size_t bytes) {
-        Check(bytes<=MaxGpuPayloadBytes-gpuBytes,"KN5_GPU_LIMIT");
+        requireBudget(bytes);
         gpuBytes+=bytes;
     }
     unsigned publish(Texture&& t) {
-        Check(model.textures.size()<MaxMaterials,"KN5_TEXTURE_LIMIT");
+        Check(model.textures.size()<(overrides?Kn5MaxTextures:MaxMaterials),"KN5_TEXTURE_LIMIT");
         charge(t.dds.size());
         model.textures.push_back(std::move(t));
         return static_cast<unsigned>(model.textures.size()-1);
@@ -409,14 +408,14 @@ class Parser {
             auto it=pictures.find(mat.diffuse);
             Check(it!=pictures.end(),"KN5_MISSING_DIFFUSE");
             auto& p=it->second;
-            if(!glass && p.index!=MaxMaterials)return p.index;
+            if(!glass && p.index!=Kn5MaxTextures)return p.index;
             if(!p.checked || !glass) {
                 // Only a referenced txDiffuse is a colour map. txMaps is
                 // NOT ORM; never reinterpret it as an OutRun material.
                 Texture t;
+                requireBudget(p.size);
                 std::vector<std::uint8_t> scratch;
-                Check(p.size<=MaxGpuPayloadBytes-gpuBytes &&
-                      ReadDiffuse(Materialize(r,p,scratch),glass,t),"KN5_UNSUPPORTED_DDS");
+                Check(ReadDiffuse(Materialize(r,p,scratch),glass,t),"KN5_UNSUPPORTED_DDS");
                 p.checked=true;
                 if(!glass) {
                     p.index=publish(std::move(t));
@@ -425,7 +424,7 @@ class Parser {
             }
         }
         auto& index=glass?glassSwatch:opaqueSwatch;
-        if(index==MaxMaterials)index=publish(Swatch(glass));
+        if(index==Kn5MaxTextures)index=publish(Swatch(glass));
         return index;
     }
     unsigned visualTexture(const std::string& name,bool window) {
@@ -453,13 +452,17 @@ class Parser {
                 if(embedded==pictures.end())throw Rejection{"KN5_VISUAL_MISSING_TEXTURE: "+DiagnosticId(name)};
                 p=embedded->second;
             }
-            Check(p.size>=128 && p.size<=MaxGpuPayloadBytes-gpuBytes,"KN5_VISUAL_TEXTURE_SIZE");
+            Check(p.size>=128,"KN5_VISUAL_TEXTURE_SIZE");
+            requireBudget(p.size);
             std::vector<std::uint8_t> scratch;
             p=Materialize(r,p,scratch);
             const bool windowOnly=ValidWindowA8L8(p);
             Check(!windowOnly||window,"KN5_VISUAL_A8L8_WINDOW_ONLY");
             Texture t;
-            if(windowOnly)t=ExpandWindowA8L8(p,MaxGpuPayloadBytes-gpuBytes);
+            if(windowOnly){
+                requireBudget(128u+(p.size-128u)*2u);
+                t=ExpandWindowA8L8(p,payloadBudget-gpuBytes);
+            }
             else if(!ReadDiffuse(p,false,t))throw Rejection{"KN5_VISUAL_UNSUPPORTED_DDS: "+DiagnosticId(name)};
             it=visualTextures.emplace(name,ResolvedTexture{publish(std::move(t)),windowOnly,false}).first;
         }
@@ -472,7 +475,7 @@ class Parser {
         return cached.index;
     }
     unsigned appendMaterial(const AcMaterial::Material& desc) {
-        Check(model.acMaterials.size()<MaxMaterials,"KN5_VISUAL_MATERIAL_LIMIT");
+        Check(model.acMaterials.size()<MaxGroups,"KN5_VISUAL_MATERIAL_LIMIT");
         const auto index=static_cast<unsigned>(model.acMaterials.size());
         model.acMaterials.push_back(desc);
         return index;
@@ -487,7 +490,7 @@ class Parser {
         if(!source.diffuse.empty())d.diffuse=visualTexture(source.diffuse,window);
         else {
             auto& index=window?glassSwatch:opaqueSwatch;
-            if(index==MaxMaterials)index=publish(window?Swatch(true):Kn5GearDetail::SolidInk({{255,255,255}}));
+            if(index==Kn5MaxTextures)index=publish(window?Swatch(true):Kn5GearDetail::SolidInk({{255,255,255}}));
             d.diffuse=index;
         }
         if(!source.normal.empty())d.normal=visualTexture(source.normal,false);
@@ -623,9 +626,10 @@ class Parser {
             return; // no posed mesh, no gauge binding, no credit for a body or window
         }
         Check(n>=3 && count>=3,"KN5_EMPTY_MESH");
-        Check(model.meshes.size()<MaxGroups && n<=MaxVertices-model.vertices &&
+        Check(n<=MaxVertices-model.vertices &&
               count/3u<=MaxTriangles-model.triangles,"KN5_MODEL_LIMIT");
-        charge(std::size_t(n)*sizeof(Vertex)+std::size_t(count)*2u);
+        // Source and GPU indices are 16-bit, but the retained mesh uses uint32.
+        charge(std::size_t(n)*sizeof(Vertex)+std::size_t(count)*sizeof(std::uint32_t));
         float normal[12]{};
         Check(ExternalCarPbrNormalMatrix(world.data(),normal),"KN5_SINGULAR_TRANSFORM");
         Mesh m;
@@ -688,9 +692,18 @@ public:
         Check(hasWindow,"KN5_NO_WINDOW");
         float lift=0;
         Check(ComputeExternalFloorLift(0.f,floorY,lift),"KN5_FLOOR_ENVELOPE");
+        // Source nodes are already bounded by the tree/geometry checks.
+        // Enforce the stereo draw-array capacity on actual submissions, not
+        // on source fragments. Never merge glass, animatees or material changes.
+        model.highQuality=true;
+        const auto capacity=MaxGroups-(gauges?gauges->extraGroups():0u);
+        if(model.meshes.size()>capacity)BatchExternalOpaqueMeshes(model);
+        if(model.meshes.size()>capacity)
+            throw Rejection{"KN5_DRAW_GROUPS_"+std::to_string(model.meshes.size())+
+                            "_CAPACITY_"+std::to_string(capacity)};
         if(gauges){
             const auto firstGlyph=model.meshes.size();
-            gauges->finish(model,gpuBytes,floorY);
+            gauges->finish(model,gpuBytes,floorY,payloadBudget,overrides?Kn5MaxTextures:MaxMaterials);
             if(overrides && firstGlyph<model.meshes.size()){
                 // Gear helper publishes only one monochrome ink texture for all gears.
                 // Its original mesh.material is a texture ID, not a visual material ID.
@@ -706,7 +719,6 @@ public:
             }
         }
         model.acVisual=overrides!=nullptr;
-        model.highQuality=true; // HQ buffer layout; no PBR claim
         return std::move(model);
     }
 };
