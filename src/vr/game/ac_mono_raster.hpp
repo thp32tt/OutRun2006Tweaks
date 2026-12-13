@@ -31,7 +31,7 @@ struct AcMonoRaster final {
     }
     bool Generation() const noexcept {
         return GlobalGpu().CandidateResourceCurrent(device,FerrariModelSlot::GenericId,
-            static_cast<unsigned char>(groups.model),generation,epoch);
+            AcMenuVariant(groups.model),generation,epoch);
     }
     bool Current() const noexcept {
         return sourceCurrent&&sourceCurrent(*this)&&!groups.failed&&Generation()&&
@@ -82,7 +82,7 @@ struct AcMonoRaster final {
         // unwinds, independently of that expired seed. Never retire a reset's
         // successor, even if it reuses this exact D3D device and car.
         if((partial||dirty)&&generation&&gpu.CandidateResourceGeneration(device,
-            FerrariModelSlot::GenericId,static_cast<unsigned char>(groups.model))==generation)
+            FerrariModelSlot::GenericId,AcMenuVariant(groups.model))==generation)
             gpu.QuarantineUnsafeFrame(device);
         return ok;
     }

@@ -62,10 +62,10 @@ bool IsF50RetailCarId(unsigned id){return id==2||id==17;}
 unsigned PresentEpoch=1;
 struct Owner {
     bool kn5Body_=true,loaded_=true,glass=true,allowed=true,ready=true;
-    unsigned probes=0,needles=3,gears=0;
+    unsigned probes=0,needles=3,gears=0,lastAsset=255;
     unsigned DashboardNeedleCoverage() const noexcept{return needles;}
     unsigned DashboardGearCoverage() const noexcept{return gears;}
-    bool ReadyForCandidateSeed(int*,FerrariModelSlot,unsigned char){++probes;return ready;}
+    bool ReadyForCandidateSeed(int*,FerrariModelSlot,unsigned char id){++probes;lastAsset=id;return ready;}
     bool AllowIsolatedCandidateSeed(unsigned){++probes;return allowed;}
     bool HasGlassMeshes()const{return glass;}
 ''' + policy + r'''
@@ -108,13 +108,25 @@ int main(){
         assert(R7NativeAssetsSeedReady(&d));admit(t);assert(!rejected&&!included&&dashOwner.probes==0);
         bodyOwner.gears=0;
     }
-    allViews=true;Settings::VRExternalFerrariTestCarId.id=2;
+    allViews=true;
+    // Exercise the real stereo seed function with the physical kind, not
+    // the UI label. The GPU must see a menu variant, never a PMT model.
     for(int cam=0;cam<=2;++cam)for(int lane=0;lane<8;++lane){
         Game::cam.cam_mode_34A=cam;Game::player.car_id_10=lane;
-        for(int m:{2,17,0,29,-1,30}){ Game::player.car_kind_11=m;
-            assert(R7NativeAssetsSeedReady(&d)==(m==2||m==17)); }
+        for(int selected:{2,0,7,12,28}){
+            Settings::VRExternalFerrariTestCarId.id=selected;
+            for(int m:{0,15,1,16,2,17,13,28,27,29,-1,30}){
+                Game::player.car_kind_11=m;bodyOwner.lastAsset=255;
+                const int menu=m==0?2:m==15?17:m==1?0:m==16?15:m==2?7:m==17?22:
+                               m==13?12:m==28?27:m==27?28:m==29?20:255;
+                const bool allowed=menu!=255&&(menu==28?28:menu%15)==selected;
+                assert(R7NativeAssetsSeedReady(&d)==allowed);
+                assert(bodyOwner.lastAsset==unsigned(allowed?menu:255));
+            }
+        }
     }
-    Game::player.car_kind_11=2;Game::cam.cam_mode_34A=3;assert(!R7NativeAssetsSeedReady(&d));
+    Settings::VRExternalFerrariTestCarId.id=2;
+    Game::player.car_kind_11=0;Game::cam.cam_mode_34A=3;assert(!R7NativeAssetsSeedReady(&d));
     Game::cam.cam_mode_34A=1;Game::player.car_id_10=2;allViews=false;
     Game::player.field_1F8=NAN;assert(!R7NativeAssetsSeedReady(&d));
     Game::player.field_1F8=10;
@@ -133,4 +145,158 @@ with tempfile.TemporaryDirectory() as tmp:
     source.write_text(cpp)
     subprocess.run(['g++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-pedantic',
                     '-I', str(game), str(source), '-o', str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
+# Exercise the production callback and 2D owner together, not just a lookup.
+# Only the native scene, D3D resource and draw boundaries are stand-ins.
+mono = (game / 'ac_mono_raster.hpp').read_text()
+generation = mono[mono.index('    bool Generation()'):mono.index('    bool Current()')]
+entry = hook[hook.index('    static bool AcOwnerCurrent('):hook.index('        }else if(model!=static_cast<int>(player->car_kind_11)')]
+assert 'AcMenuVariant(groups.model)' in mono[mono.index('if((partial||dirty)'):mono.index('gpu.QuarantineUnsafeFrame')]
+cpp = r'''
+#include "ac_view_policy.hpp"
+#include "external_car_dashboard.hpp"
+#include <cassert>
+#include <iostream>
+#include <string>
+#define __cdecl
+using namespace OutRunVR::DinoSidecar;
+struct D3DMATRIX {float m[4][4]{};float _11=1,_22=1,_44=1;};
+struct EVWORK_CAR {
+    unsigned flags_4=0x4000;int car_kind_11=0,car_id_10=0;
+    D3DMATRIX matrix_F0,matrix_B0;
+    float field_1F8=25;unsigned dword20C=1000,cur_gear_208=1;
+} car,other;
+EVWORK_CAR* NativeModelPlayer=&car;
+enum class FerrariModelSlot { GenericId };
+int device=1,actual=-1,originalCalls=0,layoutModel=-1,queried=-1;
+bool previewLive=true,mutate=false;
+std::string outcome,detail;
+void Original(EVWORK_CAR*,int,int);
+namespace Module {
+    template<class T>T fn_ptr(unsigned){return Original;}
+    template<class T>const T* exe_ptr(unsigned){static const D3DMATRIX matrix{};return &matrix;}
+}
+namespace Game {
+    int* D3DDevice(){return &device;}
+    EVWORK_CAR* pl_car(){return &car;}
+    struct Camera {int cam_mode_34A=2;} cameraState;
+    Camera* camera(){return &cameraState;}
+    bool is_vr_gameplay_presentation(){return false;}
+}
+namespace Settings {
+    bool VREnabled=false,VRExternalFerrariTest=true;
+    struct Slot {int id=2;int get(){return id;}} VRExternalFerrariTestCarId;
+}
+namespace OutRunVR::QuestCockpitV2 {
+    struct Frame {bool Active(){return true;}unsigned ActiveEpoch(){return 31;}} frame;
+    Frame& NativeFrameTrace(){return frame;}
+    bool InSceneEffect(){return false;}
+}
+namespace OutRunVR::AcPreview {
+    bool Current(EVWORK_CAR* p,int model,bool){return previewLive&&p==&car&&p->car_kind_11==model;}
+}
+namespace OutRunVR::State::StateBlockTracker {bool Recording(){return false;}}
+namespace OutRunVRStereo {void RetireRepeatedNativeVehicle(std::uintptr_t){}}
+namespace QuestCockpitGlassLive {bool Memory(const void*,unsigned){return true;}}
+bool AcEnabled(){return Settings::VRExternalFerrariTest;}
+bool AcDesktopMode(){return !Settings::VREnabled;}
+AcMode AcLaunchMode(){return AcDesktopMode()?AcMode::Desktop:AcMode::Stereo;}
+bool AcSteadyAlternate(EVWORK_CAR*,int){return false;}
+bool AcLayout(int model,const std::uint32_t*&){layoutModel=model;return NativeModelProfileFor(model);}
+bool MainBackbufferActive(int*){return true;}
+bool IsPlayableCarGameplay(){return true;}
+bool NativeModelQueueEmpty(){return true;}
+void AcEvent(int,int,const char* result,const char* reason){outcome=result;detail=reason;}
+struct Filter {void Reset(){} void Apply(D3DMATRIX&,std::uint64_t,std::uintptr_t,float,bool){}} filter;
+Filter& GlobalF50PoseFilter(){return filter;}
+struct Owner {
+    bool SelectSidecar(FerrariModelSlot,int id){queried=id;return true;}
+    bool PrepareManagedMono(int*,int id,float&){return id==queried;}
+    const char* PreparationName(){return "READY";}
+    const char* LastLoadFailureName(){return "UNEXPECTED";}
+    bool HasGlassMeshes(){return true;}
+    bool Kn5DashboardReady(DashboardTelemetry){return true;}
+    bool AllowIsolatedCandidateSeed(std::uint64_t){return true;}
+    unsigned CandidateResourceGeneration(int*,FerrariModelSlot,int id){return id==queried?11:0;}
+    bool CandidateResourceCurrent(int*,FerrariModelSlot,int id,unsigned gen,std::uint64_t){return gen==11&&id==queried;}
+} owner;
+Owner& GlobalGpu(){return owner;}
+namespace OutRunVR::DinoSidecar {
+struct AcMonoRaster {
+    AcMonoGroups groups{};
+    int *device=nullptr,camera=-1;
+    std::uintptr_t owner=0;
+    bool (*sourceCurrent)(const AcMonoRaster&) noexcept=nullptr;
+    std::uint64_t epoch=0,generation=0;
+    D3DMATRIX view,projection,world;
+    DashboardTelemetry sample{};
+    bool preview=false,dirty=false,partial=false;
+''' + generation + r'''
+    bool Current(){return sourceCurrent(*this)&&Generation();}
+    bool Capture(){return Current();}
+};
+AcMonoRaster* ActiveAcMonoRaster=nullptr;
+struct ScopedAcMono {
+    explicit ScopedAcMono(AcMonoRaster& tx){ActiveAcMonoRaster=&tx;}
+    ~ScopedAcMono(){ActiveAcMonoRaster=nullptr;}
+};
+}
+void Original(EVWORK_CAR* p,int model,int){
+    ++originalCalls;actual=model;
+    if(auto* tx=ActiveAcMonoRaster){
+        auto& g=tx->groups;
+        assert(g.model==model&&tx->Current());
+        if(mutate){p->car_kind_11+=15;assert(!tx->Current());return;}
+        for(unsigned i=0;i<g.Expected();++i){
+            g.Begin(true);g.Started(true);
+            const auto* profile=NativeModelProfileFor(model);
+            bool found=false;
+            for(unsigned part=0;part<32;++part)if(g.Owns(profile->prefix|part)){
+                found=g.Admit(true,tx->Current(),[](){return true;});break;
+            }
+            assert(found);g.End(true);
+        }
+    }
+}
+''' + entry + r'''
+        }
+    }
+int main(){
+    AcDesktopResetCovered=true;NativeVehicleModelEdgesReady=true;NativeVehiclePmtConsumerReady=true;
+    unsigned cases=0;
+    for(bool vr:{false,true})for(bool preview:{false,true})for(int camera:{0,1,2})for(int lane:{0,2,7})
+    for(int selected:{0,2,7,12,28})for(int m:{0,15,1,16,2,17,27,28}){
+        Settings::VREnabled=vr;Settings::VRExternalFerrariTestCarId.id=selected;
+        car.car_kind_11=m;car.car_id_10=lane;Game::cameraState.cam_mode_34A=camera;
+        const int menu=m==0?2:m==15?17:m==1?0:m==16?15:m==2?7:m==17?22:m==27?28:27;
+        const bool allowed=(menu==28?28:menu%15)==selected;
+        queried=actual=layoutModel=-1;originalCalls=0;outcome.clear();detail.clear();
+        if(preview)OnAcPreview(&car,m,0,true,Original);else OnNativeRaceModel(&car,m,0);
+        if(!allowed){
+            assert(outcome=="STOCK"&&queried==-1&&layoutModel==-1);
+            assert(originalCalls==1&&actual==m);
+            if(!preview)assert(detail=="SELECTED_SLOT_MISMATCH");
+        }else if(vr&&!preview){
+            assert(outcome=="ELIGIBLE"&&queried==-1&&originalCalls==0);
+        }else{
+            assert(outcome=="DRAWN"&&layoutModel==m&&queried==menu);
+            assert(originalCalls==1&&actual==m);
+        }
+        ++cases;
+    }
+    Settings::VREnabled=false;Settings::VRExternalFerrariTestCarId.id=2;
+    car.car_kind_11=0;queried=-1;
+    OnNativeRaceModel(&car,15,0);assert(queried==-1&&detail=="MODEL_ARG_MISMATCH");
+    OnNativeRaceModel(&other,0,0);assert(queried==-1);
+    previewLive=false;OnAcPreview(&car,0,0,true,Original);assert(queried==-1&&outcome=="STOCK");
+    mutate=true;OnNativeRaceModel(&car,0,0);assert(outcome=="UNVERIFIED");
+    std::cout<<"AC_C2C_NATIVE_CALLBACK_PASS "<<cases<<" mock 2D/VR entry + preview cases, exact variant and owner guards\n";
+}
+'''
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / 'callback.cpp'
+    exe = Path(tmp) / 'callback'
+    source.write_text(cpp)
+    subprocess.run(['g++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-pedantic',
+                    '-I', str(game), '-I', str(root/'src'), str(source), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)

@@ -1434,24 +1434,23 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         using namespace OutRunVR::DinoSidecar;
         using namespace OutRunVR::QuestCockpitV2;
         auto* player=reinterpret_cast<EVWORK_CAR*>(tx.owner);
-        if(!player||tx.device!=Game::D3DDevice())return false;
+        if(!player||tx.device!=Game::D3DDevice()||!Settings::VRExternalFerrariTest)return false;
+        const auto selected=[&](){return AcNativeSelected(tx.groups.model,player->car_kind_11,
+            Settings::VRExternalFerrariTestCarId.get());};
         if(tx.preview){
 #if __has_include("vr/game/ac_preview.hpp")
             // A healthy host can still be eligible in Theater. R7 StereoWanted
             // and R30SafeStereoBase are gated by GameplayActive(), not just
             // host eligibility. Never duplicate the single theater-quad input.
             return !Game::is_vr_gameplay_presentation()&&
-                OutRunVR::AcPreview::Current(player,tx.groups.model,tx.groups.c2c);
+                OutRunVR::AcPreview::Current(player,tx.groups.model,tx.groups.c2c)&&selected();
 #else
             return false;
 #endif
         }
         if(Settings::VREnabled||!AcDesktopMode()||!NativeFrameTrace().Active()||
             tx.epoch!=NativeFrameTrace().ActiveEpoch()||NativeModelPlayer!=player||
-            !IsPlayableCarGameplay()||player!=Game::pl_car()||InSceneEffect()||
-            player->car_kind_11!=tx.groups.model||!Settings::VRExternalFerrariTest||
-            !MatchesFerrariSelection(static_cast<unsigned char>(tx.groups.model),
-                Settings::VRExternalFerrariTestCarId.get()))return false;
+            !IsPlayableCarGameplay()||player!=Game::pl_car()||InSceneEffect()||!selected())return false;
         const auto* camera=Game::camera();
         return camera&&camera->cam_mode_34A==tx.camera&&
             (tx.groups.alternate?(player->flags_4&0xc000u)==0x8000u:(player->flags_4&0xc000u)==0x4000u);
@@ -1473,7 +1472,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
             original(player,model,variant);
         };
         if(ActiveAcMonoRaster||ActiveNativeVehicleStockReplay||!player||variant||
-            !AcEnabled()||!AcSelected(model,player->car_kind_11,Settings::VRExternalFerrariTestCarId.get())||
+            !AcEnabled()||!AcNativeSelected(model,player->car_kind_11,Settings::VRExternalFerrariTestCarId.get())||
             !NativeVehicleModelEdgesReady.load(std::memory_order_acquire)||
             !NativeVehiclePmtConsumerReady.load(std::memory_order_acquire)||
             !AcDesktopResetCovered.load(std::memory_order_acquire)){
@@ -1513,7 +1512,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
             tx.world._44==0.f||tx.view._44==0.f){stock("AC_MATRIX_DEGENERATE");return;}
         tx.sample=preview?SanitizeDashboardTelemetry(0.f,0,0):SanitizeDashboardTelemetry(
             player->field_1F8,player->dword20C,player->cur_gear_208);
-        const auto id=static_cast<unsigned char>(model);
+        const auto id=AcMenuVariant(model);
         auto& body=GlobalGpu();
         constexpr auto slot=FerrariModelSlot::GenericId;
         if(body.SelectSidecar(slot,id))GlobalF50PoseFilter().Reset();
@@ -1547,7 +1546,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
     {
 #if defined(OUTRUN_AC_DEBUG_IDENTITY)
         if(player)OutRunVR::AcDebug::Identity(Settings::VRExternalFerrariTestCarId.get(),
-            model,player->car_kind_11,player->car_id_10,static_cast<int>((player->flags_4>>14)&3u));
+            model,player->car_kind_11,player->car_id_10,static_cast<int>((player->flags_4>>14)&3u),true);
 #endif
         AcRenderMono(player,model,variant,c2c?-3:-2,true,c2c,original);
     }
@@ -1576,9 +1575,9 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
             OutRunVR::AcDebug::Identity(selected,model,player->car_kind_11,player->car_id_10,
                 static_cast<int>((player->flags_4>>14)&3u));
 #endif
-            if(!AcEnabled()||!AcView(true,acCamera)||!AcSelected(model,player->car_kind_11,selected)){
+            if(!AcEnabled()||!AcView(true,acCamera)||!AcNativeSelected(model,player->car_kind_11,selected)){
                 AcEvent(acCamera,model,"STOCK",model!=player->car_kind_11?"MODEL_ARG_MISMATCH":
-                    !AcSelected(model,player->car_kind_11,selected)?"SELECTED_SLOT_MISMATCH":
+                    !AcNativeSelected(model,player->car_kind_11,selected)?"SELECTED_SLOT_MISMATCH":
                     !AcView(true,acCamera)?"UNKNOWN_CAMERA":"AC_CONTRACT_REJECTED");
                 original(player,model,variant);return;
             }

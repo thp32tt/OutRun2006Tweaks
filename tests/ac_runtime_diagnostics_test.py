@@ -18,7 +18,8 @@ def release(dll,sha):
     for text in (sha[:12],"event=begin build=","route=%s","D3D_INIT_FAILED",
                  "CPU_READY","GPU_FAILED","GPU_READY","PRIVATE_STAGE_COMPLETE",
                  "CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","KN5_RANGE_READ_FAILED",
-                 "KN5_MEMORY_BUDGET_USED_","KN5_D3D9_OUT_OF_VIDEO_MEMORY"):
+                 "KN5_MEMORY_BUDGET_USED_","KN5_D3D9_OUT_OF_VIDEO_MEMORY",
+                 "owner=%s menuVariant=%d assetSlot=%d match=%d"):
         assert text.encode("ascii") in raw, "missing game diagnostic marker: "+text
     assert b"KN5_BODY_TOO_LARGE_BYTES_" not in raw, "old KN5 file-size rejection leaked into release"
     for key in ("OUTRUN_AC_DEBUG","OUTRUN_AC_MODE","OUTRUN_AC_ALL_VIEWS",
@@ -148,9 +149,14 @@ def smoke(exe):
                 assert term in text, (term,text)
             identity=[row.split(" requested=")[-1] for row in text.splitlines() if row.startswith("event=identity ")]
             assert identity==[
-                "2 model=17 kind=17 lane=3 vm=4", "1 model=17 kind=17 lane=3 vm=4",
-                "2 model=16 kind=17 lane=3 vm=4", "2 model=17 kind=16 lane=3 vm=4",
-                "2 model=17 kind=17 lane=2 vm=4", "2 model=17 kind=17 lane=3 vm=5"],identity
+                "2 model=0 kind=0 lane=0 vm=1 owner=PLAYER menuVariant=2 assetSlot=2 match=1",
+                "2 model=0 kind=0 lane=0 vm=1 owner=PREVIEW menuVariant=2 assetSlot=2 match=1",
+                "0 model=0 kind=0 lane=0 vm=1 owner=PLAYER menuVariant=2 assetSlot=2 match=0",
+                "2 model=15 kind=15 lane=3 vm=1 owner=PLAYER menuVariant=17 assetSlot=2 match=1",
+                "2 model=0 kind=15 lane=0 vm=1 owner=PLAYER menuVariant=2 assetSlot=2 match=0",
+                "2 model=2 kind=2 lane=0 vm=1 owner=PLAYER menuVariant=7 assetSlot=7 match=0",
+                "2 model=0 kind=0 lane=2 vm=1 owner=PLAYER menuVariant=2 assetSlot=2 match=1",
+                "2 model=0 kind=0 lane=0 vm=2 owner=PLAYER menuVariant=2 assetSlot=2 match=1"],identity
             assert "private" not in text and "secret" not in text and "event_begin" in text
             assert len(text.splitlines())<80
             assert all(row.startswith("event=") for row in text.splitlines())

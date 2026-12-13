@@ -9,19 +9,46 @@ int main(){
     assert(AcRequested(nullptr,nullptr)==AcMode::Off);
     for(auto s:{L"",L"vr",L"2D ",L"2DVR"})assert(AcRequested(s,L"1")==AcMode::Off);
     for(auto s:{L"",L"0",L"01",L"11"})assert(AcRequested(L"VR",s)==AcMode::Off);
+    // PC executable: vehicle selection table 68EA10, resource table 5B2FE0.
+    // Cross-check by model path: r4dius/outrun2-decomp @
+    // 260995bffc739e6f228be08ba15d3d0e3c86e8b3 src/platform/frontend_vehicle_data.hpp.
+    // Native F50/F50_t use PMT 1/14e; Dino/Dino_t use 2/14f. This is NOT
+    // a test derived by round-tripping the production conversion.
+    constexpr int physicalByMenu[]={1,4,0,7,10,14,6,2,11,9,3,8,13,12,5,
+                                    16,19,15,22,25,29,21,17,26,24,18,23,28,27,20};
+    constexpr unsigned bankByMenu[]={2,5,1,8,6,0x14d,7,3,0x14a,0xb,0xa,9,0x14c,0x14b,4,
+        0x14f,0x152,0x14e,0x155,0x153,0x15c,0x154,0x150,0x159,0x158,0x157,0x156,0x15b,0x15a,0x151};
+    constexpr int manager[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,28};
     unsigned cases=0;
-    for(int m=0;m<30;++m)for(int lane=0;lane<8;++lane)for(int camera=0;camera<3;++camera){
-        const auto canonical=CanonicalFerrariExternalCarId(static_cast<unsigned char>(m));
-        assert(AcModel(true,m,lane)==m);
-        assert(AcModel(false,m,lane)==lane);
-        assert(AcSelected(m,m,canonical));
-        assert(!AcSelected(m,(m+1)%30,canonical));
-        assert(!AcSelected(m,m,-1));
-        assert(!AcSelected(m,m,(canonical+1)%15));
-        assert(AcView(true,camera));
-        assert(AcView(false,camera)==(camera==1));
-        ++cases;
+    assert(AcModel(true,0,0)==2&&AcModel(true,15,0)==17);
+    assert(AcModel(true,1,0)==0&&AcModel(true,16,0)==15);
+    assert(AcModel(true,27,0)==28&&AcModel(true,28,0)==27);
+    for(int menu=0;menu<30;++menu){
+        const int m=physicalByMenu[menu];
+        const int canonical=menu==28?28:menu%15;
+        const auto* profile=NativeModelProfileFor(m);
+        assert(profile&&(profile->prefix>>16)==bankByMenu[menu]);
+        for(int lane=0;lane<8;++lane)for(int camera=0;camera<3;++camera){
+            const auto id=AcModel(true,m,lane);
+            assert(id==menu&&AcModel(false,m,lane)==lane);
+            assert(!AcSelected(id,(m+1)%30,canonical));
+            assert(!AcSelected(id,m,-1)&&!AcSelected(id,m,30));
+            for(int requested:manager){
+                assert(AcSelected(id,m,requested)==(requested==canonical));
+                assert(AcNativeSelected(m,m,requested)==(requested==canonical));
+                assert(!AcNativeSelected(m,(m+15)%30,requested));
+                assert(!AcNativeSelected(m,(m+1)%30,requested));
+            }
+            assert(AcView(true,camera));
+            assert(AcView(false,camera)==(camera==1));
+            ++cases;
+        }
     }
+    for(int bad:{-257,-1,30,127,255,256,257}){
+        assert(!AcNativeSelected(bad,bad,2)&&AcMenuVariant(bad)==255&&AcAssetSlot(bad)==255);
+        assert(!AcNativeSelected(0,0,bad));
+    }
+    assert(!AcNativeSelected(0,0,17)&&!AcNativeSelected(15,15,17));
     assert(!AcSelected(255,255,2)&&!AcSelected(-1,-1,2)&&!AcSelected(30,30,2));
     assert(!AcView(true,-1)&&!AcView(true,3));
     const auto& profile=*NativeModelProfileFor(2);
