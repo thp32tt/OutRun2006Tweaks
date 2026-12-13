@@ -1,0 +1,123 @@
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+
+// A single diagnostic window, armed by 4521C0 START, not the menu's early
+// current_mode. No D3D queries, native object ownership, heap or per-draw I/O.
+// The renderer and its producer already share a thread-local PMT queue.
+namespace OutRunVR::FieldSky
+{
+    class StartEvidence final
+    {
+        struct Observation
+        {
+            unsigned sources=0, phases=0, plans=0, in=0, out=0, dropIn=0, dropOut=0;
+            unsigned queued=0, tags=0, match=0, rejected=0, published=0;
+            unsigned rot=0, fixed=0, flat=0, single=0, bad=0;
+            unsigned pose=0, left=0, right=0, attempted=0, restored=0;
+            unsigned sourceKey=0, routeKey=0;
+        } x;
+        static constexpr unsigned Limit=320;
+        bool armed=false;
+        unsigned frames=0;
+        char batch[4096]{};
+        std::size_t used=0;
+
+        static void Mix(unsigned& key, unsigned value) noexcept
+        {
+            key=(key^value)*16777619u;
+        }
+    public:
+        bool Active() const noexcept { return armed && frames<Limit; }
+        void Source(unsigned mode,unsigned phase,unsigned a,unsigned b,unsigned c,
+                    unsigned d,unsigned e,unsigned f) noexcept
+        {
+            if(mode==13) armed=true;
+            if(!Active())return;
+            ++x.sources;
+            x.phases|=phase;
+            Mix(x.sourceKey,a); Mix(x.sourceKey,b); Mix(x.sourceKey,c);
+            Mix(x.sourceKey,d); Mix(x.sourceKey,e); Mix(x.sourceKey,f);
+        }
+        void Plan(unsigned in,unsigned out,unsigned di,unsigned dout) noexcept
+        {
+            if(!Active())return;
+            ++x.plans;
+            x.in|=in; x.out|=out; x.dropIn|=di; x.dropOut|=dout;
+        }
+        void Queued(unsigned obj) noexcept
+        {
+            if(!Active())return;
+            ++x.queued;
+            Mix(x.sourceKey,obj);
+        }
+        void Tag(unsigned obj,unsigned passMask) noexcept
+        {
+            if(!Active())return;
+            ++x.tags;
+            Mix(x.sourceKey,obj); Mix(x.sourceKey,passMask);
+        }
+        void Rejected() noexcept { if(Active())++x.rejected; }
+        void Match(unsigned obj,unsigned pass) noexcept
+        {
+            if(!Active())return;
+            ++x.match;
+            Mix(x.routeKey,obj); Mix(x.routeKey,pass);
+        }
+        void Draw(const char* route,bool prepared,bool world,bool fixed,
+                  unsigned pose,bool la,unsigned left,bool ra,unsigned right,
+                  bool restored,std::uintptr_t shader) noexcept
+        {
+            if(!Active())return;
+            // These are actual R7 outcomes, not a count of matrices computed.
+            // A single-eye route (including an offscreen call) is not itself
+            // a failed HRESULT. Keep the first failure; otherwise the last pair.
+            const bool failed=!restored || (la && (left>>31)) ||
+                (ra && (right>>31)) || (prepared && !ra && right!=0x8000000au && (right>>31));
+            if(!x.bad) {
+                x.left=left; x.right=right; x.attempted=(la?1u:0u)|(ra?2u:0u);
+                x.restored=restored?1u:0u;
+            }
+            if(failed)++x.bad;
+            if(!la || !ra)++x.single;
+            else if(!world)++x.flat;
+            else { ++x.rot; if(fixed)++x.fixed; }
+            if(pose)x.pose=pose;
+            Mix(x.routeKey,static_cast<unsigned>(shader));
+            Mix(x.routeKey,(world?1u:0u)|(fixed?2u:0u)|(prepared?4u:0u));
+            if(route)for(const char* p=route;*p;++p)
+                Mix(x.routeKey,static_cast<unsigned char>(*p));
+        }
+        void Published(unsigned id) noexcept { if(Active())x.published=id; }
+
+        template<class Flush>
+        void Finish(std::uint64_t tick,std::uint64_t epoch,unsigned mode,
+                    unsigned pending,unsigned framePose,unsigned reason,unsigned hr,
+                    bool eligible,bool direct,bool deferred,bool held,
+                    const char* build,Flush flush) noexcept
+        {
+            if(!Active())return;
+            const int n=std::snprintf(batch+used,sizeof(batch)-used,
+                "tick=%llu sky_start epoch=%llu mode=%u pending=%u published=%u pose=%u/%u "
+                "src=%u phase=%u mask=%u/%u drop=%u/%u plans=%u "
+                "queue=%u tag=%u match=%u reject=%u rot=%u flat=%u single=%u bad=%u "
+                "fixed=%u eyes=%u left=%08x right=%08x restore=%u sig=%08x/%08x "
+                "eligible=%u direct=%u defer=%u hold=%u failure=%u hr=%08x build=%.16s\r\n",
+                static_cast<unsigned long long>(tick),static_cast<unsigned long long>(epoch),
+                mode,pending,x.published,framePose,x.pose,x.sources,x.phases,
+                x.in,x.out,x.dropIn,x.dropOut,x.plans,x.queued,x.tags,x.match,x.rejected,
+                x.rot,x.flat,x.single,x.bad,x.fixed,x.attempted,x.left,x.right,x.restored,
+                x.sourceKey,x.routeKey,eligible?1u:0u,direct?1u:0u,deferred?1u:0u,
+                held?1u:0u,reason,hr,build);
+            if(n>0 && static_cast<std::size_t>(n)<sizeof(batch)-used)
+                used+=static_cast<std::size_t>(n);
+            x={};
+            if((++frames%8u)==0u) {
+                if(used)flush(batch,used);
+                used=0;
+            }
+        }
+    };
+    inline thread_local StartEvidence StartTrace{};
+}

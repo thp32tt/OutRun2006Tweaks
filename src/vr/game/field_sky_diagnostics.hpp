@@ -41,6 +41,21 @@ namespace OutRunVR::FieldSky
 
     inline bool Enabled() noexcept { return LogPath() != nullptr; }
 
+    // Flush a bounded group of eight sky receipts together. Never open a
+    // file per draw; logging failures must not change the renderer's result.
+    inline void AppendBatch(const char* data,std::size_t count) noexcept
+    {
+        const auto* path=LogPath();
+        if(!path || !data || count==0 || count>4096)return;
+        const HANDLE file=CreateFileW(path,FILE_APPEND_DATA,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(file==INVALID_HANDLE_VALUE)return;
+        DWORD written=0;
+        WriteFile(file,data,static_cast<DWORD>(count),&written,nullptr);
+        CloseHandle(file);
+    }
+
     // Independent of the spdlog FileLogging/Release preference. Single append
     // WriteFile per row; no persistent handle, allocation, or renderer calls.
     inline void Write(const char* format, ...) noexcept

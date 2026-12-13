@@ -81,6 +81,21 @@ namespace
         ULONGLONG nextPoseBaselineMs = 0;
         unsigned poseBaselineRows = 0;
         std::array<std::uint64_t, 9> sampleKey{};
+        // First gameplay request through initial XR handoff. Preserve the
+        // ordinary 512-row pose/event budget; keep the independent cap even
+        // if a menu or cached frame interrupts the first race.
+        unsigned startHandoffRows=0;
+        template<class... T>
+        void StartHandoff(bool gameplay,const T&... values) noexcept
+        {
+            if(!*this || (!gameplay && !startHandoffRows) || startHandoffRows>=384u)return;
+            try {
+                sink << GetTickCount64() << "\tsky_handoff";
+                ((sink << '\t' << values), ...);
+                sink << '\n';
+                if(++startHandoffRows%8u==0u)sink.flush();
+            } catch(...) { startHandoffRows=384u; }
+        }
         R23FieldHostLog() noexcept
         {
             try
@@ -4890,6 +4905,12 @@ int main(int argc, char** argv)
                     std::memory_order_acquire);
             if (fieldHost)
             {
+                fieldHost.StartHandoff(requestedPresentation == OutRunVR::PresentationGameplay,
+                    fs.predictedDisplayTime,hostSequence,static_cast<unsigned>(requestedPresentation),
+                    static_cast<unsigned>(presentation),fs.shouldRender,
+                    submissionSerialAfter != submissionSerialBefore,
+                    actualSubmittedFrameId,actualSubmittedSourceKind,actualSubmittedLayer,
+                    actualFinalLayerKind,static_cast<int>(endResult));
                 const auto gen = OutRunVrR26RecenterHardening::ApplicationSpaceGeneration.load(std::memory_order_acquire);
                 const std::array<std::uint64_t, 9> key{{fieldTransition, gen,
                     static_cast<std::uint64_t>(state), fs.shouldRender == XR_TRUE ? 1ULL : 0ULL,

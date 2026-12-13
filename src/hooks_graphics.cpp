@@ -17,6 +17,7 @@
 #include "vr/game/quest_cockpit_v2_native_frame.hpp"
 #include "vr/game/quest_cockpit_v2_sky_transition.hpp"
 #include "vr/game/field_sky_diagnostics.hpp"
+#include "vr/game/field_start_evidence.hpp"
 #include "vr/game/quest_cockpit_v2_glass_hook.hpp"
 #include "vr/game/reflection_frame_budget.hpp"
 #include "vr/game/car_base_shadow_stereo.hpp"
@@ -1171,6 +1172,8 @@ namespace OutRunVR::WorldSkyOpaqueQueue
                 ++MarkCount;
             }
             Marks[slot]=mark;
+            if(OutRunVR::FieldSky::Enabled())
+                OutRunVR::FieldSky::StartTrace.Tag(objectId,mark.expectedPassMask);
             static std::atomic<std::uint64_t> tags{0};
             const auto count=tags.fetch_add(1,std::memory_order_relaxed)+1;
             if(Settings::VRQuestCockpitV2SkyProbe &&
@@ -1192,6 +1195,7 @@ namespace OutRunVR::WorldSkyOpaqueQueue
         for(std::size_t i=0;i<MarkCount;) {
             if(Marks[i].entry!=entry) {++i;continue;}
             if(!SameIdentity(Marks[i],entry)) {
+                if(OutRunVR::FieldSky::Enabled())OutRunVR::FieldSky::StartTrace.Rejected();
                 Remove(i);
                 return -1;
             }
@@ -1314,6 +1318,8 @@ class VrOriginalRaceSkyOwner final : public Hook
             const int phase=(newLayerDraw?1:0)|(oldLayerDraw?2:0);
             if (field)
             {
+                OutRunVR::FieldSky::StartTrace.Source(static_cast<unsigned>(state),
+                    static_cast<unsigned>(phase),n0,n1,n2,o0,o1,o2);
                 static thread_local OutRunVR::FieldSky::SampleBudget budget{};
                 const auto key = (static_cast<std::uint64_t>(state) << 2) |
                     static_cast<unsigned>(phase);
@@ -1405,6 +1411,7 @@ class VrOriginalRaceSkyOwner final : public Hook
                 const unsigned in = OutRunVR::QuestSkyTransition::DrawableMask(incoming);
                 const unsigned out = OutRunVR::QuestSkyTransition::DrawableMask(outgoing);
                 const unsigned droppedIn = plan.incomingMask, droppedOut = plan.outgoingMask;
+                OutRunVR::FieldSky::StartTrace.Plan(in,out,droppedIn,droppedOut);
                 const unsigned overlapKept = (in & out) & ~(droppedIn | droppedOut);
                 const unsigned inOnly = in & ~out, outOnly = out & ~in;
                 const unsigned key = (state << 8) | (in << 6) | (out << 4) |
@@ -1463,6 +1470,7 @@ class VrOriginalRaceSkyOwner final : public Hook
         std::uint32_t beforeCount=0;
         bool queueSnapshotValid=false;
         if(exactSky) {
+            if(OutRunVR::FieldSky::Enabled())OutRunVR::FieldSky::StartTrace.Queued(objectId);
             const auto* q=Module::exe_ptr<const std::uint32_t>(0x464ef8);
             if(QuestCockpitGlassLive::Memory(
                    q,7u*sizeof(std::uint32_t))) {
@@ -2618,6 +2626,8 @@ class VRLensFlareProjected2D : public Hook
         }
         const auto callOriginal=[&]() {
             if(queuedSkyIndex>=0 && entry) {
+                if(OutRunVR::FieldSky::Enabled())
+                    OutRunVR::FieldSky::StartTrace.Match(entry[14],entry[8]);
                 static std::atomic<std::uint64_t> skyDraws{0};
                 const auto count=skyDraws.fetch_add(
                     1,std::memory_order_relaxed)+1;
