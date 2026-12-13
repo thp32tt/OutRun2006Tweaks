@@ -4201,6 +4201,7 @@ int main(int argc, char** argv)
             bool frameFreshProjection = false;
             bool frameCachedProjection = false;
             std::uint32_t skyNewDirectFrameId = 0;
+            bool skyNewBundle = false;
             std::int64_t candidateCaptureQpc = 0;
             double candidateCaptureAgeMs = -1.0;
             double candidateCaptureMs = 0.0;
@@ -4655,6 +4656,7 @@ int main(int argc, char** argv)
                             cachedProjectionRenderedMs = projectionNow;
                         if (pendingBundlePublish)
                         {
+                            skyNewBundle = true;
                             OutRunVrR23VerifiedBundle::Publish(
                                 pendingBundleFrame,
                                 pendingBundleSource,
@@ -5077,7 +5079,7 @@ int main(int argc, char** argv)
                 // A redraw from old stereo pixels is reused too, even when
                 // it did not go through the explicit cached projection path.
                 const bool reusedPixels = frameCachedProjection ||
-                    (frameFreshProjection && skyNewDirectFrameId==0);
+                    (frameFreshProjection && !skyNewBundle);
                 fieldHost.SkyReceipt(shared.GameState(),
                     requestedPresentation == OutRunVR::PresentationGameplay,
                     fs.predictedDisplayTime,hostSequence,fs.shouldRender,skyReceipt,

@@ -548,6 +548,26 @@ namespace OutRunVRStereo
                 return false;
             }
 
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            // R28 temporarily exposes the upload epoch to R7, hiding the
+            // draw's actual binding. For 4521C0, prove the live VS still
+            // matches the CURRENT epoch, not necessarily the upload shader.
+            // Rejecting only this continuation leaves the R13/R7 fallback.
+            if (OutRunVR::GameSemantic::CapturePhysicalDrawCommand().scope ==
+                OutRunVR::GameSemantic::RenderScope::WorldSky)
+            {
+                IDirect3DVertexShader9* bound = nullptr;
+                const HRESULT hr = device->GetVertexShader(&bound);
+                const bool live = !FAILED(hr) && bound &&
+                    reinterpret_cast<std::uintptr_t>(bound) == currentShader;
+                if (bound) bound->Release();
+                std::uintptr_t endShader = 0;
+                std::uint64_t endSerial = 0;
+                if (!live || !GetCurrentShaderEpoch(endShader, endSerial) ||
+                    endShader != currentShader || endSerial != currentSerial)
+                    return false;
+            }
+#endif
             verifiedShaderIdentity = storedShader;
             verifiedShaderSerial = storedSerial;
             return true;
