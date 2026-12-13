@@ -365,6 +365,10 @@ namespace
         std::uint64_t emergency = 0;
         std::uint64_t empty = 0;
         std::uint64_t mixed = 0;
+        std::uint64_t anchoredLocal = 0;
+        std::uint64_t alternateSerial = 0;
+        bool alternateProjection = false;
+        std::uint32_t alternateLayers = 0;
     };
 
     R23FinalCounters R23ReadFinalCounters() noexcept
@@ -380,7 +384,11 @@ namespace
             CachedLayerFallbacks,
             EmergencyLayerFallbacks,
             EmptyFrameFallbacks,
-            MixedValidatedSubmits
+            MixedValidatedSubmits,
+            OutRunVrR26RecenterHardening::AnchoredStartupFallbacks,
+            OutRunVrSbsCaptureOverride::LastEndFrameReceiptSerial,
+            OutRunVrSbsCaptureOverride::LastEndFrameReceiptProjection,
+            OutRunVrSbsCaptureOverride::LastEndFrameReceiptLayerCount
         };
     }
 
@@ -391,6 +399,14 @@ namespace
     {
         if (after.r32FastDirect != before.r32FastDirect)
             return "projection-direct-r32-fast";
+        // R26 can submit a LOCAL layer *before* R24 sees the empty request.
+        // Do not report the requested direct-only miss as the final path.
+        if (after.anchoredLocal != before.anchoredLocal) return "fallback-r26-local-quad";
+        if (after.alternateSerial != before.alternateSerial)
+        {
+            if (!after.alternateLayers) return "no-layer";
+            return after.alternateProjection ? "fallback-r19-projection" : "fallback-r19-quad";
+        }
         if (after.exact != before.exact) return "projection-exact";
         if (after.softGrace != before.softGrace) return "projection-soft-grace";
         if (after.direct != before.direct) return "projection-direct-safe";
@@ -4116,6 +4132,13 @@ int main(int argc, char** argv)
             // independent receipt even if OpenXR reuses a handle value.
             bool menuQuadCandidate = false, bootstrapQuadHeld = false;
             OutRunVrStartupQuad::Tick quadTick{};
+            const auto startupBasisPending = [&]()
+            {
+                using namespace OutRunVrR26RecenterHardening;
+                return !pendingReferenceSpaceChanges.empty() || needTrackedRaceOrigin ||
+                    PendingFocusRecenter || PendingApplicationRecenter.load(std::memory_order_acquire) ||
+                    PendingGameRequestId.load(std::memory_order_acquire) != 0;
+            };
             const auto startupQuadTick = [&](const OutRunVR::SharedRenderFrameState& owner)
             {
                 using namespace OutRunVrR26RecenterHardening;
@@ -4129,10 +4152,7 @@ int main(int argc, char** argv)
                     headResult == XR_SUCCESS && viewsResult == XR_SUCCESS && vc == 2 &&
                     (head.locationFlags & headFlags) == headFlags &&
                     (vs.viewStateFlags & eyeFlags) == eyeFlags &&
-                    !spatialCachesInvalidatedThisFrame && pendingReferenceSpaceChanges.empty() &&
-                    !needTrackedRaceOrigin && !PendingFocusRecenter &&
-                    !PendingApplicationRecenter.load(std::memory_order_acquire) &&
-                    !PendingGameRequestId.load(std::memory_order_acquire) &&
+                    !spatialCachesInvalidatedThisFrame && !startupBasisPending() &&
                     owner.clientPid == gamePid && publishedClientPid == gamePid &&
                     session == OutRunVrFinalTest::Session && localSpace == OutRunVrFinalTest::LocalSpace &&
                     compositor.device_ && compositor.device_ == OutRunVrFinalTest::Device &&
@@ -4933,9 +4953,13 @@ int main(int argc, char** argv)
                 OutRunVrR23RuntimeHardening::SubmissionSerial.load(
                     std::memory_order_acquire);
             QueryPerformanceCounter(&es);
+            // Ordinary hold rejection or expiry retains R26/R24's safety
+            // fallback. Only an invalid or pending spatial origin fences it.
             const bool emptyStartup = !layerReady && directTransportOnly &&
                 presentation == OutRunVR::PresentationGameplay && fs.shouldRender == XR_TRUE &&
-                (awaitingFirstGameplayStereo || spatialCachesInvalidatedThisFrame);
+                (spatialCachesInvalidatedThisFrame ||
+                 (awaitingFirstGameplayStereo && startupBasisPending()));
+            if (emptyStartup) finalLayerKind = "direct-empty-spatial-change";
             const XrResult endResult = emptyStartup
                 ? OutRunVrR32DirectSubmit::EndEmptyStartupFrame(session, &end)
                 : OutRunVrR32DirectSubmit::EndFrame(

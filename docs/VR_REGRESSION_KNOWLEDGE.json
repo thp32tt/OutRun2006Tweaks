@@ -992,7 +992,7 @@
       "separateHostObservation": {
         "observedOn": "199b23fd68112148e1fdcccbabd8e39b978fc9a3",
         "candidateParent": "5b56c793a85b2bc7bdcb7573674245bf5f4b59f3",
-        "finding": "Direct START layer gap after a LOCAL quad. No evidence yet linking it to sky-only flicker. Do not mark world-sky issue fixed.",
+        "finding": "Requested direct START miss after a LOCAL quad; submittedLayer=1, not evidence of a zero-layer frame. R26/R19 substitution was not classified. No world-sky cause established.",
         "riskPaths": ["vrhost/src/main_r23.cpp", "vrhost/src/main.cpp", "vrhost/src/runtime/startup_menu_quad.hpp", "vrhost/src/runtime/r32_direct_submit.hpp"],
         "test": "python3 tools/test_v003_start_quad.py",
         "runtimeValidation": "UNTESTED"

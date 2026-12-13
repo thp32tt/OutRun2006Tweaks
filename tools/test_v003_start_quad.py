@@ -30,7 +30,7 @@ for check in ('spatialCachesInvalidatedThisFrame', 'pendingReferenceSpaceChanges
               'XR_SESSION_STATE_FOCUSED', 'XR_VIEW_STATE_POSITION_TRACKED_BIT',
               'XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT', 'fs.shouldRender == XR_TRUE',
               'captureOutputGeneration_', 'ApplicationSpaceGeneration.load(', 'RenderFrameRunGenerationIndex'):
-    assert check in host[host.index('const auto startupQuadTick ='):host.index('bool intentionalMonoProjection =')], check
+    assert check in host[host.index('const auto startupBasisPending ='):host.index('bool intentionalMonoProjection =')], check
 with tempfile.TemporaryDirectory() as tmp:
     exe = Path(tmp)/'bootstrap'
     sp.run([os.environ.get('CXX','c++'), '-std=c++17','-Wall','-Wextra','-Werror','-pedantic',
@@ -43,8 +43,9 @@ with tempfile.TemporaryDirectory() as tmp:
 # shouldRender=false frame as an empty bootstrap eligible for reconstruction.
 dispatch = (src/'runtime/r32_direct_submit.hpp').read_text()
 helper = dispatch[dispatch.index('inline XrResult EndEmptyStartupFrame('):dispatch.index('// Compatibility entry for the legacy')]
-gate = host[host.index('const auto startupQuadTick ='):host.index('bool layerReady = false;', host.index('const auto startupQuadTick ='))]
+gate = host[host.index('const auto startupBasisPending ='):host.index('bool layerReady = false;', host.index('const auto startupBasisPending ='))]
 submit = host[host.index('const bool emptyStartup ='):host.index('QueryPerformanceCounter(&ee);',host.index('const bool emptyStartup ='))]
+counters = host[host.index('struct R23FinalCounters'):host.index('struct R23MetricWindow')]
 fixture = (root/'tools/tests/v003_start_quad.cpp').read_text().split('int main()')[0] + r"""
 #include <atomic>
 #include <vector>
@@ -81,9 +82,41 @@ namespace OutRunVrR32DirectSubmit {
     int EndFrame(int,const XrFrameEndInfo*,bool visible){return visible?1:2;}
 """ + helper + r"""
 }
+namespace OutRunVrR24BlackScreenGuard {
+    std::uint64_t ExactProjectionSubmits{}, SoftGraceProjectionSubmits{}, DirectSafeProjectionSubmits{},
+        LiveTheaterFallbacks{}, DirectFlatFallbacks{}, CachedLayerFallbacks{},
+        EmergencyLayerFallbacks{}, EmptyFrameFallbacks{}, MixedValidatedSubmits{};
+}
+namespace OutRunVrR32DirectSubmit { std::uint64_t FastDirectSubmits{}; }
+namespace OutRunVrR26RecenterHardening { std::uint64_t AnchoredStartupFallbacks{}; }
+namespace OutRunVrSbsCaptureOverride {
+    std::uint64_t LastEndFrameReceiptSerial{};
+    bool LastEndFrameReceiptProjection{};
+    std::uint32_t LastEndFrameReceiptLayerCount{};
+}
+""" + counters + r"""
 std::uint64_t GetTickCount64(){return 229296;}
 int main(){
- for(int mode=0;mode<24;mode++){
+ const char* direct="direct-only-no-classic-fallback";
+ auto last=R23ReadFinalCounters();
+ auto finalRoute=[&](){
+    const auto after=R23ReadFinalCounters();
+    auto kind=R23ActualFinalKind(last,after,direct); last=after; return std::string_view(kind);
+ };
+ assert(finalRoute()==direct);
+ ++OutRunVrR26RecenterHardening::AnchoredStartupFallbacks;
+ assert(finalRoute()=="fallback-r26-local-quad");
+ ++OutRunVrSbsCaptureOverride::LastEndFrameReceiptSerial;
+ assert(finalRoute()=="no-layer");
+ ++OutRunVrSbsCaptureOverride::LastEndFrameReceiptSerial;
+ OutRunVrSbsCaptureOverride::LastEndFrameReceiptLayerCount=1;
+ assert(finalRoute()=="fallback-r19-quad");
+ ++OutRunVrSbsCaptureOverride::LastEndFrameReceiptSerial;
+ OutRunVrSbsCaptureOverride::LastEndFrameReceiptProjection=true;
+ assert(finalRoute()=="fallback-r19-projection");
+ ++OutRunVrR32DirectSubmit::FastDirectSubmits;
+ assert(finalRoute()=="projection-direct-r32-fast");
+ for(int mode=0;mode<26;mode++){
     Bridge bootstrapQuad;
     Tick menu{1,2,3,&gpu,&ctx,10,2,1,42,5,229125,1000000000,true};
     XrCompositionLayerQuad quad{};
@@ -116,16 +149,20 @@ int main(){
         case 19:needTrackedRaceOrigin=true;break;case 20:directTransportOnly=false;break;
         case 21:layerReady=true;break;case 22:awaitingFirstGameplayStereo=false;break;
         case 23:fs.predictedDisplayTime=1500000000;break;
+        case 24:layerReady=true;PendingGameRequestId=123;break;
+        case 25:spatialCachesInvalidatedThisFrame=true;awaitingFirstGameplayStereo=false;break;
     }
 """ + gate + route + submit + r"""
     assert(bootstrapQuadHeld==(mode==0));
     assert(layers[0]==(mode==0?&quad:nullptr));
     assert((std::string_view(finalLayerKind)=="gameplay-bootstrap-local-quad")==bootstrapQuadHeld);
-    assert(endResult==(mode==1?2:(mode==0||mode==20||mode==21||mode==22)?1:0));
+    const bool block=(mode>=2&&mode<=6)||mode==19||mode==25;
+    assert(endResult==(mode==1?2:block?0:1));
+    assert((std::string_view(finalLayerKind)=="direct-empty-spatial-change")==block);
  }
  using namespace OutRunVrR23RuntimeHardening;
- assert(receipts==19&&empty==19&&OutRunVrR32DirectSubmit::polled==19);
- std::cout<<"PASS: actual host eligibility and direct bootstrap branch; 24 modes, 19 checked empty submits, hidden and primary stereo route preserved\n";
+ assert(receipts==7&&empty==7&&OutRunVrR32DirectSubmit::polled==7);
+ std::cout<<"PASS: actual host eligibility and direct bootstrap branch; 26 modes, 7 guarded spatial misses; hidden, normal fallback, first stereo and R26/R19 labels preserved\n";
 }
 """
 with tempfile.TemporaryDirectory() as tmp:

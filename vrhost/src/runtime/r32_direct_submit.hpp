@@ -595,8 +595,8 @@ namespace OutRunVrR32DirectSubmit
         return result;
     }
 
-    // Direct-only START explicitly refused an expired/invalid LOCAL hold.
-    // Do not let R26 turn this empty tick into a desktop capture. Preserve
+    // No usable LOCAL basis for this direct-only transition tick.
+    // Do not rebuild a fallback quad from the old origin. Preserve
     // the same GPU retirement and single final receipt as a hidden frame.
     inline XrResult EndEmptyStartupFrame(
         XrSession session, const XrFrameEndInfo* endInfo) noexcept
