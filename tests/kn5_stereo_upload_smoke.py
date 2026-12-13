@@ -21,6 +21,14 @@ names=sorted(set(re.findall(r"\bD3D(?:RS_|TS_|ZB_|CMP_|BLENDOP_|BLEND_|COLORWRIT
 enums="enum : unsigned { "+",".join(f"{name}={i+1}" for i,name in enumerate(names))+" };"
 mock=draw[3].replace("struct Resource {unsigned refs=0,id=0;void Release(){assert(refs);--refs;}};",r"""
 using D3DFORMAT=unsigned;
+constexpr HRESULT E_OUTOFMEMORY=-2,D3DERR_OUTOFVIDEOMEMORY=-3;
+namespace OutRunVR::AcDebug {
+ static std::string allocation,when;
+ static int car=-1;
+ inline void Fallback(const char* reason,const char* stage,const char* source,int id) {
+  assert(std::string(source)=="KN5");allocation=reason;when=stage;car=id;
+ }
+}
 struct D3DLOCKED_RECT {int Pitch=0;void* pBits=nullptr;};
 struct Resource {
  unsigned refs=0,id=0,format=0;std::vector<std::uint8_t> buf{};std::vector<std::vector<std::uint8_t>> levels{};
@@ -33,15 +41,16 @@ struct Resource {
 };
 """).replace(' Physical p{};Resource fvfDecl',r"""
  bool shaderFail=false;
+ HRESULT allocationFailure=E_FAIL,updateFailure=S_OK;
  Resource shaderVS{0,501},shaderPS{0,502};
  unsigned shaderAttempts=0,allocations=0,failAt=0,blocksUpdated=0;
  std::array<Resource,256> staged{};
  int make(Resource** r){
-  assert(*r==nullptr);if(++allocations==failAt)return E_FAIL;
+  assert(*r==nullptr);if(++allocations==failAt)return allocationFailure;
   *r=&staged.at(allocations);(*r)->refs=1;(*r)->id=allocations;return S_OK;
  }
  int CreateTexture(unsigned w,unsigned h,unsigned mips,unsigned,D3DFORMAT fmt,unsigned,Resource** r,void*){
-  if(FAILED(make(r)))return E_FAIL;
+  if(const auto hr=make(r);FAILED(hr))return hr;
   auto& t=**r;t.format=fmt;
   for(unsigned i=0;i<mips;++i){
    const int row=fmt==D3DFMT_A8R8G8B8?4*w:((w+3)/4)*(fmt==D3DFMT_DXT1?8:16);
@@ -52,10 +61,11 @@ struct Resource {
  }
  int UpdateTexture(Resource* a,Resource* b){
   assert(a->format==b->format&&!a->locked&&a->levels.size()==b->levels.size());
+  if(FAILED(updateFailure))return updateFailure;
   b->levels=a->levels;++blocksUpdated;return S_OK;
  }
  int CreateVertexBuffer(unsigned bytes,unsigned,unsigned,unsigned,Resource** r,void*){
-  if(FAILED(make(r)))return E_FAIL;
+  if(const auto hr=make(r);FAILED(hr))return hr;
   (*r)->buf.resize(bytes);return S_OK;
  }
  int CreateIndexBuffer(unsigned bytes,unsigned,unsigned fmt,unsigned,Resource** r,void*){
@@ -314,6 +324,22 @@ void managedSmoke(){
    for(int i=0;i<5000&&!ready();++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));
    assert(ready()&&reads==1&&lift==.035f&&body.HasGlassMeshes());
    assert(!body.PrepareManagedMono(&cold,7,lift));
+   // Fail each distinct creation stage. The owner must retain the CPU
+   // model across Reset, never publish an incomplete draw or leak COM refs.
+   for(unsigned failure=0;failure<5;++failure){
+    body.OnDeviceReset();
+    cold.failAt=cold.allocations+(failure<2?failure+1:failure==2?0:(digital?12u:10u)+failure-2);
+    cold.allocationFailure=failure==0?E_OUTOFMEMORY:D3DERR_OUTOFVIDEOMEMORY;
+    cold.updateFailure=failure==2?D3DERR_OUTOFVIDEOMEMORY:S_OK;
+    for(int i=0;i<64;++i)assert(!ready());
+    using namespace OutRunVR::AcDebug;
+    assert(allocation==(failure==0?"KN5_D3D9_OUT_OF_MEMORY":"KN5_D3D9_OUT_OF_VIDEO_MEMORY"));
+    const char* expected[]{"DDS_STAGING","DDS_DEFAULT","DDS_UPDATE","MESH_VERTEX","MESH_INDEX"};
+    assert(when==expected[failure]&&OutRunVR::AcDebug::car==2&&allocation==body.LastLoadFailureName());
+    assert(reads==1&&std::string(body.PreparationName())=="FAILED");
+    for(const auto& r:cold.staged)assert(!r.refs&&!r.locked);
+   }
+   cold.failAt=0;cold.updateFailure=S_OK;
    body.OnDeviceReset();
    for(int i=0;i<64&&!ready();++i){}
    assert(ready()&&reads==1);

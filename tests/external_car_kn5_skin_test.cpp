@@ -80,6 +80,9 @@ int main()try {
     REQUIRE((V(out.begin()+128,out.end())==V{6,5,4,41}));
     REQUIRE(decode(png(1,1,2,{0,1,2,3},{},{0,1,0,2,0,3})));REQUIRE(out[131]==0);
     REQUIRE(decode(png(1,1,4,{0,19,37})));REQUIRE((V(out.begin()+128,out.end())==V{19,19,19,37}));
+    REQUIRE(decode(png(4096,1,6,V(1u+4096u*4u,0))));
+    REQUIRE(out.size()==128u+4096u*4u&&D::ParseDds(out.data(),out.size(),texture,false,D::DdsSource::Kn5));
+    REQUIRE(!decode(png(8192,1,6,V(1u+8192u*4u,0))));
     auto bad=colors;bad.back()^=1;
     for(auto b:{bad,png(4096,1,6,{0,1,2,3,4}),png(3,1,6,{0,0}),png(1,1,6,{5,1,2,3,4}),
         png(1,1,6,{0,1,2,3}),png(1,1,6,{0,1,2,3,4,5}),png(1,1,6,{0,1,2,3,4},{},{},true),
