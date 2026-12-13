@@ -130,28 +130,56 @@ internal static class Kit {
         if(new FileInfo(Safe(State,false)).Length!=expected.Length)return false;
         return File.ReadAllBytes(State).SequenceEqual(Encoding.ASCII.GetBytes(expected));
     }
-    // Accept only our pinned previous release with its exact original receipt.
-    // Restore first. Until both originals verify, the old receipt remains valid
-    // for explicit recovery. The receipt transition itself is a single rename.
-    static void UpgradeKnown(string verb,string[] live){
-        if(verb=="--check" || !Exists(State) || !Exists(Backup))return;
+    // Never match hashes across releases. The original pair, both payload
+    // hashes and source SHA must match a single, byte-exact earlier receipt.
+    static void UpgradeKnown(Options o,string[] live){
+        if(o.Verb=="--check" || !Exists(State) || !Exists(Backup))return;
         string[] prev=VerifyBackup();
-        string old=Receipt(prev,Build.PreviousPair,Build.PreviousSource);
-        if(!MatchesState(old))return;
-        bool intact=live.SequenceEqual(prev) || live.SequenceEqual(Build.PreviousPair);
-        bool torn=Enumerable.Range(0,2).All(i=>live[i]==prev[i] || live[i]==Build.PreviousPair[i]);
-        Require(intact || (torn && verb=="--restore"),
+        var release=Build.Previous.FirstOrDefault(r=>MatchesState(Receipt(prev,r.Pair,r.Source)));
+        if(release==null)return; // Initialize still requires the exact current receipt.
+        string old=Receipt(prev,release.Pair,release.Source);
+        bool intact=live.SequenceEqual(prev) || live.SequenceEqual(release.Pair);
+        bool torn=Enumerable.Range(0,2).All(i=>live[i]==prev[i] || live[i]==release.Pair[i]);
+        Require(intact || (torn && o.Verb=="--restore"),
             "기존 DLL과 호스트의 버전이 다릅니다. 실행을 중단하고 이전 버전 복원을 확인하세요.");
         Idle();
-        if(!live.SequenceEqual(prev))ChangePair(prev,false,live);
-        Array.Copy(prev,live,2);
+        Note(o,"MIGRATE_BEGIN from="+release.Source+" to="+Build.Source+" original="+String.Join(" ",prev));
+        // First return to the original, which is valid under either receipt.
+        // Hold only the known previous payload in memory for undo if the host
+        // is locked or the atomic receipt rename fails. Never rewrite backup.
+        var undo=new byte[2][];
+        for(int i=0;i<2;i++)
+            if(live[i]!=prev[i])undo[i]=File.ReadAllBytes(Safe(Path.Combine(Root,Names[i]),false));
         string temp=Temp(Work);
         try {
             WriteNew(temp,Encoding.ASCII.GetBytes(Receipt(prev)));
+            Require(MatchesState(old),"업그레이드 중 설치 기록이 변경되었습니다.");
+            if(!live.SequenceEqual(prev))ChangePair(prev,false,live);
             Require(MatchesState(old) && VerifyBackup().SequenceEqual(prev) && Pair(Root).SequenceEqual(prev),
                 "업그레이드 중 기존 파일이 변경되었습니다. 백업을 보관하세요.");
             File.Replace(temp,State,null);
+        } catch(Exception failure){
+            try {
+                var current=Pair(Root);
+                Require(MatchesState(old) && VerifyBackup().SequenceEqual(prev) &&
+                    Enumerable.Range(0,2).All(i=>current[i]==live[i] || current[i]==prev[i]),
+                    "설치 기록이나 파일이 외부에서 변경됐습니다.");
+                for(int i=0;i<2;i++){
+                    if(current[i]==live[i])continue;
+                    string file=Path.Combine(Root,Names[i]);
+                    Require(Hash(file)==prev[i],"업그레이드 도중 파일이 변경됐습니다.");
+                    Replace(file,undo[i],live[i]);
+                }
+                Require(Pair(Root).SequenceEqual(live),"업그레이드 전 파일 복구 실패");
+            } catch(Exception rollback) {
+                throw new IOException("게임을 실행하지 말고 백업을 보관하세요. 이전 버전 복원을 확인하세요. "+
+                    rollback.Message+" / "+failure.Message);
+            }
+            Note(o,"MIGRATE_ROLLED_BACK from="+release.Source);
+            throw;
         } finally {RemoveTemp(temp);}
+        Array.Copy(prev,live,2);
+        Note(o,"MIGRATE_READY from="+release.Source+" to="+Build.Source+" original backup retained");
     }
     static string[] Initialize(string[] live,bool install) {
         if(!Exists(Backup)){
@@ -185,10 +213,11 @@ internal static class Kit {
     }
     // A refusal before the swap never rewrites either live file. A torn, but
     // fully recognized pair may only be repaired via the explicit Restore action.
-    static void Patch(string verb) {
+    static void Patch(Options o) {
+        string verb=o.Verb;
         bool install=verb=="--install" || verb=="--launch";
         var live=Pair(Root);
-        UpgradeKnown(verb,live);
+        UpgradeKnown(o,live);
         var prev=Initialize(live,install);
         if(verb=="--check"){
             Require(live.SequenceEqual(Build.Pair),"아직 설치되지 않았거나 실행 파일 쌍이 다릅니다.");
@@ -506,11 +535,14 @@ internal static class Kit {
                 if(o.Verb=="--check")Safe(Work,true);else Folder(Work);
                 if(o.Debug)Folder(Logs);
                 Note(o,"build="+Build.Source+" mode="+o.Mode+" stock="+o.Stock+" car="+o.Car+
-                     " slot="+o.Id+" skin="+o.Skin+" debug=on");
+                     " slot="+o.Id+" slot_kind=menu skin="+o.Skin+" debug=on");
                 try {
                     if(o.Verb=="--launch"&&!o.Stock)CheckModel(o);
-                    Patch(o.Verb);
-                    if(o.Verb=="--restore")return "처음 백업한 DLL과 호스트를 복원했습니다. 설정과 차량은 그대로입니다.";
+                    Patch(o);
+                    if(o.Verb=="--restore"){
+                        Note(o,"RESTORE_OK original backup retained");
+                        return "처음 백업한 DLL과 호스트를 복원했습니다. 설정과 차량은 그대로입니다.";
+                    }
                     Note(o,"pair verified: "+String.Join(" ",Build.Pair));
                     if(o.Verb=="--launch")return Start(o);
                     return "설치 파일 두 개와 백업을 확인했습니다.";
@@ -645,8 +677,9 @@ internal sealed class Manager:Form {
     void Undo(){
         if(MessageBox.Show(this,"관리자를 처음 사용하기 전의 DLL과 VR 호스트로 복원할까요?\n기존 설정과 차량은 바꾸지 않습니다.",
             "이전 버전 복원",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        var restore=new Kit.Options{Verb="--restore",Debug=debug.Checked};
         Work("백업을 확인하고 복원합니다.",()=>{
-            string result=Kit.Run(new Kit.Options{Verb="--restore"});return ()=>Announce(result,false);
+            string result=Kit.Run(restore);return ()=>Announce(result,false);
         });
     }
     void Folder(bool logs){
@@ -665,7 +698,7 @@ internal sealed class Manager:Form {
         var title=Caption("AC 차량 교체",22,15,360);
         title.Font=new Font(Font.FontFamily,16f,FontStyle.Bold);title.Height=38;
         var version=Caption(Build.Banner+Build.Source.Substring(0,10),410,24,267);version.TextAlign=ContentAlignment.TopRight;
-        Caption("원본 AC 차량 폴더",23,66,310);Caption("교체할 아웃런 차량",370,66,290);
+        Caption("원본 AC 차량 폴더",23,66,310);Caption("교체 대상 · 게임 메뉴 번호 (내부 ID 아님)",370,66,290);
         Pick(cars,"Cars",24,94,320);Pick(slots,"Slots",370,94,306);
         for(int i=0;i<Kit.Slots.Length;i++)slots.Items.Add(Kit.Slot(i).PadLeft(2,'0')+"    "+Kit.Slots[i]);
         slots.SelectedIndex=2;

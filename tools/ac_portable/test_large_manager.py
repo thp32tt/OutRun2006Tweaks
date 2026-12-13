@@ -12,6 +12,8 @@ import time
 here=Path(__file__).resolve().parent
 old_sha='a8c3867acaf87360d7e244a6cabd230438396aed'
 prior=(b'previous fixture dll',b'previous fixture host')
+large_sha='cd52cd81bae1bacd6a7343d7668d44df63547691'
+large=(b'large fixture dll',b'large fixture host')
 stock=(b'initial fixture dll',b'initial fixture host')
 names=('dinput8.dll','outrun-vr-host.exe')
 lo=128*1024**2
@@ -83,7 +85,8 @@ if sys.platform!='win32':
     src=(here/'Manager.cs').read_text(encoding='utf-8')
     probe=src[src.index('    // Match the existing production reader'):src.index('    internal sealed class Options')]
     need('134217728' not in probe and '128 MiB' not in probe,'legacy KN5 size cutoff')
-    need('Build.PreviousPair' in src and 'Build.PreviousSource' in src,'upgrade missing')
+    build=(here/'build.py').read_text(encoding='utf-8')
+    need('Build.Previous' in src and all(release in build for release in (old_sha,large_sha)), 'upgrade missing')
     print('AC_MANAGER_LARGE_SOURCE_PASS (Windows execution pending)')
     sys.exit(0)
 
@@ -185,4 +188,91 @@ class Child {
     run('--restore')
     need(read(root)==stock and read(backup)==stock and ini.read_bytes()==b'preserve settings','lost original state')
     need(body.stat().st_size==lo*2+23,'modified car')
+    # Upgrade the immediately preceding large-file build in the same copy.
+    # Its backup may itself date from a8c3867. A receipt is never transferable
+    # between known releases, or reusable with a cross-release DLL/host pair.
+    large_state=receipt(large,large_sha)
+    target_state=receipt(current,source)
+    mark.unlink(missing_ok=True)
+    def unchanged(pair,metadata):
+        need(read(root)==pair and read(backup)==stock and state.read_bytes()==metadata,
+             'unsafe migration or lost original backup')
+    def reset(pair,metadata):
+        put(root,pair)
+        state.write_bytes(metadata)
+    reset(large,large_state)
+    run('--check',bad=True)
+    unchanged(large,large_state)
+    run('--launch','2d',*args)
+    unchanged(current,target_state)
+    need(mark.read_text(encoding='utf-8-sig')=='2D:'+car.name,'cd52cd81 did not launch game')
+    time.sleep(1.6)
+    mark.unlink()
+    run('--check')
+    run('--restore')
+    unchanged(stock,target_state)
+    transcript=log.read_text(encoding='utf-8-sig')
+    for key in (old_sha,large_sha):
+        need('MIGRATE_READY from='+key+' to='+source in transcript,'missing upgrade evidence '+key)
+    need('slot=2 slot_kind=menu' in transcript,'manager menu slot lost')
+    print('MANAGER_CD52CD81_LAUNCH_LOG_PASS',flush=True)
+    for pair,metadata in [
+            (large,receipt(large,old_sha)), (prior,receipt(prior,large_sha)),
+            (large,receipt(large,'b'*40)), (large,large_state+b'!'),
+            (large,large_state.replace(b'\n',b'\r\n')), (prior,large_state),
+            (large,old), ((large[0],prior[1]),large_state),
+            ((prior[0],large[1]),old), ((current[0],large[1]),large_state),
+            ((large[0],b'foreign'),large_state), ((b'foreign',large[1]),large_state)]:
+        reset(pair,metadata)
+        run('--install',bad=True)
+        run('--restore',bad=True)
+        unchanged(pair,metadata)
+    reset(large,large_state)
+    state.unlink()
+    run('--install',bad=True)
+    need(not state.exists() and read(root)==large and read(backup)==stock,'regenerated missing prior receipt')
+    state.write_bytes(large_state)
+    put(backup,(stock[0],large[1]))
+    run('--install',bad=True)
+    run('--restore',bad=True)
+    need(read(root)==large and state.read_bytes()==large_state and read(backup)==(stock[0],large[1]),'mutated damaged backup')
+    put(backup,stock)
+    for pair in ((large[0],stock[1]),(stock[0],large[1])):
+        reset(pair,large_state)
+        run('--launch','2d',*args,bad=True)
+        need(not mark.exists(),'launched known torn pair')
+        unchanged(pair,large_state)
+        run('--restore')
+        need(read(root)==stock and read(backup)==stock,'explicit known torn restore failed')
+    # Deny delete sharing on the host: DLL restoration will succeed first, then
+    # the host replacement must fail. Require rollback to the byte-identical
+    # previous installation and receipt and a diagnostic before safe retry.
+    kernel=ct.WinDLL('kernel32',use_last_error=True)
+    kernel.CreateFileW.restype=wt.HANDLE
+    kernel.CreateFileW.argtypes=(wt.LPCWSTR,wt.DWORD,wt.DWORD,wt.LPVOID,wt.DWORD,wt.DWORD,wt.HANDLE)
+    kernel.CloseHandle.argtypes=(wt.HANDLE,)
+    for pair,metadata in ((large,large_state),(prior,old)):
+        reset(pair,metadata)
+        lock=kernel.CreateFileW(str(root/names[1]),0x80000000,1,None,3,0,None)
+        need(lock!=ct.c_void_p(-1).value,'cannot lock prior host: '+str(ct.get_last_error()))
+        try:
+            run('--launch','2d',*args,bad=True)
+        finally:
+            kernel.CloseHandle(lock)
+        unchanged(pair,metadata)
+        need(not mark.exists(),'game started during failed migration')
+    transcript=log.read_text(encoding='utf-8-sig')
+    for key in (old_sha,large_sha):
+        need('MIGRATE_ROLLED_BACK from='+key in transcript,'missing rollback detail '+key)
+    for pair in (large,stock):
+        reset(pair,large_state)
+        run('--install')
+        run('--check')
+        unchanged(current,target_state)
+        run('--restore')
+        unchanged(stock,target_state)
+    need(log.read_text(encoding='utf-8-sig')==transcript,'logged with debug disabled')
+    need(ini.read_bytes()==b'preserve settings' and body.stat().st_size==lo*2+23,'changed INI or car')
+    need(not list(work.glob('ac-*.tmp')),'orphaned temporary file')
+    print('AC_MANAGER_MIGRATION_PASS: a8c3867 and cd52cd81, wrong receipts/pairs, rollback on locked host, restore, logs')
     print('AC_MANAGER_LARGE_PASS: GUI, slots, 2D, VR, v5/v6, wrong LOD, rollback, a8c3867 migration; no game render claim')
