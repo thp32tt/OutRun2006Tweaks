@@ -27,7 +27,7 @@ assert host.index("const XrResult endResult =") < host.index("fieldHost.StartHan
 assert 'submissionSerialAfter != submissionSerialBefore' in host
 assert 'OUTRUN_VR_FIELD_DIAG' in read("src/vr/game/field_sky_diagnostics.hpp")
 
-hostFn = host[host.index('// First gameplay request through initial XR handoff'):host.index('R23FieldHostLog() noexcept')]
+hostFn = host[host.index('// First gameplay request through initial XR handoff'):host.index('// Whole-race sky receipt.' if '// Whole-race sky receipt.' in host else 'R23FieldHostLog() noexcept')]
 cpp = r'''
 #include "src/vr/game/field_start_evidence.hpp"
 #include <cassert>

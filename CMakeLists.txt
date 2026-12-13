@@ -27,6 +27,19 @@ endif()
 
 project(outrun2006tweaks-proj)
 
+# Pin cross-process field diagnostics to the actual source tree.
+execute_process(
+	COMMAND git rev-parse --short=12 HEAD
+	WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+	OUTPUT_VARIABLE OUTRUN_VR_GIT_SHA
+	OUTPUT_STRIP_TRAILING_WHITESPACE
+	ERROR_QUIET
+)
+if(NOT OUTRUN_VR_GIT_SHA)
+	set(OUTRUN_VR_GIT_SHA "unknown")
+endif()
+add_compile_definitions(OUTRUN_VR_BUILD_SHA="${OUTRUN_VR_GIT_SHA}")
+
 set_source_files_properties(src/hooks_wheel_ffb.cpp PROPERTIES HEADER_FILE_ONLY TRUE)
 # R33/R14 keep the validated R32/R31/R30/R29/R26/R23/R22/R21/R20/R13/R9/R12
 # implementation chains intact and compile only the final game/stereo/Ex wrapper
@@ -449,18 +462,6 @@ target_include_directories(spdlog PUBLIC
 	"external/spdlog/include"
 )
 
-# Build identity used by VR cross-process diagnostics.
-execute_process(
-	COMMAND git rev-parse --short=12 HEAD
-	WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-	OUTPUT_VARIABLE OUTRUN_VR_GIT_SHA
-	OUTPUT_STRIP_TRAILING_WHITESPACE
-	ERROR_QUIET
-)
-if(NOT OUTRUN_VR_GIT_SHA)
-	set(OUTRUN_VR_GIT_SHA "unknown")
-endif()
-
 # Target: outrun2006tweaks
 set(outrun2006tweaks_SOURCES
 	OutRun2006Tweaks.ini
@@ -693,7 +694,6 @@ target_compile_definitions(outrun2006tweaks PUBLIC
 	_SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING
 	_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR
 	DIRECTINPUT_VERSION=0x0800
-	OUTRUN_VR_BUILD_SHA="${OUTRUN_VR_GIT_SHA}"
 )
 
 target_compile_features(outrun2006tweaks PUBLIC

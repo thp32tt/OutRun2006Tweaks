@@ -98,6 +98,31 @@ namespace
                 if(++startHandoffRows%8u==0u)sink.flush();
             } catch(...) { startHandoffRows=384u; }
         }
+        // Whole-race sky receipt. Independent of both START/pose budgets.
+        // Only a successful serial advance may claim the frame/layer; the
+        // exported LastSubmitted values can otherwise still name an older one.
+        unsigned skyReceiptRows=0, skyTail=0;
+        bool SkySinkReady() const noexcept { return sink.is_open() && sink.good(); }
+        void SkyReceipt(std::uint32_t mode,bool gameplay,std::uint64_t predicted,
+            std::uint64_t hostSequence,unsigned shouldRender,bool receipt,
+            std::uint32_t id,std::uint32_t kind,bool layer,const char* route,int result) noexcept
+        {
+            constexpr unsigned MaxRows=54000, Tail=96;
+            if(skyReceiptRows>=MaxRows || !SkySinkReady())return;
+            const bool inRace=gameplay || (mode>=13u && mode<=16u) ||
+                (mode>=19u && mode<=21u);
+            if(inRace)skyTail=Tail;
+            else if(!skyTail)return;
+            else --skyTail;
+            try {
+                sink << GetTickCount64() << "\tsky_receipt\t" << mode << '\t'
+                     << predicted << '\t' << hostSequence << '\t' << shouldRender << '\t'
+                     << receipt << '\t' << (receipt?id:0u) << '\t'
+                     << (receipt?kind:0u) << '\t' << (receipt&&layer) << '\t'
+                     << route << '\t' << result << '\n';
+                if(++skyReceiptRows%32u==0u || !skyTail || skyReceiptRows==MaxRows)sink.flush();
+            } catch(...) { skyReceiptRows=MaxRows; }
+        }
         R23FieldHostLog() noexcept
         {
             try
@@ -5030,6 +5055,13 @@ int main(int argc, char** argv)
                 actualSubmittedLayer && OutRunVrFinalTest::LastSubmittedInLocal &&
                 finalLayerKind == actualFinalLayerKind;
             theaterCenter.Finish(primaryTheaterReceipt);
+            if (fieldHost.SkySinkReady())
+                fieldHost.SkyReceipt(shared.GameState(),
+                    requestedPresentation == OutRunVR::PresentationGameplay,
+                    fs.predictedDisplayTime,hostSequence,fs.shouldRender,
+                    endResult == XR_SUCCESS && submissionSerialAfter == submissionSerialBefore + 1,
+                    actualSubmittedFrameId,actualSubmittedSourceKind,actualSubmittedLayer,
+                    actualFinalLayerKind,static_cast<int>(endResult));
             if (fieldHost)
             {
                 if (theaterSampled || theaterBlocked != theaterWaiting)

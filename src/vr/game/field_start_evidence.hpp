@@ -3,8 +3,8 @@
 #include <cstdint>
 #include <cstdio>
 
-// A single diagnostic window, armed by 4521C0 START, not the menu's early
-// current_mode. No D3D queries, native object ownership, heap or per-draw I/O.
+// Bounded diagnostic windows, armed by the original 4521C0 START, not
+// the menu mode. No D3D queries, native object ownership, heap or per-draw I/O.
 // The renderer and its producer already share a thread-local PMT queue.
 namespace OutRunVR::FieldSky
 {
@@ -21,19 +21,42 @@ namespace OutRunVR::FieldSky
         static constexpr unsigned Limit=320;
         bool armed=false;
         unsigned frames=0;
+        unsigned lateTick=0, lateRows=0, lateBurst=0, terminalRows=0;
+        unsigned previousMode=0xffffffffu, previousPhase=0, sourcePhase=0;
+        bool sourceSeen=false, terminalWindow=false;
         char batch[4096]{};
         std::size_t used=0;
+
+        static constexpr unsigned LateLimit=2048, TerminalLimit=384, Burst=96;
+        static bool RaceMode(unsigned m) noexcept
+        {
+            return (m>=13u && m<=16u) || (m>=19u && m<=21u);
+        }
+        bool SampleLate() const noexcept
+        {
+            if(terminalWindow && lateBurst) return terminalRows<TerminalLimit;
+            return lateRows<LateLimit && (lateBurst ||
+                (previousMode==16u && lateTick%240u<8u));
+        }
 
         static void Mix(unsigned& key, unsigned value) noexcept
         {
             key=(key^value)*16777619u;
         }
     public:
-        bool Active() const noexcept { return armed && frames<Limit; }
+        bool Active() const noexcept { return armed && (frames<Limit || SampleLate()); }
         void Source(unsigned mode,unsigned phase,unsigned a,unsigned b,unsigned c,
                     unsigned d,unsigned e,unsigned f) noexcept
         {
             if(mode==13) armed=true;
+            if(armed) {
+                if(mode>=19u && mode<=21u)terminalWindow=true;
+                if(frames>=Limit && (mode!=previousMode ||
+                    (phase==3u && previousPhase!=3u)))
+                    lateBurst=Burst;
+                sourcePhase|=phase;
+                sourceSeen=true;
+            }
             if(!Active())return;
             ++x.sources;
             x.phases|=phase;
@@ -103,7 +126,30 @@ namespace OutRunVR::FieldSky
                     bool eligible,bool direct,bool deferred,bool held,
                     const char* build,Flush flush) noexcept
         {
-            if(!Active())return;
+            if(!armed)return;
+            const bool startup=frames<Limit;
+            if(!startup) {
+                // Includes GOAL exits with no sky producer on that frame.
+                if(mode>=19u && mode<=21u) terminalWindow=true;
+                else if(RaceMode(mode)) terminalWindow=false;
+                if(mode!=previousMode && (RaceMode(mode) || RaceMode(previousMode)))
+                    lateBurst=Burst;
+            }
+            const bool emit=Active();
+            const bool terminal=!startup && terminalWindow && lateBurst;
+            previousMode=mode;
+            previousPhase=sourceSeen?sourcePhase:0;
+            sourcePhase=0;
+            sourceSeen=false;
+            if(!startup) {
+                ++lateTick;
+                if(lateBurst)--lateBurst;
+            }
+            if(!emit) {
+                if(used) { flush(batch,used); used=0; }
+                x={};
+                return;
+            }
             const int n=std::snprintf(batch+used,sizeof(batch)-used,
                 "tick=%llu sky_start epoch=%llu mode=%u pending=%u published=%u pose=%u/%u "
                 "src=%u phase=%u mask=%u/%u drop=%u/%u plans=%u "
@@ -119,7 +165,8 @@ namespace OutRunVR::FieldSky
             if(n>0 && static_cast<std::size_t>(n)<sizeof(batch)-used)
                 used+=static_cast<std::size_t>(n);
             x={};
-            if((++frames%8u)==0u) {
+            const unsigned logged=startup ? ++frames : (terminal ? ++terminalRows : ++lateRows);
+            if((logged%8u)==0u || (!startup && !lateBurst && lateTick%240u==8u)) {
                 if(used)flush(batch,used);
                 used=0;
             }

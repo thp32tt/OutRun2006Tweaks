@@ -998,7 +998,7 @@ namespace OutRunVRStereo
             // the legacy R7 PresentDest is bypassed. Keep sky diagnosis
             // after the actual R9 stereo publish and before frame flags
             // reset, or SkyProbe=true records exactly zero samples.
-            if(OutRunVR::FieldSky::Enabled() && OutRunVR::FieldSky::StartTrace.Active()) {
+            if(OutRunVR::FieldSky::Enabled()) {
                 const unsigned mode=Game::current_mode ?
                     static_cast<unsigned>(*Game::current_mode) : 0xffffffffu;
                 OutRunVR::FieldSky::StartTrace.Finish(GetTickCount64(),PresentEpoch,mode,

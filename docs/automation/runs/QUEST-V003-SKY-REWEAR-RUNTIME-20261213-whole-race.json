@@ -1,0 +1,14 @@
+{
+  "TASK_ID": "QUEST-V003-SKY-REWEAR-RUNTIME-20261213",
+  "key": "QUEST-V003-SKY-TRANSITION-FLICKER-20261211",
+  "base": "678472792bb6d2a5c97481cb5c536846a0a9f0f1",
+  "branch": "vr-quest-cockpit-v2-dec14-sky-whole-race",
+  "lane": "R26+HUD and final OpenXR submission; no renderer or protocol policy change",
+  "checkpoint": "C2/C3",
+  "evidence": "On the prior d127fce field run, the receipts correlate 202 fresh direct submissions to the observed game windows (103 START, 99 GAME); 48 have all four sky draws flat (24 START, 24 GAME). The observed period-four classification drift has a compiled correction in the base; this run cannot confirm base optics. The old game build stamp says unknown: launcher and host identify it, so the join cannot independently establish both binary identities. cmkr regenerates the game CMake file from a manifest that did not carry the stamp.",
+  "structuralReview": "Trace original 4521C0 two sky source records/group coverage, exact deferred PMT ownership, R26 shader/pose/epoch veto, R7 per-eye WVP and draw/restore, R9 completed visible publication, and host fresh successful final XR submission. No proven causal late race defect beyond the already addressed START/GAME cadence. No unsupported changes to alpha fades, glow, transport ACK policy, HUD, or public v0.03.",
+  "change": "Preserve the native startup probe and add bounded whole-race bursts for crossfade/phase edges and sparse non-aliasing steady-state samples; keep a GOAL/TIMEUP/return reserve. Record independent final host receipts without copying stale layer IDs on unsuccessful submission. Restore source identity in the cmkr source manifest and validate both PE files contain the exact commit abbreviation before packaging.",
+  "AUTOMATION_VALIDATION": "Portable production-boundary fixture first failed after the START sample cap and without the source identity in cmake.toml. New and existing local fixtures exercise late windows, queue/route policy, ownership and receipts. Exact Windows Actions pending.",
+  "RUNTIME_VALIDATION": "UNTESTED",
+  "nextAction": "Verify exact Windows game+host+package/launcher runs. Only then deliver. Compare both logs from one normal-exit Quest/VDXR race (START, stage crossfade, GOAL/return). Investigate the first positively identified divergent physical draw or missing receipt; do not label optics fixed from mock or old logs."
+}
