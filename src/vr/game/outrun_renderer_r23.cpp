@@ -577,6 +577,53 @@ namespace OutRunVRRenderer
         return true;
     }
 
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+    // First 0x10 veto of a sampled frame only. These independent facts are
+    // observations, not authority to bind a VS or substitute a matrix. No
+    // device queries, setters, pointer values or matrix data in the log.
+    unsigned InspectR26SkySource(IDirect3DDevice9* device,
+        std::uintptr_t shader, std::uint64_t serial) noexcept
+    {
+        using namespace OutRunVR::GameSemantic;
+        unsigned facts = 0;
+        const auto command = CapturePhysicalDrawCommand();
+        if (LastGameWvpWriteValid && LastGameWvpWriteSerial)
+        {
+            facts |= 0x10u;
+            if (LatchedPoseEpoch && LastGameWvpPoseEpoch == LatchedPoseEpoch)
+                facts |= 0x20u;
+            if (LastGameWvpSemanticScope == RenderScope::WorldSky &&
+                LastGameWvpProducerToken == command.producer &&
+                LastGameWvpQueueNode == command.queueNode &&
+                LastGameWvpQueueNodeEpoch == command.queueEpoch)
+                facts |= 0x40u;
+            if (LastGameWvpShaderIdentity == shader) facts |= 0x80u;
+            if (LastGameWvpShaderSerial == serial) facts |= 0x100u;
+            if (!std::memcmp(LastGameWvpWrite, LastRawGameWvpWrite, sizeof(LastGameWvpWrite)))
+                facts |= 0x200u;
+        }
+        const bool stock = R28StockDevice == device && !R28StockDepth &&
+            R28RawWvpComplete();
+        if (stock) facts |= 0x400u;
+        if (LatchedHeadInverseValid && LatchedPoseSequence &&
+            RendererInjectionAllowed.load(std::memory_order_acquire))
+            facts |= 0x800u;
+        D3DMATRIX view{}, projection{}, worldView{};
+        if (RendererGlobalsChecked && RendererGlobalsValid &&
+            ReadRendererMatrices(view, projection, worldView, false))
+        {
+            const auto expected = MultiplyMatrix(worldView, projection);
+            if (stock && MatrixNear(R28RawWvp, expected, true, WvpVerifyAbsoluteEpsilon))
+                facts |= 0x1000u;
+            if ((facts & 0x10u) && MatrixNear(LastRawGameWvpWrite, expected,
+                    true, WvpVerifyAbsoluteEpsilon))
+                facts |= 0x2000u;
+            facts |= 0x4000u;
+        }
+        return facts;
+    }
+#endif
+
     bool R28PerspectiveWorldSemantic() noexcept
     {
         float projectionM34 = 0.0f;

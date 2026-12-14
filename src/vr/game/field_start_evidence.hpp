@@ -21,7 +21,7 @@ namespace OutRunVR::FieldSky
             unsigned pose=0, left=0, right=0, attempted=0, restored=0;
             unsigned sourceKey=0, routeKey=0, skyKeeps=0, skyVeto=0;
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
-            unsigned why=0;
+            unsigned why=0, wvp=0;
 #endif
         } x;
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
@@ -141,6 +141,13 @@ namespace OutRunVR::FieldSky
             if(route)for(const char* p=route;*p;++p)
                 Mix(x.routeKey,static_cast<unsigned char>(*p));
         }
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+        bool WantsWvp() const noexcept
+        {
+            return Active() && (frames<Limit || lateBurst) && !x.wvp;
+        }
+        void NoteWvp(unsigned value) noexcept { if(WantsWvp())x.wvp=value; }
+#endif
         void SkyMask(unsigned veto) noexcept
         {
             if(!Active())return;
@@ -200,7 +207,7 @@ namespace OutRunVR::FieldSky
             if(n>0 && static_cast<std::size_t>(n)<sizeof(batch)-used) {
                 used+=static_cast<std::size_t>(n);
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
-                if(flatWindow)notes.Queue(used,x.why);
+                if(flatWindow)notes.Queue(used,x.why,x.wvp);
 #endif
             }
             x={};

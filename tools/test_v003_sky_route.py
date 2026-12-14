@@ -89,6 +89,7 @@ namespace spdlog {void info(const char*){}}
 namespace OutRunVRRenderer {
 struct LatchedStereoFrame{unsigned poseSequence=7746; bool valid=true;};
 bool R28PerspectiveWorldSemantic(){return fault!=BadSemantic;}
+unsigned InspectR26SkySource(IDirect3DDevice9*,std::uintptr_t,std::uint64_t){return 0;}
 bool GetLatchedStereoFrame(LatchedStereoFrame& s){s.poseSequence=fault==PoseMismatch?20:7746;return fault!=MissingPose;}
 bool GetLastVerifiedWvp(float*,unsigned& g,unsigned& p,std::uintptr_t& s,std::uint64_t& k){
     // Simulate a stamp change between R28's matching-epoch rejection and R26.
@@ -461,3 +462,4 @@ if __name__ == '__main__':
     # The field serializer equivalence probe uses a Linux mock of Win32 I/O.
     if sys.platform == "linux":
         subprocess.run([sys.executable, str(root/"tools/test_v003_sky_nonworld.py")], check=True)
+        subprocess.run([sys.executable, str(root/"tools/test_v003_sky_wvp.py")], check=True)

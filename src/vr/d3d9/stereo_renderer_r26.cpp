@@ -23,6 +23,10 @@ namespace OutRunVRRenderer
     bool GetR28VerifiedProjection(float outProjection[16],
         std::uint32_t& generation, std::uint32_t& poseSequence) noexcept;
     bool R28PerspectiveWorldSemantic() noexcept;
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+    unsigned InspectR26SkySource(IDirect3DDevice9* device,
+        std::uintptr_t shader, std::uint64_t serial) noexcept;
+#endif
 }
 
 namespace OutRunVRStereo
@@ -723,10 +727,25 @@ namespace OutRunVRStereo
 
             float verified[16]{}, live[16]{}, savedProjection[16]{};
             std::uint32_t generation = 0, pose = 0, projGeneration = 0, projPose = 0;
-            if (!OutRunVRRenderer::GetLastVerifiedWvp(verified, generation, pose,
-                    verifiedShader, verifiedSerial) || !generation || !pose ||
+            const bool haveWvp = OutRunVRRenderer::GetLastVerifiedWvp(
+                verified, generation, pose, verifiedShader, verifiedSerial);
+            if (!haveWvp || !generation || !pose ||
                 shader != verifiedShader || serial != verifiedSerial)
+            {
+                // Preserve the original veto, R13 mask and R7 fallback. Keep
+                // the first failing source distinct from a frame-wide OR.
+                if (OutRunVR::FieldSky::Enabled() &&
+                    OutRunVR::FieldSky::StartTrace.WantsWvp())
+                {
+                    const unsigned why = !haveWvp ? 1u :
+                        ((shader != verifiedShader ? 2u : 0u) |
+                         (serial != verifiedSerial ? 4u : 0u) |
+                         (!generation || !pose ? 8u : 0u));
+                    OutRunVR::FieldSky::StartTrace.NoteWvp(why |
+                        OutRunVRRenderer::InspectR26SkySource(device, shader, serial));
+                }
                 return 16u;
+            }
             OutRunVRRenderer::LatchedStereoFrame stereo{};
             if (!OutRunVRRenderer::GetLatchedStereoFrame(stereo) ||
                 stereo.poseSequence != pose ||
