@@ -1,0 +1,43 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "4e0b7ab61a7d898ea782750b77c647ab11b328c7",
+  "queue": "Q227",
+  "issue": "IGR-035",
+  "sprite": 1028,
+  "label_ko": "프로",
+  "candidate_dds_sha256": "6e7de869c9fa0a32b09a7559ee78198dc557e687e966c31c8477136d33a6ec54",
+  "independent_receipt_sha256": "521f91474fc3d6cff42547101790e0e043e3abd7bc6d6063296346af828aa5ea",
+  "producer_erratum_sha256": "9a06f96d1752b25c76f48e5f39cdad93ac4999567644502d6db000389b88e9f9",
+  "verification": {
+    "scope": "C1_STATIC_PASS: one existing label only",
+    "changed_pixels": 17124,
+    "other_uv_cells_unchanged": 36,
+    "previous_sprite_1031_unchanged": true,
+    "uv_padding_left_top_right_bottom": [
+      5,
+      16,
+      1094,
+      8
+    ],
+    "backgrounds": [
+      "black",
+      "white",
+      "gray"
+    ],
+    "inspected_scale_percent": [
+      100,
+      75,
+      50
+    ],
+    "original_blank_to_new_glyph_pixels": 2519,
+    "erratum": "The preserved producer record counted 3459 already-transparent interim pixels, not original-blank pixels."
+  },
+  "issue_status": "OPEN",
+  "remaining": [
+    "whole DDS",
+    "consistent lettering style",
+    "contrast in game"
+  ],
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
