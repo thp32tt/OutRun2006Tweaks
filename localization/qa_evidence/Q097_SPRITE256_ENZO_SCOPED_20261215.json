@@ -1,0 +1,21 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "5dc3fdcec87adf3f10ce2ed5b9c300de8dd39694",
+  "queue": "Q097",
+  "sprite": 256,
+  "label": "Enzo Ferrari",
+  "candidate_sha256": "e184ae1422bea165a6416e9b31cd225b0c66ee314db47d9b675e1eb082d2fa7d",
+  "c1_receipt_sha256": "5da7c382bda18b3ff0c16b1a78bde399f7c6b8ee7f08c4a731b8ce7ffd292a83",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "PC #256 original vehicle title restored pixel-exact, replacing misrouted Korean text. Independent of #260 2P candidate.",
+  "changed_pixels": 40920,
+  "matched_original_region_pixels": 73920,
+  "preserved_neighbor_uvs": 35,
+  "preserved_approved_engine_caption_location": 261,
+  "unrelated_261_existing_clip": "HOLD",
+  "new_translation_rows": 0,
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
