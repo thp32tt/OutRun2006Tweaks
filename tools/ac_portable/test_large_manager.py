@@ -312,14 +312,16 @@ class Child {
     kernel.CreateFileW.restype=wt.HANDLE
     kernel.CreateFileW.argtypes=(wt.LPCWSTR,wt.DWORD,wt.DWORD,wt.LPVOID,wt.DWORD,wt.DWORD,wt.HANDLE)
     kernel.CloseHandle.argtypes=(wt.HANDLE,)
-    for pair,metadata in ((large,large_state),(prior,old),(slot,slot_state),(visual,visual_state),(scene,scene_state)):
-        reset(pair,metadata)
-        lock=kernel.CreateFileW(str(root/names[1]),0x80000000,1,None,3,0,None)
-        need(lock!=ct.c_void_p(-1).value,'cannot lock prior host: '+str(ct.get_last_error()))
+    def reject_locked(index,*command):
+        lock=kernel.CreateFileW(str(root/names[index]),0x80000000,1,None,3,0,None)
+        need(lock!=ct.c_void_p(-1).value,'cannot lock '+names[index]+': '+str(ct.get_last_error()))
         try:
-            run('--launch','2d',*args,bad=True)
+            run(*command,bad=True)
         finally:
             kernel.CloseHandle(lock)
+    for pair,metadata in ((large,large_state),(prior,old),(slot,slot_state),(visual,visual_state),(scene,scene_state)):
+        reset(pair,metadata)
+        reject_locked(1,'--launch','2d',*args)
         unchanged(pair,metadata)
         need(not mark.exists(),'game started during failed migration')
     transcript=log.read_text(encoding='utf-8-sig')
@@ -334,6 +336,36 @@ class Child {
         run('--restore')
         unchanged(stock,target_state)
     need(log.read_text(encoding='utf-8-sig')==transcript,'logged with debug disabled')
+    # A current installation uses Patch(), not UpgradeKnown(). Losing delete
+    # sharing on the host after the DLL swap must leave a complete pair, in
+    # both directions. The next launch must not require a manual repair.
+    for verb,pair in (('--restore',current),('--install',stock)):
+        for i in (0,1):
+            reset(pair,target_state)
+            reject_locked(i,verb)
+            unchanged(pair,target_state)
+            need(not mark.exists(),'game started during failed swap')
+            if verb=='--restore': run('--check')
+            run(verb)
+            unchanged(stock if verb=='--restore' else current,target_state)
+    need(log.read_text(encoding='utf-8-sig')==transcript,'logged silent restore or install')
+    # Repeat the user path: a working 2D session, a refused restore, then VR
+    # using the same copy and receipt. One child and one host, no stale markers.
+    run('--launch','2d',*args)
+    time.sleep(1.6)
+    need(mark.read_text(encoding='utf-8-sig')=='2D:'+car.name,'2D retry failed')
+    mark.unlink()
+    host_mark=root/(names[1]+'.probe')
+    host_mark.unlink(missing_ok=True)
+    reject_locked(1,'--restore')
+    unchanged(current,target_state)
+    run('--launch','vr',*args)
+    need(mark.read_text(encoding='utf-8-sig')=='VR:'+car.name and host_mark.read_text(encoding='utf-8-sig')=='VR:-',
+         '2D to VR retry after restore refusal failed')
+    time.sleep(5)
+    run('--restore')
+    unchanged(stock,target_state)
+    print('AC_MANAGER_CURRENT_SWAP_ROLLBACK_PASS: locked DLL and host, restore/install, 2D to VR retry',flush=True)
     need(ini.read_bytes()==b'preserve settings' and body.stat().st_size==lo*2+23,'changed INI or car')
     need(not list(work.glob('ac-*.tmp')),'orphaned temporary file')
     print('AC_MANAGER_MIGRATION_PASS: a8c3867, cd52cd81, 22233dda, f8f84811 and 505e741d, partial extraction, wrong receipts/pairs, rollback on locked host, restore, logs')

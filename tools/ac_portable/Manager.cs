@@ -234,6 +234,11 @@ internal static class Kit {
                 var current=Pair(Root);
                 Require(Enumerable.Range(0,2).All(i=>current[i]==prev[i] || current[i]==Build.Pair[i]),"파일이 외부에서 변경됐습니다.");
                 if(install && !current.SequenceEqual(prev))ChangePair(prev,false,current);
+                // A failed restore can replace the DLL before a locked host
+                // refuses the swap. Rebuild only an intact pre-restore pair,
+                // never a torn input. ChangePair checks both embedded hashes.
+                if(!install && after && !current.SequenceEqual(Build.Pair))
+                    ChangePair(prev,true,current);
             } catch(Exception undo) {
                 throw new IOException("백업을 보관하세요. 게임을 실행하지 말고 '이전 버전 복원'을 누르세요. "+undo.Message+" / "+original.Message);
             }
