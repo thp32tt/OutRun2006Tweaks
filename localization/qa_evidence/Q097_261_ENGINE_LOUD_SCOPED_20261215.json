@@ -1,0 +1,36 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "queue": "Q097",
+  "sprites": [
+    261
+  ],
+  "label_ko": "엔진음 크게",
+  "candidate_sha256": "39f4abc3c6addfce2bf00ce235205da824219c9d069d92353c54a5e8dc82d703",
+  "parent_dds_sha256": "fb745f07b4eb0d976148514f86600ab88abb90ea88ddfc2cc3b5486166364f67",
+  "production_receipt_sha256": "ccdcc39e2140aaf38dd4d28f72e48b3f662f61162b5a818b64522de738976201",
+  "c1_receipt_sha256": "3de654f14dfceb39321b340f1627bbcc0ce0c55a23bee7661e8be3011cbfd680",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "One PC caption and restoration of its OEM banner only; 50/75/100% legibility.",
+  "changed_rgba_pixels": 30431,
+  "removed_english_pixels": 7337,
+  "unchanged_other_uvs": 35,
+  "preserved_sprites": [
+    254,
+    256,
+    260
+  ],
+  "neighbor_guard_exception": {
+    "count": 247,
+    "original_transparent": true,
+    "guard_only_sprites": [
+      252,
+      253
+    ],
+    "raw_mask_sha256": "708b20845f0f3c018587ef738c7ab5771b7bbc2065664bf7fabbdf15f4666c92"
+  },
+  "minor_style_difference": "Korean strokes are heavier; caption reads without clipping.",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
