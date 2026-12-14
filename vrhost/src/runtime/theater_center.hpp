@@ -15,21 +15,15 @@ namespace OutRunVrTheaterCenter
             (state >= 0x1fu && state <= 0x24u);
     }
 
-    // Keep the HMD's actual sight line. Remove roll around that line so
-    // a head tilt during loading doesn't permanently tilt the picture.
-    inline bool Upright(XrPosef& head) noexcept
+    // Given a validated LOCAL pose, keep the viewer's heading and eye
+    // height. A tilted HMD must not pitch the screen or lift its center.
+    inline bool LevelHeading(XrPosef& head) noexcept
     {
-        using namespace OutRunVrR26RecenterHardening;
-        if (!NormalizeRigidPose(head)) return false;
         const auto f = OutRunVrR26RecenterHardening::RotateVector(head.orientation, {0.f,0.f,-1.f});
-        const float horizontal = std::sqrt(f.x*f.x + f.z*f.z);
-        if (horizontal < 1.e-4f) return false;
-        const float yaw = .5f * std::atan2(-f.x, -f.z);
-        const float pitch = .5f * std::atan2(f.y, horizontal);
-        const float x = std::sin(pitch), y = std::sin(yaw);
-        const float cx = std::cos(pitch), cy = std::cos(yaw);
-        head.orientation = {x*cy, y*cx, -x*y, cx*cy};
-        return NormalizeRigidPose(head);
+        if (f.x*f.x + f.z*f.z < 1.e-8f) return false;
+        const float halfYaw = .5f * std::atan2(-f.x, -f.z);
+        head.orientation = {0.f, std::sin(halfYaw), 0.f, std::cos(halfYaw)};
+        return true;
     }
 
     inline XrPosef Plane(XrPosef head, float meters) noexcept
@@ -78,17 +72,22 @@ namespace OutRunVrTheaterCenter
                 valid = proposed = false;
                 pending = true;
             }
-            if (!ready || !local || !Upright(head)) return false;
-            if (explicitRequest) pending = false; // never override a completed F10
-            candidate = pending && liveMenu;
-            if (!valid || (candidate && !proposed))
+            if (!ready || !local ||
+                !OutRunVrR26RecenterHardening::NormalizeRigidPose(head)) return false;
+            const bool propose = pending && liveMenu && !explicitRequest;
+            if (!valid || (propose && !proposed))
             {
+                // Looking straight up/down gives no heading. Reuse only a
+                // valid same-LOCAL plane and retry the live claim later.
+                if (!LevelHeading(head)) return valid;
                 space = local;
                 generation = gen;
                 center = head;
-                proposed = candidate;
+                proposed = propose;
                 sampled = valid = true;
             }
+            if (explicitRequest) pending = false; // never override a completed F10
+            candidate = propose;
             return true;
         }
 

@@ -168,6 +168,60 @@ int main(int argc,char** argv){
    return 0;
  }
 
+
+ // Exercise the live gate with synthetic pitch/roll and nonzero yaw. Test
+ // both distances at the source eye height, not just the quad's orientation.
+ if(mode<0) {
+   const auto level=[&](float yaw,float eyeY){
+     const auto& p=compositor.theaterAnchor_;
+     const auto& r=FallbackAnchor;
+     for(const auto* plane:{&p,&r}){
+       const auto f=RotateVector(plane->orientation,{0,0,-1});
+       const auto up=RotateVector(plane->orientation,{0,1,0});
+       const float d=plane==&p?1.f:1.5f;
+       if(std::abs(f.x+std::sin(yaw))>1.e-5f || std::abs(f.y)>1.e-5f ||
+          std::abs(f.z+std::cos(yaw))>1.e-5f || std::abs(up.y-1.f)>1.e-5f ||
+          std::abs(plane->position.x-(.2f-d*std::sin(yaw)))>1.e-5f ||
+          std::abs(plane->position.y-eyeY)>1.e-5f ||
+          std::abs(plane->position.z-(.3f-d*std::cos(yaw)))>1.e-5f)return false;
+     }
+     return true;
+   };
+   if(mode>=-4){
+     const float yaw=mode==-1?0.f:.24f,pitch=mode==-2?-.17f:.225f,roll=-.055f;
+     const float x=std::sin(.5f*pitch),y=std::sin(.5f*yaw),z=std::sin(.5f*roll);
+     const float a=std::cos(.5f*pitch),b=std::cos(.5f*yaw),c=std::cos(.5f*roll);
+     head.pose.orientation={x*b*c+a*y*z,a*y*c-x*b*z,a*b*z-x*y*c,a*b*c+x*y*z};
+     if(mode==-1)capture.available=false; // boot fallback
+     if(mode==-2){theaterCenter.Enter(true);clientGameState=0x22;} // return
+     if(mode==-3){PendingGameRequestId=7;PendingGameTargetGeneration=3;}
+     update();CHECK(!theaterBlocked&&theaterSampled&&level(yaw,.1f));
+     CHECK(theaterCandidate==(mode==-2||mode==-4));
+     theaterCenter.Finish(mode!=-1);
+     PendingGameRequestId=0;PendingGameTargetGeneration=0;
+     capture.available=true;head.pose.position.y=.25f;head.pose.orientation={0,0,0,1};
+     update();CHECK(!theaterBlocked&&theaterSampled==(mode==-1));
+     CHECK(mode==-1?level(0.f,.25f):level(yaw,.1f));
+     return 0;
+   }
+   capture.fresh=mode!=-5;
+   update();CHECK(!theaterBlocked&&theaterSampled);
+   theaterCenter.Finish(true);
+   capture.fresh=true;
+   head.pose.position.y=.7f;
+   head.pose.orientation={-.70710678f,0,0,.70710678f}; // no horizontal heading
+   if(mode==-7)++ApplicationSpaceGeneration;
+   if(mode==-8)head.pose.orientation={0,0,0,0};
+   update();CHECK(theaterBlocked==(mode==-7||mode==-8));
+   CHECK(!theaterSampled&&!theaterCandidate);
+   if(!theaterBlocked)CHECK(level(0.f,.1f));
+   theaterCenter.Finish(!theaterBlocked);
+   head.pose.orientation={0,0,0,1};update();
+   const bool retry=mode==-5||mode==-7;
+   CHECK(!theaterBlocked&&theaterSampled==retry&&theaterCandidate==retry);
+   CHECK(level(0.f,retry?.7f:.1f));
+   return 0;
+ }
  switch(mode) {
  case 0: state=2;break; // actual READY before FOCUSED
  case 1: head.locationFlags=3;break;case 2:vs.viewStateFlags=3;break;
@@ -196,12 +250,17 @@ int main(int argc,char** argv){
      auto q=XrQuaternionf{d(rand),d(rand),d(rand),d(rand)};
      float k=1.f/std::sqrt(q.x*q.x+q.y*q.y+q.z*q.z+q.w*q.w);
      XrPosef a{{q.x*k,q.y*k,q.z*k,q.w*k},{d(rand),d(rand),d(rand)}};
-     const auto f=RotateVector(a.orientation,{0,0,-1});
-     CHECK(Upright(a));const auto p=Plane(a,1);
+     auto expected=a; CHECK(NormalizeRigidPose(expected));
+     const auto f=RotateVector(expected.orientation,{0,0,-1});
+     const float h=std::sqrt(f.x*f.x+f.z*f.z);
+     Latch latch;
+     CHECK(latch.Prepare(10,3,true,true,false,true,a));
+     const auto p=Plane(latch.center,1);
      CHECK(std::abs(RotateVector(p.orientation,{1,0,0}).y)<1.e-5f);
-     CHECK(std::abs(p.position.x-a.position.x-f.x)<1.e-5f);
-     CHECK(std::abs(p.position.y-a.position.y-f.y)<1.e-5f);
-     CHECK(std::abs(p.position.z-a.position.z-f.z)<1.e-5f);
+     CHECK(std::abs(RotateVector(p.orientation,{0,1,0}).y-1.f)<1.e-5f);
+     CHECK(std::abs(p.position.x-a.position.x-f.x/h)<1.e-5f);
+     CHECK(p.position.y==a.position.y);
+     CHECK(std::abs(p.position.z-a.position.z-f.z/h)<1.e-5f);
    }
    return 0;
  }
@@ -251,8 +310,8 @@ int main(int argc,char** argv){
  return 0;
 }
 """
-cpp(code,range(54))
-print('PASS: real host theater gate, 54 routes, 20k rigid poses, LOCAL plane and fallback, F10, startup, game exit and delayed fresh menu on re-wear, reset markers and race tail')
+cpp(code,range(-8,54))
+print('PASS: real host theater gate, 62 routes, 20k level LOCAL headings, LOCAL plane and fallback, F10, startup, game exit and delayed fresh menu on re-wear, reset markers and race tail')
 
 # A proposed anchor can survive a failed primary render. The successful
 # retry has no new head sample and can come after both periodic traces end.
