@@ -1,0 +1,27 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "ecc08193cb6c1bb6a75e29c71af0e4113ac8008a",
+  "queue": "Q046",
+  "sprite": 189,
+  "label_ko": "라이선스 보기",
+  "candidate_sha256": "f1156b1e49d15b592ce0037eb5f46712e60fb1aaca09dc58073911d59cf71b36",
+  "c1_receipt_sha256": "0428f1e0c45aee36a74482af007a1462181d39d3e72f92a1e11227ca4c9f481d",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "Common PC #189 only; 100%, 75%, 50% diagnostic renders.",
+  "changed_pixels": 9441,
+  "preserved_neighbor_uvs": 68,
+  "preserved_prior_pixels": 55630,
+  "quarter_scale": "HOLD_RUNTIME_SMALL_SCALE",
+  "separate_sprite_186": {
+    "verdict": "HOLD_PROTECTION_SEMANTICS",
+    "inherited_protection_difference": 458,
+    "all_linked_to_original_english_r": true,
+    "independent_icon_loss_established": false,
+    "new_changed_pixels": 0,
+    "restore_english_pixels": false
+  },
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
