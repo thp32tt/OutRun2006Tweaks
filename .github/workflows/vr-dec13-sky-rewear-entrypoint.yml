@@ -13,7 +13,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 8
       - name: Compare shipping R23 setter on R41 and candidate (Win32)
         if: github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame'
         shell: python
