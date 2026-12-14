@@ -1,0 +1,29 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "261d7f7dfbbd16d5324d1e9c45b0a817035a783c",
+  "queue": "Q059",
+  "issue": "PJR-019",
+  "sprite": 328,
+  "label_ko": "라이벌과 레이스!",
+  "candidate_dds_sha256": "20afaef729f828cf6989b79cdaeff98a4a50d98a886659e3f7b725ba47ac5e6a",
+  "independent_receipt_sha256": "69975cb1a7fb73e8b0230a2672c5075344f063de44d27ead964018e2455b80aa",
+  "producer_receipt_sha256": "ca071d28a9e45bf610c367bfbf2a1eec9a3b3cf68c828f56a1bab58e3c5397a5",
+  "verification": {
+    "scope": "C1_STATIC_PASS: one restored registered Korean caption",
+    "changed_pixels": 42769,
+    "outside_pixels_unchanged": 1003476,
+    "past_edited_pixels_preserved": 38445,
+    "other_uv_cells_unchanged": 9,
+    "bc3_boundary_changed_blocks": 81,
+    "bc3_boundary_changed_alpha_indices": 461,
+    "inspected_scale_percent": [
+      100,
+      75,
+      50
+    ],
+    "note": "NEXT MISSION remains out of scope. Golden glyph fill has zero dark speckles; one dark outline pixel is present in the registered artwork."
+  },
+  "issue_status": "OPEN",
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
