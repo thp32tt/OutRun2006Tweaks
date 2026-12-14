@@ -1,0 +1,22 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "7dca7bf7894b9731e9af86421e6caed15555b628",
+  "queue": "Q237",
+  "sprite": 1561,
+  "label_ko": "빠른 게임",
+  "candidate_sha256": "cf2fa7c712429af12e0244082e7ada94e5d2653431e2eec5879101fdbb16878f",
+  "c1_receipt_sha256": "c25da2155b4f7c6c27a86d32d112d0b11f66d16e0831c22faf2add41c7ea42f5",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "PC TextureIndex 128 #1561 only. 100%, 75%, 50% on black, gray and white diagnostic backgrounds.",
+  "changed_pixels": 17746,
+  "preserved_prior_pixels": 424272,
+  "preserved_neighbor_uvs": 8,
+  "excluded_adjacent_help_pixels": 1034,
+  "english_q_tail_removed": 24,
+  "small_scale_25_pct": "HOLD_RUNTIME_SMALL_SCALE",
+  "foreground_style": "HOLD_STYLE",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
