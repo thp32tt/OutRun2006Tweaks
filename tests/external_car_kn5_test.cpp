@@ -115,8 +115,10 @@ struct GaugeFixture : Fixture {
 // material on the badge. The original Fixture intentionally has a dangling
 // txMaps reference and exercises the older diffuse-only, fixed-function API.
 struct VisualFixture : GaugeFixture {
+    struct Coverage {std::uint8_t blend;bool tested;float ref;};
     explicit VisualFixture(unsigned version=6,const char* normal="Base_N.dds",
-                           const char* extra="txIgnore",bool detail=true):GaugeFixture(version) {
+                           const char* extra="txIgnore",bool detail=true,
+                           const Coverage* coverage=nullptr):GaugeFixture(version) {
         Bytes geometry(b.begin()+static_cast<std::ptrdiff_t>(root),b.end());
         set(geometry,12,6); // two further root children after the instrument cluster
         triangle(geometry,"Badge",2);
@@ -153,8 +155,11 @@ struct VisualFixture : GaugeFixture {
         slot(extra,5,"unused.dds");
         name(b,"Pane");name(b,"ksWindscreen");b.push_back(1);b.push_back(0);put(b,0);
         put(b,1);prop("ksAlphaRef",.25f);put(b,1);slot("txDiffuse",0,"inside.dds");
-        name(b,"Badge");name(b,"ksPerPixel");b.push_back(2);b.push_back(0);put(b,0);
-        put(b,1);prop("ksSpecular",.125f);put(b,1);slot("txDiffuse",0,"Car.DDS");
+        name(b,"Badge");name(b,"ksPerPixel");
+        b.push_back(coverage?coverage->blend:2);b.push_back(coverage&&coverage->tested);put(b,0);
+        put(b,coverage?2:1);prop("ksSpecular",.125f);
+        if(coverage)prop("ksAlphaRef",coverage->ref);
+        put(b,1);slot("txDiffuse",0,"Car.DDS");
         root=b.size();b.insert(b.end(),geometry.begin(),geometry.end());
     }
 };
@@ -511,6 +516,35 @@ int visualChecks(std::string& why) {
             result=bytes;return R::Found;
         };
     };
+    // Only the Badge is outside the cabin and not a gauge or transparent.
+    // Its 4x4 BC1 paint has alpha 1. A cut at 1 must not certify an exterior,
+    // even though all its triangles, the glass and the instruments upload.
+    const auto top=(std::numeric_limits<float>::max)();
+    for(auto version:{5u,6u})for(float ref:{1.f,255.f,top,std::nextafter(1.f,0.f),
+            0.f,-0.f,-1.f,-top,std::numeric_limits<float>::quiet_NaN(),
+            std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity()}){
+        for(VisualFixture::Coverage c: {VisualFixture::Coverage{2,false,ref},
+                {0,true,ref},{0,false,ref},{1,false,ref}}){
+            VisualFixture cut(version,"Base_N.dds","txIgnore",true,&c);
+            if(!std::isfinite(ref)){
+                CHECK(!parse(cut)&&why=="KN5_NONFINITE");continue;
+            }
+            const bool tested=c.tested||c.blend==2;
+            if(c.blend==1||(tested&&ref>=1.f)){
+                CHECK(!parse(cut)&&why=="KN5_NO_EXTERIOR_BODY");
+                // Never discard an otherwise valid body with a hidden decal.
+                set(cut.b,cut.root+12,7);triangle(cut.b,"VisibleBody",0);
+                CHECK(parse(cut)&&visual.meshes.size()==7);
+            }else CHECK(parse(cut));
+            const auto& badge=visual.acMaterials.at(visual.meshes.at(4).material);
+            float regs[24]{},eye[3]{};
+            CHECK(AcMaterial::PixelConstants(badge.params,eye,0,badge.blended,badge.alphaTested,regs));
+            CHECK((regs[7]==1.f)==((c.blend==1||tested)&&ref>=1.f));
+            if(ref==std::nextafter(1.f,0.f)&&tested)CHECK(regs[7]==ref);
+            Model legacy;
+            CHECK(ParseExternalKn5(cut.b.data(),cut.b.size(),legacy,why,live)&&!legacy.acVisual);
+        }
+    }
     // A selected skin can supply an absent embedded key. Only the exact name
     // may override; missing uses embedded data; a rejected/malformed override is final.
     auto skin=base;skin[128]=0xb7;

@@ -772,7 +772,12 @@ class Parser {
         }
         const bool bodyCandidate=!blended && !mirror && owner<0;
         hasOpaque|=bodyCandidate;
-        hasExterior|=bodyCandidate && !cabin;
+        // Only managed KN5 visuals use AcMaterial::PixelHlsl. Its diffuse
+        // maps are UNORM (DXT1/3/5 or ARGB32) and alpha <= c1.w is discarded.
+        // A saturated cutout can never be proof of a visible exterior. Keep
+        // the mesh and every other material intact if another body qualifies.
+        const bool clipped=overrides && mat.alphaTested && mat.params.alphaRef==1.f;
+        hasExterior|=bodyCandidate && !cabin && !clipped;
         hasWindow|=glass;
         model.vertices+=n;model.triangles+=count/3u;
         model.meshes.push_back(std::move(m));
