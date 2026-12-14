@@ -1,0 +1,661 @@
+{
+  "scope": "HOLD_EVIDENCE_ONLY_Q043_KEYBOARD_Y788_793",
+  "source_ref": "dec52a617513084bf640e6b36124ca402df404ae",
+  "source_dds_sha256": "ce5d3610eac8945d76a559bb7f7201f9b1efb409c965bd20ed0a26164ed7f356",
+  "prior_held_dds_sha256": "6d6ade59f0cd783373de62e330fd968a0072fc12ce696dae6488cfe3b2af675a",
+  "prior_c1_sha256": "1b5b705f2aa160438dc342bec4a5d2e584030d8bf8a7783015e494e7329ad401",
+  "prior_audit_sha256": "0b52559e240781a972bb16b267df37bca091c748fb41cfbb51cf0f5cadadcdfc",
+  "upstream": "Sonic-TV/OR2006Sprites",
+  "upstream_commit": "3ce344e7ed6b1b535f5e4d34c1192071ff7afbe6",
+  "metadata": [
+    {
+      "path": "Original (PC)/Original (Tweaks dumps)/spr_sprani_congrats_cvt_Exst/455717B2_512x512_atlas.json",
+      "blob": "80f304ad008da4d3ebaa88b379de1641c82f86d3",
+      "size": 2699
+    },
+    {
+      "path": "Original (PC)/Original (Tweaks dumps)/spr_sprani_congrats_cvt_Exst/4x_455717B2_512x512_atlas.json",
+      "blob": "95e98515af9d7727919d8b6019ecdcb386590d46",
+      "size": 2724
+    },
+    {
+      "path": "Original (PC)/Original (Tweaks dumps)/spr_sprani_congrats_cvt_Exst/info.xml",
+      "blob": "864394167117e26899222cb9d5ac337564e57d42",
+      "size": 2651
+    },
+    {
+      "path": "Original (PC)/Original (or2tool dumps with json atlases)/spr_sprani_congrats_cvt_Exst/texture_1_atlas.json",
+      "blob": "20ab2d073b3abe7b1d4e5f3f22dd9fee8b053af3",
+      "size": 2692
+    },
+    {
+      "path": "PSDs, XCFs, SVGs, and other Working Source Assets/Button Prompts/v02/spr_sprani_congrats_cvt_Exst/455717B2_512x512-v02.psd",
+      "blob": "378a24a765cdddc5f50e112afc6674d715f9d41b",
+      "size": 40153932
+    },
+    {
+      "path": "PSDs, XCFs, SVGs, and other Working Source Assets/Button Prompts/v02/spr_sprani_congrats_cvt_Exst/455717B2_512x512_text.svg",
+      "blob": "2398feeb0d8fa0118832249b9bc07895136ff227",
+      "size": 812524
+    },
+    {
+      "path": "Release/Keyboard/spr_sprani_congrats_cvt_Exst/455717B2_512x512.dds",
+      "blob": "92a3cb717afb6ea10aa76df23941353fd0a04148",
+      "size": 16777344
+    }
+  ],
+  "original_keyboard_blob": "92a3cb717afb6ea10aa76df23941353fd0a04148",
+  "checks": "Same upstream commit as A10; Keyboard release blob is identical to pinned HD DDS. Stock Tweaks atlas, or2tool atlas and info.xml and their 4x HD half-open mappings match. TextureIndex 1 only. Do not infer runtime sampling.",
+  "texture1_readable_xyxy": {
+    "1": [
+      0,
+      1032,
+      1016,
+      2048
+    ],
+    "2": [
+      0,
+      788,
+      1700,
+      1032
+    ],
+    "3": [
+      1700,
+      920,
+      1812,
+      1032
+    ],
+    "4": [
+      1812,
+      920,
+      1924,
+      1032
+    ],
+    "5": [
+      0,
+      560,
+      2028,
+      788
+    ],
+    "6": [
+      0,
+      352,
+      1412,
+      560
+    ],
+    "7": [
+      0,
+      252,
+      700,
+      352
+    ],
+    "8": [
+      1016,
+      1528,
+      1536,
+      2048
+    ]
+  },
+  "tail_readable_y": [
+    788,
+    794
+  ],
+  "tail_raw_y": [
+    1254,
+    1260
+  ],
+  "side_by_side": {
+    "sprite2_passed": {
+      "pixels": 794,
+      "protected": 0,
+      "a10_source_mask": 794,
+      "a10_allow": 794,
+      "a10_clean_diff_vs_source": 794,
+      "held_dds_diff_vs_source": 0,
+      "within_passed_uv": 794,
+      "outside_all_uv": 0,
+      "inside_congrats_uv": 0,
+      "dds_peak": 11,
+      "dds_histogram": [
+        0,
+        251,
+        98,
+        128,
+        45,
+        90,
+        62,
+        14,
+        17,
+        18,
+        23,
+        48,
+        0,
+        0,
+        0
+      ],
+      "psd113_manual_mask_exact": 794,
+      "psd113_manual_mask_mismatch": 0,
+      "psd113_manual_mask_zero": 0,
+      "psd112_113_pixel_alpha_exact": 0,
+      "psd112_113_pixel_alpha_zero": 0,
+      "original_rgba_sha256": "603d05d4b43045b0518c048c474c8a72ab6b9e5ee37c90b8955dc92469d30060",
+      "held_rgba_sha256": "603d05d4b43045b0518c048c474c8a72ab6b9e5ee37c90b8955dc92469d30060",
+      "manual_mask_sha256": "869e4f2dd3aa7a19ff306f9b67bbb6b2fb2e43c5a635e70fe1790b8b5b18bfc8"
+    },
+    "unassigned_padding": {
+      "pixels": 928,
+      "protected": 928,
+      "a10_source_mask": 0,
+      "a10_allow": 0,
+      "a10_clean_diff_vs_source": 0,
+      "held_dds_diff_vs_source": 0,
+      "within_passed_uv": 0,
+      "outside_all_uv": 928,
+      "inside_congrats_uv": 0,
+      "dds_peak": 14,
+      "dds_histogram": [
+        0,
+        243,
+        186,
+        161,
+        108,
+        91,
+        32,
+        50,
+        22,
+        4,
+        3,
+        5,
+        7,
+        9,
+        7
+      ],
+      "psd113_manual_mask_exact": 17,
+      "psd113_manual_mask_mismatch": 911,
+      "psd113_manual_mask_zero": 780,
+      "psd112_113_pixel_alpha_exact": 0,
+      "psd112_113_pixel_alpha_zero": 780,
+      "original_rgba_sha256": "5ddfa4dd2999c2b2dd279581707540617507d9615e657663eb6c03a4bb3ac4a9",
+      "held_rgba_sha256": "5ddfa4dd2999c2b2dd279581707540617507d9615e657663eb6c03a4bb3ac4a9",
+      "manual_mask_sha256": "41b2b1def774a2a144fc6a133a17f393ed1af6d883e3b29af2756e65f6416c2c"
+    }
+  },
+  "clusters": [
+    {
+      "xyxy": [
+        44,
+        788,
+        96,
+        792
+      ],
+      "raw_xyxy": [
+        44,
+        1256,
+        96,
+        1260
+      ],
+      "pixels": 156,
+      "protected": 0,
+      "a10_source_mask": 156,
+      "a10_allow": 156,
+      "a10_clean_diff_vs_source": 156,
+      "held_dds_diff_vs_source": 0,
+      "within_passed_uv": 156,
+      "outside_all_uv": 0,
+      "inside_congrats_uv": 0,
+      "dds_peak": 11,
+      "dds_histogram": [
+        0,
+        50,
+        18,
+        27,
+        7,
+        18,
+        13,
+        2,
+        4,
+        3,
+        5,
+        9,
+        0,
+        0,
+        0
+      ],
+      "psd113_manual_mask_exact": 156,
+      "psd113_manual_mask_mismatch": 0,
+      "psd113_manual_mask_zero": 0,
+      "psd112_113_pixel_alpha_exact": 0,
+      "psd112_113_pixel_alpha_zero": 0,
+      "original_rgba_sha256": "b8f08bbc52e53ea9953065931c572ba6f3e2c92d2f4e31575efe128b9d39e2f2",
+      "held_rgba_sha256": "b8f08bbc52e53ea9953065931c572ba6f3e2c92d2f4e31575efe128b9d39e2f2",
+      "manual_mask_sha256": "cd117388ebc7ccf69c1e5cc6fbdcecd9fba3260463d5a07701471014f0eb19e1"
+    },
+    {
+      "xyxy": [
+        170,
+        788,
+        222,
+        792
+      ],
+      "raw_xyxy": [
+        170,
+        1256,
+        222,
+        1260
+      ],
+      "pixels": 157,
+      "protected": 0,
+      "a10_source_mask": 157,
+      "a10_allow": 157,
+      "a10_clean_diff_vs_source": 157,
+      "held_dds_diff_vs_source": 0,
+      "within_passed_uv": 157,
+      "outside_all_uv": 0,
+      "inside_congrats_uv": 0,
+      "dds_peak": 11,
+      "dds_histogram": [
+        0,
+        50,
+        20,
+        25,
+        8,
+        19,
+        11,
+        3,
+        3,
+        4,
+        5,
+        9,
+        0,
+        0,
+        0
+      ],
+      "psd113_manual_mask_exact": 157,
+      "psd113_manual_mask_mismatch": 0,
+      "psd113_manual_mask_zero": 0,
+      "psd112_113_pixel_alpha_exact": 0,
+      "psd112_113_pixel_alpha_zero": 0,
+      "original_rgba_sha256": "451f73e3108537492f1b3387193695cc913380eca242d71878fc80d1d81d84fe",
+      "held_rgba_sha256": "451f73e3108537492f1b3387193695cc913380eca242d71878fc80d1d81d84fe",
+      "manual_mask_sha256": "bd1e68c27f88ac7887dfa1195671a12f2413f0964a42082473d4832385f5fc06"
+    },
+    {
+      "xyxy": [
+        462,
+        788,
+        518,
+        792
+      ],
+      "raw_xyxy": [
+        462,
+        1256,
+        518,
+        1260
+      ],
+      "pixels": 171,
+      "protected": 0,
+      "a10_source_mask": 171,
+      "a10_allow": 171,
+      "a10_clean_diff_vs_source": 171,
+      "held_dds_diff_vs_source": 0,
+      "within_passed_uv": 171,
+      "outside_all_uv": 0,
+      "inside_congrats_uv": 0,
+      "dds_peak": 11,
+      "dds_histogram": [
+        0,
+        54,
+        20,
+        26,
+        12,
+        18,
+        15,
+        3,
+        4,
+        3,
+        5,
+        11,
+        0,
+        0,
+        0
+      ],
+      "psd113_manual_mask_exact": 171,
+      "psd113_manual_mask_mismatch": 0,
+      "psd113_manual_mask_zero": 0,
+      "psd112_113_pixel_alpha_exact": 0,
+      "psd112_113_pixel_alpha_zero": 0,
+      "original_rgba_sha256": "ece58b90cd9d1be831b1bc11607d34a8b372747d694272f19c824da4e404067d",
+      "held_rgba_sha256": "ece58b90cd9d1be831b1bc11607d34a8b372747d694272f19c824da4e404067d",
+      "manual_mask_sha256": "aa9d583dcb1303503224d734139fddd349861b2f485b6c070735df1c82972196"
+    },
+    {
+      "xyxy": [
+        968,
+        788,
+        1019,
+        792
+      ],
+      "raw_xyxy": [
+        968,
+        1256,
+        1019,
+        1260
+      ],
+      "pixels": 153,
+      "protected": 0,
+      "a10_source_mask": 153,
+      "a10_allow": 153,
+      "a10_clean_diff_vs_source": 153,
+      "held_dds_diff_vs_source": 0,
+      "within_passed_uv": 153,
+      "outside_all_uv": 0,
+      "inside_congrats_uv": 0,
+      "dds_peak": 11,
+      "dds_histogram": [
+        0,
+        48,
+        19,
+        25,
+        9,
+        17,
+        12,
+        2,
+        4,
+        4,
+        4,
+        9,
+        0,
+        0,
+        0
+      ],
+      "psd113_manual_mask_exact": 153,
+      "psd113_manual_mask_mismatch": 0,
+      "psd113_manual_mask_zero": 0,
+      "psd112_113_pixel_alpha_exact": 0,
+      "psd112_113_pixel_alpha_zero": 0,
+      "original_rgba_sha256": "0d61a8731c397514284eabc3e561c5f276be9e36b8eb569211c836ac7396800c",
+      "held_rgba_sha256": "0d61a8731c397514284eabc3e561c5f276be9e36b8eb569211c836ac7396800c",
+      "manual_mask_sha256": "0dfac9ce98c62939abc5f82ac2d7383bd92adb744941758ad9dbd06df27cd96f"
+    },
+    {
+      "xyxy": [
+        1527,
+        788,
+        1579,
+        792
+      ],
+      "raw_xyxy": [
+        1527,
+        1256,
+        1579,
+        1260
+      ],
+      "pixels": 157,
+      "protected": 0,
+      "a10_source_mask": 157,
+      "a10_allow": 157,
+      "a10_clean_diff_vs_source": 157,
+      "held_dds_diff_vs_source": 0,
+      "within_passed_uv": 157,
+      "outside_all_uv": 0,
+      "inside_congrats_uv": 0,
+      "dds_peak": 11,
+      "dds_histogram": [
+        0,
+        49,
+        21,
+        25,
+        9,
+        18,
+        11,
+        4,
+        2,
+        4,
+        4,
+        10,
+        0,
+        0,
+        0
+      ],
+      "psd113_manual_mask_exact": 157,
+      "psd113_manual_mask_mismatch": 0,
+      "psd113_manual_mask_zero": 0,
+      "psd112_113_pixel_alpha_exact": 0,
+      "psd112_113_pixel_alpha_zero": 0,
+      "original_rgba_sha256": "a9c903ef20f5fd1c5444a6a78da00a10835158cbb5e74f0012cdb10ef571a28a",
+      "held_rgba_sha256": "a9c903ef20f5fd1c5444a6a78da00a10835158cbb5e74f0012cdb10ef571a28a",
+      "manual_mask_sha256": "1c70ad62fc61867c1c15a8e257dbeff5c768deed80400e305be721aedd3b46c9"
+    },
+    {
+      "xyxy": [
+        1700,
+        788,
+        1701,
+        789
+      ],
+      "raw_xyxy": [
+        1700,
+        1259,
+        1701,
+        1260
+      ],
+      "pixels": 1,
+      "protected": 1,
+      "a10_source_mask": 0,
+      "a10_allow": 0,
+      "a10_clean_diff_vs_source": 0,
+      "held_dds_diff_vs_source": 0,
+      "within_passed_uv": 0,
+      "outside_all_uv": 1,
+      "inside_congrats_uv": 0,
+      "dds_peak": 1,
+      "dds_histogram": [
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "psd113_manual_mask_exact": 0,
+      "psd113_manual_mask_mismatch": 1,
+      "psd113_manual_mask_zero": 1,
+      "psd112_113_pixel_alpha_exact": 0,
+      "psd112_113_pixel_alpha_zero": 1,
+      "original_rgba_sha256": "b40711a88c7039756fb8a73827eabe2c0fe5a0346ca7e0a104adc0fc764f528d",
+      "held_rgba_sha256": "b40711a88c7039756fb8a73827eabe2c0fe5a0346ca7e0a104adc0fc764f528d",
+      "manual_mask_sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "xyxy": [
+        1720,
+        788,
+        1792,
+        794
+      ],
+      "raw_xyxy": [
+        1720,
+        1254,
+        1792,
+        1260
+      ],
+      "pixels": 344,
+      "protected": 344,
+      "a10_source_mask": 0,
+      "a10_allow": 0,
+      "a10_clean_diff_vs_source": 0,
+      "held_dds_diff_vs_source": 0,
+      "within_passed_uv": 0,
+      "outside_all_uv": 344,
+      "inside_congrats_uv": 0,
+      "dds_peak": 8,
+      "dds_histogram": [
+        0,
+        83,
+        79,
+        64,
+        47,
+        36,
+        8,
+        21,
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "psd113_manual_mask_exact": 0,
+      "psd113_manual_mask_mismatch": 344,
+      "psd113_manual_mask_zero": 344,
+      "psd112_113_pixel_alpha_exact": 0,
+      "psd112_113_pixel_alpha_zero": 344,
+      "original_rgba_sha256": "539d6daf76d429f4b9a4aa1db3f9d066592e94c64035c4246f5532cc65ed199a",
+      "held_rgba_sha256": "539d6daf76d429f4b9a4aa1db3f9d066592e94c64035c4246f5532cc65ed199a",
+      "manual_mask_sha256": "7c7f15ed27de2f3a51d1da31356b27ea1be15370faa3caab96606e5390ebbd0e"
+    },
+    {
+      "xyxy": [
+        1806,
+        788,
+        1891,
+        793
+      ],
+      "raw_xyxy": [
+        1806,
+        1255,
+        1891,
+        1260
+      ],
+      "pixels": 334,
+      "protected": 334,
+      "a10_source_mask": 0,
+      "a10_allow": 0,
+      "a10_clean_diff_vs_source": 0,
+      "held_dds_diff_vs_source": 0,
+      "within_passed_uv": 0,
+      "outside_all_uv": 334,
+      "inside_congrats_uv": 0,
+      "dds_peak": 14,
+      "dds_histogram": [
+        0,
+        90,
+        54,
+        54,
+        23,
+        34,
+        13,
+        15,
+        16,
+        4,
+        3,
+        5,
+        7,
+        9,
+        7
+      ],
+      "psd113_manual_mask_exact": 17,
+      "psd113_manual_mask_mismatch": 317,
+      "psd113_manual_mask_zero": 186,
+      "psd112_113_pixel_alpha_exact": 0,
+      "psd112_113_pixel_alpha_zero": 186,
+      "original_rgba_sha256": "3f620ef24b5585275806444f738dc02b84a7f21e7fcd68cdd415a526b56d9407",
+      "held_rgba_sha256": "3f620ef24b5585275806444f738dc02b84a7f21e7fcd68cdd415a526b56d9407",
+      "manual_mask_sha256": "4af6a4965c27b19ef26ea287a8291c9c6d2ac63a21c97c23a2c6f16ade08aeee"
+    },
+    {
+      "xyxy": [
+        1909,
+        788,
+        1972,
+        793
+      ],
+      "raw_xyxy": [
+        1909,
+        1255,
+        1972,
+        1260
+      ],
+      "pixels": 249,
+      "protected": 249,
+      "a10_source_mask": 0,
+      "a10_allow": 0,
+      "a10_clean_diff_vs_source": 0,
+      "held_dds_diff_vs_source": 0,
+      "within_passed_uv": 0,
+      "outside_all_uv": 249,
+      "inside_congrats_uv": 0,
+      "dds_peak": 7,
+      "dds_histogram": [
+        0,
+        69,
+        53,
+        43,
+        38,
+        21,
+        11,
+        14,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "psd113_manual_mask_exact": 0,
+      "psd113_manual_mask_mismatch": 249,
+      "psd113_manual_mask_zero": 249,
+      "psd112_113_pixel_alpha_exact": 0,
+      "psd112_113_pixel_alpha_zero": 249,
+      "original_rgba_sha256": "5fc189571022aca30c368c1f43ed88d7af043101761b2d9b42caf351e927239e",
+      "held_rgba_sha256": "5fc189571022aca30c368c1f43ed88d7af043101761b2d9b42caf351e927239e",
+      "manual_mask_sha256": "9fb3871386d4d5abf3149a8fce19470ba4385fdc156f5da4642ba86489f1414e"
+    }
+  ],
+  "psd": {
+    "full_verified_sha256": "a1340b19e53b558d886af59e48c383183b88cd29f9960975cf07700ff3254ed4",
+    "full_verification": "Full PSD SHA256 and 378a24a7 Git blob previously measured in memory. This comparison rechecks layer metadata and the bounded channels in the same pinned PSD.",
+    "layers": 140,
+    "verified_byte_range": [
+      15386979,
+      18332942
+    ],
+    "range_sha256": "6ad3d3e6cc59171725543626ee02054f5df0d2fb201d78af9fd2439e0a534c24",
+    "manual_plane_sha256": "1786e8ad5fad682efc66bbed4bbd544a076c920958a2d0b630d472df2641705f",
+    "box": [
+      4,
+      256,
+      2024,
+      1026
+    ],
+    "layer112": "Recover Opaque Fill from Transparent Objects - Manual",
+    "layer113": "455717B2_512x512 - Manual",
+    "layer112_113_same_pixel_alpha": true,
+    "manual_layer_minus2": "PSD #113 layer mask, not a per-phrase alpha separation.",
+    "keyboard_layers_56_57_top": [
+      817,
+      817
+    ],
+    "vfx_layer22_top": 1032,
+    "svg": "Text SVG labels PASSED!, CONGRATULATIONS!, PERFECT!! and CONTINUE have individual filter groups. They do not certify the final raster or authorize overriding protected samples."
+  },
+  "decision": "HOLD; no authorized deletion. All 794 samples fall inside adjacent PASSED! UV; 928 outside all nominal UV but inside protected A10. PSD #113 mask agrees on only 17 protected samples; 911 differ, including 780 where mask is zero. No final per-phrase raster identifies the tail unambiguously. No replacement or queue operation.",
+  "old_candidate_red": "Prior held DDS still matches all 1722 original samples; prior C1 white-background residual test therefore still fails. This is not a new QA pass.",
+  "release_approved": false,
+  "dds_written": 0,
+  "protected_edits": 0,
+  "queue_written": false,
+  "c3": "NOT_RUN",
+  "runtime": "UNTESTED"
+}

@@ -1,0 +1,616 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q054-COUNT",
+  "reviewed_at_kst": "2026-12-14T13:45:41+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "dec52a617513084bf640e6b36124ca402df404ae",
+  "prior_c1_receipt_sha256": "42a6a3692e2aacd7eea0f70135eed6a533237a0d83c51a957786f8df892f1c4b",
+  "method": "Independent incremental C1 by candidate hash only. Verify CI #1 manifest and archived DDS, prior Q054 exact local C1 and immediate parent, 18 input blobs, B_RECOVERY01 full mask/clean and B229 target mask. Check all five DDS via little-endian payloads vs Pillow, RAW and native vertical flip. Cross-check PC XML coordinates and normalized UV against HD 4x and two stock XYWH atlas sets. Independently separate alpha components intersecting original ink from adjacent Slipstream, compare both authorized donor cells and all four blank baselines, cross-check 1684 witness rows and every externally protected byte. Native 100%, 75%, 50% black/white/gray comparison and 3x boundary details visually inspected; independently check compositing at native and 3x within one display level. Half-open native READABLE coordinates unless labeled RAW. No image production, modifications, queue, publishing, deployment or game run.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 2,
+    "distinct_visual_additions": 2,
+    "logical_prompts": 2,
+    "net_dds_additions": 0,
+    "unrelated_registrations_still_held": 4
+  },
+  "records": [
+    {
+      "target": "textures/load/Keyboard/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+      "task_id": "HDAT-7153fa31b865ab6ccaafc147",
+      "prior_manifest_index_1based": 1,
+      "source_dds_sha256": "61c82072fcc44e9e5f4c6f127d2a29b17abecf5cdb536a5609512246d1ab8d15",
+      "prior_dds_sha256": "e9c368a6c844bbfa47bf0aff30c32a1d01125f0d4081eb96dd7aa14592fe2afe",
+      "original_run_prior_dds_sha256": "fbd31c135d05a46de4e5b6bda46e6a7dca96fb0889a5a5b033144eb70b07af02",
+      "candidate_dds_sha256": "1d26384f94df92ed63aa500a1aa2fe810955a008b6ed6175b87bffe3cf615d21",
+      "legacy_b229_dds_sha256": "5107c15ad4daba6578e6a414f48b3cd3b284bde2269c9e749390a58454b7ac6e",
+      "source_blob": "b32fdd46f0d60840977dd913f4631afe0ba6499d",
+      "prior_target_c1_receipt_sha256": "6e8866e67b656448b7bc406a42a65528f889944f52abd6ad827d34ed82fd6a96",
+      "original_run_prior_archive_sha256": "35cd337ddc3ae08dbe67d5e981ebedb7151804e2b74e5cb0985847633606d94e",
+      "prior_extracted_exact": true,
+      "native_size": [
+        4096,
+        2048
+      ],
+      "format": "RGBA8",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "header_sha256": "8879e51b5ae7689d58b86a80001060eda7286fbfde07a03702b2f4cfa128df57",
+      "size": 33554560,
+      "channel_masks": [
+        255,
+        65280,
+        16711680,
+        4278190080
+      ],
+      "raw_and_readable_exact": true,
+      "independent_rgba_matches_pillow": true,
+      "source_readable_rgba_sha256": "d2d757b1de02af2881d65f31d07ae3027b46805aa9c5e1654bb9a5e7752ced7f",
+      "candidate_readable_rgba_sha256": "5d3f1669f973e6211d80819ecebf5098d6873441443b7c52e711cd2eebc86949",
+      "raw_candidate_rgba_sha256": "2b8e8c4d379b5218de9891367486349bed449ca64278109db508e2102861c53d",
+      "evidence_png_sha256": {
+        "SOURCE_OWNER": "577cc2531e40351bcbc4b7206405c2b6f63017cc000c42f03b42ffd22d1b4aaf",
+        "TARGET_OWNER": "2d766bc6bd2eaa5b34b0b7d0ae2f4ef919a4aa9e089decfc2b13cc9aeebcab5c",
+        "UNION": "823669acb1a67f72eaff8cdae3a4d4c680736049178a451ada6f6116a5ad7084",
+        "DELTA": "69eb0d6fa0849a3fa48e3f9f87c88d52dd4186c92dd3e0b723d6f79320aacd78",
+        "CONDITIONAL824": "218d029a09b616ef867ac063265492a7459907c8183a456a7582e972727ca871",
+        "EXCLUDE261": "27ca78ee4dcaf3cda89773ff33a26b5fbf41be1aa24543bdf84aa85903a61202",
+        "PREVIOUS599": "dc304aa9aadd67278bcf1717e1954776fcaca85f616ce3df0c6eee89d36cec74",
+        "SOURCE": "f732d73b4df6f6d1810b1595bc9ee658b991b2e1d5f5eb1e0a3020a0903f1de2",
+        "PRIOR": "9896b190b81256740dd5fba373fc07dfd2e7540535551bb2b3c845e7b5d36507",
+        "CLEAN": "3f6b4f4e2491800503b0f8e6ac6133680e7ef8cbc01419db02f6278597080ce4",
+        "LETTERING": "13bcbf7c2dcb4d18e6a998ffbb01de7fc5599215277457600395cbffa6daef1f",
+        "RAW": "008e0157e129dce74be371bba09e31ba7bceed6ccf191e6f6e74a700306bcb0a",
+        "READABLE": "f3065aae3542e6cada9f33b5f75913de22896d45205e89c84dca51c9a5ebb1ff",
+        "GRAY_100": "85427fed81e593632fc6c05c5c60a9188bf4ff3c4e4e937b3713aa634c8e6bb6",
+        "GRAY_75": "8c5001d59165b169c167b1a49cd24e8aa04838e9e35ac70700ebaf0f91644c3a",
+        "GRAY_50": "b1571be71c27bfa2908d8c0490db45ecbd552c70d9064a5bed31fd49401fe8b5",
+        "BLACK_100": "673dc02cfde0bddf68d4becf9aad1d8242fa7ad1415fc96a7ecdb47545aa9959",
+        "BLACK_75": "d01c4f4d1a2cfc9ffead8e004c2b42a4c39e3041d62e1b478b652e1eecb82d14",
+        "BLACK_50": "12f97555c272619d096e7ddb10e7d8d5464057431cd3ff005240468233cb726d",
+        "WHITE_100": "591b629dea85ab315c38cf70e2ae5ab34a86c9dce65336da91e9678fc307d156",
+        "WHITE_75": "7670a96f7b95b1c7b6edbb76b33a7baebdfb724453454295bb30bde97230843c",
+        "WHITE_50": "eb27fd40f7e155238b92ca2017faae5959a1b16e74d9694a42326f77fadd22b7",
+        "SLIPSTREAM_3X": "be939a651eacf6a030ac1ed5176f981a1ca7b533537cd748bb5e1a2b840f8443",
+        "KEEP_PREVIOUS_3X": "cf1324a40a34dc9495ce250640064ea692e5cbc994d6d0611e30ff9e08299787"
+      },
+      "witness_tsv_sha256": "c6e801ca2bcde58ca5f6384796b7861325b89088d67061abc04a185041eae755",
+      "producer_metadata_sha256": "58c1d4990ca9c07124a3e994032c9c43ebc5a5bb2f4dfc2559c048ab0210548c",
+      "verified_input_blobs": {
+        "B229.ref": {
+          "sha256": "5107c15ad4daba6578e6a414f48b3cd3b284bde2269c9e749390a58454b7ac6e",
+          "git_blob": "ff5ef6ed79559f02bffde05597d9f2880188b1f4"
+        },
+        "FA7BBB13_CLEAN_PLATE.png": {
+          "sha256": "88a98a1540d4f4196fc3077c0a8daad01b6a991aed9b3f4efd4ea3ee4d0bc720",
+          "git_blob": "f7e8d4bf753db812f19db5ed2565db21355db73e"
+        },
+        "FA7BBB13_SOURCE_TEXT_MASK.png": {
+          "sha256": "fa3e4cefe0b312e7f2b641ad97cd3d543e161225ac72c30477d17f65d9861be0",
+          "git_blob": "de62ecd2e4d37d39920b38442d806b399b998b32"
+        },
+        "FA7BBB13_ALLOWED_TEXT_REGION_MASK.png": {
+          "sha256": "76d9f8bcb313b914a2c85b5fc3663cfd3f08739ba05ab44fd6f793d71574b2b3",
+          "git_blob": "ed571c5bb318faac368de31730a4ae749b2a1c54"
+        },
+        "FA7BBB13_PROTECTED_MASK.png": {
+          "sha256": "c4b1faa54191b009750dfcf22396bed9b0637a5c2989c11a96b44475ab2647e6",
+          "git_blob": "5ae7ec4d20b6365052433a2e972fd2bc8dc7b2dc"
+        },
+        "B229_FA7_TARGET_TEXT_MASK.png": {
+          "sha256": "cc26a1cc852c8ad911aa0cf8ed37ab2ea5cecabe64228b62ab9b902fdec41c87",
+          "git_blob": "009f82e4bc2d7f4648e76ca554699a929c51effb"
+        },
+        "B229_FA7_REPORT.json": {
+          "sha256": "ed484055072f578519fdbcb999b3f62d02b352d3f08b2b66d3c5d98260315987",
+          "git_blob": "c75ffd57b3cb7285f348727e8338089fb1177e29"
+        },
+        "C251_Q054_FA7BBB13_MACHINE_QA.json": {
+          "sha256": "ebfb0d32e595133d3da231f391a3fda9c825829434842796d97c1e5e3ef330bf",
+          "git_blob": "bb45beb57e5ba1e90ae2adaeb831d85ba497eade"
+        },
+        "B_RECOVERY01_FA7BBB13_REPORT.json": {
+          "sha256": "474544377e21539285bea25e0e0898eae47a17da1e12c10c79fa4500161e38f2",
+          "git_blob": "e5bff58acf8dcdecc2c0fa2d588168b1ad5e8121"
+        },
+        "C1_Q053_Q054_Q063_Q111_SHA_BOUND_VERDICTS.json": {
+          "sha256": "33e3110814bb51fc02acd14acd259d3d30c0ba3c818515bd159f653a89864b6a",
+          "git_blob": "c02625ce232be3b80647443b31c23ea29f97dbc5"
+        },
+        "Q054_297a75bdfd299a60_source_k.png": {
+          "sha256": "0b2a703bcbe34e942d0b613a01e7e1a0cbe4f8deb84026630801ea10a5540147",
+          "git_blob": "c98b5cd65a782aebe185b866ce03b9d84c80b999"
+        },
+        "Q054_aebea8a45337d7b2_source_k.png": {
+          "sha256": "a107b0686d212d4a58bbd15f3b9e8329b40af60fc30e135cd72802bf9c00eda0",
+          "git_blob": "c53e51e45708826e77b2f7807e163adc54a36a0c"
+        },
+        "4x_FA7BBB13_1024x512_atlas.json": {
+          "sha256": "e7b39fce31f6f5479760b73d66aee1a07efec6e2020955fcd02d674abfb806f1",
+          "git_blob": "ab623611cf3b8028506b72ee3af4e0802a5a8b27"
+        },
+        "FA7BBB13_1024x512_atlas.json": {
+          "sha256": "9d2a4bdc7c614f5509de837218efe2d701a84525bf14f02b0364235c384172e2",
+          "git_blob": "ca578fea7aadbb70b9335630dd67f3cea1862c55"
+        },
+        "info.xml": {
+          "sha256": "49e12aa6a49f782d87141e2962d614b8a7bdd3c3c165d1dd60edadb0d02609f9",
+          "git_blob": "26d5aa908b5178284bb71c57f6f4a3020812076f"
+        },
+        "texture_1_atlas.json": {
+          "sha256": "3674f22799ee8dd9a9c46bc4632d8da45372de63b8f9c32d29ea18b9a05d9718",
+          "git_blob": "48ddac03b47ad5bbf03370472815e1c60d206d10"
+        },
+        "src1.dds": {
+          "sha256": "61c82072fcc44e9e5f4c6f127d2a29b17abecf5cdb536a5609512246d1ab8d15",
+          "git_blob": "b32fdd46f0d60840977dd913f4631afe0ba6499d"
+        },
+        "C1_QA_20261214_MAX_REPAIRS_Q054.json": {
+          "sha256": "6e8866e67b656448b7bc406a42a65528f889944f52abd6ad827d34ed82fd6a96",
+          "git_blob": "7d845ee776acaecfbfe27d6ab90bab8772310a0b"
+        }
+      },
+      "isolated_output_paths": [
+        "textures/load/Keyboard/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds"
+      ],
+      "source_png_sha256": "f732d73b4df6f6d1810b1595bc9ee658b991b2e1d5f5eb1e0a3020a0903f1de2",
+      "clean_png_sha256": "3f6b4f4e2491800503b0f8e6ac6133680e7ef8cbc01419db02f6278597080ce4",
+      "final_png_sha256": "f3065aae3542e6cada9f33b5f75913de22896d45205e89c84dca51c9a5ebb1ff",
+      "raw_png_sha256": "008e0157e129dce74be371bba09e31ba7bceed6ccf191e6f6e74a700306bcb0a",
+      "prior_png_sha256": "9896b190b81256740dd5fba373fc07dfd2e7540535551bb2b3c845e7b5d36507",
+      "brush_png_sha256": "13bcbf7c2dcb4d18e6a998ffbb01de7fc5599215277457600395cbffa6daef1f",
+      "upstream_clean_sha256": "88a98a1540d4f4196fc3077c0a8daad01b6a991aed9b3f4efd4ea3ee4d0bc720",
+      "upstream_source_mask_exact_changed": 598897,
+      "upstream_target_mask_exact_changed": 572672,
+      "uv_proof": {
+        "texture_index": 1,
+        "xml_sprites": 83,
+        "xml_vs_normalized_max_rounding_px": 0.0001024,
+        "authoritative_native_size": [
+          4096,
+          2048
+        ],
+        "atlas_xywh_exact": 249,
+        "atlas_count": 3,
+        "other_sprite_intersections_by_target": {
+          "119": 0,
+          "144": 0
+        },
+        "note": "Normalized XML times native dimensions agrees with XML XY times four and the HD 4x atlas. The two stock atlases declare width 512 but reach x1020; only their XYWH times four is supporting evidence, never their claimed width."
+      },
+      "source_legacy_format_discrepancy": "The prior B229 review called the format BGRA32; the actual 32-bit field masks and all five direct little-endian vs Pillow comparisons give byte order RGBA.",
+      "photometric_max_abs_8bit": {
+        "GRAY_100": 0.99608,
+        "BLACK_100": 0.99608,
+        "WHITE_100": 0.99608,
+        "SLIPSTREAM_3X": 0.99608,
+        "KEEP_PREVIOUS_3X": 0.98824
+      },
+      "checked_lines": [
+        {
+          "id": "Q054_aebea8a45337d7b2",
+          "sprite": 119,
+          "english": "Count Green Cars!",
+          "korean": "초록색 차를 세세요!",
+          "prior_hold": "QA_SOURCE_LINE_LAYOUT_UNVERIFIED",
+          "uv_readable": [
+            0,
+            208,
+            748,
+            316
+          ],
+          "uv_raw": [
+            0,
+            1732,
+            748,
+            1840
+          ],
+          "source_xyxy": [
+            51,
+            230,
+            661,
+            307
+          ],
+          "final_ink_xyxy": [
+            95,
+            232,
+            617,
+            305
+          ],
+          "margins_ltrb": [
+            44,
+            2,
+            44,
+            2
+          ],
+          "source_ink": 36624,
+          "source_ink_alpha_1_to_15": 277,
+          "final_ink": 30037,
+          "shared_source_final_ink": 24903,
+          "union": 41758,
+          "changed_vs_prior": 37453,
+          "source_clean_remaining": 0,
+          "unexplained_ink": 0,
+          "source_components_left_to_right": [
+            {
+              "xyxy": [
+                51,
+                230,
+                264,
+                307
+              ],
+              "pixels": 12806,
+              "alpha255": 11058,
+              "old_protected": 0,
+              "shape_and_rgba_sha256": "fd43a9d58867db8888ba076b98df191d642bb582c103bb8af5f3d97a8d07eebf"
+            },
+            {
+              "xyxy": [
+                266,
+                230,
+                475,
+                307
+              ],
+              "pixels": 12517,
+              "alpha255": 11040,
+              "old_protected": 0,
+              "shape_and_rgba_sha256": "769f3c23e27feb0440db0ad5c37bed83fbd85f704719866a061a87c1aad264d5"
+            },
+            {
+              "xyxy": [
+                480,
+                230,
+                661,
+                307
+              ],
+              "pixels": 11301,
+              "alpha255": 9731,
+              "old_protected": 0,
+              "shape_and_rgba_sha256": "4f6430d31c1e40040714feb892f30238b776fbc7f477ad4842068c65d9a671b2"
+            }
+          ],
+          "final_components_left_to_right": [
+            {
+              "xyxy": [
+                95,
+                232,
+                282,
+                305
+              ],
+              "pixels": 10699,
+              "alpha255": 10170,
+              "old_protected": 286,
+              "shape_and_rgba_sha256": "267408e8520c2ed2181b9307fa75ffe71177aacb2f595e4a7f19b07171298495"
+            },
+            {
+              "xyxy": [
+                281,
+                232,
+                409,
+                305
+              ],
+              "pixels": 7567,
+              "alpha255": 7127,
+              "old_protected": 145,
+              "shape_and_rgba_sha256": "294bac6537edf3abf69dd0b2d87d5f884b769e91aba0a78d7c5456f44b35d9f9"
+            },
+            {
+              "xyxy": [
+                409,
+                232,
+                617,
+                305
+              ],
+              "pixels": 11771,
+              "alpha255": 10943,
+              "old_protected": 68,
+              "shape_and_rgba_sha256": "7221f4fbac9dd5944e6e25e46d9b23e5c7e9b8debb671218a3f031d8c4ca9673"
+            }
+          ],
+          "core_rgba_pixel_counts": {
+            "(247, 198, 58, 255)": 9683,
+            "(255, 255, 255, 255)": 6739,
+            "(16, 28, 74, 255)": 6609
+          },
+          "old_helper_conflicts": 499,
+          "conditional_blank": 499,
+          "conditional_blank_opaque_in_final": 373,
+          "conditional_blank_xyxy": [
+            133,
+            232,
+            594,
+            305
+          ],
+          "conditional_prior_rgba": "ffffff00",
+          "conditional_input_mismatches": 0,
+          "conditional_wrong_layer": 0,
+          "foreign_slipstream": 0,
+          "foreign_slipstream_xyxy": [],
+          "foreign_slipstream_changed": 0,
+          "other_sprite_uv_intersections": 0,
+          "other_B229_source_target_intersections": 0,
+          "other_current_painted_intersections": 0,
+          "other_kept_holds_intersections": 0,
+          "source_uv_sha256": "2fe955e40b3fee4bcf18fb044002212cf1f915be15dc29eb4598fcbde8b7e98f",
+          "clean_uv_sha256": "23c17a743404c4aceb2b9d46ad147b8146c8c6d5f0828d6a93914918dde4cd13",
+          "final_uv_sha256": "2f252e231d24df8de40d8dc551fd412f65c8570f9057bc3a83e17b12e1a3f08b",
+          "verdict": "C1_STATIC_PASS"
+        },
+        {
+          "id": "Q054_297a75bdfd299a60",
+          "sprite": 144,
+          "english": "Count Red Cars!",
+          "korean": "빨간색 차를 세세요!",
+          "prior_hold": "COARSE_ROI_CONTAINS_OTHER_TEXT_HOLD",
+          "uv_readable": [
+            2748,
+            356,
+            3496,
+            464
+          ],
+          "uv_raw": [
+            2748,
+            1584,
+            3496,
+            1692
+          ],
+          "source_xyxy": [
+            2802,
+            373,
+            3345,
+            450
+          ],
+          "final_ink_xyxy": [
+            2814,
+            375,
+            3332,
+            448
+          ],
+          "margins_ltrb": [
+            12,
+            2,
+            13,
+            2
+          ],
+          "source_ink": 33386,
+          "source_ink_alpha_1_to_15": 251,
+          "final_ink": 30703,
+          "shared_source_final_ink": 25939,
+          "union": 38150,
+          "changed_vs_prior": 34297,
+          "source_clean_remaining": 0,
+          "unexplained_ink": 0,
+          "source_components_left_to_right": [
+            {
+              "xyxy": [
+                2802,
+                373,
+                3015,
+                450
+              ],
+              "pixels": 12811,
+              "alpha255": 11053,
+              "old_protected": 0,
+              "shape_and_rgba_sha256": "56ecf39a7f673e390a83b2ec8177f9d0da79ebe8d9831a28d1c26ee40442451e"
+            },
+            {
+              "xyxy": [
+                3018,
+                374,
+                3158,
+                450
+              ],
+              "pixels": 9265,
+              "alpha255": 8033,
+              "old_protected": 0,
+              "shape_and_rgba_sha256": "2bfa3949b17c336b59244b3c5686ff10b83ccf23e19d9bb35d612a682ddfb0ac"
+            },
+            {
+              "xyxy": [
+                3164,
+                373,
+                3345,
+                450
+              ],
+              "pixels": 11310,
+              "alpha255": 9716,
+              "old_protected": 0,
+              "shape_and_rgba_sha256": "87a164b11baa26051578e61012b44af0538327a5077184ba4c050dda26ee6203"
+            }
+          ],
+          "final_components_left_to_right": [
+            {
+              "xyxy": [
+                2814,
+                375,
+                2997,
+                448
+              ],
+              "pixels": 11365,
+              "alpha255": 10704,
+              "old_protected": 187,
+              "shape_and_rgba_sha256": "9d0e2478356cff919354755617d610274edc2c7d0765d5b2cdf5bd68ffae5454"
+            },
+            {
+              "xyxy": [
+                2996,
+                375,
+                3124,
+                448
+              ],
+              "pixels": 7567,
+              "alpha255": 7127,
+              "old_protected": 41,
+              "shape_and_rgba_sha256": "294bac6537edf3abf69dd0b2d87d5f884b769e91aba0a78d7c5456f44b35d9f9"
+            },
+            {
+              "xyxy": [
+                3124,
+                375,
+                3332,
+                448
+              ],
+              "pixels": 11771,
+              "alpha255": 10943,
+              "old_protected": 97,
+              "shape_and_rgba_sha256": "7221f4fbac9dd5944e6e25e46d9b23e5c7e9b8debb671218a3f031d8c4ca9673"
+            }
+          ],
+          "core_rgba_pixel_counts": {
+            "(247, 198, 58, 255)": 9838,
+            "(255, 255, 255, 255)": 6763,
+            "(16, 28, 74, 255)": 6676
+          },
+          "old_helper_conflicts": 586,
+          "conditional_blank": 325,
+          "conditional_blank_opaque_in_final": 215,
+          "conditional_blank_xyxy": [
+            2867,
+            375,
+            3312,
+            448
+          ],
+          "conditional_prior_rgba": "ffffff00",
+          "conditional_input_mismatches": 0,
+          "conditional_wrong_layer": 0,
+          "foreign_slipstream": 261,
+          "foreign_slipstream_xyxy": [
+            2748,
+            458,
+            2869,
+            464
+          ],
+          "foreign_slipstream_changed": 0,
+          "other_sprite_uv_intersections": 0,
+          "other_B229_source_target_intersections": 0,
+          "other_current_painted_intersections": 0,
+          "other_kept_holds_intersections": 0,
+          "source_uv_sha256": "6d6af23871069586aae9435edebafd38cdfbbf22101f6ee39e9fa70b3497eb1f",
+          "clean_uv_sha256": "de1dbb4dcfddc3c44c8709e4c89e3e6e97372431ba27d6a7709b8717e3ec4fec",
+          "final_uv_sha256": "f7e80a6244995841b93965ca02f1f49f9f8123c3371a7c1b58bde2db37978d2a",
+          "verdict": "C1_STATIC_PASS"
+        }
+      ],
+      "other_holds_retained": [
+        {
+          "bbox_xyxy": [
+            1394,
+            0,
+            2402,
+            307
+          ],
+          "english": "Hold the line!",
+          "korean": "라인을 유지하세요!",
+          "reason": "ROI_OVERLAP_NEEDS_MANUAL_QA",
+          "roi_id": "Q054_0f9b2cb296721303"
+        },
+        {
+          "bbox_xyxy": [
+            1689,
+            0,
+            2656,
+            352
+          ],
+          "english": "Honk the horn!",
+          "korean": "경적을 울리세요!",
+          "reason": "ROI_OVERLAP_NEEDS_MANUAL_QA",
+          "roi_id": "Q054_300ecfebf2d3f9ba"
+        },
+        {
+          "bbox_xyxy": [
+            2686,
+            117,
+            3168,
+            224
+          ],
+          "english": "Do the math!",
+          "korean": "계산하세요!",
+          "reason": "ROI_OVERLAP_NEEDS_MANUAL_QA",
+          "roi_id": "Q054_5142a65cfaa80ab9"
+        },
+        {
+          "bbox_xyxy": [
+            2737,
+            219,
+            3321,
+            322
+          ],
+          "english": "Count the sheep!",
+          "korean": "양을 세세요!",
+          "reason": "ROI_OVERLAP_NEEDS_MANUAL_QA",
+          "roi_id": "Q054_cc6352e760ab915f"
+        }
+      ],
+      "protected_pixels": 8308700,
+      "changed_outside_prior": 0,
+      "changed_vs_prior": 71750,
+      "changed_vs_source": 140933,
+      "changed_alpha_pixels": 36151,
+      "changed_rgb_pixels": 67893,
+      "outside_union_raw_sha256": "7ab20f2327d954115a8b42c028d1b95e31dcb25ca5f3b5eb6c406a061aadb0c3",
+      "previous_599_preserved": 599,
+      "previous_599_changed": 0,
+      "previous_599_by_y115_to_117": [
+        279,
+        225,
+        95
+      ],
+      "previous_opaque_restorations": 14,
+      "prior_edits_protected": 69183,
+      "prior_edits_changed": 0,
+      "conditional_original_protected": 824,
+      "conditional_all_four_FFFFFF00": 824,
+      "other_original_protected_changes": 0,
+      "excluded_old_donor_slipstream": 261,
+      "excluded_old_donor_changed": 0,
+      "owned_source_ink": 70010,
+      "owned_final_ink": 60740,
+      "source_target_union": 79908,
+      "witness_rows_verified": 1684,
+      "independent_witness_digests": {
+        "conditional_transparent": {
+          "pixels": 824,
+          "readable_xy_le16_sha256": "97e967ee153bc4067b30f2f99dd07a9ef2c2e9861a9e574a98646f4423b834ff",
+          "prior_rgba_sha256": "ebfecfdef42da51d2dcdd406631d2c37bb6abd59d60776a44c31adaa01f563e6",
+          "final_rgba_sha256": "f7cea336631777cd488265dba94b70ed048dbadf001322f061c5c538e080b3a1"
+        },
+        "reject_slipstream": {
+          "pixels": 261,
+          "readable_xy_le16_sha256": "d14e2834fc5fd252fb2688edeb48a1678435856971422430c97f3a17d0e3b620",
+          "prior_rgba_sha256": "7b2b9d469ffabc4c252b3bbc5adfb08f22546f1a8a2ac8a19a564b148d6717a3",
+          "final_rgba_sha256": "7b2b9d469ffabc4c252b3bbc5adfb08f22546f1a8a2ac8a19a564b148d6717a3"
+        },
+        "keep_previous": {
+          "pixels": 599,
+          "readable_xy_le16_sha256": "15a8dbdfabd8398efb437335183d21dbd38eb0ee73dc50b1bc0aa60d353a0ce1",
+          "prior_rgba_sha256": "77125afeaebd95516490efabb3087e78177b5105e6203cb24b1bc2af3061a871",
+          "final_rgba_sha256": "77125afeaebd95516490efabb3087e78177b5105e6203cb24b1bc2af3061a871"
+        }
+      },
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Keyboard Q054 only, #119 and #144 count prompts. Replace existing e9c368a6 path once; no new DDS slot. The four unrelated registrations remain HOLD. No approval for B229 as a full atlas or any common/other platform texture.",
+      "physical_cells": 2,
+      "physical_new": 2,
+      "logical_new": 2,
+      "physical_repaired": 0,
+      "net_dds_additions": 0,
+      "protection_verdict": "C1_STATIC_PASS",
+      "ink_and_typography_verdict": "C1_STATIC_PASS",
+      "whole_atlas_verdict": "HOLD_EVIDENCE",
+      "remaining_registration_count": 4,
+      "runtime_validation": "UNTESTED",
+      "c3": "NOT_RUN",
+      "release_approved": false,
+      "note": "On gray, black and white 100/75/50% the two final rows read 초록색 차를 세세요! and 빨간색 차를 세세요!. The B229 lettering has a white inner stroke, navy contour and yellow center, with the same rightward lean in both. Three separate 8-connected words in each row. 차를 and 세세요! match between rows in component-relative positions and RGBA. No English edge, cut final consonants, shifted word or adjacent overprint. Exactly 499+325 previously protected samples gained new ink at identical B229 locations; all were FFFFFF00 in the four independent baselines, exclusively inside the relevant original box and PC UV, outside every other registered source/target. This is an exception only for the recorded coordinates, not permission to relax the old mask elsewhere. The full old B229 atlas remains held. The rejected Slipstream fragments extend into the #144 UV but are below and disjoint from this text. No input or UV metadata was modified."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}

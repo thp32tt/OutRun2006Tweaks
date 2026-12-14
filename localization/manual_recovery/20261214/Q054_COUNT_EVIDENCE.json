@@ -1,0 +1,239 @@
+{
+  "schema": "outrun-Q054-conditional-delta-reread-v1",
+  "scope": "Read-only producer cross-check of two physical cells in the isolated Keyboard DDS only. Not a C1/C3 decision.",
+  "runtime": "UNTESTED",
+  "release_approved": false,
+  "triggered_remote_writes": 0,
+  "trial_packaging_performed_by_producer": false,
+  "assets": {
+    "authoritative_head": "dec52a617513084bf640e6b36124ca402df404ae",
+    "ingame_unverified": true,
+    "upstream_pinned_head": "3ce344e7ed6b1b535f5e4d34c1192071ff7afbe6",
+    "tree_rows_in_order": "Sonic-TV/OR2006Sprites Release Keyboard/common, thp32tt/OutRun2006Tweaks pinned HD Keyboard/common. Recorded from inspected trees, verified identical locally against their Git object ID.",
+    "source_blob_rows": [
+      [
+        "Release/Keyboard/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+        "b32fdd46f0d60840977dd913f4631afe0ba6499d",
+        33554560
+      ],
+      [
+        "Release/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+        "b32fdd46f0d60840977dd913f4631afe0ba6499d",
+        33554560
+      ],
+      [
+        "localization/graphics/hd_source/OR2-HD-GUI-v0.25.10a/textures/load/Keyboard/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+        "b32fdd46f0d60840977dd913f4631afe0ba6499d",
+        33554560
+      ],
+      [
+        "localization/graphics/hd_source/OR2-HD-GUI-v0.25.10a/textures/load/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+        "b32fdd46f0d60840977dd913f4631afe0ba6499d",
+        33554560
+      ]
+    ],
+    "source_sha256": "61c82072fcc44e9e5f4c6f127d2a29b17abecf5cdb536a5609512246d1ab8d15",
+    "ci_sha256": "fbd31c135d05a46de4e5b6bda46e6a7dca96fb0889a5a5b033144eb70b07af02",
+    "immediate_prior_sha256": "e9c368a6c844bbfa47bf0aff30c32a1d01125f0d4081eb96dd7aa14592fe2afe",
+    "source_run": 45530926148,
+    "CI_commit": "c03151f87e25946f5d666214bd27a28c3acc8619",
+    "CI_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+    "CI_archive_sha256": {
+      "vision.zip": "d992d3c12a748141b1bc9117156135ef9169585f6887f3956e04ed5dd5e64ffa",
+      "repair.zip": "3dd3072fd813ce472bcd4f8011ca1059303b335e28cb4f2b824a3b1f62aa097c"
+    },
+    "CI_inner_DDS_exact": true,
+    "receipt_sha256": "58c1d4990ca9c07124a3e994032c9c43ebc5a5bb2f4dfc2559c048ab0210548c",
+    "producer_sha256": "875af54ab53c98b0900198f928219be113937a85033d9fa77933caae2b53df82",
+    "candidate": "textures/load/Keyboard/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+    "trial_sha256": "1d26384f94df92ed63aa500a1aa2fe810955a008b6ed6175b87bffe3cf615d21",
+    "files_readback_SHA256": 26,
+    "audit_sha256": "816213246c07ce81c80e61d086c65af3c0a2b2d1f9dc1242b863a88c2638e4bc"
+  },
+  "checks": {
+    "pillow_header_and_raw_masks_verified_all_five_DDS": true,
+    "orientation": "READABLE=FLIPY(RAW)",
+    "xml_all_normalized_match_XY": true,
+    "N_cells_checked": 83,
+    "authoritative_HD_width": 4096,
+    "stock_width_note": "The two 1x JSON width metadata values are wrong; only XYWH x4 corroborates the XML, 4x and native dimensions.",
+    "original_helper_unmodified": true,
+    "official_source_mask_equals_original_minus_clean": 598897,
+    "official_target_mask_equals_B229_minus_clean": 572672,
+    "rows": [
+      {
+        "id": 119,
+        "roi": "Q054_aebea8a45337d7b2",
+        "source": "Count Green Cars!",
+        "korean": "초록색 차를 세세요!",
+        "source_bbox": [
+          51,
+          230,
+          661,
+          307
+        ],
+        "localized_bbox": [
+          95,
+          232,
+          617,
+          305
+        ],
+        "source_alpha": 36624,
+        "K_alpha": 30037,
+        "extra_transparent": 499,
+        "excluded_foreign": 0,
+        "changed": 37453,
+        "changed_readable_xyxy": [
+          51,
+          230,
+          661,
+          307
+        ],
+        "changed_raw_xyxy": [
+          51,
+          1741,
+          661,
+          1818
+        ],
+        "localized_UV_margins_LTRB": [
+          95,
+          24,
+          131,
+          11
+        ],
+        "localized_original_bbox_margins_LTRB": [
+          44,
+          2,
+          44,
+          2
+        ],
+        "glyph_box_rgba_sha256": "a466a590d618589ebac02eb9f3654c384535939de6d4830d0766226ef1d39386",
+        "UV_rgba_sha256": "2f252e231d24df8de40d8dc551fd412f65c8570f9057bc3a83e17b12e1a3f08b",
+        "other_UI_intersections": 0
+      },
+      {
+        "id": 144,
+        "roi": "Q054_297a75bdfd299a60",
+        "source": "Count Red Cars!",
+        "korean": "빨간색 차를 세세요!",
+        "source_bbox": [
+          2802,
+          373,
+          3345,
+          450
+        ],
+        "localized_bbox": [
+          2814,
+          375,
+          3332,
+          448
+        ],
+        "source_alpha": 33386,
+        "K_alpha": 30703,
+        "extra_transparent": 325,
+        "excluded_foreign": 261,
+        "changed": 34297,
+        "changed_readable_xyxy": [
+          2802,
+          373,
+          3345,
+          450
+        ],
+        "changed_raw_xyxy": [
+          2802,
+          1598,
+          3345,
+          1675
+        ],
+        "localized_UV_margins_LTRB": [
+          66,
+          19,
+          164,
+          16
+        ],
+        "localized_original_bbox_margins_LTRB": [
+          12,
+          2,
+          13,
+          2
+        ],
+        "glyph_box_rgba_sha256": "a0e6830fa61f79dcc5361763db27f042dea520b77dd4c6d644ff345451afa7d0",
+        "UV_rgba_sha256": "f7e80a6244995841b93965ca02f1f49f9f8123c3371a7c1b58bde2db37978d2a",
+        "other_UI_intersections": 0
+      }
+    ],
+    "proof": "Prior masks left intact: conditional exception is exactly new_target AND old_protected. Whole-cell donor transfer instead causes other-row bleed in #144.",
+    "naive_legacy_protected_hits": 1085,
+    "deliverable_requires_separate_approval": true,
+    "conditional_protected_hits": 824,
+    "conditional_rgba_every_source_current_and_clean": "FFFFFF00",
+    "unchanged_slipstream": 261,
+    "unchanged_slipstream_coordinates": [
+      2748,
+      458,
+      2869,
+      464
+    ],
+    "unchanged_previous_599": [
+      {
+        "source_xyxy": [
+          914,
+          42,
+          1021,
+          118
+        ],
+        "restored": 107,
+        "restored_opaque": 1
+      },
+      {
+        "source_xyxy": [
+          1021,
+          42,
+          1142,
+          118
+        ],
+        "restored": 159,
+        "restored_opaque": 3
+      },
+      {
+        "source_xyxy": [
+          1148,
+          42,
+          1363,
+          118
+        ],
+        "restored": 333,
+        "restored_opaque": 10
+      }
+    ],
+    "unchanged_previous_korean": 69183,
+    "previous_edits_touched": 0,
+    "unchanged_outside_union": 8308700,
+    "changed_outside_union": 0,
+    "actual_changed_vs_immediate_prior": 71750,
+    "raw_english_alpha_before": 70010,
+    "cleaned_source_alpha_after": 0,
+    "K_ink_alpha": 60740,
+    "visible_after_not_K": 0,
+    "conditional_824_source_hash": "ebfecfdef42da51d2dcdd406631d2c37bb6abd59d60776a44c31adaa01f563e6",
+    "slipstream_excluded_original_equals_trial_hash": "7b2b9d469ffabc4c252b3bbc5adfb08f22546f1a8a2ac8a19a564b148d6717a3",
+    "previous599_original_equals_trial_hash": "77125afeaebd95516490efabb3087e78177b5105e6203cb24b1bc2af3061a871",
+    "everything_outside_union_prior_equals_trial_hash": "bbe3d790b125c67eace008731809b8c54041e1b941a55332002a0f3675747e83",
+    "witness_sha256": "c6e801ca2bcde58ca5f6384796b7861325b89088d67061abc04a185041eae755",
+    "verified_witnesses": 1684
+  },
+  "producer_visual_readback": {
+    "sheets_verified": [
+      "GRAY",
+      "BLACK",
+      "WHITE"
+    ],
+    "scales_percent": [
+      100,
+      75,
+      50
+    ],
+    "detail_percent": 300,
+    "observation": "SOURCE and PRIOR are the same English per cell. Scoped CLEAN has no visible content. Both native Korean strings and punctuation are readable at the three sampled scales. No Slipstream fragment on the red-car cell, no loss on the earlier restored top edge. This is not a gameplay or C1 verdict."
+  }
+}
