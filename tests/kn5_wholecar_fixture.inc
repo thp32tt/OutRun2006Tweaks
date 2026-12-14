@@ -168,8 +168,13 @@ struct Trace {
                         }
                     }
                 }
-                if(bmask==8||bmask==16) {assert(world.m[0][1]!=0);++s.dials;}
-                else if(bmask&((1u<<6)|(1u<<7)|(1u<<8)|(1u<<9))) {
+                // Static needles may batch with other opaque parts, but must
+                // still be drawn at rest. Live needles must rotate separately.
+                if(world.m[0][1]!=0){
+                    assert(bmask==8||bmask==16);
+                    s.dials|=bmask==8?DashboardSpeedNeedleBit:DashboardRpmNeedleBit;
+                }
+                if(bmask&((1u<<6)|(1u<<7)|(1u<<8)|(1u<<9))) {
                     // Chassis must not inherit any moving gauge transform.
                     assert(world.m[0][1]==0&&std::abs(world.m[3][1]-.035f)<1.e-5f);
                 }
@@ -314,7 +319,8 @@ void run() {
             {{"analog_instruments.ini",lowOnly.analog}}));
         assert(m.meshes.size()==18u&&m.dashboardBindings.size()==2u);
     }
-    auto submit=[&](bool skin,bool gear,const Shape& body,bool selected4K=false,bool embeddedPaint=false){
+    auto submit=[&](bool skin,bool gear,const Shape& body,bool selected4K=false,bool embeddedPaint=false,
+                    unsigned live=DashboardBothNeedles){
         native=skin?15:0;
         const auto beforeBytes=fs::file_size(panel);
         selectedSkin=skin?L"Test Red":nullptr;
@@ -337,6 +343,10 @@ void run() {
         assert(!owner.CandidateResourceGeneration(&d,slot,AcMenuVariant(2)));
         assert(!owner.CandidateResourceGeneration(&d,slot,AcMenuVariant(1)));
         const auto telemetry=SanitizeDashboardTelemetry(120.f,3750.f,4);assert(owner.Kn5DashboardReady(telemetry));
+        assert(owner.DashboardNeedleCoverage()==live&&!owner.Kn5DashboardReady({}));
+        const char* event=live==DashboardBothNeedles?"":live==DashboardRpmNeedleBit?"GAUGE_STATIC_SPEED":
+            live==DashboardSpeedNeedleBit?"GAUGE_STATIC_RPM":"GAUGE_STATIC_BOTH";
+        assert(OutRunVR::AcDebug::staticGauges==event);
         for(float eye:{0.f,-.032f,.032f}) for(float depth:{-5.f,0.f}) {
             Trace t{owner,d,gen,skin,eye,depth};t.selected4K=selected4K;t.embeddedPaint=embeddedPaint;auto raster=t.raster();
             D3DMATRIX world{},view{},proj{};for(int i=0;i<4;++i)world.m[i][i]=view.m[i][i]=proj.m[i][i]=1.f;
@@ -345,7 +355,7 @@ void run() {
                 auto res=owner.DrawNativeScene(&d,world,view,proj,telemetry,0,12,7,0,&raster,phase);
                 assert(res.isolatedEyeComplete&&res.receipt.stateRestored&&!res.receipt.stateMayBeDirty&&before.Same(d.p));
             }
-            t.seen.full();assert(t.seen.tri==274&&t.seen.dials==2&&t.seen.gear==unsigned(gear));
+            t.seen.full();assert(t.seen.tri==274&&t.seen.dials==live&&t.seen.gear==unsigned(gear));
             ++passes;calls+=t.seen.calls;
         }
         owner.OnDeviceReset();for(auto& r:d.staged)assert(!r.refs&&!r.locked);
@@ -399,6 +409,25 @@ void run() {
         submit(false,true,car,false,true);
     }
     assert(passes==78u);
+    // Same complete synthetic body, not a private car. Exercise the selected
+    // model's actual admission and material paths through the mock device.
+    const auto analog=dir/"data"/"analog_instruments.ini";
+    for(unsigned mask:{1u,2u,3u}){
+        std::ofstream(analog)<<"[SPEED_INDICATOR]\n"<<((mask&1)?"LUT=(0=0|50=30|50=40)":"STEP=0.8")
+            <<"\n[RPM_INDICATOR]\n"<<((mask&2)?"STEP=0.15":"STEP=0.03")<<"\n";
+        save(panel,sample.b);
+        submit(mask==1,mask!=3,sample,false,false,DashboardBothNeedles^mask);
+    }
+    assert(passes==96u);
+    selectedSkin=nullptr;
+    save(panel,cabinOnly.b);refuse("KN5_NO_EXTERIOR_BODY");
+    save(panel,sample.b);
+    std::ofstream(dir/"data"/"digital_instruments.ini")<<"[ITEM_0]\nTYPE=GEAR\nPARENT=BAD\n";
+    refuse("KN5_GEAR_PARENT_MISSING");
+    std::ofstream(analog)<<sample.analog;
+    submit(false,false,sample);
+    assert(passes==102u);
+    std::cout<<"AC_STATIC_GAUGE_SUBMISSION_PASS 18 degraded + 6 live views; telemetry, gear and body gates preserved\n";
     std::cout<<"AC_PNG_CABIN_SUBMISSION_PASS 2 cars, 12 views, HR both orders, PNG paint, dials, gear, state restore\n";
     std::cout<<"AC_LARGE_KN5_SUBMISSION_PASS 3 full cars, 18 mock views, 96 mesh calls, "
              <<"6 fail-closed probes; synthetic only, not Windows/Quest runtime\n";

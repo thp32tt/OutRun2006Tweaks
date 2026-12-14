@@ -876,11 +876,15 @@ public:
 inline bool ParseExternalKn5Stream(Kn5Detail::Input source,Model& out,
                                    std::string& failure,const Kn5DataFiles& files,
                                    const Kn5TextureOverride* overrides=nullptr,
-                                   Kn5VisualImages* images=nullptr) {
+                                   Kn5VisualImages* images=nullptr,
+                                   Kn5Gauges::ManagerDials* managerDials=nullptr) {
     try {
         Kn5Detail::Check(source.readAt && source.length>=10,"KN5_FILE_SIZE");
-        Kn5Gauges::Profile profile(files);
+        // Explicit manager opt-in only. Keep strict streams and memory APIs
+        // unchanged; never retry a body after a validation or I/O failure.
+        Kn5Gauges::Profile profile(files,overrides && managerDials);
         out=Kn5Detail::Parser(source,overrides).read(&profile,images);
+        if(managerDials)*managerDials=profile.managerDials();
         failure.clear();
         return true;
     } catch(const Kn5Detail::Rejection& e) {

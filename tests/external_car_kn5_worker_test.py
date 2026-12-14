@@ -61,7 +61,7 @@ static const auto caller=std::this_thread::get_id();
 // Spy only the Win32 sink in this portable harness. Observe the production
 // loader's status, error and thread, including its no-retry behavior.
 namespace OutRunVR::AcDebug {
-    static std::string stage,detail;
+    static std::string stage,detail,staticGauges;
     static unsigned calls=0;
     static bool skinRequested=false;
     static unsigned references=0,hits=0,embeddedPng=0,imageEvents=0;
@@ -72,6 +72,10 @@ namespace OutRunVR::AcDebug {
     inline void Load(const char* status,const char* message){
         assert(std::this_thread::get_id()==caller && status && message);
         stage=status;detail=message;++calls;
+        if(stage=="REQUEST")staticGauges.clear();
+        if(detail=="KN5_GAUGE_CURVE"&&stage!="CPU_FAILED"){
+            assert(staticGauges.empty());staticGauges=stage;
+        }
     }
 }
 static unsigned reads=0,configs=0;
@@ -157,7 +161,10 @@ struct Owner {
         reads=configs=0;pathRead.clear();
         assert(!EnsureLoaded()&&cpuLoad_.valid());
         assert(OutRunVR::AcDebug::stage=="CPU_READING"&&OutRunVR::AcDebug::detail==SourceName());
-        cpuLoad_.wait();assert(EnsureLoaded()==success);
+        cpuLoad_.wait();
+        const bool ready=EnsureLoaded();
+        if(ready!=success)std::cerr<<"Unexpected "<<OutRunVR::AcDebug::stage<<": "<<cpuLoadFailure_<<"\n";
+        assert(ready==success);
         assert(OutRunVR::AcDebug::stage==(success?"CPU_READY":"CPU_FAILED"));
         assert(OutRunVR::AcDebug::detail==(success?SourceName():cpuLoadFailure_.c_str()));
         const unsigned events=OutRunVR::AcDebug::calls;
@@ -312,6 +319,50 @@ int main(int argc,char** argv){
     assert(wide.cpu_.textures.at(diffuse).dds.at(128)==0x55);
     std::cout<<"KN5_LARGE_STREAM_PASS visual="<<fs::file_size(large)
              <<" read="<<bodyBytesRead<<" highOffset="<<lastRange<<"\n";
+    // A bad calibration must not discard a managed whole-car load. The
+    // real stream exceeds 4 GiB; never retry it, re-read textures or
+    // invent coverage for the static needle. No private mod files used.
+    {
+        const auto before=bodyBytesRead;
+        const std::string curve="[SPEED_INDICATOR]\nLUT=(0=0|75=45|75=60)\n[RPM_INDICATOR]\nSTEP=0.03\n";
+        const auto analog=mapped/"data"/"analog_instruments.ini";
+        std::ofstream(analog)<<curve;
+        const VisualFixture sample(6);Model rejected;std::string why;
+        const Kn5DataFiles files{{"analog_instruments.ini",curve}};
+        assert(!ParseExternalKn5Visual(sample.b.data(),sample.b.size(),rejected,why,files));
+        assert(why=="KN5_GAUGE_CURVE"&&rejected.meshes.empty());
+        assert(!ParseExternalKn5(sample.b.data(),sample.b.size(),rejected,why,files));
+        assert(why=="KN5_GAUGE_CURVE"&&rejected.meshes.empty());
+        // Supplying a visual override alone is not permission to degrade.
+        const Kn5Detail::Input strict{sample.b.size(),nullptr,
+            [](void*,std::uint64_t,std::uint8_t*,std::size_t){assert(false);return false;}};
+        const Kn5TextureOverride visual;
+        assert(!ParseExternalKn5Stream(strict,rejected,why,files,&visual));
+        assert(why=="KN5_GAUGE_CURVE"&&rejected.meshes.empty());
+        assert(!ParseExternalKn5Stream(strict,rejected,why,files));
+        assert(why=="KN5_GAUGE_CURVE"&&rejected.meshes.empty());
+        auto start=std::chrono::steady_clock::now();
+        Owner degraded;degraded.check(true,true);
+        const auto us=std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now()-start).count();
+        assert(reads==1&&bodyBytesRead==before&&degraded.cpu_.acVisual);
+        assert(OutRunVR::AcDebug::staticGauges=="GAUGE_STATIC_SPEED");
+        const auto& bound=degraded.cpu_.dashboardBindings;
+        assert(DashboardNeedleMask(bound.data(),bound.size())==DashboardRpmNeedleBit);
+        std::cout<<"AC_MANAGED_GAUGE_PASS size="<<fs::file_size(large)<<" rangeBytes="<<before
+                 <<" oneOpen us="<<us<<" dynamic=RPM static=SPEED\n";
+        failPicture=true;
+        Owner failed;failed.check(false,true,"KN5_RANGE_READ_FAILED");
+        assert(reads==1&&failed.cpu_.meshes.empty()&&OutRunVR::AcDebug::staticGauges.empty());
+        failPicture=false;
+        std::ofstream(analog)<<curve<<"LUT=unsafe/other.lut\n";
+        Owner path;path.check(false,true,"KN5_GAUGE_LUT_NAME");assert(!reads);
+        std::ofstream(analog)<<curve<<"LUT=(0=0|75=45|75=60|bad)\n";
+        Owner malformed;malformed.check(false,true,"KN5_GAUGE_LUT_SYNTAX");
+        std::ofstream(analog)<<curve<<"OBJECT_NAME=NO_RPM_NODE\n";
+        Owner missingNode;missingNode.check(false,true,"KN5_GAUGE_RPM_MESH_MISSING");
+        std::ofstream(analog)<<fixture.analog;
+    }
     failPicture=true;
     Owner ioFailure;ioFailure.check(false,true,"KN5_RANGE_READ_FAILED");
     failPicture=false;

@@ -70,6 +70,7 @@ warm_gate=warmup[warmup.index('            if(std::strcmp(reason,'):warmup.index
 stage_input=gpu[gpu.index('struct ExternalVehicleStageInput {'):gpu.index('struct GpuDrawResult final')]
 cpp = r'''
 #include "external_car_dashboard.hpp"
+#include "external_car_kn5_gauges.hpp"
 #include "external_car_selection.hpp"
 #include "ac_view_policy.hpp"
 bool allViews=false;
@@ -130,6 +131,8 @@ bool IsF50RetailCarId(unsigned id){return id==2||id==17;}
 unsigned PresentEpoch=1;
 struct Owner {
     bool kn5Body_=true,loaded_=true,glass=true,allowed=true,ready=true;
+    Model cpu_{};
+    Kn5Gauges::ManagerDials managerDials_{};
     unsigned probes=0,needles=3,gears=0,lastAsset=255;
     unsigned DashboardNeedleCoverage() const noexcept{return needles;}
     unsigned DashboardGearCoverage() const noexcept{return gears;}
@@ -177,6 +180,19 @@ int main(){
         bodyOwner.gears=0;
     }
     allViews=true;
+    // Static manager dials may fill only their own missing animation bits.
+    // Check both R7 and the native ticket; neither may borrow an OVC overlay.
+    Game::player.car_kind_11=0;
+    for(bool managed:{false,true})for(unsigned fixed=0;fixed<4;++fixed)for(unsigned live=0;live<4;++live){
+        bodyOwner.cpu_.acVisual=managed;bodyOwner.managerDials_.staticMask=fixed;
+        bodyOwner.needles=live;
+        const bool expected=(!fixed||managed)&&live==(DashboardBothNeedles^fixed);
+        assert(R7NativeAssetsSeedReady(&d)==expected);
+        admit(Ticket{SanitizeDashboardTelemetry(80,3000,2),&d,2});
+        assert(rejected!=expected&&!included&&dashOwner.probes==0);
+    }
+    bodyOwner.cpu_.acVisual=false;bodyOwner.managerDials_={};bodyOwner.needles=DashboardBothNeedles;
+    std::cout<<"AC_STATIC_DIAL_GATES_PASS 32 static/live combinations, seed and ticket, no overlay\n";
     // Exercise the real stereo seed function with the physical kind, not
     // the UI label. The GPU must see a menu variant, never a PMT model.
     for(int cam=0;cam<=2;++cam)for(int lane=0;lane<8;++lane){

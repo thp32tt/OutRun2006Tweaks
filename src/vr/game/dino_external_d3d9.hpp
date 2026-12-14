@@ -204,9 +204,11 @@ class GpuOwner final {
     };
     bool loaded_=false,loadAttempted_=false;
     bool kn5Body_=false;
+    Kn5Gauges::ManagerDials managerDials_{};
     struct CpuLoad {
         Model model{};
         Kn5VisualImages images{};
+        Kn5Gauges::ManagerDials managerDials{};
         ExternalTextureAliasPlan textureAliases{};
         NormalRepairStats normalStats{};
         std::string error{};
@@ -525,12 +527,12 @@ class GpuOwner final {
                                 result.images.decodePng=&Kn5Skin::DecodePng;
                                 result.images.skinRequested=launch.skin[0]!=0;
                                 if(!ParseExternalKn5Stream(input.Source(),result.model,
-                                                          result.error,config,&override,&result.images))
+                                                          result.error,config,&override,&result.images,&result.managerDials))
                                     return result;
                             }else if(!ParseExternalKn5Stream(input.Source(),result.model,result.error,config))
                                 return result;
                             const auto& gauges=result.model.dashboardBindings;
-                            if(DashboardNeedleMask(gauges.data(),gauges.size())!=DashboardBothNeedles){
+                            if(!result.managerDials.accepts(DashboardNeedleMask(gauges.data(),gauges.size()))){
                                 result.error="KN5_GAUGE_MISSING_BINDINGS";
                                 return result;
                             }
@@ -613,12 +615,16 @@ class GpuOwner final {
         modelMinLocalY_=result.lowest;
         modelBoundsReady_=true;
         cpu_=std::move(result.model);
+        managerDials_=result.managerDials;
         textureAliases_=std::move(result.textureAliases);
         cpuLoadFailure_.clear();
         normalRepairStats_=result.normalStats;
         loaded_=true;
         preparation_=Preparation::CpuReady;
         if(cpu_.acVisual){
+            const auto mask=managerDials_.staticMask;
+            if(mask)OutRunVR::AcDebug::Load(mask==DashboardBothNeedles?"GAUGE_STATIC_BOTH":
+                mask==DashboardSpeedNeedleBit?"GAUGE_STATIC_SPEED":"GAUGE_STATIC_RPM","KN5_GAUGE_CURVE");
             const auto& info=result.images;
             OutRunVR::AcDebug::Images(info.skinRequested,info.references,info.skinMatches,info.embeddedPng);
         }
@@ -848,6 +854,7 @@ public:
         const auto retired=ReleaseGpu();
         if(gpuGeneration_!=retired)return false;
         cpu_=Model{};
+        managerDials_={};
         textureAliases_={};
         normalRepairStats_={};
         cpuLoadFailure_.clear();
@@ -895,13 +902,13 @@ public:
         QuarantineFailedSubmission(device);
     }
     bool UsesKn5Cockpit() const noexcept {return kn5Body_;}
-    // Genuine AC analogue dials are the required baseline. A mechanical
-    // cockpit may have no digital gear display. Do not swap the whole car
-    // on a shift, claim synthetic gear coverage or seek a legacy overlay.
+    // Both authored dials remain required. Only the managed visual loader
+    // may admit a verified static needle instead of live animation. No
+    // synthetic coverage, telemetry bypass or legacy dashboard overlay.
     bool Kn5DashboardReady(const DashboardTelemetry& sample) const noexcept {
         return kn5Body_&&loaded_&&sample.valid&&sample.gear<=7u&&
             std::isfinite(sample.speedKph)&&std::isfinite(sample.rpm)&&
-            DashboardNeedleCoverage()==DashboardBothNeedles;
+            (cpu_.acVisual||!managerDials_.staticMask)&&managerDials_.accepts(DashboardNeedleCoverage());
     }
     const char* SourceName() const noexcept {
         return kn5Body_?"KN5":"OVC";

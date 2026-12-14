@@ -116,13 +116,23 @@ inline bool SafeName(const std::string& leaf,View ext) {
              stem[3]>='0' && stem[3]<='9');
 }
 
+// A manager may keep an authored needle mesh at rest if its calibration
+// curve is unsupported. These bits are NOT telemetry or binding coverage.
+struct ManagerDials {
+    unsigned staticMask=0;
+    bool accepts(unsigned live) const noexcept {
+        return !(live&staticMask) && (live|staticMask)==DashboardBothNeedles;
+    }
+};
+
 struct Needle {
     std::string name;
     DashboardBinding binding;
-    bool matched=false;
+    bool matched=false,staticCurve=false;
     unsigned count=0;
 };
-inline Needle ReadNeedle(const Ini& ini,const Kn5DataFiles& files,bool speed) {
+inline Needle ReadNeedle(const Ini& ini,const Kn5DataFiles& files,bool speed,
+                         bool allowStaticCurve=false) {
     const auto it=ini.find(speed?"speed_indicator":"rpm_indicator");
     Check(it!=ini.end(),speed?"KN5_GAUGE_SPEED_SECTION":"KN5_GAUGE_RPM_SECTION");
     const auto& section=it->second;
@@ -134,9 +144,15 @@ inline Needle ReadNeedle(const Ini& ini,const Kn5DataFiles& files,bool speed) {
     b.kind=speed?DashboardKind::SpeedNeedle:DashboardKind::RpmNeedle;
     const float maxValue=speed?500.f:20000.f; // same bounds as DashboardTelemetry
     const auto add=[&](float input,double degrees){
-        Check(b.kn5Curve.size()<256 && std::abs(input)<=100000.f &&
-              std::abs(degrees)<=1440.0 &&
-              (b.kn5Curve.empty() || input>b.kn5Curve.back()[0]),"KN5_GAUGE_CURVE");
+        if(n.staticCurve)return; // still parse all numbers, delimiters and file bounds
+        const bool supported=b.kn5Curve.size()<256 && std::abs(input)<=100000.f &&
+            std::abs(degrees)<=1440.0 && (b.kn5Curve.empty() || input>b.kn5Curve.back()[0]);
+        if(!supported) {
+            Check(allowStaticCurve,"KN5_GAUGE_CURVE");
+            n.staticCurve=true;
+            b.kn5Curve.clear(); // never use a partial curve or synthesize motion
+            return;
+        }
         b.kn5Curve.push_back({input,static_cast<float>(degrees*0.017453292519943295)});
     };
     const auto pair=[&](View line,char sep){
@@ -166,6 +182,7 @@ inline Needle ReadNeedle(const Ini& ini,const Kn5DataFiles& files,bool speed) {
         Check(src!=files.end(),"KN5_GAUGE_LUT_MISSING");
         Lines(src->second,16384,[&](View line){pair(line,'|');});
     }
+    if(n.staticCurve)return n;
     bool moves=false;
     for(std::size_t j=1;j<b.kn5Curve.size();++j) {
         const auto& p=b.kn5Curve[j-1];
@@ -206,15 +223,20 @@ class Profile {
     DashboardMatrix displayWorld{};
     bool displayFound=false;
 public:
-    explicit Profile(const Kn5DataFiles& files) {
+    explicit Profile(const Kn5DataFiles& files,bool allowStaticCurve=false) {
         const auto ini=files.find("analog_instruments.ini");
         Check(ini!=files.end(),"KN5_GAUGE_ANALOG_MISSING");
         const auto ac=ReadIni(ini->second);
-        needles[0]=ReadNeedle(ac,files,true);
-        needles[1]=ReadNeedle(ac,files,false);
+        needles[0]=ReadNeedle(ac,files,true,allowStaticCurve);
+        needles[1]=ReadNeedle(ac,files,false,allowStaticCurve);
         Check(needles[0].name!=needles[1].name,"KN5_GAUGE_SAME_NODE");
         const auto di=files.find("digital_instruments.ini");
         if(di!=files.end())gear=ReadGear(di->second);
+    }
+
+    ManagerDials managerDials() const noexcept {
+        return {(needles[0].staticCurve?DashboardSpeedNeedleBit:0u) |
+                (needles[1].staticCurve?DashboardRpmNeedleBit:0u)};
     }
 
     // Called on active nodes only. ARROW_* is an actual transform: all its
@@ -245,6 +267,9 @@ public:
     }
     void bind(int owner,Model& model) {
         auto& n=needles[static_cast<unsigned>(owner)];
+        // Keep node ownership and mesh checks, including the ban on window
+        // surfaces and counting needle geometry as exterior body evidence.
+        if(n.staticCurve){++n.count;return;}
         auto b=n.binding;
         b.meshIndex=static_cast<std::uint32_t>(model.meshes.size());
         Check(ValidDashboardBinding(b,b.meshIndex+1),"KN5_GAUGE_BINDING");
@@ -272,7 +297,7 @@ public:
                     Check(bounds.low[j]>=-10.f && bounds.high[j]<=10.f,"KN5_GEAR_ENVELOPE");
             }
         }
-        model.dashboardEnabled=true;
+        model.dashboardEnabled=!model.dashboardBindings.empty();
     }
 };
 } // namespace Kn5Gauges
