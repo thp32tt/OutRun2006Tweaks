@@ -1,0 +1,27 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "58c8a6ff0e95b4a80a7004735fdcf7c061cebae3",
+  "queue": "Q173",
+  "issue": "IGR-013",
+  "sprite": 987,
+  "label_ko": "스카이스크레이퍼스",
+  "candidate_dds_sha256": "20c718ca92046f4e58aec4debbdd8ef5e60a7cca5c0df7bec9a056637be8739e",
+  "independent_receipt_sha256": "7e184ab87b6d7e08c879f7b418209a7aa38d60284d973d069bf2ceed0f8d4f47",
+  "producer_receipt_sha256": "fb28c4f83b55a7714cd313fc3f88a30f9daaa36b4da92d70cab76a50b570c242",
+  "verification": {
+    "scope": "C1_STATIC_PASS: one physical label; existing registered Hangul",
+    "original_ci_and_previous_sprite987_rgba_samples_equal": 134400,
+    "changed_pixels": 29746,
+    "other_uv_cells_unchanged": 20,
+    "previous_sprite_986_unchanged": true,
+    "inspected_scale_percent": [
+      100,
+      75,
+      50
+    ],
+    "note": "The prior field screenshot relates to sprite 986 only; no direct runtime evidence for sprite 987."
+  },
+  "issue_status": "OPEN",
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
