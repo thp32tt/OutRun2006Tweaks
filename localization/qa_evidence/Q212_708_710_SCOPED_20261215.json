@@ -1,0 +1,41 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "6b412cf5c781e00573a3a3b39e6bc0360fe6355b",
+  "queue": "Q212",
+  "sprites": [
+    708,
+    710
+  ],
+  "labels_ko": [
+    "쇼룸",
+    "아웃런"
+  ],
+  "candidate_sha256": "f0e7420c67dd194eb4919f662588123a16cd390ab24ad021e04cc835eab8697c",
+  "c1_receipt_sha256": "fe3d7e8af4d5161c509bac804a91ad7e579fd7828bd4ff8f79cb9f216e81fce5",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "Two PC sprites only; English cleanup, containment and readable Hangul.",
+  "changed_alpha_pixels": 149076,
+  "preserved_neighbor_uvs": 58,
+  "preserved_previously_approved_sprites": [
+    718,
+    719,
+    720,
+    736,
+    737,
+    746
+  ],
+  "style": [
+    "HOLD_STYLE_HD_EDGE",
+    "HOLD_STYLE_SOURCE_TITLE_HIERARCHY"
+  ],
+  "untranslated_sprites": [
+    707,
+    709,
+    721,
+    723
+  ],
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
