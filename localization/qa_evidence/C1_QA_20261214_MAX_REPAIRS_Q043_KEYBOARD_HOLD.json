@@ -1,0 +1,705 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q043-KEYBOARD",
+  "reviewed_at_kst": "2026-12-14T12:31:23+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "70d506253a4dfdad09e794e6e1dd11f5d61af74a",
+  "prior_c1_receipt_sha256": "3ceac5135e374b2317b8e09c3bc70a505b0d84152b3bef2657c0347ba215673a",
+  "method": "Offline static inspection on the exact Keyboard DDS in isolation. Match vision manifest task 11, SHA, original Git blobs and historical A10 masks; no prior approval reused. Independently decode full RGBA8 RAW and FLIPY bytes and cross-check Pillow and native PNGs, scoped clean plate, per-cell source and destination masks, protected non-edit regions, adjacent 8-connected components, black/white native and 4x unamplified SOURCE/CLEAN/FINAL composites, native gray plus 75/50% views. Verify actual RGB panels against integer straight-alpha compositing; maximum rounding difference one level. Half-open native READABLE coordinates. No artwork creation or edits, queue actions, game execution, deployment or release approval.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 0,
+    "fail": 0,
+    "hold_evidence": 1,
+    "physical_cells_reviewed": 2,
+    "cells_clean_and_readable": 2,
+    "unconditional_cell_pass": 1,
+    "adjacent_boundary_hold": 1,
+    "distinct_visual_additions": 0,
+    "promotion_allowed": false
+  },
+  "records": [
+    {
+      "target": "textures/load/Keyboard/spr_sprani_congrats_cvt_Exst/455717B2_512x512.dds",
+      "task_id": "HDAT-5938f293a55847734163397e",
+      "source_dds_sha256": "ce5d3610eac8945d76a559bb7f7201f9b1efb409c965bd20ed0a26164ed7f356",
+      "prior_dds_sha256": "ce5d3610eac8945d76a559bb7f7201f9b1efb409c965bd20ed0a26164ed7f356",
+      "candidate_dds_sha256": "6d6ade59f0cd783373de62e330fd968a0072fc12ce696dae6488cfe3b2af675a",
+      "source_blob": "92a3cb717afb6ea10aa76df23941353fd0a04148",
+      "native_size": [
+        2048,
+        2048
+      ],
+      "format": "RGBA8",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "header_sha256": "5f6f54e05a1dd82f4f01f2643e4bc68077a43ced65717a99ef65be0588e0a46f",
+      "size": 16777344,
+      "raw_and_readable_exact": true,
+      "independent_rgba_matches_pillow": true,
+      "source_readable_rgba_sha256": "fb469c8c8c02b46035f1c5bae8285569f18381e0ab6a91526c47d37c14ff9a0f",
+      "candidate_readable_rgba_sha256": "7b88840545850bd9c29ef7a728b185eedae47d192538a990fe24f3e4d70144f3",
+      "raw_candidate_rgba_sha256": "bc820bb13ec57c5a8e160cd7d3cf307c2dfbb056da097a2072f81e84e61a3c1f",
+      "evidence_png_sha256": {
+        "CLEAN.png": "9a0c665a2e8d33a943bda14cf2f26273f77631d398bcb741f3039660b9fd8a08",
+        "RAW.png": "12eb4d0332bbddf38eb4c29106ed658a0f91a2c678b3b5d142c34319a7a53560",
+        "READABLE.png": "30ba9428be399b0d334388038a63fa8093eee6478bddf0527a7b5f8222ea42cf",
+        "SOURCE.png": "971daac2c5fdaa183b208b6a8f29189885c156c0fbd16a3a4197273603a8dea5",
+        "adjacent_black_native.png": "9cb33d29c60b613ec512e91034c80a5e17282787d92b3b3bcfa926f698bfb393",
+        "adjacent_left_black_4x.png": "2722aff713d953f17da65bc4a2aa246e37c2a6f0a2c2d87db6d0c2a1f65a13a8",
+        "adjacent_left_white_4x.png": "c4ae2b694b61a8e85c7d7a79667b9692b7b07c5c7857e57a4e2a72fdeb80cd24",
+        "adjacent_white_native.png": "0f9f5e0e04550eb1ab1f6085234481f4cbeac6043d6d701245e43d39646394a8",
+        "compare_gray_100.png": "61fee39b1094487a4bec1c82a89339785363cc09c354f72726a32264f9151045",
+        "compare_gray_50.png": "5ac5de8ebaa70bc6a19b9b987894224b1de01f7b25bc3a6ebcbc166aa0610dea",
+        "compare_gray_75.png": "3b0824ca7448e9dedbb7e76792f3fc7bc01c2aa163a497f6a3f6da03aa244de0",
+        "headings_black_100.png": "3b743f1538ce72cf14869841cc4403878107ceb38adf1474b40d46060fdb259a",
+        "headings_white_100.png": "3fd9372897e7061f6044fc198fcb3f04022f729f7f9d277c2b1efa015a1a3625",
+        "protected_black_4x.png": "693887b16a0b004cf16be1d078e26c5e9c8afeb8b0ef5eb6643a9260829b69ef",
+        "protected_white_4x.png": "052f970693feaa7f230787d3ad61075d1cc980075fd83adc195c9f6b59bc1f11"
+      },
+      "a10_metadata_sha256": "15915eb3abcc726e5a830e81be4df85f54486095b6e05a372228fcd2d56295da",
+      "a10_input_blobs": {
+        "455717B2_HD_ALLOWED_TEXT_REGION_MASK.png": "9c0ddab145dfb846453b5f6b7c5d3865ece15fe9",
+        "455717B2_HD_CLEAN_PLATE.png": "146065078be06b63c249ca165be47a7f95f66d29",
+        "455717B2_HD_PROTECTED_VISIBLE_MASK.png": "8227bd355ee088745eaf0b5526ffcbfcabcfa2fc",
+        "455717B2_HD_SOURCE_TEXT_MASK.png": "f787de0f158bcba9fdf169056a7b3dc45cdd5abf"
+      },
+      "clean_png_sha256": "9a0c665a2e8d33a943bda14cf2f26273f77631d398bcb741f3039660b9fd8a08",
+      "source_png_sha256": "971daac2c5fdaa183b208b6a8f29189885c156c0fbd16a3a4197273603a8dea5",
+      "final_png_sha256": "30ba9428be399b0d334388038a63fa8093eee6478bddf0527a7b5f8222ea42cf",
+      "raw_png_sha256": "12eb4d0332bbddf38eb4c29106ed658a0f91a2c678b3b5d142c34319a7a53560",
+      "checked_lines": [
+        {
+          "roi_id": "Q043_342c7aee7b955d19",
+          "english": "PERFECT!",
+          "korean": "완벽!",
+          "sprite_cell_xyxy": [
+            0,
+            352,
+            1412,
+            560
+          ],
+          "original_effect_bounds_within_cell": [
+            113,
+            352,
+            1302,
+            560
+          ],
+          "manifest_bbox": [
+            113,
+            352,
+            1302,
+            561
+          ],
+          "source_ge16_within_cell": [
+            117,
+            355,
+            1297,
+            556
+          ],
+          "final_ink_xyxy": [
+            454,
+            359,
+            959,
+            555
+          ],
+          "raw_ink_xyxy": [
+            454,
+            1493,
+            959,
+            1689
+          ],
+          "source_positive": 201140,
+          "removed_ge16": 176852,
+          "clean_ink_nonzero": 0,
+          "final_ink_nonzero": 79985,
+          "margins_ltrb": [
+            341,
+            7,
+            343,
+            5
+          ],
+          "brush_sha256": "ad07eb5a2d77aee9bd19047ce4b3b541068d6ecd9534078623e75bf467f34671",
+          "brush_blob": "d86b4f3fe2887ca963ba1dbadde954431802b462",
+          "brush_ge16_bounds": [
+            77,
+            58,
+            1879,
+            754
+          ],
+          "brush_ge16_count": 1005031,
+          "verdict": "C1_STATIC_PASS",
+          "scope": "PERFECT only. Korean 완벽! matches the reviewed one-exclamation approved wording. English original visually uses doubled punctuation. No clipping or legible residue inside the sprite."
+        },
+        {
+          "roi_id": "Q043_f4bbdc9b75dad5ed",
+          "english": "CONGRATULATIONS!",
+          "korean": "축하합니다!",
+          "sprite_cell_xyxy": [
+            0,
+            560,
+            2028,
+            788
+          ],
+          "original_effect_bounds_within_cell": [
+            6,
+            560,
+            2024,
+            788
+          ],
+          "manifest_bbox": [
+            6,
+            583,
+            2024,
+            794
+          ],
+          "source_ge16_within_cell": [
+            10,
+            587,
+            2019,
+            788
+          ],
+          "final_ink_xyxy": [
+            492,
+            588,
+            1537,
+            782
+          ],
+          "raw_ink_xyxy": [
+            492,
+            1266,
+            1537,
+            1460
+          ],
+          "source_positive": 364877,
+          "removed_ge16": 329942,
+          "clean_ink_nonzero": 0,
+          "final_ink_nonzero": 163262,
+          "margins_ltrb": [
+            486,
+            5,
+            487,
+            6
+          ],
+          "brush_sha256": "c1ec95919114460670798548e039361bee788c86396384c3cced76c4976b84f3",
+          "brush_blob": "db2dc87a01235eaae931ce93583600d9d6b0137a",
+          "brush_ge16_bounds": [
+            89,
+            183,
+            2137,
+            561
+          ],
+          "brush_ge16_count": 622402,
+          "verdict": "HOLD_EVIDENCE",
+          "scope": "CONGRATULATIONS! heading itself is clean, styled correctly and reads 축하합니다! at 100/75/50%. A faint detached source-shadow fringe survives on the neighboring white and gray atlas area. No overlap or legible Latin letters; runtime sampling not established."
+        }
+      ],
+      "changed_vs_prior": 579705,
+      "changed_alpha_pixels": 579493,
+      "source_alpha_nonzero_cleared": 566017,
+      "clean_ink_nonzero": 0,
+      "added_visible": 243247,
+      "removed_source_ge16": 506794,
+      "unchanged_outside_ink_union": 3614592,
+      "protected_pixels": 1117964,
+      "changed_outside_prior": 0,
+      "protected_visible_changes": 0,
+      "changed_outside_a10_cells": 0,
+      "changed_below_y788_inclusive": 0,
+      "unchanged_lower_atlas_rows_sha256": "acd4e39002d103af6fd10c0026a024a83deacd831c2188e579e5ad9816235b0b",
+      "isolated_output_paths": [
+        "textures/load/Keyboard/spr_sprani_congrats_cvt_Exst/455717B2_512x512.dds"
+      ],
+      "preserved": {
+        "CONTINUE": {
+          "xyxy": [
+            0,
+            252,
+            700,
+            352
+          ],
+          "changed": 0,
+          "original_rgba_sha256": "64b2189daf92d9b60a31e65d6e38f2019657ab9710a53cf4cc5c2162fc605848"
+        },
+        "PASSED!": {
+          "xyxy": [
+            0,
+            788,
+            1700,
+            1032
+          ],
+          "changed": 0,
+          "original_rgba_sha256": "5cfe42d0615914e8fbe7c95844f5907628bbd2b1238a3b360a117b100948a29c"
+        },
+        "two_Enter_icons": {
+          "xyxy": [
+            1700,
+            900,
+            2048,
+            1040
+          ],
+          "changed": 0,
+          "original_rgba_sha256": "bc1b8d4bff34ce5e0a88446c87ae7f604288d197dc9299c44e837d806c0916e4"
+        },
+        "flash_and_lower_graphics": {
+          "xyxy": [
+            0,
+            1032,
+            2048,
+            2048
+          ],
+          "changed": 0,
+          "original_rgba_sha256": "bb3663390224426c87090a6ecfdeee276a3e0cdda7f605998965bb6e79fe68d2"
+        }
+      },
+      "boundary": {
+        "xyxy": [
+          44,
+          788,
+          1972,
+          794
+        ],
+        "signal": 1722,
+        "original_congratulations_8connected": 1721,
+        "protected_and_8connected": 927,
+        "protected_signal": 928,
+        "inside_passed_cell": 794,
+        "isolated_1px_xy": [
+          1700,
+          788
+        ],
+        "unmodified": true,
+        "alpha_by_level_1_to_14": [
+          494,
+          284,
+          289,
+          153,
+          181,
+          94,
+          64,
+          39,
+          22,
+          26,
+          53,
+          7,
+          9,
+          7
+        ],
+        "alpha_max_by_y_788_793": [
+          14,
+          8,
+          5,
+          3,
+          2,
+          1
+        ],
+        "connected_fragments": [
+          {
+            "box": [
+              44,
+              788,
+              96,
+              792
+            ],
+            "pixels": 156,
+            "protected": 0,
+            "alpha_max": 11,
+            "example_peak_xy": [
+              65,
+              788
+            ]
+          },
+          {
+            "box": [
+              170,
+              788,
+              222,
+              792
+            ],
+            "pixels": 157,
+            "protected": 0,
+            "alpha_max": 11,
+            "example_peak_xy": [
+              190,
+              788
+            ]
+          },
+          {
+            "box": [
+              462,
+              788,
+              518,
+              792
+            ],
+            "pixels": 171,
+            "protected": 0,
+            "alpha_max": 11,
+            "example_peak_xy": [
+              483,
+              788
+            ]
+          },
+          {
+            "box": [
+              968,
+              788,
+              1019,
+              792
+            ],
+            "pixels": 153,
+            "protected": 0,
+            "alpha_max": 11,
+            "example_peak_xy": [
+              988,
+              788
+            ]
+          },
+          {
+            "box": [
+              1527,
+              788,
+              1579,
+              792
+            ],
+            "pixels": 157,
+            "protected": 0,
+            "alpha_max": 11,
+            "example_peak_xy": [
+              1547,
+              788
+            ]
+          },
+          {
+            "box": [
+              1700,
+              788,
+              1701,
+              789
+            ],
+            "pixels": 1,
+            "protected": 1,
+            "alpha_max": 1,
+            "example_peak_xy": [
+              1700,
+              788
+            ]
+          },
+          {
+            "box": [
+              1720,
+              788,
+              1792,
+              794
+            ],
+            "pixels": 344,
+            "protected": 344,
+            "alpha_max": 8,
+            "example_peak_xy": [
+              1748,
+              788
+            ]
+          },
+          {
+            "box": [
+              1806,
+              788,
+              1891,
+              793
+            ],
+            "pixels": 334,
+            "protected": 334,
+            "alpha_max": 14,
+            "example_peak_xy": [
+              1847,
+              788
+            ]
+          },
+          {
+            "box": [
+              1909,
+              788,
+              1972,
+              793
+            ],
+            "pixels": 249,
+            "protected": 249,
+            "alpha_max": 7,
+            "example_peak_xy": [
+              1932,
+              788
+            ]
+          }
+        ],
+        "blank_before_tail": [
+          782,
+          788
+        ],
+        "blank_after_tail": [
+          794,
+          821
+        ],
+        "first_passed_body_y": 821
+      },
+      "photometric_checks": [
+        {
+          "name": "adjacent_black_native.png",
+          "crop_xyxy": [
+            0,
+            722,
+            2048,
+            852
+          ],
+          "scale": 1,
+          "max_error_rgb_per_panel": [
+            1,
+            1,
+            1
+          ],
+          "tail_minmax_srgb": [
+            0,
+            0
+          ],
+          "tail_pixels_at_native": 1722
+        },
+        {
+          "name": "adjacent_white_native.png",
+          "crop_xyxy": [
+            0,
+            722,
+            2048,
+            852
+          ],
+          "scale": 1,
+          "max_error_rgb_per_panel": [
+            1,
+            1,
+            1
+          ],
+          "tail_minmax_srgb": [
+            241,
+            254
+          ],
+          "tail_pixels_at_native": 1722
+        },
+        {
+          "name": "protected_black_4x.png",
+          "crop_xyxy": [
+            1640,
+            730,
+            2000,
+            826
+          ],
+          "scale": 4,
+          "max_error_rgb_per_panel": [
+            1,
+            0,
+            0
+          ],
+          "tail_minmax_srgb": [
+            0,
+            0
+          ],
+          "tail_pixels_at_native": 928
+        },
+        {
+          "name": "protected_white_4x.png",
+          "crop_xyxy": [
+            1640,
+            730,
+            2000,
+            826
+          ],
+          "scale": 4,
+          "max_error_rgb_per_panel": [
+            1,
+            0,
+            0
+          ],
+          "tail_minmax_srgb": [
+            241,
+            254
+          ],
+          "tail_pixels_at_native": 928
+        },
+        {
+          "name": "adjacent_left_black_4x.png",
+          "crop_xyxy": [
+            20,
+            742,
+            420,
+            828
+          ],
+          "scale": 4,
+          "max_error_rgb_per_panel": [
+            1,
+            0,
+            0
+          ],
+          "tail_minmax_srgb": [
+            0,
+            0
+          ],
+          "tail_pixels_at_native": 313
+        },
+        {
+          "name": "adjacent_left_white_4x.png",
+          "crop_xyxy": [
+            20,
+            742,
+            420,
+            828
+          ],
+          "scale": 4,
+          "max_error_rgb_per_panel": [
+            1,
+            0,
+            0
+          ],
+          "tail_minmax_srgb": [
+            244,
+            254
+          ],
+          "tail_pixels_at_native": 313
+        },
+        {
+          "name": "headings_black_100.png",
+          "crop_xyxy": [
+            0,
+            300,
+            2048,
+            875
+          ],
+          "scale": 1,
+          "max_error_rgb_per_panel": [
+            1
+          ],
+          "tail_minmax_srgb": [
+            0,
+            0
+          ],
+          "tail_pixels_at_native": 1722
+        },
+        {
+          "name": "headings_white_100.png",
+          "crop_xyxy": [
+            0,
+            300,
+            2048,
+            875
+          ],
+          "scale": 1,
+          "max_error_rgb_per_panel": [
+            1
+          ],
+          "tail_minmax_srgb": [
+            241,
+            254
+          ],
+          "tail_pixels_at_native": 1722
+        },
+        {
+          "name": "compare_gray_100.png",
+          "crop_xyxy": [
+            0,
+            290,
+            2048,
+            880
+          ],
+          "scale": 1,
+          "max_error_rgb_per_panel": [
+            1,
+            1,
+            1
+          ],
+          "tail_minmax_srgb": [
+            95,
+            109
+          ],
+          "tail_pixels_at_native": 1722
+        }
+      ],
+      "white_spotcheck": [
+        {
+          "x": 73,
+          "y": 788,
+          "alpha": 11,
+          "black_srgb": 0,
+          "white_srgb": 244
+        },
+        {
+          "x": 198,
+          "y": 788,
+          "alpha": 11,
+          "black_srgb": 0,
+          "white_srgb": 244
+        },
+        {
+          "x": 493,
+          "y": 788,
+          "alpha": 11,
+          "black_srgb": 0,
+          "white_srgb": 244
+        },
+        {
+          "x": 996,
+          "y": 788,
+          "alpha": 11,
+          "black_srgb": 0,
+          "white_srgb": 244
+        },
+        {
+          "x": 1556,
+          "y": 788,
+          "alpha": 11,
+          "black_srgb": 0,
+          "white_srgb": 244
+        },
+        {
+          "x": 1700,
+          "y": 788,
+          "alpha": 1,
+          "black_srgb": 0,
+          "white_srgb": 254
+        },
+        {
+          "x": 1753,
+          "y": 788,
+          "alpha": 8,
+          "black_srgb": 0,
+          "white_srgb": 247
+        },
+        {
+          "x": 1853,
+          "y": 788,
+          "alpha": 14,
+          "black_srgb": 0,
+          "white_srgb": 241
+        },
+        {
+          "x": 1945,
+          "y": 788,
+          "alpha": 7,
+          "black_srgb": 0,
+          "white_srgb": 248
+        }
+      ],
+      "verdict": "HOLD_EVIDENCE",
+      "scope": "Keyboard-only combined DDS. Two visual replacements evaluated as one inseparable file; not cleared for integration. Same-named generic file and PlayStation/Switch/Xbox variants are not present in the isolated candidate, not granted review by analogy.",
+      "physical_cells": 2,
+      "logical_new": 0,
+      "physical_new": 0,
+      "protection_verdict": "PASS",
+      "ink_and_typography_verdict": "PASS",
+      "adjacent_shadow_verdict": "HOLD_EVIDENCE",
+      "eligible_for_merge": false,
+      "reason": "VISIBLE_ADJACENT_SHADOW_IN_PROTECTED_AND_NEIGHBOR_ROWS",
+      "note": "Tiny disconnected gray bars are visible in unamplified CLEAN and FINAL white composites at native scale, clearer at 4x; none can be distinguished over black. 1721 of 1722 pixels at y 788 through 793 inclusive connect to the original CONGRATULATIONS! effect; (1700,788) alone is isolated. 794 are inside neighboring PASSED!, separated from its body by 27 wholly transparent rows. 928 lie in the protected mask, including the isolated pixel. None were changed or newly introduced. Eight visible streak groups plus the isolated sample, not readable English lettering. The edited title ends at y=781 inclusive; six transparent rows separate its bottom from this remnant. Source, scoped CLEAN and final give 241/255 at (1853,788) over white versus 0/255 over black. This is real composite evidence, not an amplified-alpha interpretation. Do not erase protected bytes based on these static samples. Require verified UV/draw isolation or separately authorized ownership correction and fresh evidence for any changed DDS. No game result or generic variant inference."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}
