@@ -1116,26 +1116,37 @@ namespace KoreanRuntime
         KoreanPlayerNamePreviewUtf8.clear();
     }
 
+    static bool KoreanNameEntryMatchesPreview(uintptr_t object, const std::string& utf8)
+    {
+        // SyncKoreanNameEntryPreview writes the visible length, not the
+        // byte length of the token. The stock parent can reuse this object.
+        if (*KoreanNameEntryCurrentLength(object) !=
+            static_cast<int16_t>(KoreanNameEntryComposer.VisibleCodepoints()))
+            return false;
+
+        const char* buffer = KoreanNameEntryBuffer(object);
+        if (utf8.empty())
+            return buffer[0] == '\0';
+
+        // Include the terminating NUL: a stock name may share the token's prefix.
+        if (std::strncmp(buffer, KoreanPlayerNamePreviewAlias,
+                         sizeof(KoreanPlayerNamePreviewAlias)) != 0)
+            return false;
+
+        // An unsupported first input can seed the composer from a stock
+        // name without ever staging a preview.
+        std::scoped_lock lock(KoreanPlayerNameSidecarMutex);
+        return KoreanPlayerNamePreviewUtf8 == utf8;
+    }
+
     static void BeginKoreanNameEntry(uintptr_t object)
     {
         if (KoreanNameEntryActiveObject == object)
         {
-            const char* currentBuffer = KoreanNameEntryBuffer(object);
-            const std::string currentUtf8 = KoreanNameEntryComposer.Utf8();
-            const bool bufferMatchesComposer =
-                (currentUtf8.empty() && currentBuffer[0] == '\0') ||
-                (!currentUtf8.empty() &&
-                 std::strncmp(
-                     currentBuffer,
-                     KoreanPlayerNamePreviewAlias,
-                     sizeof(KoreanPlayerNamePreviewAlias) - 1) == 0 &&
-                 currentBuffer[sizeof(KoreanPlayerNamePreviewAlias) - 1] == '\0');
-            if (bufferMatchesComposer)
+            if (KoreanNameEntryMatchesPreview(object, KoreanNameEntryComposer.Utf8()))
                 return;
 
-            // The stock parent can recycle this object after a cancel/re-entry.
-            // If its buffer no longer carries our preview token, discard stale
-            // transient composition and seed from the newly loaded native name.
+            // Seed from the newly loaded native name after cancel/re-entry.
             KoreanNameEntryActiveObject = 0;
         }
 
@@ -1154,6 +1165,13 @@ namespace KoreanRuntime
             if (LookupKoreanPlayerName(native.c_str(), resolved))
             {
                 KoreanNameEntryComposer.LoadUtf8Literal(resolved);
+            }
+            // This token is never a persistent alias. When reloaded at
+            // its literal stock length, it can be an ordinary ASCII name.
+            else if (native == KoreanPlayerNamePreviewAlias &&
+                     *KoreanNameEntryCurrentLength(object) == static_cast<int16_t>(length))
+            {
+                KoreanNameEntryComposer.LoadUtf8Literal(native);
             }
             else if (!IsValidKoreanPlayerNameAlias(native) &&
                      IsValidKoreanPlayerNameUtf8(native))
@@ -1283,11 +1301,16 @@ namespace KoreanRuntime
             return;
         }
 
+        char* buffer = KoreanNameEntryBuffer(object);
         const std::string utf8 = KoreanNameEntryComposer.Utf8();
-        if (utf8.empty())
+        if (utf8.empty() || !KoreanNameEntryMatchesPreview(object, utf8))
         {
-            // Let stock END enforce its minimum-length rule on an empty buffer.
+            // END can be the first selection after cancel and object reuse:
+            // no edit has called BeginKoreanNameEntry to discard the old name.
+            // Leave the new stock buffer, length and END selection untouched.
             ClearKoreanPlayerNamePreview();
+            KoreanNameEntryActiveObject = 0;
+            KoreanNameEntryComposer.Reset();
             return;
         }
 
@@ -1301,7 +1324,6 @@ namespace KoreanRuntime
             return;
         }
 
-        char* buffer = KoreanNameEntryBuffer(object);
         std::memset(buffer, 0, NativePlayerNameFieldBytes);
         std::memcpy(
             buffer,

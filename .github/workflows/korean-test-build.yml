@@ -60,7 +60,6 @@ jobs:
           Copy-Item OutRun2006Tweaks.lods.ini build/bin/OutRun2006Tweaks.lods.ini -Force
           New-Item -ItemType Directory -Force -Path build/bin/localization/text | Out-Null
           Copy-Item localization/text/runtime_ko.tsv build/bin/localization/text/runtime_ko.tsv -Force
-          Invoke-WebRequest -Uri https://github.com/emoose/OutRun2006Tweaks/releases/download/v0.1/OR2006C2C.EXE -OutFile build/bin/OR2006C2C.exe
 
       - name: Select evidence-approved Korean graphics or runtime-only QA
         id: graphics
@@ -139,6 +138,7 @@ jobs:
 
           @(
             'OutRun 2006 Korean localization QA test package'
+            'The retail executable is NOT included. Use your own game in a separate test copy.'
             "Source commit: $env:GITHUB_SHA"
             "QA package mode: $mode"
             "Approved Korean graphics included: $($selected.Count)"
@@ -167,7 +167,7 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path build/bin/dinput8.dll)) { throw 'dinput8.dll missing' }
-          if (-not (Test-Path build/bin/OR2006C2C.exe)) { throw 'OR2006C2C.exe missing' }
+          if (Test-Path build/bin/OR2006C2C.exe) { throw 'Unexpected retail executable in Korean package' }
           $rows = (Get-Content build/bin/localization/text/runtime_ko.tsv | Measure-Object -Line).Lines
           if ($rows -lt 1355) { throw "runtime_ko.tsv unexpectedly short: $rows lines" }
           $dds = @(Get-ChildItem build/bin/textures -Recurse -Filter *.dds -ErrorAction SilentlyContinue).Count
@@ -278,7 +278,7 @@ jobs:
             'Every included DDS current-byte SHA256 is pinned in USER_REVIEW_UNAPPROVED_GRAPHICS.csv.'
             'Known visual defects may remain; report queue_index and original-size screenshots.'
             'Install in a separate copy of the game, NEVER over earlier test builds.'
-            'Runtime files are bundled from the SAME source commit.'
+            'Runtime files are bundled from the SAME source commit. Use your own retail executable.'
             'Actual game validation: UNTESTED; user acceptance NOT YET GRANTED.'
             'Attach screenshots and OutRun2006Tweaks.log for issues.'
           ) | Set-Content build/user-review/READ_ME_FIRST_USER_REVIEW.txt -Encoding UTF8
