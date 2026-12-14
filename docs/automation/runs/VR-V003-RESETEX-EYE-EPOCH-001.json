@@ -1,0 +1,26 @@
+{
+  "TASK_ID": "QUEST-V003-SKY-REWEAR-RUNTIME-20261213",
+  "finding": "V003-RESETEX-EYE-EPOCH-ALIAS-20261214",
+  "branch": "vr-quest-cockpit-v2-dec14-xr-frame",
+  "base": "1c8573782e61be384e4575d51f699300fb3365a9",
+  "lane": "General v0.03 Win32 R26+HUD compatibility ResetEx owner only. No x64, launcher, WVP, classifier, D3D hook, AC, localization, FFB, key, workflow, or reference-branch change.",
+  "attempt": 1,
+  "checkpoint": "C3",
+  "cause": "R30 and R22 forward the promoted game device to ResetDestR13. Its compatibility path bypasses R7/R9 Reset, restarts PresentEpoch at 1, and previously retained the resolved head/eye pair, abandoned frame fields and verified-direct mono elision. Ordinary R9 Present clears frame fields, not the eye/head latch or elision. Passive recovery Presents therefore do not prevent an exact old epoch collision.",
+  "change": "Invalidate the complete head/eye latch, unfinished world/duplicate/right-failed/pose fields and mono elision proof before ResetEx, including failure and retry. Same-Present positive and negative caching remains atomic. Unready overlay, non-game device and legacy reset continue to delegate.",
+  "reproduction": {
+    "command": "python3 tools/test_v003_sky_route.py",
+    "control": "On the exact base use only the expanded test, Git blob 1adf82f4516c36895eca0bb3cc8c0ac0173e2dcb. Run that unchanged test on the candidate.",
+    "boundary": "Extracted production R13ResetCommonPre and ResetDestR13, R9 Present cleanup, R7 head and eye resolvers, R26 mask veto, R27/R28 and R13 dispatch. Device, reset bridge, tracking inputs, passive-frame count, verified baseline, WVP and drawing are fixtures. Probe markers are synthetic. No optical or in-game claim.",
+    "baseline": "16 of 37 assertions failed, not 16 incidents. With old epoch 2 / pose 11 and one passive Present, the first fresh pose 7746 returned veto=256 and a masked draw. With old epoch 3 / pose 7746 and two passive Presents the old matrix markers +1/-1 leaked in place of +2/-2. A prior success could conceal a current tracking loss, and a prior failure could reject a fresh tracked pose.",
+    "controls": "Epoch 751 vs 2 and epoch 2 vs 3 already passed. Failed ResetEx and lost owner return their original HRESULTs without competing fallback. No additional Present is inserted."
+  },
+  "localValidation": {
+    "candidate": "0/37 failed, including new tracking loss and same-Present rejection. Existing 320-frame replay and 17 corrective-regression commands passed locally. Independent ASan+UBSan rerun passed, no leak claim.",
+    "isolation": "With each one of seven new assignments omitted alone, tests detected all seven mutants. Without the R26+HUD define the reset body preprocesses identically to base for default-off, SAFE_DRAW and R29_R28 comparison."
+  },
+  "AUTOMATION_VALIDATION": "LOCAL_GREEN_EXACT_ACTIONS_REQUIRED",
+  "RUNTIME_VALIDATION": "UNTESTED",
+  "nextAction": "Verify exact Windows builds, fixture gate and paired overlay. On hardware inspect START, repeat START after result/menu, and course transitions. A course-start flicker without a compat ResetEx epoch collision is not explained by this fix.",
+  "rollback": "Use the complete 1c857378 overlay in a clean general v0.03 copy; never mix host and DLL."
+}

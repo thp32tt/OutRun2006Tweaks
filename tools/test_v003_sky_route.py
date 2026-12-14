@@ -7,6 +7,8 @@ root = Path(__file__).resolve().parents[1]
 d = root / "src/vr/d3d9"
 r26 = (d/"stereo_renderer_r26.cpp").read_text()
 r13 = (d/"stereo_renderer_r13.cpp").read_text()
+r7 = (d/"stereo_renderer_r7.inc").read_text()
+r9 = (d/"stereo_renderer.cpp").read_text()
 
 def extract(src, key):
     first = src.index(key)
@@ -104,9 +106,71 @@ bool GetCurrentShaderEpoch(std::uintptr_t& s,std::uint64_t& k){
     s=CurrentVertexShaderIdentity.load(); k=fault==Nested && epochReads>0?7:VertexShaderSerial.load(); ++epochReads;
     return s && fault!=MissingShaderStamp;
 }
-const D3DMATRIX* GetQuestHeadInverseForPresent(unsigned p){
-    static D3DMATRIX m;assert(p==7746);return fault==MissingHead?nullptr:&m;
+#include <cstring>
+#define __stdcall
+#define SUCCEEDED(hr) ((hr)>=0)
+struct D3DPRESENT_PARAMETERS{} params;
+constexpr int D3D_OK=0,D3DERR_INVALIDCALL=-21;
+bool compat=true,owner=true;
+int resetHr=0,resetCalls=0,legacyCalls=0;
+struct ResetHook{
+    template<class T>T stdcall(IDirect3DDevice9*,D3DPRESENT_PARAMETERS*){++legacyCalls;return 3;}
+} R13ResetR9Hook;
+namespace OutRunVRD3D9ExUpgradeR13{
+bool IsCompatDevice(IDirect3DDevice9*){return compat;}
+void DisarmLegacyResetHook(){}
+bool ResetCompatDevice(IDirect3DDevice9*,D3DPRESENT_PARAMETERS*,int& hr){
+    ++resetCalls;hr=resetHr;return owner;
 }
+}
+namespace OutRunVR{
+enum { StereoDisabled=0, StereoFailureNone=0 };
+namespace GameSemantic {void EndSpriteQueueFrame(bool){}}
+}
+namespace spdlog {void error(const char*){}}
+std::atomic<bool> R13OverlayReady{true};
+bool R13DirectCopyPathRejected,R9MonoSeeded,R9MonoBackupGap,R9ExpectMainDepthAfterReset;
+bool R9MonoElisionArmed,LastStereoWanted,RightStencilSynchronized,FramePoseMismatchLogged;
+bool FirstMainDepthReuseLogged,FirstMainClearLogged,FirstDepthBootstrapLogged,FrameStereoIncomplete;
+bool FrameHadDuplicatedDraw,FrameHadWorldStereo,FrameRightDrawFailed,TrackedDepthStencil;
+unsigned R9MonoElisionFailureStreak,LastMainDepthClearFlags,LastMainDepthClearStencil;
+int R13DirectCopyRejectHr,FrameFailureReason,AuxRenderTargetActive,LastMainDepthClearDesc;
+int FrameStereoMetadata;
+float LastMainDepthClearZ;
+std::uint64_t PresentEpoch=1,LastMainDepthClearEpoch,LastBeginSceneCountAtPresent,R9FirstFailureEpoch;
+void R9ReleaseMonoResources(){}
+void R9ReleaseDepthIdentity(){}
+void R13ReleaseAckState(){}
+void ReleaseStereoResources(){}
+void PublishStereoState(int,bool,int,int){}
+void PublishRenderFrame(int,int,int,int,int,void*){}
+void EnsureStereoResources(IDirect3DDevice9*){}
+void R9CaptureMainDepth(bool,const char*){}
+bool MatrixFinite(const D3DMATRIX& m){return std::isfinite(m.m[0]);}
+unsigned sourcePose=7746,nativeReads=0,headReads=0;
+float marker=1;
+bool haveNative=true;
+namespace OutRunVRRenderer {
+void NotifyGameReset(){}
+int GetBeginSceneCallCount(){return 9;}
+bool GetQuestNativeEyeInversePair(float (&m)[2][16],unsigned& pose){
+    ++nativeReads;pose=sourcePose;m[0][0]=marker;m[1][0]=-marker;return haveNative;
+}
+bool GetLatchedHeadInverse(float* m,unsigned& pose){
+    ++headReads;pose=sourcePose;m[0]=marker;return fault!=MissingHead;
+}
+}
+'''+(
+    r7[r7.index('using QuestNativeEyePairMatrices ='):r7.index('bool FirstFixedFunctionWorldLogged')]
+    +extract(r7,'const QuestNativeEyePairMatrices* GetQuestNativeEyePairForPresent(')
+    +extract(r7,'const D3DMATRIX* GetQuestHeadInverseForPresent(')
+    +extract(r13,'void R13ResetCommonPre(')
+    +extract(r13,'HRESULT __stdcall ResetDestR13(')
+    +'void finish_present(){\n'
+    +r9[r9.index('FrameHadDuplicatedDraw = false;'):r9.index('if (++PresentEpoch == 0) PresentEpoch = 1;')
+        +len('if (++PresentEpoch == 0) PresentEpoch = 1;')]
+    +'\n}\n'
+)+r'''
 bool ReadProjection(D3DMATRIX& p){p.m[0]=fault==ProjectionMismatch?1:0;return true;}
 bool FloatArrayNear(const float* a,const float* b,unsigned n,float eps){
     for(unsigned i=0;i<n;++i) if(!(std::fabs(a[i]-b[i])<=eps))return false;
@@ -171,6 +235,98 @@ void changed(Bad physical, bool expectRebind, bool nested=false,
     if(scope==RenderScope::WorldSky)assert(bindingReads>0);
     else assert(bindingReads==0);
 }
+
+// Exercise the compat owner, not the older Reset chain. Real R9 Present
+// cleanup advances the epoch for each simulated passive recovery frame.
+// Host freshness, post-reset baseline verification and Direct3D are fixtures.
+unsigned checks=0,failures=0;
+void check(bool ok,const char* label){
+    ++checks;
+    if(!ok){++failures;std::printf("FAIL: %s\n",label);}
+}
+void before_reset(unsigned epoch,unsigned pose,bool oldValid){
+    PresentEpoch=epoch;
+    QuestNativePairLatch={};
+    marker=1;sourcePose=pose;haveNative=oldValid;fault=oldValid?Good:MissingHead;
+    assert(bool(GetQuestNativeEyePairForPresent(pose))==oldValid);
+    assert(bool(GetQuestHeadInverseForPresent(pose))==oldValid);
+    fault=Good;haveNative=true;
+    finish_present();finish_present(); // No eye reads during a subsequent menu interval.
+    R9MonoElisionArmed=true;R9MonoElisionFailureStreak=2;
+    FrameHadWorldStereo=FrameHadDuplicatedDraw=FrameRightDrawFailed=true;
+    FrameStereoPoseSequence=pose;
+    marker=2;sourcePose=7746;
+    headReads=nativeReads=0;legacyCalls=resetCalls=0;
+}
+void recover(unsigned epoch,unsigned pose,bool valid,unsigned passive){
+    before_reset(epoch,pose,valid);
+    assert(ResetDestR13(&device,&params)==0 && resetCalls==1 && !legacyCalls);
+    assert(PresentEpoch==1&&!R9StereoSeeded);
+    for(unsigned n=0;n<passive;++n) finish_present();
+    CurrentVertexShaderIdentity=id();VertexShaderSerial=6;R9StereoSeeded=true;
+    const auto veto=R26SkyMaskVeto(&device,effect);
+    calls=live=masked=0;
+    const int hr=R27GuardWorldEffect(&device,render,[]{
+        return R13RunLegacyDrawWithDrawTimeEffectPolicy(&device,true,render);
+    });
+    check(hr==23&&calls==1&&live==1&&!masked&&vs.refs==0,"one unmasked sky dispatch");
+    const auto* h=GetQuestHeadInverseForPresent(sourcePose);
+    const auto* pair=GetQuestNativeEyePairForPresent(sourcePose);
+    std::printf("ResetEx old=%u/%u valid=%d resume=%llu veto=%u head=%g left=%g right=%g\n",
+        epoch,pose,int(valid),static_cast<unsigned long long>(PresentEpoch),veto,
+        h?h->m[0]:0.,pair?(*pair)[0][0]:0.,pair?(*pair)[1][0]:0.);
+    check(veto==0 && h && h->m[0]==2 && headReads==1,"fresh sky head");
+    check(pair && (*pair)[0][0]==2 && (*pair)[1][0]==-2 && nativeReads==1,"fresh eye pair");
+    // No second resolution or pose switch within the same new Present.
+    check(!GetQuestHeadInverseForPresent(8001)&&!GetQuestNativeEyePairForPresent(8001)
+        && headReads<=1&&nativeReads<=1,"same-Present pose mismatch rejected");
+}
+int reset_checks(){
+    for(int mode=0;mode<3;++mode){
+        before_reset(2,11,true);
+        fault=mode==0?NotGame:Good;compat=mode!=1;R13OverlayReady=mode!=2;
+        check(ResetDestR13(&device,&params)==3 && legacyCalls==1 && !resetCalls &&
+              FrameStereoPoseSequence==11 && QuestNativePairLatch.resolved &&
+              R9MonoElisionArmed,"other reset chain stays with its owner");
+        fault=Good;compat=true;R13OverlayReady=true;
+    }
+    for(int mode=0;mode<3;++mode){
+        before_reset(2,11,true);
+        owner=mode!=2;resetHr=mode==1?-6:0;
+        check(ResetDestR13(&device,&params)==(owner?resetHr:D3DERR_INVALIDCALL) &&
+            resetCalls==1 && !legacyCalls,"preserve HRESULT and single owner");
+        check(!FrameHadDuplicatedDraw&&!FrameHadWorldStereo&&!FrameRightDrawFailed &&
+            !FrameStereoPoseSequence,"unfinished pre-reset frame retired");
+        check(!R9MonoElisionArmed&&!R9MonoElisionFailureStreak,"bootstrap mono backup restored");
+        if(mode){
+            owner=true;resetHr=0;
+            check(ResetDestR13(&device,&params)==0 && resetCalls==2 && !legacyCalls,
+                "recovery retry keeps one owner per attempt");
+        }
+    }
+    recover(2,11,true,1);      // Old pose differs from fresh WVP.
+    recover(3,7746,true,2);    // Same sequence, different matrix generation.
+    recover(2,7746,false,1);   // Old failed lookup cannot poison a fresh pose.
+    recover(751,11,true,1);    // Noncolliding epoch control.
+    recover(2,11,true,2);      // Different number of passive Presents.
+    before_reset(2,7746,true);
+    assert(ResetDestR13(&device,&params)==0);
+    finish_present();R9StereoSeeded=true;
+    CurrentVertexShaderIdentity=id();VertexShaderSerial=6;
+    fault=MissingHead;haveNative=false;
+    const auto lostVeto=R26SkyMaskVeto(&device,effect);
+    const auto* lostPair=GetQuestNativeEyePairForPresent(7746);
+    check(lostVeto==256&&!lostPair,"old success cannot hide current tracking loss");
+    fault=Good;haveNative=true;
+    check(!GetQuestHeadInverseForPresent(7746)&&!GetQuestNativeEyePairForPresent(7746)
+        && headReads==1&&nativeReads==1,"new failure stays atomic within this Present");
+    const auto oldHead=headReads,oldNative=nativeReads;
+    finish_present();
+    check(GetQuestHeadInverseForPresent(7746)&&GetQuestNativeEyePairForPresent(7746)
+        && headReads==oldHead+1&&nativeReads==oldNative+1,"next Present may recover");
+    std::printf("ResetEx sky: %u checks, %u failed; hardware not exercised\n",checks,failures);
+    return failures?1:0;
+}
 int main(){
     auto& t=OutRunVR::FieldSky::StartTrace;
     std::string log;
@@ -188,6 +344,7 @@ int main(){
     effect={};
     trace=true; one(true);
     for(int i=1;i<End;++i){
+        ++PresentEpoch; // Each independently injected head-pose fault begins a new frame.
         fault=Bad(i); InternalStereoPass=fault==Internal;R9StereoSeeded=fault!=NotSeeded;
         R13ForceMonoShadow=fault==Shadow;ActiveOcclusionQueries=fault==Query;
         OcclusionQueryTrackingUnavailable=fault==UnknownQuery;
@@ -229,6 +386,8 @@ int main(){
     }
     puts("PASS: actual R28 rebind with trace on/off, live binding, reentrancy and non-sky controls");
     puts("PASS: 320-frame 4-draw mask replay, no duplicate native dispatch; binding, WVP, view, pose, hazard and non-sky controls retained (HMD untested)");
+    fault=Good;cmd={};effect={};trace=bumpOnRead=false;
+    return reset_checks();
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:

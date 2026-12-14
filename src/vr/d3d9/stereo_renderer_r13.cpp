@@ -480,6 +480,19 @@ namespace OutRunVRStereo
             FirstMainDepthReuseLogged = false;
             FirstMainClearLogged = false;
             FirstDepthBootstrapLogged = false;
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            // The compat ResetEx owner bypasses both R9 and R7 Reset.
+            // Restarting epochs at 1 can otherwise reuse a previous device's
+            // eye/head decision after even one or more passive Presents.
+            QuestNativePairLatch = {};
+            FrameHadDuplicatedDraw = false;
+            FrameHadWorldStereo = false;
+            FrameRightDrawFailed = false;
+            FrameStereoPoseSequence = 0;
+            // Require a verified direct submission before dropping mono again.
+            R9MonoElisionArmed = false;
+            R9MonoElisionFailureStreak = 0;
+#endif
             PresentEpoch = 1;
             LastMainDepthClearEpoch = 0;
             LastMainDepthClearFlags = 0;
