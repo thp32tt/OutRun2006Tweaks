@@ -1,0 +1,31 @@
+{
+  "schema": "outrun-ko-qa-summary-v1",
+  "baseline_commit": "3aa6762b57fe4f09588908945d3bcf32945a39c2",
+  "date": "2026-12-14",
+  "queue": "Q049",
+  "issue": "IGR-008",
+  "sprite": 420,
+  "label": "랭크",
+  "result": "C1_STATIC_PASS_LISTED_SPRITE_ONLY",
+  "candidate_sha256": "ed7cbfa831eb7653d64391e6e6d757661a404531362fd4caf439b132a3979d30",
+  "independent_receipt_sha256": "0b6a11a1c71916c279067a8453905fb6ac57c6e9d41c0192b7123e6ef4e9d176",
+  "changed_rgba_pixels": 36771,
+  "old_visible_pixels_removed": 34500,
+  "existing_korean_pixels_reused": 19198,
+  "other_uvs_unchanged": 60,
+  "earlier_correction_pixels_unchanged": 113410,
+  "grade_sprites_preserved": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E"
+  ],
+  "whole_dds": "HOLD",
+  "broad_ocr": "HOLD",
+  "IGR008": "OPEN",
+  "IGR043": "OUT_OF_SCOPE",
+  "c3_status": "UNTESTED",
+  "runtime_validation": "UNTESTED",
+  "included_in_evening_package": false
+}
