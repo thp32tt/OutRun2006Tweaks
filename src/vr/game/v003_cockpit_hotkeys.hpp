@@ -38,8 +38,11 @@ struct InputState {
                     return {};
                 }
             }
-            if(view==target_) { Cancel(); return {}; }
-        } else {
+            // End the confirmed transaction, not this input poll. A new
+            // press on arrival still goes through the native release gate.
+            if(view==target_) Cancel();
+        }
+        if(target_<0) {
             if(view!=1) lastOutside_=view;
             switch(pressed&(Enter|Back)) {
             case Enter:

@@ -101,6 +101,39 @@ int main(){
  // The user presses the existing normal view button at the same time.
  assert(tick(view|steeringIndependent)==(view|steeringIndependent));
  assert(tick()==steeringIndependent);
+
+ // A native camera change is first observed on a later input poll.
+ // A new key arriving on that exact poll must survive the release gap.
+ const auto enterFrom=[&](int outside){
+  held.fill(false); i={}; Game::mode=STATE_START; tick();
+  Game::mode=STATE_GAME; Game::c.cam_mode_34A=char(outside);
+  held[VK_CONTROL]=true; held['1']=true;
+  assert(tick()==(view|steeringIndependent)); held['1']=false;
+  if(outside==0){
+   Game::c.cam_mode_34A=2; assert(tick()==steeringIndependent);
+   assert(tick()==(view|steeringIndependent));
+  }
+  Game::c.cam_mode_34A=1;
+ };
+ for(int outside:{0,2}){
+  enterFrom(outside);
+  held['2']=true; assert(tick()==steeringIndependent); // release the Enter pulse
+  held['2']=outside==2; // tap from 0, hold from 2
+  assert(tick()==(view|steeringIndependent));
+  Game::c.cam_mode_34A=0;
+  if(outside==2){
+   assert(tick()==steeringIndependent); assert(tick()==(view|steeringIndependent));
+   Game::c.cam_mode_34A=2;
+  }
+  held['2']=false; held['1']=true; assert(tick()==steeringIndependent);
+  held['1']=false; assert(tick()==(view|steeringIndependent)); // reverse boundary
+ }
+ enterFrom(2);
+ held['I']=true; assert(tick()==steeringIndependent); assert(tick()==steeringIndependent);
+ assert(Settings::VRQuestCockpitV2SeatBack.get()==-.02f); // one notch, no repeat
+ enterFrom(2);
+ held['2']=true; assert(tick(view|steeringIndependent)==(view|steeringIndependent));
+ assert(tick()==steeringIndependent); assert(tick()==steeringIndependent); // F wins
 }
 '''
 with TemporaryDirectory() as temp:
