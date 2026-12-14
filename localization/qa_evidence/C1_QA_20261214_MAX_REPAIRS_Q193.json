@@ -1,0 +1,626 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q193",
+  "reviewed_at_kst": "2026-12-14T12:49:39+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "70d506253a4dfdad09e794e6e1dd11f5d61af74a",
+  "prior_c1_receipt_sha256": "1b5b705f2aa160438dc342bec4a5d2e584030d8bf8a7783015e494e7329ad401",
+  "method": "Independent native visual and numerical C1 check of a newly isolated common PC DDS. Matched pinned run task 52 against vision and repair manifests; verified prior bytes against archived test ZIP. Checked 11 input blob references and source/candidate SHA, header and every raw/FLIPY sample versus separate Pillow decode and native PNG proofs. Derived source and final coverage from padded lanes; verified clean plate, protected samples and previous edits. Confirmed exact retained donor ranges, recalculated individual A art samples at every ambiguous prior overlap using separable Lanczos weights and matched all prior CI samples in the two earlier rectangles. Inspected white/gray/black SOURCE, PRIOR, CLEAN, FINAL at 100/75/50 percent and 2x left edges; checked native photometry to within one 8-bit level. Half-open native READABLE coordinates unless labeled RAW. No prior approval transferred; no generation, asset edits, controller, queue, deployment or game execution.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 3,
+    "distinct_visual_additions": 1,
+    "previous_placements_repaired": 2,
+    "prior_painted_unchanged": 8,
+    "nested_holds_not_counted": 2,
+    "unaddressed_title_hold": 1
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/97E863AD_512x256.dds",
+      "task_id": "HDAT-747269c056ab5355c15b195c",
+      "prior_manifest_index_1based": 52,
+      "source_dds_sha256": "d308bf0558ed46ab531c869c65260e37a02f125ceaf7efd0f12524c3d0266451",
+      "prior_dds_sha256": "c26413b24ed5a8921bf9b342d56f741223bd7c02124f67b8f12d7094a3fba8f6",
+      "candidate_dds_sha256": "f1c2b73ae7a7ac5d4bf23c78d1f50d5a1eb260996fc4db60e2e472ac28290400",
+      "source_blob": "71c9961992b6718cd3da0222c83a88bd9cd22d7f",
+      "native_size": [
+        2048,
+        1024
+      ],
+      "format": "RGBA8 32-bit uncompressed",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "header_sha256": "2195f6a7c276e34259dcfa3a2af6b7424780c19478a08dc6ad597ba2753b3456",
+      "size": 8388736,
+      "raw_and_readable_exact": true,
+      "independent_rgba_matches_pillow": true,
+      "source_readable_rgba_sha256": "20b369027f602f4226ef27984bf174f8b8cae6bee6ea0affd2e54764ff7ca4bf",
+      "candidate_readable_rgba_sha256": "d848e52d421430bd85eb776b197582407c01a8ce50e48485a07380e2cbd6d6cf",
+      "raw_candidate_rgba_sha256": "8bf040b5522b24c6dc5bdbe6976eebb892b1ea2fecb4165833f1a566b667b8af",
+      "evidence_png_sha256": {
+        "CLEAN.png": "4dee8b3e142366a235779bdb3f7c16f84014332eaad9c31207b613ea77125718",
+        "LETTERING.png": "87b733c1d7670797c8541bb4ed382eb8ed82f2aef1db5f4a5b83f34532a78a71",
+        "PRIOR.png": "f313c340a3036d002e2e1a1907aa941557e973acaa7d4b6b73ca7e20ade5ee1a",
+        "RAW.png": "1b1309c19b08f2d0a540582531a800d44b5e3c74d7ff9e8691a93169eb873051",
+        "READABLE.png": "f2976a36536068d2ec962a881ce8a1c687cd830f4bb5f9753c171b173a7f352e",
+        "SOURCE.png": "0cbfedfa669b5a9ed365ba9d09dc48f85f184d8a52eb7aad557c116c0a963002",
+        "black_100.png": "4356b5244626f4edf29cbd092ed5fdc6807d8883992718dc4617a24d51abf1e4",
+        "black_50.png": "dfb3d323907dcf71284fdcc5a3be58e0c7e29f025b29e5e33c59a0a8cc40147d",
+        "black_75.png": "58f209fd083138ca6caf8dfed8aed3ecabb4e83407b0577d3902ef77bdee8efd",
+        "black_ghost_2x.png": "ec40b6b04afb5b068d2ab5448196758ac561cc78206e7342a3615bb8c447331a",
+        "gray_100.png": "c06f1ea6d3feccf47417ff8cb65c9e425b41caa69fc165c3f28dec78285e4e2c",
+        "gray_50.png": "ce2ef12e4b28afa8321b8ec1f0e35cbcabbee8c77b9ab03e118f65e754773abb",
+        "gray_75.png": "9e786b87b13b814db1b905b230a47b5f7bb362c1680dc98bb0ec3e5d5e70c4ef",
+        "gray_ghost_2x.png": "9361929068184f0b54f3234e677cacb48e799251f51a53b4108f321b7d6a48e1",
+        "white_100.png": "3360eef9e5082effa905b77b8758268ec0daf72dee20ff2afbb7a346eef4180c",
+        "white_50.png": "b95bc59f76114db3d8914caeb932882a4e52aa071c279ae7baae8fb508223af5",
+        "white_75.png": "b49bf2574b74224632ba9cdd089668cf9a27f82afef1c006794141f5d9e0c579",
+        "white_ghost_2x.png": "018edb63202efca91cbe12cac9addcec23d1f01f668adb63310b3164e0349926"
+      },
+      "producer_metadata_sha256": "53e65dfcb2f5418f458f6a69185e9a66354b7bcba2696b808090b57d6d4d63d4",
+      "verified_input_blobs": {
+        "A206_CLEAN_PLATE_FLIPY.png": "54de6f1d39f19115fe115ba4975dd924ba6d6cd0",
+        "A206_Q193_RANK_HELP_TRIAL_REPORT.json": "2e3f84fe17fb937bab280093f033d2644f033a7a",
+        "A247_ONLINE_RANKING_HELP_CLEAN_NATIVE.png": "9ea2370999d7057fedeb120b5df3f7ed1643d88f",
+        "A247_ONLINE_RANKING_HELP_EXTRACTED_SAVED_LETTERING_NATIVE.png": "922b7199614ab4d306fa11a93df1343e934802ce",
+        "A247_ONLINE_RANKING_HELP_SOURCE_NATIVE.png": "f485554c5ea73514b392013ec90ca7c39f08bf0a",
+        "A247_SOURCE_CLEAN_MACHINE_AND_HANDOFF.json": "75147b89e9e52c9fef5223917118f9bc5cce3dfe",
+        "C2_Q193_RANK_2_FIRST_INDEPENDENT_MACHINE.json": "075a0b36ca9a2fa707f5f3fb64f92486ac25852e",
+        "Q193_57b3061165d4d6b1_source_k.png": "b24b0de0b7ae23b81a73a9003428d1244b4dd9dc",
+        "Q193_e519d8702c5dc77d_k.png": "f768718590455f42900c67ef8a0f718cbfda14d5",
+        "Q193_ec75be38118e36d5_source_k.png": "d8696651804e73a6afbf08158ffb2fa637855e4f",
+        "source.dds": "71c9961992b6718cd3da0222c83a88bd9cd22d7f"
+      },
+      "isolated_output_paths": [
+        "textures/load/spr_sprani_sumo_fe_cvt_Exst/97E863AD_512x256.dds"
+      ],
+      "checked_lines": [
+        {
+          "roi_id": "Q193_e519d8702c5dc77d",
+          "owner": "B",
+          "english": "View the online multiplayer rankings!",
+          "korean": "온라인 멀티플레이 랭킹 보기",
+          "original_bbox": [
+            7,
+            384,
+            1137,
+            450
+          ],
+          "prior_auto_bbox": [
+            7,
+            384,
+            1137,
+            450
+          ],
+          "readable_bbox": [
+            225,
+            386,
+            955,
+            448
+          ],
+          "raw_bbox": [
+            225,
+            576,
+            955,
+            638
+          ],
+          "margins_ltrb": [
+            218,
+            2,
+            182,
+            2
+          ],
+          "source_ink": 26618,
+          "clean_nonzero_rgba": 0,
+          "final_ink": 22198,
+          "final_ink_alpha255": 18089,
+          "source_only_pixels_verified_clear": 17772,
+          "source_korean_coverage_intersection": 8846,
+          "prior_delta_rgba": 34255,
+          "prior_delta_alpha": 34254,
+          "prior_delta_rgb": 32958,
+          "source_contrast": {
+            "median_rgb_alpha224": [
+              63,
+              71,
+              74
+            ],
+            "median_rgb_alpha255": [
+              63,
+              71,
+              74
+            ],
+            "rgb_luminance_contrast_solid_white": 9.5,
+            "rgb_luminance_contrast_solid_black": 2.21
+          },
+          "final_contrast": {
+            "median_rgb_alpha224": [
+              63,
+              71,
+              74
+            ],
+            "median_rgb_alpha255": [
+              63,
+              71,
+              74
+            ],
+            "rgb_luminance_contrast_solid_white": 9.5,
+            "rgb_luminance_contrast_solid_black": 2.21
+          },
+          "glyph_region_sha256": "116cb814f42a4d640a243a42005e479507a53f05a0c0a94d5ed33852464449a3",
+          "line_count": 1,
+          "donor_ko": "온라인 멀티플레이어 랭킹 보기!",
+          "donor_rgba_sha256": "cd37634eb3d4271d51534fede45092dd250ce174390a2b95cd6699820ca5ce47",
+          "donor_original_ink": 24406,
+          "donor_removed_whole_ink": {
+            "어": 1693,
+            "!": 515
+          },
+          "donor_retained_ink": 22198,
+          "donor_rgba_error": 0,
+          "word_gaps": [
+            22,
+            23,
+            23
+          ],
+          "letter_components": 27,
+          "alignment": "x225; upright charcoal, original RGB 63/71/74. A247 complete native glyphs, no rescaling or cropped Jamo. Registered B help sentence only; not title art.",
+          "verdict": "C1_STATIC_PASS",
+          "scope": "One new physical sentence only. Two nested OCR holds not counted as separate labels."
+        },
+        {
+          "roi_id": "Q193_ec75be38118e36d5",
+          "owner": "A",
+          "english": "View OutRun2SP arcade rankings!",
+          "korean": "아웃런2 SP 아케이드 랭킹 보기",
+          "original_bbox": [
+            7,
+            544,
+            1059,
+            610
+          ],
+          "prior_auto_bbox": [
+            178,
+            544,
+            1059,
+            610
+          ],
+          "readable_bbox": [
+            225,
+            546,
+            1012,
+            608
+          ],
+          "raw_bbox": [
+            225,
+            416,
+            1012,
+            478
+          ],
+          "margins_ltrb": [
+            218,
+            2,
+            47,
+            2
+          ],
+          "source_ink": 25334,
+          "clean_nonzero_rgba": 0,
+          "final_ink": 37394,
+          "final_ink_alpha255": 2930,
+          "source_only_pixels_verified_clear": 9040,
+          "source_korean_coverage_intersection": 16294,
+          "prior_delta_rgba": 3725,
+          "prior_delta_alpha": 3725,
+          "prior_delta_rgb": 3686,
+          "source_contrast": {
+            "median_rgb_alpha224": [
+              63,
+              71,
+              74
+            ],
+            "median_rgb_alpha255": [
+              63,
+              71,
+              74
+            ],
+            "rgb_luminance_contrast_solid_white": 9.5,
+            "rgb_luminance_contrast_solid_black": 2.21
+          },
+          "final_contrast": {
+            "median_rgb_alpha224": [
+              57,
+              63,
+              65
+            ],
+            "median_rgb_alpha255": [
+              0,
+              2,
+              4
+            ],
+            "rgb_luminance_contrast_solid_white": 10.71,
+            "rgb_luminance_contrast_solid_black": 1.96
+          },
+          "glyph_region_sha256": "ab1589d1dfea6f00dbdbbbca5759d3388aa77dd31b39941c0d002c01de8d4f41",
+          "line_count": 1,
+          "donor_sha256": "8dd9a766110ba6d0315c276918f939f16ffe6122459beec1f2c646b3393928b5",
+          "donor_alpha16_crop": [
+            60,
+            267,
+            2118,
+            429
+          ],
+          "prior_ci_sampled": 69432,
+          "prior_ci_reconstruction_errors": 0,
+          "prior_original_only_cleared": 3688,
+          "prior_original_ge16_bbox": [
+            7,
+            544,
+            153,
+            598
+          ],
+          "prior_original_ge16_cleared": 3502,
+          "prior_original_low_alpha_cleared": 186,
+          "prior_overlap_examined": 442,
+          "prior_overlap_opaque_unchanged": 28,
+          "prior_overlap_corrected": 37,
+          "recomputed_donor_mismatch": 0,
+          "opaque_korean_changed": 0,
+          "prior_prefix": "View",
+          "prior_korean_placement_preserved": true,
+          "verdict": "C1_STATIC_PASS",
+          "scope": "Correction of prior source bleed only. Existing Korean position and glyph weight preserved."
+        },
+        {
+          "roi_id": "Q193_57b3061165d4d6b1",
+          "owner": "A",
+          "english": "View OutRun single player rankings!",
+          "korean": "아웃런 싱글 플레이 랭킹 보기",
+          "original_bbox": [
+            7,
+            704,
+            1076,
+            770
+          ],
+          "prior_auto_bbox": [
+            74,
+            704,
+            1076,
+            770
+          ],
+          "readable_bbox": [
+            226,
+            706,
+            923,
+            768
+          ],
+          "raw_bbox": [
+            226,
+            256,
+            923,
+            318
+          ],
+          "margins_ltrb": [
+            219,
+            2,
+            153,
+            2
+          ],
+          "source_ink": 26312,
+          "clean_nonzero_rgba": 0,
+          "final_ink": 30633,
+          "final_ink_alpha255": 2264,
+          "source_only_pixels_verified_clear": 13515,
+          "source_korean_coverage_intersection": 12797,
+          "prior_delta_rgba": 2087,
+          "prior_delta_alpha": 2087,
+          "prior_delta_rgb": 2027,
+          "source_contrast": {
+            "median_rgb_alpha224": [
+              63,
+              71,
+              74
+            ],
+            "median_rgb_alpha255": [
+              63,
+              71,
+              74
+            ],
+            "rgb_luminance_contrast_solid_white": 9.5,
+            "rgb_luminance_contrast_solid_black": 2.21
+          },
+          "final_contrast": {
+            "median_rgb_alpha224": [
+              46,
+              53,
+              56
+            ],
+            "median_rgb_alpha255": [
+              45,
+              52,
+              55
+            ],
+            "rgb_luminance_contrast_solid_white": 12.48,
+            "rgb_luminance_contrast_solid_black": 1.68
+          },
+          "glyph_region_sha256": "469fc6d110da553f778d8c38319f0d90cc268313c04c277be1ff5d6a18152667",
+          "line_count": 1,
+          "donor_sha256": "03b6d0dd47e430f827b746ef6c258a0ac238220bb66d389a8b9469fceab3e301",
+          "donor_alpha16_crop": [
+            37,
+            268,
+            2073,
+            449
+          ],
+          "prior_ci_sampled": 70554,
+          "prior_ci_reconstruction_errors": 0,
+          "prior_original_only_cleared": 2005,
+          "prior_original_ge16_bbox": [
+            7,
+            704,
+            67,
+            757
+          ],
+          "prior_original_ge16_cleared": 1661,
+          "prior_original_low_alpha_cleared": 344,
+          "prior_overlap_examined": 350,
+          "prior_overlap_opaque_unchanged": 14,
+          "prior_overlap_corrected": 82,
+          "recomputed_donor_mismatch": 0,
+          "opaque_korean_changed": 0,
+          "prior_prefix": "Vi",
+          "prior_korean_placement_preserved": true,
+          "verdict": "C1_STATIC_PASS",
+          "scope": "Correction of prior source bleed only. Existing Korean position and glyph weight preserved."
+        }
+      ],
+      "clean_png_sha256": "4dee8b3e142366a235779bdb3f7c16f84014332eaad9c31207b613ea77125718",
+      "source_png_sha256": "0cbfedfa669b5a9ed365ba9d09dc48f85f184d8a52eb7aad557c116c0a963002",
+      "final_png_sha256": "f2976a36536068d2ec962a881ce8a1c687cd830f4bb5f9753c171b173a7f352e",
+      "raw_png_sha256": "1b1309c19b08f2d0a540582531a800d44b5e3c74d7ff9e8691a93169eb873051",
+      "prior_png_sha256": "f313c340a3036d002e2e1a1907aa941557e973acaa7d4b6b73ca7e20ade5ee1a",
+      "lettering_png_sha256": "87b733c1d7670797c8541bb4ed382eb8ed82f2aef1db5f4a5b83f34532a78a71",
+      "changed_vs_prior": 40067,
+      "changed_rgb_pixels": 38671,
+      "changed_alpha_pixels": 40066,
+      "rgb_only_pixel": {
+        "at": [
+          608,
+          432
+        ],
+        "prior": [
+          63,
+          71,
+          73,
+          160
+        ],
+        "final": [
+          63,
+          71,
+          74,
+          160
+        ]
+      },
+      "protected_pixels": 1966600,
+      "changed_outside_prior": 0,
+      "changed_outside_three_cells": 0,
+      "outside_cells_protected": 1882586,
+      "prior_edits_protected": 53743,
+      "protected_readable_bytes_sha256": "229065d89bca5f947900d3f4352a8a4f3770d60f5842910896aca6c93cbe9b8e",
+      "clean_ink_nonzero": 0,
+      "protected_visible_changes": 0,
+      "pure_english_residue_removed": 5693,
+      "mixed_pixels_corrected": 119,
+      "mixed_pixels_corroborated_from_source": 792,
+      "prior_opaque_korean_changes": 0,
+      "protected_regions": [
+        {
+          "label": "Q193_99b35bc369d60cb4",
+          "rect": [
+            0,
+            134,
+            489,
+            208
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 14450
+        },
+        {
+          "label": "Q193_e1dd5f64c17c4124",
+          "rect": [
+            1648,
+            145,
+            1843,
+            206
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 5158
+        },
+        {
+          "label": "Q193_b01644f0b8afb491_RB_B",
+          "rect": [
+            17,
+            209,
+            201,
+            279
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 5055
+        },
+        {
+          "label": "Q193_fe6d0e758aa98b86_RB_B",
+          "rect": [
+            478,
+            209,
+            661,
+            279
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 5807
+        },
+        {
+          "label": "Q193_6b80ecb03de1f5f0",
+          "rect": [
+            936,
+            209,
+            1127,
+            279
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 5419
+        },
+        {
+          "label": "Q193_ed9b7c69cdee8955",
+          "rect": [
+            1400,
+            209,
+            1635,
+            279
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 6934
+        },
+        {
+          "label": "Q193_321d953f979d6b8e",
+          "rect": [
+            999,
+            296,
+            1183,
+            366
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 5396
+        },
+        {
+          "label": "Q193_44f38adfd37a3e63",
+          "rect": [
+            1461,
+            296,
+            1641,
+            366
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 5524
+        },
+        {
+          "label": "MULTIPLAYER_HEADER",
+          "rect": [
+            8,
+            297,
+            540,
+            359
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 0
+        },
+        {
+          "label": "OUTRUN_SHOWROOM",
+          "rect": [
+            1205,
+            890,
+            1594,
+            1011
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 0
+        },
+        {
+          "label": "OUTRUN2SP_TITLE",
+          "rect": [
+            0,
+            848,
+            1100,
+            1024
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 0
+        },
+        {
+          "label": "TESTAROSSA",
+          "rect": [
+            880,
+            125,
+            1280,
+            215
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 0
+        },
+        {
+          "label": "SP_OR",
+          "rect": [
+            1730,
+            770,
+            2048,
+            860
+          ],
+          "changed_vs_prior": 0,
+          "prior_source_differences": 0
+        }
+      ],
+      "photometric_checks": {
+        "white": {
+          "max_level_disagreement_vs_nearest_8bit": 1,
+          "native_clean_non_background_samples": 0,
+          "native_final_x0_to_224_non_background_samples": 0,
+          "ghost_double_nearest_exact": true,
+          "observed_percent": [
+            100,
+            75,
+            50
+          ]
+        },
+        "gray": {
+          "max_level_disagreement_vs_nearest_8bit": 1,
+          "native_clean_non_background_samples": 0,
+          "native_final_x0_to_224_non_background_samples": 0,
+          "ghost_double_nearest_exact": true,
+          "observed_percent": [
+            100,
+            75,
+            50
+          ]
+        },
+        "black": {
+          "max_level_disagreement_vs_nearest_8bit": 1,
+          "native_clean_non_background_samples": 0,
+          "native_final_x0_to_224_non_background_samples": 0,
+          "ghost_double_nearest_exact": true,
+          "observed_percent": [
+            100,
+            75,
+            50
+          ]
+        }
+      },
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Q193 common PC ranking help only: one new full sentence, two repaired CI placements. Not an approval of the other labels, platform mappings or runtime.",
+      "physical_cells": 3,
+      "physical_new": 1,
+      "logical_new": 1,
+      "physical_repaired": 2,
+      "prior_other_rows_unchanged": 8,
+      "brush_png_sha256": "87b733c1d7670797c8541bb4ed382eb8ed82f2aef1db5f4a5b83f34532a78a71",
+      "protection_verdict": "C1_STATIC_PASS",
+      "ink_and_typography_verdict": "C1_STATIC_PASS",
+      "runtime_validation": "UNTESTED",
+      "c3": "NOT_RUN",
+      "release_approved": false,
+      "excluded": [
+        "Q193_97f06b8104c5e70b_RB_B and Q193_424fbd5c3fcdb81e: overlapping text inside the single help sentence, not additional titles or approvals.",
+        "Q193_53d6085638ec9c80 OUTRUN SHOWROOM, standalone MULTIPLAYER, OUTRUN2SP title and other labels unchanged. No other device-specific or platform files in the isolated candidate.",
+        "No inference on IGR-003/019/033, actual sampling or input/double-click behavior."
+      ],
+      "note": "Three single-line texts visually read 온라인 멀티플레이 랭킹 보기, 아웃런2 SP 아케이드 랭킹 보기 and 아웃런 싱글 플레이 랭킹 보기. The new one matches the registered spelling. Final rendered ink is 62 px high with at least two clear rows per edge inside the real source box. No visible English remnant, overlap or cut glyph at 100/75/50 percent; 2x left edges confirm complete removal of View and Vi. All 792 prior overlap samples independently recalculated from the two original Korean source rasters; exact agreement for all 119 corrected and 673 unchanged samples. No existing opaque Korean sample changed. The new flat upright style matches the source tone, while the two preserved placements are heavier and darker. Each remains legible on white and gray; black is low contrast as in the source and especially dark for the existing bottom row. Solid-field ratios use median linear luminance of foreground RGB at alpha >=224, not actual game contrast. Check the live background and label spacing separately."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}

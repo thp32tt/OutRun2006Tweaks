@@ -1,0 +1,156 @@
+{
+  "scope": "Q193_COMMON_PC_RANKING_ONLY_PRODUCER_STATIC",
+  "independent_C1": "SEPARATE_RECEIPT_REQUIRED",
+  "C3": "NOT_RUN",
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "commit": "70d506253a4dfdad09e794e6e1dd11f5d61af74a",
+  "source": "d308bf0558ed46ab531c869c65260e37a02f125ceaf7efd0f12524c3d0266451",
+  "prior": "c26413b24ed5a8921bf9b342d56f741223bd7c02124f67b8f12d7094a3fba8f6",
+  "candidate": "f1c2b73ae7a7ac5d4bf23c78d1f50d5a1eb260996fc4db60e2e472ac28290400",
+  "task": "HDAT-747269c056ab5355c15b195c",
+  "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/97E863AD_512x256.dds",
+  "manifest": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "header_unchanged": true,
+  "format": "2048x1024 RGBA32 FLIPY mip1 exact header",
+  "rows": [
+    {
+      "label": "온라인 멀티플레이 랭킹 보기",
+      "box": [
+        7,
+        384,
+        1137,
+        450
+      ],
+      "ink": 22198,
+      "source": 26618,
+      "native_bbox": [
+        225,
+        386,
+        955,
+        448
+      ],
+      "source_solid_median_rgb": [
+        63,
+        71,
+        74
+      ],
+      "final_solid_median_rgb": [
+        63,
+        71,
+        74
+      ],
+      "changed": 34255,
+      "alpha_clean": 0
+    },
+    {
+      "label": "아웃런2 SP 아케이드 랭킹 보기",
+      "box": [
+        7,
+        544,
+        1059,
+        610
+      ],
+      "ink": 37394,
+      "source": 25334,
+      "native_bbox": [
+        225,
+        546,
+        1012,
+        608
+      ],
+      "source_solid_median_rgb": [
+        63,
+        71,
+        74
+      ],
+      "final_solid_median_rgb": [
+        0,
+        2,
+        4
+      ],
+      "changed": 3725,
+      "alpha_clean": 0,
+      "visible_source_prefix": "View",
+      "source_left": 7,
+      "prior_automatic_left": 178,
+      "residual_unblended_cleared": 3688,
+      "prior_blended_samples": 442,
+      "visible_difference_to_clean_korean_brush": 37,
+      "original_korean_opaque_changes": 0,
+      "reconstructed_prior_mismatch": 0,
+      "all_touched_samples_owned_by_original_english": true
+    },
+    {
+      "label": "아웃런 싱글 플레이 랭킹 보기",
+      "box": [
+        7,
+        704,
+        1076,
+        770
+      ],
+      "ink": 30633,
+      "source": 26312,
+      "native_bbox": [
+        226,
+        706,
+        923,
+        768
+      ],
+      "source_solid_median_rgb": [
+        63,
+        71,
+        74
+      ],
+      "final_solid_median_rgb": [
+        45,
+        52,
+        55
+      ],
+      "changed": 2087,
+      "alpha_clean": 0,
+      "visible_source_prefix": "Vi",
+      "source_left": 7,
+      "prior_automatic_left": 74,
+      "residual_unblended_cleared": 2005,
+      "prior_blended_samples": 350,
+      "visible_difference_to_clean_korean_brush": 82,
+      "original_korean_opaque_changes": 0,
+      "reconstructed_prior_mismatch": 0,
+      "all_touched_samples_owned_by_original_english": true
+    }
+  ],
+  "prior_overlap_subtracted": 119,
+  "prior_pure_english_removed": 5693,
+  "changed_rgba": 40067,
+  "changed_alpha": 40066,
+  "protected": 1966600,
+  "prior_edits_protected": 53743,
+  "prior_replay": "Prior compositing using the two exact Korean-only glyph rasters and omitted source alpha recreated every old CI pixel in both original lines.",
+  "ownership": "B online ranking help uses existing A247 native word fragments aligned to current registered Korean B phrase. Current B chrome italic PNG inspected, not rendered; no new lettering, no ownership transfer. The two previous A Korean brush positions and all opaque pixels are preserved.",
+  "accounting": "1 held full physical line addressed and 2 previous placements corrected; nested ONLINE and MULTIPLAYER records not counted, not altered in queue. Separate MULTIPLAYER heading and OUTRUN SHOWROOM remain out of scope. Existing IGR-003/019/033 not closed. No other file changed by this build.",
+  "review": "Native, 75%, 50%, white, gray and black plates show no remaining English prefix. All three rows dark as in the source. Black background contrast is low, and the two untouched established Hangul designs remain heavier than the new upright/flat online line; not a complete typography or actual game approval.",
+  "files": {
+    "restore_q193.cjs": "7ab41a4bf05bcde70cb9105b3984cb9f02c15a0d74f563ab6ff611183affbef8",
+    "audit_q193.py": "0b098aa3538d0e98e9072e517a2533bbe95126fbb8f9ffe27b7644b5680a464e",
+    "candidate/receipt.json": "53e65dfcb2f5418f458f6a69185e9a66354b7bcba2696b808090b57d6d4d63d4",
+    "candidate/qa/CLEAN.png": "4dee8b3e142366a235779bdb3f7c16f84014332eaad9c31207b613ea77125718",
+    "candidate/qa/LETTERING.png": "87b733c1d7670797c8541bb4ed382eb8ed82f2aef1db5f4a5b83f34532a78a71",
+    "candidate/qa/PRIOR.png": "f313c340a3036d002e2e1a1907aa941557e973acaa7d4b6b73ca7e20ade5ee1a",
+    "candidate/qa/RAW.png": "1b1309c19b08f2d0a540582531a800d44b5e3c74d7ff9e8691a93169eb873051",
+    "candidate/qa/READABLE.png": "f2976a36536068d2ec962a881ce8a1c687cd830f4bb5f9753c171b173a7f352e",
+    "candidate/qa/SOURCE.png": "0cbfedfa669b5a9ed365ba9d09dc48f85f184d8a52eb7aad557c116c0a963002",
+    "candidate/qa/black_100.png": "4356b5244626f4edf29cbd092ed5fdc6807d8883992718dc4617a24d51abf1e4",
+    "candidate/qa/black_50.png": "dfb3d323907dcf71284fdcc5a3be58e0c7e29f025b29e5e33c59a0a8cc40147d",
+    "candidate/qa/black_75.png": "58f209fd083138ca6caf8dfed8aed3ecabb4e83407b0577d3902ef77bdee8efd",
+    "candidate/qa/black_ghost_2x.png": "ec40b6b04afb5b068d2ab5448196758ac561cc78206e7342a3615bb8c447331a",
+    "candidate/qa/gray_100.png": "c06f1ea6d3feccf47417ff8cb65c9e425b41caa69fc165c3f28dec78285e4e2c",
+    "candidate/qa/gray_50.png": "ce2ef12e4b28afa8321b8ec1f0e35cbcabbee8c77b9ab03e118f65e754773abb",
+    "candidate/qa/gray_75.png": "9e786b87b13b814db1b905b230a47b5f7bb362c1680dc98bb0ec3e5d5e70c4ef",
+    "candidate/qa/gray_ghost_2x.png": "9361929068184f0b54f3234e677cacb48e799251f51a53b4108f321b7d6a48e1",
+    "candidate/qa/white_100.png": "3360eef9e5082effa905b77b8758268ec0daf72dee20ff2afbb7a346eef4180c",
+    "candidate/qa/white_50.png": "b95bc59f76114db3d8914caeb932882a4e52aa071c279ae7baae8fb508223af5",
+    "candidate/qa/white_75.png": "b49bf2574b74224632ba9cdd089668cf9a27f82afef1c006794141f5d9e0c579",
+    "candidate/qa/white_ghost_2x.png": "018edb63202efca91cbe12cac9addcec23d1f01f668adb63310b3164e0349926"
+  }
+}
