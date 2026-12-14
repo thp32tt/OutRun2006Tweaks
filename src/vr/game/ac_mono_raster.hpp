@@ -32,7 +32,7 @@ struct AcMonoRaster final {
     }
     bool Generation() const noexcept {
         return GlobalGpu().CandidateResourceCurrent(device,FerrariModelSlot::GenericId,
-            AcMenuVariant(groups.model),generation,epoch);
+            AcMenuVariant(groups.model),generation,epoch,preview);
     }
     bool Current() const noexcept {
         return sourceCurrent&&sourceCurrent(*this)&&!groups.failed&&Generation()&&

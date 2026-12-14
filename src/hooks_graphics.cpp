@@ -1549,7 +1549,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         }
         GlobalF50PoseFilter().Apply(tx.world,tx.epoch,tx.owner,lift,false);
         tx.generation=body.CandidateResourceGeneration(tx.device,slot,id);
-        if(!tx.generation||!body.AllowIsolatedCandidateSeed(tx.epoch)||!tx.Capture()){
+        if(!tx.generation||!body.AllowIsolatedCandidateSeed(tx.epoch,tx.preview)||!tx.Capture()){
             stock("AC_TARGET_OR_GENERATION");return;
         }
         {

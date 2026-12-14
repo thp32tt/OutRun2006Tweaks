@@ -493,9 +493,13 @@ struct Owner {
     const char* LastLoadFailureName(){return "UNEXPECTED";}
     bool HasGlassMeshes(){return true;}
     bool Kn5DashboardReady(DashboardTelemetry){return true;}
-    bool AllowIsolatedCandidateSeed(std::uint64_t){return true;}
+    bool AllowIsolatedCandidateSeed(std::uint64_t,bool preview){
+        return preview==(Game::mode==STATE_SELECTOR);
+    }
     unsigned CandidateResourceGeneration(int*,FerrariModelSlot,int id){return id==queried?11:0;}
-    bool CandidateResourceCurrent(int*,FerrariModelSlot,int id,unsigned gen,std::uint64_t){return gen==11&&id==queried;}
+    bool CandidateResourceCurrent(int*,FerrariModelSlot,int id,unsigned gen,std::uint64_t,bool preview){
+        return preview==(Game::mode==STATE_SELECTOR)&&gen==11&&id==queried;
+    }
 } owner;
 Owner& GlobalGpu(){return owner;}
 namespace OutRunVR::DinoSidecar {

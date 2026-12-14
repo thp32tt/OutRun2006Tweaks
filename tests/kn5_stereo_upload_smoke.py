@@ -271,7 +271,8 @@ struct MaterialEye {
  std::uint64_t generation;
  unsigned fault=0,verified=0,paint=0,pane=0,cutout=0,decal=0,ink=0,animated=0;
  std::vector<D3DMATRIX> worlds{};
- bool live(){return owner.CandidateResourceCurrent(&d,FerrariModelSlot::GenericId,17,generation,9);}
+ bool preview=false;
+ bool live(){return owner.CandidateResourceCurrent(&d,FerrariModelSlot::GenericId,17,generation,9,preview);}
  HRESULT inspect(UINT v,UINT n,void* mat,IsolatedEyeRaster::MaterialCheck check) {
   assert(live()&&check&&check(mat));
   auto& p=d.p;
@@ -445,7 +446,7 @@ void managedSmoke(){
     assert(!upload()&&std::string(body.LastLoadFailureName())=="KN5_AC_SHADER_UNAVAILABLE"&&d.shaderAttempts==1);
     for(auto& r:d.staged)assert(!r.refs&&!r.locked);
     body.OnDeviceReset();d.shaderFail=false;
-    assert(upload()&&body.AllowIsolatedCandidateSeed(9)&&d.shaderAttempts==2);
+    assert(upload()&&d.shaderAttempts==2);
     assert(OutRunVR::AcDebug::stage=="GPU_READY"&&OutRunVR::AcDebug::detail=="KN5_AC_MATERIAL_SHADER");
     assert(std::string(body.MaterialModeName())=="KN5_AC_MATERIAL_SHADER"&&body.HasGlassMeshes());
     assert(body.NormalMapsInAsset()==1u&&body.NormalMapsOnGpu()==1u);
@@ -453,7 +454,11 @@ void managedSmoke(){
     assert(body.OrmMapsInAsset()==0u&&body.OrmMapsOnGpu()==0u);
     auto gen=body.CandidateResourceGeneration(&d,slot,17);assert(gen);
     if(!fault){
-      MaterialEye mono{d,body,0,0,skin,digital,gen};
+      // One clean preview failure before any submission must not turn the
+      // next 120 race frames into stock. Reuse the very same KN5 upload.
+      assert(body.AllowIsolatedCandidateSeed(9,true));
+      assert(!body.CandidateResourceCurrent(&d,slot,2,gen,9));
+      MaterialEye mono{d,body,0,0,skin,digital,gen};mono.preview=true;
       auto raster=mono.raster();
       D3DMATRIX w{},v{},p{};for(int i=0;i<4;++i)w.m[i][i]=v.m[i][i]=p.m[i][i]=1;
       w.m[3][1]=lift;p.m[2][3]=-1.f;v.m[3][0]=-.032f;p.m[2][0]=-.13f;
@@ -462,10 +467,19 @@ void managedSmoke(){
       assert(!draw(0).isolatedEyeComplete&&!mono.verified);
       raster.desktop=true;
       assert(!draw(7).isolatedEyeComplete&&!mono.verified);
+      const auto allocations=d.allocations;
+      d.failCreate=true;const auto blocked=draw(0);d.failCreate=false;
+      assert(!blocked.isolatedEyeComplete&&!blocked.receipt.possiblySubmitted&&
+             blocked.receipt.stateRestored&&!blocked.receipt.stateMayBeDirty&&before.Same(d.p));
+      assert(!body.AllowIsolatedCandidateSeed(10,true));
+      mono.preview=false;
+      assert(body.AllowIsolatedCandidateSeed(9)&&!body.IsolatedCandidateSeedAdmitted(9,true));
       const auto result=draw(0);
+      assert(d.allocations==allocations&&reads==1);
       assert(result.isolatedEyeComplete&&result.receipt.stateRestored&&before.Same(d.p));
       assert(mono.paint==3&&mono.animated==2&&mono.pane==1&&mono.decal==1);
     }
+    assert(body.AllowIsolatedCandidateSeed(9));
     const unsigned count=fault?1u:8u;
     for(unsigned gear=0;gear<count;++gear){
      const auto sample=SanitizeDashboardTelemetry(112.5f,3100,gear);
@@ -548,8 +562,16 @@ void managedSmoke(){
     }
     Frame::Enter(STATE_GOAL);
     assert(!body.ReadyForCandidateSeed(&d,slot,17));
-    activeBody=nullptr;Game::device=nullptr;
     Settings::VRExternalFerrariTestCarId.id=2;Settings::VRF50ExternalModel=false;
+    if(!fault){
+     // Merely entering GAME without a race seed cannot lend a valid menu
+     // receipt to GOAL, even if the same car and native device are ready.
+     Game::device=&d;Frame::Enter(STATE_SELECTOR);
+     assert(upload()&&reads==1&&body.AllowIsolatedCandidateSeed(11,true));
+     Frame::Enter(STATE_GAME);Frame::Enter(STATE_GOAL);
+     assert(!Frame::AcGoalGpuGeneration&&!body.ReadyForCandidateSeed(&d,slot,2));
+    }
+    activeBody=nullptr;Game::device=nullptr;
     ++retries;
    }
    assert(!d.shaderVS.refs&&!d.shaderPS.refs);

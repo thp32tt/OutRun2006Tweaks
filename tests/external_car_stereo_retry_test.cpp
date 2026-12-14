@@ -73,6 +73,30 @@ static void TestIsolatedRetry() {
     p.OnCleanStageFailure();
     assert(!p.AllowSeed(1)); // Present wrap, zero is reserved
     assert(p.remaining==119);
+    // Event-8 serials are not Present epochs. They cannot spend, clear or
+    // resurrect each other's seed, even with numerically identical stamps.
+    for(bool preview:{true,false}){
+        p.Reset();
+        assert(p.AllowSeed(11,preview)&&!p.Admitted(11,!preview));
+        p.OnCleanStageFailure();
+        assert(p.AllowSeed(11,!preview));
+        assert(!p.AllowSeed(11,preview)&&p.remaining==120);
+        assert(!p.AllowSeed(11,!preview)); // an expired admission stays dead
+        for(unsigned i=12;i<132;i++){
+            assert(!p.AllowSeed(i,preview)&&p.remaining==131-i);
+            assert(p.AllowSeed(i,!preview));
+            assert(!p.Admitted(i,preview));
+            assert(!p.AllowSeed(i,preview)&&p.remaining==131-i);
+        }
+        assert(p.AllowSeed(132,preview));
+        p.OnCleanStageFailure();
+        assert(p.AllowSeed(132,!preview));
+        p.OnCleanStageFailure();
+        assert(!p.AllowSeed(133,preview)&&p.remaining==119);
+        assert(!p.AllowSeed(133,!preview)&&p.remaining==119);
+        p.Reset();
+        assert(p.AllowSeed(133,preview)&&p.AllowSeed(133,!preview));
+    }
 }
 int main() {
     TestCaptureRetry();

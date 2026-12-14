@@ -997,20 +997,20 @@ public:
         if(previous){
             if(previous!=gpuGeneration_)return 0;
             if(!returningToRace)return previous; // still in the same GOAL
-        }else if(!IsolatedCandidateSeedAdmitted(isolatedRetry_.epoch))return 0;
+        }else if(!IsolatedCandidateSeedAdmitted(isolatedRetry_.epoch))return 0; // gameplay only
         if(++gpuGeneration_==0)++gpuGeneration_;
         isolatedSeedGeneration_=0; // keep any existing failure cooldown
         return gpuGeneration_;
     }
     // Only the full-scene seed owner consumes a frame. DrawNativeScene
     // never decrements this budget on either private eye.
-    bool AllowIsolatedCandidateSeed(std::uint64_t epoch) noexcept {
-        const bool allowed=isolatedRetry_.AllowSeed(epoch);
+    bool AllowIsolatedCandidateSeed(std::uint64_t epoch,bool preview=false) noexcept {
+        const bool allowed=isolatedRetry_.AllowSeed(epoch,preview);
         isolatedSeedGeneration_=allowed?gpuGeneration_:0;
         return allowed;
     }
-    bool IsolatedCandidateSeedAdmitted(std::uint64_t epoch) const noexcept {
-        return isolatedSeedGeneration_==gpuGeneration_&&isolatedRetry_.Admitted(epoch);
+    bool IsolatedCandidateSeedAdmitted(std::uint64_t epoch,bool preview=false) const noexcept {
+        return isolatedSeedGeneration_==gpuGeneration_&&isolatedRetry_.Admitted(epoch,preview);
     }
     std::uint64_t CandidateResourceGeneration(IDirect3DDevice9* device,
             FerrariModelSlot slot,unsigned char carId) const noexcept {
@@ -1019,10 +1019,10 @@ public:
     // gpuBusy_ is expected while this private eye owns the GPU operation.
     // Retirement, selection and device identity must still match.
     bool CandidateResourceCurrent(IDirect3DDevice9* device,FerrariModelSlot slot,
-            unsigned char carId,std::uint64_t generation,std::uint64_t epoch) const noexcept {
+            unsigned char carId,std::uint64_t generation,std::uint64_t epoch,bool preview=false) const noexcept {
         return generation&&generation==gpuGeneration_&&device&&owner_==device&&
             loaded_&&preparation_==Preparation::Ready&&!gpuRetirementDepth_&&
-            SelectionMatches(slot,carId)&&IsolatedCandidateSeedAdmitted(epoch);
+            SelectionMatches(slot,carId)&&IsolatedCandidateSeedAdmitted(epoch,preview);
     }
     bool HasGlassMeshes() const noexcept {return glassMeshCount_!=0;}
     // API name retained for the existing large game-hook call site: return

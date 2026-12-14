@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <utility>
 // A failed per-eye draw does not imply damaged DDS, VB/IB or shader resources.
 // Skip a bounded number of native callbacks (original PMT remains visible)
 // before retrying the same installed sidecar. Actual GPU allocation or
@@ -28,15 +29,29 @@ struct ExternalIsolatedRetryPolicy final {
     unsigned remaining=0;
     std::uint64_t epoch=0;
     bool admitted=false;
-    bool AllowSeed(std::uint64_t next) noexcept {
+    // An Event-8 preview owns neither a gameplay Present nor its retry
+    // budget. Park the inactive lane's counter and last stamp, never its
+    // admission. No route switch can reopen or double-charge the same stamp.
+    bool preview=false;
+    unsigned parkedRemaining=0;
+    std::uint64_t parkedEpoch=0;
+    bool AllowSeed(std::uint64_t next,bool fromPreview=false) noexcept {
         if(!next)return false;
+        if(preview!=fromPreview){
+            std::swap(remaining,parkedRemaining);
+            std::swap(epoch,parkedEpoch);
+            preview=fromPreview;
+            admitted=false;
+        }
         if(epoch==next)return admitted;
         epoch=next;
         admitted=remaining==0;
         if(remaining)--remaining;
         return admitted;
     }
-    bool Admitted(std::uint64_t frame) const noexcept {return frame&&epoch==frame&&admitted;}
+    bool Admitted(std::uint64_t frame,bool fromPreview=false) const noexcept {
+        return preview==fromPreview&&frame&&epoch==frame&&admitted;
+    }
     void OnCleanStageFailure() noexcept {
         if(!epoch||!admitted)return;
         admitted=false;
