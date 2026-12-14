@@ -1,0 +1,20 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "d835bc457be579bb4601d3c8fa57f19a48b287bc",
+  "queue": "Q043",
+  "sprite": 7,
+  "label_ko": "계속하기",
+  "candidate_sha256": "70cc548b7591f9ea825331cf44f6ab4ba72b3be31284df1c58ccfb8940d5d1e5",
+  "c1_receipt_sha256": "f7bc31eb281844d08aef32dac6dd31dd8f3201f126022589744ed64743bda5b8",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "Common PC #7 only; 100%, 75%, 50% and 25% diagnostic renders, weak white outline at 25%. Not the keyboard candidate.",
+  "changed_pixels": 44956,
+  "preserved_other_uvs": 7,
+  "preserved_outside_pixels": 1117964,
+  "foreground_style": "HOLD_STYLE",
+  "old_ocr": "HOLD",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
