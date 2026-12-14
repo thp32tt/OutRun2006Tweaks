@@ -2,6 +2,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+#include "field_sky_nonworld.hpp"
+#endif
 
 // Bounded diagnostic windows, armed by the original 4521C0 START, not
 // the menu mode. No D3D queries, native object ownership, heap or per-draw I/O.
@@ -17,7 +20,13 @@ namespace OutRunVR::FieldSky
             unsigned rot=0, fixed=0, flat=0, single=0, bad=0;
             unsigned pose=0, left=0, right=0, attempted=0, restored=0;
             unsigned sourceKey=0, routeKey=0, skyKeeps=0, skyVeto=0;
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            unsigned why=0;
+#endif
         } x;
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+        FlatProbe::Notes notes{};
+#endif
         static constexpr unsigned Limit=320;
         bool armed=false;
         unsigned frames=0;
@@ -90,7 +99,8 @@ namespace OutRunVR::FieldSky
         }
         void Draw(const char* route,bool prepared,bool world,bool fixed,
                   unsigned pose,bool la,unsigned left,bool ra,unsigned right,
-                  bool restored,std::uintptr_t shader) noexcept
+                  bool restored,std::uintptr_t shader,
+                  [[maybe_unused]] unsigned char flatReason=0) noexcept
         {
             if(!Active())return;
             // These are actual R7 outcomes, not a count of matrices computed.
@@ -104,7 +114,18 @@ namespace OutRunVR::FieldSky
             }
             if(failed)++x.bad;
             if(!la || !ra)++x.single;
-            else if(!world)++x.flat;
+            else if(!world) {
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+                // One byte per completed pair, first in the low byte. Bit
+                // 31 denotes additional flat draws beyond the first four.
+                if(flatReason) {
+                    if(x.flat<4)
+                        x.why|=static_cast<unsigned>(FlatProbe::activeMask|flatReason)<<(8u*x.flat);
+                    else x.why|=0x80000000u;
+                }
+#endif
+                ++x.flat;
+            }
             else { ++x.rot; if(fixed)++x.fixed; }
             if(pose)x.pose=pose;
             Mix(x.routeKey,static_cast<unsigned>(shader));
@@ -136,6 +157,9 @@ namespace OutRunVR::FieldSky
                     lateBurst=Burst;
             }
             const bool emit=Active();
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            const bool flatWindow=RaceMode(mode) && (startup || lateBurst!=0);
+#endif
             const bool terminal=!startup && terminalWindow && lateBurst;
             previousMode=mode;
             previousPhase=sourceSeen?sourcePhase:0;
@@ -146,6 +170,9 @@ namespace OutRunVR::FieldSky
                 if(lateBurst)--lateBurst;
             }
             if(!emit) {
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+                notes.Attach(batch,used);
+#endif
                 if(used) { flush(batch,used); used=0; }
                 x={};
                 return;
@@ -162,11 +189,18 @@ namespace OutRunVR::FieldSky
                 x.rot,x.flat,x.single,x.bad,x.fixed,x.attempted,x.left,x.right,x.restored,
                 x.sourceKey,x.routeKey,x.skyKeeps,x.skyVeto,eligible?1u:0u,direct?1u:0u,deferred?1u:0u,
                 held?1u:0u,reason,hr,build);
-            if(n>0 && static_cast<std::size_t>(n)<sizeof(batch)-used)
+            if(n>0 && static_cast<std::size_t>(n)<sizeof(batch)-used) {
                 used+=static_cast<std::size_t>(n);
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+                if(flatWindow)notes.Queue(used,x.why);
+#endif
+            }
             x={};
             const unsigned logged=startup ? ++frames : (terminal ? ++terminalRows : ++lateRows);
             if((logged%8u)==0u || (!startup && !lateBurst && lateTick%240u==8u)) {
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+                notes.Attach(batch,used);
+#endif
                 if(used)flush(batch,used);
                 used=0;
             }

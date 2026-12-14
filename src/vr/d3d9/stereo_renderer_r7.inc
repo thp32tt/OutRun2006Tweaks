@@ -833,6 +833,12 @@ namespace OutRunVRStereo
         }
 
 		enum class EyeBuildResult { NonWorld, WorldStereo, FatalError };
+		// Stable low nibble of the optional nw field, not a render policy.
+		enum class FlatCause : unsigned char {
+			BindingReadFailed=1, BoundShader, MissingFvf, ScreenFvf,
+			TransformReadFailed, NotPerspective, SemanticVeto, DepthReadFailed,
+			FixedPolicy, ChangedShader, ChangedSerial, BothChanged, NoVerifiedRows
+		};
 		struct DrawStereoState
 		{
 			float originalConstants[16]{};
@@ -844,8 +850,21 @@ namespace OutRunVRStereo
 			bool worldStereo = false;
 			bool fixedFunctionWorld = false;
 			bool fixedFunctionRotationOnly = false;
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+			unsigned char flatReason = 0;
+#else
+			static constexpr unsigned char flatReason = 0;
+#endif
 			std::uint32_t poseSequence = 0;
 			OutRunVRRenderer::LatchedStereoFrame stereoFrame{};
+
+			EyeBuildResult NonWorld([[maybe_unused]] FlatCause reason) noexcept
+			{
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+				flatReason = static_cast<unsigned char>(reason);
+#endif
+				return EyeBuildResult::NonWorld;
+			}
 		};
 
 		EyeBuildResult BuildEyeConstants(IDirect3DDevice9* device, const OutRunVRRenderer::LatchedStereoFrame& stereo, DrawStereoState& state)
@@ -862,19 +881,19 @@ namespace OutRunVRStereo
 				if (FAILED(boundHr))
 				{
 					++FixedFunctionNonWorldDraws;
-					return EyeBuildResult::NonWorld;
+					return state.NonWorld(FlatCause::BindingReadFailed);
 				}
 				if (boundShader)
 				{
 					boundShader->Release();
-					return EyeBuildResult::NonWorld;
+					return state.NonWorld(FlatCause::BoundShader);
 				}
 
 				DWORD fvf = 0;
 				if (FAILED(device->GetFVF(&fvf)) || fvf == 0)
 				{
 					++FixedFunctionNonWorldDraws;
-					return EyeBuildResult::NonWorld;
+					return state.NonWorld(FlatCause::MissingFvf);
 				}
 
 				const DWORD positionType = fvf & D3DFVF_POSITION_MASK;
@@ -891,7 +910,7 @@ namespace OutRunVRStereo
 					// XYZRHW and unknown/clip-space formats are screen-space
 					// or otherwise already transformed; keep zero disparity.
 					++FixedFunctionNonWorldDraws;
-					return EyeBuildResult::NonWorld;
+					return state.NonWorld(FlatCause::ScreenFvf);
 				}
 
 				if (FAILED(device->GetTransform(
@@ -900,7 +919,7 @@ namespace OutRunVRStereo
 						D3DTS_PROJECTION, &state.fixedOriginalProjection)))
 				{
 					++FixedFunctionNonWorldDraws;
-					return EyeBuildResult::NonWorld;
+					return state.NonWorld(FlatCause::TransformReadFailed);
 				}
 
 				const auto projectionClass =
@@ -911,7 +930,7 @@ namespace OutRunVRStereo
 					OutRunVR::PassPolicy::ProjectionClass::Perspective3D)
 				{
 					++FixedFunctionNonWorldDraws;
-					return EyeBuildResult::NonWorld;
+					return state.NonWorld(FlatCause::NotPerspective);
 				}
 
 				// R84 regression: a paused ESC/option/menu D3DXSprite can
@@ -927,7 +946,7 @@ namespace OutRunVRStereo
 				        .DeniesGenericWorldFallback())
 				{
 					++FixedFunctionNonWorldDraws;
-					return EyeBuildResult::NonWorld;
+					return state.NonWorld(FlatCause::SemanticVeto);
 				}
 				// Car-select and other theater/menu previews also use
 				// fixed-function perspective XYZ. They are not VR world geometry
@@ -936,7 +955,7 @@ namespace OutRunVRStereo
 				if (!ReadTrackedRenderState(device, D3DRS_ZENABLE, zEnable))
 				{
 					++FixedFunctionNonWorldDraws;
-					return EyeBuildResult::NonWorld;
+					return state.NonWorld(FlatCause::DepthReadFailed);
 				}
 				const auto physicalDraw =
 					OutRunVR::GameSemantic::CapturePhysicalDrawCommand();
@@ -951,7 +970,7 @@ namespace OutRunVRStereo
 					OutRunVR::PassPolicy::FixedFunctionStereoPolicy::NonWorld)
 				{
 					++FixedFunctionNonWorldDraws;
-					return EyeBuildResult::NonWorld;
+					return state.NonWorld(FlatCause::FixedPolicy);
 				}
 				const bool rotationOnly =
 					exactWorldSky ||
@@ -1089,10 +1108,12 @@ namespace OutRunVRStereo
 			std::uint32_t verifiedGeneration = 0, verifiedPoseSequence = 0;
 			std::uintptr_t verifiedShaderIdentity = 0;
 			std::uint64_t verifiedShaderSerial = 0;
-			if (!OutRunVRRenderer::GetLastVerifiedWvp(verifiedConstants, verifiedGeneration, verifiedPoseSequence, verifiedShaderIdentity, verifiedShaderSerial)) return EyeBuildResult::NonWorld;
+			if (!OutRunVRRenderer::GetLastVerifiedWvp(verifiedConstants, verifiedGeneration, verifiedPoseSequence, verifiedShaderIdentity, verifiedShaderSerial)) return state.NonWorld(FlatCause::NoVerifiedRows);
 			std::uintptr_t shaderIdentity = 0; std::uint64_t shaderSerial = 0;
 			if (!GetCurrentShaderEpoch(shaderIdentity, shaderSerial)) return EyeBuildResult::FatalError;
-			if (verifiedShaderIdentity != shaderIdentity || verifiedShaderSerial != shaderSerial) return EyeBuildResult::NonWorld;
+			if (verifiedShaderIdentity != shaderIdentity || verifiedShaderSerial != shaderSerial)
+				return state.NonWorld(verifiedShaderIdentity == shaderIdentity ? FlatCause::ChangedSerial :
+					verifiedShaderSerial == shaderSerial ? FlatCause::ChangedShader : FlatCause::BothChanged);
 			if (verifiedGeneration == 0 || verifiedPoseSequence != stereo.poseSequence) return EyeBuildResult::FatalError;
 			if (FAILED(device->GetVertexShaderConstantF(OutRunWvpRegister, state.originalConstants, OutRunWvpRegisterCount))) return EyeBuildResult::FatalError;
 			if (!FloatArrayNear(state.originalConstants, verifiedConstants, 16, VerifiedWvpEpsilon)) return EyeBuildResult::FatalError;
@@ -2009,7 +2030,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			bool rightAttempted,HRESULT rightHr,
 			OutRunVR::StereoFailureReason rightFailure,bool restoreOk,
 			OutRunVR::StereoFailureReason failureBefore,
-			OutRunVR::StereoFailureReason failureAfter) noexcept
+			OutRunVR::StereoFailureReason failureAfter,
+			unsigned char flatReason=0) noexcept
 		{
             // Field tracing is independent of the broad visual/spdlog switch.
             if(trace.command.scope==OutRunVR::GameSemantic::RenderScope::WorldSky &&
@@ -2017,7 +2039,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
                 OutRunVR::FieldSky::StartTrace.Draw(route,prepared,worldStereo,
                     fixedFunctionWorld,poseSequence,leftAttempted,static_cast<unsigned>(leftHr),
                     rightAttempted,static_cast<unsigned>(rightHr),restoreOk,
-                    CurrentVertexShaderIdentity.load(std::memory_order_relaxed));
+                    CurrentVertexShaderIdentity.load(std::memory_order_relaxed),flatReason);
 			if(!trace.enabled)return;
 			const bool exactPmtEntry=trace.lensPmt.serial!=0;
 			const bool inlineLinked=trace.lensInline.sourceSerial!=0;
@@ -2276,7 +2298,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			R7TraceVisualEyes(visualTrace,"STEREO_PAIR",true,
 				draw.worldStereo,draw.fixedFunctionWorld,draw.poseSequence,
 				true,leftHr,rightDrawAttempted,rightHr,rightFailure,restoreOk,
-				failureAtEntry,FrameFailureReason);
+				failureAtEntry,FrameFailureReason,draw.flatReason);
 			return leftHr;
 		}
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replay START mask at the real R28/R27/R13 boundary; device & R9 are fixtures."""
 from pathlib import Path
-import subprocess, tempfile, os
+import subprocess, tempfile, os, sys
 
 root = Path(__file__).resolve().parents[1]
 d = root / "src/vr/d3d9"
@@ -390,10 +390,14 @@ int main(){
     return reset_checks();
 }
 '''
-with tempfile.TemporaryDirectory() as tmp:
-    f=Path(tmp)/'test.cpp'
-    f.write_text(stubs+body+exercise)
-    target=Path(tmp)/'test'
-    subprocess.run([os.getenv('CXX','g++'),'-std=c++17','-Wall','-Wextra','-Werror','-fsanitize=undefined',
-                    '-DOUTRUN_VR_R26_HUD_COMPARE=1','-I',str(root/'src'),str(f),'-o',str(target)],check=True)
-    subprocess.run([target],check=True)
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as tmp:
+        f=Path(tmp)/'test.cpp'
+        f.write_text(stubs+body+exercise)
+        target=Path(tmp)/'test'
+        subprocess.run([os.getenv('CXX','g++'),'-std=c++17','-Wall','-Wextra','-Werror','-fsanitize=undefined',
+                        '-DOUTRUN_VR_R26_HUD_COMPARE=1','-I',str(root/'src'),str(f),'-o',str(target)],check=True)
+        subprocess.run([target],check=True)
+    # The field serializer equivalence probe uses a Linux mock of Win32 I/O.
+    if sys.platform == "linux":
+        subprocess.run([sys.executable, str(root/"tools/test_v003_sky_nonworld.py")], check=True)

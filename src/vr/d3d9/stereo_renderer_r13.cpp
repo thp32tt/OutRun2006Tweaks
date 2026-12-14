@@ -656,6 +656,10 @@ namespace OutRunVRStereo
             // no nested SetVertexShader changed it while the draw was executing.
             const std::uintptr_t savedIdentity =
                 CurrentVertexShaderIdentity.exchange(0, std::memory_order_acq_rel);
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            const OutRunVR::FieldSky::FlatProbe::MaskScope observeMask(
+                OutRunVR::FieldSky::StartTrace.Active(), savedIdentity != 0);
+#endif
             const HRESULT hr = legacyDraw();
             if (savedIdentity != 0)
             {
