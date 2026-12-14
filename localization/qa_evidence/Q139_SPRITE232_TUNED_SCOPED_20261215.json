@@ -1,0 +1,24 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "03677f22463547ff114029dcb7c97afed3e4265a",
+  "queue": "Q139",
+  "sprite": 232,
+  "label_ko": "튜닝",
+  "candidate_dds_sha256": "eef4c0e8f26d193f4af4cfe006c3d8f0389574981bee72c81f5a017a4d2d5e25",
+  "independent_receipt_sha256": "64927aa8aa0cc16c15ef5cf4d8a01bda3b507b3e1e7af56a0d1c1a521e623953",
+  "verification": {
+    "scope": "C1_STATIC_PASS of sprite 232 cleanup and readability; HOLD_STYLE",
+    "changed_pixels": 3691,
+    "unchanged_pixels": 2093461,
+    "other_uv_cells_and_margin_unchanged": 46,
+    "adjacent_label_233_unchanged": true,
+    "inspected_scale_percent": [
+      100,
+      75,
+      50
+    ],
+    "note": "Adjacent existing artifacts are not reapproved by this scope. Historical alternative wording was not used."
+  },
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
