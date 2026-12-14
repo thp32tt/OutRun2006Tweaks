@@ -7,6 +7,7 @@ Linux; no claim that a live game submitted a particular matrix or fault.
 """
 from pathlib import Path
 import os
+import shutil
 import subprocess as sp
 import tempfile
 
@@ -37,6 +38,8 @@ assert '#include "outrun_renderer_r13.cpp"' in overlay
 assert '#include "outrun_renderer.cpp"' in read('src/vr/game/outrun_renderer_r13.cpp')
 assert 'OutRunVRRenderer::NotifyGameReset();' in body(reset,'void R13ResetCommonPre(')
 assert 'R13ResetCommonPre(device);' in body(reset,'HRESULT __stdcall ResetDestR13(')
+r7=read('src/vr/d3d9/stereo_renderer_r7.inc')
+assert 'OutRunVRRenderer::NotifyGameReset();' in body(r7,'HRESULT __stdcall ResetDest(')
 
 source = r"""
 #define OUTRUN_VR_R26_HUD_COMPARE 1
@@ -47,6 +50,8 @@ source = r"""
 #include <cstring>
 #include <cstdint>
 #include <vector>
+#include <string>
+#include "field_start_evidence.hpp"
 #ifndef _MSC_VER
 #define __stdcall
 #endif
@@ -60,6 +65,7 @@ template<class... T> void warn(T...) {}
 }
 struct Noop { void Clear(){} void Reset(){} void store(int, std::memory_order){} } noop;
 namespace OutRunVR {
+namespace FieldSky { bool capture=false; bool Enabled(){return capture;} }
 namespace QuestCockpitV2 { Noop& ThreadProbe(){return noop;} Noop& NativeFrameTrace(){return noop;} }
 namespace RuntimeEligibility { bool enabled=true; bool MayInjectStereo(){return enabled;} bool PoseWarmupAllowed(){return false;} }
 namespace PassPolicy { bool AllowsWorldStereo(bool v){return v;} }
@@ -234,7 +240,53 @@ void sweep() {
     }
     std::cout<<"Cross-route complete register-file comparisons: "<<cases<<" sequences.\n";
 }
+// A reset can interrupt a game frame without a closing R9 Present. Only
+// that open observation is invalid; completed rows may still be batched.
+void skyBoundary(){
+    using namespace OutRunVR::FieldSky;
+    capture=true;
+    for(int path=0;path<5;++path){
+        StartTrace={};
+        std::string rows;
+        auto flush=[&](const char* bytes,std::size_t n){rows.append(bytes,n);};
+        auto draw=[&](bool flat){
+            StartTrace.Source(13,flat?3:1,1,2,3,4,5,6);
+            StartTrace.Plan(1,0,0,0);
+            StartTrace.Queued(42);StartTrace.Tag(42,1);StartTrace.Match(42,0);
+            StartTrace.Draw("STEREO_PAIR",true,!flat,false,flat?0:77,true,0,true,0,true,0,flat?2:0);
+        };
+        for(unsigned i=0;i<8;++i){
+            if(i==3){
+                draw(true);
+                if(path!=0)NotifyGameReset();               // 0: ordinary mixed draw
+                if(path==2)NotifyGameReset();               // failed ResetEx + retry
+            }
+            if(i!=3 || path!=3)draw(i==0 || (i==3 && path==4));
+            StartTrace.Published(41+i);
+            StartTrace.Finish(1000+i,i+1,13,41+i,77,0,0,true,true,false,false,"fixture",flush);
+        }
+        check(std::count(rows.begin(),rows.end(),'\n')==8,"completed batch survived");
+        const auto at=rows.find("pending=44 published=44 ");
+        check(at!=std::string::npos,"fresh frame published");
+        if(at==std::string::npos)continue;
+        const auto row=rows.substr(at,rows.find('\n',at)-at);
+        const auto expected=path==0?"src=2 phase=3":path==3?"src=0 phase=0":
+            path==4?"src=1 phase=3":"src=1 phase=1";
+        check(row.find(expected)!=std::string::npos,"only current source and phase");
+        const auto counts=path==0?"match=2 reject=0 rot=1 flat=1":path==3?
+            "match=0 reject=0 rot=0 flat=0":path==4?"match=1 reject=0 rot=0 flat=1":
+            "match=1 reject=0 rot=1 flat=0";
+        check(row.find(counts)!=std::string::npos,"no inherited sky route");
+        const bool flat=path==0||path==4;
+        check(flat?row.find(" nw=00000002")!=std::string::npos:row.find(" nw=")==std::string::npos,
+            "flat reason belongs to the new observation");
+        check(rows.find(" nw=00000002")<at,"prior completed reason preserved");
+    }
+    StartTrace={};
+    capture=false;
+}
 int main(){
+    skyBoundary();
     focused();
     std::cout<<"R26+HUD shipping R23 reset/setter: "<<checks<<" focused checks, "<<failed<<" failed.\n";
     sweep();
@@ -246,6 +298,8 @@ int main(){
 def run():
     with tempfile.TemporaryDirectory() as tmp:
         cwd=Path(tmp)
+        for h in ("field_start_evidence.hpp", "field_sky_nonworld.hpp"):
+            shutil.copyfile(root/"src/vr/game"/h,cwd/h)
         (cwd/'probe.cpp').write_text(source,encoding='utf-8')
         if os.name=='nt':
             vswhere=Path(os.environ['ProgramFiles(x86)'])/'Microsoft Visual Studio/Installer/vswhere.exe'

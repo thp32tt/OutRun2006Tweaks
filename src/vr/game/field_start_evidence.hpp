@@ -54,6 +54,14 @@ namespace OutRunVR::FieldSky
         }
     public:
         bool Active() const noexcept { return armed && (frames<Limit || SampleLate()); }
+        // Reset/ResetEx can interrupt a draw before the closing Present.
+        // Keep completed receipts (including queued notes) and sample budgets.
+        void DiscardOpenFrame() noexcept
+        {
+            x={};
+            sourcePhase=0;
+            sourceSeen=false;
+        }
         void Source(unsigned mode,unsigned phase,unsigned a,unsigned b,unsigned c,
                     unsigned d,unsigned e,unsigned f) noexcept
         {

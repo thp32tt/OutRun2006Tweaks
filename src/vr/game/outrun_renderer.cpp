@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include "field_sky_diagnostics.hpp"
+#include "field_start_evidence.hpp"
 #include <Windows.h>
 #include <d3d9.h>
 
@@ -2683,6 +2684,8 @@ namespace OutRunVRRenderer
 		// Reset and ResetEx may reuse the same device address. The CPU
 		// shadow is not proof of which game rows survived the transition.
 		R28RetireStockRows();
+		if (OutRunVR::FieldSky::Enabled())
+			OutRunVR::FieldSky::StartTrace.DiscardOpenFrame();
 #endif
 		OutRunVR::QuestCockpitV2::ThreadProbe().Clear();
         OutRunVR::QuestCockpitV2::NativeFrameTrace().Clear();
