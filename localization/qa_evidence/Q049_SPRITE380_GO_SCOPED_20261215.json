@@ -1,0 +1,24 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "2d8717134ea2792185f4e494b62ae4d1ce86f49b",
+  "queue": "Q049",
+  "sprite": 380,
+  "label_ko": "출발!",
+  "candidate_dds_sha256": "af222e1912cafe8459814a15cacd1711debdbe042a8854c2f6fa2f190e1afab4",
+  "independent_receipt_sha256": "d47f5deb40ea52cac6a4b875da0ed266109e043d10d9379516725d743d3103d8",
+  "verification": {
+    "scope": "C1_STATIC_PASS cleanup and readability; HOLD_STYLE and unchanged automatic threshold",
+    "changed_pixels": 227705,
+    "original_pixels_outside_old_ocr_cleared": 5736,
+    "previous_changed_pixels_preserved": 285615,
+    "other_uv_cells_and_sampling_margin_unchanged": 60,
+    "inspected_scale_percent": [
+      100,
+      75,
+      50
+    ],
+    "blend_note": "Both offline compositing interpretations reviewed; actual game blend unverified."
+  },
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
