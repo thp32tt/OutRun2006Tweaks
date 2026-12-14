@@ -1,0 +1,40 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "eb2388b5c0961a5fd64aa8d33277b7d07e39083b",
+  "queue": "Q212",
+  "sprites": [
+    736,
+    737,
+    746
+  ],
+  "labels_ko": [
+    "프로",
+    "아웃런",
+    "완료"
+  ],
+  "candidate_sha256": "4015df83164ae4079efbf9e688423d5060e3767964ab43d44a092d38a40ea2bf",
+  "c1_receipt_sha256": "69175f32fae8b0562f999508cff1a3fc2bf4d3afe49d24ddadb4b06134ef0c69",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "Three PC sprites only; 50–100% diagnostic renders; #746 on black at 25% separate hold.",
+  "changed_pixels": 25902,
+  "preserved_guards_pixels": 3734,
+  "preserved_boundary_pixels": 321,
+  "preserved_neighbor_uvs": 57,
+  "preserved_previously_approved_sprites": [
+    718,
+    719,
+    720
+  ],
+  "untranslated_sprites": [
+    707,
+    708,
+    709,
+    710,
+    721,
+    723
+  ],
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
