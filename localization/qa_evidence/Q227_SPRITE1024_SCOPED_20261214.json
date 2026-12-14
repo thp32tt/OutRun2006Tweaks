@@ -1,0 +1,28 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "ad66d06e56bf4e85ad7704a6e70f8740334be762",
+  "queue": "Q227",
+  "sprite": 1024,
+  "label_ko": "캐슬 월",
+  "candidate_dds_sha256": "e41c76105145196e1c4c310ab4ca8eb6a64a6c9d863b5a51d6c19b6a3fa71074",
+  "independent_receipt_sha256": "b3f24e8ea6b77b3db30696335c84df104c745172ae0be53c594f8ddd3aaf7acf",
+  "producer_receipt_sha256": "01dd092086cfa2fab88affac4a995a48f8477c85b7558a724dab8ba941fdb992",
+  "verification": {
+    "scope": "C1_STATIC_PASS: one physical label; existing registered Hangul",
+    "changed_pixels": 25989,
+    "outside_unchanged_pixels": 4165454,
+    "other_uv_cells_unchanged": 36,
+    "prior_sprites_unchanged": [
+      1028,
+      1031
+    ],
+    "inspected_scale_percent": [
+      100,
+      75,
+      50
+    ],
+    "note": "Actual gameplay contrast, lettering weight and angle remain unverified."
+  },
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
