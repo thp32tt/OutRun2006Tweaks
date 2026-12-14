@@ -1,0 +1,342 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q050-GOAL",
+  "reviewed_at_kst": "2026-12-14T15:37:13+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "9f7597bb6d11d10e533044fa918eeff0667f16eb",
+  "prior_c1_receipt_sha256": "f5cc9b644f8ff76ec74b7c8581ed3222a20d69c3a6924454401e62444b6c3cdc",
+  "method": "Fresh #548 static review. Rehash Git blobs, run 45530926148 manifest and nested payload inventory, transcript/crosswalk, B08 masks, B210 negative control, original and candidate DDS/Pillow/RAW/FLIPY. Compare all 116 XML XY and normalized UV to 4x atlas. Independently measure original 4 cores, all adjacent alpha-one pixels, clipped OCR, protection and whole-file delta. Verify 1447 witness rows including 30 held points. Recalculate all 163680 B Lanczos samples from the alpha>15 registered layer and source-relative height. Inspect actual black, white, gray and threshold comparisons. No image or installation action.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 1,
+    "distinct_visual_additions": 1,
+    "logical_prompts": 1,
+    "unrelated_registrations_still_held": 5
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_etc_cvt_Exst/CBF8ECBF_1024x512.dds",
+      "task_id": "HDAT-791e3e4975e43015cb1bcfcf",
+      "prior_manifest_index_1based": 31,
+      "source_dds_sha256": "3a2a40256a6c3c945dfd4fab275edba5ec05802e4cff54f2ad93d5196cd992fe",
+      "prior_dds_sha256": "3a2a40256a6c3c945dfd4fab275edba5ec05802e4cff54f2ad93d5196cd992fe",
+      "candidate_dds_sha256": "64ca07ceae406a08ce2713ed64800df9552c0a8438d880d856a6b5a20b00a28d",
+      "historical_negative_control_sha256": "af6a189de92ccade79687c92a46cd2304a5f631f73e96a24a9d6a74844de5c33",
+      "source_blob": "8aa143bb3518713687bdaf565101bc0a437fc2ed",
+      "producer_metadata_sha256": "6ffd583216cb73be6fb8102b07831fc22e0446fd6067268e9c50cba5f714c9b1",
+      "source_refs_sha256": "ae4ea8c27a405e3e7f1da324c3a0bdf600b8d7941b8d9430ce5df3235396f2f4",
+      "pinned_blobs_rehashed": 21,
+      "prior_zip_contains_target": false,
+      "reference_checks": {
+        "info.xml": "dc8443d7389f97d7db87deca69528d65e3a1f38b5ff1e609718518b24dce012b",
+        "4x_CBF8ECBF_1024x512_atlas.json": "8a7c68ded995d1b4df0b83539f2ed5f77086dc3161c315e10e26247a08a019a8",
+        "CBF8ECBF_ALLOWED_TEXT_REGION_MASK.png": "a1614c39bc61b7efe7e2ed3780d7147a1255ebfa9c486ce1e12ad3fe4d924f98",
+        "CBF8ECBF_PROTECTED_MASK.png": "190ee3c01b5586f4b5a00f67d5543fc9ee502f7316cd7209cf2780e18edebc66",
+        "CBF8ECBF_SOURCE_TEXT_MASK.png": "e6b560afc67beffab53df9c4fd97448923b965a27f7133d8a055d462c3e24e2a",
+        "CBF8ECBF_CLEAN_PLATE.png": "0636179d2696cba1829d8f8e88eb024ed52b6204e57c541b2ed4cfbba0d11ee0",
+        "B210_FINAL_RAW.png": "970e0680bf13c5d87687804cde08f4c65e13bdb9bb32968683f09716706eabe6",
+        "Q050_d76a5d27bb2c6bd6_k.png": "9c9afa5a420b8240cf92e8df290024d4d05aaa36a3e4ffcfbd6f5a016d9286f5"
+      },
+      "xml_and_atlas_ref": "3ce344e7ed6b1b535f5e4d34c1192071ff7afbe6",
+      "reviewed_transcription_sha256": "56083ac778492071d14084b37abdc555aab2047edb297c389c89821e48cf65d9",
+      "crosswalk_sha256": "3ef9b89fccecde197717273b6e7d6d02a84e53c3774702056db76b52bd32e95f",
+      "evidence_hashes_checked": 48,
+      "clean_png_sha256": "e489ef0048cf2d27ffb7a87d3cf75fc0204fa37831d1e1de1d6e58a9881efa37",
+      "raw_png_sha256": "834010a3d84a2f729ef98ec1582bbf2b6c0ca473a0703cb28a27d0fe79b877fc",
+      "final_png_sha256": "493b64b1c72d85b4fe52f6e81d7b8f6ef472c7d8ec63724fd34a72a89e963ce7",
+      "native_size": [
+        4096,
+        2048
+      ],
+      "format": "RGBA8",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "header_sha256": "8879e51b5ae7689d58b86a80001060eda7286fbfde07a03702b2f4cfa128df57",
+      "pitch": 16384,
+      "size": 33554560,
+      "raw_rgba_sha256": "94b60af0ebddb46094797226e0d367f4b01c4e82f2351a6c37ab2d9193bb8e76",
+      "readable_rgba_sha256": "836ac69f2a01c26a4a4689d527bc0f4c05e2c487bfaaed7c689ca9f0a653461f",
+      "direct_Pillow_mismatches": 0,
+      "raw_and_readable_exact": true,
+      "texture_index": 5,
+      "other_uvs_unchanged": 115,
+      "checked_lines": [
+        {
+          "sprite": 548,
+          "id": "Q050_d76a5d27bb2c6bd6",
+          "english": "GOAL",
+          "korean": "골",
+          "uv": [
+            1444,
+            1576,
+            2984,
+            2048
+          ],
+          "uv_raw": [
+            1444,
+            0,
+            2984,
+            472
+          ],
+          "source_ink": [
+            1620,
+            1660,
+            2814,
+            2024
+          ],
+          "donor_alpha_gt15": [
+            720,
+            71,
+            1477,
+            644
+          ],
+          "donor_alpha_gt15_count": 321103,
+          "registered_RGBA_sha256": "b179407185a1f0676ecf6d8221b30cc0bca5e5bbe921a1d4ec84825ebece71ee",
+          "registered_samples_all_channels_compared": 163680,
+          "final_ink": [
+            1984,
+            1666,
+            2449,
+            2018
+          ],
+          "margins_LTRB": [
+            364,
+            6,
+            365,
+            6
+          ],
+          "final_ink_pixels": 122672,
+          "opaque_pixels": 618,
+          "eight_connected_components": 12,
+          "small_donor_fringe_pixels": 32,
+          "peak_alpha_there": 1,
+          "over_alpha_one": 277,
+          "incidental_identical_source_and_B": [
+            [
+              2285,
+              1769,
+              "00000002"
+            ],
+            [
+              2320,
+              2006,
+              "00000001"
+            ],
+            [
+              2317,
+              2009,
+              "00000001"
+            ]
+          ],
+          "readable_uv_sha256": "8143755a73fd04223df2946cf9cf7f0ae659992f5b9c1805eb861989b7ead8b4",
+          "clean_uv_sha256": "bcbef65bfcbd847b809614cc5618a158f72f216a500a3fc1414f5aef20fa5d4c",
+          "source_uv_sha256": "e80eb86a130fde407c27c5e6ee38b5c207402c6bc32b7658e04fdb6aab2994a9",
+          "changed_vs_original": 339316,
+          "verdict": "C1_STATIC_PASS"
+        }
+      ],
+      "changed_vs_source": 339316,
+      "changed_vs_prior": 339316,
+      "alpha_changes_vs_source": 338916,
+      "source_alpha_gt0_pixels": 309578,
+      "B08_core_alpha_gt1_pixels": 308565,
+      "core_component_sizes_and_bounds": [
+        [
+          91808,
+          [
+            1620,
+            1660,
+            1973,
+            2024
+          ]
+        ],
+        [
+          85778,
+          [
+            1938,
+            1661,
+            2286,
+            2023
+          ]
+        ],
+        [
+          76441,
+          [
+            2208,
+            1669,
+            2548,
+            2014
+          ]
+        ],
+        [
+          54538,
+          [
+            2549,
+            1670,
+            2814,
+            2014
+          ]
+        ]
+      ],
+      "alpha1_removed_after_B08": 1013,
+      "alpha1_touching_core": 1013,
+      "ocr_xyxy": [
+        1620,
+        1660,
+        2810,
+        2020
+      ],
+      "ocr_truncated_samples": 404,
+      "truncated_right_bottom": [
+        65,
+        339
+      ],
+      "truncated_core_fringe": [
+        367,
+        37
+      ],
+      "truncated_also_new_ink": 0,
+      "hidden_10101000_unchanged": [
+        2983,
+        2009
+      ],
+      "old_B210_outside_uv_differences_not_adopted": 610790,
+      "old_B210_source_identical_alpha1": 767,
+      "old_B210_visible_outside_new_glyph_bbox": 669,
+      "witness_hashes": {
+        "HELD_441_541_30": "78e3d0f0cf85cff4fdff3ac905265de0a7312e3883b654d70951fbae849141b0",
+        "OCR_404": "0caa4d4279963865a5a51ad9b7148cebe15f489cdd4b16a0219e4105cab0c551",
+        "SOURCE_FRINGE_1013": "8268feca9f055cc734677bbeeb8dd6df77c2076339e21fe971dbb3ace01d49c6"
+      },
+      "protected_pixels": 8049289,
+      "B08_protected_pixels": 7077218,
+      "B08_protected_changes": 0,
+      "changed_outside_prior": 0,
+      "changed_outside_target": 0,
+      "source_target_union": 339319,
+      "outside_owner_raw_rgba_sha256": "6f26e57eefd159a20a98f699541fe8fa1fb699eb1e067ed3d65d103e88e964c8",
+      "held": {
+        "time": {
+          "uv_441": [
+            0,
+            1236,
+            1916,
+            1528
+          ],
+          "B08_protected_alpha1_xyxy": [
+            1006,
+            1515,
+            1024,
+            1516
+          ],
+          "count": 18,
+          "changed": 0,
+          "uv_sha256": "ee94bc1728eaa2439bec031b467c0c24abbf34a9f5af91151489d57d2ad51859"
+        },
+        "game": {
+          "uv_541": [
+            1916,
+            1280,
+            3412,
+            1528
+          ],
+          "B08_game_t_in_uv441_xyxy": [
+            1915,
+            1436,
+            1916,
+            1454
+          ],
+          "count": 12,
+          "alpha_range": [
+            5,
+            61
+          ],
+          "x1915_segments_y_half_open": [
+            [
+              1436,
+              1438
+            ],
+            [
+              1439,
+              1441
+            ],
+            [
+              1442,
+              1444
+            ],
+            [
+              1445,
+              1447
+            ],
+            [
+              1448,
+              1449
+            ],
+            [
+              1450,
+              1452
+            ],
+            [
+              1453,
+              1454
+            ]
+          ],
+          "changed": 0,
+          "uv_sha256": "c682779ed97cfa640c47ac6fc61b612f1f164f109e884b9c66cf05d320b66470"
+        },
+        "overbroad_OCR_intersects_delta_in_548_only": {
+          "Time Over": 115684,
+          "Game Over": 189306
+        }
+      },
+      "photometry_max_abs_8bit": {
+        "GOAL_GRAY_100": 1,
+        "RAW_GRAY_100": 1,
+        "GOAL_BLACK_100": 1,
+        "RAW_BLACK_100": 1,
+        "GOAL_WHITE_100": 1,
+        "RAW_WHITE_100": 1,
+        "ALPHA_GT0": 0,
+        "EDGE_R_WHITE": 1,
+        "EDGE_R_ALPHA": 0,
+        "EDGE_B_WHITE": 0,
+        "EDGE_B_ALPHA": 0,
+        "OLD_GHOST_WHITE": 1,
+        "OLD_GHOST_ALPHA": 0,
+        "HELD_TIME_ALPHA_4X": 0,
+        "HELD_GAME_ALPHA_4X": 0
+      },
+      "scope": "PC common, TextureIndex 5, sprite #548 GOAL only. CI task 31 had 6 OCR holds, unchanged source and no DDS in the repair payload. One physical cell approved here; five other OCR rows remain held. No approval transferred from B08 / B210 or C259.",
+      "ownership": "The 404 right/bottom samples omitted by GOAL OCR belong to the contiguous source mask plus immediate alpha=1 neighbors inside the verified B08 GOAL cell and PC sprite. All 404 are clean and empty in final. Time Over and Game Over OCR rectangles are overbroad; their apparent intersections with the changes are entirely #548. Both actual other UVs are source-identical. The 12 disputed Game Over edge samples lie at x1915 inside #441, not #541. They and the 18 protected Time Over alpha=1 samples remain unaltered. Do not infer authority to change either.",
+      "visual": "Readable 골 with intact ㄱ, ㅗ, ㄹ and dark outline, center preserved within half a pixel. No visible English shadow at native, 75%, 50% or 25%; right/bottom magnified alpha evidence shows the old English traces removed. All three incidental source equality samples and 32 faint disconnected alpha=1 points reproduce the exact registered B donor. Controls, emblems and adjacent results stay unchanged. No approval of the other language slots.",
+      "verdict": "C1_STATIC_PASS",
+      "physical_cells": 1,
+      "physical_new": 1,
+      "logical_new": 1,
+      "protection_verdict": "PASS",
+      "whole_atlas_verdict": "NOT_APPROVED_AS_COMPLETE",
+      "unrelated_ocr_still_held": 5,
+      "runtime_validation": "UNTESTED",
+      "c3": "NOT_RUN",
+      "release_approved": false,
+      "package_approved": false,
+      "install_constraints": {
+        "allowed_existing_full_file_sha256_only": [
+          "3a2a40256a6c3c945dfd4fab275edba5ec05802e4cff54f2ad93d5196cd992fe"
+        ],
+        "missing_custom_B210_unverified_or_other_baseline": "STOP_NO_WRITE",
+        "backup": "Separate approval required. Verify exact input, back up byte-for-byte and verify backup. Restore only over exact trial and from verified saved original. No installation or user file access.",
+        "already_candidate": "NO_WRITE"
+      }
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}
