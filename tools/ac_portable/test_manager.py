@@ -37,6 +37,34 @@ def run_ui():
     win.PostMessageW(wt.HWND(windows[0]),0x10,0,0)
     need(p.wait(timeout=6)==0,'GUI failed to close')
     print('GUI real visible form PASS')
+def stop_children(probes):
+    # Pin both live probe processes before signalling. A stop file is a
+    # request, not proof that WinForms has exited or released the game image.
+    k=ct.WinDLL('kernel32',use_last_error=True)
+    k.OpenProcess.argtypes=(wt.DWORD,wt.BOOL,wt.DWORD)
+    k.OpenProcess.restype=wt.HANDLE
+    k.QueryFullProcessImageNameW.argtypes=(wt.HANDLE,wt.DWORD,wt.LPWSTR,ct.POINTER(wt.DWORD))
+    k.WaitForMultipleObjects.argtypes=(wt.DWORD,ct.POINTER(wt.HANDLE),wt.BOOL,wt.DWORD)
+    k.WaitForMultipleObjects.restype=wt.DWORD
+    k.CloseHandle.argtypes=(wt.HANDLE,)
+    handles=[]
+    try:
+        for name,lines in probes:
+            pid=int(lines[9])
+            h=k.OpenProcess(0x100000|0x1000,False,pid) # SYNCHRONIZE | QUERY_LIMITED_INFORMATION
+            need(h,'cannot pin test process '+name+': '+str(ct.get_last_error()))
+            handles.append(h)
+            path=ct.create_unicode_buffer(32768)
+            size=wt.DWORD(len(path))
+            need(k.QueryFullProcessImageNameW(h,0,path,ct.byref(size)) and
+                 os.path.samefile(path.value,root/name),'wrong test process '+name)
+        (root/'stop-fixture').write_bytes(b'done')
+        count=len(handles)
+        status=k.WaitForMultipleObjects(count,(wt.HANDLE*count)(*handles),True,10000)
+        need(status==0,'fixture exit wait failed: '+str(status))
+        print('OWNED_FIXTURE_EXIT_PASS',[(name,lines[9]) for name,lines in probes],flush=True)
+    finally:
+        for h in handles:k.CloseHandle(h)
 def child(mode,debug,stock=False):
     for file in root.glob('*.probe'): file.unlink()
     (root/'stop-fixture').unlink(missing_ok=True)
@@ -56,8 +84,9 @@ def child(mode,debug,stock=False):
     if mode=='vr':
         host=(root/'outrun-vr-host.exe.probe').read_text(encoding='utf-8-sig').splitlines()
         need(host[1]=='-' and host[7]=='1','host inherited diagnostic switch')
-    (root/'stop-fixture').write_bytes(b'done')
-    time.sleep(.7)
+    probes=[('OR2006C2C.exe',got)]
+    if mode=='vr':probes.append(('outrun-vr-host.exe',host))
+    stop_children(probes)
 def abort_and_retry(mode):
     # Failure after successful prewarm must not strand an invisible host.
     for p in root.glob('*.probe'):p.unlink()
@@ -159,6 +188,7 @@ class Probe {
    foreach(string n in new[]{"OUTRUN_AC_MODE","OUTRUN_AC_DEBUG","OUTRUN_AC_ALL_VIEWS",k+"TEST",k+"CAR",k+"SLOT",k+"SKIN","OUTRUN_VR_LAUNCH"})
       v.Add(Environment.GetEnvironmentVariable(n)??"-");
    v.Add(string.Join(" ",args));
+   v.Add(System.Diagnostics.Process.GetCurrentProcess().Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
    File.WriteAllLines(p+".probe.tmp",v);
    File.Move(p+".probe.tmp",p+".probe");
    if(File.Exists("startup-failure")){
