@@ -185,7 +185,12 @@ internal static class Kit {
         if(!Exists(Backup)){
             Require(install && Approved(live) && !Exists(State),"지원하는 두 파일이 일치하지 않거나 백업이 없습니다. 다른 빌드와 섞지 마세요.");
             // Publish a complete pair in one rename, never rely on a half-written backup.
-            string stage=Temp(Work);
+            // Keep the full GUID, but fit the staged host under MAX_PATH even
+            // at the largest allowed root: 199 + 12 + 1 + 27 + 1 + 18 = 258.
+            string token=Convert.ToBase64String(Guid.NewGuid().ToByteArray())
+                .TrimEnd('=').Replace('+','-').Replace('/','_');
+            string stage=Path.Combine(Work,"b"+token+".tmp");
+            Require(!Exists(stage),"다른 백업 임시 폴더가 있습니다. 다시 시도하세요.");
             Folder(stage);
             for(int i=0;i<2;i++)File.Copy(Safe(Path.Combine(Root,Names[i]),false),Path.Combine(stage,Names[i]),false);
             Require(Pair(stage).SequenceEqual(live),"기존 파일이 백업 중 변경되었습니다.");

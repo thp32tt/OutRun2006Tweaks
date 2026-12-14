@@ -230,10 +230,10 @@ def stop_children(probes):
         print('OWNED_FIXTURE_EXIT_PASS',[(name,lines[9]) for name,lines in probes],flush=True)
     finally:
         for h in handles:k.CloseHandle(h)
-def child(mode,debug,stock=False):
+def child(mode,debug,stock=False,car_name='ferrari_f50_1995',slot='2'):
     for file in root.glob('*.probe'): file.unlink()
     (root/'stop-fixture').unlink(missing_ok=True)
-    args=['--stock'] if stock else ['--car','ferrari_f50_1995','--slot','2','--skin','01 - red']
+    args=['--stock'] if stock else ['--car',car_name,'--slot',slot,'--skin','01 - red']
     log=root/'AC-Portable'/'launch.log'
     before=log.read_bytes() if log.exists() else b''
     invoke('--launch',mode,*args,'--debug',debug)
@@ -251,7 +251,7 @@ def child(mode,debug,stock=False):
     got=(root/'OR2006C2C.exe.probe').read_text(encoding='utf-8-sig').splitlines()
     print('process evidence',got,flush=True)
     need(got[0]==mode.upper() and got[1]==('1' if debug=='on' else '-'),'wrong launch identity')
-    need(got[2:7]==(['-']*5 if stock else ['1','1','ferrari_f50_1995','2','01 - red']),'wrong catalog selection')
+    need(got[2:7]==(['-']*5 if stock else ['1','1',car_name,slot,'01 - red']),'wrong catalog selection')
     need(got[7]==('1' if mode=='vr' else '0'),'wrong mode')
     need(got[10]==('1' if debug=='on' else '0'),'game file log switch')
     need(('-VR.Enabled='+str(mode=='vr').lower()) in got[8] and '-VR.FileLogging='+str(debug=='on').lower() in got[8],'argument mismatch')
@@ -510,4 +510,31 @@ class Probe {
     manager=bad/manager.name
     invoke('--install',ok=False)
     need((bad/dll).read_bytes()==stock[0],'protected folder changed')
+    # A copied kit with a different approved original pair, moved before first
+    # use. Only the old temporary backup filename would exceed MAX_PATH.
+    old_root=root
+    root=temp/'before move'
+    root.mkdir()
+    for f in (ini,old_root/'OR2006C2C.exe'):shutil.copyfile(f,root/f.name)
+    alternate_stock=(b'B original dll',b'B original host')
+    seed(alternate_stock)
+    model=root/'ExternalCars'/'AssettoCorsa'/'Cars'/'m'
+    (model/'skins'/'01 - red').mkdir(parents=True)
+    (model/'data').mkdir()
+    (model/'data'/'analog_instruments.ini').write_bytes(b'analog')
+    (model/'m.kn5').write_bytes(plausible)
+    sp.check_call([sys.executable,here/'build.py','--dll',temp/dll,'--host',temp/host,'--sha',os.environ.get('GITHUB_SHA','2'*40),'--out',root,'--fixture',root],timeout=45)
+    root=root.rename(temp/'긴 복사본 (2) & 100%!'.ljust(190-len(str(temp))-1,'x'))
+    need(len(str(root))==190,'copy path fixture length')
+    manager=root/manager.name
+    work=root/'AC-Portable'
+    for mode,debug in [('2d','on'),('vr','off')]:
+        child(mode,debug,car_name='m',slot='11')
+        need(pair()==new,'unexpected implicit restore on game exit')
+        if mode=='2d':receipt=(work/'state.txt').read_bytes()
+        invoke('--restore')
+        need(pair()==alternate_stock and (work/'state.txt').read_bytes()==receipt,'wrong copy restored')
+        need({f.name for f in work.iterdir()}=={'backup','state.txt','launch.log'},'stranded staging entry')
+    need((root/ini.name).read_bytes()==ini.read_bytes() and (old_root/dll).read_bytes()==stock[0],'other copy changed')
+    print('AC_MOVED_COPY_PASS root=190 2D slot=11 / explicit restore / VR / original B retained',flush=True)
     print('AC_PORTABLE_FIXTURE_PASS: no shell PATH, 2D, VR, selection, GUI, backup, rollback, rejected errors; no retail or optical validation')
