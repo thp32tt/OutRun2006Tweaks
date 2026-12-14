@@ -1,0 +1,23 @@
+{
+  "schema": "outrun-ko-qa-summary-v1",
+  "baseline_commit": "f462bd4d3634bef6982d268862416655caa3dc35",
+  "date": "2026-12-14",
+  "queue": "Q215",
+  "issue": "IGR-004",
+  "sprite": 465,
+  "label": "골 D",
+  "result": "C1_STATIC_PASS_LISTED_SPRITE_ONLY",
+  "candidate_sha256": "f3bcb93ed60d627379d74f4ba8b98b1292ef076ecf996fbbf73d91146de3a4ab",
+  "independent_receipt_sha256": "0e87f19ddd455ac67d0e0c7870d530a52690225f93666ed2c622c9802977c693",
+  "changed_rgba_pixels": 6000,
+  "younger_siblings_edited": false,
+  "other_uvs_unchanged": 5,
+  "adjacent_15_course_boundary_pixels_unchanged": 54,
+  "black_outline_high_alpha_before": 709,
+  "black_outline_high_alpha_after": 0,
+  "remaining_contrast_risk": "Original-style yellow remains low contrast on white; view behind actual title not checked.",
+  "whole_dds": "HOLD",
+  "igr004": "OPEN",
+  "runtime_validation": "UNTESTED",
+  "included_in_evening_package": false
+}
