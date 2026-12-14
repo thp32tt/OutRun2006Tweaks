@@ -1,0 +1,22 @@
+{
+  "schema": "outrun-ko-qa-summary-v1",
+  "baseline_commit": "c9e64648df5991033672a660a219128737a06cbc",
+  "date": "2026-12-14",
+  "queue": "Q227",
+  "sprite": 1031,
+  "label": "초급",
+  "result": "C1_STATIC_PASS_LISTED_SPRITE_ONLY",
+  "candidate_sha256": "0281bd13abe5dddb27505be7b7f10fac7b563bc4374ce6bddf915dabf19e9d41",
+  "independent_receipt_sha256": "b8cf5dc27ea1c55d4b73b68fc78eea5c1fa4eebedd1d57c71cb97a1c07589269",
+  "changed_rgba_pixels": 13896,
+  "existing_ci_changed_pixels_preserved": 83210,
+  "other_uvs_unchanged": 36,
+  "matching_opaque_registered_glyph_pixels": 1592,
+  "transparent_cleared_pixels": 11125,
+  "mip_levels": 1,
+  "whole_dds": "HOLD",
+  "cross_label_style": "HOLD",
+  "vehicle_bindings_and_igr034_to_036": "UNVERIFIED",
+  "runtime_validation": "UNTESTED",
+  "included_in_evening_package": false
+}
