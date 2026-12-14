@@ -1,0 +1,26 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "e1811168aeaaccc64424c4969f7cec95b7eb0dd6",
+  "queue": "Q057",
+  "sprites": [
+    191,
+    196
+  ],
+  "labels_ko": [
+    "고스트를 맞히세요!",
+    "별을 모으세요!"
+  ],
+  "candidate_sha256": "fe7b8d9e7be232506e0b0433db6a7ef39df25b8ad0832101e5ae3397344198d8",
+  "c1_receipt_sha256": "0a65e74c16597ed850d3a882726adb4df3ea4e4a9b3178facf8bea690ac464fd",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "Two common PC mission captions only, cleanup, legibility and preserved neighbors, 25–100% diagnostics.",
+  "removed_english_pixels": 61414,
+  "changed_pixels": 67374,
+  "preserved_neighbor_uvs": 75,
+  "preserved_195_pixels": 243,
+  "style": "HOLD_STYLE",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
