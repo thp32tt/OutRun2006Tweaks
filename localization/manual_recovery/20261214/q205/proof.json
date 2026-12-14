@@ -1,0 +1,247 @@
+{
+  "status": "TEST_ONLY",
+  "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+  "asset_commit": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "run": 45530926148,
+  "task_id": "HDAT-bf823d181e6a17699ccc4059",
+  "source_sha256": "58a75fe75b5672169dcc2ed1f9993d462d80b700d4e12dad453b70f2ab701a5f",
+  "prior_sha256": "0c5f93a8e56496203157f737a272431873cea8b75786fa85e982c69e331f6a4a",
+  "donor_B306_sha256": "d309c8b5243e901642e640eb3b9f3593e5c5b60981156ce11901f88ab8279b70",
+  "donor_B306_evidence_sha256": "af52eef4ff3d6acc4a6a5034ae36b09ecafee007a8508f7ff2fee550b00ce817",
+  "donor_evidence_path": "localization/graphics/role_B/20261009-B306-Q205-P0-SOURCE-BLOCK-SANS/B306_CONTROLLER_SELF_QA_FINAL.json",
+  "final_sha256": "8a03825f07ba5e98c3f555a95f5f6209da6558400f746770585a559f2dcbe1db",
+  "bytes": 33554560,
+  "header_sha256": "8879e51b5ae7689d58b86a80001060eda7286fbfde07a03702b2f4cfa128df57",
+  "layout": "4096x2048 FLIPY RGBA32 mip1; half-open XYXY",
+  "cells": [
+    {
+      "name": "options",
+      "igr": "IGR-026",
+      "korean": "옵션",
+      "source_bbox": [
+        1591,
+        1423,
+        2316,
+        1568
+      ],
+      "source_ink": 56371,
+      "prior_roi_id": "Q205_0e3ad8edf0bfe64d_RB_B",
+      "prior_ink_gt15": [
+        1791,
+        1427,
+        2115,
+        1564
+      ],
+      "final_bbox": [
+        1597,
+        1429,
+        1843,
+        1562
+      ],
+      "final_ink": 18084,
+      "final_color": [
+        186,
+        0,
+        0
+      ],
+      "margin_lrtb": [
+        6,
+        473,
+        6,
+        6
+      ],
+      "changed_rgba_vs_prior": 76933,
+      "changed_alpha_vs_prior": 52175,
+      "source_cell_sha256": "e029bfe1ca0c309d611743fe2d65e92ddc71b8eb2b910bcc80d544ff1372d509",
+      "prior_cell_sha256": "85ffbb7dfb50a297eac531dd9feefd32ad902a3167a3454798289b05123cba03",
+      "clean_cell_sha256": "2e49f3bd8aa3c99944078a32e4aca565c41b93aaff0a2f40468b3c54a0c5d0a5",
+      "donor_and_final_cell_sha256": "d34907bea19e287e83ac0068b8961ccd332f465ab307daae0dcd6f78904e192e"
+    },
+    {
+      "name": "rankings",
+      "igr": "IGR-027",
+      "korean": "랭킹",
+      "source_bbox": [
+        33,
+        1245,
+        930,
+        1388
+      ],
+      "source_ink": 68359,
+      "prior_roi_id": null,
+      "prior_ink_gt15": [
+        33,
+        1245,
+        930,
+        1388
+      ],
+      "final_bbox": [
+        39,
+        1251,
+        271,
+        1382
+      ],
+      "final_ink": 18221,
+      "final_color": [
+        186,
+        0,
+        0
+      ],
+      "margin_lrtb": [
+        6,
+        659,
+        6,
+        6
+      ],
+      "changed_rgba_vs_prior": 74197,
+      "changed_alpha_vs_prior": 68882,
+      "source_cell_sha256": "7b242e0844d7325500b145839466ea3688a68ae07f55d234e69c5a64212e8b4e",
+      "prior_cell_sha256": "7b242e0844d7325500b145839466ea3688a68ae07f55d234e69c5a64212e8b4e",
+      "clean_cell_sha256": "911283dac0d56a13177e0ba1914d913fd9b16d96a5fc60f8e2afad5ece651219",
+      "donor_and_final_cell_sha256": "500b2c0cb2fb2634b63cb6175c05ac5c789ef6439d32174881efb3afb2ecd37d"
+    }
+  ],
+  "selected_area": 233396,
+  "protected_pixels": 8155212,
+  "changed_rgba_vs_prior": 151130,
+  "changed_rgba_outside_two_vs_prior": 0,
+  "changed_alpha_outside_two_vs_prior": 0,
+  "clean_changed_rgba_outside_two_vs_source": 0,
+  "retained_earlier_translations": {
+    "Q205_7626b77585666ef0": [
+      765,
+      286,
+      1012,
+      348
+    ],
+    "Q205_c50d5fffffc23a7f": [
+      1153,
+      286,
+      1383,
+      348
+    ],
+    "Q205_c42cac247c3c65f9": [
+      1547,
+      286,
+      1753,
+      348
+    ],
+    "Q205_0a26fe0d305514db_RB_B": [
+      2532,
+      351,
+      3002,
+      412
+    ],
+    "Q205_da350baeddba7ddb": [
+      1495,
+      414,
+      1649,
+      489
+    ],
+    "Q205_4ea01e6106ac6443": [
+      1832,
+      414,
+      1943,
+      489
+    ],
+    "Q205_09aa4e1f4651936c": [
+      3606,
+      423,
+      3881,
+      489
+    ],
+    "Q205_b84a4e5357e80a87_RB_B": [
+      844,
+      424,
+      1401,
+      497
+    ],
+    "Q205_29114a7e4316a7fb": [
+      0,
+      731,
+      802,
+      830
+    ],
+    "Q205_e407fc863e6036d5": [
+      1788,
+      897,
+      2713,
+      986
+    ],
+    "Q205_b9d2da331ce7f720": [
+      1937,
+      1055,
+      2592,
+      1143
+    ],
+    "Q205_89fa031d7183c2e9_RB_B": [
+      3396,
+      1306,
+      3729,
+      1389
+    ],
+    "Q205_76580dc038ea7387": [
+      2,
+      1402,
+      740,
+      1482
+    ],
+    "Q205_28b78cfb71a52497": [
+      0,
+      1491,
+      473,
+      1571
+    ],
+    "Q205_3f7c30aa1d678c5d": [
+      1799,
+      1869,
+      2460,
+      2047
+    ]
+  },
+  "unchanged_registered_holds": {
+    "Q205_c00f88a7a87e6e19": [
+      243,
+      209,
+      770,
+      425
+    ],
+    "Q205_ce38edd320033b27": [
+      0,
+      286,
+      339,
+      348
+    ],
+    "Q205_10e5e41cecc715df": [
+      1070,
+      900,
+      1353,
+      988
+    ],
+    "Q205_5de4cbae50683601": [
+      2,
+      910,
+      1334,
+      978
+    ]
+  },
+  "preserved_neighbor_black_pixels_y1388": 32,
+  "note": "No HOLD cleared. Q205_10e5e41cecc715df is the help-line tail, not the red title. Small gray RANKINGS [3409,1978,3779,2038] remains English. No IGR-028 or variant changes.",
+  "proofs": "Native FLIPY PNG with alpha. Gray rows: SOURCE, scoped SOURCE CLEAN, PRIOR #45530926148, FINAL.",
+  "png_sha256": {
+    "clean.png": "fa14aa5c315526a09c9a6e71ab67047ecd96e69d1a3b671a6f8b4a94893e80df",
+    "final.png": "900587ed1468e4aa7ab104f4b2d360aca458e54dc17a8998df3454fe07b7abfe",
+    "gray/options_100.png": "04a6eb05741f29b5d0d73fc465efc4e6dcc9bacf8fc1de3d348138aead25472b",
+    "gray/options_50.png": "844db516cfbe4a651c2fae2d845c365b56f3618b9506a345053cca5521c5cad4",
+    "gray/options_75.png": "298c86076b9c183e1fa38c3c4502902d9a5b0c5fc36cedd4408dd566207c5c70",
+    "gray/rankings_100.png": "84f6c031a26c84a4c5cae719df898075d4e3ff552da81a1e9951eefb8efafca8",
+    "gray/rankings_50.png": "de06e407784bad076d60697d69af2940b7f62d40fd624d812803b8f28fdfbbe9",
+    "gray/rankings_75.png": "f3bf0f0f82b20757e5e4835f041ef732aad37ddb6cc4b19ca93258e934a04bb5",
+    "prior.png": "6b396dc083843e61c530b29d06a95c0ed9c087032aaabee27947850dc2239d0a",
+    "source.png": "0b0c3fee7c084e40a149dbc4e30a3372a3ba34e3eea4444b9416692e8954f571"
+  },
+  "independent_review": "PENDING",
+  "user_regressions": "OPEN_USER_INGAME_FAIL",
+  "runtime": "UNTESTED",
+  "release_approved": false
+}

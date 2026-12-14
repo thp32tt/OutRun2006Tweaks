@@ -1,0 +1,317 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q121-Q205",
+  "reviewed_at_kst": "2026-12-14T10:43:17+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "prior_run_id": 45530926148,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_c1_receipt_sha256": "7b436ca609313187cac231426ba02f615191cba16cfa4e254f1bf18882757119",
+  "method": "Only new candidate hashes. Check original and prior SHA256 against the immutable task manifest, candidate SHA256 against the producer request. Check 128-byte DDS headers, byte counts and native little-endian RGBA8 FLIPY pixels. Compare source and final PNGs to exact DDS pixels (Q121 scoped native crop, Q205 entire atlas); compare scoped CLEAN with original outside owned cells and alpha inside. Directly inspect visual comparisons and compare all pixels against prior DDS outside the authorized bounds. Coordinates are half-open native READABLE; nonzero alpha counts include all fringe. No asset creation, controller or deployment by C1.",
+  "results": {
+    "distinct_replacements": 2,
+    "static_pass": 2,
+    "fail": 0,
+    "hold_evidence": 0,
+    "new_registered_rois": 5,
+    "fixed_existing_rois": 1,
+    "new_unregistered_titles": 1
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/FD90AA9_1024x1024.dds",
+      "source_dds_sha256": "f7847db97bedbe2168d545664b39eea77367a667dad6dbd95646888c241d4b3e",
+      "prior_dds_sha256": "aaafac5ed2fd21f19473d91b3efab1116ac710d7dff95c5d66784266609f8f92",
+      "candidate_dds_sha256": "9a1b83e90434880fbecb1312f48aae2f2aa80631c4f4271be980d460da7ea63a",
+      "native_size": [
+        4096,
+        4096
+      ],
+      "orientation": "FLIPY",
+      "header_equal": true,
+      "mips": 1,
+      "format": "RGBA8",
+      "changed_vs_prior": 206826,
+      "changed_vs_source": 712675,
+      "source_png_sha256": "1f40f901b58778d64f33446030597e6467d9d5a6b537fd617e53d13d312c8a55",
+      "clean_png_sha256": "eab87a6eb8eed27260bf0bf30bfcc998b03d3c299ad4e7fec449f0e5a4e0ed6e",
+      "final_png_sha256": "09f56cc77b3eadcc8ae0a273705bfb8862915d937fc3f0b9dc18ee899388e8f8",
+      "png_readable_xyxy": [
+        900,
+        530,
+        3420,
+        1400
+      ],
+      "checked_lines": [
+        {
+          "id": "Q121_30667e7a5825aca0",
+          "korean": "최고 속도",
+          "source_xyxy": [
+            940,
+            562,
+            1370,
+            625
+          ],
+          "clean_ink_nonzero": 0,
+          "clear_2px_moat": true,
+          "source_connected_count": 8,
+          "physical_parts": [
+            {
+              "source_alpha_nonzero": 12448,
+              "source_xyxy": [
+                940,
+                562,
+                1370,
+                625
+              ],
+              "final_ink_xyxy": [
+                1017,
+                564,
+                1293,
+                623
+              ],
+              "final_alpha_nonzero": 10053
+            }
+          ]
+        },
+        {
+          "id": "Q121_24b34af9518cc1ea",
+          "korean": "변속기",
+          "source_xyxy": [
+            1254,
+            780,
+            1774,
+            843
+          ],
+          "clean_ink_nonzero": 0,
+          "clear_2px_moat": true,
+          "source_connected_count": 13,
+          "physical_parts": [
+            {
+              "source_alpha_nonzero": 17858,
+              "source_xyxy": [
+                1254,
+                780,
+                1774,
+                843
+              ],
+              "final_ink_xyxy": [
+                1405,
+                782,
+                1622,
+                841
+              ],
+              "final_alpha_nonzero": 8628
+            }
+          ]
+        },
+        {
+          "id": "Q121_b0e5eeeba94ae7c8",
+          "korean": "상급자용",
+          "source_xyxy": [
+            1804,
+            761,
+            2219,
+            870
+          ],
+          "clean_ink_nonzero": 0,
+          "clear_2px_moat": true,
+          "source_connected_count": 1,
+          "physical_parts": [
+            {
+              "source_alpha_nonzero": 33712,
+              "source_xyxy": [
+                1804,
+                761,
+                2219,
+                870
+              ],
+              "final_ink_xyxy": [
+                1825,
+                764,
+                2197,
+                867
+              ],
+              "final_alpha_nonzero": 35025
+            }
+          ]
+        },
+        {
+          "id": "Q121_9a62ccb58daa23ae",
+          "korean": "보통 난이도",
+          "source_xyxy": [
+            2613,
+            755,
+            3285,
+            864
+          ],
+          "clean_ink_nonzero": 0,
+          "clear_2px_moat": true,
+          "source_connected_count": 2,
+          "physical_parts": [
+            {
+              "source_alpha_nonzero": 34882,
+              "source_xyxy": [
+                2613,
+                755,
+                3004,
+                864
+              ],
+              "final_ink_xyxy": [
+                2775,
+                758,
+                2999,
+                861
+              ],
+              "final_alpha_nonzero": 20156
+            },
+            {
+              "source_alpha_nonzero": 22183,
+              "source_xyxy": [
+                3008,
+                763,
+                3285,
+                855
+              ],
+              "final_ink_xyxy": [
+                3013,
+                765,
+                3274,
+                852
+              ],
+              "final_alpha_nonzero": 20609
+            }
+          ]
+        },
+        {
+          "id": "Q121_a9fbb2d93b8b6dbd_RB_B",
+          "korean": "차량 설정 선택",
+          "source_xyxy": [
+            2489,
+            1263,
+            3394,
+            1367
+          ],
+          "clean_ink_nonzero": 0,
+          "clear_2px_moat": true,
+          "source_connected_count": 3,
+          "physical_parts": [
+            {
+              "source_alpha_nonzero": 46031,
+              "source_xyxy": [
+                2489,
+                1263,
+                3394,
+                1367
+              ],
+              "final_ink_xyxy": [
+                2592,
+                1266,
+                3290,
+                1364
+              ],
+              "final_alpha_nonzero": 52771
+            }
+          ]
+        }
+      ],
+      "changed_outside_five_rows": 0,
+      "clean_outside_scoped_matches": "source",
+      "prior_other_rows_unchanged": 11,
+      "normal_difficulty_gap_4px_unchanged": true,
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Independent visual and static review of specified native cells only; no game/runtime, release or package approval.",
+      "logical_new": 5,
+      "logical_repaired": 0,
+      "note": "Original/CLEAN/FINAL native comparison legible; no English trace or clipped glyphs in these five lines. Both difficulty parts are separated by the original clear gap. All other atlas pixels match the prior DDS; separate shadow artwork and the other For Experts instance are not cleared or credited. Eleven registered holds remain. IGR-030, IGR-031, IGR-040 not closed."
+    },
+    {
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "source_dds_sha256": "58a75fe75b5672169dcc2ed1f9993d462d80b700d4e12dad453b70f2ab701a5f",
+      "prior_dds_sha256": "0c5f93a8e56496203157f737a272431873cea8b75786fa85e982c69e331f6a4a",
+      "candidate_dds_sha256": "8a03825f07ba5e98c3f555a95f5f6209da6558400f746770585a559f2dcbe1db",
+      "native_size": [
+        4096,
+        2048
+      ],
+      "orientation": "FLIPY",
+      "header_equal": true,
+      "mips": 1,
+      "format": "RGBA8",
+      "changed_vs_prior": 151130,
+      "changed_vs_source": 395912,
+      "B306_dds_sha256": "d309c8b5243e901642e640eb3b9f3593e5c5b60981156ce11901f88ab8279b70",
+      "source_png_sha256": "0b0c3fee7c084e40a149dbc4e30a3372a3ba34e3eea4444b9416692e8954f571",
+      "prior_png_sha256": "6b396dc083843e61c530b29d06a95c0ed9c087032aaabee27947850dc2239d0a",
+      "final_png_sha256": "900587ed1468e4aa7ab104f4b2d360aca458e54dc17a8998df3454fe07b7abfe",
+      "clean_png_sha256": "fa14aa5c315526a09c9a6e71ab67047ecd96e69d1a3b671a6f8b4a94893e80df",
+      "checked_lines": [
+        {
+          "id": "Q205_0e3ad8edf0bfe64d_RB_B",
+          "korean": "옵션",
+          "source_xyxy": [
+            1591,
+            1423,
+            2316,
+            1568
+          ],
+          "source_alpha_nonzero": 56371,
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy": [
+            1597,
+            1429,
+            1843,
+            1562
+          ],
+          "final_alpha_nonzero": 18084,
+          "final_rgb": [
+            186,
+            0,
+            0
+          ],
+          "B306_equal": true
+        },
+        {
+          "id": null,
+          "korean": "랭킹",
+          "source_xyxy": [
+            33,
+            1245,
+            930,
+            1388
+          ],
+          "source_alpha_nonzero": 68359,
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy": [
+            39,
+            1251,
+            271,
+            1382
+          ],
+          "final_alpha_nonzero": 18221,
+          "final_rgb": [
+            186,
+            0,
+            0
+          ],
+          "B306_equal": true
+        }
+      ],
+      "changed_outside_two_rows": 0,
+      "protected_pixels": 8155212,
+      "adjacent_black_y1388_preserved": 32,
+      "prior_other_rows_unchanged": 15,
+      "unchanged_holds": 4,
+      "separate_gray_rankings_unchanged": true,
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Independent visual and static review of specified native cells only; no game/runtime, release or package approval.",
+      "logical_new": 0,
+      "logical_repaired": 1,
+      "unregistered_title_new": 1,
+      "note": "BASE only. Native and 50% source/CLEAN/prior/FINAL comparisons show left-aligned plain red 옵션 and 랭킹 with no visible residue or clipping. The second title is unregistered; Q205_10e5e41cecc715df is over a help sentence rather than this red title. Four registered holds remain. Gray RANKINGS and console variants are not credited. IGR-026/027 remain open pending game evidence."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false
+}

@@ -1,0 +1,293 @@
+{
+  "task_id": "HDAT-0d9395c161f3e898f3ea5f1b",
+  "asset_sha": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "baseline_run_id": 45530926148,
+  "asset_owner": "A",
+  "target": "textures/load/spr_sprani_selector_cvt_Exst/FD90AA9_1024x1024.dds",
+  "source_dds_sha256": "f7847db97bedbe2168d545664b39eea77367a667dad6dbd95646888c241d4b3e",
+  "baseline_dds_sha256": "aaafac5ed2fd21f19473d91b3efab1116ac710d7dff95c5d66784266609f8f92",
+  "candidate_dds_sha256": "9a1b83e90434880fbecb1312f48aae2f2aa80631c4f4271be980d460da7ea63a",
+  "header_unchanged": true,
+  "native_size": [
+    4096,
+    4096
+  ],
+  "format": "RGBA8",
+  "orientation": "FLIPY",
+  "mip_count": 1,
+  "source_scope": "FIVE_MANUALLY_ISOLATED_HOLD_CELLS_ONLY",
+  "rows": [
+    {
+      "roi_id": "Q121_30667e7a5825aca0",
+      "owner": "A",
+      "english": "Maximum Speed",
+      "korean": "최고 속도",
+      "png": "Q121_30667e7a5825aca0_source_k.png",
+      "png_sha256": "f33998d01c2679e8217dfd6f6e94d9dbfea51dd4f2c8b5ce0cb906e909b09176",
+      "source_readable": [
+        940,
+        562,
+        1370,
+        625
+      ],
+      "source_raw": [
+        940,
+        3471,
+        1370,
+        3534
+      ],
+      "source_visible": 12448,
+      "clear_moat_px": 2,
+      "placed": [
+        {
+          "source_child": [
+            940,
+            562,
+            1370,
+            625
+          ],
+          "source_png_ink": [
+            318,
+            224,
+            1757,
+            532
+          ],
+          "transfer": "black_blue_face",
+          "placement": [
+            1017,
+            564,
+            1293,
+            623
+          ],
+          "new_visible": 10053
+        }
+      ],
+      "clean_alpha_visible": 0
+    },
+    {
+      "roi_id": "Q121_24b34af9518cc1ea",
+      "owner": "A",
+      "english": "Transmission",
+      "korean": "변속기",
+      "png": "Q121_24b34af9518cc1ea_source_k.png",
+      "png_sha256": "6db21066e8e05b2deeec4f44f0107601e80ad969e08f3d20c08a40569d8684b2",
+      "source_readable": [
+        1254,
+        780,
+        1774,
+        843
+      ],
+      "source_raw": [
+        1254,
+        3253,
+        1774,
+        3316
+      ],
+      "source_visible": 17858,
+      "clear_moat_px": 2,
+      "placed": [
+        {
+          "source_child": [
+            1254,
+            780,
+            1774,
+            843
+          ],
+          "source_png_ink": [
+            320,
+            143,
+            1847,
+            558
+          ],
+          "transfer": "black_gold_face",
+          "placement": [
+            1405,
+            782,
+            1622,
+            841
+          ],
+          "new_visible": 8628
+        }
+      ],
+      "clean_alpha_visible": 0
+    },
+    {
+      "roi_id": "Q121_b0e5eeeba94ae7c8",
+      "owner": "A",
+      "english": "For Experts",
+      "korean": "상급자용",
+      "png": "Q121_b0e5eeeba94ae7c8_source_k.png",
+      "png_sha256": "91bca0e9ec2ce3483817223b8adc72b6a84db2a10602ddfab4fce86054418583",
+      "source_readable": [
+        1804,
+        761,
+        2219,
+        870
+      ],
+      "source_raw": [
+        1804,
+        3226,
+        2219,
+        3335
+      ],
+      "source_visible": 33712,
+      "clear_moat_px": 2,
+      "placed": [
+        {
+          "source_child": [
+            1804,
+            761,
+            2219,
+            870
+          ],
+          "source_png_ink": [
+            192,
+            101,
+            1990,
+            599
+          ],
+          "transfer": "as_is",
+          "placement": [
+            1825,
+            764,
+            2197,
+            867
+          ],
+          "new_visible": 35025
+        }
+      ],
+      "clean_alpha_visible": 0
+    },
+    {
+      "roi_id": "Q121_9a62ccb58daa23ae",
+      "owner": "B",
+      "english": "Normal difficult",
+      "korean": "보통 난이도",
+      "png": "Q121_9a62ccb58daa23ae_k.png",
+      "png_sha256": "8a8d99b5ba30a4e8abe94518841b9977a8cc780432ff414fc141572b27ca9bd1",
+      "source_readable": [
+        2613,
+        755,
+        3285,
+        864
+      ],
+      "source_raw": [
+        2613,
+        3232,
+        3285,
+        3341
+      ],
+      "source_visible": 57065,
+      "clear_moat_px": 2,
+      "placed": [
+        {
+          "source_child": [
+            2613,
+            755,
+            3004,
+            864
+          ],
+          "source_png_ink": [
+            150,
+            197,
+            927,
+            554
+          ],
+          "transfer": "green_left",
+          "placement": [
+            2775,
+            758,
+            2999,
+            861
+          ],
+          "new_visible": 20156
+        },
+        {
+          "source_child": [
+            3008,
+            763,
+            3285,
+            855
+          ],
+          "source_png_ink": [
+            916,
+            194,
+            1991,
+            552
+          ],
+          "transfer": "red_right",
+          "placement": [
+            3013,
+            765,
+            3274,
+            852
+          ],
+          "new_visible": 20609
+        }
+      ],
+      "clean_alpha_visible": 0
+    },
+    {
+      "roi_id": "Q121_a9fbb2d93b8b6dbd_RB_B",
+      "owner": "B",
+      "english": "Select car setting",
+      "korean": "차량 설정 선택",
+      "png": "Q121_a9fbb2d93b8b6dbd_source_k.png",
+      "png_sha256": "938a732e9d4b377315a68331b64e2d6c002a33907865732fefe0cbce0cfc21f3",
+      "source_readable": [
+        2489,
+        1263,
+        3394,
+        1367
+      ],
+      "source_raw": [
+        2489,
+        2729,
+        3394,
+        2833
+      ],
+      "source_visible": 46031,
+      "clear_moat_px": 2,
+      "placed": [
+        {
+          "source_child": [
+            2489,
+            1263,
+            3394,
+            1367
+          ],
+          "source_png_ink": [
+            224,
+            228,
+            1982,
+            475
+          ],
+          "transfer": "as_is",
+          "placement": [
+            2592,
+            1266,
+            3290,
+            1364
+          ],
+          "new_visible": 52771
+        }
+      ],
+      "clean_alpha_visible": 0
+    }
+  ],
+  "changed_from_baseline": 206826,
+  "outside_cells": 0,
+  "untouched_prior_painted": 11,
+  "held_outside_this_trial": 11,
+  "independent_qa": "PENDING",
+  "release_approved": false,
+  "runtime_validation": "UNTESTED",
+  "IGR_OPEN": [
+    "IGR-030",
+    "IGR-031",
+    "IGR-040"
+  ],
+  "protected_model_note": "No Dino mapping asserted. No edits to badges, artwork or other text sprites.",
+  "numpy": "2.3.5",
+  "pillow": "13.0.0"
+}
