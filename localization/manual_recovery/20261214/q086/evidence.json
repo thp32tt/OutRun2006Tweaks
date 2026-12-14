@@ -1,0 +1,418 @@
+{
+  "result": "Q086_TEST_ONLY_PRODUCER_STATIC_AND_SEPARATE_DECODER_CHECK",
+  "runtime_validation": "UNTESTED",
+  "C3": "NOT_RUN",
+  "release_approved": false,
+  "base_commit": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "run": 45530926148,
+  "manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_sha256": "6e9604ad888be525d3aed2a83c22eda75e498168a9b624c560f5bc6e5a9ab9e7",
+  "saved_sha256": "7a8b6657ab2200a96c24d272b6e22f5a6b767244da836e1080d9137e3794534c",
+  "target": "textures/load/spr_sprani_ranking_cvt_Exst/C598919A_1024x1024.dds",
+  "file_size": 16777344,
+  "format": "DXT5 4096x4096 mip1 FLIPY 128-byte header exact",
+  "reported_priority": "PJR-022 P0; manifest priority 1",
+  "prior_painted": 12,
+  "prior_held": 13,
+  "current_scope_only": 3,
+  "untouched_holds": 10,
+  "separate_uv_count": 4,
+  "three_roi_ids": [
+    "Q086_deaf9fd898e08025",
+    "Q086_b992fc73b6a3bc92",
+    "Q086_11895901f9313213"
+  ],
+  "shared_png_zero_alpha16_split_columns": [
+    1530,
+    1557
+  ],
+  "shared_png_alpha16_left_right": [
+    286982,
+    121482
+  ],
+  "donor_left_singleton_alpha18_xy": [
+    465,
+    272
+  ],
+  "saved_detached_fragments": 0,
+  "uv_verification": [
+    {
+      "uv_index": 40,
+      "source": "Top Runners of Each Goal",
+      "korean": "각 골별 최고 기록",
+      "cell_xywh": [
+        0,
+        1096,
+        1288,
+        168
+      ],
+      "original_effect": [
+        16,
+        1124,
+        1272,
+        1236
+      ],
+      "ink_count": 84960,
+      "original_alpha_clusters": 5,
+      "saved_bbox": [
+        244,
+        1127,
+        1043,
+        1232
+      ],
+      "saved_alpha_positive": 61386,
+      "margins_ltrb": [
+        228,
+        3,
+        229,
+        4
+      ],
+      "source_lean": {
+        "glyph": "T",
+        "rows": 51,
+        "first_xy": [
+          44,
+          1156
+        ],
+        "last_xy": [
+          24,
+          1206
+        ],
+        "top_right_lean": 0.359819,
+        "degrees_from_vertical": 19.79,
+        "max_residual_px": 2.4031
+      },
+      "saved_lean": {
+        "glyph": "기",
+        "rows": 75,
+        "first_xy": [
+          925,
+          1140
+        ],
+        "last_xy": [
+          897,
+          1214
+        ],
+        "top_right_lean": 0.372006,
+        "degrees_from_vertical": 20.405,
+        "max_residual_px": 0.9172
+      },
+      "disjoint_samples_unchanged": 0,
+      "saved_word_groups": 4
+    },
+    {
+      "uv_index": 43,
+      "source": "Heart Attack MODE",
+      "korean": "하트 어택 모드",
+      "cell_xywh": [
+        2472,
+        1144,
+        1240,
+        120
+      ],
+      "original_effect": [
+        2613,
+        1158,
+        3574,
+        1241
+      ],
+      "ink_count": 50906,
+      "original_alpha_clusters": 5,
+      "saved_bbox": [
+        2833,
+        1163,
+        3354,
+        1237
+      ],
+      "saved_alpha_positive": 30827,
+      "margins_ltrb": [
+        220,
+        5,
+        220,
+        4
+      ],
+      "source_lean": {
+        "glyph": "H",
+        "rows": 66,
+        "first_xy": [
+          2638,
+          1164
+        ],
+        "last_xy": [
+          2614,
+          1229
+        ],
+        "top_right_lean": 0.363156,
+        "degrees_from_vertical": 19.959,
+        "max_residual_px": 0.5161
+      },
+      "saved_lean": {
+        "glyph": "트",
+        "rows": 36,
+        "first_xy": [
+          2932,
+          1170
+        ],
+        "last_xy": [
+          2919,
+          1205
+        ],
+        "top_right_lean": 0.363707,
+        "degrees_from_vertical": 19.987,
+        "max_residual_px": 0.4656
+      },
+      "disjoint_samples_unchanged": 0,
+      "saved_word_groups": 3
+    },
+    {
+      "uv_index": 46,
+      "source": "15 Continuous Course",
+      "korean": "15코스 연속",
+      "cell_xywh": [
+        2480,
+        976,
+        1080,
+        120
+      ],
+      "original_effect": [
+        2480,
+        992,
+        3557,
+        1076
+      ],
+      "ink_count": 52243,
+      "original_alpha_clusters": 4,
+      "saved_bbox": [
+        2809,
+        996,
+        3229,
+        1072
+      ],
+      "saved_alpha_positive": 25148,
+      "margins_ltrb": [
+        329,
+        4,
+        328,
+        4
+      ],
+      "source_lean": {
+        "glyph": "1",
+        "rows": 66,
+        "first_xy": [
+          2522,
+          1000
+        ],
+        "last_xy": [
+          2498,
+          1065
+        ],
+        "top_right_lean": 0.364388,
+        "degrees_from_vertical": 20.021,
+        "max_residual_px": 0.4745
+      },
+      "saved_lean": {
+        "glyph": "1",
+        "rows": 56,
+        "first_xy": [
+          2852,
+          1006
+        ],
+        "last_xy": [
+          2830,
+          1061
+        ],
+        "top_right_lean": 0.395557,
+        "degrees_from_vertical": 21.582,
+        "max_residual_px": 0.5624
+      },
+      "disjoint_samples_unchanged": 96,
+      "saved_word_groups": 2
+    },
+    {
+      "uv_index": 47,
+      "source": "Ranking",
+      "korean": "랭킹",
+      "cell_xywh": [
+        3560,
+        976,
+        504,
+        120
+      ],
+      "original_effect": [
+        3601,
+        992,
+        4022,
+        1091
+      ],
+      "ink_count": 23038,
+      "original_alpha_clusters": 4,
+      "saved_bbox": [
+        3731,
+        996,
+        3892,
+        1074
+      ],
+      "saved_alpha_positive": 10593,
+      "margins_ltrb": [
+        130,
+        4,
+        130,
+        17
+      ],
+      "source_lean": {
+        "glyph": "R",
+        "rows": 66,
+        "first_xy": [
+          3626,
+          997
+        ],
+        "last_xy": [
+          3602,
+          1062
+        ],
+        "top_right_lean": 0.364388,
+        "degrees_from_vertical": 20.021,
+        "max_residual_px": 0.4745
+      },
+      "saved_lean": {
+        "glyph": "킹",
+        "rows": 32,
+        "first_xy": [
+          3882,
+          1004
+        ],
+        "last_xy": [
+          3870,
+          1035
+        ],
+        "top_right_lean": 0.38838,
+        "degrees_from_vertical": 21.225,
+        "max_residual_px": 0.5334
+      },
+      "disjoint_samples_unchanged": 0,
+      "saved_word_groups": 1
+    }
+  ],
+  "physical_layout_note": "#46 and #47 remain centered per individual historical UV cells. Actual in-game relative spacing requires a new game test.",
+  "delta": {
+    "changed_rgba": 259801,
+    "changed_alpha": 254239,
+    "source_ink_owned": 211147,
+    "disjoint_weak_samples_preserved": 96,
+    "original_changed_pixels_preserved": 170280,
+    "prior_changed_blocks_preserved": 11844,
+    "changed_blocks": 17057,
+    "unchanged_blocks": 1031519,
+    "changed_partial_blocks": 96,
+    "boundary_interior_alpha_index_changes": 439,
+    "protected_outside": 16424634,
+    "changed_outside": 0,
+    "alpha_changed_outside": 0,
+    "source_ink_in_clean": 0,
+    "unexpected_saved_alpha_support": 0,
+    "saved_alpha_error_max": 20,
+    "saved_alpha16_core_channel_error_max": 47
+  },
+  "text_length_difference_ignored": true,
+  "whole_sentence_width_ratio": "diagnostic_only",
+  "per_glyph_size_and_readability": "PASS_PRODUCER_VISUAL_100_75_50",
+  "source_bbox_containment": "PASS",
+  "producer_visual": "15코스 연속 / 랭킹; 각 골별 최고 기록; 하트 어택 모드. No clipping. White and black backgrounds, gray native/75/50 inspected. Test only.",
+  "not_modified": "Other 10 HOLD rows, including white and gold treatments of OutRun MODE. No previous C3 approval inherited.",
+  "source_refs": [
+    {
+      "path": "localization/graphics/hd_source/OR2-HD-GUI-v0.25.10a/textures/load/spr_sprani_ranking_cvt_Exst/C598919A_1024x1024.dds",
+      "name": "source.dds",
+      "blob": "3ab34d5fcd66b5b8cb3d59e02d0d199e2e6b5456",
+      "length": 16777344,
+      "sha256": "9caaf9d94bb853f8cc00faad6bf03fb6460e893a726c5e200fe4a7826768f3bf"
+    },
+    {
+      "path": "localization/automation_inputs/candidate_outputs/B/Q086_09d5a2eb4ec75f6c_source_k.png",
+      "name": "Q086_09d5a2eb4ec75f6c_source_k.png",
+      "blob": "0b61a6c07c31aefe02940d8bc272974925c0c527",
+      "length": 586711,
+      "sha256": "303e1eef3a3858730cf9dd38f1d1f9797433e4b8e320341943834b65f605df46"
+    },
+    {
+      "path": "localization/automation_inputs/candidate_outputs/B/Q086_11895901f9313213_source_k.png",
+      "name": "Q086_11895901f9313213_source_k.png",
+      "blob": "4ab6474d319a43f47cfdcab2d799e1ea99bb9842",
+      "length": 479307,
+      "sha256": "809d72df3683f8adcc2754fc19fb3c23596d39563ac92b4416718b25e1413ea1"
+    },
+    {
+      "path": "localization/automation_inputs/candidate_outputs/B/Q086_96b50f42b3546c0a_k.png",
+      "name": "Q086_96b50f42b3546c0a_k.png",
+      "blob": "623da31b270bf0e87129799e1e82f5c7997ffdf9",
+      "length": 653130,
+      "sha256": "dbf4c115d185d2ed6eff905db52b8c02702e1f3356ef76ffdfc80e6a93ca38f8"
+    },
+    {
+      "path": "localization/automation_inputs/candidate_outputs/B/Q086_b992fc73b6a3bc92_source_k.png",
+      "name": "Q086_b992fc73b6a3bc92_source_k.png",
+      "blob": "4440402a7d1d4bb7a257ba38c85f7a008746e0bc",
+      "length": 352897,
+      "sha256": "5f9dda4035c2645fc98416c289ead7cee5b0f380b62a62d010f08d3d7bbb8bb9"
+    },
+    {
+      "path": "localization/automation_inputs/candidate_outputs/B/Q086_deaf9fd898e08025_source_k.png",
+      "name": "Q086_deaf9fd898e08025_source_k.png",
+      "blob": "a9d0aef8d39aa392e1c257da84e19949cfe5abe4",
+      "length": 516531,
+      "sha256": "2d7762eb83e04a4b43f83cfd17e4df4a2e3bf756a0ef76fb388159dcfbd901af"
+    },
+    {
+      "path": "localization/graphics/role_B/20261005-B-PRODUCTION139-C598-SOLVER-FIX/B139_ALLOWED_EXACT_BBOX_MASK.png",
+      "name": "B139_ALLOWED_EXACT_BBOX_MASK.png",
+      "blob": "c8c6b95cef4f46ddf5adec130e2ffe383a43e7fc",
+      "length": 19665,
+      "sha256": "8102867603ba0f3daec8ab16610d3ea62134d52576ac790c5de4d20d85cb3a2b"
+    },
+    {
+      "path": "localization/graphics/role_B/20261005-B-PRODUCTION139-C598-SOLVER-FIX/B139_C598_REPORT.json",
+      "name": "B139_C598_REPORT.json",
+      "blob": "4d102d1205d6c2bc621757dad6b4a8c8328233c0",
+      "length": 70966,
+      "sha256": "cfd8dab43789cbee02aac33640f016802b926843a5ebe69f4323347f85e90b03"
+    },
+    {
+      "path": "localization/graphics/role_B/20261005-B-PRODUCTION139-C598-SOLVER-FIX/B139_CLEAN_PLATE.png",
+      "name": "B139_CLEAN_PLATE.png",
+      "blob": "e6b63a143fdfbcd80b7ae95532dceacfc58459bb",
+      "length": 1400767,
+      "sha256": "7df46faf3fc5acc5856e0a2f4a6f0652aac808f571d47947154d56bc9c020c67"
+    },
+    {
+      "path": "localization/graphics/role_B/20261005-B-PRODUCTION139-C598-SOLVER-FIX/B139_PROTECTED_MASK.png",
+      "name": "B139_PROTECTED_MASK.png",
+      "blob": "307b63b1ca2ca84af2e4d9c01810e775d9da8251",
+      "length": 26185,
+      "sha256": "942cd83a7152a0ad00e778a306bf5c67d4ec5c90bc2821b3fc961788af7d64aa"
+    },
+    {
+      "path": "localization/graphics/role_B/20261005-B-PRODUCTION139-C598-SOLVER-FIX/B139_SOURCE_TEXT_MASK.png",
+      "name": "B139_SOURCE_TEXT_MASK.png",
+      "blob": "bb8dbb0fe4596c5cd755e2044582bd6cc621359f",
+      "length": 46266,
+      "sha256": "125f366bc7da73b35a9b81c84b8d51fdfbb37e9e20eadd71f2d5c283cbaf8f93"
+    }
+  ],
+  "files_sha256": {
+    "restore_q086.cjs": "a9c898d48f372daa833ce1df507a6d478994e45682903c6290113af78922375d",
+    "audit_q086.py": "7b31b4eb90bb7fa5ce52e7a9223a6ecac395c28bee6c709e5ba23d3f40dba8ca",
+    "candidate/receipt.json": "eae42fb5e41ff8958b5c9f6daf6034919aa0e5a80bc1d7ae5bb9d40373b1a0b6",
+    "candidate/qa/BRUSH.png": "136b14f11cd4063cd75603e245a32e12d493e347593e3abe805b6bc6decd9913",
+    "candidate/qa/CLEAN.png": "77231e2c3621b4057210ac9a5d1c937070fb9d975a8539e06b5f8b8c8a4df689",
+    "candidate/qa/PRIOR.png": "ff12355ef54854b1dcdab9b4576d1cf716104911fe4dd8a615460acdcc5ac825",
+    "candidate/qa/RAW.png": "feb17ca9f963f6d3ec62ee29eb2e44da93b96158037f5e2d1c8640ad880fa7ef",
+    "candidate/qa/READABLE.png": "2cec5b7797ae7015665a58cdfd0dcbe713c0b35fc01920df6d2084f47dbd2409",
+    "candidate/qa/ROI_black_100.png": "45206a467900304e004d96f4b1756734ff2b59148d0f380783d9c8fe5c736a65",
+    "candidate/qa/ROI_white_100.png": "668a73d503ccbb49a6d57aef8dbb24487c8cb282ff1839f7bc683b119fdbe59c",
+    "candidate/qa/SOURCE.png": "a5f79af552aa23f5182180b7c8dcac514b5f3a59e8d2063e88f5835127bf46c4",
+    "candidate/qa/compare_gray_100.png": "48b7a2d4c62bbdc2dd51016c7b8a3d9a998cdb66bcfcb008e5b08fc55cf58900",
+    "candidate/qa/compare_gray_50.png": "fabc9c74f8c7b08bc978b70239bb52248976726789894b992fc6eeca448044b1",
+    "candidate/qa/compare_gray_75.png": "a63ccf11166e09c4efcce87804a69a568dab7ac749c2478aa826cc95cc368f4a",
+    "candidate/qa/prior_final_50.png": "1d5cab5bbd1be0dab413523782cdfa727afc58889c31a5dac484f42a1f1f4d7c"
+  }
+}

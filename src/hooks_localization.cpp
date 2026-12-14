@@ -1224,11 +1224,7 @@ namespace KoreanRuntime
             if (page == 1 || page == 3 || page == 4)
             {
                 const bool shifted = page == 3 || page == 4;
-                const bool pushed =
-                    KoreanNameEntryComposer.PushLatinSelection(selection, shifted);
-                if (pushed && page == 3)
-                    *reinterpret_cast<uint32_t*>(object + NameEntryPageOffset) = 1;
-                return pushed;
+                return KoreanNameEntryComposer.PushLatinSelection(selection, shifted);
             }
         }
 
@@ -1291,6 +1287,10 @@ namespace KoreanRuntime
             BeginKoreanNameEntry(object);
             if (PushKoreanNameEntrySelection(object, selection))
             {
+                // Stock consumes one-shot Shift after any accepted character,
+                // including a digit or space. Rejections and Caps stay put.
+                if (KoreanNameEntryPage(object) == 3)
+                    *reinterpret_cast<uint32_t*>(object + NameEntryPageOffset) = 1;
                 SyncKoreanNameEntryPreview(object);
                 ctx.eax = NameEntrySuppressedSelection;
             }

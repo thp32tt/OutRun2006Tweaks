@@ -1,0 +1,334 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q086",
+  "reviewed_at_kst": "2026-12-14T11:42:49+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "prior_c1_receipt_sha256": "f56fba465ccdb0f3f6544eb60cb134cf91521c70cc059d2d02494b135d61c9ed",
+  "method": "Verified the original and prior SHA against the local pinned vision manifest, task 37, and checked the exact candidate hash. Matched Git blobs for source, B139 metadata and Korean reference art. Independently unpacked every BC3 block in the three full DDS files and matched the decoded RGBA to Pillow; checked native original, prior, final, RAW and FLIPY stripe evidence bytewise. Derived nonzero source effects in the four B139 UV rectangles, separating disjoint low-alpha pixels; confirmed clean plate zero ink inside and unchanged outside. Compared every unowned block and partial-block selectors, color and endpoints, every earlier repaired block, prior painted row and excluded HOLD. Tested candidate support and channel error against the brush. Inspected source, prior, clean, raw, readable, gray 100/75/50 percent, black and white 100 percent, and 50 percent atlas context. No old approval transferred, no controller, edits, game run, release or deployment.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 4,
+    "historical_rows": 3,
+    "distinct_visual_additions": 4,
+    "unchanged_holds": 10,
+    "prior_painted_preserved": 12
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_ranking_cvt_Exst/C598919A_1024x1024.dds",
+      "task_id": "HDAT-68e60ec280d82c3292ba6961",
+      "source_dds_sha256": "9caaf9d94bb853f8cc00faad6bf03fb6460e893a726c5e200fe4a7826768f3bf",
+      "prior_dds_sha256": "6e9604ad888be525d3aed2a83c22eda75e498168a9b624c560f5bc6e5a9ab9e7",
+      "candidate_dds_sha256": "7a8b6657ab2200a96c24d272b6e22f5a6b767244da836e1080d9137e3794534c",
+      "source_blob": "3ab34d5fcd66b5b8cb3d59e02d0d199e2e6b5456",
+      "native_size": [
+        4096,
+        4096
+      ],
+      "format": "DXT5 / BC3",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "header_sha256": "f436b5013ba20843083a237fd921bccce922e1ccee7baf37d3c84df999a1a0ab",
+      "size": 16777344,
+      "independent_bc3_matches_pillow": true,
+      "raw_and_readable_exact": true,
+      "source_readable_rgba_sha256": "d463ada410a5f4277e8e36f0d11c481945a5513b7e95f095873a3fe87f7b2327",
+      "candidate_readable_rgba_sha256": "78a04713017fd724ace96e48cbbc0a6762677569a44617c289d376082f4c18ab",
+      "raw_candidate_rgba_sha256": "75129c5c262ee575175cbdf01c0f94225f94fa386b9d8ac46f5ee85ca271f0b3",
+      "evidence_png_sha256": {
+        "BRUSH.png": "136b14f11cd4063cd75603e245a32e12d493e347593e3abe805b6bc6decd9913",
+        "CLEAN.png": "77231e2c3621b4057210ac9a5d1c937070fb9d975a8539e06b5f8b8c8a4df689",
+        "PRIOR.png": "ff12355ef54854b1dcdab9b4576d1cf716104911fe4dd8a615460acdcc5ac825",
+        "RAW.png": "feb17ca9f963f6d3ec62ee29eb2e44da93b96158037f5e2d1c8640ad880fa7ef",
+        "READABLE.png": "2cec5b7797ae7015665a58cdfd0dcbe713c0b35fc01920df6d2084f47dbd2409",
+        "ROI_black_100.png": "45206a467900304e004d96f4b1756734ff2b59148d0f380783d9c8fe5c736a65",
+        "ROI_white_100.png": "668a73d503ccbb49a6d57aef8dbb24487c8cb282ff1839f7bc683b119fdbe59c",
+        "SOURCE.png": "a5f79af552aa23f5182180b7c8dcac514b5f3a59e8d2063e88f5835127bf46c4",
+        "compare_gray_100.png": "48b7a2d4c62bbdc2dd51016c7b8a3d9a998cdb66bcfcb008e5b08fc55cf58900",
+        "compare_gray_50.png": "fabc9c74f8c7b08bc978b70239bb52248976726789894b992fc6eeca448044b1",
+        "compare_gray_75.png": "a63ccf11166e09c4efcce87804a69a568dab7ac749c2478aa826cc95cc368f4a",
+        "prior_final_50.png": "1d5cab5bbd1be0dab413523782cdfa727afc58889c31a5dac484f42a1f1f4d7c"
+      },
+      "native_readable_stripe": [
+        0,
+        896,
+        4096,
+        1280
+      ],
+      "native_raw_stripe": [
+        0,
+        2816,
+        4096,
+        3200
+      ],
+      "B139_metadata_sha256": "cfd8dab43789cbee02aac33640f016802b926843a5ebe69f4323347f85e90b03",
+      "retained_disjoint_uv46": {
+        "source_positive": 96,
+        "kept_exact": 96,
+        "alpha_max": 2,
+        "cleared_by_obsolete_mask": 32,
+        "guard_y": [
+          1076,
+          1086
+        ],
+        "actual_positive_bounds": [
+          2528,
+          1086,
+          3296,
+          1088
+        ]
+      },
+      "checked_lines": [
+        {
+          "uv_index": 40,
+          "roi_id": "Q086_deaf9fd898e08025",
+          "english": "Top Runners of Each Goal",
+          "korean": "각 골별 최고 기록",
+          "uv_xyxy": [
+            0,
+            1096,
+            1288,
+            1264
+          ],
+          "source_xyxy": [
+            16,
+            1124,
+            1272,
+            1236
+          ],
+          "source_alpha_nonzero": 84960,
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy": [
+            244,
+            1127,
+            1043,
+            1232
+          ],
+          "final_ink_nonzero": 61386,
+          "margins_ltrb": [
+            228,
+            3,
+            229,
+            4
+          ]
+        },
+        {
+          "uv_index": 43,
+          "roi_id": "Q086_b992fc73b6a3bc92",
+          "english": "Heart Attack MODE",
+          "korean": "하트 어택 모드",
+          "uv_xyxy": [
+            2472,
+            1144,
+            3712,
+            1264
+          ],
+          "source_xyxy": [
+            2613,
+            1158,
+            3574,
+            1241
+          ],
+          "source_alpha_nonzero": 50906,
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy": [
+            2833,
+            1163,
+            3354,
+            1237
+          ],
+          "final_ink_nonzero": 30827,
+          "margins_ltrb": [
+            220,
+            5,
+            220,
+            4
+          ]
+        },
+        {
+          "uv_index": 46,
+          "roi_id": "Q086_11895901f9313213",
+          "english": "15 Continuous Course",
+          "korean": "15코스 연속",
+          "uv_xyxy": [
+            2480,
+            976,
+            3560,
+            1096
+          ],
+          "source_xyxy": [
+            2480,
+            992,
+            3557,
+            1076
+          ],
+          "source_alpha_nonzero": 52243,
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy": [
+            2809,
+            996,
+            3229,
+            1072
+          ],
+          "final_ink_nonzero": 25148,
+          "margins_ltrb": [
+            329,
+            4,
+            328,
+            4
+          ]
+        },
+        {
+          "uv_index": 47,
+          "roi_id": "Q086_11895901f9313213",
+          "english": "Ranking",
+          "korean": "랭킹",
+          "uv_xyxy": [
+            3560,
+            976,
+            4064,
+            1096
+          ],
+          "source_xyxy": [
+            3601,
+            992,
+            4022,
+            1091
+          ],
+          "source_alpha_nonzero": 23038,
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy": [
+            3731,
+            996,
+            3892,
+            1074
+          ],
+          "final_ink_nonzero": 10593,
+          "margins_ltrb": [
+            130,
+            4,
+            130,
+            17
+          ]
+        }
+      ],
+      "input_art": {
+        "Q086_11895901f9313213": {
+          "sha256": "809d72df3683f8adcc2754fc19fb3c23596d39563ac92b4416718b25e1413ea1",
+          "alpha_ge16": 408464,
+          "support": [
+            91,
+            244,
+            2105,
+            508
+          ],
+          "native_clear_split_x": [
+            1530,
+            1557
+          ]
+        },
+        "Q086_b992fc73b6a3bc92": {
+          "sha256": "5f9dda4035c2645fc98416c289ead7cee5b0f380b62a62d010f08d3d7bbb8bb9",
+          "alpha_ge16": 235238,
+          "support": [
+            308,
+            294,
+            1754,
+            500
+          ]
+        },
+        "Q086_deaf9fd898e08025": {
+          "sha256": "2d7762eb83e04a4b43f83cfd17e4df4a2e3bf756a0ef76fb388159dcfbd901af",
+          "alpha_ge16": 375830,
+          "support": [
+            107,
+            234,
+            2102,
+            494
+          ]
+        }
+      },
+      "atlas_gap_px": {
+        "original": 44,
+        "candidate": 502
+      },
+      "peak_decoded_visible_ge16_rgb_abs_error": 47,
+      "peak_decoded_alpha_absolute_error": 20,
+      "alpha_support_diff_against_brush": 0,
+      "prior_painted_ids_retained": [
+        "Q086_ba5582d4ea3b0947",
+        "Q086_bac66d798eb23b3d",
+        "Q086_a5be7489aa680e44",
+        "Q086_cf5c6a0a497b6ce4",
+        "Q086_72f6f42102789a81",
+        "Q086_045a31ea3bda92ad",
+        "Q086_5b9e8ab56194f979",
+        "Q086_c9bba6352022ab22",
+        "Q086_af22aa50497e9e2b",
+        "Q086_6370e4e9a71aa2c9",
+        "Q086_c764dcd00ec81a15",
+        "Q086_0f8a5a5f621f6a9b"
+      ],
+      "unchanged_holds": [
+        "Q086_9dc7cafdc29ca37c",
+        "Q086_09d5a2eb4ec75f6c",
+        "Q086_96b50f42b3546c0a",
+        "Q086_8fc0625662b8725f",
+        "Q086_b666fbc45549afc4",
+        "Q086_22129be3f64aa24d",
+        "Q086_9eeb087d3de40205",
+        "Q086_63903035a9ba4fea",
+        "Q086_d244d33d9336c6bb",
+        "Q086_efe5f21b303c5b48"
+      ],
+      "white_and_gold_OutRun_mode_prior_exact": true,
+      "prior_other_rows_unchanged": 12,
+      "prior_pixels_retained": 170280,
+      "changed_vs_prior": 259801,
+      "protected_pixels": 16424634,
+      "changed_outside_prior": 0,
+      "changed_alpha_pixels": 254239,
+      "changes_outside_source_bboxes": 0,
+      "changes_to_B139_protected": 0,
+      "block_summary": {
+        "total": 1048576,
+        "full_inside": 21717,
+        "full_outside": 1026162,
+        "partial": 697,
+        "prior_modified_retained": 11844,
+        "changed": 17057,
+        "unchanged": 1031519,
+        "changed_full_inside": 16961,
+        "full_inside_painted": 8636,
+        "full_inside_cleared": 8325,
+        "changed_partial": 96,
+        "changed_outside": 0,
+        "partial_alpha_indices_cleared": 439,
+        "changed_unowned_indices": 0,
+        "changed_partial_color_bytes": 0,
+        "changed_partial_endpoints": 0
+      },
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Q086 B-set only; four separate B139 regions #40, #43, #46, #47 from three historical HOLD rows. Other ten HOLD rows and earlier twelve painted rows are not regraded or newly counted.",
+      "physical_cells": 4,
+      "physical_new": 4,
+      "logical_new": 3,
+      "source_png_sha256": "a5f79af552aa23f5182180b7c8dcac514b5f3a59e8d2063e88f5835127bf46c4",
+      "clean_png_sha256": "77231e2c3621b4057210ac9a5d1c937070fb9d975a8539e06b5f8b8c8a4df689",
+      "final_png_sha256": "2cec5b7797ae7015665a58cdfd0dcbe713c0b35fc01920df6d2084f47dbd2409",
+      "raw_png_sha256": "feb17ca9f963f6d3ec62ee29eb2e44da93b96158037f5e2d1c8640ad880fa7ef",
+      "brush_png_sha256": "136b14f11cd4063cd75603e245a32e12d493e347593e3abe805b6bc6decd9913",
+      "note": "Each of 각 골별 최고 기록, 하트 어택 모드, 15코스 연속 and 랭킹 is legible, correctly spelled and unclipped at 100/75/50 percent on gray. Black and white 100 percent checks show intact dark edges and clear faces. No legible English remnants or collateral change detected inside the four new source effects. The forty-sixth cell retains 96 background samples at alpha <=2 separated by ten clear lines, including 32 formerly swept into the old text mask. The white OutRun MODE remains English by design for this narrow candidate; the other gold mode label, Legend, prior Time Attack and surrounding art also remain byte-identical to the immediate baseline. The two parts of 15코스 연속 랭킹 share one historical row but are independent UVs with the same source-center alignment per part. Their horizontal ink gap in the texture grows from 44 to 502 pixels; actual screen spacing or pairing requires an in-game check, not an inference from the stored atlas."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}

@@ -36,7 +36,15 @@ namespace fs = std::filesystem;
 namespace Settings { bool KoreanTextOverlayTest = true, OverlayEnabled = true; }
 namespace Module {
     fs::path ExePath;
-    template<typename T> T* exe_ptr(uintptr_t) { return nullptr; }
+    template<typename T> T* exe_ptr(uintptr_t offset) {
+        // The reachable Space key (0x25) reads slot 0x24. Supply exactly
+        // the stock page 3 and 4 slots used here; other table data is absent.
+        static uint8_t space = 0x20;
+        if (offset == 0x24C81B + 3 * 0x25 + 0x24 ||
+            offset == 0x24C81B + 4 * 0x25 + 0x24)
+            return reinterpret_cast<T*>(&space);
+        return nullptr;
+    }
 }
 namespace spdlog {
     template<typename... T> void error(T&&...) {}
@@ -70,6 +78,7 @@ struct Editor {
     uintptr_t object() { return reinterpret_cast<uintptr_t>(storage.data()); }
     char* buffer() { return KoreanNameEntryBuffer(object()); }
     int16_t& length() { return *KoreanNameEntryCurrentLength(object()); }
+    uint32_t& page() { return *reinterpret_cast<uint32_t*>(object() + 0xEC); }
     Editor() {
         new (storage.data() + NameEntryPageOffset) uint32_t(1);
         new (storage.data() + NameEntryCurrentLengthOffset) int16_t(0);
@@ -123,8 +132,56 @@ static void checkSavedName(Editor& e, const std::string& expected) {
     expectNoPending();
 }
 
+static void checkLiteralThenR(Editor& e, uint32_t key, char literal, bool caps) {
+    e.reload("");
+    e.page() = caps ? 4u : 3u;
+    CHECK(e.select(key) == NameEntrySuppressedSelection);
+    CHECK(e.length() == 1 && KoreanPlayerNamePreviewUtf8 == std::string(1, literal));
+    CHECK(e.page() == (caps ? 4u : 1u));
+    e.type("r");
+    CHECK(KoreanPlayerNamePreviewUtf8 == std::string(1, literal) + (caps ? u8"ㄲ" : u8"ㄱ"));
+    CHECK(e.page() == (caps ? 4u : 1u));
+    CHECK(moveAttempts == 0);
+}
+
 static void exercise(const std::string& test) {
     Editor e;
+    if (test == "shift_digits" || test == "caps_literals") {
+        const bool caps = test == "caps_literals";
+        for (uint32_t i = 0; i < 10; ++i)
+            checkLiteralThenR(e, i, "1234567890"[i], caps);
+        if (caps) checkLiteralThenR(e, 0x25, ' ', true);
+        return;
+    }
+    if (test == "shift_space") {
+        checkLiteralThenR(e, 0x25, ' ', false);
+        return;
+    }
+    if (test == "shift_letter") {
+        e.page() = 3;
+        e.type("r");
+        CHECK(e.page() == 1 && KoreanPlayerNamePreviewUtf8 == u8"ㄲ");
+        return;
+    }
+    if (test == "shift_full") {
+        for (int i = 0; i < 15; ++i) CHECK(e.select(0) == NameEntrySuppressedSelection);
+        CHECK(e.length() == 15);
+        e.page() = 3;
+        const auto before = e.storage;
+        for (uint32_t key : {0u, 9u, 0x25u, 27u}) {
+            CHECK(e.select(key) == NameEntrySuppressedSelection);
+            CHECK(e.storage == before && KoreanPlayerNamePreviewUtf8 == std::string(15, '1'));
+        }
+        return;
+    }
+    if (test == "shift_controls") {
+        e.page() = 3;
+        const auto before = e.storage;
+        CHECK(e.select(NameEntryBackspaceSelection) == NameEntrySuppressedSelection);
+        for (uint32_t key = 0x27; key <= 0x2B; ++key) CHECK(e.select(key) == key);
+        CHECK(e.storage == before && moveAttempts == 0);
+        return;
+    }
     if (test == "account_short" || test == "account_long") {
         // A dummy marker, never a real account or input. The native editor
         // must receive every selection with its entire object unchanged.
@@ -325,6 +382,24 @@ class KoreanNameCommitTest(unittest.TestCase):
             result = subprocess.run([str(self.exe), name], cwd=work,
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_one_shot_shift_consumed_by_each_digit(self):
+        self.case("shift_digits")
+
+    def test_one_shot_shift_consumed_by_space(self):
+        self.case("shift_space")
+
+    def test_shifted_letter_still_uses_shift_before_reset(self):
+        self.case("shift_letter")
+
+    def test_rejected_full_name_does_not_consume_shift(self):
+        self.case("shift_full")
+
+    def test_backspace_and_control_keys_do_not_consume_shift(self):
+        self.case("shift_controls")
+
+    def test_caps_lock_survives_digits_space_and_next_letter(self):
+        self.case("caps_literals")
 
     def test_account_short_field_is_stock_only(self):
         self.case("account_short")
