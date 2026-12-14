@@ -1,0 +1,329 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q193-A249",
+  "reviewed_at_kst": "2026-12-14T12:57:18+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "36004e5b4fd66b12c04d5459b63a267b91101afb",
+  "prior_c1_receipt_sha256": "f36e22b994f9980fa85c106f78faec23226a65155aea3f4ebb6ee9344cc72825",
+  "method": "Independent increment-only native C1 visual and numerical check. Verified vision manifest task 52 source, parent C1 receipt and immediate DDS, A249 input blob references, source/clean/extracted lettering correspondence, candidate header, independent full RGBA decode vs Pillow and native RAW/FLIPY proofs. Bounded both title lines from padded source scan, checked zero cleaned samples, exact final donor colors and alpha, unchanged upper brand and all protected bytes. Compared the three previously accepted regions by bytes and previous ink hashes without regrading. Visually read white/gray/black SOURCE, PRIOR, CLEAN, FINAL at 100/75/50/200 percent and surrounding row context; confirmed native composite agreement to one 8-bit level. Half-open native READABLE coordinates unless labeled RAW. No artwork creation, asset edits, queue changes, remote operations, deployment or runtime.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 1,
+    "distinct_visual_additions": 1,
+    "previous_ranking_rows_unchanged": 3,
+    "net_dds_additions": 0,
+    "full_registrations_closed": 0,
+    "larger_ticket_still_held": 1
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/97E863AD_512x256.dds",
+      "task_id": "HDAT-747269c056ab5355c15b195c",
+      "prior_manifest_index_1based": 52,
+      "source_dds_sha256": "d308bf0558ed46ab531c869c65260e37a02f125ceaf7efd0f12524c3d0266451",
+      "prior_dds_sha256": "f1c2b73ae7a7ac5d4bf23c78d1f50d5a1eb260996fc4db60e2e472ac28290400",
+      "original_run_prior_dds_sha256": "c26413b24ed5a8921bf9b342d56f741223bd7c02124f67b8f12d7094a3fba8f6",
+      "candidate_dds_sha256": "bbcf8e70b10e242e3fbcc90a30f5c9a3b3871d9a69a04d340edd42ab2a5257be",
+      "source_blob": "71c9961992b6718cd3da0222c83a88bd9cd22d7f",
+      "prior_receipt_blob": "0ddf10a375344f7979f248cc65ade0cc0e51e82b",
+      "native_size": [
+        2048,
+        1024
+      ],
+      "format": "RGBA8 32-bit uncompressed",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "header_sha256": "2195f6a7c276e34259dcfa3a2af6b7424780c19478a08dc6ad597ba2753b3456",
+      "size": 8388736,
+      "raw_and_readable_exact": true,
+      "independent_rgba_matches_pillow": true,
+      "source_readable_rgba_sha256": "20b369027f602f4226ef27984bf174f8b8cae6bee6ea0affd2e54764ff7ca4bf",
+      "candidate_readable_rgba_sha256": "06a85bbd7314c2ddefb2d4dee06cb91b8413fff9de07bdd5a922d78b1534796e",
+      "raw_candidate_rgba_sha256": "06db71c01acfcd11b45027b8841de7a9dca0335969c812f0a5ebc66a4b11b5fc",
+      "evidence_png_sha256": {
+        "CLEAN.png": "1603035b74fc33d8349e27a1c26b0a56fda8181b0c91d8cc4061679725e430c1",
+        "PRIOR.png": "f2976a36536068d2ec962a881ce8a1c687cd830f4bb5f9753c171b173a7f352e",
+        "RAW.png": "a488ab3eb2ca3e530d8e24af8112ebe7ec151b84dcb88fe6281fe4adca4f6968",
+        "READABLE.png": "c2fd9c72f88864f8240c50caa8abd4bf7455080cfa356f3aa1a84e68f3eba070",
+        "SOURCE.png": "0cbfedfa669b5a9ed365ba9d09dc48f85f184d8a52eb7aad557c116c0a963002",
+        "black_100.png": "07c2d75e4ed59523faed83d66e9e002b4e5055c085b9db5c1f0de99c9e0a3788",
+        "black_200.png": "88e70b61cd7cadb23a3300dbf1cac826f0c6fa12c94e09788ee943511b428a77",
+        "black_50.png": "88314807dd0abf98d0890087ddd203fa8c2dc25fb32cbc8b6067cb9a5088719c",
+        "black_75.png": "6b8f4ddec17049ea0e38995b3fd42b670f593383766d853fdbeedb57fc0f7f2b",
+        "gray_100.png": "740db8484f21cc6510b2b756f746af9120fbb249fb50fc698da4e3c34ba3d06f",
+        "gray_200.png": "cb9824097d47da8ce147ab58a9794adb1fc9dcca2e3ae5220b24e8a0e3a6ba8a",
+        "gray_50.png": "312f7795557828acc0fd76e4b290742a5e524df06c18ae8b6715de8236d00558",
+        "gray_75.png": "2b0b6727f9f6404873605a03c4f11c64f8ded3a4cee64037194050f116492ac0",
+        "row_context.png": "5571507bd545737e398c0f30e933638a2721e0d3edfa4185cce575f6c48ce769",
+        "white_100.png": "48bc7e04e791abb3de120f0c68dfe0a02275573e08c8980799e6252d8f572672",
+        "white_200.png": "8bd07273bce3c4b10824d0a60f63a1bf90040d3e2048843fb02d9cf90fae1431",
+        "white_50.png": "4f9202d702c8a687270a7c15c2c651e0acfae6f28f2b3d1a73d20d9ec9bc1a17",
+        "white_75.png": "cb2e0b1889d59f74506e79d474b754a6937bee8a7bd24142eca4901d236d379d"
+      },
+      "producer_metadata_sha256": "8f25924ca409aec6e9cc52895af88137eda8f29f3e609ae3802308121dace2a0",
+      "a249_input_blobs": {
+        "A249_SHOWROOM_SOURCE_NATIVE.png": {
+          "sha256": "cf6ff48ad92e0b126124b02c51f9d424fa0ce21bfbcc737e3e14cbdb6c8af213",
+          "git_blob": "c6b10027b7e4c35cd284303a13c84a1b0b87d690"
+        },
+        "A249_SHOWROOM_CLEAN_NATIVE.png": {
+          "sha256": "594c8817d7ed41030c196fc6cb018cac9e373c095bb746c9c6230f63382e2b18",
+          "git_blob": "d774053c5b6f8263ea414473eba70913296e6833"
+        },
+        "A249_SHOWROOM_EXTRACTED_KOREAN_NATIVE.png": {
+          "sha256": "fa5ef4710d8d8f11fe8200803b2ad2d6aa6f08ad3a83fa2599b7d902628ab5c9",
+          "git_blob": "08e07764d1bb0eb475b3fa41655c6c412ffccac2"
+        },
+        "A249_SHOWROOM_SOURCE_CLEAN_GLYPH_MACHINE.json": {
+          "sha256": "752239d0397916da3ed8ed563ead0c8b1c5883845a1541bdd1c01807077e693c",
+          "git_blob": "5a1db9195761e0a87aa1d01234a281c332d7b93a"
+        }
+      },
+      "isolated_output_paths": [
+        "textures/load/spr_sprani_sumo_fe_cvt_Exst/97E863AD_512x256.dds"
+      ],
+      "clean_png_sha256": "1603035b74fc33d8349e27a1c26b0a56fda8181b0c91d8cc4061679725e430c1",
+      "source_png_sha256": "0cbfedfa669b5a9ed365ba9d09dc48f85f184d8a52eb7aad557c116c0a963002",
+      "final_png_sha256": "c2fd9c72f88864f8240c50caa8abd4bf7455080cfa356f3aa1a84e68f3eba070",
+      "raw_png_sha256": "a488ab3eb2ca3e530d8e24af8112ebe7ec151b84dcb88fe6281fe4adca4f6968",
+      "prior_png_sha256": "f2976a36536068d2ec962a881ce8a1c687cd830f4bb5f9753c171b173a7f352e",
+      "brush_png_sha256": "fa5ef4710d8d8f11fe8200803b2ad2d6aa6f08ad3a83fa2599b7d902628ab5c9",
+      "retained_prior_lines": [
+        {
+          "roi_id": "Q193_e519d8702c5dc77d",
+          "rect": [
+            7,
+            384,
+            1137,
+            450
+          ],
+          "region_sha256": "362296bf9058b1db00f0ac3a0c59d328aeed76dad216afdebe7f31e7b816de7d",
+          "prior_glyph_sha256": "116cb814f42a4d640a243a42005e479507a53f05a0c0a94d5ed33852464449a3",
+          "changed_vs_prior": 0
+        },
+        {
+          "roi_id": "Q193_ec75be38118e36d5",
+          "rect": [
+            7,
+            544,
+            1059,
+            610
+          ],
+          "region_sha256": "a42f417508bdec73e49988d995c66752e9da086d80abcdaf7860bade54dfa346",
+          "prior_glyph_sha256": "ab1589d1dfea6f00dbdbbbca5759d3388aa77dd31b39941c0d002c01de8d4f41",
+          "changed_vs_prior": 0
+        },
+        {
+          "roi_id": "Q193_57b3061165d4d6b1",
+          "rect": [
+            7,
+            704,
+            1076,
+            770
+          ],
+          "region_sha256": "a7ed95a7ba810b64a4db10f4ad485c965e4b8280d7e156a9e7a2810ff6dccea5",
+          "prior_glyph_sha256": "469fc6d110da553f778d8c38319f0d90cc268313c04c277be1ff5d6a18152667",
+          "changed_vs_prior": 0
+        }
+      ],
+      "contrast_alpha224_plus": {
+        "OUTRUN": {
+          "median_rgb_at_alpha224_plus": [
+            46,
+            53,
+            57
+          ],
+          "black": 1.684,
+          "gray": 4.376,
+          "white": 12.467
+        },
+        "SHOWROOM": {
+          "median_rgb_at_alpha224_plus": [
+            46,
+            53,
+            57
+          ],
+          "black": 1.684,
+          "gray": 4.376,
+          "white": 12.467
+        },
+        "쇼룸": {
+          "median_rgb_at_alpha224_plus": [
+            46,
+            53,
+            57
+          ],
+          "black": 1.684,
+          "gray": 4.376,
+          "white": 12.467
+        }
+      },
+      "photometric_checks": {
+        "white": {
+          "background": 255,
+          "max_level_disagreement_vs_nearest_8bit": 1,
+          "native_clean_non_background_samples_in_lower_half": 0,
+          "native_final_non_background_samples_right_of_korean": 0,
+          "point_double_exact": true,
+          "observed_percent": [
+            100,
+            75,
+            50,
+            200
+          ]
+        },
+        "gray": {
+          "background": 153,
+          "max_level_disagreement_vs_nearest_8bit": 1,
+          "native_clean_non_background_samples_in_lower_half": 0,
+          "native_final_non_background_samples_right_of_korean": 0,
+          "point_double_exact": true,
+          "observed_percent": [
+            100,
+            75,
+            50,
+            200
+          ]
+        },
+        "black": {
+          "background": 0,
+          "max_level_disagreement_vs_nearest_8bit": 1,
+          "native_clean_non_background_samples_in_lower_half": 0,
+          "native_final_non_background_samples_right_of_korean": 0,
+          "point_double_exact": true,
+          "observed_percent": [
+            100,
+            75,
+            50,
+            200
+          ]
+        }
+      },
+      "changed_vs_prior": 11782,
+      "changed_rgb_pixels": 11509,
+      "changed_alpha_pixels": 11782,
+      "protected_pixels": 2084502,
+      "changed_outside_prior": 0,
+      "changed_outside_a249_box": 0,
+      "prior_edits_protected": 178578,
+      "prior_edits_changed": 0,
+      "protected_readable_bytes_sha256": "6f6f62b6bfdb9fd4c022250780a51cc82beda1e92c44d49aa30020d91d9614ba",
+      "protected_raw_bytes_sha256": "7f075998ae0ef89a636b9d3d83e63ad2d0e9681914c77876d2141f0331d93638",
+      "clean_ink_nonzero": 0,
+      "raw_outrun_box": [
+        1206,
+        81,
+        1467,
+        134
+      ],
+      "raw_outrun_rgba_sha256": "4748a9a2082c309df80d4d3508f29e1da3e29d247c71263f8f7492de4dfbb665",
+      "readable_outrun_box": [
+        1206,
+        890,
+        1467,
+        943
+      ],
+      "protected_outrun_ink": 7527,
+      "changed_outrun": 0,
+      "prior_other_rows_unchanged": 3,
+      "prior_approved_parent_data_retained": true,
+      "larger_historical_hold": {
+        "bbox_xyxy": [
+          1205,
+          890,
+          1594,
+          1011
+        ],
+        "english": "OUTRUN SHOWROOM",
+        "korean": "아웃런 쇼룸",
+        "reason": "QA_ORIGINAL_LINE_COUNT_NOT_PRESERVED",
+        "roi_id": "Q193_53d6085638ec9c80"
+      },
+      "whole_Q193": "HOLD",
+      "source_gap": 14,
+      "final_gap": 16,
+      "checked_lines": [
+        {
+          "english": "SHOWROOM",
+          "korean": "쇼룸",
+          "owner": "A",
+          "evidence_id": "OUTRUN-KOR-A249-Q193-SHOWROOM-SOURCE-CLEAN-20261012-0200",
+          "scope": "Only the lower physical line; not the full held two-line registration.",
+          "original_bbox": [
+            1205,
+            957,
+            1594,
+            1011
+          ],
+          "readable_bbox": [
+            1207,
+            959,
+            1302,
+            1009
+          ],
+          "raw_bbox": [
+            1207,
+            15,
+            1302,
+            65
+          ],
+          "margins_ltrb": [
+            2,
+            2,
+            292,
+            2
+          ],
+          "letter_ink_columns": [
+            [
+              1207,
+              1253
+            ],
+            [
+              1256,
+              1302
+            ]
+          ],
+          "line_count": 1,
+          "source_ink": 11379,
+          "clean_nonzero_rgba": 0,
+          "final_ink": 2634,
+          "source_removed_before_lettering": 11379,
+          "source_only_cleared": 10016,
+          "old_and_new_ink_intersection": 1363,
+          "intersection_equal_original_and_donor": 868,
+          "intersection_disagree_donor": 0,
+          "new_only": 1271,
+          "original_plus_letter_union": 12650,
+          "original_to_clean_changes_outside_source": 0,
+          "clean_to_final_changes_outside_letter": 0,
+          "full_rect_glyph_sha256": "3c134b21078c7cdb27762569fda82282d1fb53e0dd97e10b8631786ed2c79168",
+          "donor_color_or_alpha_changes": 0,
+          "verdict": "C1_STATIC_PASS"
+        }
+      ],
+      "verdict": "C1_STATIC_PASS",
+      "scope": "A249 lower SHOWROOM line only, incremental to the exact Q193 common PC f1c2b73a ranking candidate. Not approval of the larger OUTRUN SHOWROOM ticket or additional files.",
+      "physical_cells": 1,
+      "physical_new": 1,
+      "logical_new": 0,
+      "physical_repaired": 0,
+      "net_dds_additions": 0,
+      "protection_verdict": "C1_STATIC_PASS",
+      "ink_and_typography_verdict": "C1_STATIC_PASS",
+      "whole_ticket_verdict": "HOLD",
+      "runtime_validation": "UNTESTED",
+      "c3": "NOT_RUN",
+      "release_approved": false,
+      "note": "쇼룸 is legible without cut strokes or a leftover English outline on white, gray and black at 100/75/50 percent and at 200 percent nearest enlargement. The two syllables retain 3 clear columns; the shorter left-aligned text has 16 clear rows below OUTRUN. English and Korean near-solid tones both have median RGB 46/53/57, gray #999999 contrast 4.376:1 and low-black contrast 1.684:1; solid-field luminance only, not actual game contrast. The entire lower clean plate is transparent. All 1,363 overlapping ink pixels are exact donor samples after cleaning, including 868 where original and donor values coincide. Upper OUTRUN protected in both READABLE and RAW, ranking help lines preserved with matching previous hashes. Only one new physical subline; no second copy, no whole ticket closure, no approval of other display contexts or software behavior."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}
