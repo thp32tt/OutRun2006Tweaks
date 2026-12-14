@@ -1,0 +1,266 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q241-LOADING",
+  "reviewed_at_kst": "2026-12-14T15:20:07+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "9f7597bb6d11d10e533044fa918eeff0667f16eb",
+  "prior_c1_receipt_sha256": "7e492db93ca73352c594659ef6f4ed45c2597bec77c4d7135e33201b742b41d2",
+  "method": "Fresh independent static check: rehash pinned Git blobs, run 45530926148 nested original CI DDS and vision manifest, reviewed transcript, A/B crosswalk, source masks, both PC XML/4x atlas records. Verify four DDS headers, RAW BGRA and Pillow RGBA, FLIPY, masks, protected bytes, 619 witness samples. Compare #3 A146 layer and UV; independently evaluate every cropped B sample with premultiplied 8-bit Lanczos-3 integer weights plus prior mixed alpha samples, then all #4 original CI texels. Check native and reduced real colors, RAW orientation, enlarged edges and threshold alpha separately; no image production or installation.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 2,
+    "distinct_visual_additions": 1,
+    "logical_prompts": 1,
+    "prior_lettering_deghosted": 1,
+    "duplicate_loading_holds_collapsed_from": 2
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_sumo_loading_Exst/E1639D2E_256x64.dds",
+      "task_id": "HDAT-113fd6c63a1ba004bb18c5f3",
+      "prior_manifest_index_1based": 104,
+      "source_dds_sha256": "e250a41e7c59ccd5b8a68a02aace066f6578fbe0d84a365d7a0a27044b353511",
+      "prior_dds_sha256": "e8dd139a0a6bc3d0e75a2f09b71620b284906312896cb889f59ff6fcb0b68cf3",
+      "candidate_dds_sha256": "0a84e0061efe40fdab34e736334400e3dc5496bb15d1de5c6fe102ff69083b7a",
+      "historical_A146_sha256": "b94f215b889231a7942299d6a2179540425d11538df21feb25565cac13bab037",
+      "source_blob": "1a119356bf20b0116d408ffe510e62ec90fc0c53",
+      "producer_metadata_sha256": "55bbb5664e6b8b9a8d00761cd9fa77b44d634a9d83a90cb8e24efca01e989cae",
+      "source_refs_sha256": "774234eaa2f87205aaca36c2abfa16c6f7a94c14f8d4db1fd4805c58b0f33191",
+      "pinned_blobs_rehashed": 18,
+      "test_only_zip_prior_exact": true,
+      "reference_checks": {
+        "info.xml": "fb597d535ddbace79ae0081fb2fd51075f40f9e27979a89bfea07b9cc9a8f7c0",
+        "4x_E1639D2E_256x64_atlas.json": "498d819f9fbd52805dc487b8c612212c4d72acc2a8f967186a170451fd50cadb",
+        "A146_REGION_0_KOREAN_LAYER.png": "e218f08e0cdb4fd998fb016856e15f3c1c3962d74ae6be3d1139d058b44e437c",
+        "E1639D2E_HD_SOURCE_TEXT_MASK.png": "aedc6696e0eb1670fa1bb3d068758c35cd43a42301ad38ecac330a76b2e37191",
+        "E1639D2E_HD_CLEAN_PLATE.png": "1d62011a14913c44cd0382d70215496ad4b591b752a088825f8c7ce18b58649c",
+        "Q241_f3aead3fa521f783_source_k.png": "65ca2513600f50c7eb67689c8e0fb199c46b4075bf5c97ba143d1bdf6ddc0142"
+      },
+      "xml_and_atlas_ref": "3ce344e7ed6b1b535f5e4d34c1192071ff7afbe6",
+      "reviewed_transcription_sha256": "56083ac778492071d14084b37abdc555aab2047edb297c389c89821e48cf65d9",
+      "crosswalk_sha256": "3ef9b89fccecde197717273b6e7d6d02a84e53c3774702056db76b52bd32e95f",
+      "evidence_hashes_checked": 51,
+      "clean_png_sha256": "9bd161f960bd6a1c3fd84104498b634310add96d4017d3fb0ad135867004f400",
+      "raw_png_sha256": "d818177c9c47e8fa32e5c72ecf095ca002880c903c9946a1bc20f9321b6602f2",
+      "final_png_sha256": "cc44a27d7b012e0a0c895530c11e379e6b9817496caedf7dbb21107255b1106c",
+      "native_size": [
+        1024,
+        256
+      ],
+      "format": "BGRA8",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "header_sha256": "f1bce004c7e92b382ae73727830ac98c0f7d445ca36ef3159c17a16d49b956f6",
+      "pitch": 4096,
+      "size": 1048704,
+      "raw_rgba_sha256": "255a5cbfd89fcab442f3e7a3818024eddf740cff40a95cd2cf99909d4844ae8d",
+      "readable_rgba_sha256": "bb7b1a202df8ecc84ce5b9d093ec87d66d57122400e9d906a7c1576de47616e8",
+      "direct_Pillow_mismatches": 0,
+      "raw_and_readable_exact": true,
+      "texture_index": 3,
+      "checked_lines": [
+        {
+          "sprite": 3,
+          "id": "Q241_7157da1bb0c3538d",
+          "alias": "Q241_d600fb2889175d94",
+          "english": "Loading",
+          "korean": "로딩",
+          "uv": [
+            0,
+            104,
+            904,
+            256
+          ],
+          "uv_raw": [
+            0,
+            0,
+            904,
+            152
+          ],
+          "source_ink": [
+            1,
+            110,
+            731,
+            256
+          ],
+          "final_ink": [
+            9,
+            116,
+            413,
+            250
+          ],
+          "margins_LTRB": [
+            8,
+            6,
+            318,
+            6
+          ],
+          "source_count": 51421,
+          "source_alpha_le15_count": 5859,
+          "registered_A146_count": 43128,
+          "changed_vs_original": 71159,
+          "changed_vs_prior": 71159,
+          "changed_vs_A146": 0,
+          "identical_source_and_A_samples": 397,
+          "including_opaque": 394,
+          "including_alpha1": 3,
+          "bottom_x636_to702_y255_alpha1_removed": 67,
+          "hidden_RGB_samples_at_zero_alpha_not_stamped": 36,
+          "readable_uv_sha256": "546aff3b69f5dc9b8bb4370b53b3e8c551f423bf13b2fb67fce38b7abd3d8296",
+          "verdict": "C1_STATIC_PASS",
+          "donor_component_check": {
+            "alpha_positive_components": 16,
+            "disconnected_low_alpha_donor_pixels": 141,
+            "peak_alpha_there": 6,
+            "incidental_source_matches_there": 1
+          }
+        },
+        {
+          "sprite": 4,
+          "id": "Q241_f3aead3fa521f783",
+          "english": "PLEASE WAIT",
+          "korean": "잠시만요",
+          "uv": [
+            0,
+            44,
+            512,
+            104
+          ],
+          "uv_raw": [
+            0,
+            152,
+            512,
+            212
+          ],
+          "source_ink": [
+            4,
+            50,
+            375,
+            98
+          ],
+          "final_ink": [
+            102,
+            51,
+            277,
+            96
+          ],
+          "margins_LTRB": [
+            98,
+            1,
+            98,
+            2
+          ],
+          "source_count": 8909,
+          "source_alpha_le15_count": 155,
+          "registered_B_count": 6921,
+          "changed_vs_original": 12240,
+          "changed_vs_prior": 104,
+          "different_from_A146_excluded": 10139,
+          "readable_uv_sha256": "c34db9b595525e3ad56a928a03e7e239a39ab48640c9f544f737c8d4a4269532",
+          "donor_component_check": {
+            "alpha_positive_components": 4,
+            "disconnected_low_alpha_donor_pixels": 4,
+            "peak_alpha_there": 3,
+            "incidental_source_matches_there": 0
+          },
+          "donor_ko_alpha_gt15": [
+            302,
+            154,
+            1868,
+            556
+          ],
+          "prior_B_registered_rgba_sha256": "c466baab09deaae4ab27a28ea95df06a63a514aa0ecd2b451a16eabc21056ad2",
+          "prior_B_all_placed_samples_checked": 7875,
+          "prior_4_reproduced": 30720,
+          "prior_4_uv_rgba_sha256": "0ce154665237bcb723017e8d155fe2186daaf6cc368da79098d6284a9d7c54ff",
+          "unmixed_prior_and_B_exact": 6854,
+          "B_final_unchanged_vs_CI": 6905,
+          "removed_low_English": 88,
+          "removed_inside_B_transparent": 12,
+          "removed_column353_y61_95": 35,
+          "low_English_behind_B": 67,
+          "restored_exact_B": 16,
+          "already_B": 51,
+          "source_median_RGB_alpha_gt240": [
+            60,
+            66,
+            68
+          ],
+          "final_median_RGB_alpha_gt240": [
+            59,
+            66,
+            69
+          ],
+          "verdict": "C1_STATIC_PASS"
+        }
+      ],
+      "changed_vs_source": 83399,
+      "changed_vs_prior": 71263,
+      "alpha_changes_vs_source": 72148,
+      "alpha_changes_vs_prior": 60325,
+      "changed_outside_prior": 0,
+      "changed_outside_target": 0,
+      "protected_pixels": 178348,
+      "source_target_union": 83796,
+      "untouched_non_uv": 94016,
+      "y98_to_109_seam_unchanged": 12288,
+      "hidden_source_rgb_unchanged": 430,
+      "hidden_source_rgb_behind_authorized_A": 427,
+      "outside_owner_raw_rgba_sha256": "44d15a801c1a2f293409180004ca34070591396189089005bd12007b60da3eab",
+      "witnesses_sha256": {
+        "INCIDENTAL_397": "1d2fcf899a3ffbdf3e9a4c52ca848b5d5cd0c6473947fe1accf064f965cadd3b",
+        "WAIT_155": "8c369b4c82005c21b78c610faaed2d8c72f4d26a7704b0f5e6acb1fc6381b2f5",
+        "BOTTOM_67": "9de3817aebc9c24cfe787e04ad34aa552b5758b418fd0f0bd58ea198b34de4be"
+      },
+      "photometry_max_abs_8bit": {
+        "CONTEXT_GRAY_100": 1,
+        "RAW_GRAY_100": 1,
+        "CONTEXT_BLACK_100": 1,
+        "RAW_BLACK_100": 1,
+        "CONTEXT_WHITE_100": 1,
+        "RAW_WHITE_100": 1,
+        "ALPHA_GT0": 0,
+        "LEGACY_VS_REPAIRED": 1,
+        "COLUMN353_WHITE_5X": 1,
+        "COLUMN353_BLACK_5X": 1,
+        "COLUMN353_ALPHA_5X": 0,
+        "LOWER_EDGE_WHITE_4X": 1,
+        "LOWER_EDGE_BLACK_4X": 1,
+        "LOWER_EDGE_ALPHA_4X": 0,
+        "WAIT_WHITE_3X": 1,
+        "WAIT_BLACK_3X": 1,
+        "WAIT_ALPHA_3X": 0
+      },
+      "scope": "PC common loading E1639D2E, TextureIndex=3 only. Two Loading OCR entries are one physical #3; #4 is deghosting the prior B placement, not another newly translated phrase. A146 used as a #3-only source, never for #4. No prior verdict carried.",
+      "visual": "SOURCE / CI / CLEAN / FINAL at native and reduced scales on neutral, black and white. Metallic 로딩 and 잠시만요 read correctly, separate, no chopped letters or English outline. The old x=353 English stroke is gone on the white 5x and alpha views; the bottom English shadow y=255 is gone. All retained faint islands belong to the exact donor samples. 잠시만요 remains dark on a black field like the original; especially check its in-game background and size. No real placement or contrast claim.",
+      "verdict": "C1_STATIC_PASS",
+      "physical_cells": 2,
+      "physical_new": 1,
+      "logical_new": 1,
+      "legacy_corrections": 1,
+      "protection_verdict": "PASS",
+      "runtime_validation": "UNTESTED",
+      "c3": "NOT_RUN",
+      "release_approved": false,
+      "package_approved": false,
+      "install_constraints": {
+        "allowed_existing_full_file_sha256_only": [
+          "e250a41e7c59ccd5b8a68a02aace066f6578fbe0d84a365d7a0a27044b353511",
+          "e8dd139a0a6bc3d0e75a2f09b71620b284906312896cb889f59ff6fcb0b68cf3"
+        ],
+        "missing_custom_A146_unverified_or_other_baseline": "STOP_NO_WRITE",
+        "backup": "Require separate approval and an exact byte backup; hash verified before change and restore. Only restore over verified candidate. No installation or user file access.",
+        "already_candidate": "NO_WRITE"
+      }
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}
