@@ -1,0 +1,41 @@
+{
+  "schema": "outrun-ko-qa-summary-v1",
+  "baseline_commit": "0859040c7b9af79d48e200001e265a24872d1351",
+  "date": "2026-12-14",
+  "result": "C1_STATIC_PASS_LISTED_SPRITES_ONLY",
+  "runtime_validation": "UNTESTED",
+  "c3": "UNTESTED",
+  "whole_dds_and_backlog": "HOLD",
+  "evening_package_changed": false,
+  "scopes": [
+    {
+      "queue": "Q051",
+      "issue": "PJR-014",
+      "sprite": 682,
+      "texture_index": 9,
+      "label": "여자친구를 놓치지 마세요!",
+      "candidate_sha256": "64c0e8ae638ccb832c5328457147a6fbe286f603499911d4c92879ec2a8bef07",
+      "independent_receipt_sha256": "9d58cce0821868f95ba0ac216af0d5e53af6f32162ee63cd818dc5e107f26a26",
+      "changed_pixels": 54008,
+      "old_nontransparent_pixels_removed": 52176,
+      "other_uvs_unchanged": 123,
+      "mip_levels": 1,
+      "note": "Earlier 21-caption protected scope and existing whole-atlas hold remain; separate sprite evidence only."
+    },
+    {
+      "queue": "Q173",
+      "issue": "IGR-013",
+      "sprite": 986,
+      "texture_index": 100,
+      "label": "서니 비치",
+      "candidate_sha256": "fa064b7b1d61c692794ff251ff11554e2159ed415e2486916bbf4406dcd53f84",
+      "independent_receipt_sha256": "b639bb4f3c8fcca0e8693c45f8f4546559909a41698ead166a48f237d4d60594",
+      "changed_pixels": 28301,
+      "old_nontransparent_pixels_removed": 27639,
+      "other_uvs_unchanged": 20,
+      "prior_changed_pixels_preserved": 411850,
+      "mip_levels": 1,
+      "note": "Exact registered sprite reused; do not substitute prior whole atlas."
+    }
+  ]
+}
