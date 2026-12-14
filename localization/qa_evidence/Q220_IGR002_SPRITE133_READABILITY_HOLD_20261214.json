@@ -1,0 +1,29 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "dd74d746b8f080258a7fcf0c3780b300094a090a",
+  "queue": "Q220",
+  "issue": "IGR-002",
+  "sprite": 133,
+  "label_ko": "하트 어택",
+  "candidate_dds_sha256": "0dfd2ffafa3f7102c6938e3498989d13db709f4f308475d6f28a92864815cb27",
+  "independent_receipt_sha256": "57a71b89f2a8256be9dfaa1dc2aeb4e5cb94c8404c6abee33feb783b5033a253",
+  "matched_source_comparison_sha256": "0c421bfff8e283a8eb4d6b455667ed2389660fcdc5744bde242fce06fcacfe17",
+  "verification": {
+    "scope": "HOLD_READABILITY",
+    "changed_pixels": 17356,
+    "other_uv_cells_unchanged": 6,
+    "previous_sprite_132_unchanged": true,
+    "exact_rework_half_open_readable_rgba": [
+      1196,
+      270,
+      1244,
+      328
+    ],
+    "clean_static_protection_pass": true,
+    "reason": "The final glyph 택 has joined strokes at normal and reduced display sizes; archived matching-size sources have the same defect."
+  },
+  "issue_status": "OPEN",
+  "next_gate": "Find a source-backed legible glyph at the exact gray-label scale, or separately validate a repair confined to the final glyph.",
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
