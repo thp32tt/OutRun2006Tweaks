@@ -1,0 +1,26 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "6f52a279501299e694a2365c1e1e07aead678aff",
+  "queue": "Q044",
+  "issue": "PJR-010",
+  "sprite": 262,
+  "label_ko": "스테이지",
+  "candidate_dds_sha256": "a9b70aba1905a254019840236aaf687d11e00ec0ebe66f974c1855f1ae6b4220",
+  "independent_receipt_sha256": "fd2e958e3663f8889796d902cd059363b63cff695a79dbd74e31635dee939a6e",
+  "verification": {
+    "scope": "C1_STATIC_PASS: official sprite boundary, cleanup and readability; HOLD_STYLE",
+    "changed_pixels": 11179,
+    "old_ocr_omitted_original_pixels_cleaned": 326,
+    "previous_changed_pixels_preserved": 23659,
+    "other_uv_cells_and_sampling_margin_unchanged": 144,
+    "inspected_scale_percent": [
+      100,
+      75,
+      50
+    ],
+    "note": "The registered Korean source remains legible at 50%; font height, highlight and shadow still differ, so not approved for packaging."
+  },
+  "issue_status": "OPEN",
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
