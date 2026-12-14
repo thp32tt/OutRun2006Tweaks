@@ -545,6 +545,37 @@ int visualChecks(std::string& why) {
             CHECK(ParseExternalKn5(cut.b.data(),cut.b.size(),legacy,why,live)&&!legacy.acVisual);
         }
     }
+    // An HR with only a fully clipped badge must not mask its LR sibling
+    // or that sibling's gauges. A single live HR panel still takes priority.
+    for(auto version:{5u,6u})for(bool hrFirst:{false,true})for(bool panel:{false,true})
+    for(float ref:{1.f,255.f,top,std::nextafter(1.f,0.f)}){
+        for(VisualFixture::Coverage c:{VisualFixture::Coverage{2,false,ref},{0,true,ref},{0,false,ref}}){
+            const bool useLow=!panel && (c.tested||c.blend==2) && ref>=1.f;
+            VisualFixture car(version,"Base_N.dds","txIgnore",true,&c);
+            auto& b=car.b;b.resize(car.root);
+            transform(b,"ROOT",useLow?4:6);
+            auto gauges=[&]{
+                transform(b,"ARROW_SPEED",1);triangle(b,"Speed",0);
+                transform(b,"ARROW_RPM",1);triangle(b,"RPM",0);
+            };
+            Offsets badge{};
+            auto high=[&]{
+                transform(b,"COCKPIT_HR",panel?2:1);badge=triangle(b,"Badge",2);
+                if(panel)triangle(b,"Solid",0);
+            };
+            auto low=[&]{
+                transform(b,"COCKPIT_LR",useLow?3:1);triangle(b,"Dashboard",0);
+                if(useLow)gauges();
+            };
+            if(hrFirst){high();low();}else{low();high();}
+            triangle(b,"Body",0);triangle(b,"Windscreen",1);
+            if(!useLow)gauges();
+            CHECK(parse(car)&&visual.meshes.size()==5u+unsigned(useLow)+unsigned(panel));
+            CHECK(visual.dashboardBindings.size()==2u);
+            // Selection does not bypass validation of a discarded cutout.
+            if(useLow){b[badge.indices]=9;CHECK(!parse(car)&&why=="KN5_INDEX");}
+        }
+    }
     // A selected skin can supply an absent embedded key. Only the exact name
     // may override; missing uses embedded data; a rejected/malformed override is final.
     auto skin=base;skin[128]=0xb7;

@@ -719,10 +719,15 @@ class Parser {
             renderable=r.flag();
         }
         if(!active || !visible || !renderable || mat.broken || lodIn>0.f)return;
+        // Only managed KN5 visuals use AcMaterial::PixelHlsl. Its diffuse
+        // maps are UNORM (DXT1/3/5 or ARGB32) and alpha <= c1.w is discarded.
+        // A saturated cutout can prove neither HR cabin nor exterior coverage.
+        // Still validate and retain the mesh and material during the full walk.
+        const bool clipped=overrides && mat.alphaTested && mat.params.alphaRef==1.f;
         if(survey){
             // Empty, hidden, far-LOD or transparent-only HR placeholders
             // cannot veto a real LR cabin in the same transform.
-            if(hrParent && !skin && n>=3 && count>=3 && !transparent &&
+            if(hrParent && !skin && n>=3 && count>=3 && !transparent && !clipped &&
                !mat.blended && !mat.window && !WindowName(name))
                 activeHrParents.set(hrParent);
             return;
@@ -772,11 +777,6 @@ class Parser {
         }
         const bool bodyCandidate=!blended && !mirror && owner<0;
         hasOpaque|=bodyCandidate;
-        // Only managed KN5 visuals use AcMaterial::PixelHlsl. Its diffuse
-        // maps are UNORM (DXT1/3/5 or ARGB32) and alpha <= c1.w is discarded.
-        // A saturated cutout can never be proof of a visible exterior. Keep
-        // the mesh and every other material intact if another body qualifies.
-        const bool clipped=overrides && mat.alphaTested && mat.params.alphaRef==1.f;
         hasExterior|=bodyCandidate && !cabin && !clipped;
         hasWindow|=glass;
         model.vertices+=n;model.triangles+=count/3u;
