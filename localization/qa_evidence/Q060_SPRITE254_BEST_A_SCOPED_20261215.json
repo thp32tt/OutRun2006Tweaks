@@ -1,0 +1,20 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "17160065ab994b5f42263baacdc336bdebbbf455",
+  "queue": "Q060",
+  "sprite": 254,
+  "label_ko": "최고 기록:",
+  "candidate_sha256": "82f926f1b3501681ce96f765e9014cbd03d1f3d7167497715dffed61304a3c23",
+  "c1_receipt_sha256": "1fd999ba08d72e3b83ef2a0180ab7763db25d19ecb70f66b5970717ed1f5f697",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "PC #254 edit bounds, English cleanup and legibility only; 100%, 75% and 50% diagnostic renders.",
+  "changed_vs_distributed_base": 97550,
+  "original_shadow_pixels_outside_roi_removed": 48,
+  "preserved_neighbor_uvs": 111,
+  "style": "HOLD_STYLE_SHADOW_DEPTH",
+  "style_detail": "Central reflection improved; soft projected shadow remains shallower and the dark outline can join adjacent contours at magnification.",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
