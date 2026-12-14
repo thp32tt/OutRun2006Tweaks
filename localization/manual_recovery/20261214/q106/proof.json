@@ -1,0 +1,96 @@
+{
+  "sha256": "124264fffa16afd22b35e2deacb727c011a5245d20540702d5493347077913d4",
+  "source_sha256": "4e486f35ca8982266f7f52e4d45aca20a12a2a4fe2a62fee9083db72c7454f9b",
+  "previous_dds_sha256": "41e3dc40ca98b8733eb9f550bf6e9433ac778d47df7fef745edeeb9b074d8fff",
+  "raw_redecode_rgba_exact": true,
+  "header_exact": true,
+  "header_sha256": "2195f6a7c276e34259dcfa3a2af6b7424780c19478a08dc6ad597ba2753b3456",
+  "native_dimensions": [
+    2048,
+    1024
+  ],
+  "format": "RGBA8",
+  "mips": 1,
+  "readable_transform": "FLIPY",
+  "new_source_mask_pixels": 69616,
+  "full_clean_removed_pixels": 115632,
+  "additional_changed_rgba_pixels": 76826,
+  "total_changed_rgba_pixels": 137700,
+  "new_changes_outside_owned_footprints": 0,
+  "prior_painted_changes": 0,
+  "logo_checked_pixels": 31491,
+  "gear_lever_checked_pixels": 18869,
+  "protected_changes": 0,
+  "corrupt_legacy_mask_excluded": {
+    "logo": 153,
+    "gear_lever": 65
+  },
+  "dual_mask_dx_px": 569,
+  "dual_mask_alpha_equal": true,
+  "original_covered_weak_fringe_pixels_and_max_alpha": [
+    [
+      11,
+      14
+    ],
+    [
+      30,
+      11
+    ]
+  ],
+  "physical": [
+    {
+      "physical": "For Experts",
+      "native_source_box": [
+        3,
+        92,
+        439,
+        196
+      ],
+      "source_pixels": 33900,
+      "native_new_box": [
+        23,
+        96,
+        419,
+        192
+      ],
+      "coverage_pixels": 32706,
+      "changed_pixels": 38434
+    },
+    {
+      "physical": "Transmission: black",
+      "native_source_box": [
+        22,
+        220,
+        542,
+        283
+      ],
+      "source_pixels": 17858,
+      "native_new_box": [
+        24,
+        222,
+        240,
+        281
+      ],
+      "coverage_pixels": 8462,
+      "changed_pixels": 19196
+    },
+    {
+      "physical": "Transmission: white",
+      "native_source_box": [
+        591,
+        220,
+        1111,
+        283
+      ],
+      "source_pixels": 17858,
+      "native_new_box": [
+        593,
+        222,
+        809,
+        281
+      ],
+      "coverage_pixels": 8462,
+      "changed_pixels": 19196
+    }
+  ]
+}

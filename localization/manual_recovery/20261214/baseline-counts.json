@@ -1,0 +1,395 @@
+{
+  "snapshot": "OutRun 2006 Korean localization | baseline only | 2026-12-14 KST",
+  "scope": "Read-only handoff, not a new build, queue update, QA approval or score. Excludes later Q106 trials, local visual findings and controller revisions.",
+  "repository": "thp32tt/OutRun2006Tweaks",
+  "asset": {
+    "branch": "korean-localization-recovery-20260928",
+    "commit": "c03151f87e25946f5d666214bd27a28c3acc8619"
+  },
+  "qa": {
+    "branch": "korean-localization-qa-queue-20261104",
+    "commit": "ce414fa961c9d14bbf4b62963ea79abd3f89674c",
+    "pointer": {
+      "path": "localization/automation_runs/hd_cleanplate_repair/latest.json",
+      "blob_sha1": "fc788ea3020f7a7df9701e9fb61a43b382c98541"
+    },
+    "visual_state": {
+      "path": "localization/automation_runs/hd_cleanplate_repair/visual/run-45530926148.json",
+      "blob_sha1": "6d0dcc3b94ed1ff44ae37b46fe9cfc261fab9a70"
+    }
+  },
+  "crosswalk": {
+    "group_q": 86,
+    "source_paths": 104,
+    "source_dds_sha256_distinct": 101,
+    "roi_ids": 954,
+    "source_crop_sha256_distinct": 700,
+    "english_strings_exact": 512,
+    "korean_strings_exact": 435,
+    "english_korean_pairs_exact": 516,
+    "q_english_korean_triples": 704,
+    "candidate_png_files": 954,
+    "candidate_git_blob_sha1_distinct": 954,
+    "candidate_tree_git_sha1": "7df72517a3553a26bbe428886d18cb94397e8d76",
+    "candidate_paths_owner_matched": 954,
+    "source_plan_triples_matched": 954,
+    "source_paths_in_git_tree": 104,
+    "repair_report_roi_ids_reconciled": 954,
+    "existing_ab_png_roles": {
+      "B": 501,
+      "A": 453
+    },
+    "rebalance_included_in_B": 48,
+    "note": "Path/blob proof does not itself certify every PNG's visual quality or game coverage. Local A/B 1002 manifest entries less 48 retired aliases = 954; 955 historical images included one unmatched PNG. Do not regenerate or reassign from parity.",
+    "png_path_not_naive_roi_id_plus_suffix": 201,
+    "filename_note": "Use the actual candidate_paths suffix from candidate_outputs/; never synthesize a filename from a ROI ID. Rebalance aliases or output naming differ."
+  },
+  "cleanplate": {
+    "run_id": 45530926148,
+    "workflow_commit": "26b4b06aa67ced29a1b8ba8eb02ece2062f147eb",
+    "base_run": 45333597142,
+    "added_vs_that_base": 40,
+    "improved_targets": 21,
+    "build": {
+      "artifact_id": 14986748708,
+      "sha256": "3dd3072fd813ce472bcd4f8011ca1059303b335e28cb4f2b824a3b1f62aa097c",
+      "bytes": 122386020
+    },
+    "vision": {
+      "artifact_id": 14985979823,
+      "sha256": "d992d3c12a748141b1bc9117156135ef9169585f6887f3956e04ed5dd5e64ffa",
+      "bytes": 57313066
+    },
+    "report_and_vision_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+    "partial_patch": {
+      "filename": "OUTRUN_HD_CLEANPLATE_REPAIR_TEST_ONLY.zip",
+      "bytes": 126989866,
+      "sha256": "35cd337ddc3ae08dbe67d5e981ebedb7151804e2b74e5cb0985847633606d94e",
+      "test_only_manifest_sha256": "81b18fc22b7a77ee484abcd5b6ed25d01f15a44f7477675ab5cb43e80fd5851f",
+      "dds_verified": 78,
+      "uncompressed_mip1": 68,
+      "dxt5_mip1": 10
+    },
+    "archive_crc_checks": 3,
+    "preview_png_sha_size_verified": {
+      "source": 104,
+      "clean": 104,
+      "final": 104
+    },
+    "changed_clean_preview_vs_source": 78,
+    "unchanged_clean_preview_vs_source": 26,
+    "mechanical_alpha_clean_and_painted": 383,
+    "independently_approved_CLEAN_total": "UNKNOWN",
+    "held": 571,
+    "fully_painted_paths": 22,
+    "partially_painted_paths": 56,
+    "unchanged_not_in_patch": 26,
+    "painted_by_png_owner": {
+      "B": 211,
+      "A": 172
+    },
+    "held_by_png_owner": {
+      "B": 290,
+      "A": 281
+    },
+    "hold_reasons": {
+      "ROI_OVERLAP_NEEDS_MANUAL_QA": 362,
+      "COARSE_ROI_CONTAINS_OTHER_TEXT_HOLD": 42,
+      "QA_SOURCE_LINE_LAYOUT_UNVERIFIED": 4,
+      "QA_SOURCE_TEXT_BBOX_TOUCHES_ROI_EDGE": 43,
+      "QA_SOURCE_NOT_ISOLATED_ALPHA_TEXT": 76,
+      "QA_ORIGINAL_LINE_COUNT_NOT_PRESERVED": 20,
+      "QA_OVERLAP_FOREIGN_SOURCE_INK_PROTECTED": 8,
+      "QA_BC3_MIP_CHAIN_REQUIRES_ORIGINAL_FORMAT_REBUILD": 13,
+      "QA_BC3_TRANSLATED_COLOR_LOSS": 2,
+      "QA_BC3_SAVED_PROTECTED_ATLAS_PIXEL_CHANGED": 1
+    },
+    "visual_qa": "PENDING",
+    "runtime_validation": "UNTESTED",
+    "release_approved": false
+  },
+  "durable_visual_receipts": {
+    "scope": "Only run 45530926148 at pinned QA commit; no subsequent local opinions.",
+    "statuses": {
+      "HOLD_SEND_UNCERTAIN": 3
+    },
+    "terminal_uncertain": [
+      "HDAT-7153fa31b865ab6ccaafc147",
+      "HDAT-9c86fb7f65f6264b4a681ba9",
+      "HDAT-d5067444d26aa2508ebea81b"
+    ],
+    "without_record": 101,
+    "DONE": 0,
+    "PASS_PROVISIONAL": 0,
+    "REWORK_REQUIRED": 0,
+    "HOLD_EVIDENCE": 0,
+    "prior_ab_sent_rework_records": 8,
+    "note": "These are remote receipt counts, not global sign-offs. Keep all prior records, no re-send. C1 is independent QA only; C2 retired. Claims and reporting-only status changes never count as gameplay."
+  },
+  "approval": {
+    "current_test_pack": {
+      "source_tasks": 104,
+      "unverified_runtime_tasks": 104,
+      "proven_runtime_pass": 0,
+      "release_approved_tasks": 0
+    },
+    "global": {
+      "all_localizable_assets": "UNKNOWN",
+      "CLEAN_pass": "UNKNOWN",
+      "C1_pass": "UNKNOWN",
+      "C1_hold": "UNKNOWN",
+      "C1_rework": "UNKNOWN",
+      "C3_pass": "UNKNOWN",
+      "runtime_pass": "UNKNOWN",
+      "deployable_count": "UNKNOWN"
+    },
+    "note": "The 954 active placements do not define total UI coverage. No game install, runtime or release approval established."
+  },
+  "parallel_strict": {
+    "run_id": 45535109021,
+    "workflow_sha": "c03151f87e25946f5d666214bd27a28c3acc8619",
+    "job_id": 138939690113,
+    "artifact_id": 14989797857,
+    "artifact_sha256": "e683e5b34b7e941394a42d5720e95cd614482eba02c0506c31093f13b33ef4a8",
+    "strict_inner_sha256": "2a0bab7d3046ce482314f775fa448b14fe4fa483b1a4e5e3ffd4c9976f0167dc",
+    "report": {
+      "path": "localization/automation_runs/hd_rework_queue/last_report.json",
+      "blob_sha1": "0580314ef9259e5672c2bc0251334681a8aa64d8"
+    },
+    "queue": {
+      "path": "localization/automation_runs/hd_rework_queue/latest.json",
+      "blob_sha1": "231e43d24b78f2ef6eaef9f56aed2cc909dfac40"
+    },
+    "native_dds": 74,
+    "painted": 343,
+    "held": 611,
+    "categories": {
+      "AB_IMAGE_AND_CLEAN_REWORK": 18,
+      "ENGINE_OR_COORDINATE_HOLD": 487,
+      "EVIDENCE_REVIEW_HOLD": 28,
+      "SOURCE_CLEAN_MASK_OR_SEGMENTATION_HOLD": 78
+    },
+    "painted_intersection": 338,
+    "strict_only": [
+      "Q205_bf0d812a762a295e",
+      "Q205_0e672581cf837a7d",
+      "Q055_dd5213d64f53d429",
+      "Q193_53d6085638ec9c80",
+      "Q226_17d32be0f1ec1624"
+    ],
+    "cleanplate_only_count": 45,
+    "note": "Existing strict report and 2026-11-25 job summary agree on counts and inner SHA. Not additive or a superset. Latest queue requests no new ImageGen."
+  },
+  "legacy": {
+    "graphics_queue_rows": 137,
+    "actions": {
+      "localize_text": 94,
+      "zoom_review": 32,
+      "font_pipeline": 9,
+      "hangul_name_entry": 1,
+      "preserve_brand_song_credit": 1
+    },
+    "transcript_rows": 123,
+    "transcript_status": {
+      "transcribed_reviewed": 91,
+      "reviewed_no_localizable_text": 32
+    },
+    "localizable_flags_not_current_Q": [
+      "Q026",
+      "Q028",
+      "Q030",
+      "Q038",
+      "Q143",
+      "Q152",
+      "Q182",
+      "Q209"
+    ],
+    "legacy_group_alias": "Q036's sole crosswalk ROI points to the no-leading-zero Q038 asset path (6AB5CEE); crosswalk does not cover both spellings. Q026/028/030 lack a transcript row, Q143/152/182/209 have original-preservation flags.",
+    "game_and_jpg_backlog_rows": 60,
+    "by_owner": {
+      "A": 37,
+      "B": 23
+    },
+    "by_priority": {
+      "P1": 32,
+      "P0": 28
+    },
+    "open_prefix": {
+      "P0": 10,
+      "P1": 10
+    },
+    "other_unclosed_rows": 40,
+    "legacy_artwork_status_substrings": {
+      "rework_in_localize_text": 33,
+      "hold_in_localize_text": 13,
+      "overlap": 3
+    },
+    "csv_caution": {
+      "queue_extra_columns": [
+        "101",
+        "103",
+        "119",
+        "139",
+        "219",
+        "225",
+        "237"
+      ],
+      "backlog_extra_columns": [
+        "IGR-003",
+        "IGR-018",
+        "IGR-019",
+        "IGR-025"
+      ],
+      "rule": "Keep original bytes. Use stable leading fields only; IGR-025's trailing state is shifted. Reconcile malformed rows before any rewrite."
+    },
+    "p0": [
+      "A: Q121 IGR-030/031/040 (11 painted, 16 held). Do not alter vehicle/model art.",
+      "B: Q205 IGR-026/027 (base 16 painted, 4 held, RANKINGS on hold; OPTIONS needs visual proof).",
+      "Q012 PJR-001: JPG recheck needed despite 1/1 mechanical paint; preserve A issue owner and B PNG owner."
+    ],
+    "historical_screen": {
+      "run": 44977233106,
+      "atlas_only": {
+        "fail": 49,
+        "review": 36,
+        "provisional": 19
+      },
+      "not_a_current_pass": true
+    },
+    "note": "Do not use older 243 DDS inventory, 1355 or 983 estimates, or coverage-first overlays for present completion."
+  },
+  "ai1": {
+    "repository": "thp32tt/ai-dev-lab",
+    "ref": "main",
+    "commit": "f3b0d092321402eb58cb18acccb2c9105aa39ffe",
+    "path": "AI_SCOREBOARD.md",
+    "blob_sha1": "12643ca11f9656900a3a061d9839ca4bc1765753",
+    "lines": "1433-1440",
+    "latest_verified_points": 1793,
+    "run_key_already_scored": "OUTRUN-HD-NOV29-EXACT-SOURCE-REBIND-HANDOFF-20261125-26B4B06A",
+    "new_points": 0
+  },
+  "evidence_paths": {
+    "asset_branch": [
+      {
+        "path": "localization/graphics/asset_queue.csv",
+        "blob_sha1": "a2e427177dcc9d0f4e894fe1852e6a6c68bd29f5"
+      },
+      {
+        "path": "localization/graphics/INGAME_REWORK_BACKLOG.csv",
+        "blob_sha1": "c27d483a6c94f29e1c68d32d3299c540cf060435"
+      },
+      {
+        "path": "localization/graphics/transcriptions.jsonl",
+        "blob_sha1": "d6c6f80d58f2731b7f1496cb94c1c8faf32316d3"
+      },
+      {
+        "path": "localization/WORKLOG.md",
+        "blob_sha1": "2e114734d51bfff63ba69ea281b1c78526de18a5"
+      },
+      {
+        "path": "localization/progress/STATUS.md",
+        "blob_sha1": "3aa577b63bf59b017553ddb58a94f507a86ed698"
+      },
+      {
+        "path": "localization/progress/progress.json",
+        "blob_sha1": "32e2c65e42cc56085481d16271b462585d4aca4f"
+      },
+      {
+        "path": "localization/resume_state.json",
+        "blob_sha1": "dd35eb23a3f9ec93c1fce0d14fff2c5b9cb0bed9"
+      },
+      {
+        "path": "localization/test_packages/ab_preparation_20261102/ab_roi_crosswalk.csv",
+        "blob_sha1": "e1e3d176208c3e329244e74d4df0d19aee2948a7"
+      },
+      {
+        "path": "localization/test_packages/ab_preparation_20261102/audit_summary.json",
+        "blob_sha1": "3e13a82f0bb00dee20f77b7538fe2107096e598d"
+      },
+      {
+        "path": "localization/automation_inputs/hd_original_png_source_plan.json",
+        "blob_sha1": "63b0a56389eb36c3de2b9461608642eb7e4195e3"
+      },
+      {
+        "path": "localization/controller_roles.json",
+        "blob_sha1": "8638b458e60740ed93ddd7f74eb45e8204413812"
+      },
+      {
+        "path": "docs/KOREAN_LOCALIZATION_AUTOMATION_CONTRACT.md",
+        "blob_sha1": "a2886cc26b07e1b7302d52d2ef9fb4ca664533a1"
+      },
+      {
+        "path": "docs/KOREAN_LOCALIZATION_HD_PNG_IMAGEGEN_AND_FAST_QA_20261012.md",
+        "blob_sha1": "93fa6eea0d73fa9601dd09bcb626d67bb5496f09"
+      },
+      {
+        "path": "docs/KOREAN_LOCALIZATION_GLYPH_SCALE_POLICY.md",
+        "blob_sha1": "d1eb1d6cc0f6d0d1ca58ff2e84428a35ccf578c6"
+      },
+      {
+        "path": "docs/KOREAN_LOCALIZATION_QA_THROUGHPUT_POLICY.md",
+        "blob_sha1": "3f9f2be3d6b0eac8ee34d205a2a67f45861c07bb"
+      },
+      {
+        "path": "docs/KOREAN_LOCALIZATION_THROUGHPUT_OPTIMIZATION_20261012.md",
+        "blob_sha1": "3a6c50f0c2f677d82f2d02139b1d86b2ef7175b9"
+      },
+      {
+        "path": "docs/automation/OUTRUN_HD_COMPLETION_FIRST_20261122.md",
+        "blob_sha1": "dd89672b1cb29e15dd8c75313d3bb57ef3a6166a"
+      },
+      {
+        "path": "docs/automation/OUTRUN_HD_GPT_VISUAL_QA_104DDS_20261123.md",
+        "blob_sha1": "3ef2ce5b2ca1f3ca2b3315e59aa8c8853b558fb1"
+      }
+    ],
+    "last_file_changes": {
+      "localization/graphics/asset_queue.csv": {
+        "commit": "11bdf5e661ac21d7ba4547e442576612d48b2150",
+        "utc": "2026-10-13T04:01:34Z",
+        "blob_sha1": "a2e427177dcc9d0f4e894fe1852e6a6c68bd29f5"
+      },
+      "localization/graphics/INGAME_REWORK_BACKLOG.csv": {
+        "commit": "a4590276389892f920bfdc595bb7fe177e659cfb",
+        "utc": "2026-10-11T12:13:52Z",
+        "blob_sha1": "c27d483a6c94f29e1c68d32d3299c540cf060435"
+      },
+      "localization/progress/STATUS.md": {
+        "commit": "d9c6791a0b07ffaddd2df247df7af85f3bad70a1",
+        "utc": "2026-10-12T05:47:43Z",
+        "blob_sha1": "3aa577b63bf59b017553ddb58a94f507a86ed698"
+      },
+      "localization/progress/progress.json": {
+        "commit": "48c6729c47c609ff6b72cb37f20b17aabb0fbea4",
+        "utc": "2026-10-12T06:45:52Z",
+        "blob_sha1": "32e2c65e42cc56085481d16271b462585d4aca4f"
+      },
+      "localization/WORKLOG.md": {
+        "commit": "e1f15b25bf238ce32742751130412c3ed61d2729",
+        "utc": "2026-10-13T03:44:44Z",
+        "blob_sha1": "2e114734d51bfff63ba69ea281b1c78526de18a5"
+      },
+      "localization/resume_state.json": {
+        "commit": "f9699b98b7501314a42cc05d812071cdab597ace",
+        "utc": "2026-10-13T03:44:22Z",
+        "blob_sha1": "dd35eb23a3f9ec93c1fce0d14fff2c5b9cb0bed9"
+      },
+      "localization/test_packages/ab_preparation_20261102/ab_roi_crosswalk.csv": {
+        "commit": "4f3b4ff4ff3024298afc7011d7f35da6ae57a974",
+        "utc": "2026-11-02T10:45:56Z",
+        "blob_sha1": "e1e3d176208c3e329244e74d4df0d19aee2948a7"
+      },
+      "localization/automation_runs/hd_rework_queue/last_report.json": {
+        "commit": "cb878d50ce47dd9ab26fffa269210b66f3966bdc",
+        "utc": "2026-11-20T16:45:16Z",
+        "blob_sha1": "0580314ef9259e5672c2bc0251334681a8aa64d8"
+      },
+      "localization/automation_runs/hd_cleanplate_repair/visual/run-45530926148.json": {
+        "commit": "ce414fa961c9d14bbf4b62963ea79abd3f89674c",
+        "utc": "2026-11-27T04:57:05Z",
+        "blob_sha1": "6d0dcc3b94ed1ff44ae37b46fe9cfc261fab9a70"
+      }
+    }
+  }
+}
