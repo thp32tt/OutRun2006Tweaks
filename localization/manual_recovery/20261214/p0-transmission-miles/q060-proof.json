@@ -1,0 +1,189 @@
+{
+  "status": "TEST_ONLY",
+  "asset_commit": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "archive_run": 45530926148,
+  "orientation": "FLIPY half-open XYXY",
+  "key": "060",
+  "input_spec": {
+    "index": 34,
+    "run": "B332R",
+    "igs": [
+      "IGR-044"
+    ],
+    "task_id": "HDAT-3538a060cb430602653449ec",
+    "target": "textures/load/spr_sprani_game_cvt_Exst/A064FDFC_1024x512.dds",
+    "shape": [
+      4096,
+      2048
+    ],
+    "fmt": "RGBA",
+    "head": "8879e51b5ae7689d58b86a80001060eda7286fbfde07a03702b2f4cfa128df57",
+    "source": "6a33c7307e33337af085f0fffea081de8659ed1806f4ef4d2a8809d4120cadbc",
+    "prior": "becdd4760dfbcdbe3f0a8e6d1414449c7bd27753df78549ec4b8a99ec364ca78",
+    "donor": "d81d0d144f2c4b8192021f9e0b49c7ad44f753da68d6f5dd66f18fe907d06b01",
+    "files": {
+      "task.json": "12e0426694f154dbfef50f888363a4aa664ebec197d8dad928249fb03e4cd861",
+      "b060.json": "a2853cfc3c647bb149c9c56137d83039b58d4a34927ebdec7a3e020ad9acd883",
+      "c060.json": "f393b748cf0d5ec2fa84f7eae67696543db115b37d61527dab4eb78541dc69ad",
+      "p060.json": "ab5c6791a45d64bf648f6d64b99c89d42b8dd65d58964a528e481aae42e1fccf",
+      "r060.json": "cda44c7ed371c12cc3ca2c6ff2cb4a4e52582670df39304167354a45490a2343",
+      "g060.json": "26f3d64c10626551dcd5507f638e698c5ff5948db3a2154dfe3ace62e7a2ac70",
+      "pinned_clean.png": "eaf4089fc460d648e479023be8e1bc268a6b8feb69406ba07e148f164f222198",
+      "protected.png": "e63ebf4d5e8cba46db153bc21577e520c43d10021675c8b178311539c5c8f941",
+      "removal.png": "50e12fa7c7f18926611a0b8570995dbd55a7a55d637a879caf0299ab70023168",
+      "edit.png": "5937cd57f30e444fbf5238a71a91215a3ee2c949c363c1df92d3205842c01ca4"
+    },
+    "cells": [
+      [
+        "outrun_miles",
+        [
+          2081,
+          239,
+          2793,
+          332
+        ],
+        [
+          2133,
+          235,
+          2807,
+          332
+        ],
+        87,
+        57095,
+        47843,
+        255
+      ]
+    ],
+    "alphas": [
+      "57292af09c9b2de304c20b331b0eaaf92010863da5031e174036f782818d981b"
+    ],
+    "notes": "One physical gold header only: Q060_c8f5068ad89a5b9c. Orange BEST TIME and all remaining atlas pixels, including prior DUMPED!, must stay byte-identical to run 45530926148. No queue changes."
+  },
+  "repository_proofs": {
+    "b060": "localization/graphics/role_B/20261009-B332-Q060-ORANGE-PROTECTED-SIBLING-RESTORE/B332R_CONTROLLER_SELF_QA_FINAL.json",
+    "c060": "localization/graphics/role_B/20261009-B335-Q060-SOURCE-PLATE-P1-GUARD/B335_CONTROLLER_P1_VISUAL_QA.json",
+    "g060": "localization/graphics/role_B/20261009-B335-Q060-SOURCE-PLATE-P1-GUARD/B335_P1_MACHINE_GUARD.json",
+    "p060": "localization/graphics/role_B/20261009-B335-Q060-SOURCE-PLATE-P1-GUARD/B335_P1_PLATE_MANIFEST.json",
+    "r060": "localization/graphics/role_B/20261009-B335-Q060-SOURCE-PLATE-P1-GUARD/recipe.json"
+  },
+  "output_sha256": "9231340a2f7e9030836df7ed0a91685a9e9e119d0b467ebbd90c72aef570994f",
+  "bytes": 33554560,
+  "header_preserved": true,
+  "format": "RGBA32 mip1",
+  "algorithm": "No new glyphs. Isolated existing transparent Korean glyph coverage only; downscale where needed by exact integer premultiplied area, nearest aspect ratio width. Center inside actual source ink with >=3 px edges.",
+  "cells": [
+    {
+      "id": "outrun_miles",
+      "en": "OUTRUN MILES:",
+      "ko": "아웃런 마일:",
+      "source_bbox": [
+        2081,
+        239,
+        2793,
+        332
+      ],
+      "source_alpha_sha256": "57292af09c9b2de304c20b331b0eaaf92010863da5031e174036f782818d981b",
+      "source_ink_count": 57095,
+      "source_rgba_sha256": "e3874b59185bb5e497ef13a7319b5b23be5d0a26bb6db11a4938de8d9dc7c200",
+      "donor_bbox": [
+        2133,
+        235,
+        2807,
+        332
+      ],
+      "donor_ink_count": 47843,
+      "donor_rgba_sha256": "dad31cdffa5a6a3005494325e2e2cb13075d9aab456745a0fbd58e232faf5a0c",
+      "donor_ink_outside_true_source_box": 1071,
+      "final_ink_outside_true_source_box": 0,
+      "final_bbox": [
+        2134,
+        242,
+        2739,
+        329
+      ],
+      "margins_ltrb": [
+        53,
+        3,
+        54,
+        3
+      ],
+      "final_ink_count": 39232,
+      "alpha_peak": 255,
+      "final_rgba_sha256": "a3e57891f00623499307537779f3d13b5b152da35d23c5e24aecb6fa7d672645"
+    }
+  ],
+  "guards": {
+    "BEST_TIME_whole_band": {
+      "box": [
+        2000,
+        332,
+        3072,
+        500
+      ],
+      "pixels": 180096,
+      "visible": 95033,
+      "prior_and_final_rgba_sha256": "7a97573ba374090f1f8739c45186570e008c6094b749ab56cd586d3c2ccc3988",
+      "changed_vs_prior": 0,
+      "changed_vs_source": 0
+    },
+    "prior_DUMPED": {
+      "box": [
+        2527,
+        1237,
+        3621,
+        1532
+      ],
+      "pixels": 322730,
+      "visible": 156429,
+      "prior_and_final_rgba_sha256": "255406f75f27f0c08c45d8a2f86b1f9aff802236c6dd379fcd842dad9e18d44b",
+      "changed_vs_prior": 0,
+      "changed_vs_source": 186374
+    }
+  },
+  "diagnostics": {
+    "legacy_mask_lower_source_ink_removed_px": 278
+  },
+  "scoped_area": 66216,
+  "protected_area": 8322392,
+  "changed_vs_prior": 58895,
+  "changed_outside_vs_prior": 0,
+  "changed_alpha_outside_vs_prior": 0,
+  "changed_outside_vs_source": 186374,
+  "clean_outside_vs_source": 0,
+  "archive_hold_ids": [
+    "Q060_f9ce6b3e4e60ef34",
+    "Q060_773770af7ce8d02a",
+    "Q060_9eea220cd6a7a4ab",
+    "Q060_ceae188bbc8c4af3",
+    "Q060_c0ec1551736ece11",
+    "Q060_c8f5068ad89a5b9c",
+    "Q060_2aec6ab90b406fd8",
+    "Q060_6285c0baec403b3c",
+    "Q060_c0aeee0db065202c",
+    "Q060_c8e7b9bbc33eab80",
+    "Q060_f2c22b1a30bcae8f",
+    "Q060_5244f0171b35a226",
+    "Q060_2d0dbf7feaddcde5",
+    "Q060_0c14ba000bb71ba7",
+    "Q060_7cce1a9a91ebb4dc",
+    "Q060_7c43d6d796962b4c"
+  ],
+  "queue_updated": false,
+  "PNG_rows": "GRAY top to bottom: original, scoped source clean, previous run, new stored DDS",
+  "files": {
+    "clean.png": "600de56198f2c6d40bce8a4a8edff7222648b7288549dfe3b34dddae8bdbdeb5",
+    "final.png": "e783f3028fe0f1e02715f0c88a5f71b99a8bc436f7733eba460b79b0d41aadee",
+    "gray/miles_100.png": "540be2c5ea27886c9ec3be8dbcfaf2579cfccf14a9285edf4e5556d97956778a",
+    "gray/miles_50.png": "904457b78f60447d10f525572c2bbb4b7377077fdb55af241124d9244ff2eb49",
+    "gray/miles_75.png": "8babcc513759ec368cdad4953c5c7ece44eff31ad7d299cebd536a27cf45fa91",
+    "masks/changes.png": "66e428a1086b4d0d1f5a54094808e1d624a1311627880bcfa380f90ca9b74282",
+    "masks/final_alpha.png": "d5df237a1aba8a2626039fb9c997739f61f620e04741976db672dba2919387ae",
+    "masks/restrictions.png": "c3a4cf5dcaa0ae3dc7398e624d37a84df3eec1cf2bb59ecabf77c320c3af4ea6",
+    "masks/source_alpha.png": "cab20f8755ecdb6caa3b72b80b95f70274a5e6524a77c7bf1b1d5e6108622fa4",
+    "prior.png": "3235507742875c261ec7c00ae6083b91f802b3dda3685ace627fa4d9b0aecd1f",
+    "source.png": "9f4a4c114a306bd039304415dce32d1a6addd9274e5f57b4ed2ee9372f0f3d72"
+  },
+  "runtime": "UNTESTED",
+  "user_retest": "OPEN",
+  "release_approved": false
+}

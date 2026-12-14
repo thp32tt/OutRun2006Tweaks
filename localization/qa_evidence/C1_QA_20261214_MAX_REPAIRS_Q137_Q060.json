@@ -1,0 +1,450 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q137-Q060",
+  "reviewed_at_kst": "2026-12-14T10:53:43+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "prior_run_id": 45530926148,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_c1_receipt_sha256": "6e8866e67b656448b7bc406a42a65528f889944f52abd6ad827d34ed82fd6a96",
+  "method": "Inspect full and 50 percent native ORIGINAL, CLEAN, previous and FINAL composites. Verify source and previous hashes against the pinned upstream manifest; independently verify candidate DDS bytes, header, one mip, full READABLE PNGs and RAW payload equality after row and channel restoration (Q137 BGRA8, Q060 RGBA8). Determine actual source ink boxes from nonzero alpha within isolated neighborhoods. Independently check removal, visible coverage and difference masks plus all out-of-cell pixels and guarded rows. READABLE coordinates are half-open, with explicit raw counterparts. No controller, production asset edits, deployment, release or runtime claims.",
+  "results": {
+    "distinct_replacements": 2,
+    "static_pass": 2,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 7,
+    "physical_new": 6,
+    "physical_revised": 1
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/30CF0D_512x256.dds",
+      "source_dds_sha256": "11c90e063e83e485d15da16a157a7da7f4c99144b0ee9004205ef4ee724d21cc",
+      "prior_dds_sha256": "cfcbc9a158bd0bddd45570e11f2640735b784d4e480037aa97360bf9a5944744",
+      "candidate_dds_sha256": "9afcfb3782fff137508e85d19e73df4f6e104c0209d927ecd3124e5f452a06b8",
+      "native_size": [
+        2048,
+        1024
+      ],
+      "orientation": "FLIPY",
+      "header_equal": true,
+      "mips": 1,
+      "format": "BGRA8",
+      "changed_vs_prior": 101079,
+      "changed_vs_source": 102651,
+      "donor_dds_sha256": "cdd4a34879b7dce582db643c8e4f9494ef8cb19d533634aef23eb4ecfd186a92",
+      "source_png_sha256": "87535cdd8a265df956ea72f7c45625cd65d97e4358c1efc7a6ddad31f130112b",
+      "source_raw_without_header_sha256": "966b4618d8d0dc8f23444f6162b3dd7fd18013fd5af8223dd02ba86f1f65c095",
+      "prior_png_sha256": "f43c048e02f6d2df2f3f5e91efb37a747f2d2f77cff593975cd9f70085e1c7b8",
+      "prior_raw_without_header_sha256": "191253126efb86a4baa7252de8fc8cd3eb066dffb7aea30ad0506ad0899f8068",
+      "final_png_sha256": "a35dffefd1a97f4b1799389c66fc2c3068c19927fb061ba1015afbf953104ba4",
+      "final_raw_without_header_sha256": "4b59c78c4b11524aca9a44bc739cf2c555735b33dd0f31c1add336596eaf72af",
+      "clean_png_sha256": "0c3ad9a419fd816918ee2a340408a7ffcd0aafb60267e356f7a660138e832f21",
+      "raw_png_reversal_equals_dds_data": true,
+      "checked_lines": [
+        {
+          "korean": "변속 방식을 선택하세요",
+          "source_xyxy": [
+            5,
+            67,
+            867,
+            130
+          ],
+          "raw_source_xyxy": [
+            5,
+            894,
+            867,
+            957
+          ],
+          "source_alpha_nonzero": 29383,
+          "clean_alpha_nonzero": 0,
+          "final_ink_xyxy": [
+            168,
+            71,
+            704,
+            126
+          ],
+          "raw_final_ink_xyxy": [
+            168,
+            898,
+            704,
+            953
+          ],
+          "final_ink_alpha_nonzero": 14813,
+          "alpha_max": 255,
+          "margins_ltrb": [
+            163,
+            4,
+            163,
+            4
+          ]
+        },
+        {
+          "korean": "변속기 유형 선택",
+          "source_xyxy": [
+            1288,
+            96,
+            1569,
+            128
+          ],
+          "raw_source_xyxy": [
+            1288,
+            896,
+            1569,
+            928
+          ],
+          "source_alpha_nonzero": 5472,
+          "clean_alpha_nonzero": 0,
+          "final_ink_xyxy": [
+            1340,
+            99,
+            1516,
+            125
+          ],
+          "raw_final_ink_xyxy": [
+            1340,
+            899,
+            1516,
+            925
+          ],
+          "final_ink_alpha_nonzero": 2471,
+          "alpha_max": 170,
+          "margins_ltrb": [
+            52,
+            3,
+            53,
+            3
+          ]
+        },
+        {
+          "korean": "수동 변속",
+          "source_xyxy": [
+            14,
+            148,
+            339,
+            210
+          ],
+          "raw_source_xyxy": [
+            14,
+            814,
+            339,
+            876
+          ],
+          "source_alpha_nonzero": 10860,
+          "clean_alpha_nonzero": 0,
+          "final_ink_xyxy": [
+            74,
+            152,
+            279,
+            206
+          ],
+          "raw_final_ink_xyxy": [
+            74,
+            818,
+            279,
+            872
+          ],
+          "final_ink_alpha_nonzero": 5621,
+          "alpha_max": 170,
+          "margins_ltrb": [
+            60,
+            4,
+            60,
+            4
+          ]
+        },
+        {
+          "korean": "자동 변속",
+          "source_xyxy": [
+            822,
+            147,
+            1269,
+            210
+          ],
+          "raw_source_xyxy": [
+            822,
+            814,
+            1269,
+            877
+          ],
+          "source_alpha_nonzero": 14742,
+          "clean_alpha_nonzero": 0,
+          "final_ink_xyxy": [
+            942,
+            151,
+            1149,
+            205
+          ],
+          "raw_final_ink_xyxy": [
+            942,
+            819,
+            1149,
+            873
+          ],
+          "final_ink_alpha_nonzero": 6458,
+          "alpha_max": 170,
+          "margins_ltrb": [
+            120,
+            4,
+            120,
+            5
+          ]
+        },
+        {
+          "korean": "수동 변속",
+          "source_xyxy": [
+            17,
+            235,
+            397,
+            306
+          ],
+          "raw_source_xyxy": [
+            17,
+            718,
+            397,
+            789
+          ],
+          "source_alpha_nonzero": 14200,
+          "clean_alpha_nonzero": 0,
+          "final_ink_xyxy": [
+            94,
+            238,
+            320,
+            303
+          ],
+          "raw_final_ink_xyxy": [
+            94,
+            721,
+            320,
+            786
+          ],
+          "final_ink_alpha_nonzero": 8070,
+          "alpha_max": 255,
+          "margins_ltrb": [
+            77,
+            3,
+            77,
+            3
+          ]
+        },
+        {
+          "korean": "자동 변속 모드",
+          "source_xyxy": [
+            895,
+            233,
+            1411,
+            306
+          ],
+          "raw_source_xyxy": [
+            895,
+            718,
+            1411,
+            791
+          ],
+          "source_alpha_nonzero": 19308,
+          "clean_alpha_nonzero": 0,
+          "final_ink_xyxy": [
+            978,
+            237,
+            1327,
+            302
+          ],
+          "raw_final_ink_xyxy": [
+            978,
+            722,
+            1327,
+            787
+          ],
+          "final_ink_alpha_nonzero": 11813,
+          "alpha_max": 255,
+          "margins_ltrb": [
+            83,
+            4,
+            84,
+            4
+          ]
+        }
+      ],
+      "mask_pixels_match": true,
+      "clean_changed_outside_source": 0,
+      "changed_outside_prior": 0,
+      "protected_pixels": 1920895,
+      "source_ink_px": 93965,
+      "final_ink_px": 49246,
+      "guards": {
+        "lower_carbon_and_badge": {
+          "readable_xyxy": [
+            0,
+            312,
+            2048,
+            1024
+          ],
+          "pixels": 1458176,
+          "source_visible": 1130961,
+          "source_changed": 0,
+          "prior_changed": 0,
+          "final_rgba_sha256": "1806d03af367e8be569adb1ce05300a1accae5c7f47ff0e4ce431d7a7d10edb5"
+        },
+        "yellow_chevrons": {
+          "readable_xyxy": [
+            1778,
+            50,
+            2048,
+            200
+          ],
+          "pixels": 40500,
+          "source_visible": 1656,
+          "source_changed": 0,
+          "prior_changed": 0,
+          "final_rgba_sha256": "fbf17a291dd7d985f0af5984a9cdf362ebbe69070c6211204f838adbf28c1483"
+        }
+      },
+      "old_donor_lower_panel_changed": 2516,
+      "old_donor_changed_lower_rows": [
+        312,
+        313,
+        314
+      ],
+      "old_donor_large_auto_right": 1528,
+      "old_donor_overshoot_px": 117,
+      "candidate_large_auto_right_margin_px": 84,
+      "nearest_final_y_to_panel_gap_px": 9,
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Independent visual QA of identified physical cells only. No queue change, in-game or release approval.",
+      "physical_cells": 6,
+      "registered_mapping_note": "Five added physical cells plus one revised prior TRANSMISSION. Do not credit the overlapping partial-word TRANSMISSION separately. This is not an automatic remap of the four original hold IDs.",
+      "note": "Six labels clean and legible at full and 50% scale. Two distinct font-size states for both manual and automatic fit. The older B320 donor changed 2,516 pixels on rows 312 through 314 and its large automatic lettering overshot the actual right edge by 117 px. New ink ends 84 px inside that right edge; the carbon and badge region and yellow chevrons match the source. IGR-005/041 remain open."
+    },
+    {
+      "target": "textures/load/spr_sprani_game_cvt_Exst/A064FDFC_1024x512.dds",
+      "source_dds_sha256": "6a33c7307e33337af085f0fffea081de8659ed1806f4ef4d2a8809d4120cadbc",
+      "prior_dds_sha256": "becdd4760dfbcdbe3f0a8e6d1414449c7bd27753df78549ec4b8a99ec364ca78",
+      "candidate_dds_sha256": "9231340a2f7e9030836df7ed0a91685a9e9e119d0b467ebbd90c72aef570994f",
+      "native_size": [
+        4096,
+        2048
+      ],
+      "orientation": "FLIPY",
+      "header_equal": true,
+      "mips": 1,
+      "format": "RGBA8",
+      "changed_vs_prior": 58895,
+      "changed_vs_source": 245269,
+      "donor_dds_sha256": "d81d0d144f2c4b8192021f9e0b49c7ad44f753da68d6f5dd66f18fe907d06b01",
+      "source_png_sha256": "9f4a4c114a306bd039304415dce32d1a6addd9274e5f57b4ed2ee9372f0f3d72",
+      "source_raw_without_header_sha256": "d6f87f708de2720cf172fc3f1049ca4596cd24333ed3589ec0001f0786d3130c",
+      "prior_png_sha256": "3235507742875c261ec7c00ae6083b91f802b3dda3685ace627fa4d9b0aecd1f",
+      "prior_raw_without_header_sha256": "015d5f18f8b325dce84eca2af4ec73368c766e9827d25eb105592fbbc5cffd8e",
+      "final_png_sha256": "e783f3028fe0f1e02715f0c88a5f71b99a8bc436f7733eba460b79b0d41aadee",
+      "final_raw_without_header_sha256": "d270e2624febbcfcefd935b8f2c7899d5cfc74dcb77be764d0504bfd7351e672",
+      "clean_png_sha256": "600de56198f2c6d40bce8a4a8edff7222648b7288549dfe3b34dddae8bdbdeb5",
+      "raw_png_reversal_equals_dds_data": true,
+      "checked_lines": [
+        {
+          "korean": "아웃런 마일:",
+          "source_xyxy": [
+            2081,
+            239,
+            2793,
+            332
+          ],
+          "raw_source_xyxy": [
+            2081,
+            1716,
+            2793,
+            1809
+          ],
+          "source_alpha_nonzero": 57095,
+          "clean_alpha_nonzero": 0,
+          "final_ink_xyxy": [
+            2134,
+            242,
+            2739,
+            329
+          ],
+          "raw_final_ink_xyxy": [
+            2134,
+            1719,
+            2739,
+            1806
+          ],
+          "final_ink_alpha_nonzero": 39232,
+          "alpha_max": 255,
+          "margins_ltrb": [
+            53,
+            3,
+            54,
+            3
+          ],
+          "id": "Q060_c8f5068ad89a5b9c"
+        }
+      ],
+      "mask_pixels_match": true,
+      "clean_changed_outside_source": 0,
+      "changed_outside_prior": 0,
+      "protected_pixels": 8322392,
+      "source_ink_px": 57095,
+      "final_ink_px": 39232,
+      "guards": {
+        "best_time_band": {
+          "readable_xyxy": [
+            2000,
+            332,
+            3072,
+            500
+          ],
+          "pixels": 180096,
+          "source_visible": 95033,
+          "source_changed": 0,
+          "prior_changed": 0,
+          "final_rgba_sha256": "7a97573ba374090f1f8739c45186570e008c6094b749ab56cd586d3c2ccc3988"
+        },
+        "prior_dumped": {
+          "readable_xyxy": [
+            2527,
+            1237,
+            3621,
+            1532
+          ],
+          "pixels": 322730,
+          "source_visible": 201943,
+          "source_changed": 186374,
+          "prior_changed": 0,
+          "final_rgba_sha256": "255406f75f27f0c08c45d8a2f86b1f9aff802236c6dd379fcd842dad9e18d44b"
+        }
+      },
+      "all_x_y332_to_y500_exclusive_source_identical": 688128,
+      "next_source_nonzero_y": 340,
+      "nearest_final_y_to_best_time_gap_px": 11,
+      "old_donor_changed_visible_in_band": 75413,
+      "old_donor_changed_visible_bounds": [
+        2179,
+        341,
+        3063,
+        500
+      ],
+      "old_removal_mask_sha256": "50e12fa7c7f18926611a0b8570995dbd55a7a55d637a879caf0299ab70023168",
+      "old_removal_mask_intrusion": 278,
+      "old_mask_intrusion_bbox": [
+        2294,
+        341,
+        2826,
+        370
+      ],
+      "old_mask_touched_rgb": [
+        16,
+        24,
+        74
+      ],
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Independent visual QA of identified physical cells only. No queue change, in-game or release approval.",
+      "physical_cells": 1,
+      "logical_new": 1,
+      "note": "Gold 아웃런 마일: including the colon is legible; its last nonzero alpha row is 328. The separate orange BEST TIME label and its navy shadow remain English and untouched; the entire 168-row guard band equals the original. The old removal-mask footprint on the navy outline is excluded. Donor may contain unrelated translations outside this cell, not credited as corrections or carried into the candidate. IGR-044 remains open."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false
+}

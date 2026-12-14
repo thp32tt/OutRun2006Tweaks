@@ -1,0 +1,464 @@
+{
+  "status": "TEST_ONLY",
+  "asset_commit": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "archive_run": 45530926148,
+  "orientation": "FLIPY half-open XYXY",
+  "key": "137",
+  "input_spec": {
+    "index": 84,
+    "run": "B320",
+    "igs": [
+      "IGR-005",
+      "IGR-041"
+    ],
+    "task_id": "HDAT-637d1e1ea1af93aa3cc53d43",
+    "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/30CF0D_512x256.dds",
+    "shape": [
+      2048,
+      1024
+    ],
+    "fmt": "BGRA",
+    "head": "532576d0ccd0d1eb3392c6754f1d13cf0afb4d34d02dd4fd9e1c14c2c4ea0a0f",
+    "source": "11c90e063e83e485d15da16a157a7da7f4c99144b0ee9004205ef4ee724d21cc",
+    "prior": "cfcbc9a158bd0bddd45570e11f2640735b784d4e480037aa97360bf9a5944744",
+    "donor": "cdd4a34879b7dce582db643c8e4f9494ef8cb19d533634aef23eb4ecfd186a92",
+    "files": {
+      "task.json": "bd3786ad04ac4afb1b719a912e665c1f78ea15a58944d009605e42acceb77a4b",
+      "b137.json": "62726856489de5ecd87ae6db49c83c8ab58085252fcd997303d428acd2a4c6b2",
+      "c137.json": "e49bb9fa868f200866f3d57012ad35f9e5ea39709819abf06225ad9f2aa05077",
+      "pinned_clean.png": "b128a8fd82f3ccae6300511c22e63bf40e2938e114b8417aada19bbd49bc9098"
+    },
+    "cells": [
+      [
+        "select_transmission",
+        [
+          5,
+          67,
+          867,
+          130
+        ],
+        [
+          168,
+          71,
+          704,
+          126
+        ],
+        55,
+        29383,
+        14813,
+        255
+      ],
+      [
+        "transmission_small",
+        [
+          1288,
+          96,
+          1569,
+          128
+        ],
+        [
+          1340,
+          99,
+          1516,
+          125
+        ],
+        26,
+        5472,
+        2471,
+        170
+      ],
+      [
+        "manual_small",
+        [
+          14,
+          148,
+          339,
+          210
+        ],
+        [
+          74,
+          152,
+          279,
+          206
+        ],
+        54,
+        10860,
+        5621,
+        170
+      ],
+      [
+        "automatic_small",
+        [
+          822,
+          147,
+          1269,
+          210
+        ],
+        [
+          982,
+          151,
+          1216,
+          212
+        ],
+        54,
+        14742,
+        7262,
+        170
+      ],
+      [
+        "manual_large",
+        [
+          17,
+          235,
+          397,
+          306
+        ],
+        [
+          74,
+          239,
+          324,
+          311
+        ],
+        65,
+        14200,
+        8829,
+        255
+      ],
+      [
+        "automatic_large",
+        [
+          895,
+          233,
+          1411,
+          306
+        ],
+        [
+          1136,
+          237,
+          1528,
+          310
+        ],
+        65,
+        19308,
+        13201,
+        255
+      ]
+    ],
+    "alphas": [
+      "1809aad91b48c9c1000341f6e54c037d20dbaf7e625d65fb2e9c479375920005",
+      "93e15d13b031ff8d819accaaaddfabc0735255d95c262a1919d3501c545f2198",
+      "68f950281d091dbfcf0df5a19ad091f4eac0f9ec29e7affd6ab3aaac4ed97526",
+      "cb3c343ae9300aad4a7a7d25d4706d6f1db863a6bd7bf4536c9dfb1165072918",
+      "77d11c30aaecfc0360fa8182654f3d512ecd2a2b8e6620c98693c1ef3e0300bd",
+      "9e5c54164cf69c5bfd74a28452c4f13299427c9129834b7487a5bbf285a3b10b"
+    ],
+    "notes": "Six physical text rows. Four overlapping OCR HOLD records; Q137_49a7ab972b3d9fc7_RB_B is a substring of the SELECT TRANSMISSION header, not another independent title. Previous TRANSMISSION small replaced to restore gray-alpha hierarchy. No queue changes."
+  },
+  "repository_proofs": {
+    "b137": "localization/graphics/role_B/20261009-B320-Q137-P0-SMALL-MODE-HIERARCHY/B320_CONTROLLER_SELF_QA_FINAL.json",
+    "c137": "localization/graphics/role_C/20261012-C2-Q137-P0-SIX-REGION-FIRST-INDEPENDENT/C2_Q137_P0_SIX_REGION_INDEPENDENT_QA.json"
+  },
+  "output_sha256": "9afcfb3782fff137508e85d19e73df4f6e104c0209d927ecd3124e5f452a06b8",
+  "bytes": 8388736,
+  "header_preserved": true,
+  "format": "BGRA32 mip1",
+  "algorithm": "No new glyphs. Isolated existing transparent Korean glyph coverage only; downscale where needed by exact integer premultiplied area, nearest aspect ratio width. Center inside actual source ink with >=3 px edges.",
+  "cells": [
+    {
+      "id": "select_transmission",
+      "en": "SELECT TRANSMISSION",
+      "ko": "변속 방식을 선택하세요",
+      "source_bbox": [
+        5,
+        67,
+        867,
+        130
+      ],
+      "source_alpha_sha256": "1809aad91b48c9c1000341f6e54c037d20dbaf7e625d65fb2e9c479375920005",
+      "source_ink_count": 29383,
+      "source_rgba_sha256": "1b4317e38c94c5e0f27e57a148da5209abaf01846919338d62c323f9579be29a",
+      "donor_bbox": [
+        168,
+        71,
+        704,
+        126
+      ],
+      "donor_ink_count": 14813,
+      "donor_rgba_sha256": "0309d5e6517d5490589cf18f6a10a853d37657d1be16894fda98fe9487d46311",
+      "donor_ink_outside_true_source_box": 0,
+      "final_ink_outside_true_source_box": 0,
+      "final_bbox": [
+        168,
+        71,
+        704,
+        126
+      ],
+      "margins_ltrb": [
+        163,
+        4,
+        163,
+        4
+      ],
+      "final_ink_count": 14813,
+      "alpha_peak": 255,
+      "final_rgba_sha256": "42d311e7f4498eb7edcab0389de74ce74e52df07b069ea913a06c447f9fdf36f"
+    },
+    {
+      "id": "transmission_small",
+      "en": "TRANSMISSION",
+      "ko": "변속기 유형 선택",
+      "source_bbox": [
+        1288,
+        96,
+        1569,
+        128
+      ],
+      "source_alpha_sha256": "93e15d13b031ff8d819accaaaddfabc0735255d95c262a1919d3501c545f2198",
+      "source_ink_count": 5472,
+      "source_rgba_sha256": "667f6c4cb94842c95fcc732b874a6056ea901f2f9ee25c74b4d26bf02770b4d7",
+      "donor_bbox": [
+        1340,
+        99,
+        1516,
+        125
+      ],
+      "donor_ink_count": 2471,
+      "donor_rgba_sha256": "11626ffc506d623a0ab31ce4225ddbd1fb27836c21f6b6faa906078a030292ea",
+      "donor_ink_outside_true_source_box": 0,
+      "final_ink_outside_true_source_box": 0,
+      "final_bbox": [
+        1340,
+        99,
+        1516,
+        125
+      ],
+      "margins_ltrb": [
+        52,
+        3,
+        53,
+        3
+      ],
+      "final_ink_count": 2471,
+      "alpha_peak": 170,
+      "final_rgba_sha256": "50ec058dc72a316d725b7d5e9c5933711406a4cf49ce64db1f6efacdd8d7449f"
+    },
+    {
+      "id": "manual_small",
+      "en": "MANUAL",
+      "ko": "수동 변속",
+      "source_bbox": [
+        14,
+        148,
+        339,
+        210
+      ],
+      "source_alpha_sha256": "68f950281d091dbfcf0df5a19ad091f4eac0f9ec29e7affd6ab3aaac4ed97526",
+      "source_ink_count": 10860,
+      "source_rgba_sha256": "2f9549bf23fa21a37165f82218780a9bb2436496af20b6b1e1dd7111158a3712",
+      "donor_bbox": [
+        74,
+        152,
+        279,
+        206
+      ],
+      "donor_ink_count": 5621,
+      "donor_rgba_sha256": "c04f3fb0b94a0a65588c988af00b471f92b77c1e43b7e0beed536dd02ce32af6",
+      "donor_ink_outside_true_source_box": 0,
+      "final_ink_outside_true_source_box": 0,
+      "final_bbox": [
+        74,
+        152,
+        279,
+        206
+      ],
+      "margins_ltrb": [
+        60,
+        4,
+        60,
+        4
+      ],
+      "final_ink_count": 5621,
+      "alpha_peak": 170,
+      "final_rgba_sha256": "8b26256b272fad6a8aa99973be70bce145d961bd4702c1a6ef6ce7c4fb11aaeb"
+    },
+    {
+      "id": "automatic_small",
+      "en": "AUTOMATIC",
+      "ko": "자동 변속",
+      "source_bbox": [
+        822,
+        147,
+        1269,
+        210
+      ],
+      "source_alpha_sha256": "cb3c343ae9300aad4a7a7d25d4706d6f1db863a6bd7bf4536c9dfb1165072918",
+      "source_ink_count": 14742,
+      "source_rgba_sha256": "8063b5dee8ba279ce9f8298ccbafeec178bbf701bc886a5a3c38ea760c6b10cd",
+      "donor_bbox": [
+        982,
+        151,
+        1216,
+        212
+      ],
+      "donor_ink_count": 7262,
+      "donor_rgba_sha256": "b6ee8bc267feb921798771fad9499ce8dd6781df72c2444f79e1114a2f3e9012",
+      "donor_ink_outside_true_source_box": 77,
+      "final_ink_outside_true_source_box": 0,
+      "final_bbox": [
+        942,
+        151,
+        1149,
+        205
+      ],
+      "margins_ltrb": [
+        120,
+        4,
+        120,
+        5
+      ],
+      "final_ink_count": 6458,
+      "alpha_peak": 170,
+      "final_rgba_sha256": "c0a8b39d03ffe4e905ddc5df651daab5dd7b611666829af39e8dcfec756346de"
+    },
+    {
+      "id": "manual_large",
+      "en": "MANUAL",
+      "ko": "수동 변속",
+      "source_bbox": [
+        17,
+        235,
+        397,
+        306
+      ],
+      "source_alpha_sha256": "77d11c30aaecfc0360fa8182654f3d512ecd2a2b8e6620c98693c1ef3e0300bd",
+      "source_ink_count": 14200,
+      "source_rgba_sha256": "d626310def7b35b5cf7808a6c669e9b8bc8562c46f58d9d4d0bbc9a89bf44691",
+      "donor_bbox": [
+        74,
+        239,
+        324,
+        311
+      ],
+      "donor_ink_count": 8829,
+      "donor_rgba_sha256": "d71dff5f407e820acbef9aa3f9ce808a1e615478b3996748cdfc62f6b509aaee",
+      "donor_ink_outside_true_source_box": 452,
+      "final_ink_outside_true_source_box": 0,
+      "final_bbox": [
+        94,
+        238,
+        320,
+        303
+      ],
+      "margins_ltrb": [
+        77,
+        3,
+        77,
+        3
+      ],
+      "final_ink_count": 8070,
+      "alpha_peak": 255,
+      "final_rgba_sha256": "2558f8cb7b7f757b3d11d71beba4a3760ce18ac17f857a020ec60e3abc88c428"
+    },
+    {
+      "id": "automatic_large",
+      "en": "AUTOMATIC",
+      "ko": "자동 변속 모드",
+      "source_bbox": [
+        895,
+        233,
+        1411,
+        306
+      ],
+      "source_alpha_sha256": "9e5c54164cf69c5bfd74a28452c4f13299427c9129834b7487a5bbf285a3b10b",
+      "source_ink_count": 19308,
+      "source_rgba_sha256": "0dce7839b2127d7e62c10c6b94f0b1c29017e634cf4e5caeeb91c472ebb5e287",
+      "donor_bbox": [
+        1136,
+        237,
+        1528,
+        310
+      ],
+      "donor_ink_count": 13201,
+      "donor_rgba_sha256": "0b5173848ef32484968814b0b3bfe4ea998bb7f2c3e6fc7d18ff64ca833008a5",
+      "donor_ink_outside_true_source_box": 4100,
+      "final_ink_outside_true_source_box": 0,
+      "final_bbox": [
+        978,
+        237,
+        1327,
+        302
+      ],
+      "margins_ltrb": [
+        83,
+        4,
+        84,
+        4
+      ],
+      "final_ink_count": 11813,
+      "alpha_peak": 255,
+      "final_rgba_sha256": "cb38bbe2ccec31858cfa2044d9973539bb9ce8141cd6007f6c702aa1994270a5"
+    }
+  ],
+  "guards": {
+    "carbon_panel_AT_badge_and_entire_lower_atlas": {
+      "box": [
+        0,
+        312,
+        2048,
+        1024
+      ],
+      "pixels": 1458176,
+      "visible": 1130961,
+      "prior_and_final_rgba_sha256": "1806d03af367e8be569adb1ce05300a1accae5c7f47ff0e4ce431d7a7d10edb5",
+      "changed_vs_prior": 0,
+      "changed_vs_source": 0
+    },
+    "double_chevron": {
+      "box": [
+        1778,
+        50,
+        2048,
+        200
+      ],
+      "pixels": 40500,
+      "visible": 1656,
+      "prior_and_final_rgba_sha256": "fbf17a291dd7d985f0af5984a9cdf362ebbe69070c6211204f838adbf28c1483",
+      "changed_vs_prior": 0,
+      "changed_vs_source": 0
+    }
+  },
+  "diagnostics": {
+    "old_panel_damage_px": 2516
+  },
+  "scoped_area": 176257,
+  "protected_area": 1920895,
+  "changed_vs_prior": 101079,
+  "changed_outside_vs_prior": 0,
+  "changed_alpha_outside_vs_prior": 0,
+  "changed_outside_vs_source": 0,
+  "clean_outside_vs_source": 0,
+  "archive_hold_ids": [
+    "Q137_64b521c49c33d01a",
+    "Q137_49a7ab972b3d9fc7_RB_B",
+    "Q137_61bbbac3283b424a",
+    "Q137_618cd44e3fcb990b"
+  ],
+  "queue_updated": false,
+  "PNG_rows": "GRAY top to bottom: original, scoped source clean, previous run, new stored DDS",
+  "files": {
+    "clean.png": "0c3ad9a419fd816918ee2a340408a7ffcd0aafb60267e356f7a660138e832f21",
+    "final.png": "a35dffefd1a97f4b1799389c66fc2c3068c19927fb061ba1015afbf953104ba4",
+    "gray/transmission_100.png": "49fc5bf656260ef97afe95844f93e3d775793aaa4553de829e541f53ba30ac50",
+    "gray/transmission_50.png": "6563962065f9afa3002be1e75f42af86cea177d75ebd7e16b296a5ae527a792f",
+    "gray/transmission_75.png": "49953a66904da7b1a0b4947d8c6e2cd1a12ae7ebed629b15c63fc0e18bdf89e9",
+    "masks/changes.png": "2cf6678782ecbbf15663a3dda1c66062074932ba86a16b2cd577edd8ddde52f3",
+    "masks/final_alpha.png": "77b906b8b3e618f31a207f862e8bd5ca18b7d8e061a7c2604effd3ea14da8892",
+    "masks/restrictions.png": "63b12383373d795e9472acbae68815920b7606ac65a1ac1e953f132608dc567e",
+    "masks/source_alpha.png": "35d6b8fe7bce422d6cef76b724097226a5d3c1c1534bc109abeca2a82d94d3d3",
+    "prior.png": "f43c048e02f6d2df2f3f5e91efb37a747f2d2f77cff593975cd9f70085e1c7b8",
+    "source.png": "87535cdd8a265df956ea72f7c45625cd65d97e4358c1efc7a6ddad31f130112b"
+  },
+  "runtime": "UNTESTED",
+  "user_retest": "OPEN",
+  "release_approved": false
+}
