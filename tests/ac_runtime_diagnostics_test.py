@@ -18,6 +18,7 @@ def release(dll,sha):
     for text in (sha[:12],"event=begin build=","route=%s","D3D_INIT_FAILED",
                  "KN5_NO_EXTERIOR_BODY","KN5_VISUAL_UNSUPPORTED_PNG","SKIN_UNMATCHED",
                  "CPU_READY","GPU_FAILED","GPU_READY","PRIVATE_STAGE_COMPLETE",
+                 "VR_START65","VR_GOAL",
                  "CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","KN5_RANGE_READ_FAILED",
                  "KN5_MEMORY_BUDGET_USED_","KN5_D3D9_OUT_OF_VIDEO_MEMORY",
                  "owner=%s menuVariant=%d assetSlot=%d match=%d"):

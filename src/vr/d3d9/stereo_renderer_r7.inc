@@ -34,6 +34,7 @@
 #include "vr/state/state_block_tracker.hpp"
 #include "vr/d3d9/direct_gpu_hold_policy.hpp"
 #include "../game/dino_external_d3d9.hpp"
+#include "../game/ac_scene_owner.hpp"
 
 // True-stereo D3D9 renderer.
 //
@@ -2062,6 +2063,9 @@ namespace OutRunVRStereo
         OutRunVRRenderer::LatchedStereoFrame R7StagedVehicleStereo{};
         UINT R7StagedVehicleTargets=0;
         OutRunVR::DinoSidecar::IsolatedVehicleKey R7NativeCompletedVehicle{};
+        // Belongs to the successful private Clear, not an asset probe. Only
+        // used under the same Present/boundary/generation as the replay.
+        OutRunVR::DinoSidecar::AcSceneWitness R7AcSeedOwner{};
         OutRunVR::DinoSidecar::ExternalVehicleStageInput R7NativePublicationInput{};
         OutRunVR::DinoSidecar::NativeVehicleStageRaster R7NativePublicationRaster{};
         bool R7VehicleStageInFlight=false;
@@ -2546,19 +2550,21 @@ namespace OutRunVRStereo
 
         // A successful seed is ONLY the initial clear, not the current scene
         // depth or a publication receipt. Later world draws must be replayed.
-        bool R7NativeAssetsSeedReady(IDirect3DDevice9* device) noexcept
+        bool R7NativeAssetsSeedReady(IDirect3DDevice9* device,
+            OutRunVR::DinoSidecar::AcSceneWitness* stamp=nullptr) noexcept
         {
             using namespace OutRunVR::DinoSidecar;
-            if(!IsGameDevice(device)||!Game::current_mode||
-                *Game::current_mode!=GameState::STATE_GAME||
+            const bool ac=AcStereoMode();
+            const auto phase=VehicleScenePhase(ac);
+            if(!IsGameDevice(device)||phase==AcSceneWitness::Phase::Closed||
                 !Settings::VREnabled||!Settings::VRStereo||!Settings::VRQuestCockpitV2Enabled||
                 !HostDirectTransportReady()||
                 !NativeVehicleModelEdgesReady.load(std::memory_order_acquire)||
                 !NativeVehiclePmtConsumerReady.load(std::memory_order_acquire))return false;
             const auto* player=Game::pl_car();
             const auto* camera=Game::camera();
-            const bool ac=AcStereoMode();
             if(!player||!camera||!AcView(ac,camera->cam_mode_34A))return false;
+            const auto owner=ac?AcSceneWitness::Capture(phase,player,camera):AcSceneWitness{};
             const auto id=AcModel(ac,player->car_kind_11,player->car_id_10);
             if(id>=30u||(ac&&(!AcSelected(id,player->car_kind_11,
                 Settings::VRExternalFerrariTestCarId.get())||Settings::VRF50ExternalModel)))return false;
@@ -2572,8 +2578,12 @@ namespace OutRunVRStereo
             const auto telemetry=SanitizeDashboardTelemetry(player->field_1F8,player->dword20C,player->cur_gear_208);
             // KN5 owns the entire cockpit. A previously loaded dashboard
             // must neither certify nor block this independent body.
-            if(body.UsesKn5Cockpit())
-                return body.Kn5DashboardReady(telemetry)&&body.AllowIsolatedCandidateSeed(PresentEpoch);
+            if(body.UsesKn5Cockpit()){
+                if(!body.Kn5DashboardReady(telemetry)||!body.AllowIsolatedCandidateSeed(PresentEpoch))
+                    return false;
+                if(stamp)*stamp=owner;
+                return true;
+            }
             const bool dashboardReady=dash.ReadyForCandidateSeed(device,FerrariModelSlot::GenericId,id);
             const unsigned needles=body.DashboardNeedleCoverage()|
                 (dashboardReady?dash.DashboardNeedleCoverage():0u);
@@ -2601,8 +2611,9 @@ namespace OutRunVRStereo
             auto sameFrame=[&](){return PresentEpoch==epoch&&R7CandidateBoundarySerial==boundary;};
             // Native readiness can query GPU resources. A callback may
             // already have seeded a successor before this attempt starts.
+            OutRunVR::DinoSidecar::AcSceneWitness acSeed{};
             if(!Settings::VRExternalFerrariNativeCallbackReplacement||
-                !Settings::VRDirectGpuOnly||!GameplayActive()||!R7NativeAssetsSeedReady(device)||
+                !Settings::VRDirectGpuOnly||!GameplayActive()||!R7NativeAssetsSeedReady(device,&acSeed)||
                 !sameFrame()||R7CandidateResetInFlight||ExternalAtomicCandidates.sceneTransferInFlight||
                 ExternalAtomicAllocationAttemptEpoch==epoch)
                 return R7CandidateSeedResult::Unavailable;
@@ -2680,6 +2691,7 @@ namespace OutRunVRStereo
                 if(!sameFrame()||ExternalAtomicCandidates.generation!=generation||
                     !ownershipCurrent())return cleanDecline();
                 ++R7AuxiliaryContentSerial;
+                R7AcSeedOwner=acSeed;
                 ExternalAtomicReplayEpoch=epoch;
             }
             if(result==R7CandidateSeedResult::DirtyRestore){
@@ -15878,8 +15890,16 @@ const auto deadline=GetTickCount64()+1;
         if(!stereo.valid||stereo.poseSequence!=input.pose||
             !MatrixFinite(input.world)||!MatrixFinite(input.centerView)||
             !MatrixFinite(input.centerProjection))return false;
-        if(input.acCamera==0||input.acCamera==2){
-            // Match ordinary R7 world geometry, NOT the cockpit eye latch.
+        // The seat producer is GAME-only, even for camera 1. Match the
+        // non-sky world fallback in START65/GOAL instead of requiring a
+        // native seat that cannot exist. A cached seat from earlier in
+        // this same Present conflicts with that world basis: keep stock.
+        using Phase=AcSceneWitness::Phase;
+        const bool transition=input.acScene.phase==Phase::Start||input.acScene.phase==Phase::Goal;
+        if(transition&&(input.acCamera<0||input.acCamera>2||input.acScene.mode!=input.acCamera))
+            return false;
+        if(transition||input.acCamera==0||input.acCamera==2){
+            if(GetQuestNativeEyePairForPresent(stereo.poseSequence))return false;
             // Snapshot once so a stale head pose cannot mix two eye owners.
             const auto* head=GetQuestHeadInverseForPresent(stereo.poseSequence);
             if(!head||!MatrixFinite(*head))return false;
@@ -16477,6 +16497,8 @@ const auto deadline=GetTickCount64()+1;
             R7NativeStageInputMatches(prepared,input)&&stereo.poseSequence==input.pose&&
             R7TransportStereoCurrent(stereo);};
         if(!NativeVehicleReplacementBackendReady()||!IsGameDevice(device)||
+            !R7AcSeedOwner.Same(input.acScene)||
+            ((input.acCamera==-1)!=(input.acScene.phase==AcSceneWitness::Phase::Closed))||
             !TrackedDepthStencil||!R7RetainedMainDepthPair()||
             ExternalAtomicCandidates.provenLiveDepth[0]!=TrackedDepthStencil||
             ExternalAtomicCandidates.device!=device||!prepared.nativeCurrent||!prepared.publishCurrent||

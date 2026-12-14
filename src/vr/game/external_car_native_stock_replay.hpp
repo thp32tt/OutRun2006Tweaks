@@ -216,6 +216,25 @@ struct NativeAuxiliaryDrawIdentity {
 // Per-native-leaf value receipt, with no borrowed COM state. Both mesh
 // phases must use the same camera and private raster rectangle even when
 // intervening native auxiliary passes change the live viewport/scissor.
+// Local render evidence only. Capture actual event identities, not the
+// camera's small mode alone. A later event can reuse that same mode, lane
+// or model. Raw addresses are compared only, never retained for dereference.
+struct AcSceneWitness {
+    enum class Phase { Closed, Start, Race, Goal };
+    Phase phase=Phase::Closed;
+    std::uintptr_t player=0,camera=0;
+    int mode=-1,model=-1;
+    bool Same(const AcSceneWitness& other) const noexcept {
+        return phase==other.phase&&player==other.player&&camera==other.camera&&
+            mode==other.mode&&model==other.model;
+    }
+    template<class Car,class Cam>
+    static AcSceneWitness Capture(Phase p,const Car* car,const Cam* view) noexcept {
+        if(p==Phase::Closed||!car||!view)return {};
+        return {p,reinterpret_cast<std::uintptr_t>(car),reinterpret_cast<std::uintptr_t>(view),
+                static_cast<int>(view->cam_mode_34A),static_cast<int>(car->car_kind_11)};
+    }
+};
 struct ExternalVehicleStageInput;
 struct NativeVehicleStageRaster {
     // Freeze the native input before the first stock body omission.
@@ -227,6 +246,8 @@ struct NativeVehicleStageRaster {
     bool (*publishCurrent)(const ExternalVehicleStageInput&) noexcept=nullptr;
     unsigned slot=0,carId=0;
     int acCamera=-1;
+    AcSceneWitness acScene{};
+    bool acAlternate=false;
     float speedKph=0.f,rpm=0.f;
     std::uint32_t gear=0;
     bool dashboardValid=false;
@@ -251,6 +272,7 @@ struct NativeVehicleStageRaster {
         saved.nativeFrame=input.nativeFrame;saved.pose=input.pose;saved.player=input.player;
         saved.nativeCurrent=input.nativeCurrent;saved.publishCurrent=input.publishCurrent;
         saved.slot=static_cast<unsigned>(input.slot);saved.carId=input.carId;saved.acCamera=input.acCamera;
+        saved.acScene=input.acScene;saved.acAlternate=input.acAlternate;
         saved.speedKph=input.dashboard.speedKph;saved.rpm=input.dashboard.rpm;
         saved.gear=input.dashboard.gear;saved.dashboardValid=input.dashboard.valid;
         saved.includeDashboard=input.includeDashboard;saved.inputCaptured=true;
@@ -262,6 +284,7 @@ struct NativeVehicleStageRaster {
             dashboardGeneration==input.dashboardGeneration&&nativeFrame==input.nativeFrame&&
             pose==input.pose&&player==input.player&&nativeCurrent==input.nativeCurrent&&
             publishCurrent==input.publishCurrent&&slot==static_cast<unsigned>(input.slot)&&carId==input.carId&&
+            acScene.Same(input.acScene)&&acAlternate==input.acAlternate&&
             acCamera==input.acCamera&&includeDashboard==input.includeDashboard&&dashboardValid==input.dashboard.valid&&gear==input.dashboard.gear&&
             !std::memcmp(&speedKph,&input.dashboard.speedKph,sizeof(float))&&
             !std::memcmp(&rpm,&input.dashboard.rpm,sizeof(float))&&

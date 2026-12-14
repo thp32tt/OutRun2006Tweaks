@@ -328,7 +328,7 @@ OutRunVRRenderer::LatchedStereoFrame FrameStereoMetadata;
 using NativeEyeMatrices=float[2][16];
 NativeEyeMatrices nativeEyes{};
 bool nativeEyesAvailable=true;
-D3DMATRIX acHead{};
+D3DMATRIX acHead{};bool expectAcWorld=false;
 bool acHeadValid=true;
 const D3DMATRIX* GetQuestHeadInverseForPresent(std::uint32_t pose){
     return acHeadValid&&pose==FrameStereoPoseSequence?&acHead:nullptr;
@@ -643,7 +643,9 @@ gpu_stub=r'''
         GpuDrawResult DrawNativeScene(IDirect3DDevice9* d,const D3DMATRIX&,const D3DMATRIX& view,const D3DMATRIX& projection,const DashboardTelemetry&,unsigned,std::uint64_t,std::uint64_t,unsigned,const IsolatedEyeRaster* raster,IsolatedMeshPass phase=IsolatedMeshPass::All,const IsolatedMeshInterleave* between=nullptr,const IsolatedGlassRun* run=nullptr){
             GpuDrawResult r{};
             const bool right=d->rt==ExternalAtomicCandidates.eyes[1].color;
-            assert(view.m[3][0]==(right?0.06f:0.f));
+            if(expectAcWorld){
+                assert(view.m[3][0]==(right?-.03f:.03f)&&view.m[3][1]==3.f);
+            }else assert(view.m[3][0]==(right?0.06f:0.f));
             assert(projection.m[2][0]==(right?1.f:-1.f));
             if(phase==IsolatedMeshPass::GlassOnly)assert(d->vp.Width==800&&d->vp.MinZ==0&&d->scissor.right==800);
             const unsigned draws=run?run->count:phase==IsolatedMeshPass::All?count:
@@ -693,6 +695,7 @@ gpu_stub=r'''
 OutRunVR::DinoSidecar::IsolatedVehicleKey R7StagedVehicle{},R7NativeCompletedVehicle{};
 OutRunVRRenderer::LatchedStereoFrame R7StagedVehicleStereo{};
 UINT R7StagedVehicleTargets=0;
+OutRunVR::DinoSidecar::AcSceneWitness R7AcSeedOwner{};
 OutRunVR::DinoSidecar::ExternalVehicleStageInput R7NativePublicationInput{};
 OutRunVR::DinoSidecar::NativeVehicleStageRaster R7NativePublicationRaster{};
 '''
@@ -1028,6 +1031,7 @@ struct Fixture {
         slot.leftHandle=&output[0];slot.rightHandle=&output[1];
         auto& backup=DirectTransportSlots[1];backup.leftSurface=&reserveOutput[0];backup.rightSurface=&reserveOutput[1];
         backup.leftHandle=&reserveOutput[0];backup.rightHandle=&reserveOutput[1];backup.fence=&reserveEvent;
+        R7AcSeedOwner={};expectAcWorld=false;
         ExternalAtomicCandidates={};ExternalAtomicCandidates.device=&d;
         for(unsigned i=0;i<2;++i){
             ExternalAtomicCandidates.eyes[i]={&priv[i],&privZ[i]};
@@ -1462,6 +1466,70 @@ int main(){unsigned cases=0;
       acHeadValid=false;assert(!R7PrepareVehicleEyeTransforms(f.input,v,p));
       acHeadValid=true;f.input.acCamera=1;assert(!R7PrepareVehicleEyeTransforms(f.input,v,p));
       nativeEyesAvailable=true; }
+
+    // Same-Present/pose is insufficient: the live seed, native leaf, ordered
+    // paint/glass phases, HUD tail and transport need one AC scene identity.
+    // Real R7 admission, two-eye stage, copy and publish; D3D and GPU are spies.
+    {
+        using Phase=AcSceneWitness::Phase;
+        unsigned published=0,blocked=0,reserved=0,conflicts=0;
+        for(auto phase:{Phase::Start,Phase::Race,Phase::Goal})for(int cam:{0,1,2})
+        for(int fault=0;fault<10;++fault){
+            Fixture f;
+            f.input.acCamera=cam;nativeEyesAvailable=cam==1&&phase==Phase::Race;
+            expectAcWorld=!nativeEyesAvailable;acHead.m[3][1]=3.f;
+            f.input.acScene={phase,f.input.player,912,cam,2};
+            f.input.slot=FerrariModelSlot::GenericId;f.input.carId=7;
+            f.input.includeDashboard=false;f.input.dashboardGeneration=0;
+            R7AcSeedOwner=f.input.acScene;
+            FrameStereoMetadata.eyeOffset[0][0]=-.03f;
+            FrameStereoMetadata.eyeOffset[1][0]=.03f;
+            if(fault==1)R7AcSeedOwner.phase=phase==Phase::Start?Phase::Race:Phase::Start;
+            if(fault==2)++R7AcSeedOwner.camera;
+            if(fault==3)++R7AcSeedOwner.player;
+            if(fault==4)++R7AcSeedOwner.model;
+            if(fault==5)R7AcSeedOwner.mode=(cam+1)%3;
+            if(fault==6)R7AcSeedOwner={};
+            if(fault==9)nativeEyesAvailable=!nativeEyesAvailable;
+            auto result=f.OrderedNativeStage(34,+[](Fixture& scene,NativeVehicleStockReplay& receipt){
+                assert(receipt.opaqueStaged&&receipt.glassStaged&&rawCalls==6&&receipt.AuxiliaryTail());
+                OutRunVR::GameSemantic::auxSemantic=scene.input.acScene.phase==Phase::Goal?8u:2u;
+                assert(R7NativeOrderedMainScreenAllowed());
+                for(unsigned eye=0;eye<2;++eye){
+                    ScopedNativeAuxiliaryRasterShape shape({NativeAuxiliaryRasterKind::Primitive,{4,0,1}});
+                    auto& d=scene.d;
+                    d.rt=&scene.stock[eye];d.depth=&scene.stockZ[eye];
+                    auto ticket=R7CaptureNativeStockOmission();
+                    assert(ticket.owner==&receipt&&ticket.auxiliary);
+                    auto hud=[&](){d.rt->pixels=77+eye;return S_OK;};
+                    assert(R7ReplayInactiveEye(&d,eye,d.rt,d.depth,hud)==R7CandidateSeedResult::Seeded);
+                    ticket.serial=R7AuxiliaryContentSerial;d.rt->pixels=13+eye;
+                    R7CompleteNativeStockOmission(ticket,eye,S_OK);
+                }
+                scene.d.rt=&scene.stock[0];scene.d.depth=&scene.stockZ[0];
+                OutRunVR::GameSemantic::auxSemantic=0;
+            });
+            if((fault>=1&&fault<=6)||fault==9){
+                assert(result==IsolatedStageResult::Unavailable&&!rawCalls&&!copyCalls);
+                if(fault==9)++conflicts;else ++blocked;
+                f.LiveUnchanged();continue;
+            }
+            assert(result==IsolatedStageResult::Complete);
+            auto ticket=f.Queue();
+            assert(f.output[0].pixels==77&&f.output[1].pixels==78);
+            auto reserve=R7PrepareAtomicStockReserve(&f.d,ticket);
+            assert(ticket&&reserve&&R7SameTransportStereo(ticket.stereo,reserve.stereo));
+            if(fault==7)++R7NativePublicationInput.acScene.camera;
+            if(fault==8)R7NativePublicationInput.acAlternate=true;
+            assert(R7PublishAtomicPairOrStock(&f.d,ticket,reserve,7,0));
+            assert(f.slot.published==(!fault));
+            assert(DirectTransportSlots[reserve.index].published==(fault!=0));
+            if(fault)++reserved;else ++published;
+            f.Restored();
+        }
+        assert(published==9&&blocked==54&&reserved==18&&conflicts==9);
+        std::cout<<"AC_SCENE_R7_PAIR_PASS 9 ordered HUD pairs, 54 stale seeds, 18 stock reserves, 9 eye conflicts\n";
+    }
 
     // Exact original game source routes use the actual R30/R33 caller bodies,
     // exact typed producer proofs and metadata getters. Fast-world uses the
@@ -5443,6 +5511,7 @@ with tempfile.TemporaryDirectory() as temp:
     cpp=Path(temp)/"whole_draw.cpp";exe=Path(temp)/"whole_draw"
     cpp.write_text(r'''#include "../d3d9/internal_wvp_write.hpp"
 #include "external_car_texture_alias.hpp"
+#include "external_car_native_stock_replay.hpp"
 #include "external_car_pbr_constants.hpp"
 #include "external_car_draw_order.hpp"
 #include "external_car_ac_glass_face.hpp"

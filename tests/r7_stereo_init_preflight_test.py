@@ -1011,7 +1011,13 @@ namespace Settings { bool VRExternalFerrariNativeCallbackReplacement=true,VRDire
 bool GameplayActive(){return true;}
 bool seedAssetsReady=true;
 void (*onSeedAssetsReady)()=nullptr;
-bool R7NativeAssetsSeedReady(IDirect3DDevice9*) noexcept {if(onSeedAssetsReady)onSeedAssetsReady();return seedAssetsReady;}
+namespace OutRunVR::DinoSidecar {struct AcSceneWitness{unsigned model=0;};}
+OutRunVR::DinoSidecar::AcSceneWitness R7AcSeedOwner{};
+bool R7NativeAssetsSeedReady(IDirect3DDevice9*,OutRunVR::DinoSidecar::AcSceneWitness* stamp) noexcept {
+    stamp->model=12;
+    if(onSeedAssetsReady)onSeedAssetsReady();
+    return seedAssetsReady;
+}
 enum class R7CandidateSeedResult{Unavailable,Seeded,DirtyRestore};
 IDirect3DSurface9 left,right,color,rc;
 IDirect3DSurface9 *TrackedDepthStencil=&left,*RightEyeDepth=&right,
@@ -1081,9 +1087,10 @@ int main(){
         R7MarkDepthRetention(&left,0);
         seedResult=R7CandidateSeedResult::Unavailable;
         assert(R7BeginExternalAtomicResourceTransaction(&d,vp,0,0,1,0)==R7CandidateSeedResult::Unavailable);
-        assert(ExternalAtomicAllocationAttemptEpoch==0);
+        assert(ExternalAtomicAllocationAttemptEpoch==0&&!R7AcSeedOwner.model);
         seedResult=R7CandidateSeedResult::Seeded;
         assert(R7BeginExternalAtomicResourceTransaction(&d,vp,0,0,1,0)==R7CandidateSeedResult::Seeded);
+        assert(R7AcSeedOwner.model==12);
         assert(R7BeginExternalAtomicResourceTransaction(&d,vp,0,0,1,0)==R7CandidateSeedResult::Unavailable);
         ++PresentEpoch;ExternalAtomicReplayEpoch=0;
         Settings::VRDirectGpuOnly=false;
@@ -1329,11 +1336,13 @@ int main(){
             ++PresentEpoch;ExternalAtomicReplayEpoch=ExternalAtomicAllocationAttemptEpoch=PresentEpoch;
             R7AuxiliaryContentSerial=77;
         }:nullptr;
+        R7AcSeedOwner.model=24;
         const auto before=ExternalAtomicCandidates.generation,clears=std::uint64_t(ExternalAtomicCandidates.sharedClears);
         const auto rasters=rasterCalls;
         assert(R7BeginExternalAtomicResourceTransaction(&d,vp,3,0,1,0)==R7CandidateSeedResult::Unavailable);
         assert(ExternalAtomicReplayEpoch==PresentEpoch&&ExternalAtomicAllocationAttemptEpoch==PresentEpoch&&R7AuxiliaryContentSerial==77);
         assert(ExternalAtomicCandidates.generation==before&&ExternalAtomicCandidates.sharedClears==clears&&rasterCalls==rasters+unsigned(phase!=0));
+        assert(R7AcSeedOwner.model==24);
     }
     onSeedAssetsReady=nullptr;
     interruptRaster=0;seedResult=R7CandidateSeedResult::Seeded;

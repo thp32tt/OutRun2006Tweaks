@@ -13,6 +13,7 @@ struct AcMonoRaster final {
     CurrentFn sourceCurrent=nullptr;
     std::uintptr_t owner=0;
     int camera=-1;
+    AcSceneWitness scene{};
     bool preview=false;
     std::uint64_t epoch=0,generation=0;
     IDirect3DDevice9* device=nullptr;

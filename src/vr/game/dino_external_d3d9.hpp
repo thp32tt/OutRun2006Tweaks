@@ -147,12 +147,14 @@ struct IsolatedMeshInterleave {
 };
 struct ExternalVehicleStageInput {
     // Native center matrices from the prepared player ticket. R7 derives
-    // both eyes from its exact Quest eye-pair latch and the same pose FOV.
+    // both eyes from the matching world or seated latch and the same pose FOV.
     D3DMATRIX world{},centerView{},centerProjection{};
     DashboardTelemetry dashboard{};
     FerrariModelSlot slot=FerrariModelSlot::F50;
     unsigned char carId=255;
     int acCamera=-1; // -1: original cockpit-only path; 0,1,2: pinned manager camera
+    AcSceneWitness acScene{};
+    bool acAlternate=false;
     std::uint64_t nativeFrame=0,pose=0;
     std::uintptr_t player=0;
     // The future body-only native owner must validate the original ticket.

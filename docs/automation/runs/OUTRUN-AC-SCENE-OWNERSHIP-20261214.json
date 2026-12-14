@@ -1,0 +1,27 @@
+{
+  "TASK_ID": "OUTRUN-AC-SCENE-OWNERSHIP-20261214",
+  "branch": "vr-ac-scene-ownership-dec14",
+  "base": "f8f8481174a7db686578b5fe30b4392fe3a6cd1c",
+  "attempt": 1,
+  "lane": "AC manager whole-player KN5, desktop and R26+HUD only; no public Release",
+  "checkpoint": "C4_INTEGRATED_SOURCE",
+  "red": [
+    "The old R7 full-clear gate denied all six START-progress-65/GOAL camera cases even though GameplayActive and the native player path admit both phases.",
+    "A GAME-only Quest seat cannot feed START/GOAL camera 1. A pre-resolved seat from the same Present could also silently disagree with the vehicle world basis.",
+    "Desktop layout re-entry could replace the camera object with another of the same mode or advance the phase before the owner was captured."
+  ],
+  "changes": [
+    "Limit new managed scenes to START progress 65 and GOAL. Bind the same phase, player, camera identity, camera mode and physical model across Clear, callback, ordered stereo draw and publication. Check normal versus steady alternate visibility, including opacity and all four timer bytes. Keep stock on conflict.",
+    "Match the existing non-sky world head/local-eye fallback outside GAME camera 1. Reject a conflicting cached seat and retain GAME camera 1 and OVC native-eye requirements. No change to host, eye producer, projection policy, Theater or sky.",
+    "Keep selector preview independent. Stamp the 2D player callback before layout and reject subsequent owner changes. Diagnostic VR_START65/VR_GOAL indicate eligibility only, never display proof.",
+    "Add prior f8f84811 as an exact receipt-bound migration, not as stock. Check previous backup, mixed pairs, missing files, interrupted updates, logging and restore in Windows tests."
+  ],
+  "local": [
+    "Real source gates + producer, simulated data: 9 scene/camera combinations; 212 denials, 117 live revocations. Production seat getter, head and pair latch: 8 world + 1 seated pairs, 24 invalidations. 18 desktop pre-asset revocations; 1440 callback/preview rows. Portable UBSan passed.",
+    "Production R7 with mock D3D/GPU: 9 ordered HUD pairs, 54 stale seeds, 18 stock reserves, 9 eye conflicts; existing 1233 stage/transport cases, 69 captured whole mesh and KN5 draw regressions passed.",
+    "Verified nested DLL/host hashes and full ZIP identity for all four preceding managers. Models, game binaries and logs were not committed."
+  ],
+  "ci": "Require exact push SHA, Win32 scene tests, manager restore/rollback, Linux R7 coverage, Build, preview and AC portable ZIP. Read back the artifact and both embedded payloads.",
+  "RUNTIME_VALIDATION": "UNTESTED",
+  "nextAction": "In an isolated test copy, use the same authorized local F50 and menu 02. Compare 2D and VR: START65 to GAME to GOAL, normal and cockpit cameras, hidden bumper, fade, glass and both HUD eyes. Keep the stock comparison. No claim of in-game, original F50 or headset validation."
+}

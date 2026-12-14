@@ -25,7 +25,11 @@ PREVIOUS=[
     # 2b93fd4077e88661a16eb31a2bdcf28cf37123d5898766c10fd1e79cfedaa772
     ('22233dda930f93e3af0db7a39fd659779202dbc0',
      '91f65020fab3528de73e335ade54d93b7343bf4aa9ad991f01619fe0cabf63b5',
-     '205145cd08088c6f36459ebc48bb4e0df0e9e51e78537fb0144b31d51b1b1f2f')]
+     '205145cd08088c6f36459ebc48bb4e0df0e9e51e78537fb0144b31d51b1b1f2f'),
+    # 15952cc1ef32daf2a5e74d4c831e216e97c5d0cf9e5e1f2cd8169cd79bf171d6
+    ('f8f8481174a7db686578b5fe30b4392fe3a6cd1c',
+     '9e5ae55bdfe44669f6ee3f12357f9da0661cddaac8c237e9cb4ed8ab45d6ed47',
+     '39ba98d7324a7686443b1ed54cc43b26fac91a56983188812c3b38be5eced761')]
 ACCEPTED=[
     # v0.03 unmodified
     ('5d3c4fa550f3589323d1bddf65f475915f97b1bcdd3904ba50df865e002b7443',
@@ -48,7 +52,8 @@ def build(a):
     if a.fixture:
         previous=[(PREVIOUS[0][0],digest(b'previous fixture dll'),digest(b'previous fixture host')),
                   (PREVIOUS[1][0],digest(b'large fixture dll'),digest(b'large fixture host')),
-                  (PREVIOUS[2][0],digest(b'physical fixture dll'),digest(b'physical fixture host'))]
+                  (PREVIOUS[2][0],digest(b'physical fixture dll'),digest(b'physical fixture host')),
+                  (PREVIOUS[3][0],digest(b'visual fixture dll'),digest(b'visual fixture host'))]
         retail=digest((a.fixture/GAME).read_bytes())
         if retail==RETAIL: raise ValueError('never use a retail EXE as a fixture')
         approved=[tuple(digest((a.fixture/n).read_bytes()) for n in (DLL,HOST))]

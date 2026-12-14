@@ -582,6 +582,7 @@ public:
 OrderedGpu& GlobalGpu(){static OrderedGpu body{SidecarRole::Vehicle};return body;}
 OrderedGpu& GlobalDashboardGpu(){static OrderedGpu dashboard{SidecarRole::DashboardOverlay};return dashboard;}
 }
+OutRunVR::DinoSidecar::AcSceneWitness R7AcSeedOwner{};
 OutRunVR::DinoSidecar::ExternalVehicleStageInput R7NativePublicationInput{};
 OutRunVR::DinoSidecar::NativeVehicleStageRaster R7NativePublicationRaster{};
 '''+eye_proof+resource_current+stage

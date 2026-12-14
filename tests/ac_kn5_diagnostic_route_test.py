@@ -15,9 +15,43 @@ print("AC_KN5_SOURCE_DIAGNOSTIC_ROUTE_PASS")
 # separate OVC even when a previous race left one ready in memory.
 import subprocess
 import tempfile
+import sys
+
+def exercise(label, body):
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(tmp) / (label + '.cpp')
+        source.write_text(body,encoding='utf-8')
+        if sys.platform == 'win32':
+            exe = Path(tmp) / (label + '.exe')
+            subprocess.run(['cl.exe','/nologo','/std:c++17','/utf-8','/EHsc','/W4','/O2',
+                            '/DWIN32_LEAN_AND_MEAN','/DNOMINMAX','/I'+str(game),'/I'+str(root/'src'),
+                            str(source),'/Fe:'+str(exe)],cwd=tmp,check=True)
+        else:
+            exe = Path(tmp) / label
+            subprocess.run(['g++','-std=c++17','-O2','-Wall','-Wextra','-Werror','-pedantic',
+                            '-I',str(game),'-I',str(root/'src'),str(source),'-o',str(exe)],check=True)
+        subprocess.run([str(exe)],check=True,cwd=tmp)
+
+# Compile the shared presentation owner and native state IDs, not an invented
+# mono/stereo policy. Only the game's pointers, hardware and hook APIs are fake.
+abi = (root/'src/game.hpp').read_text(encoding='utf-8')
+addrs = (root/'src/game_addrs.hpp').read_text(encoding='utf-8')
+states = abi[abi.index('enum GameState\n'):abi.index('enum GameStage : int')]
+present = addrs[addrs.index('inline bool is_vr_gameplay_presentation('):addrs.index('inline const char* StageNames[]')]
+scene_globals = states + r'''
+namespace Game {
+GameState mode=STATE_GAME,*current_mode=&mode;
+int progress=65,*game_start_progress_code=&progress;
+''' + present + r'''
+}
+#include "ac_scene_owner.hpp"
+#ifdef _WIN32
+static_assert(sizeof(void*)==4,"run with vcvars32");
+#endif
+'''
 game = root / 'src/vr/game'
-gpu = (game / 'dino_external_d3d9.hpp').read_text()
-r7 = (root / 'src/vr/d3d9/stereo_renderer_r7.inc').read_text()
+gpu = (game / 'dino_external_d3d9.hpp').read_text(encoding='utf-8')
+r7 = (root / 'src/vr/d3d9/stereo_renderer_r7.inc').read_text(encoding='utf-8')
 seed = r7[r7.index("        bool R7NativeAssetsSeedReady("):r7.index("        R7CandidateSeedResult R7BeginExternalAtomicResourceTransaction(")]
 assert 'body.UsesKn5Cockpit()' in seed, 'pre-seed still requires overlay for all cars'
 assert seed.index('body.UsesKn5Cockpit()') < seed.index('dash.ReadyForCandidateSeed(')
@@ -30,32 +64,66 @@ assert 'dashboardLatch.Capture(' in hook and 'ticket.nativeFrame,ticket.original
 assert 'input.dashboard,0,input.nativeFrame,input.pose,0,&raster,' in r7
 ticket = hook[hook.index('        const bool kn5Cockpit=GlobalGpu().UsesKn5Cockpit();'):hook.index('        ExternalVehicleStageInput input{};')]
 policy = gpu[gpu.index('    bool UsesKn5Cockpit()'):gpu.index('    const char* LastLoadFailureName()')]
+publication=hook[hook.index('    static bool NativePublicationTicketCurrent('):hook.index('    static bool NativeReplacementTicketCurrent(')]
+prepare=hook[hook.index('        const bool ac=OutRunVR::DinoSidecar::AcStereoMode();',hook.index('    static F50ExternalDrawTicket PrepareF50External(')):hook.index('        const unsigned char carId=OutRunVR::DinoSidecar::AcModel(')]
+warm_gate=warmup[warmup.index('            if(std::strcmp(reason,'):warmup.index('                const auto carId=AcModel(')]
+stage_input=gpu[gpu.index('struct ExternalVehicleStageInput {'):gpu.index('struct GpuDrawResult final')]
 cpp = r'''
 #include "external_car_dashboard.hpp"
 #include "external_car_selection.hpp"
 #include "ac_view_policy.hpp"
 bool allViews=false;
-bool AcStereoMode() noexcept{return allViews;}
+
 #include <cassert>
 #include <atomic>
 #include <iostream>
 using namespace OutRunVR::DinoSidecar;
 enum class FerrariModelSlot {F50,GenericId};
 using IDirect3DDevice9=int;
+''' + scene_globals + r'''
 namespace Game {
-enum GameState {STATE_GAME};
-int mode=STATE_GAME,*current_mode=&mode;
-struct Player {unsigned char car_id_10=2;int car_kind_11=2;float field_1F8=120.f;unsigned dword20C=5000,cur_gear_208=0;} player;
-struct Camera {int cam_mode_34A=1;} cam;
-Player* pl_car(){return &player;}
-Camera* camera(){return &cam;}
+struct Player {unsigned char car_id_10=2;int car_kind_11=2;float field_1F8=120.f;unsigned dword20C=5000,cur_gear_208=0;
+    unsigned flags_4=0x4000;float dwordE9C=1.f;unsigned short wordEA0=0;unsigned char gapEA2[2]{};
+} player,other,*car=&player;
+struct Camera {int cam_mode_34A=1;} cam,otherCamera,*view=&cam;
+unsigned reads=0;
+Player* pl_car(){++reads;return car;}
+Camera* camera(){++reads;return view;}
 }
-using Game::GameState;
 namespace Settings {
-bool VREnabled=true,VRStereo=true,VRQuestCockpitV2Enabled=true,VRF50ExternalModel=false,VRExternalFerrariTest=true;
+bool VREnabled=true,VRStereo=true,VRQuestCockpitV2Enabled=true,VRExternalFerrariTest=true;
+bool VRExternalFerrariNativeCallbackReplacement=true;
+struct Legacy {bool value=false;operator bool()const{return value;}bool get()const{return value;}} VRF50ExternalModel;
 struct Slot {int id=2;int get()const{return id;}} VRExternalFerrariTestCarId;
 }
 
+namespace OutRunVR::QuestCockpitV2 {
+    bool effect=false;
+    bool InSceneEffect(){return effect;}
+    struct Trace {bool active=true;bool Active()const{return active;}} trace;
+    Trace& NativeFrameTrace(){return trace;}
+    std::atomic<bool> NativeOriginalHooksReady{true};
+    std::atomic<std::uint64_t> NativeEpochCounter{31};
+}
+struct D3DMATRIX{float m[4][4]{};};
+namespace OutRunVR::DinoSidecar {
+    inline bool AcStereoMode() noexcept{return ::allViews;}
+''' + stage_input + r'''
+}
+''' + publication + r'''
+bool prep(Game::Player* player) {
+    using namespace OutRunVR::QuestCockpitV2;
+    const bool ticket=false;
+''' + prepare + r'''
+    return true;
+}
+bool warm(Game::Player* player,bool ac) {
+    const char* reason="PRIVATE_SCENE_NOT_SEEDED_OR_REVOKED";
+''' + warm_gate + r'''
+        return true;
+    }
+    return false;
+}
 bool HostDirectTransportReady(){return true;}
 bool IsGameDevice(int* d){return d!=nullptr;}
 bool IsF50RetailCarId(unsigned id){return id==2||id==17;}
@@ -136,19 +204,217 @@ int main(){
     bodyOwner.kn5Body_=false;dashOwner.ready=false;assert(!R7NativeAssetsSeedReady(&d));
     dashOwner.ready=true;assert(R7NativeAssetsSeedReady(&d));
     admit(Ticket{SanitizeDashboardTelemetry(10,500,7),&d,2});assert(!rejected&&included);
+    // Exercise the production seed, stock warmup, prepare and publication
+    // guards against every documented game state, including Theater states.
+    using Phase=AcSceneWitness::Phase;
+    unsigned live=0,denied=0,revoked=0;
+    bodyOwner.kn5Body_=true;Game::player.car_kind_11=0;
+    for(bool ac:{false,true})for(int cam:{0,1,2})for(int m=0;m<=0x24;++m){
+        allViews=ac;Game::mode=static_cast<GameState>(m);
+        Game::cam.cam_mode_34A=cam;Game::reads=0;
+        const bool playable=m==STATE_GAME||(ac&&(m==STATE_START||m==STATE_GOAL));
+        const bool allowed=playable&&(ac||cam==1);
+        AcSceneWitness witness{};
+        assert(R7NativeAssetsSeedReady(&d,&witness)==allowed);
+        assert(prep(&Game::player)==playable);
+        assert(warm(&Game::player,ac)==playable);
+        ExternalVehicleStageInput in{};
+        in.nativeFrame=31;in.slot=FerrariModelSlot::GenericId;in.player=reinterpret_cast<std::uintptr_t>(&Game::player);
+        in.acScene=witness;in.acCamera=ac?cam:-1;in.carId=2;
+        assert(NativePublicationTicketCurrent(in)==allowed);
+        if(!playable)assert(!Game::reads);
+        if(!allowed){++denied;continue;}
+        if(!ac){assert(witness.Same({}));continue;}
+        ++live;
+        assert(witness.phase==(m==STATE_GAME?Phase::Race:m==STATE_START?Phase::Start:Phase::Goal));
+        for(unsigned fault=0;fault<13;++fault){
+            auto test=in;
+            Game::otherCamera=Game::cam;
+            Game::other=Game::player;
+            switch(fault){
+            case 0:Game::mode=m==STATE_GAME?STATE_GOAL:STATE_GAME;break;
+            case 1:Game::view=&Game::otherCamera;break; // even with same mode
+            case 2:Game::car=&Game::other;break;
+            case 3:Game::player.car_kind_11=15;break; // same canonical slot
+            case 4:Game::cam.cam_mode_34A=(cam+1)%3;break;
+            case 5:Game::player.flags_4=0;break;
+            case 6:Game::player.flags_4=0x8000;break;
+            case 7:Game::player.flags_4=0xc000;break;
+            case 8:test.acAlternate=true;break;
+            case 9:OutRunVR::QuestCockpitV2::effect=true;break;
+            case 10:test.nativeFrame=32;break;
+            case 11:Settings::VRExternalFerrariTestCarId.id=7;break;
+            case 12:Game::current_mode=nullptr;break;
+            }
+            assert(!NativePublicationTicketCurrent(test));++revoked;
+            Game::current_mode=&Game::mode;Game::mode=static_cast<GameState>(m);Game::view=&Game::cam;Game::car=&Game::player;
+            Game::cam.cam_mode_34A=cam;Game::player.flags_4=0x4000;Game::player.car_kind_11=0;
+            OutRunVR::QuestCockpitV2::effect=false;Settings::VRExternalFerrariTestCarId.id=2;
+            assert(NativePublicationTicketCurrent(in));
+        }
+        Game::player.flags_4=0x8000;
+        in.acAlternate=true;
+        assert(NativePublicationTicketCurrent(in)==(cam==1));
+        for(unsigned fault=0;fault<4;++fault){
+            if(!fault)Game::player.dwordE9C=.5f;
+            if(fault==1)Game::player.wordEA0=1;
+            if(fault>=2)Game::player.gapEA2[fault-2]=1;
+            assert(!NativePublicationTicketCurrent(in));
+            Game::player.dwordE9C=1.f;Game::player.wordEA0=0;Game::player.gapEA2[0]=Game::player.gapEA2[1]=0;
+        }
+        Game::player.flags_4=0x4000;in.acAlternate=false;
+        if(m==STATE_START){
+            for(int progress:{-1,0,64,66,100,999}){
+                Game::progress=progress;Game::reads=0;
+                if(progress==-1)Game::game_start_progress_code=nullptr;
+                assert(!R7NativeAssetsSeedReady(&d)&&!warm(&Game::player,ac)&&!prep(&Game::player));
+                assert(!NativePublicationTicketCurrent(in)&&!Game::reads);
+                Game::game_start_progress_code=&Game::progress;
+            }
+            Game::progress=65;
+        }
+    }
+    assert(live==9&&denied==212&&revoked==117);
+    std::cout<<"AC_SCENE_NATIVE_GATES_PASS "<<live<<" AC scenes, "<<denied<<" excluded, "<<revoked<<" live revocations; START65 only, legacy GAME only\n";
     std::cout<<"AC_KN5_ACTUAL_PRESEED_AND_TICKET_PASS 30 retail IDs, no OVC, gears 0..7, stock guards intact\n";
 }
 '''
-with tempfile.TemporaryDirectory() as tmp:
-    source = Path(tmp) / 'seed.cpp'
-    exe = Path(tmp) / 'seed'
-    source.write_text(cpp)
-    subprocess.run(['g++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-pedantic',
-                    '-I', str(game), str(source), '-o', str(exe)], check=True)
-    subprocess.run([str(exe)], check=True)
+exercise('seed',cpp)
+# Drive the production native-pair getter and per-Present latch together
+# with the AC eye builder. Camera 1 has a Quest seat only in GAME, never
+# in START/GOAL even if the renderer still holds a previous native pair.
+renderer = (game/'outrun_renderer.cpp').read_text(encoding='utf-8')
+seat = (game/'quest_cockpit_v2_seat.hpp').read_text(encoding='utf-8')
+def span(src,start,end):
+    begin=src.index(start)
+    return src[begin:src.index(end,begin)]
+seat_state=span(seat,'inline bool OriginalQuestGameCameraState(', 'inline bool OriginalQuestModeOneInput(')
+getters=span(renderer,'    bool GetQuestNativeEyeInversePair(float outMatrices[2][16],',
+             'std::uint64_t GetBeginSceneCallCount()')
+pair_data=span(r7,'using QuestNativeEyePairMatrices =','bool FirstFixedFunctionWorldLogged')
+latches=span(r7,'const QuestNativeEyePairMatrices* GetQuestNativeEyePairForPresent(', 'enum class EyeBuildResult')
+math=span(r7,'bool MatrixFinite(const D3DMATRIX& matrix)','D3DMATRIX TransposeMatrix(')
+math+=span(r7,'D3DMATRIX ProjectionFromFov(const D3DMATRIX& base','bool ReadProjection(')
+math=math.replace('return IdentityMatrix(); const float inv','return IdentityMatrix();\n            const float inv')
+# No D3D library required on Linux. Windows uses the SDK's D3DMATRIX.
+if sys.platform!='win32':
+    for i in range(4):
+        for j in range(4):
+            math=math.replace(f'._{i+1}{j+1}',f'.m[{i}][{j}]')
+eye_fn=span(r7,'bool R7PrepareVehicleEyeTransforms(', 'bool R7VehicleStageAssetsReady(')
+cpp = r'''
+#include "external_car_dashboard.hpp"
+#include "external_car_eye_transform_proof.hpp"
+#include "ac_view_policy.hpp"
+#include <cassert>
+#include <cstring>
+#include <iostream>
+#ifdef _WIN32
+#include <windows.h>
+#include <d3d9.h>
+#else
+struct D3DMATRIX {float m[4][4]{};};
+#endif
+''' + scene_globals + r'''
+namespace Game {
+struct Camera {int cam_mode_34A=1;} cam;
+Camera* camera(){return &cam;}
+}
+namespace OutRunVR {
+struct SharedFov {float angleLeft=-.78f,angleRight=.81f,angleUp=.87f,angleDown=-.79f;};
+namespace QuestCockpitV2 {
+struct Seat {bool ready=true;bool Ready()const{return ready;}} NativeSeatCameraTick;
+std::atomic<bool> NativeOriginalHooksReady{true};
+''' + seat_state + r'''
+}
+}
+namespace OutRunVR::DinoSidecar {
+enum class FerrariModelSlot { F50, GenericId };
+''' + stage_input + r'''
+}
+namespace OutRunVRRenderer {
+std::uint32_t QuestNativeEyePoseSequence=8,LatchedPoseSequence=8;
+bool QuestNativeEyesValid=true,LatchedHeadInverseValid=true;
+D3DMATRIX LatchedHeadInverse{},QuestNativeEyeInverse[2]{};
+''' + getters + r'''
+}
+namespace Settings {float VRWorldScale=1.2f,VRStereoDepth=.9f;}
+struct Stereo {
+    bool valid=true;
+    std::uint32_t poseSequence=8;
+    float eyeOrientation[2][4]{{0,.01f,0,1},{0,-.01f,0,1}};
+    float eyeOffset[2][3]{{-.03f,.002f,0},{.03f,.001f,0}};
+    OutRunVR::SharedFov eyeFov[2]{};
+} FrameStereoMetadata;
+std::uint64_t PresentEpoch=0;
+''' + pair_data + math + latches + eye_fn + r'''
+int main(){
+    using namespace OutRunVRRenderer;
+    using namespace OutRunVR::DinoSidecar;
+    ExternalVehicleStageInput in{};
+    in.world=in.centerProjection=in.centerView=IdentityMatrix();
+    in.centerView.m[3][1]=1.25f;
+    in.pose=8;in.player=10;in.slot=FerrariModelSlot::GenericId;in.carId=2;
+    const float q[4]{0,.3f,0,.94f},t[3]{.15f,.3f,-.2f};
+    LatchedHeadInverse=MatrixFromQuaternionTranslation(q,t,1.f);
+    for(unsigned e=0;e<2;++e){
+        QuestNativeEyeInverse[e]=IdentityMatrix();
+        QuestNativeEyeInverse[e].m[3][0]=e?.07f:.02f;
+        QuestNativeEyeInverse[e].m[3][1]=9.f;
+    }
+    D3DMATRIX v[2]{},p[2]{};
+    auto build=[&](){return R7PrepareVehicleEyeTransforms(in,v,p);};
+    unsigned world=0,seat=0,refused=0;
+    for(auto state:{STATE_START,STATE_GAME,STATE_GOAL})for(int cam:{0,1,2}){
+        Game::mode=state;Game::cam.cam_mode_34A=cam;
+        in.acCamera=cam;in.acScene={VehicleScenePhase(true),10,12,cam,0};
+        const bool native=cam==1&&state==STATE_GAME;
+        ++PresentEpoch;
+        assert((GetQuestNativeEyePairForPresent(8)!=nullptr)==native);
+        assert(build());
+        for(unsigned e=0;e<2;++e){
+            const auto& s=FrameStereoMetadata;
+            const auto eye=MatrixFromQuaternionTranslation(s.eyeOrientation[e],s.eyeOffset[e],
+                Settings::VRWorldScale*Settings::VRStereoDepth);
+            const auto expected=native?MultiplyMatrix(in.centerView,QuestNativeEyeInverse[e]):
+                MultiplyMatrix(MultiplyMatrix(in.centerView,LatchedHeadInverse),InverseRigid(eye));
+            const auto proj=ProjectionFromFov(in.centerProjection,s.eyeFov[e]);
+            for(unsigned i=0;i<4;++i)for(unsigned j=0;j<4;++j){
+                assert(std::fabs(v[e].m[i][j]-expected.m[i][j])<1.e-6f);
+                assert(std::fabs(p[e].m[i][j]-proj.m[i][j])<1.e-6f);
+            }
+        }
+        if(native)++seat;else ++world;
+        // No seat/head for the selected route; do not silently switch bases.
+        ++PresentEpoch;
+        if(native)QuestNativeEyesValid=false;else LatchedHeadInverseValid=false;
+        assert(!build());++refused;
+        QuestNativeEyesValid=LatchedHeadInverseValid=true;
+        ++PresentEpoch;LatchedPoseSequence=9;
+        assert(!build());++refused;LatchedPoseSequence=8;
+        if(state!=STATE_GAME){
+            // GAME was resolved earlier in this same Present. Even if a
+            // transition now has a head, it must not use the stale seat.
+            ++PresentEpoch;Game::mode=STATE_GAME;Game::cam.cam_mode_34A=1;
+            assert(GetQuestNativeEyePairForPresent(8));
+            Game::mode=state;Game::cam.cam_mode_34A=cam;
+            assert(!build());++refused;
+            ++PresentEpoch;assert(build());
+        }
+    }
+    in.acCamera=-1;in.acScene={};Game::cam.cam_mode_34A=1;
+    for(auto state:{STATE_START,STATE_GAME,STATE_GOAL}){
+        ++PresentEpoch;Game::mode=state;assert(build()==(state==STATE_GAME));
+    }
+    assert(world==8&&seat==1&&refused==24);
+    std::cout<<"AC_SCENE_EYE_PRODUCER_PASS 8 world pairs, 1 GAME seat pair, 24 invalidated, legacy seat only\n";
+}
+'''
+exercise('eye_owner',cpp)
+
 # Exercise the production callback and 2D owner together, not just a lookup.
 # Only the native scene, D3D resource and draw boundaries are stand-ins.
-mono = (game / 'ac_mono_raster.hpp').read_text()
+mono = (game / 'ac_mono_raster.hpp').read_text(encoding='utf-8')
 generation = mono[mono.index('    bool Generation()'):mono.index('    bool Current()')]
 entry = hook[hook.index('    static bool AcOwnerCurrent('):hook.index('        }else if(model!=static_cast<int>(player->car_kind_11)')]
 assert 'AcMenuVariant(groups.model)' in mono[mono.index('if((partial||dirty)'):mono.index('gpu.QuarantineUnsafeFrame')]
@@ -158,11 +424,15 @@ cpp = r'''
 #include <cassert>
 #include <iostream>
 #include <string>
+#ifndef _WIN32
 #define __cdecl
+#endif
+''' + scene_globals + r'''
 using namespace OutRunVR::DinoSidecar;
 struct D3DMATRIX {float m[4][4]{};float _11=1,_22=1,_44=1;};
 struct EVWORK_CAR {
     unsigned flags_4=0x4000;int car_kind_11=0,car_id_10=0;
+    float dwordE9C=1.f;unsigned short wordEA0=0;unsigned char gapEA2[2]{};
     D3DMATRIX matrix_F0,matrix_B0;
     float field_1F8=25;unsigned dword20C=1000,cur_gear_208=1;
 } car,other;
@@ -179,9 +449,11 @@ namespace Module {
 namespace Game {
     int* D3DDevice(){return &device;}
     EVWORK_CAR* pl_car(){return &car;}
-    struct Camera {int cam_mode_34A=2;} cameraState;
-    Camera* camera(){return &cameraState;}
-    bool is_vr_gameplay_presentation(){return false;}
+    struct Camera {int cam_mode_34A=2;} cameraState,otherCamera;
+    Camera* current=&cameraState;
+    Camera* camera(){return current;}
+    int layoutFault=0;
+
 }
 namespace Settings {
     bool VREnabled=false,VRExternalFerrariTest=true;
@@ -202,7 +474,12 @@ bool AcEnabled(){return Settings::VRExternalFerrariTest;}
 bool AcDesktopMode(){return !Settings::VREnabled;}
 AcMode AcLaunchMode(){return AcDesktopMode()?AcMode::Desktop:AcMode::Stereo;}
 bool AcSteadyAlternate(EVWORK_CAR*,int){return false;}
-bool AcLayout(int model,const std::uint32_t*&){layoutModel=model;return NativeModelProfileFor(model);}
+bool AcLayout(int model,const std::uint32_t*&){
+    layoutModel=model;
+    if(Game::layoutFault==1)Game::current=&Game::otherCamera;
+    if(Game::layoutFault==2)Game::mode=Game::mode==STATE_GOAL?STATE_GAME:STATE_GOAL;
+    return NativeModelProfileFor(model);
+}
 bool MainBackbufferActive(int*){return true;}
 bool IsPlayableCarGameplay(){return true;}
 bool NativeModelQueueEmpty(){return true;}
@@ -224,6 +501,7 @@ Owner& GlobalGpu(){return owner;}
 namespace OutRunVR::DinoSidecar {
 struct AcMonoRaster {
     AcMonoGroups groups{};
+    AcSceneWitness scene{};
     int *device=nullptr,camera=-1;
     std::uintptr_t owner=0;
     bool (*sourceCurrent)(const AcMonoRaster&) noexcept=nullptr;
@@ -271,6 +549,7 @@ int main(){
         const int menu=m==0?2:m==15?17:m==1?0:m==16?15:m==2?7:m==17?22:m==27?28:27;
         const bool allowed=(menu==28?28:menu%15)==selected;
         queried=actual=layoutModel=-1;originalCalls=0;outcome.clear();detail.clear();
+        Game::mode=preview?STATE_SELECTOR:STATE_GAME;
         if(preview)OnAcPreview(&car,m,0,true,Original);else OnNativeRaceModel(&car,m,0);
         if(!allowed){
             assert(outcome=="STOCK"&&queried==-1&&layoutModel==-1);
@@ -284,19 +563,43 @@ int main(){
         }
         ++cases;
     }
+    Game::mode=STATE_GAME;
     Settings::VREnabled=false;Settings::VRExternalFerrariTestCarId.id=2;
     car.car_kind_11=0;queried=-1;
     OnNativeRaceModel(&car,15,0);assert(queried==-1&&detail=="MODEL_ARG_MISMATCH");
     OnNativeRaceModel(&other,0,0);assert(queried==-1);
     previewLive=false;OnAcPreview(&car,0,0,true,Original);assert(queried==-1&&outcome=="STOCK");
+    for(bool vr:{false,true})for(int cam:{0,1,2})for(auto state:{STATE_START,STATE_GAME,STATE_GOAL,STATE_MENU}){
+        Settings::VREnabled=vr;Game::cameraState.cam_mode_34A=cam;
+        Game::mode=state;Game::progress=65;originalCalls=0;
+        OnNativeRaceModel(&car,0,0);
+        if(state==STATE_MENU)assert(outcome=="STOCK"&&originalCalls==1);
+        else if(vr)assert(outcome=="ELIGIBLE"&&originalCalls==0&&
+            detail==(state==STATE_START?"VR_START65":state==STATE_GOAL?"VR_GOAL":"VR_PLAYER"));
+        else assert(outcome=="DRAWN"&&originalCalls==1);
+        if(state==STATE_START){
+            Game::progress=64;originalCalls=0;
+            OnNativeRaceModel(&car,0,0);assert(outcome=="STOCK"&&originalCalls==1);
+        }
+    }
+    // The actual 2D transaction must not acquire another owner between
+    // the player callback and layout validation, even at the same mode.
+    Settings::VREnabled=false;
+    unsigned switches=0;
+    for(auto state:{STATE_START,STATE_GAME,STATE_GOAL})for(int cam:{0,1,2})for(int fault:{1,2}){
+        Game::progress=65;Game::mode=state;Game::layoutFault=fault;
+        Game::cameraState.cam_mode_34A=Game::otherCamera.cam_mode_34A=cam;
+        Game::current=&Game::cameraState;
+        originalCalls=0;queried=-1;
+        OnNativeRaceModel(&car,0,0);
+        assert(originalCalls==1&&outcome=="STOCK"&&queried==-1);
+        ++switches;
+    }
+    assert(switches==18);
+    std::cout<<"AC_SCENE_MONO_REVOCATION_PASS "<<switches<<" camera/phase changes before asset access\n";
+    Game::current=&Game::cameraState;Game::layoutFault=0;Game::mode=STATE_GAME;
     mutate=true;OnNativeRaceModel(&car,0,0);assert(outcome=="UNVERIFIED");
     std::cout<<"AC_C2C_NATIVE_CALLBACK_PASS "<<cases<<" mock 2D/VR entry + preview cases, exact variant and owner guards\n";
 }
 '''
-with tempfile.TemporaryDirectory() as tmp:
-    source = Path(tmp) / 'callback.cpp'
-    exe = Path(tmp) / 'callback'
-    source.write_text(cpp)
-    subprocess.run(['g++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-pedantic',
-                    '-I', str(game), '-I', str(root/'src'), str(source), '-o', str(exe)], check=True)
-    subprocess.run([str(exe)], check=True)
+exercise('callback',cpp)
