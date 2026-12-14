@@ -1,0 +1,24 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "67e3de8b1c2aaf3625ff0c1eb489c7ca063d08be",
+  "queue": "Q095",
+  "sprites": [
+    390,
+    393
+  ],
+  "label_ko": "아웃런 모드",
+  "candidate_sha256": "8bddcf4a618ff1b01dd7fb7c61e8e3e40cb7bc116113ffc9b2a09c30612f440f",
+  "c1_receipt_sha256": "bd29c1728fa03f3419b7e2bc719cb779af4c38b9925afe4d0fdc3289ecc177f6",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "One caption, two PC regions, edit scope and legibility only.",
+  "changed_pixels": 47466,
+  "restored_occluded_vehicle_pixels": 454,
+  "preserved_neighbor_uvs": 85,
+  "preserved_previous_pixels": 789976,
+  "unrelated_432": "HOLD",
+  "style": "HOLD_STYLE_SOURCE_EFFECT",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
