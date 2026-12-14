@@ -1,0 +1,230 @@
+{
+  "test_only": true,
+  "release_approved": false,
+  "runtime": "UNTESTED",
+  "asset": "Q095",
+  "target": "textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+  "source_ref": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "baseline": 45530926148,
+  "artifact": 14986748708,
+  "upstream_psd": "Sonic-TV/OR2006Sprites@3ce344e7ed6b1b535f5e4d34c1192071ff7afbe6",
+  "psd_git_blob": "05251ab2d8549b405ec0437ac9cb00b1d5285988",
+  "hashes": {
+    "source.dds": "7b41a04e2b0736717dd0da4d82f9e18f3aac7c469a5738848c5cfa6bf28e15b5",
+    "prior.dds": "df2f05d0269cbb3f623f2c3d19cb396bbe832987876908c960404538e619475e",
+    "v02.psd": "844ed762ca5d31d36f2cb22c5ba1a3a3a1c92075ab59f772f31c7afeec397e3b",
+    "Q095_bb4a4dedf29da3b9_source_k.png": "651eb7c0288562d5e6ed476e49ad8e0e8c7180f7e2e5260b208e5d045d4feae4",
+    "Q095_d1e36e6a4765a908_k.png": "e2c71f09527d9a83b4a4f4af194aa8238346928b2fe80ffff5aa24b102e6079f"
+  },
+  "final_dds_sha256": "6eaf209a0083f178a2821919f5be0a0f176686d1b8b2457df7601d569524ef3c",
+  "clean_raw_rgba_sha256": "0001cb39c3f05d5d907670c1965b88567354dd9d77ce08fe206de7d9550e41a5",
+  "bytes": 67108992,
+  "format": "RGBA32",
+  "native": [
+    4096,
+    4096
+  ],
+  "mips": 1,
+  "orientation": "FLIPY",
+  "header_sha256": "1423e78cee15fd3ff3c64370535b96c9892e47010f24f4f692e4ca6d59faf24f",
+  "keep": [
+    [
+      10,
+      40,
+      1614,
+      155
+    ],
+    [
+      1633,
+      40,
+      2980,
+      157
+    ],
+    [
+      1604,
+      739,
+      3324,
+      918
+    ]
+  ],
+  "priorRetained": 473357,
+  "priorNo": 130461,
+  "priorLost": 86585,
+  "changed_vs_prior": 188607,
+  "alpha_changes_in_repair_scope": 0,
+  "alpha_changes_in_retained_CI": 471652,
+  "source_gradient_samples": 104010,
+  "gradient_keys": 256,
+  "cells": [
+    {
+      "id": "NO",
+      "n": 127,
+      "icon": 124,
+      "box": [
+        168,
+        3368,
+        417,
+        3504
+      ],
+      "expected": 19897,
+      "cleaned": 19897,
+      "opaque_face": 12528,
+      "icon_samples_verified": 31310,
+      "covered_icon_restored": 0
+    },
+    {
+      "id": "TA_BIG_1",
+      "n": 193,
+      "icon": 188,
+      "box": [
+        1855,
+        3287,
+        2114,
+        3492
+      ],
+      "expected": 22786,
+      "cleaned": 22786,
+      "opaque_face": 12523,
+      "icon_samples_verified": 18982,
+      "covered_icon_restored": 2606
+    },
+    {
+      "id": "TA_BIG_2",
+      "n": 87,
+      "icon": 82,
+      "box": [
+        1271,
+        3727,
+        1530,
+        3932
+      ],
+      "expected": 22786,
+      "cleaned": 22786,
+      "opaque_face": 12523,
+      "icon_samples_verified": 18982,
+      "covered_icon_restored": 2606
+    }
+  ],
+  "lettered": [
+    {
+      "slot": "NO",
+      "label": "아니오",
+      "src": [
+        166,
+        258,
+        1541,
+        716
+      ],
+      "fit": [
+        181,
+        3399,
+        401,
+        3472
+      ],
+      "ink": 10285
+    },
+    {
+      "slot": "TA_BIG_1",
+      "label": "타임",
+      "src": [
+        49,
+        302,
+        677,
+        605
+      ],
+      "fit": [
+        1924,
+        3295,
+        2050,
+        3356
+      ],
+      "ink": 6248
+    },
+    {
+      "slot": "TA_BIG_1",
+      "label": "어택",
+      "src": [
+        704,
+        304,
+        1336,
+        605
+      ],
+      "fit": [
+        1900,
+        3361,
+        2026,
+        3421
+      ],
+      "ink": 6043
+    },
+    {
+      "slot": "TA_BIG_1",
+      "label": "모드",
+      "src": [
+        368,
+        619,
+        982,
+        890
+      ],
+      "fit": [
+        1874,
+        3428,
+        1997,
+        3482
+      ],
+      "ink": 5359
+    },
+    {
+      "slot": "TA_BIG_2",
+      "label": "타임",
+      "src": [
+        49,
+        302,
+        677,
+        605
+      ],
+      "fit": [
+        1340,
+        3735,
+        1466,
+        3796
+      ],
+      "ink": 6248
+    },
+    {
+      "slot": "TA_BIG_2",
+      "label": "어택",
+      "src": [
+        704,
+        304,
+        1336,
+        605
+      ],
+      "fit": [
+        1316,
+        3801,
+        1442,
+        3861
+      ],
+      "ink": 6043
+    },
+    {
+      "slot": "TA_BIG_2",
+      "label": "모드",
+      "src": [
+        368,
+        619,
+        982,
+        890
+      ],
+      "fit": [
+        1290,
+        3868,
+        1413,
+        3922
+      ],
+      "ink": 5359
+    }
+  ],
+  "note": "CLEAN covers these three slots only. Prior 3 CI fields preserved. A NO rebound; 2 physical large TA slots only. Small TA ROI not counted as resolved. No A81/A137 lettering or fill; no release or gameplay claim."
+}

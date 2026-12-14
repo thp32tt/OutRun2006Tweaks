@@ -1,0 +1,314 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q095",
+  "reviewed_at_kst": "2026-12-14T11:00:43+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "prior_run_id": 45530926148,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_c1_receipt_sha256": "b383de3eb4ada2b730e727db391ac7dbc7ed2c63fcce3efd2d4dfb9e99206827",
+  "method": "Verify pinned manifest SHA, exact DDS inputs and final hash, header, one mip, raw RGBA8 FLIPY equivalence to native PNG bytes and CLEAN raw map. Visually inspect SOURCE, prior, CLEAN, FINAL at 1:1 and both 50 and 25 percent readability plus RAW. Independently read RLE alpha and gray channels from the verified upstream PSD blob. NO shape plus shadow shift (+5,+14) matches the two nonblue text components; the two-pixel contour is uniformly pale blue. The large Time Attack text plus (+2,+7) shadow mask matches every changed CLEAN pixel. First cross-check 21563 clock pixels per slot using only repeated (alpha, gray) pairs in the same icon. Then check all 21588 clock pixels including the remaining 25 via the independently measured 256-key opaque palette from 104010 unobscured clock/car samples and exact partial-alpha interpolation against the blue panel. Coordinates are half-open native READABLE. Reviewer made no image, asset, controller, queue, release or deployment change.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 3,
+    "physical_new": 2,
+    "physical_revised": 1,
+    "new_registered_rois": 0,
+    "fixed_existing_rois": 1,
+    "unresolved_registered_holds": 13
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+      "source_dds_sha256": "7b41a04e2b0736717dd0da4d82f9e18f3aac7c469a5738848c5cfa6bf28e15b5",
+      "prior_dds_sha256": "df2f05d0269cbb3f623f2c3d19cb396bbe832987876908c960404538e619475e",
+      "candidate_dds_sha256": "6eaf209a0083f178a2821919f5be0a0f176686d1b8b2457df7601d569524ef3c",
+      "native_size": [
+        4096,
+        4096
+      ],
+      "orientation": "FLIPY",
+      "header_equal": true,
+      "mips": 1,
+      "format": "RGBA8",
+      "changed_vs_prior": 188607,
+      "changed_vs_source": 554543,
+      "PSD_git_blob": "05251ab2d8549b405ec0437ac9cb00b1d5285988",
+      "PSD_sha256": "844ed762ca5d31d36f2cb22c5ba1a3a3a1c92075ab59f772f31c7afeec397e3b",
+      "PSD_layers_queried": [
+        "NO",
+        "Oblique Ellipse",
+        "Time Attack Mode",
+        "clock-icon",
+        "car-icon",
+        "OutRun Mode"
+      ],
+      "source_png_sha256": "edd5bac10d370a1c2828e18ee206da9df65870a6864cbb7410ee2875ed580cb0",
+      "prior_png_sha256": "8aa5d502577c8cc53948cc1f2ec949f1c2771fc2a59e7a76739e3b3060c9ee60",
+      "final_png_sha256": "956af67e1b092d5894f3697d6fd6e632ad5ca627da87df89201a7ac052b48890",
+      "clean_png_sha256": "985677f245c79bf8390810281fcc0efee6847306f2c4fb3dd536ad5fb147b36d",
+      "raw_flipy_reversed_png_equals_dds_data": true,
+      "independent_gradient_sample_count": 104010,
+      "unique_grayscale_keys": 256,
+      "opaque_clock_palette_sha256": "a29fdbc20c1ed2e2fe88ade085cb18dcde53852eaa484544fbcb7b4fc8ec42ef",
+      "checked_lines": [
+        {
+          "id": "Q095_bb4a4dedf29da3b9",
+          "korean": "아니오",
+          "source_xyxy": [
+            168,
+            3368,
+            417,
+            3504
+          ],
+          "old_misbound_xyxy": [
+            58,
+            3272,
+            531,
+            3600
+          ],
+          "foreground_8_connected": 2,
+          "PSD_text_alpha_count": 14011,
+          "source_character_and_shadow_pixels": 19897,
+          "adjacent_uniform_ring_px": 3254,
+          "background_rgba": [
+            191,
+            224,
+            255,
+            255
+          ],
+          "prior_ink_xyxy": [
+            70,
+            3361,
+            519,
+            3510
+          ],
+          "final_ink_xyxy": [
+            181,
+            3399,
+            401,
+            3472
+          ],
+          "changed_by_clean_against_source_outside_original": 0,
+          "clean_not_uniform_count": 0,
+          "changed_ink_on_nonuniform_background": 0,
+          "new_glyph_outside_ellipse": 0,
+          "new_glyph_px": 10283
+        },
+        {
+          "line_boxes": [
+            [
+              1924,
+              3295,
+              2050,
+              3356
+            ],
+            [
+              1900,
+              3361,
+              2026,
+              3421
+            ],
+            [
+              1874,
+              3428,
+              1997,
+              3482
+            ]
+          ],
+          "clock_check": {
+            "known_clock_px": 21563,
+            "known_clock_original_exact": 18971,
+            "known_clock_clean_exact": 21563,
+            "known_clock_final_exact": 21563,
+            "new_clock_difference_gt_3": 0,
+            "new_peak_channel_deviation": 0,
+            "observed_rgba_keys": 422,
+            "sample_pixels": 17331,
+            "all_opaque_pixels_verified": 20619,
+            "opaque_mismatch_count": 0,
+            "partial_pixels_verified": 969,
+            "partial_channel_errors": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "hidden_by_english_or_shadow": 2606,
+            "unobscured_unchanged": 18982,
+            "nearest_clock_to_korean_chessboard_distance": 13,
+            "unbound_in_local_gray_alpha_pair_lookup_only_px": 25,
+            "full_coverage_verified_px": 21588
+          },
+          "korean": "타임 / 어택 / 모드",
+          "physical_slot_xyxy": [
+            1808,
+            3271,
+            2285,
+            3601
+          ],
+          "PSD_text_xyxy": [
+            1855,
+            3287,
+            2112,
+            3485
+          ],
+          "clock_xyxy": [
+            2005,
+            3397,
+            2187,
+            3579
+          ],
+          "original_PSD_text_px": 15356,
+          "clock_coverage_px": 21588,
+          "original_text_clock_overlap_px": 1461,
+          "new_ink_clock_overlap_px": 0,
+          "clock_source_changed_more_than_8px_from_english": 0,
+          "black_white_opaque_clock_core_px": 19079,
+          "original_clock_core_obscured_px": 2334,
+          "clean_clock_core_nonmatching_px": 0,
+          "clean_clock_core_new_mismatch_px": 0,
+          "clean_source_text_remaining_exact": 0,
+          "clean_changed_pixels": 22786,
+          "clean_extent": [
+            1855,
+            3287,
+            2114,
+            3492
+          ],
+          "final_ink_xyxy": [
+            1874,
+            3295,
+            2050,
+            3482
+          ],
+          "final_ink_count": 17642,
+          "final_color_alpha_changed_vs_source": 0,
+          "final_panel_sha256": "981b3c35d3234b4498ff921c376945c721a3063e2fb206edce834c1fee1e88aa"
+        },
+        {
+          "line_boxes": [
+            [
+              1340,
+              3735,
+              1466,
+              3796
+            ],
+            [
+              1316,
+              3801,
+              1442,
+              3861
+            ],
+            [
+              1290,
+              3868,
+              1413,
+              3922
+            ]
+          ],
+          "clock_check": {
+            "known_clock_px": 21563,
+            "known_clock_original_exact": 18971,
+            "known_clock_clean_exact": 21563,
+            "known_clock_final_exact": 21563,
+            "new_clock_difference_gt_3": 0,
+            "new_peak_channel_deviation": 0,
+            "observed_rgba_keys": 422,
+            "sample_pixels": 17331,
+            "all_opaque_pixels_verified": 20619,
+            "opaque_mismatch_count": 0,
+            "partial_pixels_verified": 969,
+            "partial_channel_errors": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "hidden_by_english_or_shadow": 2606,
+            "unobscured_unchanged": 18982,
+            "nearest_clock_to_korean_chessboard_distance": 13,
+            "unbound_in_local_gray_alpha_pair_lookup_only_px": 25,
+            "full_coverage_verified_px": 21588
+          },
+          "korean": "타임 / 어택 / 모드",
+          "physical_slot_xyxy": [
+            1224,
+            3711,
+            1701,
+            4041
+          ],
+          "PSD_text_xyxy": [
+            1271,
+            3727,
+            1528,
+            3925
+          ],
+          "clock_xyxy": [
+            1421,
+            3837,
+            1603,
+            4019
+          ],
+          "original_PSD_text_px": 15356,
+          "clock_coverage_px": 21588,
+          "original_text_clock_overlap_px": 1461,
+          "new_ink_clock_overlap_px": 0,
+          "clock_source_changed_more_than_8px_from_english": 0,
+          "black_white_opaque_clock_core_px": 19079,
+          "original_clock_core_obscured_px": 2334,
+          "clean_clock_core_nonmatching_px": 0,
+          "clean_clock_core_new_mismatch_px": 0,
+          "clean_source_text_remaining_exact": 0,
+          "clean_changed_pixels": 22786,
+          "clean_extent": [
+            1271,
+            3727,
+            1530,
+            3932
+          ],
+          "final_ink_xyxy": [
+            1290,
+            3735,
+            1466,
+            3922
+          ],
+          "final_ink_count": 17642,
+          "final_color_alpha_changed_vs_source": 0,
+          "final_panel_sha256": "981b3c35d3234b4498ff921c376945c721a3063e2fb206edce834c1fee1e88aa"
+        }
+      ],
+      "legacy_no_opaque_to_transparent": 86585,
+      "candidate_no_opaque_to_transparent": 0,
+      "no_alpha_changed_vs_source": 0,
+      "prior_top_three_equal": true,
+      "prior_entry_shadow_note": "Out of scope: unchanged weak black shadow below the prior Entry row, 112 pixels at alpha 16 through 32 in [1946,918,1980,923); not an English letterform.",
+      "large_source_panels_equal": true,
+      "large_clean_panels_equal": true,
+      "large_final_panels_equal": true,
+      "changed_outside_prior": 0,
+      "clean_changed_outside_source": 473357,
+      "protected_pixels": 16307252,
+      "guarded_pixels_tight": 16515882,
+      "clean_changed_outside_tight_vs_prior": 0,
+      "changed_outside_tight_vs_prior": 0,
+      "added_korean_outside_actual_letters_and_shadows_bbox": 0,
+      "physical_three_final_ink_change_px": 45567,
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Three physical slots only: one repaired registered NO and two large Time Attack Mode appearances. No claim on the small Time Attack Mode sprite or the remaining 13 holds.",
+      "physical_cells": 3,
+      "logical_new": 0,
+      "logical_repaired": 1,
+      "additional_large_slots": 2,
+      "untouched_registered_small_time_attack_id": "Q095_d1e36e6a4765a908",
+      "clean_note": "Scoped CLEAN retains all three earlier, unrelated CI translations: these explain all 473357 changed pixels versus original outside the three inspected slot rectangles. Against the prior, both CLEAN and FINAL match in all 16515882 pixels outside the tight authorized repair bounds.",
+      "note": "The previous NO plate lost 86585 opaque pixels. The replacement restores the plate and keeps 아니오 entirely on the inner ellipse. Both large labels read 타임 / 어택 / 모드 in the original three-line structure. The clock faces are unobstructed. The two panels are byte-identical to each other in source, CLEAN and final. IGR-015 remains open pending game evidence."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false
+}

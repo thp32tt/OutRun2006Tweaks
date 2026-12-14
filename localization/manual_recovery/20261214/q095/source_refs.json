@@ -1,0 +1,56 @@
+[
+  {
+    "name": "source.dds",
+    "path": "localization/graphics/hd_source/OR2-HD-GUI-v0.25.10a/textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+    "blob": "eeecec9ecd494270932ce97a6c38dfd05205eb24",
+    "length": 67108992
+  },
+  {
+    "name": "donor.dds",
+    "path": "localization/graphics/hd_candidates/textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+    "blob": "b2e83af97cef09eafb1fce489252b5c7d91a4dfd",
+    "length": 67108992
+  },
+  {
+    "name": "plate.png",
+    "path": "localization/graphics/role_A/20261006-A-PRODUCTION81-3775-BBOX/37759842_HD_CLEAN_PLATE.png",
+    "blob": "98796627c842f9058e7c6cc74764178dfc3ba045",
+    "length": 2365516
+  },
+  {
+    "name": "protected.png",
+    "path": "localization/graphics/role_A/20261006-A-PRODUCTION81-3775-BBOX/37759842_HD_PROTECTED_VISIBLE_MASK.png",
+    "blob": "627c3dedd3f7c0880086a7ed61d51a8741ffe7f6",
+    "length": 74644
+  },
+  {
+    "name": "letters.png",
+    "path": "localization/graphics/role_A/20261006-A-PRODUCTION81-3775-BBOX/37759842_HD_SOURCE_TEXT_MASK.png",
+    "blob": "25ace0887e7d5e043d06767808e0413a20e1b045",
+    "length": 89934
+  },
+  {
+    "name": "core.png",
+    "path": "localization/graphics/role_A/20261006-A-PRODUCTION81-3775-BBOX/37759842_HD_SOURCE_CORE_MASK.png",
+    "blob": "d959ebc7278c743cc8acfee3de9c7d12af03fa8c",
+    "length": 73168
+  },
+  {
+    "name": "allowed.png",
+    "path": "localization/graphics/role_A/20261006-A-PRODUCTION81-3775-BBOX/37759842_HD_ALLOWED_BBOX_MASK.png",
+    "blob": "73d595bca400ac8006bc0ba436d74aab7c9111a6",
+    "length": 21622
+  },
+  {
+    "name": "A81.json",
+    "path": "localization/graphics/role_A/20261006-A-PRODUCTION81-3775-BBOX/A81_37759842_REPORT.json",
+    "blob": "7912cdb33a94b55963284a24f274b3f9aeb74912",
+    "length": 38328
+  },
+  {
+    "name": "A137.json",
+    "path": "localization/graphics/role_A/20261006-A-USERREWORK137-37759842-SLANT/A137_37759842_REPORT.json",
+    "blob": "091b0617cd278368018a8a931a550f8aed7c9fbe",
+    "length": 21525
+  }
+]
