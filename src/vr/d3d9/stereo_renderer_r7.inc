@@ -11850,7 +11850,8 @@ bool WaitForEventQuery(IDirect3DQuery9* query, ULONGLONG timeoutMs,
         void R7ReportNativePair(const OutRunVR::DinoSidecar::IsolatedVehicleKey& key,
             const char* phase,HRESULT hr) noexcept
         {
-            if(key.Same(key))OutRunVR::AcDebug::Pair(phase,hr,key.present,key.nativeFrame,key.pose,key.resource);
+            if(key.Same(key))OutRunVR::AcDebug::Pair(phase,hr,key,R7NativeCompletedVehicle,
+                R7StagedVehicle,R7NativePublicationInput,R7NativePublicationRaster);
             if(!Settings::VRExternalFerrariDiag||!key.Same(key))return;
             static thread_local std::uint64_t lastPresent=0;
             static thread_local unsigned samples=0;

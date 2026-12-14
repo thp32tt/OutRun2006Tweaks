@@ -1,6 +1,37 @@
 #include "../src/vr/game/ac_runtime_diagnostics.hpp"
 #include <cstring>
 #include <thread>
+#include "../src/vr/game/external_car_native_stock_replay.hpp"
+
+// Keep the real immutable input comparison; no D3D objects or game pointers.
+static void checkViews(){
+    using namespace OutRunVR::DinoSidecar;
+    struct Input {
+        float world[16]{},centerView[16]{},centerProjection[16]{};
+        std::uint64_t bodyGeneration=9,dashboardGeneration=0,nativeFrame=3,pose=4;
+        std::uintptr_t player=42;
+        decltype(nullptr) nativeCurrent=nullptr,publishCurrent=nullptr;
+        unsigned slot=1,carId=2;
+        int acCamera=0;
+        AcSceneWitness acScene{AcSceneWitness::Phase::Race,42,43,0,0};
+        bool acAlternate=false,includeDashboard=false;
+        struct {bool valid=false;float speedKph=0,rpm=0;unsigned gear=0;} dashboard;
+    } in;
+    const IsolatedVehicleKey key{5,0,2,3,4,42};
+    constexpr auto candidate="CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED";
+    auto report=[&](const char* status){
+        OutRunVR::AcDebug::Pair(status,0,key,key,key,in,NativeVehicleStageRaster::Capture(in));
+    };
+    for(int camera:{0,1,2}){
+        in.acCamera=in.acScene.mode=camera;
+        report(candidate);report(candidate);
+        if(camera==1)report("STOCK_RESERVE_SHARED_FRAME_PUBLISHED");
+    }
+    in.acScene.model=15;in.carId=17;report(candidate);
+    auto stale=key;++stale.present;
+    in.acCamera=in.acScene.mode=0;
+    OutRunVR::AcDebug::Pair(candidate,0,key,stale,key,in,NativeVehicleStageRaster::Capture(in));
+}
 
 int main(int argc, char** argv) {
     using namespace OutRunVR::AcDebug;
@@ -38,6 +69,7 @@ int main(int argc, char** argv) {
     Fallback("DIRECTGPU_NOT_READY","WAIT","KN5",17);
     View(vr,2,17,"CHASE");
     Result("REPLACED","NATIVE_MODEL",17);
+    if(vr)checkViews();
     Pair("CANDIDATE_EVENT_QUEUED",0,1,2,3,4);
     Pair("CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED",0,2,3,4,5);
     Result("BAD\nevent=begin","X:\\private\\folder");

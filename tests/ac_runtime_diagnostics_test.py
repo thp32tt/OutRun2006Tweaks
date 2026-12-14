@@ -21,6 +21,7 @@ def release(dll,sha):
                  "VR_START65","VR_GOAL","PREVIEW_EDGE_NOT_VERIFIED",
                  "CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","KN5_RANGE_READ_FAILED",
                  "KN5_MEMORY_BUDGET_USED_","KN5_D3D9_OUT_OF_VIDEO_MEMORY",
+                 "model=%d menuVariant=%d assetSlot=%d camera=%d",
                  "owner=%s menuVariant=%d assetSlot=%d match=%d"):
         assert text.encode("ascii") in raw, "missing game diagnostic marker: "+text
     assert b"KN5_BODY_TOO_LARGE_BYTES_" not in raw, "old KN5 file-size rejection leaked into release"
@@ -47,6 +48,7 @@ def wiring():
     r7 = source("vr/d3d9/stereo_renderer_r7.inc")
     pair = r7.split("void R7ReportNativePair(",1)[1].split("template<class T>",1)[0]
     assert pair.index("AcDebug::Pair(")<pair.index("if(!Settings::VRExternalFerrariDiag")
+    assert "R7NativeCompletedVehicle" in pair and "R7StagedVehicle,R7NativePublicationInput,R7NativePublicationRaster" in pair
     assert "AcDebug::Device(" in r7 and "D3DERR_DEVICELOST" in r7 and "TEMPORARIES_RELEASE" in source("overlay/hooks_overlay.cpp")
     print("AC_DIAG_RUNTIME_WIRING_PASS")
 
@@ -164,6 +166,17 @@ def smoke(exe):
                          "detail=KN5_VISUAL_UNSUPPORTED_PNG ","detail=KN5_VISUAL_UNSUPPORTED_DDS ",
                          "event=load","GPU_READY","KN5_GAUGE_MISSING_BINDINGS","REDACTED"):
                 assert term in text, (term,text)
+            views=[dict(field.split("=",1) for field in row.split()) for row in text.splitlines()
+                   if row.startswith("event=pair ") and " camera=" in row]
+            assert all(row["hmd"]=="UNTESTED" and row["detail"]=="VR_PLAYER" and
+                       row["carId"]==row["menuVariant"] and row["assetSlot"]=="2" for row in views)
+            assert [(row["status"],row["model"],row["menuVariant"],row["camera"]) for row in views]==([
+                ("CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","0","2","0"),
+                ("CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","0","2","1"),
+                ("STOCK_RESERVE_SHARED_FRAME_PUBLISHED","0","2","1"),
+                ("CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","0","2","2"),
+                ("CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","15","17","2"),
+            ] if route=="VR" else []),views
             identity=[row.split(" requested=")[-1] for row in text.splitlines() if row.startswith("event=identity ")]
             assert identity==[
                 "2 model=0 kind=0 lane=0 vm=1 owner=PLAYER menuVariant=2 assetSlot=2 match=1",

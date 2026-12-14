@@ -202,4 +202,34 @@ inline void Pair(const char* phase,long hr,std::uint64_t present,std::uint64_t n
         static_cast<unsigned long long>(nativeFrame),static_cast<unsigned long long>(pose),
         static_cast<unsigned long long>(resource));
 }
+// Only final game-side shared-frame receipts may carry view provenance.
+// Use the frozen native owner, never the most recent ELIGIBLE/view event.
+// This does not call device/owner callbacks or report display in the headset.
+template<class Key,class Input,class Raster>
+inline void Pair(const char* phase,long hr,const Key& key,const Key& completed,
+                 const Key& staged,const Input& input,const Raster& frozen) noexcept {
+    if(!Detail::Enabled())return;
+    const auto& scene=input.acScene;
+    using Phase=decltype(scene.phase);
+    const char* route=scene.phase==Phase::Race?"VR_PLAYER":scene.phase==Phase::Start?"VR_START65":
+                      scene.phase==Phase::Goal?"VR_GOAL":nullptr;
+    if(!hr&&phase&&(!std::strcmp(phase,"CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED")||
+                    !std::strcmp(phase,"STOCK_RESERVE_SHARED_FRAME_PUBLISHED"))&&
+       key.Same(completed)&&key.Same(staged)&&input.pose==key.pose&&input.nativeFrame==key.nativeFrame&&
+       input.player==key.player&&route&&scene.player==key.player&&scene.camera&&
+       scene.mode>=0&&scene.mode<=2&&scene.mode==input.acCamera&&
+       input.carId<30&&input.carId==DinoSidecar::AcMenuVariant(scene.model)&&frozen.Matches(input)){
+        // Rate-limit by outcome, scene, menu variant and view. Frame numbers,
+        // model bytes and addresses must never become high-frequency log keys.
+        Detail::Event(Detail::PairLog,"pair",phase,route,"VR",input.carId,scene.mode,
+            " hr=0x%08X present=%llu native=%llu pose=%llu generation=%llu hmd=UNTESTED"
+            " model=%d menuVariant=%d assetSlot=%d camera=%d",
+            static_cast<unsigned>(hr),static_cast<unsigned long long>(key.present),
+            static_cast<unsigned long long>(key.nativeFrame),static_cast<unsigned long long>(key.pose),
+            static_cast<unsigned long long>(key.resource),scene.model,static_cast<int>(input.carId),
+            static_cast<int>(DinoSidecar::AcAssetSlot(scene.model)),scene.mode);
+        return;
+    }
+    Pair(phase,hr,key.present,key.nativeFrame,key.pose,key.resource);
+}
 } // namespace OutRunVR::AcDebug
