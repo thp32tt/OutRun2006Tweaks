@@ -253,3 +253,89 @@ int main(int argc,char** argv){
 """
 cpp(code,range(54))
 print('PASS: real host theater gate, 54 routes, 20k rigid poses, LOCAL plane and fallback, F10, startup, game exit and delayed fresh menu on re-wear, reset markers and race tail')
+
+# A proposed anchor can survive a failed primary render. The successful
+# retry has no new head sample and can come after both periodic traces end.
+# Run the real logging branch, not just Latch::Finish, against a bounded sink.
+log_type = function(H, 'struct R23FieldHostLog')
+log_type = log_type.replace(function(H, 'R23FieldHostLog() noexcept'), '')
+log_type = log_type.replace('std::ofstream sink;', 'TestSink sink;')
+post = H[H.index('const bool primaryTheaterReceipt ='):H.index('fieldHost.StartHandoff(')]
+receipt, center = post.split(function(post, 'if (fieldHost.SkySinkReady())'))
+support = r"""
+#include <array>
+#include <sstream>
+#include <string>
+using ULONGLONG=unsigned long long;
+ULONGLONG GetTickCount64(){return 100;}
+struct TestSink : std::ostringstream {
+ bool enabled=true; bool is_open()const noexcept{return enabled;}
+};
+""" + log_type + ';\n'
+proof = code[:code.index(' if(mode>=32)')].replace('int main(',support+'int main(') + r"""
+ R23FieldHostLog fieldHost;
+ fieldHost.sink.enabled=mode!=5;
+ bool theaterWaiting=false;
+ unsigned hostSequence=0;
+ auto full=[&](){for(int i=0;i<520;++i)fieldHost.Row("pose_basis",i);};
+ auto show=[&](float x,bool render,bool fallback=false){
+   head.pose.position.x=x;
+   update();++hostSequence;
+   const auto presentation=OutRunVR::PresentationTheater;
+   const bool layerReady=render,actualSubmittedLayer=render||fallback;
+   const int endResult=XR_SUCCESS,submissionSerialBefore=7,submissionSerialAfter=8;
+   struct Counts{unsigned anchoredLocal;} finalBefore{0},finalAfter{unsigned(fallback)};
+   const char* finalLayerKind=render?"menu-local-fixed-quad-fresh":"none";
+   const char* actualFinalLayerKind=fallback?"fallback-r26-local-quad":finalLayerKind;
+   OutRunVrFinalTest::LastSubmittedInLocal=actualSubmittedLayer;
+   struct {XrPosef pose;} quad{compositor.theaterAnchor_};
+""" + receipt + center + r"""
+   }
+ };
+ if(mode==2)full(); // a boot card must not claim the return-only slot
+ clientGameState=0;
+ if(mode==8){PendingGameRequestId=9;PendingGameTargetGeneration=3;}
+ show(.1f,true);CHECK(!theaterCenter.pending);
+ PendingGameRequestId=0;PendingGameTargetGeneration=0;
+ if(mode!=0&&mode!=7)full();
+ const auto before=fieldHost.rows;
+ if(mode==2)CHECK(before<512);
+ if(mode==3||mode==8)++ApplicationSpaceGeneration; // re-wear with no race
+ else theaterCenter.Enter(mode!=4); // reset or post-race
+ refreshMenuAnchorAfterLocate=true;menuProjectionAnchorValid=false;
+ clientGameState=0x20;
+ if(mode==6){PendingGameRequestId=9;PendingGameTargetGeneration=3;}
+ if(mode!=1&&mode!=6)show(.72f,false,mode==7);
+ if(mode==6){
+    show(.72f,true);CHECK(fieldHost.rows==before); // F12 is not an automatic receipt
+    PendingGameRequestId=0;PendingGameTargetGeneration=0;
+    theaterCenter.Enter(true);refreshMenuAnchorAfterLocate=true;menuProjectionAnchorValid=false;
+ }
+ show(mode==1||mode==6?.72f:.82f,true);
+ CHECK(!theaterCenter.pending&&theaterCenter.center.position.x==.72f);
+ if(mode==5){CHECK(fieldHost.sink.str().empty()&&!fieldHost.rows);return 0;}
+ const auto accepted=fieldHost.rows;CHECK(accepted<=512);
+ const std::string key="\ttheater_center\t2000\t"+std::to_string(hostSequence)+"\t32\t";
+ const auto log=fieldHost.sink.str();
+ if(mode==0||mode==7){
+   const auto prior=log.find("\ttheater_center\t2000\t2\t32\t");
+   CHECK(prior!=std::string::npos);
+   const auto first=log.substr(prior,log.find('\n',prior)-prior);
+   CHECK(first.find(mode==7?"\tfallback-r26-local-quad\t1\t":"\tnone\t0\t")!=std::string::npos);
+ }
+ auto pos=log.find(key);CHECK(pos!=std::string::npos);
+ const auto line=log.substr(pos,log.find('\n',pos)-pos);
+ CHECK(line.size()<500&&line.find("\t1\tmenu-local-fixed-quad-fresh\t1\t0.72\t")!=std::string::npos);
+ for(int i=0;i<120;++i)show(.9f,true);
+ CHECK(accepted==fieldHost.rows);
+ if(mode!=0&&mode!=7){
+   CHECK(accepted==512&&before==511);
+   for(int i=0;i<6;++i){theaterCenter.Enter(true);show(.99f,true);}
+   CHECK(fieldHost.sink.str()==log&&log.find("\trow_limit\n")!=std::string::npos);
+   CHECK(log.find("\trow_limit\n")==log.rfind("\trow_limit\n"));
+ }
+ return 0;
+}
+"""
+cpp(proof,range(9))
+print('PASS: theater retry confirmation after fallback, boot, F12, re-wear, reset, log-off and event pressure')

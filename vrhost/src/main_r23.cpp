@@ -78,7 +78,10 @@ namespace
     struct R23FieldHostLog
     {
         std::ofstream sink;
+        static constexpr unsigned EventLimit = 512;
         unsigned rows = 0;
+        unsigned rowLimit = EventLimit - 1;
+        bool hadPrimaryMenu = false;
         bool sampleSeen = false;
         ULONGLONG nextPoseBaselineMs = 0;
         unsigned poseBaselineRows = 0;
@@ -148,7 +151,17 @@ namespace
             }
             catch (...) {} // A logging failure never stops rendering.
         }
-        explicit operator bool() const noexcept { return sink.is_open() && sink.good() && rows < 512; }
+        // Keep the last event slot for a late, committed automatic return.
+        // The first boot card and a manual recenter may establish a prior
+        // menu but never unlock the slot. A provisional plane cannot do either.
+        void NotePrimaryMenu(bool automatic, bool returning) noexcept
+        {
+            if (!SkySinkReady()) return;
+            if (automatic && (returning || hadPrimaryMenu) && rows == EventLimit - 1)
+                rowLimit = EventLimit;
+            hadPrimaryMenu = true;
+        }
+        explicit operator bool() const noexcept { return SkySinkReady() && rows < rowLimit; }
         template <typename... T> void Row(const char* event, const T&... values) noexcept
         {
             if (!*this) return;
@@ -158,10 +171,11 @@ namespace
                 ((sink << '\t' << values), ...);
                 sink << '\n';
                 ++rows;
-                if (rows == 512) sink << GetTickCount64() << "\trow_limit\n";
+                // Mark ordinary budget exhaustion once, even if no return follows.
+                if (rows == EventLimit - 1) sink << GetTickCount64() << "\trow_limit\n";
                 sink.flush();
             }
-            catch (...) { rows = 512; }
+            catch (...) { rows = EventLimit; }
         }
     };
 
@@ -5249,9 +5263,14 @@ int main(int argc, char** argv)
                     actualSubmittedFrameId,actualSubmittedSourceKind,actualSubmittedLayer,
                     actualFinalLayerKind,static_cast<int>(endResult),freshDirect,reusedPixels);
             }
+            // A retry commits the original proposal without sampling again.
+            // Only an actual primary LOCAL submission completes that receipt.
+            if (primaryTheaterReceipt && !theaterCenter.pending)
+                fieldHost.NotePrimaryMenu(theaterCandidate, theaterCenter.returning);
             if (fieldHost)
             {
-                if (theaterSampled || theaterBlocked != theaterWaiting)
+                if (theaterSampled || theaterBlocked != theaterWaiting ||
+                    (theaterCandidate && primaryTheaterReceipt))
                 {
                     theaterWaiting = theaterBlocked;
                     const bool fallback = finalAfter.anchoredLocal != finalBefore.anchoredLocal;
