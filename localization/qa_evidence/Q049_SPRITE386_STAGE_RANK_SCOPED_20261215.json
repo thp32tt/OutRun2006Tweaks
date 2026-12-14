@@ -1,0 +1,25 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "5a61d24f6367360b37d0886f8543be992f731e47",
+  "queue": "Q049",
+  "issue": "IGR-043",
+  "sprite": 386,
+  "label_ko": "이 스테이지 랭크",
+  "candidate_dds_sha256": "590fc84feec146a5e1c1985c50131cc4c4de0bb66d4504158855c0a394ba92d1",
+  "independent_receipt_sha256": "0c9c29a2ce41ff86b28ef47f8dee6a56c6f54fee84dfb0f815688ca5592495d1",
+  "verification": {
+    "scope": "C1_STATIC_PASS: actual one-line sprite only; automatic original-line-count hold unchanged",
+    "changed_pixels": 38483,
+    "previous_changed_pixels_preserved": 247132,
+    "other_uv_cells_and_sampling_margin_unchanged": 60,
+    "inspected_scale_percent": [
+      100,
+      75,
+      50
+    ],
+    "note": "Prior automated span covered neighboring UVs. This result neither changes thresholds nor resolves the runtime overlap."
+  },
+  "issue_status": "OPEN",
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
