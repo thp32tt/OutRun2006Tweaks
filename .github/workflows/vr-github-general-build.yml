@@ -5,6 +5,7 @@ on:
     branches: [ vr-d3d9ex-focus, vr-quest-cockpit-v2, 'vr-quest-cockpit-v2-*' ]
     paths:
       - '.github/workflows/vr-github-general-build.yml'
+      - '.github/workflows/vr-dec13-sky-rewear-entrypoint.yml'
       - 'src/hooks_graphics.cpp'
       - 'src/input_manager.cpp'
       - 'src/input_manager.hpp'

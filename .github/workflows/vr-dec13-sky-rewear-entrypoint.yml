@@ -13,15 +13,47 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 8
+          fetch-depth: 1
+      # Keep the historical RED control independent of candidate history and
+      # newer fixtures that exercise headers not yet present in R41.
+      - name: Check out pinned R41 inputs
+        if: github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame'
+        uses: actions/checkout@v4
+        with:
+          ref: 3d6cd5eedaa58fc4ce79ceb6b84829a716b88825
+          path: .wvp-r41
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /CMakeLists.txt
+            /src/vr/game/outrun_renderer.cpp
+            /src/vr/game/outrun_renderer_r13.cpp
+            /src/vr/game/outrun_renderer_r23.cpp
+            /src/vr/d3d9/stereo_renderer_r13.cpp
+      - name: Check out the original Win32 comparison harness
+        if: github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame'
+        uses: actions/checkout@v4
+        with:
+          ref: 627767bd1ed78d17442148ef8c0ef94712ca1f87
+          path: .wvp-control
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /tools/test_v003_wvp_reset.py
       - name: Compare shipping R23 setter on R41 and candidate (Win32)
         if: github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame'
         shell: python
         run: |
           from pathlib import Path
-          import os, shutil, subprocess as sp, sys, tempfile
+          import os, subprocess as sp, sys, tempfile
           base='3d6cd5eedaa58fc4ce79ceb6b84829a716b88825'
           test=Path('tools/test_v003_wvp_reset.py')
+          def git(directory,*args):
+              return sp.check_output(['git','-C',directory,*args])
+          assert git('.wvp-r41','rev-parse','HEAD').strip()==base.encode()
+          control='2f2878998a4e499428106756aeba485b79c93d8e'
+          assert git('.wvp-control','rev-parse','HEAD:'+test.as_posix()).strip()==control.encode()
           with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as t:
               root=Path(t)
               for path in ('CMakeLists.txt','src/vr/game/outrun_renderer.cpp',
@@ -29,14 +61,18 @@ jobs:
                            'src/vr/d3d9/stereo_renderer_r13.cpp'):
                   dest=root/path
                   dest.parent.mkdir(parents=True,exist_ok=True)
-                  dest.write_bytes(sp.check_output(['git','show',base+':'+path]))
+                  dest.write_bytes(git('.wvp-r41','show',base+':'+path))
               (root/'tools').mkdir()
-              shutil.copyfile(test,root/test)
+              (root/test).write_bytes(git('.wvp-control','cat-file','blob',control))
               failed=sp.run([sys.executable,str(root/test)],stdout=sp.PIPE,stderr=sp.STDOUT,timeout=105)
               print('R41 negative control:',base,failed.stdout.decode('utf-8','replace'),flush=True)
               assert failed.returncode==1 and b'117 focused checks, 35 failed' in failed.stdout
               assert b'43317 checks, 7136 failed' in failed.stdout
-          sp.run([sys.executable,str(test)],check=True,timeout=105)
+          current=sp.run([sys.executable,str(test)],stdout=sp.PIPE,stderr=sp.STDOUT,timeout=105)
+          print('Candidate including sky reset:',current.stdout.decode('utf-8','replace'),flush=True)
+          current.check_returncode()
+          assert b'147 focused checks, 0 failed' in current.stdout
+          assert b'7200 sequences.' in current.stdout and b'43347 checks, 0 failed' in current.stdout
       - name: Execute exact CMD pair with native Win32 and x64 fixtures, including no PowerShell
         shell: python
         run: |
