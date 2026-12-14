@@ -1,0 +1,20 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "2d5a38ae6098c7bc72a6206226123f7abfe25c38",
+  "queue": "Q159",
+  "sprite": 354,
+  "label_ko": "플로럴 빌리지",
+  "candidate_sha256": "bcf164956f19f64603c2a2bf7af1b080209ca938669e6f32f114642e852e624a",
+  "c1_receipt_sha256": "be7628f68be6004d97b0fb8c09186fd11d618ea1e4139c07b89eef2feb0d4e71",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "PC #354 only; 100%, 75% and 50% diagnostic renders.",
+  "changed_pixels": 21948,
+  "preserved_casino_border_pixels": 16,
+  "preserved_neighbor_uvs": 14,
+  "preserved_existing_pixels": 187128,
+  "quarter_scale": "HOLD_RUNTIME_SMALL_SCALE",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
