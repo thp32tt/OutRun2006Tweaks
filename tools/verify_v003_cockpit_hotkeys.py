@@ -134,6 +134,31 @@ int main(){
  enterFrom(2);
  held['2']=true; assert(tick(view|steeringIndependent)==(view|steeringIndependent));
  assert(tick()==steeringIndependent); assert(tick()==steeringIndependent); // F wins
+
+ for(int modifier:{VK_MENU,VK_SHIFT}){
+  enterFrom(2); assert(tick()==steeringIndependent);
+  // An uninterrupted Ctrl+I must not repeat when Alt/Shift is lifted
+  // on the first poll back in the game. A different key is independent.
+  held['I']=true; tick(); const auto notch=Settings::VRQuestCockpitV2SeatBack.get();
+  front=9; held[modifier]=true; tick();
+  front=7; held[modifier]=false; assert(tick()==steeringIndependent);
+  assert(Settings::VRQuestCockpitV2SeatBack.get()==notch);
+  const auto height=Settings::VRQuestCockpitV2SeatDown.get();
+  held['U']=true; tick(); assert(Settings::VRQuestCockpitV2SeatDown.get()==height-.02f);
+  held['U']=held['I']=false; tick();
+  push('I'); assert(Settings::VRQuestCockpitV2SeatBack.get()==notch-.02f);
+
+  // An inhibited Ctrl+2 first seen in the binding dialog isn't a real
+  // return press on close. Releasing and pressing it must still work.
+  Overlay::IsBindingDialogActive=true; held[modifier]=held['2']=true; tick();
+  Overlay::IsBindingDialogActive=false; held[modifier]=false;
+  assert(tick()==steeringIndependent); assert(tick()==steeringIndependent);
+  held['2']=false; tick(); held['2']=true;
+  assert(tick()==(view|steeringIndependent));
+  Game::c.cam_mode_34A=0; assert(tick()==steeringIndependent);
+  assert(tick()==(view|steeringIndependent));
+  Game::c.cam_mode_34A=2; held['2']=false; tick();
+ }
 }
 '''
 with TemporaryDirectory() as temp:

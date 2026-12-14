@@ -17,8 +17,10 @@ struct InputState {
     // Never write EvWorkCamera: request a native ChangeView edge and observe
     // 0 -> 2 -> 1 -> 0 before deciding whether a second edge is needed.
     Result Update(unsigned keys, int view, bool physical, bool previousGameView,
-                  bool eligible, bool viewOwner, bool newRace) noexcept {
-        const auto pressed=keys&~held_;
+                  bool eligible, bool viewOwner, bool newRace, bool modified=false) noexcept {
+        // Alt/Shift inhibit new actions, not physical key history. Releasing
+        // either after Alt+Tab or a remap must not synthesize a Ctrl press.
+        const auto pressed=modified ? 0u : keys&~held_;
         held_=keys;
         if(newRace) { lastOutside_=-1; Cancel(); }
         if(!eligible || !viewOwner || view<0 || view>2) {

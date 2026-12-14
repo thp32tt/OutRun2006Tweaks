@@ -134,7 +134,9 @@ void InputManager::applyVrCockpitHotkeys()
 		Settings::VRQuestCockpitV2Hotkeys;
 	const auto key=[](int vk) { return (GetAsyncKeyState(vk)&0x8000)!=0; };
 	unsigned keys=0;
-	if(enabled && key(VK_CONTROL) && !key(VK_MENU) && !key(VK_SHIFT))
+	const bool control=enabled && key(VK_CONTROL);
+	const bool modified=control && (key(VK_MENU) || key(VK_SHIFT));
+	if(control)
 	{
 		if(key('1')) keys|=Enter;
 		if(key('2')) keys|=Back;
@@ -162,7 +164,7 @@ void InputManager::applyVrCockpitHotkeys()
 	const auto out=state.Update(keys,camera?int(camera->cam_mode_34A):-1,
 		(switch_current & mask)!=0,(switch_previous & mask)!=0,
 		canReadKeys && foregroundProcess==GetCurrentProcessId(),viewOwner,
-		newRace || replaced);
+		newRace || replaced,modified);
 	// Apply after overlay/physical input policy and before either native
 	// SwitchOn or raw DirectInput consumers see the finalized masks.
 	if(out.advance) switch_current|=mask;
