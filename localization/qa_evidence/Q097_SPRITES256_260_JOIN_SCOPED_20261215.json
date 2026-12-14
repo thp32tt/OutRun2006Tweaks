@@ -1,0 +1,26 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "649017a88b512fb8ccf7301e1e5e6c6b86a71b33",
+  "queue": "Q097",
+  "sprites": [
+    256,
+    260
+  ],
+  "labels": [
+    "Enzo Ferrari",
+    "2P"
+  ],
+  "candidate_sha256": "fb745f07b4eb0d976148514f86600ab88abb90ea88ddfc2cc3b5486166364f67",
+  "c1_receipt_sha256": "b75e0349a88554418367d1c9d7496847f561e8800d8ab5bb054d4f5c9c127bed",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "Joined independent original-art restorations in PC #256 and #260 only; no new translation count.",
+  "changed_pixels": 49762,
+  "overlap_pixels": 0,
+  "preserved_neighbor_uvs": 34,
+  "inherited_other_protected_differences": 90026,
+  "unrelated_261": "HOLD",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
