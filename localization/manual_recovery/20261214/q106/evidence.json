@@ -1,0 +1,245 @@
+{
+  "schema": "outrun.q106.p0.ownership-repair.v1",
+  "repo": "thp32tt/OutRun2006Tweaks",
+  "branch": "korean-localization-recovery-20260928",
+  "asset_commit": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "task_id": "HDAT-45b7f05b8928e6c87820a68e",
+  "target": "textures/load/spr_sprani_selector_cvt_Exst/788CE557_512x256.dds",
+  "issue": "IGR-017",
+  "queue_index": 106,
+  "owner": "B",
+  "attempt": "offline-q106-dual-mask-20261214-01",
+  "prior_run": 45530926148,
+  "prior_workflow_head": "26b4b06aa67ced29a1b8ba8eb02ece2062f147eb",
+  "prior_artifact": 14986748708,
+  "prior_artifact_sha256": "3dd3072fd813ce472bcd4f8011ca1059303b335e28cb4f2b824a3b1f62aa097c",
+  "prior_vision_artifact": 14985979823,
+  "prior_vision_artifact_sha256": "d992d3c12a748141b1bc9117156135ef9169585f6887f3956e04ed5dd5e64ffa",
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_member": "OUTRUN_HD_CLEANPLATE_REPAIR_TEST_ONLY.zip",
+  "prior_ids_retained": [
+    "Q106_4addcfe292975026",
+    "Q106_87f43ebe4faec57f"
+  ],
+  "previous_holds": [
+    "Q106_2542090830592967",
+    "Q106_637d5c496e789cf7"
+  ],
+  "previous_reason": "ROI_OVERLAP_NEEDS_MANUAL_QA",
+  "old_hold_count": 2,
+  "prior_painted": 2,
+  "proposed_painted": 4,
+  "proposed_held": 0,
+  "additional_logical_rois": 2,
+  "additional_physical_labels": 3,
+  "scope": "one isolated atlas, TEST_ONLY",
+  "new_imagegen_calls": 0,
+  "original_assets_copied_from_n100": 0,
+  "prior_ledger_modified": false,
+  "incumbent_output_modified": false,
+  "leases_modified": false,
+  "reviewed_translations": [
+    "For Experts → 상급자용",
+    "Transmission → 변속기 (black + white)",
+    "Music Change → 음악 변경 (retained)",
+    "Time remaining : → 남은 시간: (retained)"
+  ],
+  "policy_and_alignment_git_blobs": {
+    "localization/graphics/INGAME_REWORK_BACKLOG.csv": "c27d483a6c94f29e1c68d32d3299c540cf060435",
+    "localization/graphics/ORIENTATION_POLICY.md": "a809dd1a855a7a4540849c2a116a0c0539d92c0d",
+    "localization/graphics/asset_queue.csv": "a2e427177dcc9d0f4e894fe1852e6a6c68bd29f5",
+    "localization/graphics/transcriptions.jsonl": "d6c6f80d58f2731b7f1496cb94c1c8faf32316d3",
+    "localization/automation_inputs/hd_original_png_source_plan.json": "63b0a56389eb36c3de2b9461608642eb7e4195e3",
+    "localization/test_packages/ab_preparation_20261102/ab_roi_crosswalk.csv": "e1e3d176208c3e329244e74d4df0d19aee2948a7",
+    "localization/graphics/role_B/20261006-B-USERREWORK202-788CE557-SLANT/B202_USER_REWORK_788_788CE557_REPORT.json": "ae6b4eb360c0c7749ecb739e6a3e25c68c52389a",
+    "localization/graphics/role_C/20261007-C238-C2-Q106-788CE557-B202/C238_788CE557_MACHINE_QA.json": "450df7e5a8f7b40bf257bf829cb4de2497d80f8f"
+  },
+  "method": [
+    "Match original DDS SHA-256 and PNG serialization of FLIPY and both reviewed crosswalk crops.",
+    "Start with the exact source. Carry only previously repaired Music Change / Time remaining : from the prior artifact (60,874 changed pixels).",
+    "Intersect the exact-source B202 CLEAN with unambiguous original-alpha components. Exclude 153 product and 65 gear-lever pixels that older B202 masks also touched, not new losses in the 45530926148 baseline.",
+    "Use the B A/B PNG red lettering at 396×96; for black/white Transmission take the existing PNG's light face, not its outline, on the source-proven paired alpha planes at dx=569. No font rendering, no new content.",
+    "Source of the paired black placement: reviewed Q106 transcriptions, B202 and C238 physical slot mapping, exact black and white alpha equality in source DDS. Correct both together; count once.",
+    "Pre-existing low-alpha fringe outside already translated lettering remains intentionally unchanged: Music Change 11 pixels <=14/255, Time remaining 30 pixels <=11/255. These are not claimed as an exact zero-alpha cleanup of those two previous labels."
+  ],
+  "self_visual": "Native, 75%, 50%, FLIPY and RAW visually inspected; upper-right slope, complete glyphs, no visible English or protected collisions. Different outer glow and text width are cosmetic.",
+  "C1": "C1_STATIC_PASS, exact 124264fffa16afd22b35e2deacb727c011a5245d20540702d5493347077913d4; independently re-derived 8-connected invariant; 100% and 50% visual review",
+  "C3": "PENDING_ON_NEW_SHA",
+  "user_ingame": "IGR-017 OPEN; new user image review and in-game retest required",
+  "next": "Review exact candidate at C3 and in the selector; test black/white transition, style and clipping under real filtering; retain IGR-017 open until independent user confirmation.",
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "inputs": [
+    {
+      "local": "Q106-source.dds",
+      "path": "localization/graphics/hd_source/OR2-HD-GUI-v0.25.10a/textures/load/spr_sprani_selector_cvt_Exst/788CE557_512x256.dds",
+      "blob": "42a0d3f18d5b2af75a7a4e9bfaa7f10139efe73c",
+      "sha256": "4e486f35ca8982266f7f52e4d45aca20a12a2a4fe2a62fee9083db72c7454f9b"
+    },
+    {
+      "local": "Q106_2542090830592967_source_k.png",
+      "path": "localization/automation_inputs/candidate_outputs/B/Q106_2542090830592967_source_k.png",
+      "blob": "c52bc4d0633ae148b18d8b7ac9a73e17e2f28bf9",
+      "sha256": "b11dc8483377888bc5f89142ecf258802a4cbcf2ada512c197220310231051b0"
+    },
+    {
+      "local": "Q106_637d5c496e789cf7_source_k.png",
+      "path": "localization/automation_inputs/candidate_outputs/B/Q106_637d5c496e789cf7_source_k.png",
+      "blob": "fad352a4b9482cc1f198a4951eab9758b211d7b3",
+      "sha256": "5dcf2c73cffc89b162365bb959aae62b7e68113a98086d12eafa4e796b8a33b6"
+    },
+    {
+      "local": "legacy/788CE557_CLEAN_PLATE.png",
+      "path": "localization/graphics/role_B/20261006-B-USERREWORK202-788CE557-SLANT/788CE557_CLEAN_PLATE.png",
+      "blob": "010b1b9cd7dd5d295ff29e6e0b5b8655cab73cc8",
+      "sha256": "76db22cd2865fa2fcc9ecc7871e77772e47adc7a9c96057a12a3b363ddc71995"
+    },
+    {
+      "local": "legacy/788CE557_SOURCE_TEXT_MASK.png",
+      "path": "localization/graphics/role_B/20261006-B-USERREWORK202-788CE557-SLANT/788CE557_SOURCE_TEXT_MASK.png",
+      "blob": "a5812b49ccdfabc8c76f4c4a74fc85ea3412ff12",
+      "sha256": "f4b9ddd5d0844535f9208efcdf3040a85c07104593b32914c505a62da53be8b0"
+    }
+  ],
+  "proof": {
+    "sha256": "124264fffa16afd22b35e2deacb727c011a5245d20540702d5493347077913d4",
+    "reconstructed_source_png_sha256": "442e722818f950629c7f36f4554cb2a999bbc3f2d436ccc37a573b0aa89dec81",
+    "verified_native_crosswalk_crops": [
+      [
+        "Q106_2542090830592967",
+        [
+          0,
+          0,
+          702,
+          356
+        ],
+        "13a2c30ea8d413d301bbdb2385d56037cd38d8c93dcb56f642cf55ce4e8bfee8"
+      ],
+      [
+        "Q106_637d5c496e789cf7",
+        [
+          570,
+          208,
+          1133,
+          294
+        ],
+        "fbbb89fb0e1306a3406e1d375d6d5015ce52d30247489787383c801df888084f"
+      ]
+    ],
+    "source_sha256": "4e486f35ca8982266f7f52e4d45aca20a12a2a4fe2a62fee9083db72c7454f9b",
+    "previous_dds_sha256": "41e3dc40ca98b8733eb9f550bf6e9433ac778d47df7fef745edeeb9b074d8fff",
+    "raw_redecode_rgba_exact": true,
+    "header_exact": true,
+    "header_sha256": "2195f6a7c276e34259dcfa3a2af6b7424780c19478a08dc6ad597ba2753b3456",
+    "native_dimensions": [
+      2048,
+      1024
+    ],
+    "format": "RGBA8",
+    "mips": 1,
+    "readable_transform": "FLIPY",
+    "new_source_mask_pixels": 69616,
+    "full_clean_removed_pixels": 115632,
+    "additional_changed_rgba_pixels": 76826,
+    "total_changed_rgba_pixels": 137700,
+    "new_changes_outside_owned_footprints": 0,
+    "prior_painted_changes": 0,
+    "logo_checked_pixels": 31491,
+    "gear_lever_checked_pixels": 18869,
+    "protected_changes": 0,
+    "corrupt_legacy_mask_excluded": {
+      "logo": 153,
+      "gear_lever": 65
+    },
+    "dual_mask_dx_px": 569,
+    "dual_mask_alpha_equal": true,
+    "original_covered_weak_fringe_pixels_and_max_alpha": [
+      [
+        11,
+        14
+      ],
+      [
+        30,
+        11
+      ]
+    ],
+    "physical": [
+      {
+        "physical": "For Experts",
+        "native_source_box": [
+          3,
+          92,
+          439,
+          196
+        ],
+        "source_pixels": 33900,
+        "native_new_box": [
+          23,
+          96,
+          419,
+          192
+        ],
+        "coverage_pixels": 32706,
+        "changed_pixels": 38434
+      },
+      {
+        "physical": "Transmission: black",
+        "native_source_box": [
+          22,
+          220,
+          542,
+          283
+        ],
+        "source_pixels": 17858,
+        "native_new_box": [
+          24,
+          222,
+          240,
+          281
+        ],
+        "coverage_pixels": 8462,
+        "changed_pixels": 19196
+      },
+      {
+        "physical": "Transmission: white",
+        "native_source_box": [
+          591,
+          220,
+          1111,
+          283
+        ],
+        "source_pixels": 17858,
+        "native_new_box": [
+          593,
+          222,
+          809,
+          281
+        ],
+        "coverage_pixels": 8462,
+        "changed_pixels": 19196
+      }
+    ]
+  },
+  "generated_sha256": {
+    "788CE557_512x256.dds": "124264fffa16afd22b35e2deacb727c011a5245d20540702d5493347077913d4",
+    "ADDED_LAYER.png": "e160a45899c45a9f9d59fc4280f83d2d06ad6cf50457c3083b8a8189d1c3862e",
+    "CLEAN.png": "f515736c1bd130f79ebd34bbd4752cdcda99fd9f38e1cda94c93ef3393ef3838",
+    "PROTECTED.png": "1bf6666e4c383100d933eee1f14c5a73196e9875113d81953ef1b724f309eafa",
+    "RAW.png": "7ab6cb592ce259356f1ab7a1d73f587340953d60ed50ca778a6039fa3000393d",
+    "READABLE.png": "f2d4e10cb0dca921265b688446b1ac4915b3862fb64e26ac1a9e6f9ff90fd44f",
+    "SOURCE_MASK.png": "279b9e7db8eb6321853ba9e44cd25618f817aa1caac3f5319622dedb10bb0410",
+    "proof.json": "9afc63269e0aac807150f9d92f426696cc57a829c217fc7c2496da8006236542"
+  },
+  "scripts_sha256": {
+    "assemble_q106.cjs": "9b3618be9f18df4d4168da762a7323d6e6a463aa65256612a58f125bf4006552",
+    "verify_q106.py": "52e68a1cf351ac5369087fa29e85d4fe1a8442aea9c83bee7685afa2dc13ecf8",
+    "REPRODUCE.md": "cec29799d84c7f111a66d82f979194468835385acae3af3f5e3fd9621583ac8a"
+  },
+  "source_repeat_exact": true,
+  "independent_q106_numbers_sha256": "372ad88ee2825b8c4d07c6c325749bbe40f691ee943911d0aa0b1d97f3737519",
+  "isolated_test_archive": {
+    "name": "OutRun_KO_Q106_124264ff_TEST_ONLY.zip",
+    "sha256": "32d6c4b27dc0b80513d24aada8cb723449a5e145ca856d52f4f56a0d82754203",
+    "size": 675545
+  }
+}

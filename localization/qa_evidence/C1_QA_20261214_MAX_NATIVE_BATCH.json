@@ -1,0 +1,967 @@
+{
+  "schema": "outrun.c1.manual_native_batch.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-NATIVE-BATCH",
+  "reviewed_at_kst": "2026-12-14T10:30:32+09:00",
+  "repository": "thp32tt/OutRun2006Tweaks",
+  "branch": "korean-localization-recovery-20260928",
+  "source_ref": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "mode": "MANUAL_TEST_ONLY_NO_CONTROLLER",
+  "source_base": "localization/graphics/hd_source/OR2-HD-GUI-v0.25.10a/",
+  "run_id": 45530926148,
+  "vision_artifact_id": 14985979823,
+  "vision_sha256": "d992d3c12a748141b1bc9117156135ef9169585f6887f3956e04ed5dd5e64ffa",
+  "repair_artifact_id": 14986748708,
+  "repair_sha256": "3dd3072fd813ce472bcd4f8011ca1059303b335e28cb4f2b824a3b1f62aa097c",
+  "repair_inner": "OUTRUN_HD_CLEANPLATE_REPAIR_TEST_ONLY.zip",
+  "manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "method": "Seven distinct improved DDS in run 45530926148 plus one new Q106 revision. Read the pinned source DDS and saved final DDS, match SHA-256 and 128-byte headers, compare 32-bit pixels after FLIPY. Coordinates are half-open, native READABLE unless marked RAW. For the seven old candidates, vision CLEAN is an authentic downscaled, quantized PNG, not a lossless native clean plate. Visual PASS concerns painted labels only. For Q106, independently recompute the native 8-connected alpha-positive source mask, compare the full saved CLEAN to the original, and verify both RAW and READABLE against the saved DDS. No C2/C3, installation, or runtime sign-off.",
+  "reproduce": "Read manifest.json and verify identical qa_report.json in the repair artifact. Read the named target under source_base and the identically named DDS in repair_inner. Q154: count changed 32-bit pixels in [2376,840,2560,1024] after FLIPY and count final alpha <16. Q188: count source alpha>=16 unchanged 32-bit pixels on the entire second text line [0,1200,2048,1400]. Q054: count erased alpha>=16 across 8-connected source components spanning top boundary y115. Q106 is a separate revision, not present in repair_inner.",
+  "results": {
+    "distinct_saved_dds": 8,
+    "static_pass_painted_scope": 5,
+    "fail": 2,
+    "hold_evidence": 1
+  },
+  "records": [
+    {
+      "manifest_index_1based": 1,
+      "task_id": "HDAT-7153fa31b865ab6ccaafc147",
+      "target": "textures/load/Keyboard/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+      "source_dds_sha256": "61c82072fcc44e9e5f4c6f127d2a29b17abecf5cdb536a5609512246d1ab8d15",
+      "candidate_dds_sha256": "fbd31c135d05a46de4e5b6bda46e6a7dca96fb0889a5a5b033144eb70b07af02",
+      "images": {
+        "clean": {
+          "name": "HDAT-7153fa31b865ab6ccaafc147_clean.png",
+          "sha256": "4c741a334f59bd6d6be1350b9ed2aa3ce8ec5ec28dadca94198efda1b65e2e7e",
+          "size": [
+            1600,
+            800
+          ]
+        },
+        "final": {
+          "name": "HDAT-7153fa31b865ab6ccaafc147_final.png",
+          "sha256": "7e1a80c85333f33ce7f215a68aeb4a5f9d6e10b94008e8edad9b69ffcf730e1e",
+          "size": [
+            1600,
+            800
+          ]
+        },
+        "source": {
+          "name": "HDAT-7153fa31b865ab6ccaafc147_source.png",
+          "sha256": "c6891bcaa7d7184282edee0651b0d9b5560d2494de0660f83d8f5c8f12e8944e",
+          "size": [
+            1600,
+            800
+          ]
+        }
+      },
+      "orientation": "FLIPY",
+      "native_size": [
+        4096,
+        2048
+      ],
+      "painted_count": 2,
+      "hold_count": 6,
+      "header_equal": true,
+      "file_length_equal": true,
+      "mip_count_field": 1,
+      "changed_pixels": 69782,
+      "outside_painted_roi_changed": 0,
+      "visible_unchanged_inside_claimed_ink_box": 66,
+      "translated_lines": [
+        {
+          "id": "Q054_370836955f7d7c71",
+          "producer": "B",
+          "korean": "차량을 제어하세요!",
+          "source_line_xyxy": [
+            918,
+            115,
+            1363,
+            211
+          ],
+          "translated_line_xyxy": [
+            929,
+            133,
+            1351,
+            192
+          ]
+        },
+        {
+          "id": "Q054_50ce23b02c6aed09",
+          "producer": "B",
+          "korean": "소리를 맞혀 보세요!",
+          "source_line_xyxy": [
+            3398,
+            127,
+            3978,
+            205
+          ],
+          "translated_line_xyxy": [
+            3448,
+            129,
+            3927,
+            203
+          ]
+        }
+      ],
+      "verdict": "HOLD_EVIDENCE",
+      "note": "Both Korean prompts readable. The white lower edge of the adjacent Hit the boost! sprite is affected. Hold that boundary for a source-owned rebind; do not regenerate the glyphs.",
+      "scope": "painted fields only; native DDS byte comparison plus SHA-bound ORIGINAL/CLEAN/FINAL previews",
+      "full_native_clean_archived": false,
+      "defects": [
+        {
+          "id": "Q054_370836955f7d7c71",
+          "issue": "ADJACENT_HIT_THE_BOOST_WHITE_OUTLINE_OWNERSHIP",
+          "readable_xyxy": [
+            952,
+            115,
+            1356,
+            118
+          ],
+          "raw_xyxy": [
+            952,
+            1930,
+            1356,
+            1933
+          ],
+          "adjacent_source_component_count": 3,
+          "adjacent_alpha_ge16_pixels_erased": 599,
+          "of_which_opaque": 14,
+          "action": "Keep the two Korean texts; isolate the upper English outline or verify exact sprite ownership. No cut through a readable character or car icon observed."
+        }
+      ]
+    },
+    {
+      "manifest_index_1based": 6,
+      "task_id": "HDAT-a9e8a0f47995f5931a5ae025",
+      "target": "textures/load/Keyboard/spr_sprani_game_cvt_Exst/39229D64_1024x1024.dds",
+      "source_dds_sha256": "2f2c19db5a9b7eda058ee380396160e42884760c0d0282d2e75254bf08070481",
+      "candidate_dds_sha256": "781821d1b4f751444b5bdc1bcb39298df82ee01f3f1c078d97f1256b7d7a1358",
+      "images": {
+        "clean": {
+          "name": "HDAT-a9e8a0f47995f5931a5ae025_clean.png",
+          "sha256": "5827f9cf609de7d337ff6369237d2e791984e20f70fbd04e1e3d552180927339",
+          "size": [
+            1600,
+            1600
+          ]
+        },
+        "final": {
+          "name": "HDAT-a9e8a0f47995f5931a5ae025_final.png",
+          "sha256": "208dc820b66e4a8c131cdf873dcdf40c4711809a5e856cea9b4bcb2e2e8d229c",
+          "size": [
+            1600,
+            1600
+          ]
+        },
+        "source": {
+          "name": "HDAT-a9e8a0f47995f5931a5ae025_source.png",
+          "sha256": "73b30d6b8abd784457179f1e1deaed1c0bc9b8fe4af1e3ff45d117704e7bbf76",
+          "size": [
+            1600,
+            1600
+          ]
+        }
+      },
+      "orientation": "FLIPY",
+      "native_size": [
+        4096,
+        4096
+      ],
+      "painted_count": 1,
+      "hold_count": 0,
+      "header_equal": true,
+      "file_length_equal": true,
+      "mip_count_field": 1,
+      "changed_pixels": 17409,
+      "outside_painted_roi_changed": 0,
+      "visible_unchanged_inside_claimed_ink_box": 0,
+      "translated_lines": [
+        {
+          "id": "Q057_9edbde6c234605be",
+          "producer": "B",
+          "korean": "하트",
+          "source_line_xyxy": [
+            1728,
+            5,
+            2015,
+            77
+          ],
+          "translated_line_xyxy": [
+            1804,
+            7,
+            1938,
+            75
+          ]
+        }
+      ],
+      "verdict": "C1_STATIC_PASS",
+      "note": "Only Hearts → 하트 under review. No icon or portrait change. Multiple English captions remain outside this single registered ROI; not whole-atlas completion.",
+      "scope": "painted fields only; native DDS byte comparison plus SHA-bound ORIGINAL/CLEAN/FINAL previews",
+      "full_native_clean_archived": false
+    },
+    {
+      "manifest_index_1based": 43,
+      "task_id": "HDAT-89ce523ea3d02e2230ca5e87",
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/C075FB49_512x512.dds",
+      "source_dds_sha256": "a8942f076b9c3d8cddd62ba39c84a3b3abea72b2ba19a61a21e9a2bd6f8e8036",
+      "candidate_dds_sha256": "bfe11359e4e8b150e5f9256a525729e65f3d6f167649adbd48fde1d2c97617ca",
+      "images": {
+        "clean": {
+          "name": "HDAT-89ce523ea3d02e2230ca5e87_clean.png",
+          "sha256": "8121e6c9d63e210e0b7e7bed05c4669afdfa73d7e2afb54917217d128c081a57",
+          "size": [
+            1600,
+            1600
+          ]
+        },
+        "final": {
+          "name": "HDAT-89ce523ea3d02e2230ca5e87_final.png",
+          "sha256": "367e6ddfd0c20a720833e0cef58df157664b494c2d456404993a4edec09093f8",
+          "size": [
+            1600,
+            1600
+          ]
+        },
+        "source": {
+          "name": "HDAT-89ce523ea3d02e2230ca5e87_source.png",
+          "sha256": "f6b3c787907d5ea00fa6076e3094dc4045020cd5abd914eb20e4e209f2fac2db",
+          "size": [
+            1600,
+            1600
+          ]
+        }
+      },
+      "orientation": "FLIPY",
+      "native_size": [
+        2048,
+        2048
+      ],
+      "painted_count": 2,
+      "hold_count": 14,
+      "header_equal": true,
+      "file_length_equal": true,
+      "mip_count_field": 1,
+      "changed_pixels": 40456,
+      "outside_painted_roi_changed": 0,
+      "visible_unchanged_inside_claimed_ink_box": 0,
+      "translated_lines": [
+        {
+          "id": "Q111_e7419005169a5220",
+          "producer": "B",
+          "korean": "최고 속도",
+          "source_line_xyxy": [
+            707,
+            162,
+            1137,
+            225
+          ],
+          "translated_line_xyxy": [
+            796,
+            164,
+            1048,
+            222
+          ]
+        },
+        {
+          "id": "Q111_0cf81ed6b2bfbb0b",
+          "producer": "A",
+          "korean": "변속기",
+          "source_line_xyxy": [
+            23,
+            276,
+            543,
+            339
+          ],
+          "translated_line_xyxy": [
+            180,
+            278,
+            386,
+            337
+          ]
+        }
+      ],
+      "verdict": "C1_STATIC_PASS",
+      "note": "최고 속도 and 변속기 readable. Neighboring Drift! fringe at x690 is unchanged. Car art, model names and controls intact. Other registered text is still held.",
+      "scope": "painted fields only; native DDS byte comparison plus SHA-bound ORIGINAL/CLEAN/FINAL previews",
+      "full_native_clean_archived": false
+    },
+    {
+      "manifest_index_1based": 47,
+      "task_id": "HDAT-e34182bd4129a3d9e67e831d",
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/4D38BBB0_1024x256.dds",
+      "source_dds_sha256": "15a10e6b44ca5f1267fdf24eebbe902bb18a77b3903896370e183fea8a401bcf",
+      "candidate_dds_sha256": "437606a56dc83aa534fa06eec9baef74c8144687af0c6a0ed9ce0617ec009cf8",
+      "images": {
+        "clean": {
+          "name": "HDAT-e34182bd4129a3d9e67e831d_clean.png",
+          "sha256": "cf319fb3bb5d7242cd2de4da9ce11d2568b52dd312ba5122f66c6db4a8234e6e",
+          "size": [
+            1600,
+            400
+          ]
+        },
+        "final": {
+          "name": "HDAT-e34182bd4129a3d9e67e831d_final.png",
+          "sha256": "491e282ee2d9f3e87b731a73eed9df2db437b242e20e0f7f1f1c594885f3a496",
+          "size": [
+            1600,
+            400
+          ]
+        },
+        "source": {
+          "name": "HDAT-e34182bd4129a3d9e67e831d_source.png",
+          "sha256": "965da961cb133e10c42cc6a3c72bd7371df89ec3c925f20893d9390b22a41365",
+          "size": [
+            1600,
+            400
+          ]
+        }
+      },
+      "orientation": "FLIPY",
+      "native_size": [
+        4096,
+        1024
+      ],
+      "painted_count": 3,
+      "hold_count": 2,
+      "header_equal": true,
+      "file_length_equal": true,
+      "mip_count_field": 1,
+      "changed_pixels": 262865,
+      "outside_painted_roi_changed": 0,
+      "visible_unchanged_inside_claimed_ink_box": 1120,
+      "translated_lines": [
+        {
+          "id": "Q154_063fc310b20287c3",
+          "producer": "B",
+          "korean": "멀티플레이",
+          "source_line_xyxy": [
+            15,
+            203,
+            1235,
+            347
+          ],
+          "translated_line_xyxy": [
+            294,
+            207,
+            955,
+            343
+          ]
+        },
+        {
+          "id": "Q154_7c6a5c11159f61fa",
+          "producer": "B",
+          "korean": "싱글 플레이",
+          "source_line_xyxy": [
+            1610,
+            286,
+            2197,
+            350
+          ],
+          "translated_line_xyxy": [
+            1729,
+            288,
+            2078,
+            347
+          ]
+        },
+        {
+          "id": "Q154_fec84edfb3865d45",
+          "producer": "B",
+          "korean": "멀티플레이",
+          "source_line_xyxy": [
+            2376,
+            840,
+            3086,
+            1024
+          ],
+          "translated_line_xyxy": [
+            2394,
+            865,
+            3068,
+            998
+          ]
+        }
+      ],
+      "defects": [
+        {
+          "id": "Q154_fec84edfb3865d45",
+          "issue": "PROTECTED_CAR_PHOTO_ERASED_OR_OVERPAINTED",
+          "readable_xyxy": [
+            2376,
+            840,
+            2560,
+            1024
+          ],
+          "raw_xyxy": [
+            2376,
+            0,
+            2560,
+            184
+          ],
+          "source_alpha_min": 255,
+          "changed_pixels": 32736,
+          "final_alpha_lt16": 12960,
+          "final_alpha_zero": 12623,
+          "sample_readable_xy": [
+            2440,
+            852
+          ],
+          "original_rgba": [
+            192,
+            38,
+            15,
+            255
+          ],
+          "final_rgba": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "action": "Exclude this saved DDS. Retain the other two reviewed lines only after restoring/rebinding the lower caption and proving the complete car rectangle identical to ORIGINAL."
+        }
+      ],
+      "verdict": "FAIL",
+      "note": "The lower MULTIPLAYER placement intrudes on the red car photo. Reject this exact candidate even though zero edits were outside the declared ROI.",
+      "scope": "painted fields only; native DDS byte comparison plus SHA-bound ORIGINAL/CLEAN/FINAL previews",
+      "full_native_clean_archived": false
+    },
+    {
+      "manifest_index_1based": 50,
+      "task_id": "HDAT-147ac31024873a7d430be0ba",
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/5B65E08C_512x256.dds",
+      "source_dds_sha256": "5ca485fc5bcad59ba4d23225a951660a5009c436cac23b590946cb1a64e4634e",
+      "candidate_dds_sha256": "66afb4208c960dc1a82173747110463d6015c5f9971777e8e2bf4b53257869b9",
+      "images": {
+        "clean": {
+          "name": "HDAT-147ac31024873a7d430be0ba_clean.png",
+          "sha256": "6d07bebcefbd17c47140912d66e4f90a6c07e50c4da155184c1473b8a6bcdcc0",
+          "size": [
+            1600,
+            800
+          ]
+        },
+        "final": {
+          "name": "HDAT-147ac31024873a7d430be0ba_final.png",
+          "sha256": "5cfb1526e0503fe5f8d4b51260f5d5fb6182c832ee41b5d26aa1342326e111b8",
+          "size": [
+            1600,
+            800
+          ]
+        },
+        "source": {
+          "name": "HDAT-147ac31024873a7d430be0ba_source.png",
+          "sha256": "4f3b4f7ceb4c0d4967c8626d9ecb55ad8f76db3c7aa8b7c6f78fa254d9db2b0d",
+          "size": [
+            1600,
+            800
+          ]
+        }
+      },
+      "orientation": "FLIPY",
+      "native_size": [
+        2048,
+        1024
+      ],
+      "painted_count": 1,
+      "hold_count": 0,
+      "header_equal": true,
+      "file_length_equal": true,
+      "mip_count_field": 1,
+      "changed_pixels": 67701,
+      "outside_painted_roi_changed": 0,
+      "visible_unchanged_inside_claimed_ink_box": 1,
+      "translated_lines": [
+        {
+          "id": "Q164_d613714cc9cbe4a2",
+          "producer": "B",
+          "korean": "라이선스 선택",
+          "source_line_xyxy": [
+            590,
+            565,
+            1493,
+            659
+          ],
+          "translated_line_xyxy": [
+            740,
+            567,
+            1343,
+            656
+          ]
+        }
+      ],
+      "verdict": "C1_STATIC_PASS",
+      "note": "라이선스 선택 readable, no visible English remnant. Red car art untouched by the native DDS comparison.",
+      "scope": "painted fields only; native DDS byte comparison plus SHA-bound ORIGINAL/CLEAN/FINAL previews",
+      "full_native_clean_archived": false
+    },
+    {
+      "manifest_index_1based": 91,
+      "task_id": "HDAT-81d14ee93684d30fd7a4517b",
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/8C259C68_512x512.dds",
+      "source_dds_sha256": "dfc72a0d66c30257066d56c2b325dca00832ceeda0d07d46443c27b396e0cb38",
+      "candidate_dds_sha256": "bc48d3eee80a0b5761fd8b9389ab97688c323859706f4c4d62687412985f490a",
+      "images": {
+        "clean": {
+          "name": "HDAT-81d14ee93684d30fd7a4517b_clean.png",
+          "sha256": "3a5bc25cae6212ba69ef3c221805d8141982243813b43230a3cb544b3874657e",
+          "size": [
+            1600,
+            1600
+          ]
+        },
+        "final": {
+          "name": "HDAT-81d14ee93684d30fd7a4517b_final.png",
+          "sha256": "3b75c1022076984d169dd14ec335a12f962ec6988c96c37f82ed60341ec8db9b",
+          "size": [
+            1600,
+            1600
+          ]
+        },
+        "source": {
+          "name": "HDAT-81d14ee93684d30fd7a4517b_source.png",
+          "sha256": "602419039ac639efc79d98c9b5ca0f5b22ebf8f9d2ffbedc99c9ecf227531989",
+          "size": [
+            1600,
+            1600
+          ]
+        }
+      },
+      "orientation": "FLIPY",
+      "native_size": [
+        2048,
+        2048
+      ],
+      "painted_count": 6,
+      "hold_count": 0,
+      "header_equal": true,
+      "file_length_equal": true,
+      "mip_count_field": 1,
+      "changed_pixels": 320424,
+      "outside_painted_roi_changed": 0,
+      "visible_unchanged_inside_claimed_ink_box": 0,
+      "translated_lines": [
+        {
+          "id": "Q188_15728552125c9660",
+          "producer": "A",
+          "korean": "온라인/LAN 아웃런 최대 6인 플레이",
+          "source_line_xyxy": [
+            11,
+            1099,
+            1243,
+            1165
+          ],
+          "translated_line_xyxy": [
+            305,
+            1101,
+            949,
+            1163
+          ]
+        },
+        {
+          "id": "Q188_4e7272fce9dfd96b",
+          "producer": "A",
+          "korean": "레이스와 하트 어택 미션을 완료해 OR 마일을 획득하세요!",
+          "source_line_xyxy": [
+            304,
+            1259,
+            1721,
+            1314
+          ],
+          "translated_line_xyxy": [
+            541,
+            1260,
+            1483,
+            1312
+          ]
+        },
+        {
+          "id": "Q188_931027062f955eee",
+          "producer": "B",
+          "korean": "여자친구의 요구를 들어주고 하트를 획득하세요!",
+          "source_line_xyxy": [
+            0,
+            1421,
+            1617,
+            1488
+          ],
+          "translated_line_xyxy": [
+            397,
+            1423,
+            1220,
+            1486
+          ]
+        },
+        {
+          "id": "Q188_2d4044082d79a38a",
+          "producer": "A",
+          "korean": "여자친구와 함께 골에 도착하세요!",
+          "source_line_xyxy": [
+            4,
+            1583,
+            1204,
+            1649
+          ],
+          "translated_line_xyxy": [
+            265,
+            1585,
+            942,
+            1646
+          ]
+        },
+        {
+          "id": "Q188_d944420df3e4c66d",
+          "producer": "A",
+          "korean": "여기서 아웃런 아이템을 구매하세요!",
+          "source_line_xyxy": [
+            6,
+            1743,
+            842,
+            1809
+          ],
+          "translated_line_xyxy": [
+            82,
+            1745,
+            765,
+            1806
+          ]
+        },
+        {
+          "id": "Q188_90461d9c57f8e527",
+          "producer": "B",
+          "korean": "고스트 카와 달리며 코스 기록에 도전하세요!",
+          "source_line_xyxy": [
+            4,
+            1903,
+            1714,
+            1969
+          ],
+          "translated_line_xyxy": [
+            703,
+            1905,
+            1015,
+            1967
+          ]
+        }
+      ],
+      "defects": [
+        {
+          "id": "Q188_4e7272fce9dfd96b",
+          "issue": "VISIBLE_ENGLISH_PREFIX_COMPLETE_REMAINS_IN_CLEAN_AND_FINAL",
+          "readable_xyxy": [
+            7,
+            1259,
+            279,
+            1325
+          ],
+          "raw_xyxy": [
+            7,
+            723,
+            279,
+            789
+          ],
+          "source_and_final_equal_alpha_ge16": 7224,
+          "original_crop_xyxy": [
+            285,
+            1247,
+            1739,
+            1325
+          ],
+          "action": "Exclude this saved DDS and rebind the full English line to include its initial word."
+        },
+        {
+          "id": "Q188_90461d9c57f8e527",
+          "issue": "VISIBLE_TWO_LINE_GHOST_CAR_CAPTION_WHERE_SOURCE_AND_MANIFEST_CLAIM_ONE",
+          "readable_xyxy": [
+            703,
+            1905,
+            1015,
+            1967
+          ],
+          "action": "Check physical line layout, not just detected line count, at native size."
+        }
+      ],
+      "verdict": "FAIL",
+      "note": "Original Complete remains next to Korean; the last Korean caption visibly wraps to two lines. The prior manifest reports zero holds but this exact candidate fails visual QA.",
+      "scope": "painted fields only; native DDS byte comparison plus SHA-bound ORIGINAL/CLEAN/FINAL previews",
+      "full_native_clean_archived": false
+    },
+    {
+      "manifest_index_1based": 98,
+      "task_id": "HDAT-d7bb05b87dda69a51140ac57",
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/D657C2EB_512x128.dds",
+      "source_dds_sha256": "439a09cdcaaf000802ce104ebb9e00b22df28e1f4657ff94021b4f92707c6ccc",
+      "candidate_dds_sha256": "2a8ed9520cac5092a5a5af3c39bf31cea715f907e33a71b8202ff84391a3cb62",
+      "images": {
+        "clean": {
+          "name": "HDAT-d7bb05b87dda69a51140ac57_clean.png",
+          "sha256": "a372f0c4373fb9c3182379f1ff12cc0e34911096d05052f6b0694bfc30bc6ecc",
+          "size": [
+            1600,
+            400
+          ]
+        },
+        "final": {
+          "name": "HDAT-d7bb05b87dda69a51140ac57_final.png",
+          "sha256": "52c49448eb5f707ce292583eff53e927c06619823349c3776ac6f7145cc77bd4",
+          "size": [
+            1600,
+            400
+          ]
+        },
+        "source": {
+          "name": "HDAT-d7bb05b87dda69a51140ac57_source.png",
+          "sha256": "0a6468d0ac61204766bfc2d798ab830be17b5e8996917397bd8a13b499b5faf4",
+          "size": [
+            1600,
+            400
+          ]
+        }
+      },
+      "orientation": "FLIPY",
+      "native_size": [
+        2048,
+        512
+      ],
+      "painted_count": 7,
+      "hold_count": 0,
+      "header_equal": true,
+      "file_length_equal": true,
+      "mip_count_field": 1,
+      "changed_pixels": 243206,
+      "outside_painted_roi_changed": 0,
+      "visible_unchanged_inside_claimed_ink_box": 0,
+      "translated_lines": [
+        {
+          "id": "Q220_d468894858ea64ae",
+          "producer": "B",
+          "korean": "친구 삭제",
+          "source_line_xyxy": [
+            3,
+            51,
+            395,
+            89
+          ],
+          "translated_line_xyxy": [
+            121,
+            52,
+            277,
+            88
+          ]
+        },
+        {
+          "id": "Q220_e3baa48e811e1c21",
+          "producer": "B",
+          "korean": "게임 초대 보내기",
+          "source_line_xyxy": [
+            3,
+            115,
+            462,
+            153
+          ],
+          "translated_line_xyxy": [
+            95,
+            116,
+            370,
+            152
+          ]
+        },
+        {
+          "id": "Q220_3f55ddbfc8b3e699",
+          "producer": "B",
+          "korean": "타임 어택",
+          "source_line_xyxy": [
+            17,
+            180,
+            508,
+            242
+          ],
+          "translated_line_xyxy": [
+            114,
+            182,
+            410,
+            240
+          ]
+        },
+        {
+          "id": "Q220_19f323d9fbd47a3d",
+          "producer": "B",
+          "korean": "아웃런",
+          "source_line_xyxy": [
+            808,
+            180,
+            1097,
+            242
+          ],
+          "translated_line_xyxy": [
+            871,
+            182,
+            1033,
+            240
+          ]
+        },
+        {
+          "id": "Q220_d4d009ec388f8ac8",
+          "producer": "A",
+          "korean": "코스트 2 코스트",
+          "source_line_xyxy": [
+            20,
+            266,
+            626,
+            330
+          ],
+          "translated_line_xyxy": [
+            105,
+            268,
+            540,
+            328
+          ]
+        },
+        {
+          "id": "Q220_8facf5c4fc322b9c",
+          "producer": "B",
+          "korean": "하트 어택",
+          "source_line_xyxy": [
+            1022,
+            268,
+            1557,
+            330
+          ],
+          "translated_line_xyxy": [
+            1164,
+            270,
+            1415,
+            328
+          ]
+        },
+        {
+          "id": "Q220_5f9b58e045e6007c",
+          "producer": "B",
+          "korean": "타임 어택",
+          "source_line_xyxy": [
+            14,
+            352,
+            1361,
+            500
+          ],
+          "translated_line_xyxy": [
+            378,
+            356,
+            997,
+            496
+          ]
+        }
+      ],
+      "verdict": "C1_STATIC_PASS",
+      "note": "Seven registered labels readable including two distinct 타임 어택 sprites. Spacing, shade and gloss differences accepted as cosmetic.",
+      "scope": "painted fields only; native DDS byte comparison plus SHA-bound ORIGINAL/CLEAN/FINAL previews",
+      "full_native_clean_archived": false
+    },
+    {
+      "manifest_index_1based_prior": 77,
+      "prior_id": "HDAT-45b7f05b8928e6c87820a68e",
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/788CE557_512x256.dds",
+      "source_dds_sha256": "4e486f35ca8982266f7f52e4d45aca20a12a2a4fe2a62fee9083db72c7454f9b",
+      "prior_dds_sha256": "41e3dc40ca98b8733eb9f550bf6e9433ac778d47df7fef745edeeb9b074d8fff",
+      "candidate_dds_sha256": "124264fffa16afd22b35e2deacb727c011a5245d20540702d5493347077913d4",
+      "native_size": [
+        2048,
+        1024
+      ],
+      "orientation": "FLIPY",
+      "header_equal": true,
+      "mips": 1,
+      "format": "RGBA8",
+      "clean_sha256": "f515736c1bd130f79ebd34bbd4752cdcda99fd9f38e1cda94c93ef3393ef3838",
+      "raw_sha256": "7ab6cb592ce259356f1ab7a1d73f587340953d60ed50ca778a6039fa3000393d",
+      "readable_sha256": "f2d4e10cb0dca921265b688446b1ac4915b3862fb64e26ac1a9e6f9ff90fd44f",
+      "translated_lines_added": [
+        {
+          "korean": "상급자용",
+          "source_xyxy": [
+            3,
+            92,
+            439,
+            196
+          ],
+          "source_pixels": 33900,
+          "final_xyxy": [
+            23,
+            96,
+            419,
+            192
+          ],
+          "final_alpha_positive": 32706
+        },
+        {
+          "korean": "변속기 (흑)",
+          "source_xyxy": [
+            22,
+            220,
+            542,
+            283
+          ],
+          "source_pixels": 17858,
+          "final_xyxy": [
+            24,
+            222,
+            240,
+            281
+          ],
+          "final_alpha_positive": 8462
+        },
+        {
+          "korean": "변속기 (백)",
+          "source_xyxy": [
+            591,
+            220,
+            1111,
+            283
+          ],
+          "source_pixels": 17858,
+          "final_xyxy": [
+            593,
+            222,
+            809,
+            281
+          ],
+          "final_alpha_positive": 8462
+        }
+      ],
+      "total_changes_from_source": 137700,
+      "extra_changes_from_prior": 76826,
+      "prior_painted_changed": 0,
+      "logo_pixels": 31491,
+      "gear_lever_pixels": 18869,
+      "legacy_mask_wrong_logo_pixels_excluded": 153,
+      "legacy_mask_wrong_lever_pixels_excluded": 65,
+      "outside_three_new_boxes_vs_prior": 0,
+      "foreign_source_ink_changed_vs_prior": 0,
+      "clean_original_ink_removed": 115632,
+      "dual_mask_identical_dx": 569,
+      "source_line_mask_recomputed_8conn_alpha_positive": true,
+      "clean_mask_matches_independent_all_five": true,
+      "raw_and_readable_png_match_dds": true,
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Q106 TEST_ONLY replacement; independent native DDS / full CLEAN / 100% / 50% / RAW review",
+      "producer": "Q106 isolated production using A/B originals",
+      "additional_logical_rois": [
+        "Q106_2542090830592967",
+        "Q106_637d5c496e789cf7"
+      ],
+      "preserved": [
+        "음악 변경",
+        "남은 시간:"
+      ],
+      "note": "상급자용 and both black and white 변속기 are clear. Neighboring OutRun2SP logo, levers, icons, cars, numbers, and previous Korean changes preserved. IGR-017 remains open pending actual gameplay."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_mappings_or_issue_states_modified": false,
+  "no_new_dds_or_image_production_by_reviewer": true
+}

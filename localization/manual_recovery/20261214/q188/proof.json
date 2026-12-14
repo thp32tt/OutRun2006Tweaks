@@ -1,0 +1,114 @@
+{
+  "task_id": "HDAT-81d14ee93684d30fd7a4517b",
+  "asset_sha": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "baseline_run_id": 45530926148,
+  "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/8C259C68_512x512.dds",
+  "source_dds_sha256": "dfc72a0d66c30257066d56c2b325dca00832ceeda0d07d46443c27b396e0cb38",
+  "baseline_dds_sha256": "bc48d3eee80a0b5761fd8b9389ab97688c323859706f4c4d62687412985f490a",
+  "candidate_dds_sha256": "647b1e5c2ad5ce538a202320452f3c1c802003ac262c2bafa745c8d2b77d7b53",
+  "native_size": [
+    2048,
+    2048
+  ],
+  "orientation": "FLIPY",
+  "format": "RGBA8",
+  "mip_count": 1,
+  "header_unchanged": true,
+  "unchanged_other_rows": 4,
+  "changed_from_baseline": 141812,
+  "changed_outside_recovered_cells": 0,
+  "old_complete_prefix_alpha_ge_16": 7224,
+  "new_complete_prefix_alpha_nonzero": 0,
+  "rows": [
+    {
+      "roi_id": "Q188_4e7272fce9dfd96b",
+      "owner": "A",
+      "png_sha256": "88d4b541eb6f0e86cc73a237664690d06df563800a6fdecb16fd97ea04c38493",
+      "source_alpha_bbox_READABLE": [
+        6,
+        1259,
+        1727,
+        1325
+      ],
+      "source_alpha_bbox_RAW": [
+        6,
+        723,
+        1727,
+        789
+      ],
+      "removed_source_pixels": 42404,
+      "source_png_segments": [
+        [
+          31,
+          289,
+          2152,
+          406
+        ]
+      ],
+      "final_segments": [
+        [
+          302,
+          1261,
+          1426,
+          1323
+        ]
+      ],
+      "final_line_count": 1,
+      "protected_changes": 0
+    },
+    {
+      "roi_id": "Q188_90461d9c57f8e527",
+      "owner": "B",
+      "png_sha256": "a6b12149e9f796dd57bc777d6f7461066a30919d511c2511af72e9d5874c6758",
+      "source_alpha_bbox_READABLE": [
+        4,
+        1901,
+        1720,
+        1969
+      ],
+      "source_alpha_bbox_RAW": [
+        4,
+        79,
+        1720,
+        147
+      ],
+      "removed_source_pixels": 40621,
+      "source_png_segments": [
+        [
+          47,
+          164,
+          1780,
+          373
+        ],
+        [
+          32,
+          376,
+          2142,
+          582
+        ]
+      ],
+      "final_segments": [
+        [
+          280,
+          1905,
+          794,
+          1967
+        ],
+        [
+          812,
+          1905,
+          1438,
+          1966
+        ]
+      ],
+      "final_line_count": 1,
+      "protected_changes": 0
+    }
+  ],
+  "release_approved": false,
+  "runtime_validation": "UNTESTED",
+  "independent_qa": "PENDING",
+  "producer_validation": "TWO_CELLS_ONLY",
+  "pillow": "13.0.0",
+  "numpy": "2.3.5"
+}

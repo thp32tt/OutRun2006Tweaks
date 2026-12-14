@@ -1,0 +1,233 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q154-Q188",
+  "reviewed_at_kst": "2026-12-14T10:32:35+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "prior_run_id": 45530926148,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_c1_receipt_sha256": "aae9e05e754842ce47aa4f2a0b54875f6f3618cd31f69dc87745d3c075c0f1ae",
+  "method": "Only two new replacement hashes following the earlier FAILs. Verify exact pinned 128-byte DDS header, lengths, Pillow and independent raw RGBA32 FLIPY decode, and pixel-equivalent full source/final PNGs. Inspect native CLEAN, visual comparisons and differences against the exact prior DDS; all coordinates are half-open native READABLE. Original FAIL receipts remain immutable. No production, deployment, controller or auto-approval by reviewer.",
+  "results": {
+    "distinct_replacements": 2,
+    "static_pass": 2,
+    "fail": 0,
+    "hold_evidence": 0,
+    "new_registered_rois": 2,
+    "fixed_existing_rois": 3
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/4D38BBB0_1024x256.dds",
+      "source_dds_sha256": "15a10e6b44ca5f1267fdf24eebbe902bb18a77b3903896370e183fea8a401bcf",
+      "prior_dds_sha256": "437606a56dc83aa534fa06eec9baef74c8144687af0c6a0ed9ce0617ec009cf8",
+      "candidate_dds_sha256": "b1228584751e6668caba74df87feee11309ab3a1270528651e82e08b32d33fdd",
+      "source_png_sha256": "6365324aa8dba03ce5be1ad729aee8c5c1134c8f7593aa146fe75716eedccdf7",
+      "clean_png_sha256": "ca5f09ce3dc3a3f4091003f464da11176e803596a25b38b26f7f56eafa8b7e81",
+      "final_png_sha256": "6ca5ce8df08eb352f97bed5990328f63a6c7daf8548678d0297ebafba8fd2bf3",
+      "native_size": [
+        4096,
+        1024
+      ],
+      "orientation": "FLIPY",
+      "header_equal": true,
+      "mips": 1,
+      "format": "RGBA8",
+      "dual_decode_exact": true,
+      "changed_vs_prior": 446345,
+      "changed_vs_source": 533313,
+      "photo_readable_xyxy": [
+        0,
+        704,
+        2560,
+        1024
+      ],
+      "photo_pixels_checked": 819200,
+      "photo_recovered": 32736,
+      "photo_final_changed": 0,
+      "photo_rgba_sha256": "d421096c2973219d8d869d19d7267eaa2de4e8db3ec9d2e3994fd49956830c90",
+      "checked_lines": [
+        {
+          "source_xyxy": [
+            15,
+            203,
+            1235,
+            347
+          ],
+          "final_ink_xyxy": [
+            42,
+            203,
+            1230,
+            347
+          ],
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy_alpha_threshold": 1,
+          "korean": "멀티플레이",
+          "id": "Q154_063fc310b20287c3",
+          "original_ab_owner": "B"
+        },
+        {
+          "source_xyxy": [
+            1610,
+            286,
+            2197,
+            350
+          ],
+          "final_ink_xyxy": [
+            1610,
+            286,
+            2197,
+            350
+          ],
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy_alpha_threshold": 1,
+          "korean": "싱글 플레이",
+          "id": "Q154_7c6a5c11159f61fa",
+          "original_ab_owner": "B"
+        },
+        {
+          "source_xyxy": [
+            2566,
+            952,
+            3086,
+            1014
+          ],
+          "final_ink_xyxy": [
+            2679,
+            954,
+            2973,
+            1012
+          ],
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy_alpha_threshold": 1,
+          "korean": "멀티플레이",
+          "id": "Q154_fec84edfb3865d45",
+          "original_ab_owner": "B"
+        },
+        {
+          "source_xyxy": [
+            13,
+            548,
+            1954,
+            696
+          ],
+          "final_ink_xyxy": [
+            482,
+            552,
+            1484,
+            692
+          ],
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy_alpha_threshold": 1,
+          "korean": "새 라이선스 만들기",
+          "id": "Q154_e8a897312260427b",
+          "original_ab_owner": "B"
+        },
+        {
+          "source_xyxy": [
+            2007,
+            541,
+            3468,
+            689
+          ],
+          "final_ink_xyxy": [
+            2292,
+            545,
+            3183,
+            685
+          ],
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy_alpha_threshold": 1,
+          "korean": "라이선스 선택",
+          "id": "Q154_c77364034f64bc4e",
+          "original_ab_owner": "B"
+        }
+      ],
+      "prior_upper_two_changes": 0,
+      "outside_owned_changes": 0,
+      "untouched_english": [
+        "SINGLE PLAYER (red)",
+        "DEFAULT LICENSE",
+        "SHOWROOM"
+      ],
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Independent static review of specified corrected labels only; not a release or runtime approval.",
+      "logical_new": 2,
+      "logical_repaired": 1,
+      "intermediate_sha_not_counted": "541ae046ab004dd652a630490cca3eeccb3fbe1ffea2dd752c604eb3b112653c",
+      "note": "Independent native source, CLEAN, saved DDS and gray 100/50 review. All 819,200 photo pixels identical, including the prior 32,736 altered pixels. Lower caption and both license strings legible; three unregistered English labels remain. Alpha-positive bbox for the two inherited labels includes low-level fringe."
+    },
+    {
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/8C259C68_512x512.dds",
+      "source_dds_sha256": "dfc72a0d66c30257066d56c2b325dca00832ceeda0d07d46443c27b396e0cb38",
+      "prior_dds_sha256": "bc48d3eee80a0b5761fd8b9389ab97688c323859706f4c4d62687412985f490a",
+      "candidate_dds_sha256": "647b1e5c2ad5ce538a202320452f3c1c802003ac262c2bafa745c8d2b77d7b53",
+      "source_png_sha256": "14a77b99bf94944159af10dc483e49fead45304078d76c3482ddd78b382b4e1d",
+      "clean_png_sha256": "ea44c603dc9bcb91ea37b1d18fefe3ff4a0cc9e71661c72ccf6b7035a70766a6",
+      "final_png_sha256": "2284f77a2fdfe0372f8923bee6315a3209d9d511c094c58db2203fa66fd6b610",
+      "native_size": [
+        2048,
+        2048
+      ],
+      "orientation": "FLIPY",
+      "header_equal": true,
+      "mips": 1,
+      "format": "RGBA8",
+      "dual_decode_exact": true,
+      "changed_vs_prior": 141812,
+      "changed_vs_source": 370791,
+      "changed_outside_two_rows": 0,
+      "checked_lines": [
+        {
+          "source_xyxy": [
+            6,
+            1259,
+            1727,
+            1325
+          ],
+          "final_ink_xyxy": [
+            302,
+            1261,
+            1426,
+            1323
+          ],
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy_alpha_threshold": 1,
+          "korean": "레이스와 하트 어택 미션을 완료해 OR 마일을 획득하세요!",
+          "id": "Q188_4e7272fce9dfd96b",
+          "original_ab_owner": "A"
+        },
+        {
+          "source_xyxy": [
+            4,
+            1901,
+            1720,
+            1969
+          ],
+          "final_ink_xyxy": [
+            280,
+            1905,
+            1438,
+            1967
+          ],
+          "clean_ink_nonzero": 0,
+          "final_ink_xyxy_alpha_threshold": 1,
+          "korean": "고스트 카와 달리며 코스 기록에 도전하세요!",
+          "id": "Q188_90461d9c57f8e527",
+          "original_ab_owner": "B"
+        }
+      ],
+      "prefix_visible_before": 7224,
+      "prefix_nonzero_after": 0,
+      "prior_other_rows_unchanged": 4,
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Independent static review of specified corrected labels only; not a release or runtime approval.",
+      "logical_new": 0,
+      "logical_repaired": 2,
+      "note": "Both corrected lines visually readable at native comparison scale. The former Complete prefix has zero visible pixels; the ghost caption is now a single physical line. Prior four other lines identical."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false
+}

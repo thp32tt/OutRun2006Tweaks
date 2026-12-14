@@ -1,0 +1,194 @@
+{
+  "schema": "q154-rebind-test-only-v1",
+  "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/4D38BBB0_1024x256.dds",
+  "task_id": "HDAT-e34182bd4129a3d9e67e831d",
+  "asset_sha": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "source_dds_sha256": "15a10e6b44ca5f1267fdf24eebbe902bb18a77b3903896370e183fea8a401bcf",
+  "prior_dds_sha256": "437606a56dc83aa534fa06eec9baef74c8144687af0c6a0ed9ce0617ec009cf8",
+  "prior_run": 45530926148,
+  "b225_sha256": "af9a3190edde05c76e9f95e3d4b3906a5625c0731f38cfe6ed243aab4b20c226",
+  "final_dds_sha256": "b1228584751e6668caba74df87feee11309ab3a1270528651e82e08b32d33fdd",
+  "header_sha256": "361af3a53b61fab028fd24678aa02b87401e3a8ec3bea17399f32e280e93ddcf",
+  "byte_count": 16777344,
+  "format": "RGBA32",
+  "mips": 1,
+  "native_size": [
+    4096,
+    1024
+  ],
+  "orientation": "FLIPY",
+  "mode": "expanded",
+  "pillow": "13.0.0",
+  "car_before_damaged_pixels": 32736,
+  "car_after_damaged_pixels": 0,
+  "car_bbox": [
+    2376,
+    840,
+    2560,
+    1024
+  ],
+  "car_rgba_sha256": "9b1ea719ba9cb769abea64c2b7b6d3bafc7077581a735ee63b47824bc3a3771f",
+  "full_photo_bbox": [
+    0,
+    704,
+    2560,
+    1024
+  ],
+  "full_photo_rgba_sha256": "d421096c2973219d8d869d19d7267eaa2de4e8db3ec9d2e3994fd49956830c90",
+  "photo_changed_pixels": 0,
+  "changed_vs_prior": 446345,
+  "changed_vs_source": 533313,
+  "source_outside_owned_changes": 0,
+  "preserved": [
+    {
+      "roi_id": "Q154_063fc310b20287c3",
+      "bbox": [
+        15,
+        203,
+        1235,
+        347
+      ],
+      "prior_rgba_sha256": "15d2952ab9e30a76be998f86a727f129f11bd70f725b9f80dc97e7d82600c858",
+      "final_rgba_sha256": "15d2952ab9e30a76be998f86a727f129f11bd70f725b9f80dc97e7d82600c858",
+      "changed_vs_prior": 0
+    },
+    {
+      "roi_id": "Q154_7c6a5c11159f61fa",
+      "bbox": [
+        1610,
+        286,
+        2197,
+        350
+      ],
+      "prior_rgba_sha256": "5b854f9b56668c061ff379589f4ef6e56000cac7e7ff2186fa39e53653f2cb6d",
+      "final_rgba_sha256": "5b854f9b56668c061ff379589f4ef6e56000cac7e7ff2186fa39e53653f2cb6d",
+      "changed_vs_prior": 0
+    }
+  ],
+  "rebound": [
+    {
+      "roi_id": "Q154_fec84edfb3865d45",
+      "english": "MULTIPLAYER",
+      "korean": "멀티플레이",
+      "source_bbox": [
+        2566,
+        952,
+        3086,
+        1014
+      ],
+      "source_rgba_sha256": "a99012937e61c332cebd91c3e0956fbcac956412de44ce9e9ba6244ac5443326",
+      "source_ink_count": 17402,
+      "source_8_connected_components": 10,
+      "transparent_guard_px": 3,
+      "clean_nonzero_alpha": 0,
+      "source_mask_sha256": "f4c6fe1d9062d1f5918b24ccb41a805b88d3b32b1e6a171c4206a87266993be4",
+      "b_png_sha256": "dac69e96f87f46bc3b284f12b548e7a0be1547c5dfbc560c6fedd77f9520dc21",
+      "b_crop_alpha_gt8": [
+        114,
+        162,
+        2078,
+        550
+      ],
+      "fit": [
+        2679,
+        954,
+        2973,
+        1012
+      ],
+      "fit_wh": [
+        294,
+        58
+      ],
+      "korean_ink_count": 16006,
+      "final_rgba_sha256": "035cca51dd581950fbaeaafc75757232c3a970684ecd9217a13bcac161c6d095"
+    },
+    {
+      "roi_id": "Q154_e8a897312260427b",
+      "english": "CREATE NEW LICENSE",
+      "korean": "새 라이선스 만들기",
+      "source_bbox": [
+        13,
+        548,
+        1954,
+        696
+      ],
+      "source_rgba_sha256": "f9800405c2ec0c22c7172e76a99f5ee6bc920d0fb05d54134fe87f82c9d1d13b",
+      "source_ink_count": 142103,
+      "source_8_connected_components": 16,
+      "transparent_guard_px": 3,
+      "clean_nonzero_alpha": 0,
+      "source_mask_sha256": "d43f254b9a8f5ad14e72eb082149578c7d438d0f3bb80c311442d4e41b0b80aa",
+      "b_png_sha256": "43174ad2a5caacf901c428ddc71de70367b7c203ab4f0f7393b18b672ed333db",
+      "b_crop_alpha_gt8": [
+        52,
+        198,
+        2120,
+        487
+      ],
+      "fit": [
+        482,
+        552,
+        1484,
+        692
+      ],
+      "fit_wh": [
+        1002,
+        140
+      ],
+      "korean_ink_count": 97466,
+      "final_rgba_sha256": "4b04c74b301f05946f45052e8b1758c933ccda400b775bc4dcd5a059c64830eb"
+    },
+    {
+      "roi_id": "Q154_c77364034f64bc4e",
+      "english": "SELECT LICENSE",
+      "korean": "라이선스 선택",
+      "source_bbox": [
+        2007,
+        541,
+        3468,
+        689
+      ],
+      "source_rgba_sha256": "d3cdd074a415e2f5460b6a2575ce27ee8049dfcd39a17bf16deb061f08f7ab06",
+      "source_ink_count": 105320,
+      "source_8_connected_components": 13,
+      "transparent_guard_px": 3,
+      "clean_nonzero_alpha": 0,
+      "source_mask_sha256": "49161105a2ea102dfc87993f23f21ef409bfcdd1a93a17171f624e07818fa976",
+      "b_png_sha256": "9018d8721a549e0b1bc8443f78add99f1bb2f2df4c23e76f617883f528e80381",
+      "b_crop_alpha_gt8": [
+        128,
+        207,
+        2057,
+        510
+      ],
+      "fit": [
+        2292,
+        545,
+        3183,
+        685
+      ],
+      "fit_wh": [
+        891,
+        140
+      ],
+      "korean_ink_count": 85009,
+      "final_rgba_sha256": "4fdd3446c4cbc0d8b99d29089ecca87998273f1582e301932252ae2411df6090"
+    }
+  ],
+  "outstanding_registered_holds": [],
+  "untouched_unregistered_english": [
+    "SINGLE PLAYER (red)",
+    "DEFAULT LICENSE",
+    "SHOWROOM"
+  ],
+  "registered_roi": 5,
+  "output_sha256": {
+    "4D38BBB0_1024x256.dds": "b1228584751e6668caba74df87feee11309ab3a1270528651e82e08b32d33fdd",
+    "source.png": "6365324aa8dba03ce5be1ad729aee8c5c1134c8f7593aa146fe75716eedccdf7",
+    "clean.png": "ca5f09ce3dc3a3f4091003f464da11176e803596a25b38b26f7f56eafa8b7e81",
+    "final.png": "6ca5ce8df08eb352f97bed5990328f63a6c7daf8548678d0297ebafba8fd2bf3"
+  },
+  "independent_qa": "PENDING",
+  "runtime_validation": "UNTESTED",
+  "release_approved": false
+}
