@@ -647,7 +647,7 @@ internal sealed class Manager:Form {
     readonly Button flat=new Button(),headset=new Button();
     readonly Panel choices=new Panel();
     readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
-    bool busy,loading;
+    bool busy,loading,sourceMissing;
     int elapsed;
     string progress;
     Color ink=Color.FromArgb(21,43,67),accent=Color.FromArgb(10,87,157);
@@ -687,25 +687,33 @@ internal sealed class Manager:Form {
         });
     }
     void EnablePlay(){
-        bool active=stock.Checked || cars.SelectedIndex>=0;
+        bool active=stock.Checked || (cars.SelectedIndex>=0 && skins.SelectedIndex>=0);
         flat.Enabled=headset.Enabled=active;
         cars.Enabled=slots.Enabled=!stock.Checked;
-        skins.Enabled=!stock.Checked&&skins.Items.Count>1;
+        skins.Enabled=!stock.Checked&&cars.SelectedIndex>=0&&(skins.Items.Count>1||skins.SelectedIndex<0);
     }
-    void LoadSkins(string[] options){
-        skins.Items.Clear();skins.Items.Add("KN5 기본 외형");skins.Items.AddRange(options);skins.SelectedIndex=0;
+    void LoadSkins(string[] options,int index=0){
+        skins.Items.Clear();skins.Items.Add("KN5 기본 외형");skins.Items.AddRange(options);skins.SelectedIndex=index;
     }
     void RefreshCars(){
+        // Capture on the UI thread. The sorted indices can change while scanning.
         string chosen=cars.SelectedItem as string;
+        string skin=skins.SelectedIndex>0?skins.SelectedItem as string:null;
+        bool needCar=sourceMissing||chosen!=null,needSkin=chosen!=null&&skins.SelectedIndex<0;
         Work("게임 사본과 차량 폴더를 확인하는 중입니다.",()=>{
             Kit.GuardRoot();
             string[] list=Kit.Cars();
-            string pick=list.Contains(chosen)?chosen:list.FirstOrDefault();
+            string pick=needCar?list.FirstOrDefault(c=>c==chosen):list.FirstOrDefault();
             var choicesNow=pick==null?new string[0]:Kit.Skins(pick);
+            int index=skin==null?0:Array.IndexOf(choicesNow,skin)+1;
+            bool missingSkin=pick!=null&&(needSkin||(skin!=null&&index==0));
             return ()=>{
+                sourceMissing=needCar&&pick==null;
                 loading=true;
-                try{cars.Items.Clear();cars.Items.AddRange(list);cars.SelectedItem=pick;LoadSkins(choicesNow);}
+                try{cars.Items.Clear();cars.Items.AddRange(list);cars.SelectedItem=pick;LoadSkins(choicesNow,missingSkin?-1:index);}
                 finally{loading=false;}
+                if(sourceMissing){Announce("선택한 차량 폴더가 없습니다. 차량을 다시 선택하세요.",true);return;}
+                if(missingSkin){Announce("선택한 스킨이 없습니다. 스킨이나 KN5 기본 외형을 선택하세요.",true);return;}
                 Announce(pick==null?"차량 폴더를 열어 원본 AC 차량 폴더를 통째로 넣은 뒤 ‘새로 고침’을 누르세요.":
                     "차량 폴더 "+list.Length+"개 · 게임에서도 오른쪽에 고른 차량을 선택하세요. 주행 물리와 사운드는 유지됩니다.",false);
             };
@@ -766,11 +774,17 @@ internal sealed class Manager:Form {
         cars.SelectedIndexChanged+=(s,e)=>{
             if(loading || busy || cars.SelectedIndex<0)return;
             string current=(string)cars.SelectedItem;
-            LoadSkins(new string[0]);
+            sourceMissing=false;
+            LoadSkins(new string[0],-1);
             Work("스킨을 확인합니다.",()=>{
                 var list=Kit.Skins(current);
                 return ()=>{LoadSkins(list);Announce("스킨 "+list.Length+"개 · 게임에서도 교체 대상을 선택하세요.",false);};
             });
+        };
+        skins.SelectedIndexChanged+=(s,e)=>{
+            if(loading||busy||skins.SelectedIndex<0)return;
+            EnablePlay();
+            Announce("게임에서도 오른쪽에 고른 차량을 선택하세요.",false);
         };
         stock.CheckedChanged+=(s,e)=>EnablePlay();
         timer.Interval=1000;

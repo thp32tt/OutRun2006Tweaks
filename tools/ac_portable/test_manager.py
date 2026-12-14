@@ -52,6 +52,104 @@ def unavailable_logs():
         preflight_failure(mode,'AC_LOG_DIRECTORY','AC-Logs')
     need(logs.read_bytes()==b'keep this file','invalid log location changed')
     logs.unlink()
+def refresh_selection():
+    # Separate catalog with no model data: drive the real Form and its posted
+    # refresh completions, then inspect preflight receipts without a launch.
+    copy=temp/'refresh'
+    copy.mkdir()
+    for name in (manager.name,'OR2006C2C.exe',ini.name):
+        shutil.copyfile(root/name,copy/name)
+    helper=temp/'refresh.cs'
+    helper.write_text(r'''
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Windows.Forms;
+class Refresh {
+    static Form form;
+    static T Get<T>(string id) where T:Control {return (T)form.Controls.Find(id,true).Single();}
+    static void Need(bool ok,string message){if(!ok)throw new Exception(message);}
+    static void Ready(){
+        var timer=Stopwatch.StartNew();
+        do {
+            Application.DoEvents();
+            if(Get<Button>("Reload").Enabled)return;
+            Thread.Sleep(10);
+        } while(timer.ElapsedMilliseconds<8000);
+        throw new Exception("Scan did not finish");
+    }
+    static void Click(string name){
+        var button=Get<Button>(name);Need(button.Enabled,name+" disabled");
+        button.PerformClick();Ready();
+    }
+    [STAThread] static void Main(string[] args){
+        var root=args[0];var cars=Path.Combine(root,"ExternalCars","AssettoCorsa","Cars");
+        const string skin="01 - Red";
+        foreach(string source in new[]{"f40_input","f50_input"})
+            Directory.CreateDirectory(Path.Combine(cars,source,"skins",skin));
+        Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+        var asm=Assembly.LoadFrom(Path.Combine(root,"00-AC-MANAGER.exe"));
+        using(form=(Form)Activator.CreateInstance(asm.GetType("Manager"),true)){
+            form.Show();Ready();
+            var car=Get<ComboBox>("Cars");var target=Get<ComboBox>("Slots");var skins=Get<ComboBox>("Skins");
+            var stock=Get<CheckBox>("Stock");var debug=Get<CheckBox>("Debug");
+            Func<bool> play=()=>Get<Button>("Play2D").Enabled&&Get<Button>("PlayVR").Enabled;
+            Func<bool> blocked=()=>!Get<Button>("Play2D").Enabled&&!Get<Button>("PlayVR").Enabled;
+            Need(target.SelectedIndex==2&&skins.SelectedIndex==0&&play(),"initial choice");
+            debug.Checked=true;
+            foreach(int id in new[]{11,2}){
+                string name=id==11?"f50_input":"f40_input";
+                car.SelectedItem=name;Ready();target.SelectedIndex=id;
+                Need(skins.SelectedIndex==0,"imported skin from a different car");
+                skins.SelectedItem=skin;Need(skins.SelectedIndex==1,"missing test skin");
+                Directory.CreateDirectory(Path.Combine(cars,name,"skins","00 - New"));
+                foreach(string mode in new[]{"2d","vr"}){
+                    Click("Reload");
+                    Need((string)car.SelectedItem==name&&target.SelectedIndex==id&&debug.Checked,"changed target or flags");
+                    Need((string)skins.SelectedItem==skin&&skins.SelectedIndex==2,"lost skin after rescan");
+                    // No KN5 files: log the exact Play request but never install or start children.
+                    Click(mode=="2d"?"Play2D":"PlayVR");
+                    var rows=File.ReadAllLines(Path.Combine(root,"AC-Portable","launch.log"));
+                    Need(rows.Last(x=>x.Contains(" mode="+mode+" stock=False")).Contains(
+                        " car="+name+" slot="+id+" slot_kind=menu skin="+skin+" debug=on"),"wrong launch choice");
+                    Need(!rows.Any(x=>x.Contains(" START pid=")),"unexpected launch");
+                }
+            }
+            var current=Path.Combine(cars,"f40_input");
+            var named=Path.Combine(current,"skins",skin);var moved=Path.Combine(root,"moved-red");
+            Directory.Move(named,moved);
+            Click("Reload");Click("Reload");
+            Need(skins.Items.Count==2&&skins.SelectedIndex<0&&blocked(),"silently chose another skin");
+            Directory.Move(moved,named);Click("Reload");
+            Need(skins.SelectedIndex<0&&blocked(),"missing choice resolved without input");
+            skins.SelectedItem=skin;Need(play(),"cannot reselect skin");
+            Directory.Move(Path.Combine(current,"skins"),Path.Combine(root,"moved-skins"));
+            Click("Reload");Click("Reload");
+            Need(skins.Enabled&&skins.SelectedIndex<0&&blocked(),"silently changed to embedded paint");
+            stock.Checked=true;Need(play(),"stock unavailable");stock.Checked=false;Need(blocked(),"stock bypass");
+            skins.SelectedIndex=0;Need(play(),"explicit default unavailable");
+            Directory.Move(current,Path.Combine(root,"moved-car"));
+            Click("Reload");Click("Reload");
+            Need(car.SelectedIndex<0&&blocked(),"silently chose another car");
+            stock.Checked=true;Need(play(),"stock unavailable without source");
+            stock.Checked=false;Need(blocked(),"stock bypass without source");
+            car.SelectedIndex=0;Ready();Need(skins.SelectedIndex==0&&target.SelectedIndex==2&&play(),"cannot reselect");
+            form.Close();
+        }
+        Console.WriteLine("AC_REFRESH_SELECTION_PASS");
+    }
+}
+''',encoding='utf-8')
+    exe=temp/'refresh-test.exe'
+    sp.check_call([csc,'/nologo','/target:exe','/platform:x64','/r:System.Windows.Forms.dll',
+                   '/r:System.Drawing.dll','/out:'+str(exe),str(helper)],timeout=40)
+    sp.check_call([exe,copy],cwd=temp,timeout=45,env=env)
+    need(not (copy/'AC-Portable'/'state.txt').exists(),'scan installed a pair')
+    need(not any(copy.glob('*.probe')),'scan launched a child')
+
 def run_ui():
     p=sp.Popen([manager],cwd=temp,env=env)
     win=ct.windll.user32
@@ -288,6 +386,7 @@ class Probe {
     manager=root/'00-AC-MANAGER.exe'
     (root/'00-START-AC.bat').write_bytes(b'@echo stale>legacy-used')
     run_ui()
+    refresh_selection()
     need(pair()==stock,'GUI automatically installed')
     invoke('--check',ok=False)
     invoke('--launch','2d','--car','..','--slot','2','--debug','off',ok=False)
