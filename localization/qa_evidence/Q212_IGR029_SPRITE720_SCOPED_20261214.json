@@ -1,0 +1,31 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "775c13e43a9935cca403dea8249091636b3b6bc3",
+  "queue": "Q212",
+  "issue": "IGR-029",
+  "sprite": 720,
+  "label_ko": "국적 선택",
+  "candidate_dds_sha256": "b2546c4226e81029a114c4b06f528a3d765b753460cbc0291eb3999807dc2f9c",
+  "independent_receipt_sha256": "8ed27a95c1ccd109a36fde3a8f0eb0a4e61c95adebc584013b894f667d608357",
+  "producer_receipt_sha256": "f985ca0df6874e1243c89938e5e2b7f7020e656db4b9dd2d525367d36d7ef06e",
+  "verification": {
+    "scope": "C1_STATIC_PASS: physical sprite 720 only",
+    "changed_alpha_samples": 28039,
+    "changed_rgb_samples": 0,
+    "registered_glyph_ink_points": 5892,
+    "other_uv_cells_unchanged": 59,
+    "inspected_scale_percent": [
+      100,
+      75,
+      50
+    ],
+    "unchanged_prior_sprites": [
+      718,
+      719
+    ],
+    "note": "Sprite 718 remains original English in the 720-only candidate. The independently reviewed 718-only candidate remains separate."
+  },
+  "issue_status": "OPEN",
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
