@@ -14,6 +14,44 @@ def invoke(*args, ok=True):
     p=sp.run([manager,*args],cwd=temp,timeout=18,env=env,**kwargs)
     print('test',args,'rc',p.returncode,(p.stderr or b'').decode('utf8','replace')[-400:],flush=True)
     need((p.returncode==0)==ok,'unexpected result for '+repr(args))
+    return (p.stderr or b'').decode('utf8','replace').strip()
+def preflight_failure(mode,stage,reason,blocked=False):
+    # Failure before a child exists must not leave only a stale run or
+    # follow a redirected launcher log. OFF must not touch either log.
+    log=root/'AC-Portable'/'launch.log'
+    state=root/'AC-Portable'/'state.txt'
+    previous=log.read_bytes() if log.exists() else b''
+    snapshot=pair(),state.read_bytes()
+    choice=['--stock'] if stage=='IDLE' else ['--car','missing_model','--slot','2']
+    args=['--launch',mode,*choice,'--debug']
+    invoke(*args,'off',ok=False)
+    need((log.read_bytes() if log.exists() else b'')==previous,'debug off changed launcher log')
+    error=invoke(*args,'on',ok=False)
+    need(reason in error,'lost original preflight failure: '+error)
+    need((pair(),state.read_bytes())==snapshot,'preflight rejection changed install')
+    raw=log.read_bytes()
+    need(raw.startswith(previous),'lost previous launch records')
+    if blocked:
+        need(raw==previous,'wrote to a redirected log')
+    else:
+        rows=raw[len(previous):].decode('utf-8-sig').splitlines()
+        receipt='  build='+os.environ.get('GITHUB_SHA','2'*40)+' mode='+mode+' STOP preflight='+stage+' error=InvalidOperationException'
+        need(len(rows)==1 and rows[0].endswith(receipt),'missing or unsafe preflight receipt: '+repr(rows))
+    print('AC_MANAGER_PREFLIGHT_LOG_PASS',mode,stage,'blocked='+str(blocked),flush=True)
+def unavailable_logs():
+    logs=root/'AC-Logs'
+    log=root/'AC-Portable'/'launch.log'
+    logs.write_bytes(b'keep this file')
+    outside=temp/'external.log'
+    outside.write_bytes(b'keep this log')
+    os.link(outside,log)
+    preflight_failure('2d','AC_LOG_DIRECTORY','AC-Logs',blocked=True)
+    need(outside.read_bytes()==b'keep this log','linked log was changed')
+    log.unlink()
+    for mode in ('2d','vr'):
+        preflight_failure(mode,'AC_LOG_DIRECTORY','AC-Logs')
+    need(logs.read_bytes()==b'keep this file','invalid log location changed')
+    logs.unlink()
 def run_ui():
     p=sp.Popen([manager],cwd=temp,env=env)
     win=ct.windll.user32
@@ -69,7 +107,16 @@ def child(mode,debug,stock=False):
     for file in root.glob('*.probe'): file.unlink()
     (root/'stop-fixture').unlink(missing_ok=True)
     args=['--stock'] if stock else ['--car','ferrari_f50_1995','--slot','2','--skin','01 - red']
+    log=root/'AC-Portable'/'launch.log'
+    before=log.read_bytes() if log.exists() else b''
     invoke('--launch',mode,*args,'--debug',debug)
+    after=log.read_bytes() if log.exists() else b''
+    need(after.startswith(before),'lost previous launcher records')
+    delta=after[len(before):].decode('utf-8-sig')
+    if debug=='on':
+        need(' mode='+mode+' ' in delta and 'game START pid=' in delta and
+             ('host START pid=' in delta)==(mode=='vr'),'missing current launch record')
+    else:need(after==before,'logging while off')
     invoke('--restore',ok=False)
     for _ in range(100):
         if (root/'OR2006C2C.exe.probe').is_file() and (mode=='2d' or (root/'outrun-vr-host.exe.probe').is_file()):break
@@ -79,11 +126,13 @@ def child(mode,debug,stock=False):
     need(got[0]==mode.upper() and got[1]==('1' if debug=='on' else '-'),'wrong launch identity')
     need(got[2:7]==(['-']*5 if stock else ['1','1','ferrari_f50_1995','2','01 - red']),'wrong catalog selection')
     need(got[7]==('1' if mode=='vr' else '0'),'wrong mode')
+    need(got[10]==('1' if debug=='on' else '0'),'game file log switch')
     need(('-VR.Enabled='+str(mode=='vr').lower()) in got[8] and '-VR.FileLogging='+str(debug=='on').lower() in got[8],'argument mismatch')
     need((root/'outrun-vr-host.exe.probe').exists()==(mode=='vr'),'host mismatch')
     if mode=='vr':
         host=(root/'outrun-vr-host.exe.probe').read_text(encoding='utf-8-sig').splitlines()
         need(host[1]=='-' and host[7]=='1','host inherited diagnostic switch')
+        need(host[10]==got[10],'host file log switch')
     probes=[('OR2006C2C.exe',got)]
     if mode=='vr':probes.append(('outrun-vr-host.exe',host))
     stop_children(probes)
@@ -154,7 +203,7 @@ def unrelated_host():
                 if (temp/(host+'.probe')).is_file():break
                 time.sleep(.05)
             need((temp/(host+'.probe')).is_file(),'foreign host missing')
-            invoke('--launch','vr','--stock','--debug','on',ok=False)
+            preflight_failure('vr','IDLE',host)
             need(p.poll() is None,'unrelated pre-existing host was terminated')
         finally:
             (temp/'stop-fixture').write_bytes(b'finish')
@@ -173,7 +222,7 @@ with tempfile.TemporaryDirectory() as d:
     root.mkdir()
     dll,host='dinput8.dll','outrun-vr-host.exe'
     env=dict(os.environ)
-    env.update({key:'stale' for key in ['OUTRUN_AC_ALL_VIEWS','OUTRUN_AC_DEBUG','OUTRUN_VR_LAUNCH','OUTRUN_VR_ASSETTO_KN5_TEST','OUTRUN_VR_ASSETTO_KN5_CAR','OUTRUN_VR_ASSETTO_KN5_SKIN','OUTRUN_VR_ASSETTO_KN5_SLOT']})
+    env.update({key:'stale' for key in ['OUTRUN_AC_ALL_VIEWS','OUTRUN_AC_DEBUG','OUTRUN_VR_FILE_LOG','OUTRUN_VR_LAUNCH','OUTRUN_VR_ASSETTO_KN5_TEST','OUTRUN_VR_ASSETTO_KN5_CAR','OUTRUN_VR_ASSETTO_KN5_SKIN','OUTRUN_VR_ASSETTO_KN5_SLOT']})
     env.update(PATH=str(temp),PSModulePath=str(temp),ComSpec=str(temp/'missing.exe'))
     need((here/'build.py').is_file() and (here/'Manager.cs').is_file(),'missing compiled manager build and entry point; legacy CMD/PS is not a portable manager')
     source=temp/'probe.cs'
@@ -189,6 +238,7 @@ class Probe {
       v.Add(Environment.GetEnvironmentVariable(n)??"-");
    v.Add(string.Join(" ",args));
    v.Add(System.Diagnostics.Process.GetCurrentProcess().Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+   v.Add(Environment.GetEnvironmentVariable("OUTRUN_VR_FILE_LOG")??"-");
    File.WriteAllLines(p+".probe.tmp",v);
    File.Move(p+".probe.tmp",p+".probe");
    if(File.Exists("startup-failure")){
@@ -273,6 +323,7 @@ class Probe {
     need(pair()==stock,'restore mismatch')
     child('2d','off')
     need(not (root/'AC-Portable'/'launch.log').exists(),'logging while off')
+    unavailable_logs()
     alternate=car/'alt-mesh.kn5'
     body.rename(alternate)
     (car/'data'/'lods.ini').write_bytes(b'[LOD_0]\r\nFILE=alt-mesh.kn5\r\n')
@@ -283,6 +334,8 @@ class Probe {
     (car/'data'/'lods.ini').unlink()
     need((root/'AC-Portable'/'launch.log').stat().st_size>0,'no manager log')
     child('2d','off',stock=True)
+    child('vr','off',stock=True)
+    child('2d','on')
     for reason in ('0','1200','missing'):abort_and_retry(reason)
     delayed_exit_and_retry()
     slow_window()

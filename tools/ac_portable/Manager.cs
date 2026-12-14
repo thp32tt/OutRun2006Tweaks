@@ -472,6 +472,15 @@ internal static class Kit {
         }
         File.AppendAllText(path,DateTime.UtcNow.ToString("o")+"  "+s+Environment.NewLine,Encoding.UTF8);
     }
+    // Before D3DInit the launcher may be the only witness. Record a single
+    // fixed-format refusal after GuardRoot, not paths, selections or ex.Message.
+    static void PreflightStop(Options o,string stage,Exception ex) {
+        if(!o.Debug || o.Verb!="--launch")return;
+        try {
+            Folder(Work);
+            Note(o,"build="+Build.Source+" mode="+o.Mode+" STOP preflight="+stage+" error="+ex.GetType().Name);
+        } catch(Exception){} // Bad or unwritable log: keep the original launch error.
+    }
     // The prewarmed OpenXR host waits indefinitely for a game HWND. Keep the
     // original Process.Start handles through the startup gate, never reopen by PID.
     static bool EarlyExit(Process game,Process host,out bool pending){
@@ -568,9 +577,11 @@ internal static class Kit {
             Require(locked,"다른 관리자가 작업 중입니다. 잠시 뒤 다시 시도하세요.");
             try {
                 GuardRoot();
-                if(o.Verb!="--check")Idle();
+                try {if(o.Verb!="--check")Idle();}
+                catch(Exception ex){PreflightStop(o,"IDLE",ex);throw;}
                 if(o.Verb=="--check")Safe(Work,true);else Folder(Work);
-                if(o.Debug)Folder(Logs);
+                try {if(o.Debug)Folder(Logs);}
+                catch(Exception ex){PreflightStop(o,"AC_LOG_DIRECTORY",ex);throw;}
                 Note(o,"build="+Build.Source+" mode="+o.Mode+" stock="+o.Stock+" car="+o.Car+
                      " slot="+o.Id+" slot_kind=menu skin="+o.Skin+" debug=on");
                 try {
