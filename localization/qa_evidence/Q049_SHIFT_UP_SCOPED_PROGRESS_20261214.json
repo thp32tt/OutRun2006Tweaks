@@ -1,0 +1,28 @@
+{
+  "schema": "outrun-ko-qa-summary-v1",
+  "baseline_commit": "4067ec8867b3f04b56ecec035bfe96fc945931f9",
+  "date": "2026-12-14",
+  "queue": "Q049",
+  "sprite": 382,
+  "label": "시프트 업!!",
+  "result": "MANUAL_C1_STATIC_PASS_LISTED_SPRITE_ONLY",
+  "candidate_sha256": "056a1282cf9e5b8b6fe25830557705fa071050197ea8c77f3ba7fe32174dee6b",
+  "independent_receipt_sha256": "875fa361ed925c6c50d7e92927cc62ef6415b40686728231e1ffd6cf056ff0a2",
+  "changed_rgba_pixels": 96951,
+  "old_english_mask_pixels": 80078,
+  "original_korean_pixels_reused": 76011,
+  "other_uvs_unchanged": 60,
+  "earlier_correction_pixels_unchanged": 150181,
+  "automated_gate": {
+    "status": "HOLD",
+    "reason": "QA_SOURCE_NOT_ISOLATED_ALPHA_TEXT",
+    "observed_density_percent": 64.2392,
+    "automated_limit_percent": 62,
+    "rule_changed": false
+  },
+  "whole_dds": "HOLD",
+  "broad_ocr": "HOLD",
+  "c3_status": "UNTESTED",
+  "runtime_validation": "UNTESTED",
+  "included_in_evening_package": false
+}
