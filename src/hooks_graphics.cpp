@@ -568,6 +568,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
     inline static thread_local EVWORK_CAR* NativeModelPlayer=nullptr;
     inline static thread_local bool F0CallbackActive=false;
     inline static thread_local bool F50GameplayResourceArmed=false;
+    inline static thread_local std::uint64_t AcGoalGpuGeneration=0;
     static void ReleaseExternalBeforeDeviceReset() noexcept
     {
         OutRunVR::AcDebug::Device("RESET_BEGIN");
@@ -575,6 +576,7 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         OutRunVR::DinoSidecar::GlobalDashboardGpu().OnDeviceReset();
         OutRunVR::DinoSidecar::GlobalF50PoseFilter().Reset();
         F50GameplayResourceArmed=false;
+        AcGoalGpuGeneration=0;
     }
     static constexpr std::size_t SeatTableCount=30u;
     inline static bool SeatTableCaptured=false;
@@ -742,12 +744,24 @@ class QuestCockpitV2NativeFrameProbe final : public Hook
         const bool externalGameplayNow=
             (Settings::VRF50ExternalModel || Settings::VRExternalFerrariTest) &&
             Game::current_mode && *Game::current_mode==STATE_GAME;
-        if(F50GameplayResourceArmed && !externalGameplayNow) {
-            OutRunVR::DinoSidecar::GlobalGpu().OnDeviceReset();
-            OutRunVR::DinoSidecar::GlobalDashboardGpu().OnDeviceReset();
-            OutRunVR::DinoSidecar::GlobalF50PoseFilter().Reset();
-        }
+        // Managed GOAL still submits the player. Keep only its ready buffers,
+        // not a race-era scene, epoch, camera or pose. Do not inspect game
+        // player/camera memory here; the original render owners must revalidate.
+        const bool leavingRace=F50GameplayResourceArmed&&!externalGameplayNow;
         F50GameplayResourceArmed=externalGameplayNow;
+        if(leavingRace||AcGoalGpuGeneration){
+            const bool atGoal=Game::current_mode&&*Game::current_mode==STATE_GOAL;
+            auto& body=OutRunVR::DinoSidecar::GlobalGpu();
+            const auto kept=(atGoal||externalGameplayNow)&&AcEnabled()&&Game::D3DDevice_ptr?
+                body.ManagedGoalGeneration(Game::D3DDevice(),Settings::VRExternalFerrariTestCarId.get(),
+                                           AcGoalGpuGeneration,externalGameplayNow):0;
+            AcGoalGpuGeneration=atGoal?kept:0;
+            if(leavingRace||!AcGoalGpuGeneration){
+                if(!kept)body.OnDeviceReset();
+                OutRunVR::DinoSidecar::GlobalDashboardGpu().OnDeviceReset();
+                OutRunVR::DinoSidecar::GlobalF50PoseFilter().Reset();
+            }
+        }
         // Camera control for the next tick reads this persistent live table.
         // Re-sync here only for live F11/tuning changes; startup apply below
         // installs the profile before the first playable camera tick.

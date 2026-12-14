@@ -217,6 +217,42 @@ int main(int argc,char** argv){
  TestCar::run();
 }
 """
+# Compile the game's external lifetime block and real reset handler alongside
+# the GPU owner. Scene ownership and publication are tested independently.
+hook=(game.parents[1]/'hooks_graphics.cpp').read_text()
+abi=(game.parents[1]/'game.hpp').read_text(encoding='utf-8-sig')
+src+=between(abi,'enum GameState\n','enum GameStage : int')+r"""
+#include "ac_view_policy.hpp"
+namespace Game {
+GameState mode=STATE_GAME,*current_mode=&mode;
+IDirect3DDevice9* device=nullptr,**D3DDevice_ptr=&device;
+IDirect3DDevice9* D3DDevice(){return *D3DDevice_ptr;}
+}
+namespace Settings {
+bool VRF50ExternalModel=false,VRExternalFerrariTest=true,VREnabled=false;
+bool VRExternalFerrariNativeCallbackReplacement=true;
+struct Slot {int id=2;int get()const{return id;}} VRExternalFerrariTestCarId;
+}
+namespace OutRunVR::AcDebug {void Device(const char*){}}
+namespace OutRunVR::DinoSidecar {
+GpuOwner* activeBody=nullptr;
+GpuOwner& GlobalGpu(){assert(activeBody);return *activeBody;}
+GpuOwner& GlobalDashboardGpu(){static GpuOwner g(SidecarRole::DashboardOverlay);return g;}
+struct Filter {unsigned resets=0;void Reset(){++resets;}};
+Filter& GlobalF50PoseFilter(){static Filter f;return f;}
+AcMode requested=AcMode::Off;
+AcMode AcLaunchMode(){return requested;}
+bool PbrExternalStereoProbeActive(){return true;}
+"""+between(gpu,'inline bool AcStereoMode()', '} // OutRunVR::DinoSidecar')+r"""
+}
+struct Frame {
+"""+between(hook,'    inline static thread_local bool F50GameplayResourceArmed=', '    static constexpr std::size_t SeatTableCount=')+between(hook,'    static bool AcEnabled()', '    static void AcEvent(')+r"""
+    static void Enter(GameState state){
+        Game::mode=state;
+"""+between(hook,'        const bool externalGameplayNow=', '        // Camera control for the next tick')+r"""
+    }
+};
+"""
 src+=r"""
 // Run the same child worker, checked texture staging, OVC-compatible owner and
 // DrawNativeScene used by the manager. No real D3D device or HMD is involved.
@@ -460,16 +496,67 @@ void managedSmoke(){
       ++pairs;
      }else ++vetoes;
     }
-    body.OnDeviceReset();assert(!body.CandidateResourceCurrent(&d,slot,17,gen,9));
+    // No D3D reset occurred at the finish line. A previous admission must
+    // expire, but known-good managed bytes must be ready for a fresh scene.
+    activeBody=&body;Game::device=&d;Settings::VREnabled=version==6;
+    requested=Settings::VREnabled?AcMode::Stereo:AcMode::Desktop;
+    const auto resets=GlobalF50PoseFilter().resets;
+    Frame::Enter(STATE_GAME);
+    const auto alloc=d.allocations,updates=d.blocksUpdated;
+    const auto saved=d.staged;
+    Frame::Enter(STATE_GOAL);
+    assert(!body.CandidateResourceCurrent(&d,slot,17,gen,9)&&!body.IsolatedCandidateSeedAdmitted(9));
+    assert(GlobalF50PoseFilter().resets==resets+1);
+    if(!fault){
+     const auto next=body.CandidateResourceGeneration(&d,slot,17);
+     assert(next&&next!=gen);
+     Frame::Enter(STATE_GOAL);
+     assert(body.CandidateResourceGeneration(&d,slot,17)==next);
+     assert(Settings::VREnabled?body.EnsureResources(&d):body.PrepareManagedMono(&d,17,lift));
+     assert(body.AllowIsolatedCandidateSeed(10)&&body.CandidateResourceCurrent(&d,slot,17,next,10));
+     assert(d.allocations==alloc&&d.blocksUpdated==updates&&reads==1);
+     for(unsigned i=0;i<saved.size();++i){
+      const auto& a=saved[i];const auto& b=d.staged[i];
+      assert(a.refs==b.refs&&a.buf==b.buf&&a.levels==b.levels&&!b.locked);
+     }
+     if(!skin){
+      Frame::Enter(STATE_MENU);
+      assert(!body.ReadyForCandidateSeed(&d,slot,17));
+     }else{
+      Frame::Enter(STATE_GAME);
+      const auto returned=body.CandidateResourceGeneration(&d,slot,17);
+      assert(returned&&returned!=next&&!body.IsolatedCandidateSeedAdmitted(10));
+      assert(d.allocations==alloc&&d.blocksUpdated==updates);
+     }
+    }else assert(!body.ReadyForCandidateSeed(&d,slot,17));
+    Frame::ReleaseExternalBeforeDeviceReset();
+    assert(!body.CandidateResourceCurrent(&d,slot,17,gen,9));
     assert(!d.shaderVS.refs&&!d.shaderPS.refs);
     for(auto& r:d.staged)assert(!r.refs&&!r.locked);
     assert(upload()&&reads==1&&body.AllowIsolatedCandidateSeed(10)&&body.CandidateResourceGeneration(&d,slot,17)!=gen);
+    // Replacing the device, route, manager selection or owner must not
+    // keep buffers alive simply because the previous draw was healthy.
+    IDirect3DDevice9 other;
+    Frame::Enter(STATE_GAME);
+    switch(fault){
+     case 0:Game::device=&other;break;
+     case 1:Settings::VREnabled=!Settings::VREnabled;break;
+     case 2:Settings::VRExternalFerrariTestCarId.id=7;break;
+     case 3:Settings::VRF50ExternalModel=true;break;
+     case 4:requested=AcMode::Off;break;
+     case 5:Frame::ReleaseExternalBeforeDeviceReset();break;
+    }
+    Frame::Enter(STATE_GOAL);
+    assert(!body.ReadyForCandidateSeed(&d,slot,17));
+    activeBody=nullptr;Game::device=nullptr;
+    Settings::VRExternalFerrariTestCarId.id=2;Settings::VRF50ExternalModel=false;
     ++retries;
    }
    assert(!d.shaderVS.refs&&!d.shaderPS.refs);
    for(auto& r:d.staged)assert(!r.refs&&!r.locked);
   }
  }
+ std::cout<<"AC_GOAL_GPU_PASS 8 managed transitions, 40 clean-failure releases, 48 invalidations; reset/reupload verified\n";
  std::cout<<"KN5_MANAGED_MATERIAL_UPLOAD_DRAW_PASS "<<pairs<<" mock stereo pairs, "<<meshes
    <<" verified mesh calls, "<<vetoes<<" vetoed right-eye passes, "<<retries<<" reset/reuploads\n";
 }

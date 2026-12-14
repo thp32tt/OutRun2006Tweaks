@@ -985,6 +985,23 @@ public:
         return device&&owner_==device&&loaded_&&preparation_==Preparation::Ready&&
             !gpuBusy_&&!gpuRetirementDepth_&&SelectionMatches(slot,carId);
     }
+    // A GAME -> GOAL scene cut is not a device loss. Only a previously
+    // admitted, healthy manager body can keep its immutable GPU bytes.
+    // Retire the old generation even then: a fresh seed is still mandatory.
+    std::uint64_t ManagedGoalGeneration(IDirect3DDevice9* device,int selected,
+                                        std::uint64_t previous,bool returningToRace) noexcept {
+        if(role_!=SidecarRole::Vehicle||!kn5Body_||!cpu_.acVisual||!pbrReady_||!glassMeshCount_||
+           selected<0||selected>=30||!IsFerrari16CanonicalCarId(static_cast<unsigned char>(selected))||
+           !ReadyForCandidateSeed(device,FerrariModelSlot::GenericId,static_cast<unsigned char>(selected)))
+            return 0;
+        if(previous){
+            if(previous!=gpuGeneration_)return 0;
+            if(!returningToRace)return previous; // still in the same GOAL
+        }else if(!IsolatedCandidateSeedAdmitted(isolatedRetry_.epoch))return 0;
+        if(++gpuGeneration_==0)++gpuGeneration_;
+        isolatedSeedGeneration_=0; // keep any existing failure cooldown
+        return gpuGeneration_;
+    }
     // Only the full-scene seed owner consumes a frame. DrawNativeScene
     // never decrements this budget on either private eye.
     bool AllowIsolatedCandidateSeed(std::uint64_t epoch) noexcept {
