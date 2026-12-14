@@ -1,0 +1,456 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q086-MILKY",
+  "reviewed_at_kst": "2026-12-14T15:57:55+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "9f7597bb6d11d10e533044fa918eeff0667f16eb",
+  "prior_c1_receipt_sha256": "78c9de14449b524aa96343665a0537df32342e06da1e8630bc43592b43f93ccc",
+  "method": "Independent exact-hash, three-cell native comparison. Authenticated Git blobs, run 45530926148, task and reviewed text, B139 masks, XML and atlas. Compared both protected baselines and historical donor within #87 only. Independently decoded BC3, validated physical scope, cleared support, old and new pixels and RAW/FLIPY. Checked four numeric ledgers, donor color and 407824 quarter-grid samples. Inspected actual 100/75/50% dark, white and gray, 25% and enlarged edges and all stage sibling names. No producer or historical approval inherited. No graphics or user files written.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 3,
+    "distinct_visual_additions_vs_13": 2,
+    "existing_visible_wrong_labels_corrected": 1,
+    "logical_prompts": 3,
+    "unrelated_registrations_still_held": 8,
+    "separate_unmodified_runtime_contrast_watch": 1,
+    "eligible_test_only_replacement": true
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_ranking_cvt_Exst/C598919A_1024x1024.dds",
+      "task_id": "HDAT-68e60ec280d82c3292ba6961",
+      "source_dds_sha256": "9caaf9d94bb853f8cc00faad6bf03fb6460e893a726c5e200fe4a7826768f3bf",
+      "prior_dds_sha256": "7a8b6657ab2200a96c24d272b6e22f5a6b767244da836e1080d9137e3794534c",
+      "original_run_prior_dds_sha256": "6e9604ad888be525d3aed2a83c22eda75e498168a9b624c560f5bc6e5a9ab9e7",
+      "candidate_dds_sha256": "0b1f62fd815a88392d35dc359c36bddd9b08d1e3d0f0986d9a49c0e1b2968afa",
+      "parent_c1_receipt_sha256": "3ceac5135e374b2317b8e09c3bc70a505b0d84152b3bef2657c0347ba215673a",
+      "producer_metadata_sha256": "9eae20fd560437e01af40efad1513d6c49b106463c1a9ffe315d2e3088b9e0ec",
+      "native_size": [
+        4096,
+        4096
+      ],
+      "size": 16777344,
+      "format": "DXT5 BC3",
+      "orientation": "READABLE = FLIP_Y(raw)",
+      "mips": 1,
+      "header_equal": true,
+      "header_sha256": "f436b5013ba20843083a237fd921bccce922e1ccee7baf37d3c84df999a1a0ab",
+      "input_source_checks": {
+        "HD_source_blob": "3ab34d5fcd66b5b8cb3d59e02d0d199e2e6b5456",
+        "task37_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+        "CI_run": 45530926148,
+        "embedded_CI_member_exact": true,
+        "reviewed_transcript_sha256": "56083ac778492071d14084b37abdc555aab2047edb297c389c89821e48cf65d9",
+        "crosswalk_sha256": "3ef9b89fccecde197717273b6e7d6d02a84e53c3774702056db76b52bd32e95f",
+        "matched_git_blobs": 14,
+        "git_ref_pins": {
+          "source.dds": "9caaf9d94bb853f8cc00faad6bf03fb6460e893a726c5e200fe4a7826768f3bf",
+          "Q086_09d5a2eb4ec75f6c_source_k.png": "303e1eef3a3858730cf9dd38f1d1f9797433e4b8e320341943834b65f605df46",
+          "Q086_11895901f9313213_source_k.png": "809d72df3683f8adcc2754fc19fb3c23596d39563ac92b4416718b25e1413ea1",
+          "Q086_96b50f42b3546c0a_k.png": "dbf4c115d185d2ed6eff905db52b8c02702e1f3356ef76ffdfc80e6a93ca38f8",
+          "Q086_b992fc73b6a3bc92_source_k.png": "5f9dda4035c2645fc98416c289ead7cee5b0f380b62a62d010f08d3d7bbb8bb9",
+          "Q086_deaf9fd898e08025_source_k.png": "2d7762eb83e04a4b43f83cfd17e4df4a2e3bf756a0ef76fb388159dcfbd901af",
+          "B139_ALLOWED_EXACT_BBOX_MASK.png": "8102867603ba0f3daec8ab16610d3ea62134d52576ac790c5de4d20d85cb3a2b",
+          "B139_C598_REPORT.json": "cfd8dab43789cbee02aac33640f016802b926843a5ebe69f4323347f85e90b03",
+          "B139_CLEAN_PLATE.png": "7df46faf3fc5acc5856e0a2f4a6f0652aac808f571d47947154d56bc9c020c67",
+          "B139_PROTECTED_MASK.png": "942cd83a7152a0ad00e778a306bf5c67d4ec5c90bc2821b3fc961788af7d64aa",
+          "B139_SOURCE_TEXT_MASK.png": "125f366bc7da73b35a9b81c84b8d51fdfbb37e9e20eadd71f2d5c283cbaf8f93",
+          "info.xml": "8bcb2f101d87a8725671be392a65e4ec471af73cefc35996c7943997b0724345",
+          "4x_C598919A_1024x1024_atlas.json": "b647d73f49cb78492753b748789fc97652f02d4343cdb8e5d431af63edc39ad4",
+          "Q086_9dc7cafdc29ca37c_source_k.png": "f29bcdcc361adfcac759f50600be36065107a1c65b957e652357ce0b2f72e328"
+        },
+        "XML_texture_index": 2,
+        "matched_atlas_XY_and_normalized_UV": 106,
+        "source_index_to_sprite": "B139 idx + 2 = PC sprite Index"
+      },
+      "untouched_unapproved_registrations": [
+        "Q086_22129be3f64aa24d",
+        "Q086_63903035a9ba4fea",
+        "Q086_8fc0625662b8725f",
+        "Q086_96b50f42b3546c0a",
+        "Q086_9eeb087d3de40205",
+        "Q086_b666fbc45549afc4",
+        "Q086_d244d33d9336c6bb",
+        "Q086_efe5f21b303c5b48"
+      ],
+      "direct_comparison_prior_sha256": "74d4e4277a4807c805bbe839b1afecc191e761e90fa54d1116b27a9eaa7826d1",
+      "direct_comparison_prior_c1_sha256": "78c9de14449b524aa96343665a0537df32342e06da1e8630bc43592b43f93ccc",
+      "c249_donor_sha256": "e3631a376fbe9f35d5926c3668033f3f971298e686c5eb14b8a7321feeb7c513",
+      "c249_donor_blob": "097f999c984df49cb31a4eee17dfa0ebb375c96b",
+      "c249_registered_checks": {
+        "reference_bundle_sha256": "8acd48ef2e1b0e12d6e7bf10a13740ab5edbcd41ac88f7dd0149925aee4cbeca",
+        "matched_git_blobs": 7,
+        "source_and_final_bindings_exact": true,
+        "reviewed_prior_label_only": true,
+        "historical_whole_asset": "TEST_ONLY_HOLD",
+        "transfer_of_prior_approval": false
+      },
+      "checked_lines": [
+        {
+          "sprite": 82,
+          "B139_index": 80,
+          "roi_id": "Q086_9dc7cafdc29ca37c",
+          "role": "A",
+          "english": "Imperial Avenue",
+          "korean": "임페리얼 애비뉴",
+          "real_uv_xyxy": [
+            1896,
+            696,
+            2256,
+            768
+          ],
+          "raw_uv_xyxy": [
+            1896,
+            3328,
+            2256,
+            3400
+          ],
+          "source_bbox": [
+            1897,
+            705,
+            2228,
+            753
+          ],
+          "localized_bbox": [
+            1917,
+            708,
+            2207,
+            750
+          ],
+          "margins_ltrb": [
+            20,
+            3,
+            21,
+            3
+          ],
+          "changed_rgba": 12631,
+          "changed_alpha": 12630,
+          "donor_sha256": "f29bcdcc361adfcac759f50600be36065107a1c65b957e652357ce0b2f72e328",
+          "source_alpha_positive": 10535,
+          "new_alpha_positive": 10186,
+          "after_rgba_sha256": "0b293a0a12924b10099e9bc96eba7bdea5b897671a6dcb5d8d08d6d2863c6225",
+          "clean_rgba_sha256": "2632bff2c558a9f98686107e91a1d96d67a12290e59a926c261f25a567508698",
+          "verdict": "C1_STATIC_PASS",
+          "directly_equal_to_pair_mask_and_final": true
+        },
+        {
+          "sprite": 87,
+          "B139_index": 85,
+          "roi_id": "Q086_cf5c6a0a497b6ce4",
+          "role": "B binding; exact C249 sprite only",
+          "english": "Milky Way",
+          "korean": "밀키 웨이",
+          "wrong_visible_legacy": "기어 다운",
+          "wrong_original_B_png_excluded": "a118549bec26b61040742a64aa76ee82db2bd30008289a9d26742f77ea3a3618",
+          "real_uv_xyxy": [
+            3696,
+            696,
+            4056,
+            768
+          ],
+          "raw_uv_xyxy": [
+            3696,
+            3328,
+            4056,
+            3400
+          ],
+          "source_bbox": [
+            3757,
+            705,
+            3968,
+            753
+          ],
+          "prior_wrong_bbox": [
+            3762,
+            707,
+            3962,
+            751
+          ],
+          "localized_bbox": [
+            3786,
+            708,
+            3939,
+            749
+          ],
+          "raw_placement": [
+            3786,
+            3347,
+            3939,
+            3388
+          ],
+          "margins_ltrb": [
+            29,
+            3,
+            29,
+            4
+          ],
+          "source_alpha_positive": 7252,
+          "prior_wrong_alpha_positive": 7103,
+          "new_alpha_positive": 3847,
+          "overlap": 3439,
+          "wrong_only_fully_erased": 3664,
+          "correct_only": 408,
+          "union": 7511,
+          "changed_rgba": 7495,
+          "changed_alpha": 6920,
+          "preserved_pixels": 16769705,
+          "shared_exact_black_samples": 16,
+          "shared_black_RGBA_counts": {
+            "000000ff": 15,
+            "000000cc": 1
+          },
+          "same_original_RGBA_verified_on_donor": 993,
+          "donor_visible_RGBA_exact": 3752,
+          "donor_color_diff": 95,
+          "max_donor_RGB_error": 12,
+          "max_donor_alpha_error": 0,
+          "english_visible_residue": 0,
+          "Gear_Down_visible_residue": 0,
+          "old_hidden_RGB_changed_vs_source": 207,
+          "old_hidden_RGB_untouched_outside_union": 179,
+          "old_hidden_RGB_untouched_outside_B139": [
+            3836,
+            704,
+            3840,
+            705
+          ],
+          "donor_sha256": "e3631a376fbe9f35d5926c3668033f3f971298e686c5eb14b8a7321feeb7c513",
+          "donor_rgba_sha256": "d0c67f15a16f9df78947df762e3d11d0656ebe414e2050052ef7163de0997a1e",
+          "old_rgba_sha256": "ee95bbd4ca98350eeb484dfcc5b6b5bfed86d7174168394ffe3f1c2f733f4a39",
+          "after_rgba_sha256": "d351956a27cb8a806e19806f0c782ee806f5f8fba623f2cb77a0df019846ff34",
+          "clean_rgba_sha256": "137dd3b3116aa2c279db80c86ea0c66d7299863c9e63ccfc5b268ab44e354c7b",
+          "verdict": "C1_STATIC_PASS"
+        },
+        {
+          "sprite": 89,
+          "B139_index": 87,
+          "roi_id": "Q086_09d5a2eb4ec75f6c",
+          "role": "B",
+          "english": "Legend",
+          "korean": "레전드",
+          "real_uv_xyxy": [
+            3656,
+            904,
+            4016,
+            976
+          ],
+          "raw_uv_xyxy": [
+            3656,
+            3120,
+            4016,
+            3192
+          ],
+          "source_bbox": [
+            3745,
+            911,
+            3901,
+            960
+          ],
+          "localized_bbox": [
+            3754,
+            914,
+            3892,
+            956
+          ],
+          "margins_ltrb": [
+            9,
+            3,
+            9,
+            4
+          ],
+          "changed_rgba": 6054,
+          "changed_alpha": 6054,
+          "donor_sha256": "303e1eef3a3858730cf9dd38f1d1f9797433e4b8e320341943834b65f605df46",
+          "source_alpha_positive": 5047,
+          "new_alpha_positive": 4819,
+          "after_rgba_sha256": "c7ab0124998ce45104e609a71c573c3cf3acfb53e9cf792367a039cdde350302",
+          "clean_rgba_sha256": "43d43b46fb69a83b3396b47639c18507e3b3c6e37d98116b7964bdb2047a7125",
+          "verdict": "C1_STATIC_PASS",
+          "directly_equal_to_pair_mask_and_final": true
+        }
+      ],
+      "raw_and_readable_exact": true,
+      "native_readable_stripe": [
+        0,
+        608,
+        4096,
+        1280
+      ],
+      "native_raw_stripe": [
+        0,
+        2816,
+        4096,
+        3488
+      ],
+      "raw_candidate_rgba_sha256": "0a2478ade5c5b6505fb6b5772e760d96737d21a8d1049e91a9a316b489bc1961",
+      "candidate_readable_rgba_sha256": "48be0deb05b3eef37fa7028ef4069db58db9c4a320fb9337d002795178ef5af1",
+      "changed_vs_prior": 26180,
+      "changed_alpha_pixels": 25604,
+      "changed_outside_target": 0,
+      "changes_to_B139_protected": 0,
+      "direct_changed_from_held_pair": 7495,
+      "protected_pixels": 16751020,
+      "identical_to_baseline_pixels": 16751036,
+      "other_uv_identical_vs_base": 103,
+      "other_uv_identical_vs_pair": 105,
+      "prior_headers_preserved": [
+        42,
+        45,
+        48,
+        49
+      ],
+      "prior_CI_rows_preserved_except_wrong": 11,
+      "physical_cells": 3,
+      "physical_new": 2,
+      "logical_new": 2,
+      "physical_corrected": 1,
+      "notice_prior_names_only": {
+        "sprite": 81,
+        "english": "Cape Way",
+        "korean": "케이프 웨이",
+        "verdict": "HOLD_RUNTIME_BACKGROUND_CHECK_SEPARATE_ONLY",
+        "UV": [
+          1536,
+          696,
+          1896,
+          768
+        ],
+        "CI_base_pair_final_exact_rgba_sha256": "ea0e38b41fe603975bd2b24fa02dcbc681a0b535272b8c5ebb6503142977e3eb",
+        "changed": 0,
+        "alpha_positive": 4913,
+        "white_composite_peak_delta_from_255": 12,
+        "white_composite_pixels_any_channel_over_16": 0,
+        "source_pixels_any_channel_over_16": 3779,
+        "on_black_pixels_over_64": 4119,
+        "note": "Original contour lost before this delta. Readable in gray static sibling view. A pure white matte has almost no contrast. Actual background unknown; no runtime failure inferred. Separate check/rework only."
+      },
+      "block_summary": {
+        "hidden_in_active": 1257,
+        "partial_selectors_only": 65,
+        "partial_blocks": 23,
+        "raw_direct": 446,
+        "held_index_only": 23,
+        "refit_RGB": 56,
+        "held_pair_prior_modified_blocks": 30208,
+        "overlap_old_wrong_CI_blocks": 547,
+        "unchanged_old_blocks": 29661,
+        "changed_blocks": 1855,
+        "pair_only_preserved": 1307,
+        "correction_from_pair": 548,
+        "prior_13_changed_blocks": 28901,
+        "prior_13_changed_blocks_preserved": 28354,
+        "unchanged_blocks_vs_13": 1046721,
+        "unchanged_blocks_vs_pair": 1048028,
+        "cumulative_changed_vs_source": 30209
+      },
+      "witness_hashes": {
+        "SHARED_16": "a50db8c051403f1dfe33bc7dd08ead95eae0427a5bcaddac2d50f778fe287d8d",
+        "EDGE_65": "774697996dc3134e1b2628cd6f6fa1213e21010eab2185bd08e9ab70b09eff52",
+        "COLOR_95": "b76bce8b12dfb5990fe323914f041b6a49f156a028959b1dc196ae40dce509f2",
+        "BLOCKS_548": "56574f0989f4db4f280ded439428cdf8490a35095ff5d5f876f7042bd5ca6424"
+      },
+      "evidence_png_sha256": {
+        "RAW": "b84cec54e32aee7bb037b7f27b511fbde4d4bbf31cb56ef75dfaf4397892cabc",
+        "READABLE": "56a75498359697741bab21382b320739200e4ac57dd7c6d0ea2993b3d6ef068b",
+        "SOURCE": "208eb98b3ddaba7cc24f0c325d8cfe3f4b960aa14489ca83c24634c6da52a7a2",
+        "BASE13": "1672aef8ca417d3f3964217bfe5feec03f3f9aaa3b97fc1786d4f0fc1fb492df",
+        "PAIR": "91d7a15ee62c99aefaba6af9fefef0358e491525a0b665696994a26c54bf0393",
+        "TILE_C249": "0fef697dc361251383341a4d1b42ea270e7505649319087e93007bd159d54bdb",
+        "TILE_CLEAN": "299f851cc5952f48cff1b7358b904ed9b7f36405a5f2f4cbc14b98615bf24436",
+        "TILE_FINAL": "3e1768f77039ec3ceac66b22d4978db669f247f4818152c8f209ac29188eb89b",
+        "TILE_IDEAL": "82c8d14ad9cc41375087c020bf30ff5b68fedbf7d1b80eb34afeace66ebdc402",
+        "CLEAN": "8e0ac0bafd1fb0bcc840b1f824c9b4bfc2b71690e5aa9f05bdeb725e08e1f3c9",
+        "CLEAN_THREE": "06ed000feb1dad9d79aa4f9d240d8c3a57df73495b240682ab5abb963d17a97e",
+        "SIBLINGS_GRAY_100": "ec192ef05c44db9fe3014de722febb82c286931b76fd6138afdaa6786e07f9b4",
+        "MILKY_GRAY_100": "0b3deaab6f8bd4ee7b1215291ad33b33843523c8a0b558ad7ce0014e7b5cab7d",
+        "THREE_GRAY_100": "e97730980ef76eff5cc4616e9fd53bfa7f5e091fdc5253e14f798cb3f407a522",
+        "THREE_WHITE_100": "458f834f316959d0cc58c48c8daf7e8ba02d64970c5b49843e8c6b9eb548436e",
+        "THREE_BLACK_100": "b6bb9226ecdd42ba04a5f57c9ecc3f6e7955cb09e5119ac040111707172d1ad9",
+        "THREE_RAW_GRAY_100": "6d2c9d82dbd3ef74ddcc896ffc5924469139919ddd9e7273be86ebb9d84d6ad9"
+      },
+      "prior_manifest_index_1based": 37,
+      "scope": "One incremental replacement versus exact 7a8b6657… working base. PC TextureIndex 2; #82, #87 and #89 only. Two names added versus base; one inherited mistranslation corrected. #87 is the only additional change versus the reviewed 74d4e427… pair. Do not count the pair or prior controls as a second deliverable.",
+      "visual": "The static final reads 임페리얼 애비뉴 / 밀키 웨이 / 레전드, not 기어 다운. White foreground/dark perimeter, counters and the ㄹ of 밀 remain distinct. #87 is visibly thinner and less slanted than #82 or #89 but 41px vs 42px height and legible on 100/75/50% gray/black/white. At 25% diagnostic the thin rim softens especially on white. No clipping, doubled Korean, legible English remnants or visible old gear label in 1:1 actual samples or 3x. Checked RAW orientation and all ten gray stage siblings. No other strongly wrong stage label observed. Existing Cape Way contrast on a hypothetical white background is outside the reviewed change.",
+      "verdict": "C1_STATIC_PASS",
+      "default_level_eligibility": "ELIGIBLE_TEST_ONLY_REPLACEMENT_OF_EXACT_7A8B6657_AFTER_PACKAGE_VALIDATION",
+      "preexisting_sprite_87_status": "WRONG_VISIBLE_LABEL_CLEARED_IN_EXACT_CANDIDATE",
+      "other_notice": "Sprite #81 is unchanged; separate HOLD_RUNTIME_BACKGROUND_CHECK, not a blocker for the three reviewed changes.",
+      "whole_atlas_approved": false,
+      "independent_bc3_matches_pillow": true,
+      "full_raw_parity": {
+        "hashes": [
+          "9caaf9d94bb853f8cc00faad6bf03fb6460e893a726c5e200fe4a7826768f3bf",
+          "6e9604ad888be525d3aed2a83c22eda75e498168a9b624c560f5bc6e5a9ab9e7",
+          "7a8b6657ab2200a96c24d272b6e22f5a6b767244da836e1080d9137e3794534c",
+          "74d4e4277a4807c805bbe839b1afecc191e761e90fa54d1116b27a9eaa7826d1",
+          "e3631a376fbe9f35d5926c3668033f3f971298e686c5eb14b8a7321feeb7c513",
+          "0b1f62fd815a88392d35dc359c36bddd9b08d1e3d0f0986d9a49c0e1b2968afa"
+        ],
+        "alpha_and_rgb_sample_mismatches": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "blocks_each": 1048576,
+        "scope": "Independent BC3 selector and endpoint expansion vs Pillow. Reused pinned source/CI/base/pair parity by full file SHA; freshly compared C249 input and trial."
+      },
+      "bilinear_reference": {
+        "samples": 407824,
+        "alpha_mismatch": 0,
+        "straight_alpha_pure_transparent_nonzero_error": 0,
+        "straight_alpha_darker_over_16": 391,
+        "straight_alpha_lighter_over_16": 0,
+        "straight_alpha_peak_darker": 64,
+        "straight_alpha_peak_lighter": 8,
+        "premult_peak_abs": 8,
+        "notes": "Quarter-step bilinear static matte comparison vs C249 only. Hidden-RGB locks retain the actual installed-base matte, so a few edges are darker if sampled as straight alpha; not an in-game assertion."
+      },
+      "runtime_validation": "UNTESTED",
+      "c3": "NOT_RUN",
+      "release_approved": false,
+      "package_approved": false,
+      "install_constraints": {
+        "allowed_existing_full_file_sha256_only": [
+          "7a8b6657ab2200a96c24d272b6e22f5a6b767244da836e1080d9137e3794534c"
+        ],
+        "already_candidate": "NO_WRITE",
+        "unknown_missing_custom_or_other_input": "STOP_NO_WRITE",
+        "action": "No installation here. For a test-only package, replace only the exact prior approved base entry; verify original and replacement hashes and independent package checks. Preserve byte-for-byte backup and reject unrecognized files. Neither the superseded pair nor the complete historical donor is eligible."
+      },
+      "source_png_sha256": "208eb98b3ddaba7cc24f0c325d8cfe3f4b960aa14489ca83c24634c6da52a7a2",
+      "clean_png_sha256": "06ed000feb1dad9d79aa4f9d240d8c3a57df73495b240682ab5abb963d17a97e",
+      "final_png_sha256": "56a75498359697741bab21382b320739200e4ac57dd7c6d0ea2993b3d6ef068b",
+      "raw_png_sha256": "b84cec54e32aee7bb037b7f27b511fbde4d4bbf31cb56ef75dfaf4397892cabc"
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}
