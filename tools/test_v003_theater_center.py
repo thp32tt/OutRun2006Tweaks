@@ -40,7 +40,8 @@ gate = H[H.index('                        using namespace OutRunVrR26RecenterHar
 gate = gate[:gate.index('\n                    }\n                    if (!theaterBlocked')]
 for forbidden in ('ReferenceSpaceChanged(', 'QueueApplicationRecenter(', 'xrLocateSpace(', 'shared.Write('):
     assert forbidden not in gate
-code = recenter + r"""
+ticket=R[R.index("    struct GameSubmissionTicket"):R.index("    inline XrResult XRAPI_CALL EndFrame(")]
+code = recenter + "\nnamespace OutRunVrR26RecenterHardening {\n" + ticket + "}\n" + r"""
 #include <limits>
 #include <vector>
 #include <random>
@@ -73,6 +74,86 @@ int main(int argc,char** argv){
 """ + gate + r"""
  };
  ApplicationSpaceGeneration=3;
+ if(mode>=32) {
+   // Consume the original one-shot before re-wear. A newly constructed
+   // latch would conceal reuse of this receipt in the next LOCAL.
+   update();CHECK(theaterSampled&&theaterCandidate&&!theaterBlocked);
+   theaterCenter.Finish(true);CHECK(!theaterCenter.pending);
+   const bool manual=mode==40||mode==41;
+   const bool focus=mode!=40&&mode!=44;
+   flags=15;
+   if(focus)QueueApplicationRecenter(ApplicationRecenterSourceFocus);
+   if(manual){
+     PendingGameRequestId=3;PendingGameRequesterPid=99;
+     QueueApplicationRecenter(ApplicationRecenterSourceGame);
+   }
+   const int oldSpace=localSpace;
+   if(mode==39){
+     flags=3;CHECK(!ApplyPendingApplicationRecenter(session,2,localSpace,2001,true));
+     update();CHECK(theaterBlocked&&!theaterSampled);flags=15;
+   }
+   CHECK(ApplyPendingApplicationRecenter(session,2,localSpace,2002,true));
+   CHECK((localSpace!=oldSpace)==(mode!=44));
+   CHECK(ApplicationSpaceGeneration.load()==(mode==44?3u:4u));
+   // Same-space invalidation is possible on a timed reference event.
+   refreshMenuAnchorAfterLocate=true;menuProjectionAnchorValid=false;
+   head.pose.position.x=.32f;
+   switch(mode) {
+    case 33:capture.available=false;break; // recovery pending
+    case 34:haveMenuMirrorFrame=false;break; // Present in flight
+    case 35:clientGameState=0x1c;break; // GAMEEXIT
+    case 36:publishedClientPid=234;break; // client handoff
+    case 37:requestedPresentation=1;break; // stereo grace
+    case 38:menuMirrorFrame.clientPid=456;break;
+    case 42:break; // immediate fresh menu, not provisional
+    default:capture.fresh=false;break; // cached desktop
+   }
+   update();
+   CHECK(!theaterBlocked&&theaterSampled&&(!theaterCandidate||mode==42));
+   CHECK(FallbackAnchor.position.x==.32f&&compositor.theaterAnchor_.position.x==.32f);
+   theaterCenter.Finish(capture.available);
+   if(manual){
+     OutRunVrFinalTest::LastSubmittedInLocal=true;
+     CHECK(CompletePendingGameRequestAfterVisibleProjection(PendingGameSubmissionTicket()));
+     CHECK(OutRunVR::RecenterIpc::SharedChannel().applied==3);
+   }
+   if(mode==43) {
+     // Another generation while the first one is still provisional.
+     QueueApplicationRecenter(ApplicationRecenterSourceFocus);
+     CHECK(ApplyPendingApplicationRecenter(session,2,localSpace,2003,true));
+     refreshMenuAnchorAfterLocate=true;menuProjectionAnchorValid=false;
+     head.pose.position.x=.32f;update();CHECK(theaterSampled&&!theaterCandidate);
+     theaterCenter.Finish(false);
+   }
+   for(int i=0;i<20;++i) {
+     head.pose.position.x=.33f+.01f*i;
+     update();CHECK(!theaterBlocked&&!theaterSampled&&!theaterCandidate);
+     CHECK(FallbackAnchor.position.x==.32f&&compositor.theaterAnchor_.position.x==.32f);
+     theaterCenter.Finish(capture.available);
+   }
+   capture.available=capture.fresh=haveMenuMirrorFrame=true;
+   publishedClientPid=menuMirrorFrame.clientPid=123;requestedPresentation=2;clientGameState=0x20;
+   head.pose.position.x=.65f;update();
+   const bool rearm=!manual&&mode!=42;
+   CHECK(!theaterBlocked);
+   const float center=rearm?.65f:.32f;
+   CHECK(FallbackAnchor.position.x==center&&compositor.theaterAnchor_.position.x==center);
+   CHECK(theaterSampled==rearm&&theaterCandidate==rearm);
+   // A failed primary receipt retries the SAME proposal, not a moving head lock.
+   theaterCenter.Finish(false);
+   head.pose.position.x=.87f;update();
+   CHECK(!theaterSampled&&theaterCandidate==rearm&&FallbackAnchor.position.x==center);
+   theaterCenter.Finish(true);
+   for(int i=0;i<500;++i) {
+     head.pose.position.x+=.01f;InvalidateFallbackAnchor();update();
+     CHECK(!theaterBlocked&&!theaterSampled&&!theaterCandidate);
+     CHECK(FallbackAnchor.position.x==center&&compositor.theaterAnchor_.position.x==center);
+     theaterCenter.Finish(true);
+   }
+   CHECK(creates==(mode==44?0:mode==43?2:1));
+   return 0;
+ }
+
  switch(mode) {
  case 0: state=2;break; // actual READY before FOCUSED
  case 1: head.locationFlags=3;break;case 2:vs.viewStateFlags=3;break;
@@ -156,5 +237,5 @@ int main(int argc,char** argv){
  return 0;
 }
 """
-cpp(code,range(32))
-print('PASS: real host theater gate, 32 routes, 20k rigid poses, LOCAL plane and fallback, F10, startup and game exit')
+cpp(code,range(45))
+print('PASS: real host theater gate, 45 routes, 20k rigid poses, LOCAL plane and fallback, F10, startup, game exit and delayed fresh menu on re-wear')

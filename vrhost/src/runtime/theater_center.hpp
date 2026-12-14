@@ -68,7 +68,16 @@ namespace OutRunVrTheaterCenter
             bool ready, bool explicitRequest, bool liveMenu, XrPosef head) noexcept
         {
             sampled = candidate = false;
-            if (refresh || space != local || generation != gen) valid = proposed = false;
+            if (refresh || space != local || generation != gen)
+            {
+                // The previous menu receipt belongs to the old LOCAL basis.
+                // On re-wear the first tracked tick may still have cached,
+                // missing or in-flight pixels. Keep its provisional plane fixed
+                // until a live menu can claim this one-shot. A committed manual
+                // request below still owns the anchor, even on a cached tick.
+                valid = proposed = false;
+                pending = true;
+            }
             if (!ready || !local || !Upright(head)) return false;
             if (explicitRequest) pending = false; // never override a completed F10
             candidate = pending && liveMenu;

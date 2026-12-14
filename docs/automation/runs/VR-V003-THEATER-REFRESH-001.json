@@ -1,0 +1,38 @@
+{
+  "TASK_ID": "QUEST-V003-MENU-REWEAR-REANCHOR-20261211",
+  "finding": "V003-THEATER-REARM-AFTER-LOCAL-REFRESH-20261214",
+  "lane": "General v0.03 R26+HUD x64 host. No renderer, race camera, IPC, input, FFB, AC, localization or launcher change.",
+  "branch": "vr-quest-cockpit-v2-dec14-xr-frame",
+  "base": "627767bd1ed78d17442148ef8c0ef94712ca1f87",
+  "attempt": 1,
+  "checkpoint": "C3",
+  "cause": "After a visible menu consumed the one-shot, a LOCAL refresh reset valid and proposed but left pending false. If the first focused, tracked tick had only old, missing or in-flight pixels, the provisional theater pose persisted into the first fresh eligible menu. Reproduced in the extracted shipping host gate; this is not headset confirmation.",
+  "change": "Rearm the one-shot with the spatial latch. While waiting, bind a fixed provisional plane. Sample once on the first live eligible menu, keep that sample through failed receipts, and stop on a successful primary submission. Preserve explicit recenter priority, including overlapping focus and manual requests.",
+  "reproduction": {
+    "command": "python3 tools/test_v003_theater_center.py",
+    "control": "On exact base replace only tools/test_v003_theater_center.py with Git blob 476595d1aaf42ce01edce79f3a0eb4bd83383ce0. Use the same test on the candidate.",
+    "baselineFailedRoutes": [
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      43,
+      44
+    ],
+    "assertion": "FallbackAnchor.position.x==center&&compositor.theaterAnchor_.position.x==center",
+    "input": "Initially accepted menu; refresh; provisional x=0.32 m; 20 non-eligible ticks; first fresh x=0.65 m; failed first primary receipt, retry at x=0.87 m; 500 head-motion ticks. Manual, manual+focus and immediate-fresh controls retain x=0.32 m.",
+    "boundary": "C++17 compiled production Latch, actual main_r23 theater gate, R26 apply and manual receipt helpers. Mock XR, capture, final receipt boolean, IPC and compositor. Coordinates are synthetic; 10 scenarios are not 10 user incidents."
+  },
+  "localValidation": {
+    "test": "45/45 routes and 20,000 upright-pose cases passed",
+    "regression": "All 15 Python gates and 2 native checks of corrective-regression passed locally on the same input blobs; includes START hold/release, exit, restart, manual recenter, R41 180691 checks, R23 43317 checks and 40000 eye comparisons."
+  },
+  "AUTOMATION_VALIDATION": "LOCAL_GREEN_EXACT_ACTIONS_REQUIRED",
+  "RUNTIME_VALIDATION": "UNTESTED",
+  "nextAction": "Verify exact Windows CI, matching package SHA, both components and paired launcher; test re-wear during menu before F12, finish and return, then a second START. Do not infer a sky fix.",
+  "rollback": "Use the complete 627767bd overlay in a clean general v0.03 copy. Never mix host and DLL."
+}
