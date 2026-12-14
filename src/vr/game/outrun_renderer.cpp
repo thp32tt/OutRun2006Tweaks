@@ -108,6 +108,10 @@ namespace OutRunVRRenderer
 		constexpr std::size_t SetVertexShaderConstantFVtableIndex = 94;
 		constexpr UINT OutRunWvpRegister = 64;
 		constexpr UINT OutRunWvpRegisterCount = 4;
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+		// Defined by the R23 overlay in the same translation unit.
+		void R28RetireStockRows() noexcept;
+#endif
 
 		// Stock 0x00400000 image-base addresses expressed as RVAs for ASLR safety.
 		constexpr std::uintptr_t OutRunViewRva = 0x0095D860u - 0x00400000u;
@@ -2675,6 +2679,11 @@ namespace OutRunVRRenderer
 
 	void NotifyGameReset()
 	{
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+		// Reset and ResetEx may reuse the same device address. The CPU
+		// shadow is not proof of which game rows survived the transition.
+		R28RetireStockRows();
+#endif
 		OutRunVR::QuestCockpitV2::ThreadProbe().Clear();
         OutRunVR::QuestCockpitV2::NativeFrameTrace().Clear();
 		ActiveCadenceRequestId.store(0, std::memory_order_release);

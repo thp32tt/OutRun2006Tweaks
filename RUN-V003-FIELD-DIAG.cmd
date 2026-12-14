@@ -1,5 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+rem Do not let an inherited ERRORLEVEL variable hide the starter return code.
+set "ERRORLEVEL="
 pushd "%~dp0" || goto :bad_root
 title OutRun 2006 VR - Field diagnostics
 for %%F in (OR2006C2C.exe Start-OutRun.cmd dinput8.dll outrun-vr-host.exe) do (
@@ -17,6 +19,12 @@ for %%F in (SHA256SUMS.txt SOURCE_SHA.txt) do (
         goto :failed
     )
 )
+rem Reject directories and obvious truncation before host prewarm. This
+rem is a sanity check, not an allowlist or a full validation of game files.
+if exist "OR2006C2C.exe\" goto :bad_game
+for %%F in (OR2006C2C.exe) do if %%~zF LSS 65536 goto :bad_game
+if exist "Start-OutRun.cmd\" goto :bad_starter
+for %%F in (Start-OutRun.cmd) do if "%%~zF"=="0" goto :bad_starter
 rem Count rows without evaluating any text from the manifest as a command.
 set "FIELD_ROWS=0"
 for /f "usebackq delims=" %%L in ("SHA256SUMS.txt") do set /a FIELD_ROWS+=1 >nul
@@ -92,6 +100,12 @@ if errorlevel 2 exit /b 2
 if errorlevel 1 exit /b 1
 exit /b 0
 
+:bad_game
+echo Invalid OR2006C2C.exe. Check file access and use a complete v0.03 game copy.
+goto :failed
+:bad_starter
+echo Invalid Start-OutRun.cmd. Restore the original v0.03 starter.
+goto :failed
 :ac_folder
 echo AC Manager files detected. Use a separate clean v0.03 copy for this general test.
 goto :failed

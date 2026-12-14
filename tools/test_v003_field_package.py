@@ -30,8 +30,9 @@ def check(images, sha, parent):
     root.mkdir()
     for name, data in images.items():
         (root / name).write_bytes(data)
-    (root / 'OR2006C2C.exe').write_bytes(b'not an executable')
-    (root / 'Start-OutRun.cmd').write_bytes(
+    game = root / 'OR2006C2C.exe'
+    starter = root / 'Start-OutRun.cmd'
+    starter.write_bytes(
         b'@echo off\r\nif /I not "%~1"=="vr" exit /b 8\r\n'
         b'if not "%OUTRUN_VR_FIELD_DIAG%"=="1" exit /b 9\r\n'
         b'>starter.called echo called\r\nexit /b %QA_RC%\r\n')
@@ -51,6 +52,27 @@ def check(images, sha, parent):
         r = run()
         assert r.returncode == 1 and note in r.stdout, (r.returncode, note, r.stdout)
         assert not out.exists() and not marker.exists(), note
+
+    # The previous mock game was a 17-byte text file; the real starter
+    # prewarms a VR host even if that game cannot start. Keep the original
+    # as a negative control. Never execute the surrogate EXE in this fixture.
+    block(b'Missing OR2006C2C.exe')
+    game.mkdir()
+    block(b'Invalid OR2006C2C.exe')
+    game.rmdir()
+    for malformed in (b'not an executable', b'MZ' + bytes(1022), bytes(65535)):
+        game.write_bytes(malformed)
+        block(b'Invalid OR2006C2C.exe')
+    game.write_bytes(bytes(65536))  # inclusive length boundary; never executed
+    original = starter.read_bytes()
+    starter.unlink()
+    block(b'Missing Start-OutRun.cmd')
+    starter.mkdir()
+    block(b'Invalid Start-OutRun.cmd')
+    starter.rmdir()
+    starter.write_bytes(b'')
+    block(b'Invalid Start-OutRun.cmd')
+    starter.write_bytes(original)
 
     for name in (manifest, 'SOURCE_SHA.txt'):
         (root / name).unlink()
@@ -89,6 +111,7 @@ def check(images, sha, parent):
     # Same-seed launches (or a defined RANDOM environment variable) must not
     # overwrite the previous session or fail because its directory exists.
     env['RANDOM'] = '5173'
+    env['ERRORLEVEL'] = '0'  # an inherited value must not conceal exit 17
     seen = set()
     for code in (0, 17):
         env['QA_RC'] = str(code)
@@ -101,8 +124,8 @@ def check(images, sha, parent):
         assert sha in receipt and 'status=PAIR_VERIFIED' in receipt
         assert 'status=STARTER_RETURNED code=' + str(code) in receipt
         assert {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()} == before
-    print('PASS staged field CMD: two missing files, three mismatches, duplicate row, '
-          'three AC markers, two active processes, success and failed starter; '
+    print('PASS staged field CMD: eight invalid base cases, two missing files, three mismatches, duplicate row, '
+          'three AC markers, two active processes, success and failed starter despite inherited ERRORLEVEL; '
           'Korean/metacharacter path, no PowerShell, payload and INI unchanged. No game or HMD.')
 
 

@@ -1,0 +1,26 @@
+{
+  "TASK_ID": "VR-V003-R23-RESET-WVP-001",
+  "branch": "vr-quest-cockpit-v2-dec14-xr-frame",
+  "base": "3d6cd5eedaa58fc4ce79ceb6b84829a716b88825",
+  "lane": "General OutRun v0.03 only. Win32 R26+HUD shipping renderer + field launcher; x64 host unchanged.",
+  "attempt": 1,
+  "checkpoint": "C3",
+  "finding": "R23 wrote candidate rows into CPU shadow before native HRESULT. The next valid partial upload could reconstruct a rejected full/partial matrix. NotifyGameReset did not retire those rows, and same-address Reset, device replacement, reentrant calls or passthrough could mix owners. R29 is HEADER_FILE_ONLY in this build.",
+  "correction": "Authorize stock rows on native success only, never on a stale outer callback. Keep accepted physical rows even when a subsequent synthetic call fails. Reset the shadow and projection on device/reset/passthrough/ambiguous nesting, rebuild only with four accepted rows. Snapshot synthesized arguments. Preserve classifier, R28 sky gate, recenter, theater latch, seat keys, input, FFB and R41 retirement.",
+  "boundary": "tools/test_v003_wvp_reset.py extracts actual NotifyGameReset, upload predicates, SetVertexShaderConstantFDestR23, projection getter, row and replay functions. Trampolines, rendering-policy results, other reset side effects and driver register writes are test doubles. Compare all 256 float4 registers to accepted native updates. Faults include rejected original vs rejected synthetic, Reset with cleared state vs ResetEx with retained rows, nested writes before and after driver update, device replacement and passthrough.",
+  "references": [
+    "https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3ddevice9-setvertexshaderconstantf",
+    "https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3ddevice9-reset",
+    "https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3ddevice9ex-resetex"
+  ],
+  "automation": {
+    "baseline": "Exact 3d6cd5ee: 35/117 focused and 7136/43317 total checks failed on unchanged expanded fixture, 7200 cross-route sequences. Counts are assertions, not distinct user incidents.",
+    "candidate": "0/43317 failed with g++ and ASan+UBSan, no leak claim. MSVC x86 baseline/candidate comparison and independent exact Windows packaging/paired launch required on this commit.",
+    "existing": "Run prior sky feed, theater, 6DoF, XR, R41 and safe-WVP ownership checks on the same SHA."
+  },
+  "launcher": "Separate from shader correctness. Reject missing/directory/obviously truncated game, missing/directory/empty starter before prewarm. Do not let inherited ERRORLEVEL mask starter failures. Length sanity only; not full EXE verification. Original six-file overlay with three hash rows; no game content or INI.",
+  "AUTOMATION_VALIDATION": "LOCAL_GREEN_EXACT_ACTIONS_REQUIRED",
+  "RUNTIME_VALIDATION": "UNTESTED",
+  "nextAction": "Verify the workflow conclusions, actual x86 marker, SHA pair, manifest and ZIP at this commit; on a clean general copy compare first/repeated START, regular loading and theater return, rewear before F12. No causal claim about original sky or loading reports.",
+  "rollback": "Use complete 3d6cd5ee overlay on a separate clean v0.03 base. No tag or release edits."
+}

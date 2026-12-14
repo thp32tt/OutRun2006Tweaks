@@ -1,7 +1,7 @@
 name: OutRun rewear and sky test entry point (Windows fixtures)
 on:
   push:
-    branches: [vr-quest-cockpit-v2-dec13-sky-rewear-fix, vr-quest-cockpit-v2-dec14-start-sky-evidence, vr-quest-cockpit-v2-dec14-field-combined, vr-quest-cockpit-v2-dec14-start-host-bridge, vr-quest-cockpit-v2-dec14-tkl, vr-quest-cockpit-v2-dec14-sky-whole-race, vr-quest-cockpit-v2-dec14-r41-retire]
+    branches: [vr-quest-cockpit-v2-dec13-sky-rewear-fix, vr-quest-cockpit-v2-dec14-start-sky-evidence, vr-quest-cockpit-v2-dec14-field-combined, vr-quest-cockpit-v2-dec14-start-host-bridge, vr-quest-cockpit-v2-dec14-tkl, vr-quest-cockpit-v2-dec14-sky-whole-race, vr-quest-cockpit-v2-dec14-r41-retire, vr-quest-cockpit-v2-dec14-xr-frame]
 permissions:
   contents: read
 jobs:
@@ -13,6 +13,30 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 4
+      - name: Compare shipping R23 setter on R41 and candidate (Win32)
+        if: github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame'
+        shell: python
+        run: |
+          from pathlib import Path
+          import os, shutil, subprocess as sp, sys, tempfile
+          base='3d6cd5eedaa58fc4ce79ceb6b84829a716b88825'
+          test=Path('tools/test_v003_wvp_reset.py')
+          with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as t:
+              root=Path(t)
+              for path in ('CMakeLists.txt','src/vr/game/outrun_renderer.cpp',
+                           'src/vr/game/outrun_renderer_r13.cpp','src/vr/game/outrun_renderer_r23.cpp',
+                           'src/vr/d3d9/stereo_renderer_r13.cpp'):
+                  dest=root/path
+                  dest.parent.mkdir(parents=True,exist_ok=True)
+                  dest.write_bytes(sp.check_output(['git','show',base+':'+path]))
+              (root/'tools').mkdir()
+              shutil.copyfile(test,root/test)
+              failed=sp.run([sys.executable,str(root/test)],stdout=sp.PIPE,stderr=sp.STDOUT,timeout=105)
+              print('R41 negative control:',base,failed.stdout.decode('utf-8','replace'),flush=True)
+              assert failed.returncode==1 and b'117 focused checks, 35 failed' in failed.stdout
+              assert b'43317 checks, 7136 failed' in failed.stdout
+          sp.run([sys.executable,str(test)],check=True,timeout=105)
       - name: Execute exact CMD pair with native Win32 and x64 fixtures, including no PowerShell
         shell: python
         run: |
@@ -191,6 +215,7 @@ jobs:
           python3 tools/verify_vr_recenter_contract.py
           python3 tools/verify_v003_field_diag_launcher.py
           python3 tools/test_v003_direct_retirement.py
+          python3 tools/test_v003_wvp_reset.py
           c++ -std=c++17 -Wall -Wextra -Werror -O2 -Ivrhost/src vrhost/tests/test_direct_ring_skip_ack.cpp -o "$RUNNER_TEMP/ack-ownership"
           "$RUNNER_TEMP/ack-ownership"
           c++ -std=c++17 -Wall -Wextra -Werror -O2 -Ivrhost/src vrhost/tests/direct_ring_latest_smoke.cpp -o "$RUNNER_TEMP/ack-latest"

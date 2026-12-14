@@ -109,6 +109,59 @@ namespace OutRunVRRenderer
             return (R28RawWvpMask & 0x0Fu) == 0x0Fu;
         }
 
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+        // Render-thread only. The normal R26+HUD build uses R23 directly,
+        // without R29's separate row generation/eligibility wrapper.
+        IDirect3DDevice9* R28StockDevice = nullptr; // identity only
+        std::uint64_t R28StockSerial = 0;
+        unsigned R28StockDepth = 0;
+
+        void R28RetireStockRows() noexcept
+        {
+            ++R28StockSerial;
+            R28StockDevice = nullptr;
+            R28RawWvpMask = 0;
+            R28InvalidateProjectionSnapshot();
+        }
+
+        struct R28StockWrite
+        {
+            IDirect3DDevice9* device;
+            std::uint64_t serial = 0;
+
+            explicit R28StockWrite(IDirect3DDevice9* candidate) noexcept : device(candidate)
+            {
+                if (!device) return;
+                // A nested hook cannot infer whether its caller's native
+                // write has already taken effect. Require new proof of every
+                // row and keep a stale outer return from issuing another call.
+                ++R28StockDepth;
+                if (R28StockDepth > 1 || device != R28StockDevice)
+                    R28RetireStockRows();
+                R28StockDevice = device;
+                serial = ++R28StockSerial;
+                R28InvalidateProjectionSnapshot();
+            }
+            ~R28StockWrite() noexcept
+            {
+                if (!device) return;
+                --R28StockDepth;
+                // Nested writes can occur before OR after the outer native
+                // update. Neither snapshot then proves the final device rows.
+                if (serial != R28StockSerial || device != R28StockDevice)
+                    R28RetireStockRows();
+            }
+            R28StockWrite(const R28StockWrite&) = delete;
+            R28StockWrite& operator=(const R28StockWrite&) = delete;
+
+            bool Current() const noexcept
+            {
+                return device && serial == R28StockSerial &&
+                    device == R28StockDevice && IsGameDevice(device);
+            }
+        };
+#endif
+
         void R28CaptureVerifiedProjection() noexcept
         {
             float verified[16]{};
@@ -135,8 +188,11 @@ namespace OutRunVRRenderer
         {
             InvalidateVerifiedWvp();
             R28InvalidateProjectionSnapshot();
+            // A reentrant game write must not mutate a live native argument.
+            float rows[16];
+            std::memcpy(rows, R28RawWvp, sizeof(rows));
             return SetVertexShaderConstantFHook.stdcall<HRESULT>(
-                device, OutRunWvpRegister, R28RawWvp, OutRunWvpRegisterCount);
+                device, OutRunWvpRegister, rows, OutRunWvpRegisterCount);
         }
 
         void R23DropIneligibleLatchedPoseOnRenderThread() noexcept
@@ -249,6 +305,13 @@ namespace OutRunVRRenderer
             R23ServiceRenderThreadCleanup();
             if (!R23WvpEligibilityReady.load(std::memory_order_acquire))
             {
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+                // A passthrough upload cannot certify the current shadow.
+                if (R28StockDevice && IsGameDevice(device) && constantData &&
+                    !OutRunVRStereo::IsInternalStereoPassActive() &&
+                    UploadTouchesOutRunWvp(startRegister, vector4fCount))
+                    R28RetireStockRows();
+#endif
                 if (R23WvpEligibilityHook)
                     return R23WvpEligibilityHook.stdcall<HRESULT>(
                         device, startRegister, constantData, vector4fCount);
@@ -261,8 +324,23 @@ namespace OutRunVRRenderer
                 UploadTouchesOutRunWvp(startRegister, vector4fCount);
             const bool partialWvp = candidateWvp &&
                 !UploadContainsOutRunWvp(startRegister, vector4fCount);
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            const R28StockWrite write(candidateWvp ? device : nullptr);
+            const auto current = [&]() noexcept { return write.Current(); };
+            const auto accept = [&](HRESULT hr) noexcept {
+                // Only native success commits the caller's original rows.
+                // A failed synthetic replay later cannot undo a native write.
+                if (FAILED(hr) || !current()) return false;
+                R28TrackRawWvpWrite(startRegister, constantData, vector4fCount);
+                return true;
+            };
+#else
+            // Comparison renderers keep their own shadow ownership contract.
             if (candidateWvp)
                 R28TrackRawWvpWrite(startRegister, constantData, vector4fCount);
+            const auto current = []() noexcept { return true; };
+            const auto accept = [](HRESULT hr) noexcept { return SUCCEEDED(hr); };
+#endif
 
             if (candidateWvp && !OutRunVR::RuntimeEligibility::MayInjectStereo())
             {
@@ -280,7 +358,7 @@ namespace OutRunVRRenderer
                 }
                 HRESULT hr = SetVertexShaderConstantFHook.stdcall<HRESULT>(
                     device, startRegister, constantData, vector4fCount);
-                if (SUCCEEDED(hr) && partialWvp && R28RawWvpComplete())
+                if (accept(hr) && partialWvp && R28RawWvpComplete())
                 {
                     hr = R28RestoreStockWvp(device);
                     ++R28PartialStockRestores;
@@ -315,7 +393,7 @@ namespace OutRunVRRenderer
                     {
                         const HRESULT partialHr = R13WvpCallbackHook.stdcall<HRESULT>(
                             device, startRegister, constantData, vector4fCount);
-                        if (FAILED(partialHr))
+                        if (!accept(partialHr))
                             return partialHr;
                         if (!R28RawWvpComplete())
                         {
@@ -329,10 +407,11 @@ namespace OutRunVRRenderer
                             return partialHr;
                         }
 
+                        float rows[16];
+                        std::memcpy(rows, R28RawWvp, sizeof(rows));
                         const HRESULT rebuildHr = R13WvpCallbackHook.stdcall<HRESULT>(
-                            device, OutRunWvpRegister, R28RawWvp,
-                            OutRunWvpRegisterCount);
-                        if (SUCCEEDED(rebuildHr))
+                            device, OutRunWvpRegister, rows, OutRunWvpRegisterCount);
+                        if (SUCCEEDED(rebuildHr) && current())
                         {
                             R28CaptureVerifiedProjection();
                             ++R28PartialWorldRebuilds;
@@ -348,7 +427,7 @@ namespace OutRunVRRenderer
 
                     const HRESULT hr = R13WvpCallbackHook.stdcall<HRESULT>(
                         device, startRegister, constantData, vector4fCount);
-                    if (SUCCEEDED(hr))
+                    if (accept(hr))
                         R28CaptureVerifiedProjection();
                     return hr;
                 }
@@ -356,7 +435,7 @@ namespace OutRunVRRenderer
 
             HRESULT hr = R23WvpEligibilityHook.stdcall<HRESULT>(
                 device, startRegister, constantData, vector4fCount);
-            if (SUCCEEDED(hr) && partialWvp && R28RawWvpComplete())
+            if (accept(hr) && partialWvp && R28RawWvpComplete())
             {
                 hr = R28RestoreStockWvp(device);
                 ++R28PartialStockRestores;
@@ -431,7 +510,11 @@ namespace OutRunVRRenderer
                     HookManager::ReportAsyncResult(
                         "OpenXRVRRendererR23Eligibility", true);
                     spdlog::info(
-                        "VR R23 RENDERER: BeginScene/WVP guards READY; recovery pose warmup is stock-visible and stereo injection still requires the authoritative baseline gate; R28 partial-WVP reconstruction active");
+                        "VR R23 RENDERER: BeginScene/WVP guards READY; recovery pose warmup is stock-visible and stereo injection still requires the authoritative baseline gate; R28 partial-WVP reconstruction active"
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+                        "; R26+HUD accepted-row reset guard"
+#endif
+                    );
                     return 0;
                 }
                 Sleep(25);
@@ -479,6 +562,10 @@ namespace OutRunVRRenderer
     bool GetR28VerifiedProjection(float outProjection[16],
         std::uint32_t& generation, std::uint32_t& poseSequence) noexcept
     {
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+        if (!R28StockDevice || !IsGameDevice(R28StockDevice))
+            return false;
+#endif
         if (!outProjection || !R28VerifiedProjectionValid ||
             R28VerifiedProjectionGeneration == 0 ||
             R28VerifiedProjectionPoseSequence == 0)

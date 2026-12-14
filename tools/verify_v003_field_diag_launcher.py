@@ -21,7 +21,8 @@ assert 'The starter exit code does not prove that VR started.' in launcher
 
 # Never launch or create a session for an AC copy, an unverified payload or
 # a process enumeration failure. Do not use CALL with an expanded parent path.
-for guard in ('00-AC-MANAGER.exe', 'AC-Portable', 'SHA256SUMS.txt', 'SOURCE_SHA.txt',
+for guard in ('set "ERRORLEVEL="', 'LSS 65536 goto :bad_game',
+              'goto :bad_starter', '00-AC-MANAGER.exe', 'AC-Portable', 'SHA256SUMS.txt', 'SOURCE_SHA.txt',
               'call :verify_component', 'tasklist.exe', 'if not defined FIELD_TASKLIST_OK'):
     assert guard in launcher and launcher.index(guard) < launcher.index('mkdir'), guard
 assert 'certutil.exe -hashfile' in launcher
