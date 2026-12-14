@@ -1,0 +1,46 @@
+{
+  "schema": "outrun-ko-qa-summary-v1",
+  "atlas": "Q228 E7F6E9B7_512x512.dds",
+  "backlog": "IGR-038",
+  "scope": "PC physical UV #502 #497 #503 #501 and seven other verified existing captions only",
+  "receipts": [
+    {
+      "role": "C1",
+      "candidate": "ed0892c72b29b79ede5051f040df89d54c62f05a891869614f05c6f8a195e6f8",
+      "receipt_sha256": "c42858fa54d2471ae20e11d0b13a8b60949fd7079124be30db17dbdcf9320c55",
+      "result": "C1_STATIC_PASS #502/#497 only; 2 new Korean titles"
+    },
+    {
+      "role": "C1",
+      "candidate": "5ca6507744d4a0b017ad2f66b3a3be284cefbeb8a9683fb7f19c12f4ab9df99d",
+      "receipt_sha256": "f8b4b115fee5d09545202108bc88dab73f777ade8d52f16f63fafbc25aae705b",
+      "result": "C1_STATIC_PASS #503/#501 only; 2 legacy captions cleaned, 6,740 shadows and 378 restored ink pixels"
+    },
+    {
+      "role": "C1",
+      "candidate": "9133833f399cf2f7ccef9c42246bc30fcbd3229357cbf2967576e6c86bbf8e68",
+      "receipt_sha256": "3e16739e809ec1a415039a3fc844beab49b2092c16a8068998af7b67946858d4",
+      "result": "C1_STATIC_PASS 7 legacy captions cleaned, 42,154 shadow pixels and 1,005 restored ink pixels, 442 boundary pixels unchanged"
+    }
+  ],
+  "remaining": [
+    {
+      "pc_sprite": 498,
+      "source": "netplay",
+      "old_transcription": "network",
+      "status": "HOLD_EVIDENCE"
+    },
+    {
+      "pc_sprite": 496,
+      "source": "goal select",
+      "old_transcription": "game select",
+      "status": "HOLD_EVIDENCE"
+    }
+  ],
+  "atlas_status": "HOLD",
+  "backlog_status": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "c3": "NOT_RUN",
+  "release_approved": false,
+  "evening_inclusion": false
+}
