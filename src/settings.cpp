@@ -4,8 +4,10 @@
 #include <Windows.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <format>
+#include <memory>
 #include <stdexcept>
 #include <unordered_set>
 
@@ -315,6 +317,45 @@ namespace Settings
 			setting->mark_base_value();
 	}
 
+	// The writer rebuilds the user INI from scratch. Keep the target profile's
+	// own values for launch-masked settings, never the temporary CLI values.
+	// FileLogging is read directly by dllmain, outside the Settings registry.
+	static int preserve_launch_preferences(const std::filesystem::path& path, inih::INIReader& output)
+	{
+		if (!std::filesystem::exists(path))
+			return 0;
+
+		// Own the stream even if INIReader rejects a malformed profile.
+		std::FILE* file = nullptr;
+		if (_wfopen_s(&file, path.wstring().c_str(), L"r") || !file)
+			throw std::runtime_error("Failed to read existing user INI");
+		const auto closeFile = [](std::FILE* input) { std::fclose(input); };
+		const std::unique_ptr<std::FILE, decltype(closeFile)> stream(file, closeFile);
+		const inih::INIReader previous(stream.get());
+		if (std::ferror(stream.get()))
+			throw std::runtime_error("Incomplete read of user INI");
+
+		int kept = 0;
+		for (const auto& section : previous.Sections())
+		{
+			for (const auto& [key, value] : previous.Get(section))
+			{
+				const bool log = !_stricmp(section.c_str(), "VR") && !_stricmp(key.c_str(), "FileLogging");
+				const bool masked = std::any_of(commandLineOverrides.begin(), commandLineOverrides.end(),
+					[&](const SettingBase* setting) {
+						return !_stricmp(section.c_str(), setting->section().data()) &&
+							!_stricmp(key.c_str(), setting->key().data());
+					});
+				if (log || masked)
+				{
+					output.Set(section, key, value);
+					++kept;
+				}
+			}
+		}
+		return kept;
+	}
+
 	bool write(const std::filesystem::path& iniPath)
 	{
 		if (Settings::DisableSettingsWrite)
@@ -333,6 +374,7 @@ namespace Settings
 		inih::INIWriter writer;
 		try
 		{
+			numWritten += preserve_launch_preferences(iniPath, ini);
 			writer.write(iniPath, ini);
 
 			// Read the generated file
