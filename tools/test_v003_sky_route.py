@@ -191,6 +191,35 @@ body = (extract(r13,'bool R13DrawTimeFragileEffectNeedsZeroDisparity(')
         +extract(r26,'bool R28CanRebindVerifiedWorld(')
         +extract(r26,'template <typename R9Draw>\n        HRESULT R28RunWithVerifiedWorldEpoch(')
         +r26[r26.index('bool R37DepthDisabledFragileOverlay('):r26.index('HRESULT __stdcall DrawPrimitiveDestR27Effect(')])
+# The R26+HUD TU omits R31's state-block consumer. As in D3D9, the
+# setter records into a block without changing the device's current VS.
+r22=(d/"stereo_renderer_r22.cpp").read_text()
+state_blocks = r'''
+std::atomic<bool> StereoBaseCallbacksArmed{true};
+unsigned R22InstallState=1, R22ShadowState=0, armedBlocks=0;
+struct IDirect3DStateBlock9{IDirect3DVertexShader9* saved=nullptr;} block;
+bool recording=false,failEnd=false;
+struct NativeBlock {
+    template<class T>T stdcall(IDirect3DDevice9*){assert(!recording);recording=true;return 0;}
+    template<class T>T stdcall(IDirect3DDevice9*,IDirect3DVertexShader9* v){
+        assert(recording);block.saved=v;return 0;
+    }
+    template<class T>T stdcall(IDirect3DDevice9*,IDirect3DStateBlock9** b){
+        assert(recording);if(failEnd)return -5;
+        recording=false;*b=&block;return 0;
+    }
+} R22BeginStateBlockHook,SetVertexShaderHook,R22EndStateBlockHook;
+namespace OutRunVR::State::StateBlockTracker {bool LifecycleHooksReady(){return true;}}
+namespace OutRunVR::State::StateBlockEvents {
+void NotifyBegin(IDirect3DDevice9*){}
+void NotifyEnd(IDirect3DDevice9*,int){}
+}
+void InvalidateTrackedRenderStates(){}
+void R22EnsureStateBlockApplyHook(IDirect3DStateBlock9* b){assert(b==&block);++armedBlocks;}
+''' + (extract(r7,'HRESULT __stdcall SetVertexShaderDest(')
+    +extract(r22,'void R22ResynchronizeShaderEpoch(')
+    +extract(r22,'HRESULT __stdcall BeginStateBlockDestR22(')
+    +extract(r22,'HRESULT __stdcall EndStateBlockDestR22('))
 exercise = r'''
 using namespace OutRunVR::GameSemantic;
 unsigned live=0,masked=0,calls=0;
@@ -327,7 +356,38 @@ int reset_checks(){
     std::printf("ResetEx sky: %u checks, %u failed; hardware not exercised\n",checks,failures);
     return failures?1:0;
 }
+void sky_after_recording(){
+    for(auto* recorded:{static_cast<IDirect3DVertexShader9*>(nullptr),&other,&vs}){
+        for(bool rejectFirst:{false,true}){
+            fault=Good;cmd={};effect={};CurrentVertexShaderIdentity=id();VertexShaderSerial=6;
+            IDirect3DStateBlock9* b=nullptr;
+            const auto armed=armedBlocks,reads=bindingReads;
+            assert(BeginStateBlockDestR22(&device)==0);
+            assert(SetVertexShaderDest(&device,recorded)==0);
+            if(rejectFirst){
+                failEnd=true;
+                assert(EndStateBlockDestR22(&device,&b)==-5);
+                assert(!b&&recording&&armedBlocks==armed&&bindingReads==reads);
+                failEnd=false;
+            }
+            assert(EndStateBlockDestR22(&device,&b)==0);
+            assert(b==&block&&block.saved==recorded&&!recording&&armedBlocks==armed+1);
+            check(CurrentVertexShaderIdentity==id(),"recorded VS leaked before Apply");
+            check(bindingReads<=reads+1&&!vs.refs&&!other.refs,"bounded live VS read and release");
+            live=masked=calls=epochReads=0;
+            const int hr=R27GuardWorldEffect(&device,render,[]{
+                return R13RunLegacyDrawWithDrawTimeEffectPolicy(&device,true,render);
+            });
+            check(hr==23&&calls==1&&live==1&&!masked,"same sky before and after recording");
+        }
+    }
+    VertexShaderSerial=6;
+}
 int main(){
+    sky_after_recording();
+    std::printf("R22 recorded sky: %u checks, %u failed\n",checks,failures);
+    const bool recordingFailed=failures!=0;
+    checks=failures=0;
     auto& t=OutRunVR::FieldSky::StartTrace;
     std::string log;
     for(unsigned e=0;e<320;++e){
@@ -387,13 +447,13 @@ int main(){
     puts("PASS: actual R28 rebind with trace on/off, live binding, reentrancy and non-sky controls");
     puts("PASS: 320-frame 4-draw mask replay, no duplicate native dispatch; binding, WVP, view, pose, hazard and non-sky controls retained (HMD untested)");
     fault=Good;cmd={};effect={};trace=bumpOnRead=false;
-    return reset_checks();
+    return reset_checks() || recordingFailed;
 }
 '''
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         f=Path(tmp)/'test.cpp'
-        f.write_text(stubs+body+exercise)
+        f.write_text(stubs+body+state_blocks+exercise)
         target=Path(tmp)/'test'
         subprocess.run([os.getenv('CXX','g++'),'-std=c++17','-Wall','-Wextra','-Werror','-fsanitize=undefined',
                         '-DOUTRUN_VR_R26_HUD_COMPARE=1','-I',str(root/'src'),str(f),'-o',str(target)],check=True)

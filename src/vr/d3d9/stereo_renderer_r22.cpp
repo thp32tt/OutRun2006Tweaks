@@ -296,6 +296,13 @@ namespace OutRunVRStereo
             {
                 R22ShadowState = {};
                 InvalidateTrackedRenderStates();
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+                // Recording SetVertexShader updates the R7 shadow, not the
+                // live binding. This build has no R31 End resync consumer.
+                // Recover once here, before a subsequent draw or Apply.
+                if (SUCCEEDED(hr) && block && *block)
+                    R22ResynchronizeShaderEpoch(device);
+#endif
             }
             if (game && (!InternalStereoPass || recording))
             {
