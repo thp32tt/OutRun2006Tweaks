@@ -3958,6 +3958,7 @@ int main(int argc, char** argv)
         menuProjectionAnchor.orientation.w = 1.0f;
         bool menuProjectionAnchorValid = false;
         bool refreshMenuAnchorAfterLocate = true;
+        bool unseenTheaterProposal = false;
         // A zero-time F10/focus event must not replace a runtime change
         // announced for a later display time, or vice versa.
         using TimedOrigin = OutRunVrR26RecenterHardening::TimedOrigin;
@@ -5244,6 +5245,30 @@ int main(int argc, char** argv)
                 actualSubmittedLayer && OutRunVrFinalTest::LastSubmittedInLocal &&
                 finalLayerKind == actualFinalLayerKind;
             theaterCenter.Finish(primaryTheaterReceipt);
+            // Retry a failed first menu at the same pose while tracking holds.
+            // Only a proved zero-layer proposal may be sampled again after
+            // tracking loss. Any visible fallback or uncertain receipt fixes it.
+            if (theaterSampled) unseenTheaterProposal = theaterCandidate;
+            if (unseenTheaterProposal)
+            {
+                constexpr auto headBits = XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT |
+                    XR_SPACE_LOCATION_POSITION_TRACKED_BIT;
+                constexpr auto eyeBits = XR_VIEW_STATE_ORIENTATION_TRACKED_BIT |
+                    XR_VIEW_STATE_POSITION_TRACKED_BIT;
+                if (presentation != OutRunVR::PresentationTheater || !theaterCenter.proposed ||
+                    endResult != XR_SUCCESS || submissionSerialAfter != submissionSerialBefore + 1 ||
+                    actualSubmittedLayer)
+                    unseenTheaterProposal = false;
+                else if (waitResult == XR_SUCCESS && beginResult == XR_SUCCESS &&
+                    fs.predictedDisplayTime > 0 &&
+                    ((headResult == XR_SUCCESS && (head.locationFlags & headBits) != headBits) ||
+                     (viewsResult == XR_SUCCESS && vc == 2 && (vs.viewStateFlags & eyeBits) != eyeBits)))
+                {
+                    unseenTheaterProposal = false;
+                    // The current LOCAL remains usable until any future changeTime.
+                    refreshMenuAnchorAfterLocate = true;
+                }
+            }
             if (fieldHost.SkySinkReady())
             {
                 const bool skyReceipt = endResult == XR_SUCCESS &&

@@ -275,12 +275,14 @@ struct TestSink : std::ostringstream {
 proof = code[:code.index(' if(mode>=32)')].replace('int main(',support+'int main(') + r"""
  R23FieldHostLog fieldHost;
  fieldHost.sink.enabled=mode!=5;
- bool theaterWaiting=false;
+ bool theaterWaiting=false, unseenTheaterProposal=false;
  unsigned hostSequence=0;
  auto full=[&](){for(int i=0;i<520;++i)fieldHost.Row("pose_basis",i);};
  auto show=[&](float x,bool render,bool fallback=false){
    head.pose.position.x=x;
-   update();++hostSequence;
+   if(fs.shouldRender&&vc>=2)update();
+   else {theaterBlocked=fs.shouldRender;theaterSampled=theaterCandidate=false;}
+   ++hostSequence;
    const auto presentation=OutRunVR::PresentationTheater;
    const bool layerReady=render,actualSubmittedLayer=render||fallback;
    const int endResult=XR_SUCCESS,submissionSerialBefore=7,submissionSerialAfter=8;
@@ -292,6 +294,44 @@ proof = code[:code.index(' if(mode>=32)')].replace('int main(',support+'int main
 """ + receipt + center + r"""
    }
  };
+ if(mode>=9){
+    // First menu proposed, but zero layers actually sent. Only a confirmed
+    // tracking gap may retire that unseen proposal. A cached or R26 fallback
+    // that showed it once already fixes the plane, even across later misses.
+    const int path=(mode-9)/4, gap=(mode-9)%4;
+    clientGameState=0;
+    if(path==1){
+       show(.1f,true);CHECK(!theaterCenter.pending);
+       theaterCenter.Enter(true);refreshMenuAnchorAfterLocate=true;
+       menuProjectionAnchorValid=false;clientGameState=0x16;
+    }
+    if(path==6){PendingGameRequestId=9;PendingGameTargetGeneration=3;}
+    show(.2f,path==3,path==2);
+    CHECK(theaterSampled&&theaterCandidate==(path!=6));
+    if(path==4)show(.3f,false,true);
+    if(path==5){capture.fresh=false;show(.3f,true);capture.fresh=true;}
+    show(.4f,false);CHECK(!theaterSampled&&theaterCenter.center.position.x==.2f);
+    if(path==11)pendingReferenceSpaceChanges.push_back(fs.predictedDisplayTime+100);
+    if(path!=7){
+       if(gap&1)vs.viewStateFlags=3;else head.locationFlags=3;
+       if(gap&2)fs.shouldRender=0;
+       if(path==9)headResult=viewsResult=1;
+       if(path==10)beginResult=1;
+       show(.5f,false);CHECK(!theaterSampled);
+       vs.viewStateFlags=head.locationFlags=15;fs.shouldRender=1;
+       headResult=viewsResult=beginResult=0;
+    }
+    const bool reacquire=path==0||path==1||path==8||path==11;
+    if(path==8){capture.fresh=false;show(.55f,true);capture.fresh=true;}
+    show(.6f,true);
+    const float expected=reacquire?.6f:.2f;
+    CHECK(!theaterBlocked&&!theaterCenter.pending&&theaterSampled==reacquire);
+    CHECK(compositor.theaterAnchor_.position.x==expected&&FallbackAnchor.position.x==expected);
+    // A subsequent genuine tracking-only dropout cannot move a shown menu.
+    head.locationFlags=3;show(.7f,false);head.locationFlags=15;show(.8f,true);
+    CHECK(!theaterSampled&&theaterCenter.center.position.x==expected);
+    return 0;
+ }
  if(mode==2)full(); // a boot card must not claim the return-only slot
  clientGameState=0;
  if(mode==8){PendingGameRequestId=9;PendingGameTargetGeneration=3;}
@@ -337,5 +377,5 @@ proof = code[:code.index(' if(mode>=32)')].replace('int main(',support+'int main
  return 0;
 }
 """
-cpp(proof,range(9))
-print('PASS: theater retry confirmation after fallback, boot, F12, re-wear, reset, log-off and event pressure')
+cpp(proof,range(9+12*4))
+print('PASS: theater retry confirmation after fallback, boot, F12, re-wear, reset, log-off and event pressure; 48 first-layer tracking transitions')
