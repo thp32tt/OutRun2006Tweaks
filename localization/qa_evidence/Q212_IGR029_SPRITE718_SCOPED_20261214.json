@@ -1,0 +1,31 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "fa75da7107c320601ee666494e1de0008ec155f9",
+  "queue": "Q212",
+  "issue": "IGR-029",
+  "sprite": 718,
+  "label_ko": "별자리 선택",
+  "candidate_dds_sha256": "6bdf45c56f8c1dbc47c41dddcef528235f7f7161ad9fa657b63c31a494f08192",
+  "independent_receipt_sha256": "3fd53b19e082ee58546317073a6115a50b0d3066ec43825bf27eb66a3195c98a",
+  "producer_receipt_sha256": "bb221dc58d410cb35193e71526e6e3a1105e78c435cc5b2a5a9b0f70d69e2324",
+  "verification": {
+    "scope": "C1_STATIC_PASS: physical sprite 718 only",
+    "changed_alpha_samples": 26476,
+    "changed_rgb_samples": 0,
+    "registered_glyph_ink_points": 9491,
+    "other_uv_cells_unchanged": 59,
+    "inspected_scale_percent": [
+      100,
+      75,
+      50
+    ],
+    "unchanged_prior_sprites": [
+      719,
+      720
+    ],
+    "note": "Sprite 720 remains English. The restored byte-exact candidate is the same result, not a second approval."
+  },
+  "issue_status": "OPEN",
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
