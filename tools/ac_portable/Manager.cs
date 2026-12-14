@@ -346,7 +346,12 @@ internal static class Kit {
     static void CheckModel(Options o) {
         Require(Enumerable.Range(0,Slots.Length).Any(n=>Slot(n)==o.Id),"지원하는 차량 번호를 선택하세요.");
         Require(Leaf(o.Car,false) && Cars().Contains(o.Car),"차량 폴더를 확인하세요. 이름은 영문, 숫자, 밑줄, 하이픈만 가능합니다.");
-        if(o.Skin!=null)Require(Leaf(o.Skin,true)&&Skins(o.Car).Contains(o.Skin),"해당 차량의 스킨을 다시 선택하세요.");
+        if(o.Skin!=null){
+            Require(Leaf(o.Skin,true)&&Skins(o.Car).Contains(o.Skin),"해당 차량의 스킨을 다시 선택하세요.");
+            // Match Kn5Source::SafeLeaf without hiding entries or changing the selected skin.
+            int dot=o.Skin.IndexOf('.');
+            Require(dot<=0||o.Skin[dot-1]!=' ',"KN5_SKIN_NAME_INVALID · 스킨 폴더 이름의 첫 점(.) 바로 앞에 공백이 있습니다. 다른 스킨이나 KN5 기본 외형을 선택하세요.");
+        }
         string folder=Safe(Path.Combine(Catalog,o.Car),true);
         var models=Directory.EnumerateFiles(folder,"*.kn5").Where(f=>String.Equals(Path.GetExtension(f),".kn5",StringComparison.OrdinalIgnoreCase) &&
             !String.Equals(Path.GetFileName(f),"collider.kn5",StringComparison.OrdinalIgnoreCase)).Take(257).ToArray();

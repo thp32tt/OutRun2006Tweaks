@@ -137,6 +137,24 @@ class Refresh {
             stock.Checked=true;Need(play(),"stock unavailable without source");
             stock.Checked=false;Need(blocked(),"stock bypass without source");
             car.SelectedIndex=0;Ready();Need(skins.SelectedIndex==0&&target.SelectedIndex==2&&play(),"cannot reselect");
+            // The native resolver rejects spaces at the end of the first stem.
+            // A bad model header proves allowed names reached the next gate safely.
+            string folder=Path.Combine(cars,"f50_input");
+            Directory.CreateDirectory(Path.Combine(folder,"data"));
+            File.WriteAllText(Path.Combine(folder,"data","analog_instruments.ini"),"fixture");
+            File.WriteAllBytes(Path.Combine(folder,"f50_input.kn5"),new byte[36]);
+            var names=new[]{"Red .01","Red. 01","Pack. Red .01"};
+            foreach(var item in names)Directory.CreateDirectory(Path.Combine(folder,"skins",item));
+            Click("Reload");
+            var notice=form.Controls.OfType<Label>().Single();
+            foreach(var item in names)foreach(var button in new[]{"Play2D","PlayVR"}){
+                skins.SelectedItem=item;Need((string)skins.SelectedItem==item,"missing skin name");
+                Click(button);
+                string code=item=="Red .01"?"KN5_SKIN_NAME_INVALID":"KN5_SIGNATURE";
+                Need(notice.Text.Contains(code)&&File.ReadAllLines(Path.Combine(root,"AC-Portable","launch.log")).Last().Contains(code),
+                    "wrong skin preflight message: "+notice.Text);
+            }
+            Console.WriteLine("AC_SKIN_NAME_UI_PASS");
             form.Close();
         }
         Console.WriteLine("AC_REFRESH_SELECTION_PASS");
@@ -147,6 +165,17 @@ class Refresh {
     sp.check_call([csc,'/nologo','/target:exe','/platform:x64','/r:System.Windows.Forms.dll',
                    '/r:System.Drawing.dll','/out:'+str(exe),str(helper)],timeout=40)
     sp.check_call([exe,copy],cwd=temp,timeout=45,env=env)
+    log=copy/'AC-Portable'/'launch.log'
+    for mode in ('2d','vr'):
+        for debug in ('off','on'):
+            prior=log.read_bytes()
+            p=sp.run([copy/manager.name,'--launch',mode,'--car','f50_input','--slot','2','--skin','Red .01',
+                      '--debug',debug],cwd=temp,timeout=18,env=env,capture_output=True)
+            need(p.returncode==1 and b'KN5_SKIN_NAME_INVALID' in p.stderr,'wrong CLI skin rejection')
+            after=log.read_bytes()
+            need(after==prior if debug=='off' else after.startswith(prior) and b'STOP KN5_SKIN_NAME_INVALID' in after[len(prior):],
+                 'wrong CLI skin diagnostics')
+    print('AC_SKIN_NAME_CLI_PASS',flush=True)
     need(not (copy/'AC-Portable'/'state.txt').exists(),'scan installed a pair')
     need(not any(copy.glob('*.probe')),'scan launched a child')
 
