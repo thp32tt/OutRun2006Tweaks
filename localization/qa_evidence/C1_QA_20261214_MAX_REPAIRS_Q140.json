@@ -1,0 +1,699 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q140",
+  "reviewed_at_kst": "2026-12-14T13:22:59+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "36004e5b4fd66b12c04d5459b63a267b91101afb",
+  "prior_c1_receipt_sha256": "ec64303696d59c8fbf27c081bb84e707c35783f310c6008a816e84055b5febf6",
+  "method": "Independent native C1. Exact archived manifest #23, prior nested DDS, source, B224, C140 masks/clean and A/B input blobs. Independent RGBA buffer versus Pillow, native RAW versus FLIPY. Re-derived the prompt and icon from disjoint source alpha runs. Verified all pixels including hidden RGB against the authorized mask. Checked all four donor placements numerically from A/B sample weights (22-bit fixed-point Lanczos3 and premultiplied channels); checked prior compositing at all mixed low-alpha positions. Visually compared light and dark prompt SOURCE/PRIOR/CLEAN/FINAL and PRIOR/FINAL headings at 100/75/50%; 200% prompt and 400% margins; independently confirmed native and integer-scale sheet colors within one display level. Half-open native READABLE coordinates unless labeled RAW. No artwork production, queue operations, remote changes or execution of the game.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 6,
+    "distinct_visual_additions": 2,
+    "logical_prompts": 1,
+    "previous_placements_repaired": 4,
+    "net_dds_additions": 1
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/31C58963_512x256.dds",
+      "task_id": "HDAT-3ef1dbc764cbeb722c8174c0",
+      "prior_manifest_index_1based": 23,
+      "source_dds_sha256": "ae048d04fef96108f6ee30c41022aedb78083d76386448df5483ae0ccd083dcd",
+      "prior_dds_sha256": "8f822573141a22d9746a3201b525d9a3fa6f3b3f1816c89822ae26ee7dbc54ed",
+      "legacy_b224_dds_sha256": "588eb51d554c8adeef850bd53d665ed9f4a4d1c3389b9e67dcdd4be9f4dd635c",
+      "candidate_dds_sha256": "85068e064503bd713f970c7ac9b0223dbb8fef203a3e57fffab02d75436ab720",
+      "source_blob": "2da84d800f3df0606df148c353f25c2f25a47573",
+      "prior_test_archive_sha256": "35cd337ddc3ae08dbe67d5e981ebedb7151804e2b74e5cb0985847633606d94e",
+      "prior_extracted_exact": true,
+      "native_size": [
+        2048,
+        1024
+      ],
+      "format": "RGBA32",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "header_sha256": "2195f6a7c276e34259dcfa3a2af6b7424780c19478a08dc6ad597ba2753b3456",
+      "size": 8388736,
+      "raw_and_readable_exact": true,
+      "independent_rgba_matches_pillow": true,
+      "source_readable_rgba_sha256": "fa1f1ee30cfd9b2ab096b118760edb560660d25dcbf7094c3bcf41d4fe4a6fe7",
+      "candidate_readable_rgba_sha256": "6a65735edd53c15bf7506132765f01fd8b60b04315cb2306141f54b4000797ad",
+      "raw_candidate_rgba_sha256": "e32a4246bbef9cb3f03d4424bbded85717e55dca00dd9c4abdcf3fcce083504a",
+      "evidence_png_sha256": {
+        "SOURCE": "ade4f3793b38bb0694bfd630a81a357881782172ad52d7fed708700a8f566470",
+        "PRIOR": "81f6fcbe1fefd5369df12c552baaae469a5753988b160017aea47d4f4d6d587b",
+        "LEGACY": "da4781bd6ed2e66a61b64fbbea31f800783075dfdb6fc730f31169d59694f9f7",
+        "CLEAN": "c5760da5ee807089451018415ea4fdc9afb9f87d4bab92c613e76364a2bbdf38",
+        "LETTERING": "bbc159915b9b15f934512048b31d7230a6d4df9403c27d05572111f53083637c",
+        "READABLE": "58fd008fefeb00da1c5ce1eb3e60d133d3aa055b1bb682800bc260459650155b",
+        "RAW": "baf33ac011b5c690d7b1795c72eb2eb268a00fffdd38a0af12024a0d40817863",
+        "ALLOWED": "79af8be7db4a0806e37abcfbc1a25b02bdbf36bdf5ce0a75a9c60e994656732a",
+        "DELTA": "bf7a7a9662c645a9186ff8e02d202f2f86f4b28ad8b9fd46a642bd06bf9cbd96",
+        "enter_black_100": "4024abb081acb8be0817dd7454de1fd8f6c54c7040eba191da824e955b682fb5",
+        "enter_black_75": "a30fcb10b7650e702da2d64cc75654b273890af27f50ff7923238873da7fd6d0",
+        "enter_black_50": "34ae139f211fe5c69ede19fe0d6c7cff22763abd4d0ea16958762f0706ccc465",
+        "enter_black_200": "4d61ccfa9b57f9c3f1e81ae285ffda206e79dc7771d8f4794aba641c0391c50e",
+        "titles_black_100": "a371808307597dc13568c7ab544f43146303e0dd67bace9595ac44a07273d30c",
+        "titles_black_75": "efba3296a0d237e4d7a93374a49876b32825656e40f9d28e041001154d4994e6",
+        "titles_black_50": "25c18f7fae807a3a9e1a81dfed6d402c8aaed29dbcc1493965d684b62500da83",
+        "fringe_black_left_400": "90976434475ccaa4be7ecfab4f6747b0e7ef2867c9e01e366c8a59ddb343c2f7",
+        "fringe_black_right_400": "0d5ade90b195997de68b37f12b0b2921ea5f3905dc229ef637711daa189f5046",
+        "enter_dark_100": "79a10763fd438a7449fd1137c1aa982260bfef5373a74d888d3f1fc635d6133c",
+        "enter_dark_75": "5ad1844f1228f6f8a21e173451e92cec4267dcbdc793d64be4575dc3fe93c715",
+        "enter_dark_50": "2c6d8c4a20b5062a0a88aa547a1fd02ee98da0932b08bdc7d0cbcccad4bf8e2a",
+        "enter_dark_200": "1c54f684469fe01ea2a17bfb8610fbc365e6adf51a5dfc194d2c8916a3ef3537",
+        "titles_dark_100": "7028ecf6f91adde34a13b33acdad13e9c62539082d03f79b1b6522d03ef3aac2",
+        "titles_dark_75": "2db1219fe18c978c47d856018ecc8cb6a2a2e823ea0beba9d68b5e400cfd4e7d",
+        "titles_dark_50": "56b5e07aea6e5ea5f1c6198b42a7711da88da9a7f18f33a7d6a81026295ddf9a",
+        "fringe_dark_left_400": "75acf553d69faa48167ddcddf9158dc3aa6cccbf9c2198a0d4e4111507ae64f0",
+        "fringe_dark_right_400": "daadc9f379ab2171a59396d003f999443b61de455180d51e0519f28d1a0fee0f",
+        "enter_gray_100": "409e4467a41412076d9f4541f02bef6042e16c3e5facddbd24cc676257a9a88a",
+        "enter_gray_75": "5cb67d89988db1fcee38aca7b7ab1bd32ad14b89bf13021811976e098df943af",
+        "enter_gray_50": "0fe020962664d14a2d7f0bbc3339506051ea493e41aaa458f53ea77b36adfba6",
+        "enter_gray_200": "6175f024ca078658b9a532a2b658ebb86be11f9bdc85da8f4867f1dd8d9eca45",
+        "titles_gray_100": "edd95c1ba8c5e090da9ce8ee337a39b1d896533a238191a9fa9dd1cf4d51a295",
+        "titles_gray_75": "e4e6a543d6be9fff6d993bbc7569a73d8ebb501be84102b414864c4d89c258e6",
+        "titles_gray_50": "a7f59b96a3d961cd35247fb8f0382a38fdceff72abf7e126206d4c9b79c9010e",
+        "fringe_gray_left_400": "cc149e9ccaef0df9ca5d4764dea9a970214d2a7af8d2e8b8266d33a0c58d405d",
+        "fringe_gray_right_400": "c508056eac07442b83d8195801911b1d2ea3fa61cf91d00c6af9730b8f4c7296",
+        "enter_white_100": "bf75b6bd57e79626d98ebe3588835b11b746a3b487823d758024d9c184875b1b",
+        "enter_white_75": "327a63640dba53bf545f1a452e44931f6cbbd5862c67dae0a4ba98b32b91b642",
+        "enter_white_50": "50c1ed4daa1080f05c6844d40fdc96f02e80919cccee709453c92a40d627fa62",
+        "enter_white_200": "dda2126c77d5291ed2e6aff0f392b934172ffed671307e086548043b4f190270",
+        "titles_white_100": "33c585bb53299df17be373808c903bee95fee28b11daf3d49a8a38a68a0a9191",
+        "titles_white_75": "d18fa27a24649055b6af2246afb811a3af8bc21519c05b41d60dde87e7bdbe57",
+        "titles_white_50": "a640bf6ee484fb8c77c941f84ff13d7203cf92ad4ba6e9e653c0e5be7911941c",
+        "fringe_white_left_400": "e6555345653e48eedf3e2cd7d867f2021bb2733c53d998093c73b09610de684c",
+        "fringe_white_right_400": "63a2dc50f67f09c69fb8dd052a39a1948bde33c9465ca4ca1ede0454315a3ad8",
+        "common_context": "7fb62f31971d141f4c3fd8f790d91d8327ea82c1d5566f320cbced1fdf5ff8e4"
+      },
+      "producer_metadata_sha256": "72859f67011c12f1863fb867ab9735b690a3c129c69944794fa25c66e0aff479",
+      "verified_input_blobs": {
+        "source.dds": {
+          "sha256": "ae048d04fef96108f6ee30c41022aedb78083d76386448df5483ae0ccd083dcd",
+          "git_blob": "2da84d800f3df0606df148c353f25c2f25a47573"
+        },
+        "legacy.dds": {
+          "sha256": "588eb51d554c8adeef850bd53d665ed9f4a4d1c3389b9e67dcdd4be9f4dd635c",
+          "git_blob": "a4a9218a1f5d3638f059f21f49ea4422735e7ac2"
+        },
+        "B224_31C58963_REPORT.json": {
+          "sha256": "4c49a8d289cfb6b145ad84df6536fc984ccedb450d8698f1a55172a773466d19",
+          "git_blob": "fcea0811afd757a5ed84887ed969c34995ab860f"
+        },
+        "C140_31C_MACHINE_QA.json": {
+          "sha256": "8826f94dadf3f9c05b51871c11033b2bccd1e8f2c848d44f38623e933a059e69",
+          "git_blob": "be50bb3a1530a94f86a7d89a1bd24452041d56b8"
+        },
+        "C267_Q140_MACHINE_QA.json": {
+          "sha256": "acfa2a29ebc57db7c6bccc66402cd7b9e28314aa8d8c3639a05ae761bb973d00",
+          "git_blob": "21b3174bb4d1f222f18d56ffebefdc8ed41ed52e"
+        },
+        "C1_Q036_Q140_Q188_Q198_SHA_SOURCE_CLEAN_FINAL_VERDICTS.json": {
+          "sha256": "a2f95005f49169f4e834ed3305274a1a776428633a0ddf73708c863728d78b1e",
+          "git_blob": "21e05aa07190f15eb78e3773d0243255d2079b9a"
+        },
+        "C140_B58_RESIDUE_MASK.png": {
+          "sha256": "eddd880f830c05a28ffb9c9030ef131c4ed8470db55425edf33db89d42a951be",
+          "git_blob": "7c2febc68f4c9cefcd2825bbedf59dd527f9ea7e"
+        },
+        "C140_ENTER_ICON_MASK.png": {
+          "sha256": "ad23f558deffeea770afc86bd5d8cfd9e267fc1889f72d3d7757a140d74ac41f",
+          "git_blob": "535308e13ab05ab92c4dd66ad10c2aeb358be02c"
+        },
+        "C140_EXACT_CLEAN_PLATE.png": {
+          "sha256": "bc06f011bc393f99737206cb6e8384ae9317e22a0dc29a0ee8dfcf2b23fb6b00",
+          "git_blob": "7e7eb724bddbf4779815c287a47ce1f8884c5c45"
+        },
+        "C140_SOURCE_TEXT_MASK.png": {
+          "sha256": "263f8c40197909914a7bddb9a5727a6e61a4654333d7473f6e9d136a89b7939b",
+          "git_blob": "5d2e9282dc6fb5d39a8ad2966423ce68aec8c580"
+        },
+        "Q140_629b3efe8d2c5d78_source_k.png": {
+          "sha256": "0492b6018583024b65bfb4de038f25bc125dc708def8a43f9fd772732f039f17",
+          "git_blob": "f84b201e974fdd43f676c397935087ee9c6287be"
+        },
+        "Q140_e11e13b1aa29c7c7_source_k.png": {
+          "sha256": "4508c7f72872ed27652c584e83bb81b7c69f93578dada02922d5da21e7567bb1",
+          "git_blob": "8d3a15fdbcac771dc82fcf56a562d869c5709c71"
+        },
+        "Q140_f84092b4aa9efe2c_source_k.png": {
+          "sha256": "05ca1d812190e70a3ba181fea0aff21cb7a3dc8de5d5b99905ced2a9aa6e13ad",
+          "git_blob": "ffad769a5a3a710411e3968a0b9643d196bdd17e"
+        },
+        "Q140_7f614ff9fa5eeacb_source_k.png": {
+          "sha256": "ea676ac1e1ccf72f4b61af4d5e7ff9e3a55887c2c7e32c6bb109118e7e5e6950",
+          "git_blob": "54158c9357151f32fe794e78e169446ecd5ac021"
+        },
+        "Q140_2f00d0ed421bafcc_source_k.png": {
+          "sha256": "578a49a26e14798987b8dc5e5884a2a2588255cea82325def549b9a13ea9de40",
+          "git_blob": "15c1bf0839e12d1fcafbfcae1ce5e83cc081879b"
+        }
+      },
+      "isolated_output_paths": [
+        "textures/load/spr_sprani_sumo_fe_cvt_Exst/31C58963_512x256.dds"
+      ],
+      "clean_png_sha256": "c5760da5ee807089451018415ea4fdc9afb9f87d4bab92c613e76364a2bbdf38",
+      "source_png_sha256": "ade4f3793b38bb0694bfd630a81a357881782172ad52d7fed708700a8f566470",
+      "final_png_sha256": "58fd008fefeb00da1c5ce1eb3e60d133d3aa055b1bb682800bc260459650155b",
+      "raw_png_sha256": "baf33ac011b5c690d7b1795c72eb2eb268a00fffdd38a0af12024a0d40817863",
+      "prior_png_sha256": "81f6fcbe1fefd5369df12c552baaae469a5753988b160017aea47d4f4d6d587b",
+      "brush_png_sha256": "bbc159915b9b15f934512048b31d7230a6d4df9403c27d05572111f53083637c",
+      "c140_exact_clean_rgba_equal": true,
+      "c140_source_text_pixels": 170177,
+      "all_source_text_cleaned_rgba_zero": true,
+      "all_korean_sample_alpha_on_clean_zero": true,
+      "retained_zero_alpha_non_text_rgb_under_previous_placements": 62181,
+      "nonletter_rgb_under_zero_alpha_changed_from_prior": 0,
+      "photometric_checks_max_abs_display_level": {
+        "dark": {
+          "prompt_100": 0.95294,
+          "prompt_200": 0.95294,
+          "headings_100": 0.99608,
+          "fringe_left_400": 0.99216,
+          "fringe_right_400": 0.99216
+        },
+        "black": {
+          "prompt_100": 0.98824,
+          "prompt_200": 0.98824,
+          "headings_100": 0.99608,
+          "fringe_left_400": 0.93725,
+          "fringe_right_400": 0.99216
+        },
+        "white": {
+          "prompt_100": 0.98824,
+          "prompt_200": 0.98824,
+          "headings_100": 0.99608,
+          "fringe_left_400": 0.93725,
+          "fringe_right_400": 0.99216
+        },
+        "gray": {
+          "prompt_100": 0.8902,
+          "prompt_200": 0.8902,
+          "headings_100": 0.99608,
+          "fringe_left_400": 0.98824,
+          "fringe_right_400": 0.99608
+        },
+        "context": 0.99608
+      },
+      "changed_vs_prior": 16058,
+      "changed_rgb_pixels": 10709,
+      "changed_alpha_pixels": 9010,
+      "protected_pixels": 2077194,
+      "protected_alpha_positive": 124480,
+      "changed_outside_prior": 0,
+      "prior_edits_protected": 212918,
+      "prior_edits_changed": 20,
+      "protected_readable_bytes_sha256": "32b9486c3d80442d617a5e1ff058d9cccb91fad0f5e19f873ccf67bddc457f5b",
+      "protected_raw_bytes_sha256": "5f514dbf73b76406425b59ad3a7d54dea68b60c71e2ca1cc609bfb71e3c80c01",
+      "changed_vs_legacy_B224": 170558,
+      "checked_lines": [
+        {
+          "english": "PRESS",
+          "korean": "누르세요",
+          "original": [
+            162,
+            318,
+            365,
+            382
+          ],
+          "placed": [
+            167,
+            320,
+            359,
+            380
+          ],
+          "raw_original": [
+            162,
+            642,
+            365,
+            706
+          ],
+          "raw_placed": [
+            167,
+            644,
+            359,
+            704
+          ],
+          "margins_ltrb": [
+            5,
+            2,
+            6,
+            2
+          ],
+          "source_alpha_positive": 11830,
+          "final_alpha_positive": 8899,
+          "changed_from_prior": 9167,
+          "source_clean_positive_alpha": 0,
+          "prior_region_sha256": "6a2faac111f458c4b6c1fa61047a0edc935ebd3ad46c14d6330102cdbda040c7",
+          "final_region_sha256": "ecff42e4b6c771750d8916e4d4bfa544b8c9dc10b651804c61dbdbebe20853aa",
+          "verdict": "C1_STATIC_PASS",
+          "roi_id": "Q140_629b3efe8d2c5d78",
+          "role": "B",
+          "source": "B224 same-cell exact RGBA via C140",
+          "shared_source_and_final_ink": 8610,
+          "source_rgb_core": [
+            255,
+            203,
+            57
+          ],
+          "final_rgb_core": [
+            255,
+            203,
+            57
+          ],
+          "cleaned_source_rgba_nonzero": 0
+        },
+        {
+          "english": "KEY",
+          "korean": "키",
+          "original": [
+            457,
+            319,
+            583,
+            381
+          ],
+          "placed": [
+            479,
+            321,
+            561,
+            379
+          ],
+          "raw_original": [
+            457,
+            643,
+            583,
+            705
+          ],
+          "raw_placed": [
+            479,
+            645,
+            561,
+            703
+          ],
+          "margins_ltrb": [
+            22,
+            2,
+            22,
+            2
+          ],
+          "source_alpha_positive": 6940,
+          "final_alpha_positive": 3918,
+          "changed_from_prior": 6360,
+          "source_clean_positive_alpha": 0,
+          "prior_region_sha256": "fb4fab58382b2acef95ab4b7918f2108a14e2d64497e90dc0d01c20337fc0313",
+          "final_region_sha256": "2b0f960a4d2931a2f0c5f053bdf18cd0c2138f30c66609af737feb004459e169",
+          "verdict": "C1_STATIC_PASS",
+          "roi_id": "Q140_629b3efe8d2c5d78",
+          "role": "B",
+          "source": "B224 same-cell exact RGBA",
+          "shared_source_and_final_ink": 3689,
+          "source_rgb_core": [
+            255,
+            203,
+            57
+          ],
+          "final_rgb_core": [
+            255,
+            203,
+            57
+          ],
+          "cleaned_source_rgba_nonzero": 0
+        },
+        {
+          "english": "SHOWROOM",
+          "korean": "쇼룸",
+          "original": [
+            7,
+            432,
+            652,
+            527
+          ],
+          "placed": [
+            246,
+            434,
+            413,
+            524
+          ],
+          "raw_original": [
+            7,
+            497,
+            652,
+            592
+          ],
+          "raw_placed": [
+            246,
+            500,
+            413,
+            590
+          ],
+          "margins_ltrb": [
+            239,
+            2,
+            239,
+            3
+          ],
+          "source_alpha_positive": 35210,
+          "final_alpha_positive": 12330,
+          "changed_from_prior": 317,
+          "source_clean_positive_alpha": 0,
+          "prior_region_sha256": "0a2e513df1d170364e2b09a52398a91f50e9c2462de34b49e7c117b6c907b6e9",
+          "final_region_sha256": "71c2da6c7847fb6e6befa488ea3e02fe6055ce908fa1b0be7e63e084b88291eb",
+          "verdict": "C1_STATIC_PASS",
+          "roi_id": "Q140_e11e13b1aa29c7c7",
+          "role": "A",
+          "independent_placement_samples": {
+            "sampled": 15030,
+            "ink": 12330,
+            "low_source_in_placement": 43,
+            "low_without_ink": 5,
+            "unaccounted_ink": 0
+          },
+          "donor_sha256": "4508c7f72872ed27652c584e83bb81b7c69f93578dada02922d5da21e7567bb1",
+          "donor_alpha16_crop": [
+            735,
+            171,
+            1452,
+            557
+          ],
+          "prior_ci_sampled": 61275,
+          "prior_ci_reconstruction_errors": 0,
+          "prior_original_only_cleared": 312,
+          "prior_original_ge16_bbox": [],
+          "prior_original_ge16_cleared": 0,
+          "prior_original_low_alpha_cleared": 312,
+          "prior_overlap_examined": 38,
+          "prior_overlap_opaque_unchanged": 1,
+          "prior_overlap_corrected": 5,
+          "recomputed_donor_mismatch": 0,
+          "opaque_korean_changed": 0,
+          "opaque_korean_preserved": 558,
+          "fringe_prior_final_alpha_px_by_column": {
+            "126": [
+              72,
+              0
+            ],
+            "566": [
+              89,
+              0
+            ]
+          }
+        },
+        {
+          "english": "SELECT MODE",
+          "korean": "모드 선택",
+          "original": [
+            7,
+            589,
+            815,
+            687
+          ],
+          "placed": [
+            218,
+            591,
+            604,
+            684
+          ],
+          "raw_original": [
+            7,
+            337,
+            815,
+            435
+          ],
+          "raw_placed": [
+            218,
+            340,
+            604,
+            433
+          ],
+          "margins_ltrb": [
+            211,
+            2,
+            211,
+            3
+          ],
+          "source_alpha_positive": 39608,
+          "final_alpha_positive": 29296,
+          "changed_from_prior": 69,
+          "source_clean_positive_alpha": 0,
+          "prior_region_sha256": "847d3c3370242ab190eb1a232c0df6c4070374f298af2d8dc3973cd95920f7fc",
+          "final_region_sha256": "4a9a07f0048f9c0775a4e23c6200160389830a741b83641366443f7c482598e7",
+          "verdict": "C1_STATIC_PASS",
+          "roi_id": "Q140_f84092b4aa9efe2c",
+          "role": "B",
+          "independent_placement_samples": {
+            "sampled": 35898,
+            "ink": 29296,
+            "low_source_in_placement": 31,
+            "low_without_ink": 4,
+            "unaccounted_ink": 0
+          },
+          "donor_sha256": "05ca1d812190e70a3ba181fea0aff21cb7a3dc8de5d5b99905ced2a9aa6e13ad",
+          "donor_alpha16_crop": [
+            389,
+            186,
+            1785,
+            522
+          ],
+          "prior_ci_sampled": 79184,
+          "prior_ci_reconstruction_errors": 0,
+          "prior_original_only_cleared": 68,
+          "prior_original_ge16_bbox": [],
+          "prior_original_ge16_cleared": 0,
+          "prior_original_low_alpha_cleared": 68,
+          "prior_overlap_examined": 27,
+          "prior_overlap_opaque_unchanged": 0,
+          "prior_overlap_corrected": 1,
+          "recomputed_donor_mismatch": 0,
+          "opaque_korean_changed": 0,
+          "opaque_korean_preserved": 1586
+        },
+        {
+          "english": "SELECT RACE",
+          "korean": "레이스 선택",
+          "original": [
+            13,
+            749,
+            793,
+            847
+          ],
+          "placed": [
+            146,
+            751,
+            659,
+            844
+          ],
+          "raw_original": [
+            13,
+            177,
+            793,
+            275
+          ],
+          "raw_placed": [
+            146,
+            180,
+            659,
+            273
+          ],
+          "margins_ltrb": [
+            133,
+            2,
+            134,
+            3
+          ],
+          "source_alpha_positive": 36919,
+          "final_alpha_positive": 38540,
+          "changed_from_prior": 60,
+          "source_clean_positive_alpha": 0,
+          "prior_region_sha256": "255acd96d271c3bd4b40670843aad3fe25baeda0b8beb917dcd05bc4ff6d2543",
+          "final_region_sha256": "c38983026d0aa77108f851a138c767a79c28e9813a17056debf3f0beb0cf5b43",
+          "verdict": "C1_STATIC_PASS",
+          "roi_id": "Q140_7f614ff9fa5eeacb",
+          "role": "B",
+          "independent_placement_samples": {
+            "sampled": 47709,
+            "ink": 38540,
+            "low_source_in_placement": 54,
+            "low_without_ink": 11,
+            "unaccounted_ink": 0
+          },
+          "donor_sha256": "ea676ac1e1ccf72f4b61af4d5e7ff9e3a55887c2c7e32c6bb109118e7e5e6950",
+          "donor_alpha16_crop": [
+            184,
+            217,
+            2011,
+            548
+          ],
+          "prior_ci_sampled": 76440,
+          "prior_ci_reconstruction_errors": 0,
+          "prior_original_only_cleared": 55,
+          "prior_original_ge16_bbox": [],
+          "prior_original_ge16_cleared": 0,
+          "prior_original_low_alpha_cleared": 55,
+          "prior_overlap_examined": 43,
+          "prior_overlap_opaque_unchanged": 4,
+          "prior_overlap_corrected": 5,
+          "recomputed_donor_mismatch": 0,
+          "opaque_korean_changed": 0,
+          "opaque_korean_preserved": 1632
+        },
+        {
+          "english": "SELECT STAGE",
+          "korean": "스테이지 선택",
+          "original": [
+            7,
+            905,
+            840,
+            1003
+          ],
+          "placed": [
+            156,
+            907,
+            691,
+            1000
+          ],
+          "raw_original": [
+            7,
+            21,
+            840,
+            119
+          ],
+          "raw_placed": [
+            156,
+            24,
+            691,
+            117
+          ],
+          "margins_ltrb": [
+            149,
+            2,
+            149,
+            3
+          ],
+          "source_alpha_positive": 39670,
+          "final_alpha_positive": 40812,
+          "changed_from_prior": 85,
+          "source_clean_positive_alpha": 0,
+          "prior_region_sha256": "bde128add73bdc36679d3fe91f966f7247ba0c210aa8bce35b88d0b0d592f88a",
+          "final_region_sha256": "d44c140f4abe3f76f349b29b0ca6083d81b828ec4f1ff56aa76dee4d92fa5ad2",
+          "verdict": "C1_STATIC_PASS",
+          "roi_id": "Q140_2f00d0ed421bafcc",
+          "role": "A",
+          "independent_placement_samples": {
+            "sampled": 49755,
+            "ink": 40812,
+            "low_source_in_placement": 69,
+            "low_without_ink": 18,
+            "unaccounted_ink": 0
+          },
+          "donor_sha256": "578a49a26e14798987b8dc5e5884a2a2588255cea82325def549b9a13ea9de40",
+          "donor_alpha16_crop": [
+            79,
+            188,
+            2076,
+            535
+          ],
+          "prior_ci_sampled": 81634,
+          "prior_ci_reconstruction_errors": 0,
+          "prior_original_only_cleared": 76,
+          "prior_original_ge16_bbox": [],
+          "prior_original_ge16_cleared": 0,
+          "prior_original_low_alpha_cleared": 76,
+          "prior_overlap_examined": 51,
+          "prior_overlap_opaque_unchanged": 2,
+          "prior_overlap_corrected": 9,
+          "recomputed_donor_mismatch": 0,
+          "opaque_korean_changed": 0,
+          "opaque_korean_preserved": 2201
+        }
+      ],
+      "prompt_scope": {
+        "verdict": "C1_STATIC_PASS",
+        "roi_id": "Q140_629b3efe8d2c5d78",
+        "english": "PRESS [ENTER-KEY ICON] KEY",
+        "korean": "누르세요 [엔터 키 아이콘] 키",
+        "prior_reason": "QA_SOURCE_NOT_ISOLATED_ALPHA_TEXT",
+        "scope": "Only PRESS and KEY in their original cells; retain exact ENTER",
+        "enter_original_box": [
+          376,
+          318,
+          443,
+          382
+        ],
+        "enter_raw_box": [
+          376,
+          642,
+          443,
+          706
+        ],
+        "enter_original_full_box_pixels": 4288,
+        "enter_original_visible_pixels": 3661,
+        "enter_changed_full_box": 0,
+        "enter_raw_box_bytes_sha256": "80e0ad7d37c6fd6c80ae77b3a6387e763b97b831e2bcaea98f25c69418d07b83",
+        "enter_readable_box_bytes_sha256": "e94fc6d43707a5b4b16464925f6a9dcab4cd9672f205a52a197c6d1ba695a76a",
+        "source_blank_columns": [
+          11,
+          14
+        ],
+        "final_blank_columns": [
+          17,
+          36
+        ],
+        "source_removed": 18770,
+        "korean_ink": 12817,
+        "overlap": 12299,
+        "source_or_final_ink": 19288,
+        "changed_vs_prior": 15527,
+        "legacy_B58_fringe_subset": [
+          457,
+          319,
+          462,
+          381
+        ],
+        "legacy_B58_pixels_accounted_within_key": 298,
+        "legacy_B58_remaining": 0
+      },
+      "headings_scope": {
+        "verdict": "C1_STATIC_PASS",
+        "rows": 4,
+        "changed_vs_prior": 531,
+        "source_alpha_1_to_15": 670,
+        "source_only_removed": 511,
+        "inside_old_placement": 197,
+        "inside_old_placement_blank": 38,
+        "inside_old_placement_ink": 159,
+        "overlaps_restored": 20,
+        "overlaps_already_exact": 139,
+        "alpha_255_preserved": 5977,
+        "opaque_changed": 0,
+        "donor_pixels_sampled": 148392,
+        "donor_ink": 120978,
+        "donor_unexplained_delta": 0,
+        "raw_and_readable_protection_errors": 0
+      },
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Common PC Q140 only. One registered prompt (PRESS/KEY, two physical word cells) and four previously placed heading repairs. Do not count these repairs as new translations. ENTER is the protected original, not a replacement.",
+      "physical_cells": 6,
+      "physical_new": 2,
+      "logical_new": 1,
+      "physical_repaired": 4,
+      "net_dds_additions": 1,
+      "protection_verdict": "C1_STATIC_PASS",
+      "ink_and_typography_verdict": "C1_STATIC_PASS",
+      "runtime_validation": "UNTESTED",
+      "c3": "NOT_RUN",
+      "release_approved": false,
+      "note": "Native and scaled real-color sheets show 누르세요 [↵] 키, 쇼룸, 모드 선택, 레이스 선택, 스테이지 선택. Yellow face and black outlines match the source prompt; wider 키 remains legible, neither icon contact nor glyph clipping. Prior faint marks at x126/566 vanish on dark sheets. No visible English, donor mixing, cutting, or damaged outline in these scopes. The verb-first order follows the pinned two-word layout and is not an endorsement of natural sentence order, input behavior, or in-game binding. Original B58 residue is a subset of the KEY cell, not additional repairs."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}

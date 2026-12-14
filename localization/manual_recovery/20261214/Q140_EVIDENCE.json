@@ -1,0 +1,312 @@
+{
+  "schema": "Q140_producer_read_only_static_recheck_v1",
+  "commit": "36004e5b4fd66b12c04d5459b63a267b91101afb",
+  "manifest": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "ordinal": 23,
+  "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/31C58963_512x256.dds",
+  "task": "HDAT-3ef1dbc764cbeb722c8174c0",
+  "source_sha256": "ae048d04fef96108f6ee30c41022aedb78083d76386448df5483ae0ccd083dcd",
+  "prior_sha256": "8f822573141a22d9746a3201b525d9a3fa6f3b3f1816c89822ae26ee7dbc54ed",
+  "legacy_sha256": "588eb51d554c8adeef850bd53d665ed9f4a4d1c3389b9e67dcdd4be9f4dd635c",
+  "saved_sha256": "85068e064503bd713f970c7ac9b0223dbb8fef203a3e57fffab02d75436ab720",
+  "script_sha256": "299f35ca517a76b478c1e3a60a745d23c5e22c489961720efa06d60e5898e292",
+  "receipt_sha256": "72859f67011c12f1863fb867ab9735b690a3c129c69944794fa25c66e0aff479",
+  "audit_sha256": "e2ffecbb3816b76f21bec95780b073b80192e394fcd0766bc189a14eee255197",
+  "raw_equals_pillow": true,
+  "raw_rgba_sha256": "e32a4246bbef9cb3f03d4424bbded85717e55dca00dd9c4abdcf3fcce083504a",
+  "readable_rgba_sha256": "6a65735edd53c15bf7506132765f01fd8b60b04315cb2306141f54b4000797ad",
+  "format": "2048x1024 RGBA32 FLIPY mip=1",
+  "header_sha256": "2195f6a7c276e34259dcfa3a2af6b7424780c19478a08dc6ad597ba2753b3456",
+  "one_compound_prompt": "누르세요 [원본 Enter] 키",
+  "new_word_groups": 2,
+  "title_cleanup_only": 4,
+  "original_icon_unchanged": 3661,
+  "old_key_fringe_clear": 298,
+  "previous_title_ghost_removed": 511,
+  "prior_mixed_unchanged": 139,
+  "mixed_corrections_xy": [
+    [
+      374,
+      434
+    ],
+    [
+      375,
+      434
+    ],
+    [
+      404,
+      448
+    ],
+    [
+      324,
+      482
+    ],
+    [
+      288,
+      490
+    ],
+    [
+      513,
+      649
+    ],
+    [
+      528,
+      790
+    ],
+    [
+      544,
+      814
+    ],
+    [
+      336,
+      821
+    ],
+    [
+      650,
+      828
+    ],
+    [
+      556,
+      838
+    ],
+    [
+      492,
+      910
+    ],
+    [
+      534,
+      913
+    ],
+    [
+      535,
+      914
+    ],
+    [
+      495,
+      956
+    ],
+    [
+      540,
+      959
+    ],
+    [
+      279,
+      960
+    ],
+    [
+      494,
+      972
+    ],
+    [
+      365,
+      991
+    ],
+    [
+      533,
+      996
+    ]
+  ],
+  "old_opaque_korean_changes": 0,
+  "matched_AA_against_AB_original": 197,
+  "rows": [
+    {
+      "ko": "누르세요",
+      "role": "B",
+      "source": [
+        162,
+        318,
+        365,
+        382
+      ],
+      "final": [
+        167,
+        320,
+        359,
+        380
+      ],
+      "changed": 9167
+    },
+    {
+      "ko": "키",
+      "role": "B",
+      "source": [
+        457,
+        319,
+        583,
+        381
+      ],
+      "final": [
+        479,
+        321,
+        561,
+        379
+      ],
+      "changed": 6360
+    },
+    {
+      "ko": "쇼룸",
+      "role": "A",
+      "source": [
+        7,
+        432,
+        652,
+        527
+      ],
+      "final": [
+        246,
+        434,
+        413,
+        524
+      ],
+      "changed": 317,
+      "pure": 312,
+      "mixed": 38,
+      "mixed_adjusted": 5,
+      "checked_AA_from_donor": 43,
+      "opaque_changed": 0
+    },
+    {
+      "ko": "모드 선택",
+      "role": "B",
+      "source": [
+        7,
+        589,
+        815,
+        687
+      ],
+      "final": [
+        218,
+        591,
+        604,
+        684
+      ],
+      "changed": 69,
+      "pure": 68,
+      "mixed": 27,
+      "mixed_adjusted": 1,
+      "checked_AA_from_donor": 31,
+      "opaque_changed": 0
+    },
+    {
+      "ko": "레이스 선택",
+      "role": "B",
+      "source": [
+        13,
+        749,
+        793,
+        847
+      ],
+      "final": [
+        146,
+        751,
+        659,
+        844
+      ],
+      "changed": 60,
+      "pure": 55,
+      "mixed": 43,
+      "mixed_adjusted": 5,
+      "checked_AA_from_donor": 54,
+      "opaque_changed": 0
+    },
+    {
+      "ko": "스테이지 선택",
+      "role": "A",
+      "source": [
+        7,
+        905,
+        840,
+        1003
+      ],
+      "final": [
+        156,
+        907,
+        691,
+        1000
+      ],
+      "changed": 85,
+      "pure": 76,
+      "mixed": 51,
+      "mixed_adjusted": 9,
+      "checked_AA_from_donor": 69,
+      "opaque_changed": 0
+    }
+  ],
+  "changed": 16058,
+  "alpha_delta": 9010,
+  "rgb_delta": 10709,
+  "protected": 2077194,
+  "changed_outside": 0,
+  "protected_sha256": "32b9486c3d80442d617a5e1ff058d9cccb91fad0f5e19f873ccf67bddc457f5b",
+  "photometry": {
+    "black": {
+      "native_worst_error": 1,
+      "point_2x_matches": true,
+      "corrected_fringe": [
+        {
+          "x": 126,
+          "prior_distinct_rows": 72,
+          "clean_or_final_distinct": 0
+        },
+        {
+          "x": 566,
+          "prior_distinct_rows": 89,
+          "clean_or_final_distinct": 0
+        }
+      ]
+    },
+    "dark": {
+      "native_worst_error": 1,
+      "point_2x_matches": true,
+      "corrected_fringe": [
+        {
+          "x": 126,
+          "prior_distinct_rows": 72,
+          "clean_or_final_distinct": 0
+        },
+        {
+          "x": 566,
+          "prior_distinct_rows": 89,
+          "clean_or_final_distinct": 0
+        }
+      ]
+    },
+    "gray": {
+      "native_worst_error": 1,
+      "point_2x_matches": true,
+      "corrected_fringe": [
+        {
+          "x": 126,
+          "prior_distinct_rows": 72,
+          "clean_or_final_distinct": 0
+        },
+        {
+          "x": 566,
+          "prior_distinct_rows": 89,
+          "clean_or_final_distinct": 0
+        }
+      ]
+    },
+    "white": {
+      "native_worst_error": 1,
+      "point_2x_matches": true,
+      "corrected_fringe": [
+        {
+          "x": 126,
+          "prior_distinct_rows": 0,
+          "clean_or_final_distinct": 0
+        },
+        {
+          "x": 566,
+          "prior_distinct_rows": 0,
+          "clean_or_final_distinct": 0
+        }
+      ]
+    }
+  },
+  "notes": "One common PC file, no device-specific variants; same native wording as registered B224 and current B drawing. Original Enter icon is never replaced. No confirmation of live UI ordering, keyboard binding, or real background. No historical QA transfer.",
+  "independent_C1": "SEPARATE_RECEIPT_REQUIRED",
+  "c3": "NOT_RUN",
+  "runtime_validation": "UNTESTED",
+  "release_approved": false
+}
