@@ -486,6 +486,34 @@ internal static class Kit {
             Note(o,"build="+Build.Source+" mode="+o.Mode+" STOP preflight="+stage+" error="+ex.GetType().Name);
         } catch(Exception){} // Bad or unwritable log: keep the original launch error.
     }
+    [StructLayout(LayoutKind.Sequential)]
+    struct ClientRect { public int Left,Top,Right,Bottom; }
+    delegate bool WindowVisitor(IntPtr window,IntPtr param);
+    [DllImport("user32.dll")]
+    static extern bool EnumWindows(WindowVisitor visit,IntPtr param);
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr window,out uint pid);
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")]
+    static extern bool GetClientRect(IntPtr window,out ClientRect rect);
+
+    // Mirror vrhost/src/main.cpp::EnumGameWindows. A splash or error dialog
+    // can be the main window even when the host is still waiting. Conversely,
+    // the eligible game surface can be a second top-level window.
+    static bool HostWindowReady(Process game){
+        uint expected=(uint)game.Id;
+        bool found=false;
+        bool complete=EnumWindows(delegate(IntPtr window,IntPtr param){
+            uint pid;ClientRect rect;
+            if(!found && GetWindowThreadProcessId(window,out pid)!=0 && pid==expected &&
+               IsWindowVisible(window) && GetClientRect(window,out rect) &&
+               (long)rect.Right-rect.Left>=320 && (long)rect.Bottom-rect.Top>=200)
+                found=true;
+            return true;
+        },IntPtr.Zero);
+        return complete && found;
+    }
     // The prewarmed OpenXR host waits indefinitely for a game HWND. Keep the
     // original Process.Start handles through the startup gate, never reopen by PID.
     static bool EarlyExit(Process game,Process host,out bool pending){
@@ -498,7 +526,7 @@ internal static class Kit {
         while(age.ElapsedMilliseconds<2500 && !host.HasExited){
             game.Refresh();
             if(game.HasExited)return true;
-            if(game.MainWindowHandle!=IntPtr.Zero)return game.HasExited;
+            if(HostWindowReady(game))return game.HasExited;
             if(game.WaitForExit(50))return true;
         }
         pending=true;
@@ -517,15 +545,14 @@ internal static class Kit {
     // Hand off the original handles only while the prewarmed host is waiting
     // for a window. No elapsed-time threshold is proof that a live game failed.
     // The foreground worker survives the GUI/CLI closing, without holding the
-    // installer mutex. A visible game window ends our ownership immediately.
+    // installer mutex. Only a host-eligible window ends ownership.
     static void WatchPending(Options o,Process game,Process host){
         var watch=new Thread(delegate(){
             try {
                 while(!host.HasExited){
                     if(game.WaitForExit(100))break;
                     game.Refresh();
-                    try {if(game.MainWindowHandle!=IntPtr.Zero)return;}
-                    catch(InvalidOperationException){if(!game.HasExited)throw;}
+                    if(HostWindowReady(game)&&!game.HasExited)return;
                 }
                 if(game.HasExited && AbortPrewarm(host,game))
                     Note(o,"aborted prewarm host pid="+host.Id+" after delayed no-window exit code="+game.ExitCode);

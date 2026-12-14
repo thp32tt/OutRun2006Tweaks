@@ -287,7 +287,7 @@ def abort_and_retry(mode):
         if displaced.exists():displaced.rename(root/'OR2006C2C.exe')
     child('2d','off',stock=True)
     print('VR failed game + immediate retry PASS',mode,flush=True)
-def delayed_exit_and_retry():
+def delayed_exit_and_retry(small=False):
     # Cross the initial gate. Neither manager exit nor the 2.5 s preflight
     # may dispose the owned process handles while no game window exists.
     for p in root.glob('*.probe'): p.unlink()
@@ -295,20 +295,22 @@ def delayed_exit_and_retry():
     log=root/'AC-Portable'/'launch.log'
     prior=log.read_bytes()
     failure=root/'startup-failure'
-    failure.write_text('3500')
+    failure.write_text('small' if small else '3500')
     try:
         with sp.Popen([manager,'--launch','vr','--stock','--debug','on'],cwd=root,env=env,
                       stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL) as p:
             need(p.wait(timeout=12) in (0,1),'unexpected late-exit launcher failure')
         delta=log.read_bytes()[len(prior):].decode('utf-8-sig')
-        need('aborted prewarm host pid=' in delta and 'code=23' in delta,
+        pid=(root/(host+'.probe')).read_text(encoding='utf-8-sig').splitlines()[9]
+        need('aborted prewarm host pid='+pid+' ' in delta and 'code=23' in delta,
              'delayed game exit left a prewarmed host: '+delta)
+        if small:need((root/'small-window').is_file(),'tiny visible main window not witnessed')
     finally:
         failure.unlink()
     child('2d','off',stock=True)
     invoke('--restore')
     need(pair()==stock,'late failure blocked restore')
-    print('VR no-window late exit 3500 ms + 2D retry + restore PASS',flush=True)
+    print('VR','small-window' if small else 'no-window','late exit 3500 ms + 2D retry + restore PASS',flush=True)
 
 def slow_window():
     flag=root/'slow-window'
@@ -320,7 +322,7 @@ def slow_window():
             (root/name).unlink()
     finally:
         flag.unlink()
-    print('VR slow real window 3500 ms, live game and host preserved PASS',flush=True)
+    print('VR slow real window 3500 ms, live game and host preserved PASS (second window)',flush=True)
 
 def unrelated_host():
     # Independently started host must remain alive; never select a kill target by name.
@@ -357,6 +359,17 @@ with tempfile.TemporaryDirectory() as d:
 using System;
 using System.IO;
 class Probe {
+ static System.Windows.Forms.Form SmallWindow() {
+    var small=new System.Windows.Forms.Form();
+    small.FormBorderStyle=System.Windows.Forms.FormBorderStyle.None;
+    small.ClientSize=new System.Drawing.Size(160,100);
+    small.Show();
+    using(var self=System.Diagnostics.Process.GetCurrentProcess()){
+       if(self.MainWindowHandle!=small.Handle || small.ClientSize.Width>=320 || small.ClientSize.Height>=200)
+          Environment.Exit(24);
+    }
+    return small;
+ }
  [STAThread]
  static void Main(string[] args) {
    string p=Path.GetFileName(System.Reflection.Assembly.GetExecutingAssembly().Location);
@@ -373,16 +386,34 @@ class Probe {
       if(p=="outrun-vr-host.exe" && type=="missing")
           File.Move("OR2006C2C.exe","missing-while-starting");
       if(p=="OR2006C2C.exe" && type!="missing"){
-          System.Threading.Thread.Sleep(int.Parse(type)); Environment.Exit(23);
+          if(type=="small"){
+              using(var popup=SmallWindow())
+              using(var timer=new System.Windows.Forms.Timer()){
+                  File.WriteAllText("small-window","visible, not usable");
+                  timer.Interval=3500; timer.Tick+=delegate{popup.Close();System.Windows.Forms.Application.ExitThread();};
+                  timer.Start(); System.Windows.Forms.Application.Run();
+              }
+          }else System.Threading.Thread.Sleep(int.Parse(type));
+          Environment.Exit(23);
       }
    }
    bool slow=File.Exists("slow-window"),game=p=="OR2006C2C.exe";
-   System.Windows.Forms.Form form=null;
+   System.Windows.Forms.Form form=null,owner=null;
    if(game && Environment.GetEnvironmentVariable("OUTRUN_AC_MODE")=="VR"){
       if(slow)System.Threading.Thread.Sleep(int.Parse(File.ReadAllText("slow-window")));
       form=new System.Windows.Forms.Form();
-      form.Text="AC launch test fixture"; form.Show();
-      if(slow)File.WriteAllText("window-shown","yes");
+      form.ClientSize=new System.Drawing.Size(640,480);
+      form.Text="AC launch test fixture";
+      if(slow){
+          // The only unowned main window is too small; the real host also
+          // accepts an owned top-level game window with a usable client.
+          owner=SmallWindow(); form.Show(owner);
+          using(var self=System.Diagnostics.Process.GetCurrentProcess()){
+              if(self.MainWindowHandle!=owner.Handle || !form.Visible || form.ClientSize.Width<320 || form.ClientSize.Height<200)
+                  Environment.Exit(25);
+          }
+          File.WriteAllText("window-shown","yes");
+      }else form.Show();
    }
    for(int i=0;i<300&&!File.Exists("stop-fixture");i++){
       if(form!=null)System.Windows.Forms.Application.DoEvents();
@@ -391,6 +422,7 @@ class Probe {
    if(slow && File.Exists("stop-fixture"))
       File.WriteAllText(game?"game-alive-on-stop":"host-alive-on-stop","yes");
    if(form!=null)form.Dispose();
+   if(owner!=null)owner.Dispose();
  }
 }''')
     sp.check_call([csc,'/nologo','/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/target:winexe','/platform:x86','/out:'+str(root/'OR2006C2C.exe'),str(source)],timeout=40)
@@ -466,6 +498,7 @@ class Probe {
     child('2d','on')
     for reason in ('0','1200','missing'):abort_and_retry(reason)
     delayed_exit_and_retry()
+    delayed_exit_and_retry(small=True)
     slow_window()
     unrelated_host()
     invoke('--restore')
