@@ -1,0 +1,31 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "queue": "Q212",
+  "sprites": [
+    707
+  ],
+  "label_ko": "하트 어택",
+  "candidate_sha256": "a84dcf3400b076b1e168d0edbb49ac96c79d47e32b7e49c4bd1775a93122079f",
+  "png_sha256": "561eebea437ebbc17709194a5779386da2591367cd8f1f631ac2f7173263fcd4",
+  "c1_png_receipt_sha256": "af076140ea1e4b70c01a19a25143935a7c25f072d5522ea1124671126999a8cc",
+  "c1_receipt_sha256": "628839dae20376b3f13f18e30535b84d082304d3ed1597333fb4db4979c5e2f9",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "One saved PC sprite; C1 verifies saved DDS independently of PNG review.",
+  "english_clean_points": 92324,
+  "changed_alpha_pixels": 119339,
+  "rgb_changes": 0,
+  "preserved_guard_points": 47,
+  "preserved_neighbor_uvs": 59,
+  "preserved_previous_sprites_count": 8,
+  "untranslated_sprites": [
+    709,
+    721,
+    723
+  ],
+  "style": "HOLD_STYLE_TITLE_HIERARCHY",
+  "ingame_report": "IGR-002 OPEN",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
