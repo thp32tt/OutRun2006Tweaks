@@ -1,0 +1,27 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "4768d60e72fcb8059e103f254e622ff25f98dafe",
+  "queue": "Q060",
+  "issue": "IGR-044",
+  "sprite": 254,
+  "label_ko": "최고 기록:",
+  "candidate_dds_sha256": "98ab3fdba1afedb86090d8a037766c9a80a4ae78cd9d23aa51ccb81e1fad174a",
+  "independent_receipt_sha256": "e44a96605989233666c8e07f202fa4a8b0dad9ed16b59a39effd3e4d5cc7da92",
+  "producer_handoff_sha256": "78064899e094be2d485f4c2c478cfa04c10d0268f945f9e56f6628dae11e3cff",
+  "verification": {
+    "scope": "C1_STATIC_PASS: cleanup, exactly registered glyphs and readability; HOLD_STYLE",
+    "changed_pixels": 96009,
+    "outside_pixels_unchanged": 8292599,
+    "other_uv_cells_and_sampling_margin_unchanged": 111,
+    "official_connected_shadow_points_just_outside_uv": 48,
+    "inspected_scale_percent": [
+      100,
+      75,
+      50
+    ],
+    "note": "Confirmed outer pixels belong to the original low-alpha shadow. Highlight and outline remain different from the original."
+  },
+  "issue_status": "OPEN",
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
