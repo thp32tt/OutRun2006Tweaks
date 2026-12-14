@@ -1,0 +1,26 @@
+{
+  "schema": "outrun.c1.independent_append_only_erratum.v1",
+  "queue": "Q237",
+  "sprite": 1561,
+  "candidate_sha256": "cf2fa7c712429af12e0244082e7ada94e5d2653431e2eec5879101fdbb16878f",
+  "legacy_receipt_sha256": "c25da2155b4f7c6c27a86d32d112d0b11f66d16e0831c22faf2add41c7ea42f5",
+  "independent_erratum_sha256": "2e52cbc6b7a629c4ff9108ec715baff1debccca7424f0548bf8753429ff0b656",
+  "applies_to": "/records/0/native_size",
+  "recorded_comparison_row_hw": [
+    216,
+    1108
+  ],
+  "verified_dds_wh": [
+    2048,
+    2048
+  ],
+  "pixel_format": "BGRA8",
+  "pitch": 8192,
+  "mip_levels": 1,
+  "legacy_receipt_modified": false,
+  "artwork_modified": false,
+  "unchanged_verdict": "C1_STATIC_PASS for the target caption at 100/75/50 percent; 25 percent, style, integration and full DDS still held.",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
