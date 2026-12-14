@@ -1,0 +1,23 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "fddfdaa11ea376a164a690fcd21f87ff780d43c1",
+  "queue": "Q205",
+  "sprites": [
+    1483
+  ],
+  "label_ko": "싱글/멀티플레이 랭킹 보기",
+  "candidate_sha256": "35a370259bd9a9c08a8b90c8dd600819c259351f13890c875c10cba1397ac6ad",
+  "c1_receipt_sha256": "da79d390c5cf7e719ff8aad2cd74eb14e9105fdb177367e0b28d50a00b4192ce",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "One PC caption only, 50/75/100% legibility and no English residue. Trailing rankings OCR is part of the same phrase.",
+  "removed_english_alpha_pixels": 31273,
+  "changed_alpha_pixels": 38736,
+  "preserved_neighbor_uvs": 74,
+  "rgb_changes": 0,
+  "style": "HOLD_STYLE_STROKE_WEIGHT",
+  "ingame_report": "IGR-022 OPEN",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
