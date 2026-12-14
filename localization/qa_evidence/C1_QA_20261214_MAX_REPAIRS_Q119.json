@@ -1,0 +1,175 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q119",
+  "reviewed_at_kst": "2026-12-14T11:10:18+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "prior_run_id": 45530926148,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_c1_receipt_sha256": "b3765a18f73cd1953e3e340bb3b668573c1a27ed4b98d682bcb03954eb2e23fd",
+  "method": "Verified source and prior against upstream manifest; checked the exact new candidate, legacy clean and text mask, and the pinned Korean art hash. Independently unpacked BC3 alpha and RGB565 endpoints, palettes and indices and cross-checked all decoded pixels against Pillow and native PNGs in RAW and READABLE orientation. Classified all 32768 blocks against the native, half-open alpha-positive source bounds; compared unchanged blocks bytewise, and partial-block endpoint, color bytes and outside selectors exactly. Checked visible alpha support against the precompressed brush. Visually inspected the native SOURCE/CLEAN/RAW/FINAL and gray 100/75/50%, black and white 100% comparisons. No controller, production edits, deployment or runtime approval.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 1,
+    "historical_rows": 2,
+    "distinct_visual_additions": 1
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/F6811E94_512x64.dds",
+      "source_dds_sha256": "2336da3c2d08d1bfb99e3a8612a3fe7d39f9c852d7da433204c8d4a19b49c552",
+      "prior_dds_sha256": "2336da3c2d08d1bfb99e3a8612a3fe7d39f9c852d7da433204c8d4a19b49c552",
+      "candidate_dds_sha256": "6515ad27129a488ba54499e729c3e2967d4b179b2a9ba4934e6e8a99b70d86d3",
+      "native_size": [
+        2048,
+        256
+      ],
+      "format": "DXT5 / BC3",
+      "orientation": "FLIPY",
+      "header_equal": true,
+      "mips": 1,
+      "header_sha256": "8d683f2e35a0578e22bd2efbb253dbe19f5443a84ed4742918af3999066f81c2",
+      "size": 524416,
+      "source_png_sha256": "69efb89bb9149a93577cb4444aadfd4fbf2f800c958482b7d0a285219db08f7f",
+      "clean_png_sha256": "bbcb2263e8e8645c802317410836b9c053538ae8db0a50e2c93c3183e99edbf0",
+      "final_png_sha256": "ceee5379efcfcdacefb49ab3a765c0c2f200b217fb8b9f55c70b82024496375c",
+      "raw_png_sha256": "663104546f1701a35adb249bc017bfc28962b039bc81ff063fbe0574a9e15732",
+      "brush_png_sha256": "4707fe578576d4980dabc3551fcdc41591a6e2b2b30c103d993aaff07e6b7250",
+      "input_art_sha256": "24cc6910824e5589fe72669bf3f0a605fc6316bf8f482c0071c9a57ceb92008b",
+      "raw_and_readable_exact": true,
+      "independent_bc3_matches_pillow": true,
+      "clean_alpha_nonzero": 0,
+      "clean_equal_A192R": true,
+      "source_mask_equals_alpha": true,
+      "source": {
+        "visible": 152215,
+        "visible_ge16": 143297,
+        "visible_white": 47632,
+        "visible_white_partial": 46325,
+        "visible_white_soft": 26471,
+        "max_alpha": 255,
+        "support_xyxy": [
+          390,
+          54,
+          1632,
+          200
+        ],
+        "ge16_xyxy": [
+          392,
+          56,
+          1630,
+          198
+        ]
+      },
+      "final": {
+        "visible": 97172,
+        "visible_ge16": 92548,
+        "visible_white": 27879,
+        "visible_white_partial": 27879,
+        "visible_white_soft": 17037,
+        "max_alpha": 254,
+        "support_xyxy": [
+          624,
+          57,
+          1398,
+          196
+        ],
+        "ge16_xyxy": [
+          626,
+          59,
+          1396,
+          194
+        ]
+      },
+      "raw_source_xyxy": [
+        390,
+        56,
+        1632,
+        202
+      ],
+      "raw_final_xyxy": [
+        624,
+        60,
+        1398,
+        199
+      ],
+      "margins_ltrb": [
+        234,
+        3,
+        234,
+        4
+      ],
+      "alpha_profile_T_column_460_y67_to53": [
+        250,
+        236,
+        223,
+        204,
+        181,
+        157,
+        123,
+        100,
+        72,
+        48,
+        32,
+        17,
+        8,
+        2,
+        0
+      ],
+      "source_same_profile_columns": 64,
+      "block_summary": {
+        "total": 32768,
+        "full_inside": 11160,
+        "full_outside": 21261,
+        "partial": 347,
+        "changed_inside": 11160,
+        "changed_partial": 102,
+        "changed_outside": 0,
+        "partial_alpha_indices_cleared": 716,
+        "changed_unowned_indices": 0,
+        "changed_partial_color_bytes": 0,
+        "changed_partial_endpoints": 0
+      },
+      "protected_pixels": 342956,
+      "changed_outside_prior": 0,
+      "changed_vs_source": 176939,
+      "alpha_support_diff_against_brush": 0,
+      "peak_decoded_visible_rgb_absolute_error": 47,
+      "peak_decoded_alpha_absolute_error": 8,
+      "checked_lines": [
+        {
+          "korean": "타임 어택 모드",
+          "source_xyxy": [
+            390,
+            54,
+            1632,
+            200
+          ],
+          "final_ink_xyxy": [
+            624,
+            57,
+            1398,
+            196
+          ],
+          "prior_ids": [
+            "Q119_e9d31b675f66d275",
+            "Q119_470c1b806cd9eecb"
+          ]
+        }
+      ],
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Single base Korean banner at the documented sprite, static visual and saved-byte verification only.",
+      "physical_cells": 1,
+      "physical_new": 1,
+      "duplicate_prior_rows": 2,
+      "logical_new": 1,
+      "note": "The two overlapping historical Time Attack Mode records describe the same visual and are counted once. The saved banner reads 타임 어택 모드 as one line at 100/75/50 percent. Original-like orange face, dark blue edge, soft white glow and right lean remain readable. No English residue, hard white rectangle, clipping or missing character was observed on the gray, black or white background checks. Compression error is against the pre-BC3 brush, not against the English source. White is defined as each RGB channel >=208; soft white additionally requires alpha 16 through 199."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false
+}

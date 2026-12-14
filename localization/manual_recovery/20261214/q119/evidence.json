@@ -1,0 +1,375 @@
+{
+  "result": "Q119_TEST_ONLY_PRODUCER_STATIC_AND_SEPARATE_DECODER_CHECK",
+  "runtime_validation": "UNTESTED",
+  "C3": "NOT_RUN",
+  "release_approved": false,
+  "source_refs": [
+    {
+      "path": "localization/graphics/hd_source/OR2-HD-GUI-v0.25.10a/textures/load/spr_sprani_selector_cvt_Exst/F6811E94_512x64.dds",
+      "name": "source.dds",
+      "blob": "c6bcd8b847e0f0a2f34ca9f9ea3b1616512bd1e6",
+      "length": 524416,
+      "sha256": "2336da3c2d08d1bfb99e3a8612a3fe7d39f9c852d7da433204c8d4a19b49c552"
+    },
+    {
+      "path": "localization/automation_inputs/candidate_outputs/A/Q119_470c1b806cd9eecb_k.png",
+      "name": "Q119_470c1b806cd9eecb_k.png",
+      "blob": "a7a3551da2acc53e5ba828083ee32da4364cac42",
+      "length": 429467,
+      "sha256": "1482817fe4770dce64b13febd57a5412f18eb9953e74e5a7718f5ca6d7d98622"
+    },
+    {
+      "path": "localization/automation_inputs/candidate_outputs/A/Q119_e9d31b675f66d275_source_k.png",
+      "name": "Q119_e9d31b675f66d275_source_k.png",
+      "blob": "887803e0d4f5d74cabbaab583bad21cdd273d7d6",
+      "length": 715263,
+      "sha256": "24cc6910824e5589fe72669bf3f0a605fc6316bf8f482c0071c9a57ceb92008b"
+    },
+    {
+      "path": "localization/graphics/role_A/20261008-A192R-Q119-PADDED-ITALIC-HALO/A192R_CLEAN_PLATE.png",
+      "name": "A192R_CLEAN_PLATE.png",
+      "blob": "ac1e54de0b4748ebcb974bf11a740be09588af84",
+      "length": 2763,
+      "sha256": "a51c74d129d8cb6fe92046926e93686a9be20c3b8b040c36c03fed685b4e509e"
+    },
+    {
+      "path": "localization/graphics/role_A/20261008-A192R-Q119-PADDED-ITALIC-HALO/A192R_SOURCE_READABLE.png",
+      "name": "A192R_SOURCE_READABLE.png",
+      "blob": "cbcfe9ea94e880c63551064c288286d1722f0969",
+      "length": 91731,
+      "sha256": "dac3d5673d99451f2984f071033d7766774d5ec384cbd51e85035f1dcadb3e1c"
+    },
+    {
+      "path": "localization/graphics/role_A/20261008-A192R-Q119-PADDED-ITALIC-HALO/A192R_SOURCE_TEXT_MASK.png",
+      "name": "A192R_SOURCE_TEXT_MASK.png",
+      "blob": "00986fbde18c57cc81256bad89006ca0947f52f8",
+      "length": 3118,
+      "sha256": "d41e9ad783605bc4e9a287ac426796d16ae694d209112391c42b572c7e146fb3"
+    },
+    {
+      "path": "localization/graphics/role_A/20261008-A192R-Q119-PADDED-ITALIC-HALO/A192R_FINAL_READABLE.png",
+      "name": "A192R_FINAL_READABLE.png",
+      "blob": "dab5c999bed18a9be5c26cfb2509bb6c4fbe8d53",
+      "length": 42505,
+      "sha256": "1389f8b74f8a788c26327cafa19ede00bd72d6ed958f96d304ebb6cac38cc528"
+    },
+    {
+      "path": "localization/graphics/role_A/20261008-A192R-Q119-PADDED-ITALIC-HALO/A192R_F6811E94_REPORT.json",
+      "name": "A192R_F6811E94_REPORT.json",
+      "blob": "85a13640a25141db6b6a82061a6fa0010a936458",
+      "length": 4217,
+      "sha256": "754f85b11c42fb4618e8abe9586476a37c58bc8c6bab9e2b305f3cd300eea8cf"
+    }
+  ],
+  "base_commit": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "baseline_run": 45530926148,
+  "baseline_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_sha256": "2336da3c2d08d1bfb99e3a8612a3fe7d39f9c852d7da433204c8d4a19b49c552",
+  "saved_sha256": "6515ad27129a488ba54499e729c3e2967d4b179b2a9ba4934e6e8a99b70d86d3",
+  "target": "textures/load/spr_sprani_selector_cvt_Exst/F6811E94_512x64.dds",
+  "file_size": 524416,
+  "physical_label_count": 1,
+  "duplicate_records": [
+    {
+      "bbox_xyxy": [
+        388,
+        52,
+        1634,
+        202
+      ],
+      "english": "Time Attack Mode",
+      "korean": "타임 어택 모드",
+      "reason": "QA_SOURCE_NOT_ISOLATED_ALPHA_TEXT",
+      "roi_id": "Q119_e9d31b675f66d275"
+    },
+    {
+      "bbox_xyxy": [
+        400,
+        65,
+        1621,
+        189
+      ],
+      "english": "Time Attack Mode",
+      "korean": "타임 어택 모드",
+      "reason": "ROI_OVERLAP_NEEDS_MANUAL_QA",
+      "roi_id": "Q119_470c1b806cd9eecb"
+    }
+  ],
+  "format": "DXT5 FLIPY 2048x256 mip1 exact 128-byte header",
+  "source": {
+    "alpha_positive": 152215,
+    "bbox_alpha_positive": [
+      390,
+      54,
+      1632,
+      200
+    ],
+    "bbox_alpha16": [
+      392,
+      56,
+      1630,
+      198
+    ],
+    "opaque": 104087,
+    "near_white_alpha16": 38689,
+    "bright_count_first_ten_columns": [
+      0,
+      0,
+      10,
+      18,
+      23,
+      39,
+      49,
+      58,
+      66,
+      73
+    ],
+    "physical_word_clusters": 3,
+    "orange_connected_components": 15,
+    "word_boxes": [
+      [
+        403,
+        67,
+        725,
+        187
+      ],
+      [
+        739,
+        67,
+        1214,
+        187
+      ],
+      [
+        1228,
+        67,
+        1619,
+        187
+      ]
+    ],
+    "anchors": [
+      {
+        "glyph": "T",
+        "edge": "left",
+        "first_xy": [
+          438,
+          102
+        ],
+        "last_xy": [
+          416,
+          162
+        ],
+        "rows": 61,
+        "top_right_lean": 0.36341,
+        "angle_from_vertical_deg": 19.971,
+        "peak_residual_px": 0.525
+      },
+      {
+        "glyph": "i",
+        "edge": "right",
+        "first_xy": [
+          520,
+          106
+        ],
+        "last_xy": [
+          496,
+          172
+        ],
+        "rows": 67,
+        "top_right_lean": 0.3624,
+        "angle_from_vertical_deg": 19.92,
+        "peak_residual_px": 0.741
+      }
+    ]
+  },
+  "saved": {
+    "alpha_positive": 97172,
+    "bbox_alpha_positive": [
+      624,
+      57,
+      1398,
+      196
+    ],
+    "bbox_alpha16": [
+      626,
+      59,
+      1396,
+      194
+    ],
+    "opaque": 0,
+    "near_white_alpha16": 23219,
+    "bright_count_first_ten_columns": [
+      0,
+      0,
+      8,
+      14,
+      19,
+      25,
+      28,
+      31,
+      35,
+      38
+    ],
+    "physical_word_clusters": 3,
+    "orange_connected_components": 12,
+    "word_boxes": [
+      [
+        637,
+        70,
+        890,
+        183
+      ],
+      [
+        894,
+        71,
+        1144,
+        183
+      ],
+      [
+        1129,
+        74,
+        1385,
+        179
+      ]
+    ],
+    "anchors": [
+      {
+        "glyph": "타",
+        "edge": "left",
+        "first_xy": [
+          673,
+          90
+        ],
+        "last_xy": [
+          647,
+          160
+        ],
+        "rows": 71,
+        "top_right_lean": 0.37586,
+        "angle_from_vertical_deg": 20.599,
+        "peak_residual_px": 0.64
+      },
+      {
+        "glyph": "임",
+        "edge": "right",
+        "first_xy": [
+          880,
+          81
+        ],
+        "last_xy": [
+          863,
+          125
+        ],
+        "rows": 45,
+        "top_right_lean": 0.37418,
+        "angle_from_vertical_deg": 20.515,
+        "peak_residual_px": 0.635
+      },
+      {
+        "glyph": "어",
+        "edge": "right",
+        "first_xy": [
+          1022,
+          83
+        ],
+        "last_xy": [
+          990,
+          168
+        ],
+        "rows": 86,
+        "top_right_lean": 0.38334,
+        "angle_from_vertical_deg": 20.974,
+        "peak_residual_px": 0.648
+      },
+      {
+        "glyph": "택",
+        "edge": "right",
+        "first_xy": [
+          1134,
+          82
+        ],
+        "last_xy": [
+          1114,
+          133
+        ],
+        "rows": 52,
+        "top_right_lean": 0.38129,
+        "angle_from_vertical_deg": 20.871,
+        "peak_residual_px": 0.734
+      },
+      {
+        "glyph": "모",
+        "edge": "left",
+        "first_xy": [
+          1176,
+          85
+        ],
+        "last_xy": [
+          1161,
+          126
+        ],
+        "rows": 42,
+        "top_right_lean": 0.37007,
+        "angle_from_vertical_deg": 20.308,
+        "peak_residual_px": 0.535
+      },
+      {
+        "glyph": "드",
+        "edge": "left",
+        "first_xy": [
+          1289,
+          84
+        ],
+        "last_xy": [
+          1271,
+          132
+        ],
+        "rows": 49,
+        "top_right_lean": 0.37133,
+        "angle_from_vertical_deg": 20.371,
+        "peak_residual_px": 0.661
+      }
+    ]
+  },
+  "margin_ltrb": [
+    234,
+    3,
+    234,
+    4
+  ],
+  "delta": {
+    "changed_rgba": 176939,
+    "changed_alpha": 164518,
+    "full_blocks": 11160,
+    "partial_blocks": 347,
+    "unchanged_outside_blocks": 21261,
+    "actual_partial_index_changes": 716,
+    "protected_unchanged": 342956,
+    "changed_outside": 0,
+    "alpha_changed_outside": 0,
+    "source_ink_in_clean": 0,
+    "unexpected_saved_alpha_support": 0,
+    "saved_alpha_error_max": 8,
+    "saved_alpha16_core_channel_error_max": 47
+  },
+  "text_length_difference_ignored": true,
+  "whole_sentence_width_ratio": "diagnostic_only",
+  "per_glyph_size_and_readability": "PASS_PRODUCER_VISUAL_100_75_50",
+  "source_bbox_containment": "PASS",
+  "producer_visual": "타임 어택 모드; 6 Hangul blocks in 3 words; readable/RAW checked, no clipping; test only.",
+  "files_sha256": {
+    "restore_q119.cjs": "511b52ebfb73d1d9220ffe7fb5de0494de0db90f46d28c19f4a71e57e5b56d0d",
+    "audit_q119.py": "e2773760256d6e4b83b4689b182f76b14e33845c989fad38b47714c8467fefd9",
+    "candidate/receipt.json": "851b81b226e1a26e92252c4a15b981a7001da6966f8f3cc484b176865c88ec69",
+    "candidate/qa/BRUSH.png": "4707fe578576d4980dabc3551fcdc41591a6e2b2b30c103d993aaff07e6b7250",
+    "candidate/qa/CLEAN.png": "bbcb2263e8e8645c802317410836b9c053538ae8db0a50e2c93c3183e99edbf0",
+    "candidate/qa/RAW.png": "663104546f1701a35adb249bc017bfc28962b039bc81ff063fbe0574a9e15732",
+    "candidate/qa/READABLE.png": "ceee5379efcfcdacefb49ab3a765c0c2f200b217fb8b9f55c70b82024496375c",
+    "candidate/qa/ROI_black_100.png": "1ad64a9ad122c0aeef3265279bf0e2ea61686946b1abb7c663e95c2c20c12a8f",
+    "candidate/qa/ROI_gray_50.png": "34da8308e0f56ad726f9e88899ba45c148d81d6a0fc0abe66ea701d07aa9ae29",
+    "candidate/qa/ROI_white_100.png": "bc449806a5bef1530ae9b00d5fd00b891fc601dd57f4bbd88f3f37adf5870853",
+    "candidate/qa/SOURCE.png": "69efb89bb9149a93577cb4444aadfd4fbf2f800c958482b7d0a285219db08f7f",
+    "candidate/qa/compare_gray_100.png": "27470320ea3b4de76c626303f6f743b0f6809c870d3a650c351777aa52bfe170",
+    "candidate/qa/compare_gray_50.png": "e66c7f91d6e00405ec824fed93b0bb56f33fb78613d875a2526af6b6723d2472",
+    "candidate/qa/compare_gray_75.png": "ad07fd9bb3cac3b2b2f7bacb73867c333147fca7efaf4ebaeac00a8d95003157"
+  }
+}
