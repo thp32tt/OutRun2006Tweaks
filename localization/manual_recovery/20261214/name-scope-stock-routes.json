@@ -1,0 +1,121 @@
+{
+  "scope": "STATIC; synthetic host tests only; no game or live inputs",
+  "exe_sha256": "68ceb386829066f8455b9d027320af962584321f3e2e8a79c72841495a6134c3",
+  "base_va": "0x400000",
+  "editor_vtable": "0x5b0ca0",
+  "vtable_first_six": [
+    "0x4695a0",
+    "0x468880",
+    "0x469130",
+    "0x49a650",
+    "0x468f20",
+    "0x48f5f0"
+  ],
+  "editor_dispatch": "0x4692b6",
+  "controls_setter_direct_rel32_calls": [
+    "0x4e0518",
+    "0x4e0566"
+  ],
+  "length_setter_direct_rel32_calls": [
+    "0x4ddb59",
+    "0x4e0502",
+    "0x4e0550",
+    "0x4e66e9"
+  ],
+  "routes": [
+    {
+      "label": "local_name",
+      "constructor_call": "0x4dd693",
+      "editor_parent_offset": "0xa78",
+      "min_capacity_setter_call": "0x4ddb59",
+      "minimum": 1,
+      "capacity": 16,
+      "flags_setter_call": null,
+      "expected_control_flags": 0,
+      "bounded_copy_call": null,
+      "bypass": false
+    },
+    {
+      "label": "other_16",
+      "constructor_call": "0x4e62b1",
+      "editor_parent_offset": "0x1fe4",
+      "min_capacity_setter_call": "0x4e66e9",
+      "minimum": 0,
+      "capacity": 16,
+      "flags_setter_call": null,
+      "expected_control_flags": 0,
+      "bounded_copy_call": "0x4e67cc",
+      "bypass": false
+    },
+    {
+      "label": "online_a",
+      "constructor_call": "0x4dfb2f",
+      "editor_parent_offset": "0x74",
+      "min_capacity_setter_call": "0x4e0550",
+      "minimum": 6,
+      "capacity": 16,
+      "flags_setter_call": "0x4e0566",
+      "expected_control_flags": 18,
+      "bounded_copy_call": "0x4e010a",
+      "bypass": true
+    },
+    {
+      "label": "online_b",
+      "constructor_call": "0x4dfb2f",
+      "editor_parent_offset": "0x74",
+      "min_capacity_setter_call": "0x4e0502",
+      "minimum": 4,
+      "capacity": 8,
+      "flags_setter_call": "0x4e0518",
+      "expected_control_flags": 18,
+      "bounded_copy_call": "0x4e0144",
+      "bypass": true
+    }
+  ],
+  "ui_message_ids": [
+    937,
+    938,
+    939,
+    940,
+    941,
+    942,
+    943,
+    944,
+    945,
+    946
+  ],
+  "source": {
+    "repo": "thp32tt/OutRun2006Tweaks",
+    "branch": "korean-localization-recovery-20260928",
+    "baseline": "5edc9343c9bef7656f0364d6bb33496075851d2e",
+    "observed": "2b6d08cc9a18694cbc16c855f7df1718e4af940c",
+    "runtime_ko_tsv": "19880728d08e1f6fb96d8034099681a287fc6267",
+    "workflow": {
+      "path": ".github/workflows/korean-test-build.yml",
+      "blob": "32d82f0d58b0119355d6d7178748d2b545c7f7fe"
+    }
+  },
+  "tests": {
+    "red": {
+      "groups": 15,
+      "failed": 3,
+      "failed_cases": [
+        "account_short",
+        "account_long",
+        "account_reuse"
+      ]
+    },
+    "green": {
+      "groups": 15,
+      "failed": 0,
+      "account_only_pass_through": 450,
+      "host": [
+        "g++17",
+        "g++17 UBSan O2",
+        "g++17 ASan + UBSan, detect_leaks=0 (ptrace restriction)"
+      ]
+    },
+    "windows_ci": "REQUIRED_AFTER_NEW_COMMIT",
+    "runtime": "UNTESTED"
+  }
+}

@@ -1080,6 +1080,9 @@ namespace KoreanRuntime
     static constexpr size_t NameEntryBufferOffset = 0x5F4;
     static constexpr size_t NameEntryPageOffset = 0xEC;
     static constexpr size_t NameEntryCurrentLengthOffset = 0x6F6;
+    static constexpr size_t NameEntryMinimumLengthOffset = 0x6F8;
+    static constexpr size_t NameEntryCapacityOffset = 0x6FA;
+    static constexpr size_t NameEntryControlFlagsOffset = 0x708;
     static constexpr uint32_t NameEntryBackspaceSelection = 0x26;
     static constexpr uint32_t NameEntryEndSelection = 0x2B;
     static constexpr uint32_t NameEntrySuppressedSelection = 0x2C;
@@ -1252,6 +1255,21 @@ namespace KoreanRuntime
         return false;
     }
 
+    static bool IsStockOnlineAccountEditor(uintptr_t object)
+    {
+        // The stock editor is shared. Only the two online fields set this
+        // control mask together with these exact (minimum, capacity) pairs.
+        // Neither the mask nor a 16-byte capacity alone identifies a field.
+        const auto flags = *reinterpret_cast<const uint32_t*>(object + NameEntryControlFlagsOffset);
+        if (flags != 0x12)
+            return false;
+
+        const auto minimum = *reinterpret_cast<const int16_t*>(object + NameEntryMinimumLengthOffset);
+        const auto capacity = *reinterpret_cast<const int16_t*>(object + NameEntryCapacityOffset);
+        return (minimum == 4 && capacity == 8) ||
+               (minimum == 6 && capacity == 16);
+    }
+
     static void InterceptKoreanNameEntry(SafetyHookContext& ctx)
     {
         if (!Settings::KoreanTextOverlayTest ||
@@ -1262,7 +1280,9 @@ namespace KoreanRuntime
         }
 
         const uintptr_t object = static_cast<uintptr_t>(ctx.esi);
-        if (!object)
+        // Leave all input and END to stock before touching any editor text,
+        // composing a preview, or loading a player-name sidecar.
+        if (!object || IsStockOnlineAccountEditor(object))
             return;
 
         const uint32_t selection = static_cast<uint32_t>(ctx.eax);

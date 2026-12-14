@@ -73,6 +73,14 @@ struct Editor {
     Editor() {
         new (storage.data() + NameEntryPageOffset) uint32_t(1);
         new (storage.data() + NameEntryCurrentLengthOffset) int16_t(0);
+        // Mirror the verified local-name descriptor, independent of the
+        // production constants. The stock runtime stores these as WORD/WORD/DWORD.
+        setLayout(1, 16, 0);
+    }
+    void setLayout(int16_t minimum, int16_t capacity, uint32_t flags) {
+        new (storage.data() + 0x6F8) int16_t(minimum);
+        new (storage.data() + 0x6FA) int16_t(capacity);
+        new (storage.data() + 0x708) uint32_t(flags);
     }
     void reload(const std::string& name) {
         CHECK(name.size() <= NativePlayerNamePayloadBytes);
@@ -117,6 +125,63 @@ static void checkSavedName(Editor& e, const std::string& expected) {
 
 static void exercise(const std::string& test) {
     Editor e;
+    if (test == "account_short" || test == "account_long") {
+        // A dummy marker, never a real account or input. The native editor
+        // must receive every selection with its entire object unchanged.
+        const bool shortField = test == "account_short";
+        e.setLayout(shortField ? 4 : 6, shortField ? 8 : 16, 0x12);
+        e.reload("MARK");
+        for (uint32_t page = 1; page <= 5; ++page) {
+            new (e.storage.data() + NameEntryPageOffset) uint32_t(page);
+            for (uint32_t selection = 0; selection <= 0x2C; ++selection) {
+                const auto before = e.storage;
+                const auto result = e.select(selection);
+                CHECK(e.storage == before);
+                CHECK(result == selection);
+                expectNoPending();
+                CHECK(!KoreanPlayerNameSidecarLoaded && moveAttempts == 0);
+                CHECK(AliasToKoreanPlayerName.empty() && KoreanPlayerNameToAlias.empty());
+            }
+        }
+        CHECK(!fs::exists(KoreanPlayerNameSidecarPath()));
+        return;
+    }
+    if (test == "account_reuse") {
+        // Simulate same-address reuse with a matching transient preview.
+        // Seed an in-memory local-name mapping so even an unguarded END
+        // cannot create any sidecar data during this regression.
+        e.type("gksrmf");
+        const auto name = KoreanNameEntryComposer.Utf8();
+        const auto alias = MakeKoreanPlayerNameAlias(name, 0);
+        KoreanPlayerNameSidecarLoaded = true;
+        AliasToKoreanPlayerName[alias] = name;
+        KoreanPlayerNameToAlias[name] = alias;
+        for (const bool shortField : {true, false}) {
+            e.setLayout(shortField ? 4 : 6, shortField ? 8 : 16, 0x12);
+            const auto before = e.storage;
+            CHECK(e.select(NameEntryEndSelection) == NameEntryEndSelection);
+            CHECK(e.storage == before && KoreanNameEntryActiveObject == e.object());
+            CHECK(KoreanNameEntryComposer.Utf8() == name && KoreanPlayerNamePreviewUtf8 == name);
+            CHECK(AliasToKoreanPlayerName.size() == 1 && KoreanPlayerNameToAlias.size() == 1);
+            CHECK(moveAttempts == 0 && !fs::exists(KoreanPlayerNameSidecarPath()));
+        }
+        return;
+    }
+    if (test == "layout_controls") {
+        // The observed second 16-byte layout stays unchanged. The other two
+        // are synthetic near-misses, not additional claims about game menus.
+        e.setLayout(0, 16, 0);
+        e.type("gks");
+        CHECK(KoreanPlayerNamePreviewUtf8 == u8"한");
+        e.setLayout(1, 16, 0x12);
+        e.type("rmf");
+        CHECK(KoreanPlayerNamePreviewUtf8 == u8"한글");
+        e.setLayout(6, 16, 0);
+        CHECK(e.select(NameEntryBackspaceSelection) == NameEntrySuppressedSelection);
+        CHECK(KoreanPlayerNamePreviewUtf8 == u8"한그");
+        CHECK(!fs::exists(KoreanPlayerNameSidecarPath()) && moveAttempts == 0);
+        return;
+    }
     if (test == "stock") {
         e.reload("PLAYER");
         auto before = e.storage;
@@ -260,6 +325,18 @@ class KoreanNameCommitTest(unittest.TestCase):
             result = subprocess.run([str(self.exe), name], cwd=work,
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_account_short_field_is_stock_only(self):
+        self.case("account_short")
+
+    def test_account_long_field_is_stock_only(self):
+        self.case("account_long")
+
+    def test_account_end_cannot_consume_local_preview_on_object_reuse(self):
+        self.case("account_reuse")
+
+    def test_layout_identity_is_not_just_capacity_or_flags(self):
+        self.case("layout_controls")
 
     def test_reused_object_end_does_not_save_previous_name(self):
         for suffix in ("ascii", "empty", "alias", "prefix", "token"):
