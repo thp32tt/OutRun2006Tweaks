@@ -18,7 +18,7 @@ def release(dll,sha):
     for text in (sha[:12],"event=begin build=","route=%s","D3D_INIT_FAILED",
                  "KN5_NO_EXTERIOR_BODY","KN5_VISUAL_UNSUPPORTED_PNG","SKIN_UNMATCHED",
                  "CPU_READY","GPU_FAILED","GPU_READY","PRIVATE_STAGE_COMPLETE",
-                 "VR_START65","VR_GOAL",
+                 "VR_START65","VR_GOAL","PREVIEW_EDGE_NOT_VERIFIED",
                  "CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","KN5_RANGE_READ_FAILED",
                  "KN5_MEMORY_BUDGET_USED_","KN5_D3D9_OUT_OF_VIDEO_MEMORY",
                  "owner=%s menuVariant=%d assetSlot=%d match=%d"):
@@ -39,6 +39,8 @@ def wiring():
     for stage in ("REQUEST","CPU_FAILED","CPU_READY","GPU_FAILED","GPU_READY"):
         assert 'AcDebug::Load("'+stage+'"' in loader, stage
     hok = source("hooks_graphics.cpp")
+    preview=hok.split("if(AcEnabled()&&!OutRunVR::AcPreview::Install(",1)[1].split("#endif",1)[0]
+    assert 'AcEvent(-1,-1,"STOCK","PREVIEW_EDGE_NOT_VERIFIED")' in preview
     block = hok.split("auto fallback=[&](const char* reason",1)[1].split("original(player",1)[0]
     assert block.index("AcDebug::Fallback(")<block.index("if(Settings::VRExternalFerrariDiag)")
     assert "AcDebug::View(" in hok and "AcDebug::Result(" in hok
@@ -105,7 +107,7 @@ def smoke(exe):
         child = app/"ACGameSmoke.exe"
         shutil.copy2(exe,child)
         logs = app/"AC-Logs"
-        def invoke(value=None, route="2D", car="f50_red", mode=None, skin="red-white"):
+        def invoke(value=None, route="2D", car="f50_red", mode=None, skin="red-white", reject=True):
             env = {k:v for k,v in os.environ.items() if not k.upper().startswith("OUTRUN_")}
             if value is not None:
                 env["OUTRUN_AC_DEBUG"]=value
@@ -113,7 +115,8 @@ def smoke(exe):
                        OUTRUN_AC_ALL_VIEWS="1", OUTRUN_VR_ASSETTO_KN5_TEST="1",
                        OUTRUN_VR_ASSETTO_KN5_CAR=car, OUTRUN_VR_ASSETTO_KN5_SLOT="2",
                        OUTRUN_VR_ASSETTO_KN5_SKIN=skin)
-            subprocess.run([str(child),route],cwd=work,env=env,check=True,timeout=20)
+            args=[str(child),route]+(["reject-preview"] if reject else [])
+            subprocess.run(args,cwd=work,env=env,check=True,timeout=20)
             assert not (work/"AC-Logs").exists(), "must not use current directory"
         for v in (None,"","0","10","yes","1 "):
             invoke(v)
@@ -145,6 +148,10 @@ def smoke(exe):
             text=raw.decode("ascii")
             assert text.count("event=begin")==1 and text.startswith("event=begin build=")
             assert "build=UNKNOWN" not in text and "build=unknown" not in text
+            refusal=[row for row in text.splitlines() if row.startswith("event=result ") and
+                     "status=STOCK detail=PREVIEW_EDGE_NOT_VERIFIED source=NONE carId=-1" in row]
+            assert len(refusal)==1 and text.splitlines()[1]==refusal[0]
+            assert "OTHER_EARLY_DETAIL" not in text
             first=text.splitlines()[0]
             for term in ("route="+route,"requested="+mode,"car="+("INVALID" if "/" in car else car),
                          "slot=2","skin="+encoded,"allViews=1","kn5=1"):
@@ -171,6 +178,13 @@ def smoke(exe):
             assert len(text.splitlines())<80
             assert all(row.startswith("event=") for row in text.splitlines())
             previous[log]=raw
+        invoke("1",reject=False)
+        added=set(logs.glob("AC-*.log"))-set(previous)
+        assert len(added)==1
+        log=added.pop()
+        raw=log.read_bytes()
+        assert b"event=begin" in raw and b"PREVIEW_EDGE_NOT_VERIFIED" not in raw and b"OTHER_EARLY_DETAIL" not in raw
+        previous[log]=raw
         invoke("0")
         assert set(logs.iterdir())==set(previous)
         assert all(path.read_bytes()==value for path,value in previous.items())

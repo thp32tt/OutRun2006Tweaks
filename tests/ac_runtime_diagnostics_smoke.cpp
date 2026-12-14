@@ -4,8 +4,18 @@
 
 int main(int argc, char** argv) {
     using namespace OutRunVR::AcDebug;
-    const bool vr=argc==2 && std::strcmp(argv[1],"VR")==0;
+    const bool vr=argc>=2 && std::strcmp(argv[1],"VR")==0;
     SetLastError(8921);
+    // Mirror the one selector refusal reported by HookManager before D3DInit.
+    // Repeated attempts coalesce; unrelated early events must never be replayed.
+    Result("STOCK","OTHER_EARLY_DETAIL",-1);
+    if(argc==3 && std::strcmp(argv[2],"reject-preview")==0){
+        for(int i=0;i<2;++i){
+            View(vr,-1,-1,"PREVIEW_EDGE_NOT_VERIFIED");
+            Result("STOCK","PREVIEW_EDGE_NOT_VERIFIED",-1);
+        }
+    }
+    if(GetLastError()!=8921 || Detail::attempted) return 12;
     Begin(vr);
     if(GetLastError()!=8921) return 10;
     Begin(vr);

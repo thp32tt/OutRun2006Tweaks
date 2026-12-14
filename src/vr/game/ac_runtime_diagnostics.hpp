@@ -34,6 +34,9 @@ struct Guard {
 // commits each row to the OS; the handle is readable while the game runs.
 inline HANDLE file=INVALID_HANDLE_VALUE;
 inline bool attempted=false;
+// HookManager can reject the selector before D3DInit opens the log. Hold
+// just this bit under Guard, never borrowed strings, file paths or handles.
+inline bool pendingPreviewRefusal=false;
 inline ULONGLONG epoch=0;
 inline Policy::Budget channels[Count]{};
 
@@ -91,7 +94,13 @@ inline void Event(Channel channel,const char* name,const char* status,const char
     if(!Enabled())return;
     LastError restore;
     Guard lock;
-    if(!lock.held||file==INVALID_HANDLE_VALUE)return;
+    if(!lock.held)return;
+    if(file==INVALID_HANDLE_VALUE){
+        if(!attempted&&channel==ResultLog&&id==-1&&status&&detail&&
+            !std::strcmp(status,"STOCK")&&!std::strcmp(detail,"PREVIEW_EDGE_NOT_VERIFIED"))
+            pendingPreviewRefusal=true;
+        return;
+    }
     const auto now=GetTickCount64();
     const auto key=(static_cast<std::uint64_t>(static_cast<unsigned>(id))<<32)|
                    static_cast<unsigned>(code);
@@ -133,6 +142,13 @@ inline void Begin(bool vr) noexcept {
         Field(L"OUTRUN_VR_ASSETTO_KN5_SKIN",skin,true),Field(L"OUTRUN_AC_ALL_VIEWS",all),
         Field(L"OUTRUN_VR_ASSETTO_KN5_TEST",kn5),GetCurrentProcessId());
     Write(row,n);
+    if(file!=INVALID_HANDLE_VALUE&&pendingPreviewRefusal){
+        // One fixed startup receipt immediately after begin. The result
+        // concerns only the selector; the player's race owner is separate.
+        constexpr char refusal[]="event=result ms=0 status=STOCK detail=PREVIEW_EDGE_NOT_VERIFIED source=NONE carId=-1\r\n";
+        Write(refusal,static_cast<int>(sizeof(refusal)-1));
+        pendingPreviewRefusal=false;
+    }
 }
 // Capture the observed routing tuple, not a claim of replacement. In particular
 // requested slot, model, vehicle kind and the lane can legitimately differ.
