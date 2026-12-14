@@ -1,0 +1,1947 @@
+{
+  "source": "7aa21de138af2d7f2aae54022a08f0aca79093a2a34a2bd74a87a442efaa60aa",
+  "candidate": "2a0e9fe9b82967686958661eea8cbbfe3780234ecdb5f5f5d5e8b9466fda1f5c",
+  "clean_sha256": "237054f5b1b6ca4d62b5802160e6096b652960d503a65e326eca4ec70ab142bc",
+  "alpha_clear_blocks": 114650,
+  "no_release": true,
+  "format": "BC3 DXT5 4096x4096 mip1",
+  "source_blobs": {
+    "hd-5ead8ed3-source.dds": "5ead8ed386e7f4b5b97b6f8b1d861e3e61a185b4",
+    "stock-545bf917-source.dds": "545bf917271228efe6765fc848784a2cd2c611df",
+    "B209_ALLOWED_BBOX_MASK.png": "6e630b15c7b5b46edd023fb1871eb4df846b1f8e",
+    "B209_LOCALIZED_JAMO_MASK.png": "3ed16bae674bc02dc4cec20a026da04eca9ff281",
+    "B209_SOURCE_AZ_MASK.png": "665bba0d44556fc3f43d789ae35ee5b719839faf",
+    "B209_FINAL_READABLE.png": "61835eea19527e57e7e338cb1fe17a55994ab67c",
+    "B209_JAMO_KEYCAP_REPORT.json": "ced86dda4167b5590a4fcacd47602bb9ebc34360",
+    "4x_66743AA8_1024x1024_atlas.json": "c8d465b5a5abbf8e9a0dadc6b684a4c4c71ac030",
+    "66743AA8_1024x1024_atlas.json": "4dce68335987d24bfab87bc30dd3b3e39d845aed",
+    "info.xml": "659f7837282eb2f9dec0d37e2b756d09929b3c11"
+  },
+  "total_blocks": 1048576,
+  "non_target_blocks_exact": 918634,
+  "changed_blocks": 129931,
+  "outside_blocks": 0,
+  "hd_sprite_44_alpha_before_after": [
+    0,
+    0
+  ],
+  "unused_alpha_pixels_preserved": 342,
+  "source_ink": 1759958,
+  "output_ink": 829311,
+  "all_49_uv_exact": true,
+  "rows": [
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.983487,
+      "max_outward_distance": 5.0,
+      "max_missing_distance": 3.605551275463989,
+      "key": "A",
+      "jamo": "ㅁ",
+      "sprite": "sprite_92",
+      "selection": 10,
+      "uv_cell_xyxy": [
+        0,
+        0,
+        384,
+        384
+      ],
+      "src_xyxy": [
+        0,
+        14,
+        344,
+        354
+      ],
+      "out_xyxy": [
+        52,
+        96,
+        300,
+        284
+      ],
+      "margins_ltrb": [
+        52,
+        82,
+        44,
+        70
+      ],
+      "components_holes": [
+        1,
+        1
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          147.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          24.0,
+          162.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.97781,
+      "max_outward_distance": 4.47213595499958,
+      "max_missing_distance": 3.605551275463989,
+      "key": "B",
+      "jamo": "ㅠ",
+      "sprite": "sprite_91",
+      "selection": 11,
+      "uv_cell_xyxy": [
+        384,
+        0,
+        768,
+        384
+      ],
+      "src_xyxy": [
+        402,
+        14,
+        756,
+        354
+      ],
+      "out_xyxy": [
+        448,
+        112,
+        704,
+        268
+      ],
+      "margins_ltrb": [
+        46,
+        98,
+        52,
+        86
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          154.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          33.0,
+          155.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.975672,
+      "max_outward_distance": 5.0,
+      "max_missing_distance": 3.605551275463989,
+      "key": "C",
+      "jamo": "ㅊ",
+      "sprite": "sprite_90",
+      "selection": 12,
+      "uv_cell_xyxy": [
+        772,
+        0,
+        1156,
+        384
+      ],
+      "src_xyxy": [
+        791,
+        6,
+        1156,
+        363
+      ],
+      "out_xyxy": [
+        852,
+        84,
+        1100,
+        300
+      ],
+      "margins_ltrb": [
+        61,
+        78,
+        56,
+        63
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          25.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          158.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          24.0,
+          158.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.978115,
+      "max_outward_distance": 4.0,
+      "max_missing_distance": 3.0,
+      "key": "D",
+      "jamo": "ㅇ",
+      "sprite": "sprite_89",
+      "selection": 13,
+      "uv_cell_xyxy": [
+        1156,
+        0,
+        1540,
+        384
+      ],
+      "src_xyxy": [
+        1156,
+        14,
+        1529,
+        354
+      ],
+      "out_xyxy": [
+        1220,
+        92,
+        1444,
+        288
+      ],
+      "margins_ltrb": [
+        64,
+        78,
+        85,
+        66
+      ],
+      "components_holes": [
+        1,
+        1
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          154.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          24.0,
+          158.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.987811,
+      "max_outward_distance": 5.0,
+      "max_missing_distance": 3.605551275463989,
+      "key": "E",
+      "jamo": "ㄷ",
+      "sprite": "sprite_88",
+      "selection": 14,
+      "uv_cell_xyxy": [
+        1548,
+        0,
+        1932,
+        384
+      ],
+      "src_xyxy": [
+        1557,
+        14,
+        1922,
+        354
+      ],
+      "out_xyxy": [
+        1628,
+        96,
+        1868,
+        284
+      ],
+      "margins_ltrb": [
+        71,
+        82,
+        54,
+        70
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          236.0,
+          255.0
+        ],
+        [
+          16.0,
+          156.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          49.0,
+          170.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [
+        1
+      ],
+      "mask_iou": 0.977127,
+      "max_outward_distance": 4.123105625617661,
+      "max_missing_distance": 3.0,
+      "key": "F",
+      "jamo": "ㄹ",
+      "sprite": "sprite_87",
+      "selection": 15,
+      "uv_cell_xyxy": [
+        1940,
+        0,
+        2324,
+        384
+      ],
+      "src_xyxy": [
+        1960,
+        14,
+        2317,
+        354
+      ],
+      "out_xyxy": [
+        2020,
+        92,
+        2268,
+        288
+      ],
+      "margins_ltrb": [
+        60,
+        78,
+        49,
+        66
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          217.0,
+          236.0,
+          255.0
+        ],
+        [
+          16.0,
+          146.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          38.0,
+          164.0,
+          252.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.978997,
+      "max_outward_distance": 6.0,
+      "max_missing_distance": 3.0,
+      "key": "G",
+      "jamo": "ㅎ",
+      "sprite": "sprite_86",
+      "selection": 16,
+      "uv_cell_xyxy": [
+        2324,
+        0,
+        2708,
+        384
+      ],
+      "src_xyxy": [
+        2337,
+        6,
+        2708,
+        363
+      ],
+      "out_xyxy": [
+        2404,
+        80,
+        2636,
+        304
+      ],
+      "margins_ltrb": [
+        67,
+        74,
+        72,
+        59
+      ],
+      "components_holes": [
+        1,
+        1
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          25.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          156.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          33.0,
+          159.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.985079,
+      "max_outward_distance": 4.47213595499958,
+      "max_missing_distance": 2.8284271247461903,
+      "key": "H",
+      "jamo": "ㅗ",
+      "sprite": "sprite_85",
+      "selection": 17,
+      "uv_cell_xyxy": [
+        2708,
+        0,
+        3092,
+        384
+      ],
+      "src_xyxy": [
+        2708,
+        16,
+        3085,
+        355
+      ],
+      "out_xyxy": [
+        2756,
+        100,
+        3052,
+        284
+      ],
+      "margins_ltrb": [
+        48,
+        84,
+        33,
+        71
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          24.0,
+          49.0
+        ],
+        [
+          220.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          150.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          24.0,
+          170.0,
+          247.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.978045,
+      "max_outward_distance": 6.0,
+      "max_missing_distance": 3.605551275463989,
+      "key": "I",
+      "jamo": "ㅑ",
+      "sprite": "sprite_84",
+      "selection": 18,
+      "uv_cell_xyxy": [
+        3096,
+        0,
+        3480,
+        384
+      ],
+      "src_xyxy": [
+        3171,
+        16,
+        3389,
+        355
+      ],
+      "out_xyxy": [
+        3196,
+        32,
+        3368,
+        352
+      ],
+      "margins_ltrb": [
+        25,
+        16,
+        21,
+        3
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          236.0,
+          255.0
+        ],
+        [
+          16.0,
+          152.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          19.0,
+          148.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.978253,
+      "max_outward_distance": 5.0,
+      "max_missing_distance": 3.0,
+      "key": "J",
+      "jamo": "ㅓ",
+      "sprite": "sprite_83",
+      "selection": 19,
+      "uv_cell_xyxy": [
+        3484,
+        0,
+        3868,
+        384
+      ],
+      "src_xyxy": [
+        3515,
+        16,
+        3815,
+        364
+      ],
+      "out_xyxy": [
+        3584,
+        36,
+        3748,
+        356
+      ],
+      "margins_ltrb": [
+        69,
+        20,
+        67,
+        8
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          24.0,
+          49.0
+        ],
+        [
+          217.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          158.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          27.0,
+          152.0,
+          252.0
+        ]
+      ]
+    },
+    {
+      "scale": 3.9,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.975558,
+      "max_outward_distance": 5.0,
+      "max_missing_distance": 2.8284271247461903,
+      "key": "K",
+      "jamo": "ㅏ",
+      "sprite": "sprite_82",
+      "selection": 20,
+      "uv_cell_xyxy": [
+        0,
+        384,
+        384,
+        768
+      ],
+      "src_xyxy": [
+        0,
+        395,
+        375,
+        734
+      ],
+      "out_xyxy": [
+        122,
+        420,
+        286,
+        732
+      ],
+      "margins_ltrb": [
+        122,
+        25,
+        89,
+        2
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          24.0,
+          49.0
+        ],
+        [
+          217.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          154.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          30.0,
+          154.0,
+          252.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.978247,
+      "max_outward_distance": 4.0,
+      "max_missing_distance": 2.23606797749979,
+      "key": "L",
+      "jamo": "ㅣ",
+      "sprite": "sprite_81",
+      "selection": 21,
+      "uv_cell_xyxy": [
+        388,
+        384,
+        772,
+        768
+      ],
+      "src_xyxy": [
+        415,
+        395,
+        682,
+        734
+      ],
+      "out_xyxy": [
+        496,
+        420,
+        620,
+        732
+      ],
+      "margins_ltrb": [
+        81,
+        25,
+        62,
+        2
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          239.0,
+          255.0
+        ],
+        [
+          16.0,
+          158.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          216.0,
+          237.0,
+          255.0
+        ],
+        [
+          30.0,
+          158.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.990976,
+      "max_outward_distance": 4.0,
+      "max_missing_distance": 2.23606797749979,
+      "key": "M",
+      "jamo": "ㅡ",
+      "sprite": "sprite_80",
+      "selection": 22,
+      "uv_cell_xyxy": [
+        788,
+        384,
+        1172,
+        768
+      ],
+      "src_xyxy": [
+        794,
+        394,
+        1168,
+        734
+      ],
+      "out_xyxy": [
+        824,
+        544,
+        1124,
+        608
+      ],
+      "margins_ltrb": [
+        30,
+        150,
+        44,
+        126
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          57.0,
+          164.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          74.0,
+          154.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.985156,
+      "max_outward_distance": 4.0,
+      "max_missing_distance": 2.8284271247461903,
+      "key": "N",
+      "jamo": "ㅜ",
+      "sprite": "sprite_79",
+      "selection": 23,
+      "uv_cell_xyxy": [
+        1176,
+        384,
+        1560,
+        768
+      ],
+      "src_xyxy": [
+        1181,
+        395,
+        1554,
+        731
+      ],
+      "out_xyxy": [
+        1216,
+        484,
+        1512,
+        664
+      ],
+      "margins_ltrb": [
+        35,
+        89,
+        42,
+        67
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          24.0,
+          49.0
+        ],
+        [
+          220.0,
+          236.0,
+          255.0
+        ],
+        [
+          16.0,
+          155.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          18.0,
+          154.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "mask_iou": 0.982222,
+      "max_outward_distance": 4.123105625617661,
+      "max_missing_distance": 3.0,
+      "key": "O",
+      "jamo": "ㅐ",
+      "sprite": "sprite_78",
+      "selection": 24,
+      "uv_cell_xyxy": [
+        1568,
+        384,
+        1952,
+        768
+      ],
+      "src_xyxy": [
+        1578,
+        386,
+        1933,
+        742
+      ],
+      "out_xyxy": [
+        1656,
+        416,
+        1852,
+        736
+      ],
+      "margins_ltrb": [
+        78,
+        30,
+        81,
+        6
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          25.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          152.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          206.0,
+          232.0,
+          255.0
+        ],
+        [
+          21.0,
+          154.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 3.925,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.984275,
+      "max_outward_distance": 5.0,
+      "max_missing_distance": 2.8284271247461903,
+      "key": "P",
+      "jamo": "ㅔ",
+      "sprite": "sprite_77",
+      "selection": 25,
+      "uv_cell_xyxy": [
+        1964,
+        384,
+        2348,
+        768
+      ],
+      "src_xyxy": [
+        1970,
+        394,
+        2323,
+        735
+      ],
+      "out_xyxy": [
+        2054,
+        419,
+        2250,
+        733
+      ],
+      "margins_ltrb": [
+        84,
+        25,
+        73,
+        2
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          217.0,
+          235.0,
+          255.0
+        ],
+        [
+          13.0,
+          143.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          33.0,
+          159.0,
+          252.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.981492,
+      "max_outward_distance": 4.47213595499958,
+      "max_missing_distance": 2.8284271247461903,
+      "key": "Q",
+      "jamo": "ㅂ",
+      "sprite": "sprite_76",
+      "selection": 26,
+      "uv_cell_xyxy": [
+        2356,
+        384,
+        2740,
+        768
+      ],
+      "src_xyxy": [
+        2375,
+        387,
+        2720,
+        756
+      ],
+      "out_xyxy": [
+        2428,
+        480,
+        2664,
+        668
+      ],
+      "margins_ltrb": [
+        53,
+        93,
+        56,
+        88
+      ],
+      "components_holes": [
+        1,
+        1
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          25.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          151.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          18.0,
+          162.0,
+          249.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.984599,
+      "max_outward_distance": 4.0,
+      "max_missing_distance": 3.0,
+      "key": "R",
+      "jamo": "ㄱ",
+      "sprite": "sprite_75",
+      "selection": 27,
+      "uv_cell_xyxy": [
+        2756,
+        384,
+        3140,
+        768
+      ],
+      "src_xyxy": [
+        2774,
+        395,
+        3107,
+        736
+      ],
+      "out_xyxy": [
+        2836,
+        480,
+        3060,
+        668
+      ],
+      "margins_ltrb": [
+        62,
+        85,
+        47,
+        68
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          148.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          150.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.98408,
+      "max_outward_distance": 5.0,
+      "max_missing_distance": 4.242640687119285,
+      "key": "S",
+      "jamo": "ㄴ",
+      "sprite": "sprite_74",
+      "selection": 28,
+      "uv_cell_xyxy": [
+        3140,
+        384,
+        3524,
+        768
+      ],
+      "src_xyxy": [
+        3157,
+        387,
+        3498,
+        744
+      ],
+      "out_xyxy": [
+        3220,
+        480,
+        3444,
+        668
+      ],
+      "margins_ltrb": [
+        63,
+        93,
+        54,
+        76
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          25.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          156.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          214.0,
+          235.0,
+          255.0
+        ],
+        [
+          27.0,
+          166.0,
+          249.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.968836,
+      "max_outward_distance": 4.0,
+      "max_missing_distance": 2.8284271247461903,
+      "key": "T",
+      "jamo": "ㅅ",
+      "sprite": "sprite_73",
+      "selection": 29,
+      "uv_cell_xyxy": [
+        3532,
+        384,
+        3916,
+        768
+      ],
+      "src_xyxy": [
+        3595,
+        395,
+        3899,
+        735
+      ],
+      "out_xyxy": [
+        3632,
+        480,
+        3864,
+        668
+      ],
+      "margins_ltrb": [
+        37,
+        85,
+        35,
+        67
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          25.0,
+          49.0
+        ],
+        [
+          222.0,
+          239.0,
+          255.0
+        ],
+        [
+          16.0,
+          147.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          239.0,
+          255.0
+        ],
+        [
+          24.0,
+          162.0,
+          249.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.970932,
+      "max_outward_distance": 5.0,
+      "max_missing_distance": 3.605551275463989,
+      "key": "U",
+      "jamo": "ㅕ",
+      "sprite": "sprite_72",
+      "selection": 30,
+      "uv_cell_xyxy": [
+        0,
+        768,
+        384,
+        1152
+      ],
+      "src_xyxy": [
+        3,
+        779,
+        376,
+        1128
+      ],
+      "out_xyxy": [
+        108,
+        804,
+        276,
+        1124
+      ],
+      "margins_ltrb": [
+        105,
+        25,
+        100,
+        4
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          155.0,
+          249.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          21.0,
+          150.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.982824,
+      "max_outward_distance": 5.0,
+      "max_missing_distance": 2.8284271247461903,
+      "key": "V",
+      "jamo": "ㅍ",
+      "sprite": "sprite_71",
+      "selection": 31,
+      "uv_cell_xyxy": [
+        384,
+        768,
+        768,
+        1152
+      ],
+      "src_xyxy": [
+        415,
+        780,
+        753,
+        1119
+      ],
+      "out_xyxy": [
+        436,
+        864,
+        692,
+        1056
+      ],
+      "margins_ltrb": [
+        21,
+        84,
+        61,
+        63
+      ],
+      "components_holes": [
+        1,
+        1
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          25.0,
+          49.0
+        ],
+        [
+          220.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          150.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          21.0,
+          162.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.975604,
+      "max_outward_distance": 5.0,
+      "max_missing_distance": 3.0,
+      "key": "W",
+      "jamo": "ㅈ",
+      "sprite": "sprite_70",
+      "selection": 32,
+      "uv_cell_xyxy": [
+        776,
+        768,
+        1160,
+        1152
+      ],
+      "src_xyxy": [
+        778,
+        780,
+        1158,
+        1116
+      ],
+      "out_xyxy": [
+        832,
+        860,
+        1084,
+        1056
+      ],
+      "margins_ltrb": [
+        54,
+        80,
+        74,
+        60
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          54.0,
+          163.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          63.0,
+          170.0,
+          255.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.989821,
+      "max_outward_distance": 4.0,
+      "max_missing_distance": 3.0,
+      "key": "X",
+      "jamo": "ㅌ",
+      "sprite": "sprite_69",
+      "selection": 33,
+      "uv_cell_xyxy": [
+        1180,
+        768,
+        1564,
+        1152
+      ],
+      "src_xyxy": [
+        1189,
+        780,
+        1554,
+        1119
+      ],
+      "out_xyxy": [
+        1232,
+        864,
+        1476,
+        1052
+      ],
+      "margins_ltrb": [
+        43,
+        84,
+        78,
+        67
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          236.0,
+          255.0
+        ],
+        [
+          21.0,
+          158.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          33.0,
+          163.0,
+          252.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [
+        2,
+        5,
+        6
+      ],
+      "mask_iou": 0.972059,
+      "max_outward_distance": 4.47213595499958,
+      "max_missing_distance": 3.605551275463989,
+      "key": "Y",
+      "jamo": "ㅛ",
+      "sprite": "sprite_68",
+      "selection": 34,
+      "uv_cell_xyxy": [
+        1576,
+        768,
+        1960,
+        1152
+      ],
+      "src_xyxy": [
+        1631,
+        780,
+        1950,
+        1119
+      ],
+      "out_xyxy": [
+        1668,
+        880,
+        1912,
+        1036
+      ],
+      "margins_ltrb": [
+        37,
+        100,
+        38,
+        83
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          25.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          146.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          33.0,
+          167.0,
+          252.0
+        ]
+      ]
+    },
+    {
+      "scale": 4.0,
+      "base_microholes_before_aa": [],
+      "mask_iou": 0.974541,
+      "max_outward_distance": 5.0,
+      "max_missing_distance": 3.0,
+      "key": "Z",
+      "jamo": "ㅋ",
+      "sprite": "sprite_67",
+      "selection": 35,
+      "uv_cell_xyxy": [
+        1972,
+        768,
+        2356,
+        1152
+      ],
+      "src_xyxy": [
+        1972,
+        779,
+        2352,
+        1119
+      ],
+      "out_xyxy": [
+        2032,
+        860,
+        2272,
+        1056
+      ],
+      "margins_ltrb": [
+        60,
+        81,
+        80,
+        63
+      ],
+      "components_holes": [
+        1,
+        0
+      ],
+      "source_medians_dark_rim_face": [
+        [
+          10.0,
+          25.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          16.0,
+          159.0,
+          252.0
+        ]
+      ],
+      "output_medians_dark_rim_face": [
+        [
+          8.0,
+          24.0,
+          49.0
+        ],
+        [
+          222.0,
+          235.0,
+          255.0
+        ],
+        [
+          33.0,
+          150.0,
+          255.0
+        ]
+      ]
+    }
+  ]
+}

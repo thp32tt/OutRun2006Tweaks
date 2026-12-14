@@ -1,0 +1,1029 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q024",
+  "reviewed_at_kst": "2026-12-14T11:15:16+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "HD source Git blob 5ead8ed386e7f4b5b97b6f8b1d861e3e61a185b4",
+  "prior_c1_receipt_sha256": "7f25f9f142341c266da4afd15de42abea4e9395b37793a9445b74f529c0dada6",
+  "method": "Standalone HD retarget only. Checked source and stock Git blob identities, joined and hashed all 13 B209 DDS parts, verified B209 PNG readback, and independently derived the 26 target and 23 protected sprites from all 49 XML coordinates and both atlas scales. Decoded source, clean and candidate BC3 palettes and index fields independently and compared every RGBA pixel against Pillow. Tested all raw BC3 blocks and all protected READABLE RGBA pixels bytewise. Measured all 26 mappings, support, donor silhouette overlap, margins and counters; inspected supplied raw at 25%, original/clean/final comparisons at 25%, dark variant at 50%, four native 100% final tiles, plus stock/HD-source/HD-final sprite_44. Mathematically checked all four native visual tiles against the saved DDS over the measured gray background. No production edits, controller, package registration or game testing.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 26,
+    "protected_sprites": 23,
+    "stock_overlay_held": 1,
+    "production_manifest_additions": 0
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_name_entry_xst/66743AA8_1024x1024.dds",
+      "source_dds_sha256": "7aa21de138af2d7f2aae54022a08f0aca79093a2a34a2bd74a87a442efaa60aa",
+      "candidate_dds_sha256": "2a0e9fe9b82967686958661eea8cbbfe3780234ecdb5f5f5d5e8b9466fda1f5c",
+      "clean_dds_sha256": "237054f5b1b6ca4d62b5802160e6096b652960d503a65e326eca4ec70ab142bc",
+      "source_blob": "5ead8ed386e7f4b5b97b6f8b1d861e3e61a185b4",
+      "prior_dds_sha256": "7aa21de138af2d7f2aae54022a08f0aca79093a2a34a2bd74a87a442efaa60aa",
+      "stock_comparison_sha256": "8e18676ac303b07a56d81d1d21c5e025e0baf46da49b16ae9d2e411960181f73",
+      "donor_B209_sha256": "c6daaf2e7aa0bb20714e257bf47b0a99e8faee3d46bd2c1382e3a92bd7da485e",
+      "uv_input_sha256": {
+        "B209_JAMO_KEYCAP_REPORT.json": "8e97862c481519ba41bbd787f023b80f31bda2b8d7e075367bd6a8e386368e28",
+        "B209_LOCALIZED_JAMO_MASK.png": "0874a1d76d460a4e72cae6758e28ca1e30b05215430e7565e4d7b0c99e7be4f5",
+        "info.xml": "56200f7cd067b69b4fa0b7de5459c356c4be482f52dd593a852de70fc7d2cbaf",
+        "4x_66743AA8_1024x1024_atlas.json": "987551f45ae371ebbd6b49b6606e63119c26ec984b267985ff673bb874048151",
+        "66743AA8_1024x1024_atlas.json": "b0bf18261302f341f66357e99667b86ca2f27f2d122f0b6aba179969492b4d89"
+      },
+      "native_size": [
+        4096,
+        4096
+      ],
+      "format": "DXT5 / BC3",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "header_sha256": "f436b5013ba20843083a237fd921bccce922e1ccee7baf37d3c84df999a1a0ab",
+      "size": 16777344,
+      "independent_bc3_matches_pillow": true,
+      "source_readable_rgba_sha256": "9a3752c1fe8b5a9d6f58427b223be20ae98870fc096401c1059855c7880a36a5",
+      "candidate_readable_rgba_sha256": "fb68dac3f6999548147b484c395f1dd420e25d9ed6c0d680e6dc8ef7b1e0190c",
+      "clean_readable_rgba_sha256": "d1c5f99789c1ce2e59c3688bb7421517067e27b5685c42507caf7b5c8afcf2e8",
+      "raw_candidate_rgba_sha256": "57dc728c854e4f0085890bba742c702cbc7f39f64136668415a8f507f35079c3",
+      "official_uv_matches_both_scales_and_xml": 49,
+      "protected_regions": 23,
+      "protected_pixels": 12943360,
+      "changed_outside_prior": 0,
+      "block_summary": {
+        "total": 1048576,
+        "allowed": 239616,
+        "unowned": 808960,
+        "clean": {
+          "changed_blocks": 114650,
+          "changed_outside_blocks": 0,
+          "changed_pixels": 1759958,
+          "changed_outside_pixels": 0
+        },
+        "final": {
+          "changed_blocks": 129931,
+          "changed_outside_blocks": 0,
+          "changed_pixels": 2019595,
+          "changed_outside_pixels": 0
+        }
+      },
+      "alpha_nonzero_in_target": [
+        1759958,
+        0,
+        829311
+      ],
+      "physical_cells": 26,
+      "checked_lines": [
+        {
+          "key": "A",
+          "korean": "ㅁ",
+          "sprite": 92,
+          "uv": [
+            0,
+            0,
+            384,
+            384
+          ],
+          "source_xyxy": [
+            0,
+            14,
+            344,
+            354
+          ],
+          "final_ink_xyxy": [
+            52,
+            96,
+            300,
+            284
+          ],
+          "source_margins": [
+            52,
+            82,
+            44,
+            70
+          ],
+          "minimum_cell_margin": 52,
+          "mask_iou_4x_at_alpha128": 0.983487,
+          "donor_holes_px": [
+            280
+          ],
+          "output_holes_at_alpha128_px": [
+            4430
+          ]
+        },
+        {
+          "key": "B",
+          "korean": "ㅠ",
+          "sprite": 91,
+          "uv": [
+            384,
+            0,
+            768,
+            384
+          ],
+          "source_xyxy": [
+            402,
+            14,
+            756,
+            354
+          ],
+          "final_ink_xyxy": [
+            448,
+            112,
+            704,
+            268
+          ],
+          "source_margins": [
+            46,
+            98,
+            52,
+            86
+          ],
+          "minimum_cell_margin": 64,
+          "mask_iou_4x_at_alpha128": 0.97781,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "C",
+          "korean": "ㅊ",
+          "sprite": 90,
+          "uv": [
+            772,
+            0,
+            1156,
+            384
+          ],
+          "source_xyxy": [
+            791,
+            6,
+            1156,
+            363
+          ],
+          "final_ink_xyxy": [
+            852,
+            84,
+            1100,
+            300
+          ],
+          "source_margins": [
+            61,
+            78,
+            56,
+            63
+          ],
+          "minimum_cell_margin": 56,
+          "mask_iou_4x_at_alpha128": 0.975672,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "D",
+          "korean": "ㅇ",
+          "sprite": 89,
+          "uv": [
+            1156,
+            0,
+            1540,
+            384
+          ],
+          "source_xyxy": [
+            1156,
+            14,
+            1529,
+            354
+          ],
+          "final_ink_xyxy": [
+            1220,
+            92,
+            1444,
+            288
+          ],
+          "source_margins": [
+            64,
+            78,
+            85,
+            66
+          ],
+          "minimum_cell_margin": 64,
+          "mask_iou_4x_at_alpha128": 0.978115,
+          "donor_holes_px": [
+            251
+          ],
+          "output_holes_at_alpha128_px": [
+            3984
+          ]
+        },
+        {
+          "key": "E",
+          "korean": "ㄷ",
+          "sprite": 88,
+          "uv": [
+            1548,
+            0,
+            1932,
+            384
+          ],
+          "source_xyxy": [
+            1557,
+            14,
+            1922,
+            354
+          ],
+          "final_ink_xyxy": [
+            1628,
+            96,
+            1868,
+            284
+          ],
+          "source_margins": [
+            71,
+            82,
+            54,
+            70
+          ],
+          "minimum_cell_margin": 64,
+          "mask_iou_4x_at_alpha128": 0.987811,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "F",
+          "korean": "ㄹ",
+          "sprite": 87,
+          "uv": [
+            1940,
+            0,
+            2324,
+            384
+          ],
+          "source_xyxy": [
+            1960,
+            14,
+            2317,
+            354
+          ],
+          "final_ink_xyxy": [
+            2020,
+            92,
+            2268,
+            288
+          ],
+          "source_margins": [
+            60,
+            78,
+            49,
+            66
+          ],
+          "minimum_cell_margin": 56,
+          "mask_iou_4x_at_alpha128": 0.977127,
+          "donor_holes_px": [
+            1
+          ],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "G",
+          "korean": "ㅎ",
+          "sprite": 86,
+          "uv": [
+            2324,
+            0,
+            2708,
+            384
+          ],
+          "source_xyxy": [
+            2337,
+            6,
+            2708,
+            363
+          ],
+          "final_ink_xyxy": [
+            2404,
+            80,
+            2636,
+            304
+          ],
+          "source_margins": [
+            67,
+            74,
+            72,
+            59
+          ],
+          "minimum_cell_margin": 72,
+          "mask_iou_4x_at_alpha128": 0.978997,
+          "donor_holes_px": [
+            25
+          ],
+          "output_holes_at_alpha128_px": [
+            326
+          ]
+        },
+        {
+          "key": "H",
+          "korean": "ㅗ",
+          "sprite": 85,
+          "uv": [
+            2708,
+            0,
+            3092,
+            384
+          ],
+          "source_xyxy": [
+            2708,
+            16,
+            3085,
+            355
+          ],
+          "final_ink_xyxy": [
+            2756,
+            100,
+            3052,
+            284
+          ],
+          "source_margins": [
+            48,
+            84,
+            33,
+            71
+          ],
+          "minimum_cell_margin": 40,
+          "mask_iou_4x_at_alpha128": 0.985079,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "I",
+          "korean": "ㅑ",
+          "sprite": 84,
+          "uv": [
+            3096,
+            0,
+            3480,
+            384
+          ],
+          "source_xyxy": [
+            3171,
+            16,
+            3389,
+            355
+          ],
+          "final_ink_xyxy": [
+            3196,
+            32,
+            3368,
+            352
+          ],
+          "source_margins": [
+            25,
+            16,
+            21,
+            3
+          ],
+          "minimum_cell_margin": 32,
+          "mask_iou_4x_at_alpha128": 0.978045,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "J",
+          "korean": "ㅓ",
+          "sprite": 83,
+          "uv": [
+            3484,
+            0,
+            3868,
+            384
+          ],
+          "source_xyxy": [
+            3515,
+            16,
+            3815,
+            364
+          ],
+          "final_ink_xyxy": [
+            3584,
+            36,
+            3748,
+            356
+          ],
+          "source_margins": [
+            69,
+            20,
+            67,
+            8
+          ],
+          "minimum_cell_margin": 28,
+          "mask_iou_4x_at_alpha128": 0.978253,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "K",
+          "korean": "ㅏ",
+          "sprite": 82,
+          "uv": [
+            0,
+            384,
+            384,
+            768
+          ],
+          "source_xyxy": [
+            0,
+            395,
+            375,
+            734
+          ],
+          "final_ink_xyxy": [
+            122,
+            420,
+            286,
+            732
+          ],
+          "source_margins": [
+            122,
+            25,
+            89,
+            2
+          ],
+          "minimum_cell_margin": 36,
+          "mask_iou_4x_at_alpha128": 0.937192,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "L",
+          "korean": "ㅣ",
+          "sprite": 81,
+          "uv": [
+            388,
+            384,
+            772,
+            768
+          ],
+          "source_xyxy": [
+            415,
+            395,
+            682,
+            734
+          ],
+          "final_ink_xyxy": [
+            496,
+            420,
+            620,
+            732
+          ],
+          "source_margins": [
+            81,
+            25,
+            62,
+            2
+          ],
+          "minimum_cell_margin": 36,
+          "mask_iou_4x_at_alpha128": 0.978247,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "M",
+          "korean": "ㅡ",
+          "sprite": 80,
+          "uv": [
+            788,
+            384,
+            1172,
+            768
+          ],
+          "source_xyxy": [
+            794,
+            394,
+            1168,
+            734
+          ],
+          "final_ink_xyxy": [
+            824,
+            544,
+            1124,
+            608
+          ],
+          "source_margins": [
+            30,
+            150,
+            44,
+            126
+          ],
+          "minimum_cell_margin": 36,
+          "mask_iou_4x_at_alpha128": 0.990976,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "N",
+          "korean": "ㅜ",
+          "sprite": 79,
+          "uv": [
+            1176,
+            384,
+            1560,
+            768
+          ],
+          "source_xyxy": [
+            1181,
+            395,
+            1554,
+            731
+          ],
+          "final_ink_xyxy": [
+            1216,
+            484,
+            1512,
+            664
+          ],
+          "source_margins": [
+            35,
+            89,
+            42,
+            67
+          ],
+          "minimum_cell_margin": 40,
+          "mask_iou_4x_at_alpha128": 0.985156,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "O",
+          "korean": "ㅐ",
+          "sprite": 78,
+          "uv": [
+            1568,
+            384,
+            1952,
+            768
+          ],
+          "source_xyxy": [
+            1578,
+            386,
+            1933,
+            742
+          ],
+          "final_ink_xyxy": [
+            1656,
+            416,
+            1852,
+            736
+          ],
+          "source_margins": [
+            78,
+            30,
+            81,
+            6
+          ],
+          "minimum_cell_margin": 32,
+          "mask_iou_4x_at_alpha128": 0.982222,
+          "donor_holes_px": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "P",
+          "korean": "ㅔ",
+          "sprite": 77,
+          "uv": [
+            1964,
+            384,
+            2348,
+            768
+          ],
+          "source_xyxy": [
+            1970,
+            394,
+            2323,
+            735
+          ],
+          "final_ink_xyxy": [
+            2054,
+            419,
+            2250,
+            733
+          ],
+          "source_margins": [
+            84,
+            25,
+            73,
+            2
+          ],
+          "minimum_cell_margin": 35,
+          "mask_iou_4x_at_alpha128": 0.955179,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "Q",
+          "korean": "ㅂ",
+          "sprite": 76,
+          "uv": [
+            2356,
+            384,
+            2740,
+            768
+          ],
+          "source_xyxy": [
+            2375,
+            387,
+            2720,
+            756
+          ],
+          "final_ink_xyxy": [
+            2428,
+            480,
+            2664,
+            668
+          ],
+          "source_margins": [
+            53,
+            93,
+            56,
+            88
+          ],
+          "minimum_cell_margin": 72,
+          "mask_iou_4x_at_alpha128": 0.981492,
+          "donor_holes_px": [
+            34
+          ],
+          "output_holes_at_alpha128_px": [
+            348
+          ]
+        },
+        {
+          "key": "R",
+          "korean": "ㄱ",
+          "sprite": 75,
+          "uv": [
+            2756,
+            384,
+            3140,
+            768
+          ],
+          "source_xyxy": [
+            2774,
+            395,
+            3107,
+            736
+          ],
+          "final_ink_xyxy": [
+            2836,
+            480,
+            3060,
+            668
+          ],
+          "source_margins": [
+            62,
+            85,
+            47,
+            68
+          ],
+          "minimum_cell_margin": 80,
+          "mask_iou_4x_at_alpha128": 0.984599,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "S",
+          "korean": "ㄴ",
+          "sprite": 74,
+          "uv": [
+            3140,
+            384,
+            3524,
+            768
+          ],
+          "source_xyxy": [
+            3157,
+            387,
+            3498,
+            744
+          ],
+          "final_ink_xyxy": [
+            3220,
+            480,
+            3444,
+            668
+          ],
+          "source_margins": [
+            63,
+            93,
+            54,
+            76
+          ],
+          "minimum_cell_margin": 80,
+          "mask_iou_4x_at_alpha128": 0.98408,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "T",
+          "korean": "ㅅ",
+          "sprite": 73,
+          "uv": [
+            3532,
+            384,
+            3916,
+            768
+          ],
+          "source_xyxy": [
+            3595,
+            395,
+            3899,
+            735
+          ],
+          "final_ink_xyxy": [
+            3632,
+            480,
+            3864,
+            668
+          ],
+          "source_margins": [
+            37,
+            85,
+            35,
+            67
+          ],
+          "minimum_cell_margin": 52,
+          "mask_iou_4x_at_alpha128": 0.968836,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "U",
+          "korean": "ㅕ",
+          "sprite": 72,
+          "uv": [
+            0,
+            768,
+            384,
+            1152
+          ],
+          "source_xyxy": [
+            3,
+            779,
+            376,
+            1128
+          ],
+          "final_ink_xyxy": [
+            108,
+            804,
+            276,
+            1124
+          ],
+          "source_margins": [
+            105,
+            25,
+            100,
+            4
+          ],
+          "minimum_cell_margin": 28,
+          "mask_iou_4x_at_alpha128": 0.970932,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "V",
+          "korean": "ㅍ",
+          "sprite": 71,
+          "uv": [
+            384,
+            768,
+            768,
+            1152
+          ],
+          "source_xyxy": [
+            415,
+            780,
+            753,
+            1119
+          ],
+          "final_ink_xyxy": [
+            436,
+            864,
+            692,
+            1056
+          ],
+          "source_margins": [
+            21,
+            84,
+            61,
+            63
+          ],
+          "minimum_cell_margin": 52,
+          "mask_iou_4x_at_alpha128": 0.982824,
+          "donor_holes_px": [
+            32
+          ],
+          "output_holes_at_alpha128_px": [
+            339
+          ]
+        },
+        {
+          "key": "W",
+          "korean": "ㅈ",
+          "sprite": 70,
+          "uv": [
+            776,
+            768,
+            1160,
+            1152
+          ],
+          "source_xyxy": [
+            778,
+            780,
+            1158,
+            1116
+          ],
+          "final_ink_xyxy": [
+            832,
+            860,
+            1084,
+            1056
+          ],
+          "source_margins": [
+            54,
+            80,
+            74,
+            60
+          ],
+          "minimum_cell_margin": 56,
+          "mask_iou_4x_at_alpha128": 0.975604,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "X",
+          "korean": "ㅌ",
+          "sprite": 69,
+          "uv": [
+            1180,
+            768,
+            1564,
+            1152
+          ],
+          "source_xyxy": [
+            1189,
+            780,
+            1554,
+            1119
+          ],
+          "final_ink_xyxy": [
+            1232,
+            864,
+            1476,
+            1052
+          ],
+          "source_margins": [
+            43,
+            84,
+            78,
+            67
+          ],
+          "minimum_cell_margin": 52,
+          "mask_iou_4x_at_alpha128": 0.989821,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "Y",
+          "korean": "ㅛ",
+          "sprite": 68,
+          "uv": [
+            1576,
+            768,
+            1960,
+            1152
+          ],
+          "source_xyxy": [
+            1631,
+            780,
+            1950,
+            1119
+          ],
+          "final_ink_xyxy": [
+            1668,
+            880,
+            1912,
+            1036
+          ],
+          "source_margins": [
+            37,
+            100,
+            38,
+            83
+          ],
+          "minimum_cell_margin": 48,
+          "mask_iou_4x_at_alpha128": 0.972059,
+          "donor_holes_px": [
+            6,
+            5,
+            2
+          ],
+          "output_holes_at_alpha128_px": []
+        },
+        {
+          "key": "Z",
+          "korean": "ㅋ",
+          "sprite": 67,
+          "uv": [
+            1972,
+            768,
+            2356,
+            1152
+          ],
+          "source_xyxy": [
+            1972,
+            779,
+            2352,
+            1119
+          ],
+          "final_ink_xyxy": [
+            2032,
+            860,
+            2272,
+            1056
+          ],
+          "source_margins": [
+            60,
+            81,
+            80,
+            63
+          ],
+          "minimum_cell_margin": 60,
+          "mask_iou_4x_at_alpha128": 0.974541,
+          "donor_holes_px": [],
+          "output_holes_at_alpha128_px": []
+        }
+      ],
+      "unused_original_nonzero_alpha_preserved": 342,
+      "unowned_guard": {
+        "xyxy": [
+          1970,
+          1100,
+          1972,
+          1111
+        ],
+        "source_positive": 14,
+        "source_ge16": 5,
+        "source_peak": 24,
+        "pixel_changes": 0
+      },
+      "sprite_44": {
+        "stock_box": [
+          928,
+          386,
+          1024,
+          482
+        ],
+        "hd_box": [
+          3712,
+          1544,
+          4096,
+          1928
+        ],
+        "stock_and_B209_equal": true,
+        "stock_alpha_ge16": 3295,
+        "hd_source_clean_final_positive_alpha": [
+          0,
+          0,
+          0
+        ]
+      },
+      "qa_views_sha256": {
+        "compare-25.jpg": "a7742dfa1eaebd6475d894f7493468ff3560e8728bb1f8856c06afca767d1215",
+        "raw-25.jpg": "c9a86f6516a8d103957c861cd253d4db566d246a104b694469ad7fa035a02819",
+        "final-dark-50.jpg": "1bb76915bf2ba99a9beb2ad8369b07104e19a0afb34a41001d969db136181330",
+        "final-100-0.png": "6a9887976f0db177024df4b50447365ca99433e9a693f9154eabcd67db6fa3ea",
+        "final-100-1.png": "7fbdf4e1078fa08742740effd1224341b1dc33d983ac40d9062a8e1e13ec778e",
+        "final-100-2.png": "e874ebe538ffdbad41bbdbe3fe34f40150f7673e0ad1ca04ce1426308cc65feb",
+        "final-100-3.png": "4f7fdff0d6a456b378b38d6a5c7ab54a940eca083780b26de32bbb1d1d6df9cf",
+        "sprite44-stock-hd-final.png": "2b55568f43c100a37e7202eadccb193d95dd854060ceac4464c62fecc1e4ff91"
+      },
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Exactly 26 A-Z sprites (92 down to 67) on the original HD 4096x4096 atlas only. Not a new counted localization on the production manifest; separate from the 1024x1024 stock/B209 path.",
+      "stock_overlay_candidate": "HOLD_EVIDENCE",
+      "end_runtime": "UNTESTED",
+      "max_abs_rgb_error_native_visual_tiles_over_85_93_111": 1,
+      "note": "A-Z matches the one-to-one B209 Korean keycap sequence. The clean target is fully transparent; no legible English ghost, cropped character, wrong key, or adjacent damage observed. Original gradients, dark rim and white highlights remain broadly consistent. The native and smaller checks distinguish ㅐ and ㅔ and preserve the counters of ㅁ, ㅇ, ㅎ, ㅂ and ㅍ. Small incidental F/O/Y holes <=6 native donor pixels close under antialiasing. All 342 nonzero-alpha pixels outside the 49 official UV cells remain unchanged. Distinct stock concern: sprite_44 visibly contains END on stock and B209 but is fully transparent on HD source, clean and candidate, with no delta introduced by this replacement. The HD frame alone is not evidence of a usable END action in game, and the complete atlas is not cleared as a stock overlay or default release.",
+      "metric_definitions": "READABLE means vertically reversed raw DDS rows. UV and ink boxes use half-open native xyxy, ink alpha > 0. Source margins are from the original per-key ink bounding box. Mask IoU compares the unshifted B209 binary donor repeated by four on both axes with the candidate alpha >= 128, even for the two slightly reduced glyphs K and P. Donor holes are in stock donor pixels; output holes are in HD pixels. No nearest-neighbor image was saved."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false
+}

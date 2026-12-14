@@ -1,0 +1,1094 @@
+{
+  "scope": "STATIC_ONLY; no game, no D3D capture, no release, no texture reassignment",
+  "artifact_mode": "Q024_QUARANTINE; Q047_UNCHANGED; EXE/DDS NOT INCLUDED",
+  "source": {
+    "repo": "thp32tt/OutRun2006Tweaks",
+    "branch": "korean-localization-recovery-20260928",
+    "base": "5edc9343c9bef7656f0364d6bb33496075851d2e",
+    "observed": "2b6d08cc9a18694cbc16c855f7df1718e4af940c",
+    "observed_blobs": {
+      "localization/graphics/asset_queue.csv": "a2e427177dcc9d0f4e894fe1852e6a6c68bd29f5",
+      "localization/graphics/transcriptions.jsonl": "d6c6f80d58f2731b7f1496cb94c1c8faf32316d3",
+      "localization/graphics/inventory.csv": "5a3d3b09d97063c65e2b2e356a20878e4c0a83df",
+      "src/hooks_localization.cpp": "5c019c3f70e804d58f4f8379cb1fc5272297ce05",
+      "src/hooks_textures.cpp": "d9db5307a09371288e3a3e61a1dae229db02ed21",
+      "OutRun2006Tweaks.ini": "d313b6f3ade8a450243d51a8400cdeb831f5af76"
+    },
+    "reference_exe_sha256": "68ceb386829066f8455b9d027320af962584321f3e2e8a79c72841495a6134c3",
+    "reference_size": 3674112,
+    "image_base": "0x400000",
+    "upstream": {
+      "upstream": "Sonic-TV/OR2006Sprites",
+      "hs": "a95efe01d1f136514cef94b0d9e9fd61df021754",
+      "hstock": "3ce344e7ed6b1b535f5e4d34c1192071ff7afbe6"
+    }
+  },
+  "distinguish": {
+    "Q024_HIRES_quarantine": "2a0e9fe9b82967686958661eea8cbbfe3780234ecdb5f5f5d5e8b9466fda1f5c",
+    "Q024_legacy_B209": "c6daaf2e7aa0bb20714e257bf47b0a99e8faee3d46bd2c1382e3a92bd7da485e",
+    "Q047_HD_reference_direct": "141e1f0773b82a8eca6ff49cd93d637221b96211566541f97de9ef4fc454d26f",
+    "Q047_inventory_not_equal": "c856c047855b24e2758c272add5000e121b3a2e2da8d3593d684ae0f3e859887",
+    "Q047_legacy_A158_C247_only": "6386a41ffa4af599cc7076be0cc4ce59729026b4882c437ac397270290b7e4bf",
+    "Q047_other_HD_trial_not_C247": "b65b3835e7edd00b031595cec4cfe058d0de3a0c00376c67b501b32a1fa1bb35"
+  },
+  "verified_dds_readable_flip_y_xyxy": [
+    {
+      "path": "Original (PC)/Original (Tweaks dumps)/spr_sprani_etc_cvt_Exst/AD720950_1024x256.dds",
+      "git_blob": "244ea65a37e2895ec44a6fac60a0d5c353834c8e",
+      "sha256": "497471e4a6f48e72164d6b1166c7dc834ca5ca325bb8a9a8b361341decaf9fcd",
+      "xxh32_seed_0": "AD720950",
+      "size_px": [
+        1024,
+        256
+      ],
+      "right_column_alpha96_readable_xyxy_and_count": [
+        [
+          940,
+          19,
+          989,
+          32,
+          270
+        ],
+        [
+          940,
+          44,
+          968,
+          55,
+          181
+        ],
+        [
+          941,
+          69,
+          1000,
+          82,
+          291
+        ],
+        [
+          940,
+          94,
+          986,
+          105,
+          223
+        ],
+        [
+          941,
+          119,
+          969,
+          130,
+          161
+        ]
+      ],
+      "character_cells_with_alpha96_per_sprite_10_to_35": {
+        "557": 26,
+        "558": 26,
+        "559": 26,
+        "561": 26,
+        "562": 26
+      }
+    },
+    {
+      "path": "Original (PC)/Original (Tweaks dumps)/spr_sprani_name_cmn_cvt_xst/61739F06_512x64.dds",
+      "git_blob": "7a04d4ec57c711ca7ab19e17bbd3ce070eb4d496",
+      "sha256": "c523d75a8f2bb27ad5a1bdaa018a926e93b541143a15ba6bdd92e71532ec8c06",
+      "xxh32_seed_0": "61739F06",
+      "size_px": [
+        512,
+        64
+      ],
+      "end_alpha96_readable_xyxy_and_count": [
+        240,
+        23,
+        269,
+        42,
+        450
+      ]
+    },
+    {
+      "path": "Original (PC)/Original (Tweaks dumps)/spr_sprani_name_cmn_cvt_xst/EA197B71_512x512.dds",
+      "git_blob": "11dc03918903cb337656635d6db19ecc870c370a",
+      "sha256": "e710383506a153d9a2fb517cacc660f0c8542a3be6c9a21bae82ed01f72ef50b",
+      "xxh32_seed_0": "EA197B71",
+      "size_px": [
+        512,
+        512
+      ],
+      "end_alpha96_readable_xyxy_and_count": [
+        461,
+        104,
+        486,
+        116,
+        222
+      ]
+    },
+    {
+      "path": "Release/spr_sprani_etc_cvt_Exst/AD720950_1024x256.dds",
+      "git_blob": "98b120d89b690068e5e50edbb1e7dcd28b9ea928",
+      "sha256": "141e1f0773b82a8eca6ff49cd93d637221b96211566541f97de9ef4fc454d26f",
+      "xxh32_seed_0": "BB63175A",
+      "size_px": [
+        4096,
+        1024
+      ],
+      "right_column_alpha96_readable_xyxy_and_count": [
+        [
+          3758,
+          76,
+          3956,
+          130,
+          4201
+        ],
+        [
+          3758,
+          176,
+          3873,
+          221,
+          2645
+        ],
+        [
+          3760,
+          276,
+          3994,
+          330,
+          4571
+        ],
+        [
+          3757,
+          377,
+          3947,
+          421,
+          3554
+        ],
+        [
+          3760,
+          474,
+          3875,
+          518,
+          2489
+        ]
+      ],
+      "character_cells_with_alpha96_per_sprite_10_to_35": {
+        "557": 26,
+        "558": 26,
+        "559": 26,
+        "561": 26,
+        "562": 26
+      }
+    }
+  ],
+  "Q047_XML_TextureIndex": 6,
+  "Q047_atlas_rect_xywh": [
+    {
+      "idx": 0,
+      "name": "sprite_556",
+      "origin": [
+        0,
+        0
+      ],
+      "rect": [
+        0,
+        134,
+        404,
+        122
+      ],
+      "rotated": false
+    },
+    {
+      "idx": 1,
+      "name": "sprite_557",
+      "origin": [
+        0,
+        0
+      ],
+      "rect": [
+        0,
+        16,
+        310,
+        118
+      ],
+      "rotated": false
+    },
+    {
+      "idx": 2,
+      "name": "sprite_558",
+      "origin": [
+        0,
+        0
+      ],
+      "rect": [
+        310,
+        16,
+        310,
+        118
+      ],
+      "rotated": false
+    },
+    {
+      "idx": 3,
+      "name": "sprite_559",
+      "origin": [
+        0,
+        0
+      ],
+      "rect": [
+        620,
+        16,
+        310,
+        118
+      ],
+      "rotated": false
+    },
+    {
+      "idx": 4,
+      "name": "sprite_560",
+      "origin": [
+        0,
+        0
+      ],
+      "rect": [
+        930,
+        16,
+        93,
+        118
+      ],
+      "rotated": false
+    },
+    {
+      "idx": 5,
+      "name": "sprite_561",
+      "origin": [
+        0,
+        0
+      ],
+      "rect": [
+        404,
+        138,
+        310,
+        118
+      ],
+      "rotated": false
+    },
+    {
+      "idx": 6,
+      "name": "sprite_562",
+      "origin": [
+        0,
+        0
+      ],
+      "rect": [
+        714,
+        138,
+        310,
+        118
+      ],
+      "rotated": false
+    }
+  ],
+  "XST_atlas_blobs": {
+    "Original (PC)/Original (Tweaks dumps)/spr_sprani_etc_cvt_Exst/AD720950_1024x256_atlas.json": "18b11a2caf1d1cb9aa62b5a0d1cecda5bde10e40",
+    "Original (PC)/Original (Tweaks dumps)/spr_sprani_etc_cvt_Exst/info.xml": "fbeb67bcf092920d2c48b9fbdbca04f841730146",
+    "Original (PC)/Original (Tweaks dumps)/spr_sprani_name_cmn_cvt_xst/61739F06_512x64_atlas.json": "b42f50be3843dc21b63633aa3a5ae4665b1576b4",
+    "Original (PC)/Original (Tweaks dumps)/spr_sprani_name_cmn_cvt_xst/676D5304_512x64_atlas.json": "1868492fc935c88eb8a420a5fd4ded53850ae815",
+    "Original (PC)/Original (Tweaks dumps)/spr_sprani_name_cmn_cvt_xst/74AB4C2F_512x64_atlas.json": "d89cc759828489fc86b33fd98a13018725611360",
+    "Original (PC)/Original (Tweaks dumps)/spr_sprani_name_cmn_cvt_xst/A8CE260F_512x64_atlas.json": "cc5add065a9c1c476c04bee2e2e7598e971bf80d",
+    "Original (PC)/Original (Tweaks dumps)/spr_sprani_name_cmn_cvt_xst/EA197B71_512x512_atlas.json": "7e5801424fef29b5f0fbba4fff4555a31a5eeb86",
+    "Original (PC)/Original (Tweaks dumps)/spr_sprani_name_cmn_cvt_xst/F8749B4C_512x64_atlas.json": "9404c2c5267ec276454120c8d2e84014cd320bc2",
+    "Original (PC)/Original (Tweaks dumps)/spr_sprani_name_cmn_cvt_xst/info.xml": "087564d58859a514ec0660e3eb09094d65ce14c7"
+  },
+  "limits": "animation frame arguments observed; final frame->sprite and actual on-screen sampling NOT verified. Stock editor coordinates are before object offset and -320,-240 transform. Double-character ordinals and page mode described in companion note.",
+  "xst": [
+    {
+      "0x14": "\\sprite\\spr_name_entry_xst.sz",
+      "0x2c": "\\sprite\\spr_sprani_etc_cvt_Exst.sz",
+      "0x36": "\\sprite\\spr_sprani_name_cmn_cvt_xst.sz"
+    },
+    {
+      "0x14": "\\sprite\\spr_name_entry_xst.sz",
+      "0x2c": "\\sprite\\spr_sprani_etc_cvt_Fxst.sz",
+      "0x36": "\\sprite\\spr_sprani_name_cmn_cvt_xst.sz"
+    },
+    {
+      "0x14": "\\sprite\\spr_name_entry_xst.sz",
+      "0x2c": "\\sprite\\spr_sprani_etc_cvt_Gxst.sz",
+      "0x36": "\\sprite\\spr_sprani_name_cmn_cvt_xst.sz"
+    },
+    {
+      "0x14": "\\sprite\\spr_name_entry_xst.sz",
+      "0x2c": "\\sprite\\spr_sprani_etc_cvt_Ixst.sz",
+      "0x36": "\\sprite\\spr_sprani_name_cmn_cvt_xst.sz"
+    },
+    {
+      "0x14": "\\sprite\\spr_name_entry_xst.sz",
+      "0x2c": "\\sprite\\spr_sprani_etc_cvt_Sxst.sz",
+      "0x36": "\\sprite\\spr_sprani_name_cmn_cvt_xst.sz"
+    },
+    {
+      "0x14": "\\sprite\\spr_name_entry_xst.sz",
+      "0x2c": "\\sprite\\spr_sprani_etc_cvt_Jxst.sz",
+      "0x36": "\\sprite\\spr_sprani_name_cmn_cvt_xst.sz"
+    }
+  ],
+  "sprani": {
+    "0x2c": "\\SPRANI\\ani_SPRANI_ETC_CVT.sz",
+    "0x36": "\\SPRANI\\ani_SPRANI_NAME_CMN_CVT.sz"
+  },
+  "editor_pages": [
+    {
+      "page": 1,
+      "byte_table": "0x64c840",
+      "bytes_hex": "313233343536373839306162636465666768696a6b6c6d6e6f707172737475767778797a20",
+      "printable_ascii_else_dot": "1234567890abcdefghijklmnopqrstuvwxyz ",
+      "object_offset": "0x190",
+      "animation": "0x2c0110",
+      "frame_arg": 20,
+      "logic": "base"
+    },
+    {
+      "page": 2,
+      "byte_table": "0x64c865",
+      "bytes_hex": "bebfc0c1c2c3c4c5c6c77f802e8182833b3a27843c3e5c2f853f212d2b3d8788cac9892320",
+      "printable_ascii_else_dot": "................;:'.<>\\/.?!-+=.....# ",
+      "object_offset": "0x230",
+      "animation": "0x2c0110",
+      "frame_arg": 21,
+      "logic": "symbol: printable ASCII only"
+    },
+    {
+      "page": 3,
+      "byte_table": "0x64c88a",
+      "bytes_hex": "313233343536373839304142434445464748494a4b4c4d4e4f505152535455565758595a20",
+      "printable_ascii_else_dot": "1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ ",
+      "object_offset": "0x2d0",
+      "animation": "0x2c0110",
+      "frame_arg": 22,
+      "logic": "shift: after successful letter -> page 1"
+    },
+    {
+      "page": 4,
+      "byte_table": "0x64c8af",
+      "bytes_hex": "313233343536373839304142434445464748494a4b4c4d4e4f505152535455565758595a20",
+      "printable_ascii_else_dot": "1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ ",
+      "object_offset": "0x370",
+      "animation": "0x2c0110",
+      "frame_arg": 23,
+      "logic": "caps: shifted"
+    },
+    {
+      "page": 5,
+      "byte_table": "0x64c8d4",
+      "bytes_hex": "313233343536373839308a8b8c8d8e8f909192939495969798999a9a9c9d9e9fa0a1a2a320",
+      "printable_ascii_else_dot": "1234567890.......................... ",
+      "object_offset": "0x410",
+      "animation": "0x2c0110",
+      "frame_arg": 24,
+      "logic": "accent: not Jamo"
+    }
+  ],
+  "editor_keys": [
+    {
+      "selection": 0,
+      "stock_xy": [
+        132,
+        187
+      ],
+      "digit": "1"
+    },
+    {
+      "selection": 1,
+      "stock_xy": [
+        164,
+        187
+      ],
+      "digit": "2"
+    },
+    {
+      "selection": 2,
+      "stock_xy": [
+        196,
+        187
+      ],
+      "digit": "3"
+    },
+    {
+      "selection": 3,
+      "stock_xy": [
+        228,
+        187
+      ],
+      "digit": "4"
+    },
+    {
+      "selection": 4,
+      "stock_xy": [
+        260,
+        187
+      ],
+      "digit": "5"
+    },
+    {
+      "selection": 5,
+      "stock_xy": [
+        292,
+        187
+      ],
+      "digit": "6"
+    },
+    {
+      "selection": 6,
+      "stock_xy": [
+        324,
+        187
+      ],
+      "digit": "7"
+    },
+    {
+      "selection": 7,
+      "stock_xy": [
+        356,
+        187
+      ],
+      "digit": "8"
+    },
+    {
+      "selection": 8,
+      "stock_xy": [
+        388,
+        187
+      ],
+      "digit": "9"
+    },
+    {
+      "selection": 9,
+      "stock_xy": [
+        420,
+        187
+      ],
+      "digit": "0"
+    },
+    {
+      "selection": 10,
+      "stock_xy": [
+        132,
+        212
+      ],
+      "key": "A",
+      "jamo_base": "ㅁ",
+      "jamo_shift_caps": "ㅁ"
+    },
+    {
+      "selection": 11,
+      "stock_xy": [
+        164,
+        212
+      ],
+      "key": "B",
+      "jamo_base": "ㅠ",
+      "jamo_shift_caps": "ㅠ"
+    },
+    {
+      "selection": 12,
+      "stock_xy": [
+        196,
+        212
+      ],
+      "key": "C",
+      "jamo_base": "ㅊ",
+      "jamo_shift_caps": "ㅊ"
+    },
+    {
+      "selection": 13,
+      "stock_xy": [
+        228,
+        212
+      ],
+      "key": "D",
+      "jamo_base": "ㅇ",
+      "jamo_shift_caps": "ㅇ"
+    },
+    {
+      "selection": 14,
+      "stock_xy": [
+        260,
+        212
+      ],
+      "key": "E",
+      "jamo_base": "ㄷ",
+      "jamo_shift_caps": "ㄸ"
+    },
+    {
+      "selection": 15,
+      "stock_xy": [
+        292,
+        212
+      ],
+      "key": "F",
+      "jamo_base": "ㄹ",
+      "jamo_shift_caps": "ㄹ"
+    },
+    {
+      "selection": 16,
+      "stock_xy": [
+        324,
+        212
+      ],
+      "key": "G",
+      "jamo_base": "ㅎ",
+      "jamo_shift_caps": "ㅎ"
+    },
+    {
+      "selection": 17,
+      "stock_xy": [
+        356,
+        212
+      ],
+      "key": "H",
+      "jamo_base": "ㅗ",
+      "jamo_shift_caps": "ㅗ"
+    },
+    {
+      "selection": 18,
+      "stock_xy": [
+        388,
+        212
+      ],
+      "key": "I",
+      "jamo_base": "ㅑ",
+      "jamo_shift_caps": "ㅑ"
+    },
+    {
+      "selection": 19,
+      "stock_xy": [
+        420,
+        212
+      ],
+      "key": "J",
+      "jamo_base": "ㅓ",
+      "jamo_shift_caps": "ㅓ"
+    },
+    {
+      "selection": 20,
+      "stock_xy": [
+        132,
+        237
+      ],
+      "key": "K",
+      "jamo_base": "ㅏ",
+      "jamo_shift_caps": "ㅏ"
+    },
+    {
+      "selection": 21,
+      "stock_xy": [
+        164,
+        237
+      ],
+      "key": "L",
+      "jamo_base": "ㅣ",
+      "jamo_shift_caps": "ㅣ"
+    },
+    {
+      "selection": 22,
+      "stock_xy": [
+        196,
+        237
+      ],
+      "key": "M",
+      "jamo_base": "ㅡ",
+      "jamo_shift_caps": "ㅡ"
+    },
+    {
+      "selection": 23,
+      "stock_xy": [
+        228,
+        237
+      ],
+      "key": "N",
+      "jamo_base": "ㅜ",
+      "jamo_shift_caps": "ㅜ"
+    },
+    {
+      "selection": 24,
+      "stock_xy": [
+        260,
+        237
+      ],
+      "key": "O",
+      "jamo_base": "ㅐ",
+      "jamo_shift_caps": "ㅒ"
+    },
+    {
+      "selection": 25,
+      "stock_xy": [
+        292,
+        237
+      ],
+      "key": "P",
+      "jamo_base": "ㅔ",
+      "jamo_shift_caps": "ㅖ"
+    },
+    {
+      "selection": 26,
+      "stock_xy": [
+        324,
+        237
+      ],
+      "key": "Q",
+      "jamo_base": "ㅂ",
+      "jamo_shift_caps": "ㅃ"
+    },
+    {
+      "selection": 27,
+      "stock_xy": [
+        356,
+        237
+      ],
+      "key": "R",
+      "jamo_base": "ㄱ",
+      "jamo_shift_caps": "ㄲ"
+    },
+    {
+      "selection": 28,
+      "stock_xy": [
+        388,
+        237
+      ],
+      "key": "S",
+      "jamo_base": "ㄴ",
+      "jamo_shift_caps": "ㄴ"
+    },
+    {
+      "selection": 29,
+      "stock_xy": [
+        420,
+        237
+      ],
+      "key": "T",
+      "jamo_base": "ㅅ",
+      "jamo_shift_caps": "ㅆ"
+    },
+    {
+      "selection": 30,
+      "stock_xy": [
+        132,
+        262
+      ],
+      "key": "U",
+      "jamo_base": "ㅕ",
+      "jamo_shift_caps": "ㅕ"
+    },
+    {
+      "selection": 31,
+      "stock_xy": [
+        164,
+        262
+      ],
+      "key": "V",
+      "jamo_base": "ㅍ",
+      "jamo_shift_caps": "ㅍ"
+    },
+    {
+      "selection": 32,
+      "stock_xy": [
+        196,
+        262
+      ],
+      "key": "W",
+      "jamo_base": "ㅈ",
+      "jamo_shift_caps": "ㅉ"
+    },
+    {
+      "selection": 33,
+      "stock_xy": [
+        228,
+        262
+      ],
+      "key": "X",
+      "jamo_base": "ㅌ",
+      "jamo_shift_caps": "ㅌ"
+    },
+    {
+      "selection": 34,
+      "stock_xy": [
+        260,
+        262
+      ],
+      "key": "Y",
+      "jamo_base": "ㅛ",
+      "jamo_shift_caps": "ㅛ"
+    },
+    {
+      "selection": 35,
+      "stock_xy": [
+        292,
+        262
+      ],
+      "key": "Z",
+      "jamo_base": "ㅋ",
+      "jamo_shift_caps": "ㅋ"
+    },
+    {
+      "selection": 36,
+      "stock_xy": [
+        0,
+        0
+      ],
+      "function": "blank_slot: coordinate 0,0; reachability unknown"
+    },
+    {
+      "selection": 37,
+      "stock_xy": [
+        212,
+        287
+      ],
+      "function": "space mapped to slot 36"
+    },
+    {
+      "selection": 38,
+      "stock_xy": [
+        372,
+        262
+      ],
+      "function": "backspace"
+    },
+    {
+      "selection": 39,
+      "stock_xy": [
+        480,
+        187
+      ],
+      "function": "Symbols"
+    },
+    {
+      "selection": 40,
+      "stock_xy": [
+        480,
+        212
+      ],
+      "function": "Shift"
+    },
+    {
+      "selection": 41,
+      "stock_xy": [
+        480,
+        237
+      ],
+      "function": "Caps Lock"
+    },
+    {
+      "selection": 42,
+      "stock_xy": [
+        480,
+        262
+      ],
+      "function": "Accents"
+    },
+    {
+      "selection": 43,
+      "stock_xy": [
+        480,
+        287
+      ],
+      "function": "Done"
+    }
+  ],
+  "four_slot_keys": [
+    {
+      "selection": 0,
+      "table_byte": "A",
+      "result_sprite": 92,
+      "frame_arg": 0
+    },
+    {
+      "selection": 1,
+      "table_byte": "B",
+      "result_sprite": 91,
+      "frame_arg": 5
+    },
+    {
+      "selection": 2,
+      "table_byte": "C",
+      "result_sprite": 90,
+      "frame_arg": 10
+    },
+    {
+      "selection": 3,
+      "table_byte": "D",
+      "result_sprite": 89,
+      "frame_arg": 15
+    },
+    {
+      "selection": 4,
+      "table_byte": "E",
+      "result_sprite": 88,
+      "frame_arg": 20
+    },
+    {
+      "selection": 5,
+      "table_byte": "F",
+      "result_sprite": 87,
+      "frame_arg": 25
+    },
+    {
+      "selection": 6,
+      "table_byte": "G",
+      "result_sprite": 86,
+      "frame_arg": 30
+    },
+    {
+      "selection": 7,
+      "table_byte": "H",
+      "result_sprite": 85,
+      "frame_arg": 35
+    },
+    {
+      "selection": 8,
+      "table_byte": "I",
+      "result_sprite": 84,
+      "frame_arg": 40
+    },
+    {
+      "selection": 9,
+      "table_byte": "J",
+      "result_sprite": 83,
+      "frame_arg": 45
+    },
+    {
+      "selection": 10,
+      "table_byte": "K",
+      "result_sprite": 82,
+      "frame_arg": 50
+    },
+    {
+      "selection": 11,
+      "table_byte": "L",
+      "result_sprite": 81,
+      "frame_arg": 55
+    },
+    {
+      "selection": 12,
+      "table_byte": "M",
+      "result_sprite": 80,
+      "frame_arg": 60
+    },
+    {
+      "selection": 13,
+      "table_byte": "N",
+      "result_sprite": 79,
+      "frame_arg": 65
+    },
+    {
+      "selection": 14,
+      "table_byte": "O",
+      "result_sprite": 78,
+      "frame_arg": 70
+    },
+    {
+      "selection": 15,
+      "table_byte": "P",
+      "result_sprite": 77,
+      "frame_arg": 75
+    },
+    {
+      "selection": 16,
+      "table_byte": "Q",
+      "result_sprite": 76,
+      "frame_arg": 80
+    },
+    {
+      "selection": 17,
+      "table_byte": "R",
+      "result_sprite": 75,
+      "frame_arg": 85
+    },
+    {
+      "selection": 18,
+      "table_byte": "S",
+      "result_sprite": 74,
+      "frame_arg": 90
+    },
+    {
+      "selection": 19,
+      "table_byte": "T",
+      "result_sprite": 73,
+      "frame_arg": 95
+    },
+    {
+      "selection": 20,
+      "table_byte": "U",
+      "result_sprite": 72,
+      "frame_arg": 100
+    },
+    {
+      "selection": 21,
+      "table_byte": "V",
+      "result_sprite": 71,
+      "frame_arg": 105
+    },
+    {
+      "selection": 22,
+      "table_byte": "W",
+      "result_sprite": 70,
+      "frame_arg": 110
+    },
+    {
+      "selection": 23,
+      "table_byte": "X",
+      "result_sprite": 69,
+      "frame_arg": 115
+    },
+    {
+      "selection": 24,
+      "table_byte": "Y",
+      "result_sprite": 68,
+      "frame_arg": 120
+    },
+    {
+      "selection": 25,
+      "table_byte": "Z",
+      "result_sprite": 67,
+      "frame_arg": 125
+    },
+    {
+      "selection": 26,
+      "table_byte": "0",
+      "result_sprite": 66,
+      "frame_arg": 130
+    },
+    {
+      "selection": 27,
+      "table_byte": "1",
+      "result_sprite": 65,
+      "frame_arg": 135
+    },
+    {
+      "selection": 28,
+      "table_byte": "2",
+      "result_sprite": 64,
+      "frame_arg": 140
+    },
+    {
+      "selection": 29,
+      "table_byte": "3",
+      "result_sprite": 63,
+      "frame_arg": 145
+    },
+    {
+      "selection": 30,
+      "table_byte": "4",
+      "result_sprite": 62,
+      "frame_arg": 150
+    },
+    {
+      "selection": 31,
+      "table_byte": "5",
+      "result_sprite": 61,
+      "frame_arg": 155
+    },
+    {
+      "selection": 32,
+      "table_byte": "6",
+      "result_sprite": 60,
+      "frame_arg": 160
+    },
+    {
+      "selection": 33,
+      "table_byte": "7",
+      "result_sprite": 59,
+      "frame_arg": 165
+    },
+    {
+      "selection": 34,
+      "table_byte": "8",
+      "result_sprite": 58,
+      "frame_arg": 170
+    },
+    {
+      "selection": 35,
+      "table_byte": "9",
+      "result_sprite": 57,
+      "frame_arg": 175
+    },
+    {
+      "selection": 36,
+      "table_byte": "!",
+      "result_sprite": 56,
+      "frame_arg": 180
+    },
+    {
+      "selection": 37,
+      "table_byte": "%",
+      "result_sprite": 55,
+      "frame_arg": 185
+    },
+    {
+      "selection": 38,
+      "table_byte": "&",
+      "result_sprite": 54,
+      "frame_arg": 190
+    },
+    {
+      "selection": 39,
+      "table_byte": "+",
+      "result_sprite": 53,
+      "frame_arg": 195
+    },
+    {
+      "selection": 40,
+      "table_byte": "-",
+      "result_sprite": 52,
+      "frame_arg": 200
+    },
+    {
+      "selection": 41,
+      "table_byte": ".",
+      "result_sprite": 51,
+      "frame_arg": 205
+    },
+    {
+      "selection": 42,
+      "table_byte": "/",
+      "result_sprite": 50,
+      "frame_arg": 210
+    },
+    {
+      "selection": 43,
+      "table_byte": "=",
+      "result_sprite": 49,
+      "frame_arg": 215
+    },
+    {
+      "selection": 44,
+      "table_byte": "?",
+      "result_sprite": 48,
+      "frame_arg": 220
+    },
+    {
+      "selection": 45,
+      "table_byte": "@",
+      "result_sprite": 47,
+      "frame_arg": 225
+    },
+    {
+      "selection": 46,
+      "table_byte": "\\",
+      "result_sprite": 46,
+      "frame_arg": 230
+    },
+    {
+      "selection": 47,
+      "table_byte": " ",
+      "result_sprite": null,
+      "frame_arg": 235
+    },
+    {
+      "selection": 48,
+      "table_byte": "}",
+      "result_sprite": null,
+      "frame_arg": 240
+    },
+    {
+      "selection": 49,
+      "table_byte": "~",
+      "result_sprite": null,
+      "frame_arg": 245
+    }
+  ]
+}
