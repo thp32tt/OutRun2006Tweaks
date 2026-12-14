@@ -50,6 +50,11 @@ struct Resource {
   *r=&staged.at(allocations);(*r)->refs=1;(*r)->id=allocations;return S_OK;
  }
  int CreateTexture(unsigned w,unsigned h,unsigned mips,unsigned,D3DFORMAT fmt,unsigned,Resource** r,void*){
+  // D3D9 requires a 4x4 block-aligned top level for DXTn CreateTexture.
+  if(fmt!=D3DFMT_A8R8G8B8&&((w|h)&3u)){
+   std::cerr<<"STRICT_D3D9_REJECTED_DXT_TOP "<<w<<"x"<<h<<" fmt="<<fmt<<"\n";
+   return E_FAIL;
+  }
   if(const auto hr=make(r);FAILED(hr))return hr;
   auto& t=**r;t.format=fmt;
   for(unsigned i=0;i<mips;++i){
@@ -277,6 +282,14 @@ struct MaterialEye {
     for(unsigned i=1;i<=3;++i){
      assert(p.tex[i]&&p.pc[11+i]==1.f);
      if(skin&&digital&&i==3){maskedUpload(*p.tex[i],false);continue;}
+     if(skin&&!digital&&i==3){
+      const auto& t=*p.tex[i];
+      assert(t.format==D3DFMT_A8R8G8B8&&t.levels.size()==1&&t.pitch[0]==16);
+      const auto* q=t.levels[0].data();
+      assert(U32(q)==0xffff0000u&&U32(q+4)==0xff00ff00u);
+      assert(U32(q+16)==0xffaa5500u&&U32(q+20)==0xff55aa00u);
+      continue;
+     }
      assert(p.tex[i]->format==D3DFMT_DXT1);
      assert(p.tex[i]->levels.at(0).at(0)==0x11u*(i+1u));
     }
@@ -331,6 +344,13 @@ void managedSmoke(){
    save(red/"Inside.dds",masked32(true,true));
   }else{
    fs::remove(red/"Fine.dds");fs::remove(red/"Inside.dds");
+  }
+  if(skin&&!digital){
+   auto tiny=overlay;
+   set(tiny,12,2);set(tiny,16,2);
+   tiny[128]=0; tiny[129]=0xf8; tiny[130]=0xe0;tiny[131]=7;
+   tiny[132]=4;tiny[133]=14;
+   save(red/"Fine.dds",tiny);
   }
   std::ofstream(dir/"data"/"analog_instruments.ini")<<car.analog;
   std::ofstream(dir/"data"/"digital_instruments.ini")<<(digital?car.digital:"");

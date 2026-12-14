@@ -229,26 +229,91 @@ inline bool ReadDiffuse(const Picture& p,bool glass,Texture& t) {
     if(glass && ValidWindowA8L8(p))return true;
     return ParseDds(p.data,p.size,t,false,DdsSource::Kn5);
 }
-// Visual mode keeps every authored A8L8 texel, including the smaller mips.
-inline Texture ExpandWindowA8L8(const Picture& p,std::size_t budget) {
-    const auto n=p.size-128u;
-    Check(budget>=128 && n<=(budget-128)/2,"KN5_GPU_LIMIT");
+// All callers have already bounded the complete unpacked mip chain.
+inline Texture ArgbImage(const std::uint8_t* header,std::size_t bytes) {
     Texture t;
-    t.width=U32(p.data+16);t.height=U32(p.data+12);
-    t.mips=(std::max)(1u,U32(p.data+28));t.format=TextureFormat::ARGB32;
-    t.dds.resize(128+n*2u);
-    std::copy_n(p.data,128,t.dds.data());
+    t.width=U32(header+16);t.height=U32(header+12);
+    t.mips=(std::max)(1u,U32(header+28));t.format=TextureFormat::ARGB32;
+    t.dds.resize(bytes);
+    std::copy_n(header,128,t.dds.data());
     auto put=[&](unsigned at,unsigned value){
         for(unsigned j=0;j<4;++j)t.dds[at+j]=std::uint8_t(value>>(8*j));
     };
     put(8,0x100fu|(t.mips>1?0x20000u:0));put(20,t.width*4u);put(28,t.mips);
-    put(80,0x41);put(88,32);put(92,0xff0000);put(96,0xff00);put(100,0xff);
+    put(80,0x41);put(84,0);put(88,32);put(92,0xff0000);put(96,0xff00);put(100,0xff);
     put(104,0xff000000u);put(108,t.mips>1?0x401008u:0x1000u);
+    return t;
+}
+// Visual mode keeps every authored A8L8 texel, including the smaller mips.
+inline Texture ExpandWindowA8L8(const Picture& p,std::size_t budget) {
+    const auto n=p.size-128u;
+    Check(budget>=128 && n<=(budget-128)/2,"KN5_GPU_LIMIT");
+    auto t=ArgbImage(p.data,128+n*2u);
     for(std::size_t j=0;j<n;j+=2) {
         auto* d=t.dds.data()+128+2*j;
         d[0]=d[1]=d[2]=p.data[128+j];d[3]=p.data[129+j];
     }
     return t;
+}
+inline std::uint64_t Dxt5Alpha(const std::uint8_t* pixels,unsigned (&a)[8]) noexcept {
+    std::uint64_t codes=0;
+    a[0]=pixels[0];a[1]=pixels[1];
+    const unsigned divisor=a[0]>a[1]?7:5;
+    for(unsigned k=1;k<divisor;++k)
+        a[k+1]=((divisor-k)*a[0]+k*a[1])/divisor;
+    if(divisor==5){a[6]=0;a[7]=255;}
+    for(unsigned k=0;k<6;++k)codes|=std::uint64_t(pixels[2+k])<<(8*k);
+    return codes;
+}
+// A 1- or 2-texel axis is legal in a DDS mip, but D3D9 CreateTexture
+// requires BOTH DXT top-level dimensions to be multiples of four. Decode
+// only affected KN5 visuals on the worker; retain authored dimensions and
+// mip levels, not replicated/padded UVs. Valid 4x4+ chains stay compressed.
+inline Texture ExpandShortBc(const Texture& source,std::size_t budget) {
+    const bool bc1=source.format==TextureFormat::DXT1;
+    Check((bc1||source.format==TextureFormat::DXT5)&&source.dds.size()>=128&&
+          source.width&&source.height&&source.width<=Kn5MaxTextureEdge&&source.height<=Kn5MaxTextureEdge&&
+          (source.width<4||source.height<4)&&source.mips&&source.mips<=13,"KN5_VISUAL_SUBBLOCK_EXTENT");
+    const unsigned blockBytes=bc1?8u:16u;
+    std::size_t total=128;
+    for(unsigned i=0;i<source.mips;++i)
+        total+=4u*(std::max)(1u,source.width>>i)*(std::max)(1u,source.height>>i);
+    Check(total<=budget,"KN5_GPU_LIMIT");
+    auto result=ArgbImage(source.dds.data(),total);
+    std::size_t offset=128,base=128;
+    for(unsigned i=0;i<source.mips;++i){
+        const auto w=(std::max)(1u,source.width>>i),h=(std::max)(1u,source.height>>i);
+        for(unsigned y=0;y<h;y+=4)for(unsigned x=0;x<w;x+=4){
+            Check(Bounds(offset,blockBytes,source.dds.size()),"KN5_VISUAL_SUBBLOCK_EXTENT");
+            const auto* block=source.dds.data()+offset;
+            offset+=blockBytes;
+            const auto* colors=block+(bc1?0:8);
+            const bool cutout=bc1&&U16(colors)<=U16(colors+2);
+            unsigned a[8]{};
+            const auto codes=bc1?0:Dxt5Alpha(block,a);
+            unsigned palette[4][3]{};
+            for(unsigned j=0;j<2;++j) {
+                const unsigned c=U16(colors+2*j),blue=c&31u,green=(c>>5)&63u,red=c>>11;
+                palette[j][0]=(blue<<3)|(blue>>2);
+                palette[j][1]=(green<<2)|(green>>4);
+                palette[j][2]=(red<<3)|(red>>2);
+            }
+            for(unsigned k=0;k<3;++k) {
+                const auto p=palette[0][k],q=palette[1][k];
+                palette[2][k]=cutout?(p+q)/2:(p*2+q)/3;
+                palette[3][k]=cutout?0u:(p+q*2)/3;
+            }
+            for(unsigned j=0;j<4&&y+j<h;++j)for(unsigned k=0;k<4&&x+k<w;++k){
+                const auto index=(colors[4+j]>>(2*k))&3u;
+                auto* out=result.dds.data()+base+4u*((y+j)*w+x+k);
+                for(unsigned c=0;c<3;++c)out[c]=std::uint8_t(palette[index][c]);
+                out[3]=std::uint8_t(bc1?(cutout&&index==3?0u:255u):a[(codes>>(3*(j*4+k)))&7u]);
+            }
+        }
+        base+=4u*w*h;
+    }
+    Check(offset==source.dds.size()&&base==total,"KN5_VISUAL_SUBBLOCK_EXTENT");
+    return result;
 }
 // A fully opaque diffuse on named window geometry can conceal the road.
 // Inspect actual base-level texels, not BC endpoints/padding alone. This is
@@ -266,12 +331,7 @@ inline bool HasWindowAlpha(const Texture& t) noexcept {
         unsigned a[8]{};
         std::uint64_t codes=0;
         if(t.format==TextureFormat::DXT5){
-            a[0]=pixels[0];a[1]=pixels[1];
-            const unsigned divisor=a[0]>a[1]?7:5;
-            for(unsigned k=1;k<divisor;++k)
-                a[k+1]=((divisor-k)*a[0]+k*a[1])/divisor;
-            if(divisor==5){a[6]=0;a[7]=255;}
-            for(unsigned k=0;k<6;++k)codes|=std::uint64_t(pixels[2+k])<<(8*k);
+            codes=Dxt5Alpha(pixels,a);
         }
         for(unsigned j=0;j<4 && y+j<t.height;++j)for(unsigned i=0;i<4 && x+i<t.width;++i){
             const auto k=j*4+i;
@@ -504,6 +564,8 @@ class Parser {
             }
             else if(!ParseDds(p.data,p.size,t,false,DdsSource::Kn5Visual))
                 throw Rejection{"KN5_VISUAL_UNSUPPORTED_DDS: "+DiagnosticId(name)};
+            if((t.width<4||t.height<4)&&(t.format==TextureFormat::DXT1||t.format==TextureFormat::DXT5))
+                t=ExpandShortBc(t,payloadBudget-gpuBytes);
             it=visualTextures.emplace(name,ResolvedTexture{publish(std::move(t)),windowOnly,false}).first;
             ++images.references;
             images.skinMatches+=unsigned(status==Kn5OverrideResult::Found);

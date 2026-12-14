@@ -335,6 +335,62 @@ int mirrorChecks(std::string& why) {
     CHECK(!read("GLOBAL_Specchio","ksPerPixelReflection","Mirror_Glass",.9f) && why=="KN5_VISUAL_WINDOW_FULLY_OPAQUE");
     return 0;
 }
+int subBlockChecks(std::string& why) {
+    const VisualFixture src;
+    const Kn5DataFiles live{{"analog_instruments.ini",src.analog}};
+    Model result;
+    auto parse=[&](const char* key,const Bytes& dds){
+        return ParseExternalKn5Visual(src.b.data(),src.b.size(),result,why,live,
+            [&](std::string_view ref,Bytes& out,std::string&){
+                if(ref!=key)return Kn5OverrideResult::Missing;
+                out=dds;return Kn5OverrideResult::Found;
+            });
+    };
+    auto selected=[&](unsigned material)->const Texture& {
+        return result.textures.at(result.acMaterials.at(material).diffuse);
+    };
+    const Bytes base(src.b.begin()+src.dds,src.b.begin()+src.dds+136);
+    auto bc=base;
+    set(bc,12,2);set(bc,16,2);set(bc,28,2);set(bc,108,0x401008u);
+    set(bc,128,0x07e0f800u);set(bc,132,0x0e04u);
+    put(bc,0x001ff800u);put(bc,1);
+    CHECK(parse("car.dds",bc));
+    const auto& body=selected(0);
+    CHECK(body.format==TextureFormat::ARGB32&&body.mips==2&&body.dds.size()==148);
+    Texture roundtrip;
+    CHECK(ParseDds(body.dds.data(),body.dds.size(),roundtrip,false));
+    const unsigned expected[]={0xffff0000,0xff00ff00,0xffaa5500,0xff55aa00,0xff0000ff};
+    for(unsigned i=0;i<5;++i)CHECK(U32(body.dds.data()+128+4*i)==expected[i]);
+    // Existing non-manager readers and ordinary 4x4 top levels stay compressed.
+    CHECK(ParseDds(bc.data(),bc.size(),roundtrip,false,DdsSource::Kn5)&&roundtrip.dds==bc);
+    bool capped=false;
+    try{(void)Kn5Detail::ExpandShortBc(roundtrip,body.dds.size()-1);}
+    catch(const Kn5Detail::Rejection& e){capped=e.reason=="KN5_GPU_LIMIT";}
+    CHECK(capped);
+    CHECK(ParseDds(bc.data(),bc.size(),roundtrip,false)&&roundtrip.dds==bc);
+    set(bc,12,4);set(bc,16,4);
+    CHECK(parse("car.dds",bc)&&selected(0).format==TextureFormat::DXT1&&selected(0).dds==bc);
+    // A 1x1 pane cannot pass on the strength of transparent block padding.
+    bc=base;set(bc,12,1);set(bc,16,1);set(bc,128,0xffff0000);set(bc,132,0xfffffffcu);
+    CHECK(!parse("inside.dds",bc)&&why=="KN5_VISUAL_WINDOW_FULLY_OPAQUE");
+    bc[132]=255;
+    CHECK(parse("inside.dds",bc)&&selected(1).dds.size()==132&&U32(selected(1).dds.data()+128)==0);
+    // BC3 always has four colors (even c0<=c1), and two possible alpha palettes.
+    bc=base;set(bc,16,2);set(bc,20,16);set(bc,84,0x35545844u);bc.resize(144);
+    set(bc,136,0xf800001fu);set(bc,140,0xffffffffu);
+    std::uint64_t bits=0;
+    for(unsigned i=0;i<8;++i)bits|=std::uint64_t(i)<<(3*(4*(i/2)+i%2));
+    for(unsigned j=0;j<6;++j)bc[130+j]=std::uint8_t(bits>>(8*j));
+    for(const auto& a:std::array<std::array<unsigned,8>,2>{{{{0,250,50,100,150,200,0,255}},{{210,0,180,150,120,90,60,30}}}}){
+        bc[128]=std::uint8_t(a[0]);bc[129]=std::uint8_t(a[1]);
+        CHECK(parse("inside.dds",bc)&&selected(1).dds.size()==160);
+        for(unsigned i=0;i<8;++i)CHECK(U32(selected(1).dds.data()+128+4*i)==((a[i]<<24)|0xaa0055u));
+    }
+    bc.pop_back();
+    CHECK(!parse("inside.dds",bc)&&why.find("KN5_VISUAL_UNSUPPORTED_DDS")==0);
+    CHECK(selected(1).dds.size()==160);
+    return 0;
+}
 int visualRgbChecks(std::string& why) {
     const VisualFixture src;
     const Kn5DataFiles live{{"analog_instruments.ini",src.analog}};
@@ -568,6 +624,7 @@ int main() {
     CHECK(shiftPartChecks(why)==0);
     CHECK(visualChecks(why)==0);
     CHECK(visualRgbChecks(why)==0);
+    CHECK(subBlockChecks(why)==0);
     const Fixture f;
     auto rejected=[&](const std::uint8_t* data,std::size_t size) {
         why.clear();
