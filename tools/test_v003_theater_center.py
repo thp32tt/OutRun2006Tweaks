@@ -46,7 +46,7 @@ code = recenter + "\nnamespace OutRunVrR26RecenterHardening {\n" + ticket + "}\n
 #include <vector>
 #include <random>
 #include "runtime/theater_center.hpp"
-namespace OutRunVR {constexpr int PresentationTheater=2;}
+#include "../../src/vr/ipc/protocol.hpp"
 using namespace OutRunVrTheaterCenter;
 using namespace OutRunVrR26RecenterHardening;
 constexpr int XR_TRUE=1,XR_SESSION_STATE_FOCUSED=5,R45MenuAnchorFlags=3,neededViews=3,
@@ -64,7 +64,11 @@ int main(int argc,char** argv){
  struct {int shouldRender=1,predictedDisplayTime=2000;} fs;
  struct {int viewStateFlags=15;} vs;
  struct {bool fresh=true,available=true;} capture;
- struct {unsigned clientPid=123;} menuMirrorFrame;
+ // Real Frame.v2 state: successful mono menus have frameId=0, unlike
+ // actual gameplay. Even the reset marker has a matching PID and mode.
+ OutRunVR::SharedRenderFrameState menuMirrorFrame{};
+ menuMirrorFrame.clientPid=123;menuMirrorFrame.presentQpc=100;
+ menuMirrorFrame.presentationMode=OutRunVR::PresentationTheater;
  bool haveMenuOwner=true,haveMenuMirrorFrame=true;
  bool theaterBlocked=true,theaterSampled=false,theaterCandidate=false;
  XrPosef menuProjectionAnchor{};
@@ -79,7 +83,7 @@ int main(int argc,char** argv){
    // latch would conceal reuse of this receipt in the next LOCAL.
    update();CHECK(theaterSampled&&theaterCandidate&&!theaterBlocked);
    theaterCenter.Finish(true);CHECK(!theaterCenter.pending);
-   const bool manual=mode==40||mode==41;
+   const bool manual=mode==40||mode==41||mode>=50;
    const bool focus=mode!=40&&mode!=44;
    flags=15;
    if(focus)QueueApplicationRecenter(ApplicationRecenterSourceFocus);
@@ -106,10 +110,18 @@ int main(int argc,char** argv){
     case 37:requestedPresentation=1;break; // stereo grace
     case 38:menuMirrorFrame.clientPid=456;break;
     case 42:break; // immediate fresh menu, not provisional
+    case 45:case 50:haveMenuOwner=haveMenuMirrorFrame=false;break; // torn owner
+    case 46:case 51:menuMirrorFrame.presentQpc=0;break; // R13ResetCommonPre
+    case 47:case 52:menuMirrorFrame.failureReason=OutRunVR::StereoFailurePresentFailed;break;
+    case 48:case 53:menuMirrorFrame.state=OutRunVR::StereoSbsActive;break; // final race pair
+    case 49: // A stereo-only failure may still have a real mono Present.
+     menuMirrorFrame.state=OutRunVR::StereoSbsFallbackMono;
+     menuMirrorFrame.failureReason=OutRunVR::StereoFailureMissingLatchedPose;break;
     default:capture.fresh=false;break; // cached desktop
    }
    update();
-   CHECK(!theaterBlocked&&theaterSampled&&(!theaterCandidate||mode==42));
+   const bool immediate=mode==42||mode==49;
+   CHECK(!theaterBlocked&&theaterSampled&&theaterCandidate==immediate);
    CHECK(FallbackAnchor.position.x==.32f&&compositor.theaterAnchor_.position.x==.32f);
    theaterCenter.Finish(capture.available);
    if(manual){
@@ -131,10 +143,12 @@ int main(int argc,char** argv){
      CHECK(FallbackAnchor.position.x==.32f&&compositor.theaterAnchor_.position.x==.32f);
      theaterCenter.Finish(capture.available);
    }
-   capture.available=capture.fresh=haveMenuMirrorFrame=true;
+   capture.available=capture.fresh=haveMenuOwner=haveMenuMirrorFrame=true;
+   menuMirrorFrame.presentQpc=200;menuMirrorFrame.state=OutRunVR::StereoDisabled;
+   menuMirrorFrame.failureReason=OutRunVR::StereoFailureNone;
    publishedClientPid=menuMirrorFrame.clientPid=123;requestedPresentation=2;clientGameState=0x20;
    head.pose.position.x=.65f;update();
-   const bool rearm=!manual&&mode!=42;
+   const bool rearm=!manual&&!immediate;
    CHECK(!theaterBlocked);
    const float center=rearm?.65f:.32f;
    CHECK(FallbackAnchor.position.x==center&&compositor.theaterAnchor_.position.x==center);
@@ -237,5 +251,5 @@ int main(int argc,char** argv){
  return 0;
 }
 """
-cpp(code,range(45))
-print('PASS: real host theater gate, 45 routes, 20k rigid poses, LOCAL plane and fallback, F10, startup, game exit and delayed fresh menu on re-wear')
+cpp(code,range(54))
+print('PASS: real host theater gate, 54 routes, 20k rigid poses, LOCAL plane and fallback, F10, startup, game exit and delayed fresh menu on re-wear, reset markers and race tail')

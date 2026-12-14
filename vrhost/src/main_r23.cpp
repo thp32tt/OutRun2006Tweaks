@@ -5118,10 +5118,17 @@ int main(int argc, char** argv)
                             !PendingFocusRecenter && !PendingApplicationRecenter.load(std::memory_order_acquire) &&
                             (!manual || ApplicationRecenterAppliedForPendingGameRequest()) &&
                             (pendingReferenceSpaceChanges.empty() || menuProjectionAnchorValid);
+                        // A fresh desktop alone is not a game Present. Keep the
+                        // provisional plane visible on a torn read, R13's
+                        // zero-time reset marker, failed Present or last race
+                        // pair. A real mono menu also uses frameId zero.
                         const bool liveMenu = requestedPresentation == OutRunVR::PresentationTheater &&
                             OutRunVrTheaterCenter::IsMenu(clientGameState) &&
                             publishedClientPid == gamePid && gamePid != 0 && capture.available && capture.fresh &&
-                            (!haveMenuOwner || (haveMenuMirrorFrame && menuMirrorFrame.clientPid == gamePid));
+                            haveMenuMirrorFrame && menuMirrorFrame.clientPid == gamePid &&
+                            menuMirrorFrame.presentQpc > 0 &&
+                            menuMirrorFrame.failureReason != OutRunVR::StereoFailurePresentFailed &&
+                            menuMirrorFrame.state != OutRunVR::StereoSbsActive;
                         theaterBlocked = !theaterCenter.Prepare(localSpace,
                             ApplicationSpaceGeneration.load(std::memory_order_acquire),
                             refreshMenuAnchorAfterLocate, ready, manual, liveMenu, head.pose);
