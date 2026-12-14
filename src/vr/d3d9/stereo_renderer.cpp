@@ -305,6 +305,18 @@ namespace OutRunVRStereo
 				R9LogFirstFailure(site, hr);
 		}
 
+		bool R9RestoreGameTarget(IDirect3DDevice9* device, IDirect3DSurface9* savedRt,
+			IDirect3DSurface9* savedDepth, const D3DVIEWPORT9& savedViewport,
+			bool restoreDepth = true)
+		{
+			InternalPassScope guard;
+			bool ok = true;
+			if (savedRt && FAILED(SetRenderTargetHook.stdcall<HRESULT>(device, 0u, savedRt))) ok = false;
+			if (restoreDepth && FAILED(SetDepthStencilSurfaceHook.stdcall<HRESULT>(device, savedDepth))) ok = false;
+			if (FAILED(device->SetViewport(&savedViewport))) ok = false;
+			return ok;
+		}
+
 		bool R9BindMonoTarget(IDirect3DDevice9* device, IDirect3DSurface9*& savedRt,
 			IDirect3DSurface9*& savedDepth, D3DVIEWPORT9& savedViewport)
 		{
@@ -318,29 +330,18 @@ namespace OutRunVRStereo
 			if (FAILED(SetRenderTargetHook.stdcall<HRESULT>(device, 0u, R9MonoSurface)))
 				return false;
 			IDirect3DSurface9* monoDepth = TrackedDepthStencil ? R9MonoDepth : nullptr;
-			if (FAILED(SetDepthStencilSurfaceHook.stdcall<HRESULT>(device, monoDepth)))
+			const bool depthBound = SUCCEEDED(
+				SetDepthStencilSurfaceHook.stdcall<HRESULT>(device, monoDepth));
+			if (!depthBound || FAILED(device->SetViewport(&savedViewport)))
 			{
-				SetRenderTargetHook.stdcall<HRESULT>(device, 0u, savedRt);
-				return false;
-			}
-			if (FAILED(device->SetViewport(&savedViewport)))
-			{
-				SetRenderTargetHook.stdcall<HRESULT>(device, 0u, savedRt);
-				SetDepthStencilSurfaceHook.stdcall<HRESULT>(device, savedDepth);
+				// SetRenderTarget resets viewport and scissor. Restore via the
+				// viewport hook before the caller issues the native fallback;
+				// waiting for the outer R22 replay scope would be too late.
+				if (!R9RestoreGameTarget(device, savedRt, savedDepth, savedViewport, depthBound))
+					NoteRestoreFailure("R9 mono target setup");
 				return false;
 			}
 			return true;
-		}
-
-		bool R9RestoreGameTarget(IDirect3DDevice9* device, IDirect3DSurface9* savedRt,
-			IDirect3DSurface9* savedDepth, const D3DVIEWPORT9& savedViewport)
-		{
-			InternalPassScope guard;
-			bool ok = true;
-			if (savedRt && FAILED(SetRenderTargetHook.stdcall<HRESULT>(device, 0u, savedRt))) ok = false;
-			if (FAILED(SetDepthStencilSurfaceHook.stdcall<HRESULT>(device, savedDepth))) ok = false;
-			if (FAILED(device->SetViewport(&savedViewport))) ok = false;
-			return ok;
 		}
 
 		template <typename DrawCall>

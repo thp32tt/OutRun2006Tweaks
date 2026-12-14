@@ -134,3 +134,124 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([os.getenv("CXX","c++"),"-std=c++17",str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 print("PASS R26 stereo SkyGlow transaction through R30 Present and lower R9 admission; HMD UNTESTED")
+
+# The first DirectGPU stereo frame can still need the mono safety target.
+# Check the state visible to the native fallback, not just after R22 unwinds:
+# the game may already have drawn a full-screen rectangle by then.
+r13=(root/'stereo_renderer_r13.cpp').read_text()
+r22=(root/'stereo_renderer_r22.cpp').read_text()
+mono=r"""
+#include <cstdio>
+#include <initializer_list>
+#define __stdcall
+using DWORD=unsigned; using HRESULT=int;
+enum { S_OK=0, E_FAIL=-1, D3DRS_SCISSORTESTENABLE=174 };
+bool FAILED(int h){return h<0;} bool SUCCEEDED(int h){return h>=0;}
+namespace OutRunVR {
+namespace RuntimeEligibility{bool IsReady(bool r){return r;}}
+enum StereoFailureReason{StereoFailureNone, StereoFailureResourceUnavailable,
+    StereoFailureLeftDrawFailed, StereoFailureRestoreFailed};
+}
+struct RECT{int x,y,w,h;};
+struct D3DVIEWPORT9{int x,y,w,h; float nearZ,farZ;};
+struct IDirect3DSurface9{} mainRT, mainDS, shadowRT, shadowDS;
+auto *TrackedRenderTarget=&mainRT, *TrackedDepthStencil=&mainDS;
+auto *R9MonoSurface=&shadowRT, *R9MonoDepth=&shadowDS;
+struct R22ScissorSnapshot{
+    RECT rect{9,7,804,459}; DWORD enabled=1;
+    D3DVIEWPORT9 viewport{7,5,840,480,0.1f,0.9f};
+    bool viewportValid=true;
+    bool Valid()const{return viewportValid;}
+} R22GameScissor,R22ShadowState;
+bool R22InternalViewportTouched=false, R22InternalRasterTouched=false, R22InstallState=true;
+bool InternalStereoPass=false, R9MonoBackupGap=false;
+int R22InternalReplayDepth=0, R9MonoBackupDrawFailures=0, R9MonoBackupDraws=0, R9MonoDepthContentSerial=0;
+int restoreFailures=0;
+void NoteRestoreFailure(const char*){++restoreFailures;}
+template<class... T>void R9Poison(T...){}
+struct IDirect3DDevice9{
+    IDirect3DSurface9* rt=TrackedRenderTarget;
+    IDirect3DSurface9* ds=TrackedDepthStencil;
+    R22ScissorSnapshot live{};
+    int fault=0, rtWrites=0, dsWrites=0, vpWrites=0;
+    int GetViewport(D3DVIEWPORT9* p){*p=live.viewport;return S_OK;}
+    int SetViewport(const D3DVIEWPORT9*);
+    int SetScissorRect(const RECT* p){live.rect=*p;return S_OK;}
+    int SetRenderState(int,DWORD b){live.enabled=b;return S_OK;}
+    bool native()const{
+        const auto& v=live.viewport;const auto& c=live.rect;
+        return rt==TrackedRenderTarget && ds==TrackedDepthStencil &&
+          v.x==7 && v.y==5 && v.w==840 && v.h==480 && v.nearZ==0.1f && v.farZ==0.9f &&
+          c.x==9 && c.y==7 && c.w==804 && c.h==459 && live.enabled==1;
+    }
+};
+using Device=IDirect3DDevice9;
+struct Target{
+    template<class T>T stdcall(Device* d,unsigned,IDirect3DSurface9* s){
+        ++d->rtWrites;
+        if(d->fault==1 && s==R9MonoSurface)return E_FAIL;
+        // D3D9 SetRenderTarget resets both viewport and scissor on a switch.
+        d->rt=s;d->live.viewport={0,0,1920,1080,0,1};d->live.rect={0,0,1920,1080};return S_OK;
+    }
+}SetRenderTargetHook;
+struct Depth{
+    template<class T>T stdcall(Device* d,IDirect3DSurface9* s){
+        ++d->dsWrites;
+        if(d->fault==2 && d->rt==R9MonoSurface)return E_FAIL;
+        d->ds=s;return S_OK;
+    }
+}SetDepthStencilSurfaceHook;
+struct View{
+    explicit operator bool()const{return true;}
+    template<class T>T stdcall(Device* d,const D3DVIEWPORT9* p){
+        ++d->vpWrites;
+        if(d->fault==3 && d->rt==R9MonoSurface)return E_FAIL;
+        d->live.viewport=*p;return S_OK;
+    }
+}R22SetViewportHook;
+bool R22SnapshotShadowedGameState(Device* d,R22ScissorSnapshot& s){s=d->live;return true;}
+bool IsGameDevice(Device*){return true;} void R20CancelInitialSeed(Device*){}
+bool LeftDrawMayWriteDepth(Device*){return false;} bool LeftDrawMayWriteStencil(Device*){return false;}
+bool R9EnsureMonoResources(Device*){return true;} bool R9CurrentDepthCanMirror(){return true;}
+"""
+mono+=section(r7,"struct InternalPassScope","bool IsGameDevice(")
+mono+=section(r22,"bool R22ApplyGameScissor(","void R22FailClosedReplayState")
+mono+=section(r22,"HRESULT __stdcall SetViewportDestR22","HRESULT __stdcall SetScissorRectDestR22")
+mono+="int Device::SetViewport(const D3DVIEWPORT9* v){return SetViewportDestR22(this,v);}\n"
+# Include the complete bind/restore pair, with either declaration order.
+bind_start=min(r9.index("bool R9BindMonoTarget("),r9.index("bool R9RestoreGameTarget("))
+mono+=r9[bind_start:r9.index("template <typename DrawCall>",bind_start)]
+mono+=section(r13,"template <typename DrawCall>\n        HRESULT R13DrawMonoShadowOnce",
+              "R13EffectSnapshot R13CaptureDrawTimeEffect(")
+mono+=r"""
+int main(){
+    int bad=0;
+    for(bool depth:{false,true})for(int fault:{0,1,2,3})for(int status:{17,-17}){
+        TrackedDepthStencil=depth?&mainDS:nullptr;
+        Device d;d.fault=fault;R9MonoBackupGap=false;restoreFailures=0;
+        int calls=0,hr=0;bool atDraw=false;
+        {
+            R22ReplayScope replay(&d);
+            hr=R13DrawMonoShadowOnce(&d,[&](){
+                ++calls;
+                atDraw=fault?d.native():(d.rt==R9MonoSurface && d.ds==(depth?R9MonoDepth:nullptr));
+                return status;
+            },"mono");
+        }
+        bool ok=atDraw && calls==1 && hr==status && d.native() && !InternalStereoPass &&
+                R9MonoBackupGap==(fault!=0 || status<0) && !restoreFailures &&
+                d.rtWrites==(fault==1?1:2) && d.dsWrites==(fault==1?0:fault==2?1:2) &&
+                d.vpWrites==(fault==1?0:fault==2?2:3);
+        if(!ok)std::printf("mono bind depth=%d fault=%d status=%d atDraw=%d native=%d\n",
+                           int(depth),fault,status,int(atDraw),int(d.native()));
+        bad+=!ok;
+    }
+    return bad?1:0;
+}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    cpp=Path(tmp)/"mono.cpp"; exe=cpp.with_suffix("")
+    cpp.write_text(mono)
+    subprocess.run([os.getenv("CXX","c++"),"-std=c++17",str(cpp),"-o",str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)
+print("PASS mono RT setup: 16 native fallback/normal raster, depth and HRESULT checks; HMD UNTESTED")

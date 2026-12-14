@@ -43,6 +43,7 @@ on:
       - 'RUN-QUEST-COCKPIT-V2-DIAG.cmd'
       - 'RUN-QUEST-COCKPIT-V2-SKY-DIAG.cmd'
       - 'RUN-QUEST-COCKPIT-V2-INTERP-OFF.cmd'
+      - 'src/vr/d3d9/stereo_renderer.cpp'
       - 'src/vr/d3d9/stereo_renderer_r7.inc'
       - 'src/vr/d3d9/stereo_renderer_r26.cpp'
       - 'src/vr/d3d9/stereo_renderer_r13.cpp'
