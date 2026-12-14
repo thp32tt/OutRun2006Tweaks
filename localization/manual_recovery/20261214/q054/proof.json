@@ -1,0 +1,153 @@
+{
+  "schema": "q054-keyboard-boundary-v1",
+  "test_only": true,
+  "release_approved": false,
+  "runtime": "UNTESTED",
+  "target": "textures/load/Keyboard/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+  "owner": "B",
+  "task": "HDAT-7153fa31b865ab6ccaafc147",
+  "repair_roi": "Q054_370836955f7d7c71",
+  "source_commit": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "source_dds_sha256": "61c82072fcc44e9e5f4c6f127d2a29b17abecf5cdb536a5609512246d1ab8d15",
+  "CI_run": 45530926148,
+  "CI_artifact": 14986748708,
+  "prior_dds_sha256": "fbd31c135d05a46de4e5b6bda46e6a7dca96fb0889a5a5b033144eb70b07af02",
+  "final_dds_sha256": "e9c368a6c844bbfa47bf0aff30c32a1d01125f0d4081eb96dd7aa14592fe2afe",
+  "native": [
+    4096,
+    2048
+  ],
+  "orientation": "FLIPY",
+  "format": "RGBA32",
+  "mip_count": 1,
+  "header_sha256": "8879e51b5ae7689d58b86a80001060eda7286fbfde07a03702b2f4cfa128df57",
+  "bytes": 33554560,
+  "protected8": [
+    {
+      "xyxy": [
+        914,
+        42,
+        1021,
+        118
+      ],
+      "pixels": 7246,
+      "prior_changed": 107
+    },
+    {
+      "xyxy": [
+        1021,
+        42,
+        1142,
+        118
+      ],
+      "pixels": 7197,
+      "prior_changed": 159
+    },
+    {
+      "xyxy": [
+        1148,
+        42,
+        1363,
+        118
+      ],
+      "pixels": 13461,
+      "prior_changed": 333
+    }
+  ],
+  "owned8": [
+    {
+      "xyxy": [
+        918,
+        122,
+        1099,
+        211
+      ],
+      "pixels": 11440,
+      "prior_changed": 11392
+    },
+    {
+      "xyxy": [
+        1102,
+        122,
+        1363,
+        198
+      ],
+      "pixels": 15923,
+      "prior_changed": 15855
+    }
+  ],
+  "second8": [
+    {
+      "xyxy": [
+        3398,
+        127,
+        3615,
+        205
+      ],
+      "pixels": 12935,
+      "prior_changed": 12867
+    },
+    {
+      "xyxy": [
+        3941,
+        127,
+        3942,
+        128
+      ],
+      "pixels": 1,
+      "prior_changed": 0
+    },
+    {
+      "xyxy": [
+        3617,
+        129,
+        3739,
+        205
+      ],
+      "pixels": 7230,
+      "prior_changed": 7201
+    },
+    {
+      "xyxy": [
+        3742,
+        129,
+        3978,
+        205
+      ],
+      "pixels": 14230,
+      "prior_changed": 14156
+    }
+  ],
+  "restored": 599,
+  "opaque": 14,
+  "damage_readable": [
+    952,
+    115,
+    1356,
+    118
+  ],
+  "damage_raw": [
+    952,
+    1930,
+    1356,
+    1933
+  ],
+  "transparent_separator_readable": [
+    911,
+    118,
+    1370,
+    122
+  ],
+  "hit_rgba_sha256": "342ac6f8289b0837bbce0d2482f6c5cfddda3e59ef2067202fcf16837e878794",
+  "keep_rgba_sha256": "5dc8925a21e172dfba2057b7313d70ecbff96ce2dcaf0383539fca404fd83b03",
+  "sound_rgba_sha256": "2f67f10557ab9cc29e7de025f54a15eb10899e4bab760a042e1874b64a9492a1",
+  "clean_raw_rgba_sha256": "ff5bc87f0e8bc07b39ff8997fba3b4b6d58fd275c5076223b1721f8ab6d8704a",
+  "clean_is_reconstructed": true,
+  "keepChanges": 28800,
+  "soundChanges": 40383,
+  "keepRemnant_alpha_le_15": 116,
+  "preserved_translations": 2,
+  "registered_holds_unchanged": 6,
+  "new_translations": 0,
+  "queue_sent": false
+}

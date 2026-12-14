@@ -1,0 +1,153 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q054",
+  "reviewed_at_kst": "2026-12-14T10:44:57+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "c03151f87e25946f5d666214bd27a28c3acc8619",
+  "prior_run_id": 45530926148,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_c1_receipt_sha256": "bb9cd54cec80fb1fc43e267f74478d59a1e5a89b88b81bcfe9fc38082b7c6736",
+  "method": "Only the new Keyboard hash is credited. Compare saved source, prior and candidate DDS SHA256 with pinned manifest and producer request. Check header, byte lengths, native little-endian RGBA8 FLIPY decode and full source, prior, reconstructed CLEAN and final PNGs. Inspect the native boundary, 3x detail and 50% combined comparison. Count restored pixels by alpha-positive eight-neighbor source components and verify exact source equality outside both original text boxes. Coordinates are half-open native READABLE. No production, live queue or deployment by C1.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "new_registered_rois": 0,
+    "fixed_existing_rois": 1,
+    "resolved_prior_boundary_holds": 1
+  },
+  "records": [
+    {
+      "target": "textures/load/Keyboard/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+      "source_dds_sha256": "61c82072fcc44e9e5f4c6f127d2a29b17abecf5cdb536a5609512246d1ab8d15",
+      "prior_dds_sha256": "fbd31c135d05a46de4e5b6bda46e6a7dca96fb0889a5a5b033144eb70b07af02",
+      "candidate_dds_sha256": "e9c368a6c844bbfa47bf0aff30c32a1d01125f0d4081eb96dd7aa14592fe2afe",
+      "native_size": [
+        4096,
+        2048
+      ],
+      "orientation": "FLIPY",
+      "header_equal": true,
+      "mips": 1,
+      "format": "RGBA8",
+      "changed_vs_prior": 599,
+      "changed_vs_source": 69183,
+      "rebound_english": "Hit the boost!",
+      "restored_source_region": [
+        952,
+        115,
+        1356,
+        118
+      ],
+      "restored_counts_by_row": [
+        279,
+        225,
+        95
+      ],
+      "restored_components_alpha_gt_zero_8_connected": [
+        {
+          "source_xyxy": [
+            914,
+            42,
+            1021,
+            118
+          ],
+          "restored": 107,
+          "restored_opaque": 1
+        },
+        {
+          "source_xyxy": [
+            1021,
+            42,
+            1142,
+            118
+          ],
+          "restored": 159,
+          "restored_opaque": 3
+        },
+        {
+          "source_xyxy": [
+            1148,
+            42,
+            1363,
+            118
+          ],
+          "restored": 333,
+          "restored_opaque": 10
+        }
+      ],
+      "source_equals_final_upper_region": [
+        911,
+        0,
+        1370,
+        122
+      ],
+      "separator_alpha_zero_rows": [
+        118,
+        119,
+        120,
+        121
+      ],
+      "changed_outside_boundary": 0,
+      "checked_lines": [
+        {
+          "id": "Q054_370836955f7d7c71",
+          "source_xyxy": [
+            918,
+            122,
+            1363,
+            211
+          ],
+          "final_ink_xyxy": [
+            929,
+            133,
+            1351,
+            192
+          ],
+          "alpha_threshold": 16,
+          "korean": "차량을 제어하세요!",
+          "same_as_prior": true,
+          "clean_alpha_gt15": 0,
+          "clean_alpha_1to15": 0
+        },
+        {
+          "id": "Q054_50ce23b02c6aed09",
+          "source_xyxy": [
+            3398,
+            127,
+            3978,
+            205
+          ],
+          "final_ink_xyxy": [
+            3448,
+            129,
+            3927,
+            203
+          ],
+          "alpha_threshold": 16,
+          "korean": "소리를 맞혀 보세요!",
+          "same_as_prior": true,
+          "clean_alpha_gt15": 0,
+          "clean_alpha_1to15": 0
+        }
+      ],
+      "logical_new": 0,
+      "logical_repaired": 1,
+      "unchanged_holds": 6,
+      "prior_hold_c1_receipt_sha256": "aae9e05e754842ce47aa4f2a0b54875f6f3618cd31f69dc87745d3c075c0f1ae",
+      "source_png_sha256": "6afbd13693326187b16a190ef9ac39d555a6227d65dbd6f117f490a99286e8c4",
+      "prior_png_sha256": "b1d07480f6d283dabfc6c25402d2fcbd745dd3f8c688d8d829975ec5c7287e3c",
+      "clean_png_sha256": "3e1ce1595e4e5937f3d7fb1c457b202f9d499ad087e8d9edfb00f051dcc9962b",
+      "final_png_sha256": "c3af18fb43aba3a12b7c5d45872cc21bc62ced6a6933046d2104d6ac840fad53",
+      "reconstructed_clean_raw_rgba_sha256": "ff5bc87f0e8bc07b39ff8997fba3b4b6d58fd275c5076223b1721f8ab6d8704a",
+      "all_pixels_outside_two_original_lines_equal_source": true,
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Keyboard atlas, independently corrected outline boundary plus retained two translated prompts only.",
+      "note": "The formerly cut white border of the upper English sprite is restored from source. All 599 prior cut pixels, including 14 opaque pixels, now match the source exactly. The adjacent English label is intentionally preserved, not counted as a Korean translation. Two Korean prompts are unchanged and readable. The CLEAN reference is reconstructed from the source, not a recovered original production intermediate. Six registered holds remain unchanged; no game or release sign-off."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false
+}
