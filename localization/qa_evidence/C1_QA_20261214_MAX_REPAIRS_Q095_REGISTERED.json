@@ -1,0 +1,870 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q095-REGISTERED",
+  "reviewed_at_kst": "2026-12-14T14:10:26+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "570815300283c9f32a76fc32246a0083f50fa339",
+  "prior_c1_receipt_sha256": "d28a2facb49b0bfa64b545137a9d21017dd8561667b4cd047ffc8381a838b86f",
+  "method": "Independent incremental C1 at the exact new DDS SHA only. Check archived Q095 task #39 and CI DDS, prior C1 hash and 6eaf209a parent, source, PC XML/HD atlas, A81 masks and three registered PNGs. Four DDS payloads independently parsed as little-endian and compared against Pillow RAW and READABLE. Decode PSD v02 RLE layers 749, 751, 778, 789, 798 including the separate logo user masks; independently test connectivity, rendered alpha falloff, old CLEAN exceptions and 22 witness rows. Compare numeric donor sample weights, native per-channel values, all outside bytes and old NO restoration plus both complete TA panels. Visually inspect pre-existing SOURCE/PRIOR/CLEAN/FINAL panels at 100/75/50/25 percent on black/white/gray backgrounds, including both 3x boundaries. Distinguish diagnostic alpha from rendered color. Native half-open READABLE coordinates unless otherwise noted. No output image, DDS edit, controller, publishing, deployment or gameplay.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 3,
+    "distinct_visual_additions": 3,
+    "logical_prompts": 3,
+    "net_dds_additions": 0,
+    "unrelated_registrations_still_held": 10
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+      "task_id": "HDAT-15c55c7b8c25fd590e80080d",
+      "prior_manifest_index_1based": 39,
+      "source_dds_sha256": "7b41a04e2b0736717dd0da4d82f9e18f3aac7c469a5738848c5cfa6bf28e15b5",
+      "prior_dds_sha256": "6eaf209a0083f178a2821919f5be0a0f176686d1b8b2457df7601d569524ef3c",
+      "original_run_prior_dds_sha256": "df2f05d0269cbb3f623f2c3d19cb396bbe832987876908c960404538e619475e",
+      "candidate_dds_sha256": "a2eabaf1b5bef859429f19faea269e2f8b0731c24d7065ead9c3c0ef111817c5",
+      "source_blob": "eeecec9ecd494270932ce97a6c38dfd05205eb24",
+      "prior_target_c1_receipt_sha256": "b3765a18f73cd1953e3e340bb3b668573c1a27ed4b98d682bcb03954eb2e23fd",
+      "prior_target_c1_blob": "c955ee00c03b3d0a4ceb7bea3d53887f5524c73d",
+      "original_run_prior_archive_sha256": "35cd337ddc3ae08dbe67d5e981ebedb7151804e2b74e5cb0985847633606d94e",
+      "prior_extracted_exact": true,
+      "native_size": [
+        4096,
+        4096
+      ],
+      "format": "RGBA8",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "header_sha256": "1423e78cee15fd3ff3c64370535b96c9892e47010f24f4f692e4ca6d59faf24f",
+      "size": 67108992,
+      "channel_masks": [
+        255,
+        65280,
+        16711680,
+        4278190080
+      ],
+      "raw_and_readable_exact": true,
+      "independent_rgba_matches_pillow": true,
+      "source_readable_rgba_sha256": "27f328bb44f6262943353bba19619ce31a1065fc6c243e0752982ea012d73b3f",
+      "candidate_readable_rgba_sha256": "c1515bef65ec19e5c09bb9cb0ff3892943dfb55074cbf06f43d177da108d44a4",
+      "raw_candidate_rgba_sha256": "4228231b40f5c1d2e2610c6793917ab7ad45e8dc2fc248d4ffd62e0301d2cc74",
+      "evidence_png_sha256": {
+        "SOURCE_OWNER.png": "71a110e79d0d0c38b980edcb317ce34ba8754c5ffdae8e8da4b6b255d4a778c2",
+        "TARGET_OWNER.png": "470a9caff35cd003e4848cb9cd05fdbc8b66deb5d7ab46dfcce3deee0d68b0d1",
+        "DELTA.png": "4cbd9cdccc75e49a0a6e321f6901458172c5d76dfa9fd72d5ffb30db0fd1ccc1",
+        "SOURCE.png": "87e07ac6048303819b306aef3ed653ebd3a7735c7fc52a4f285cc7348023b211",
+        "PRIOR.png": "bbdd00821a0b2806a92e6b9750990771c131b22ed177eacb7fdfd17086ef77dd",
+        "CLEAN.png": "24ec941567eb0b0377030f1e333abcdcac0b525c9e8d96251a587a3d013e67fe",
+        "READABLE.png": "974c8cf482bdde642f57e095bdf60767fc8a76583a20fa31127e20d3b2e2c653",
+        "RAW.png": "05f918330fdfa383d221e91581f972bf96a08a40c24f16e79018536829a55243",
+        "LETTERING.png": "93511e771af5a3a3bbe1e8dac1d847262f9fd5a36baaa4da9634b24fcc79d567",
+        "STANDBY_GRAY_100.png": "182a15e41ae804b0e122a4fd7b5d03d0417fa389fb6d4ecd7fa2383abfd24ab1",
+        "STANDBY_GRAY_75.png": "d7b4f2be4fa4964b7412405d0df684bfb216e73748e9dcafc4730e03530ea93b",
+        "STANDBY_GRAY_50.png": "dc6cadc62589b01ffc36babd5923e49ff2bbdcc8b20e6658a6199819505f52f9",
+        "STANDBY_GRAY_25.png": "653a962f5ee7ad5beb732046a6d3fd7d781b0d0551ca37cfde9155d6bce0122a",
+        "GEARS_GRAY_100.png": "ad29acd951df1b3b9509a243bb1a81b6762948be15d654f6ed143c78b25b2a14",
+        "GEARS_GRAY_75.png": "050a1237647ecfed385033b1402abd9bb9b9f4772f08a2b27ac1f38b2c551201",
+        "GEARS_GRAY_50.png": "893db213be76bb4a865961af93ec6ae65235efffe72b5e9d46359af36ea988b4",
+        "GEARS_GRAY_25.png": "6d237fee46a4cc322f0e7df37f5782dc2f0ddbca5d66a1a0cdab2f4b52ddb5f2",
+        "STANDBY_BLACK_100.png": "9e0f339c8fd08f53af89656130b9b1b35b43d8bc60148fa927ed34075de5f3a0",
+        "STANDBY_BLACK_75.png": "c50b7e1c5dd837dc6f98c859e906a86ee410683f7db3351f47d57edc2300c71e",
+        "STANDBY_BLACK_50.png": "9f433d65d0f26a6a485225ec68d4909c1a0195345ae7a5f6bbe9503c34bf58c6",
+        "STANDBY_BLACK_25.png": "6018e93765a6777ec6cab5b3c6e2aebd2c9f07dbed073e6dabc5ff1e193f6fcd",
+        "GEARS_BLACK_100.png": "b3579ca8a6dedde4540769953f64a638296da2c468d6b91d5fc49f1751bea163",
+        "GEARS_BLACK_75.png": "d7c01f252c6674afdc9192f8dca74a2ae21ee7ae958705851dc82115de0182d9",
+        "GEARS_BLACK_50.png": "8b9d3ed541fd3411106c0cc34fed288649a54ba597ea615617535899e35e036d",
+        "GEARS_BLACK_25.png": "a64f2964d5220e565c009e0c54bc77c73f1e469d0c39dfede90a2ead4886a5c3",
+        "STANDBY_WHITE_100.png": "39f6f8e21c5c9e70317b5415b9956f23d32ee781ea82d7bcf8780c3136a05730",
+        "STANDBY_WHITE_75.png": "d7b5380fdf2d13949919ecc2e4b7844d809ae72311e9ae867a119e6567aeaee0",
+        "STANDBY_WHITE_50.png": "19b1a68952a6bb46e0a6f52ab525229d7ac68fc81882f9abda0c7cfdde3d5caa",
+        "STANDBY_WHITE_25.png": "8bb28ccbcba097e47fff10ea7d4854479f2df5a30109567a6f66b237a9240c5a",
+        "GEARS_WHITE_100.png": "b0a15f4d1d9388b1edb1ab1aff7ff0078fb4b72d318abd53fbce57e80b07959b",
+        "GEARS_WHITE_75.png": "61787baf7214ccd289c212c1011f4da2fcf56e02964b5da766afbe972987c1f5",
+        "GEARS_WHITE_50.png": "a453a7020feb70c734372f7f2f4d1a6203abd402d33495ec92535c2842201ad0",
+        "GEARS_WHITE_25.png": "5c8314da2322c537b80eb7322ca36258b1e6c59f55d1541013faf61e9ab58c55",
+        "ENZO_3X.png": "28a4e20296579259923c53d3af8bbf4a2f941ae4bf2aa197786a686433a0b0be",
+        "ENZO_ALPHA_GT0_3X.png": "ee98e38af7cfdb2431e59de78b02f98f053f5ab5b4055afec8907f81877898ee",
+        "TUNED_3X.png": "c49fb966f650b140d66e15e4e0e3d7ffb26e111ac0d7d0b0810544a021524023",
+        "TUNED_ALPHA_GT0_3X.png": "e72f2f78e8f962fb606ba78168986df5a8e18ebfd3c03441cf03f7e18c5e3554"
+      },
+      "witness_tsv_sha256": "9ddff87ac245a551d4a847b47df2c6249bbe978d73ee57efaa5f4e4ffe63dfb2",
+      "producer_metadata_sha256": "ab3d15cc8b4b32645e0cd20b47fc35c1ae33f399b429649c274ca13956f2e2b8",
+      "verified_input_blobs": {
+        "info.xml": {
+          "sha256": "8d5fe55d949fc3aa3da9070c885552a305fe344e31022016294f2dfa6a5b80db",
+          "git_blob": "96699b1368ff466e8bf7be10b4ee73233f308754"
+        },
+        "4x_37759842_1024x1024_atlas.json": {
+          "sha256": "46926b19e3a816386e17b9fc7e597fc683c72b002abe1ceda94aa6ad3ed1bd8f",
+          "git_blob": "581d42b49da9b882f2a54cdfef7675d147afacaa"
+        },
+        "source.dds": {
+          "sha256": "7b41a04e2b0736717dd0da4d82f9e18f3aac7c469a5738848c5cfa6bf28e15b5",
+          "git_blob": "eeecec9ecd494270932ce97a6c38dfd05205eb24"
+        },
+        "A81.json": {
+          "sha256": "7987749f14fe735a2218d667c7908982a65b4cf57303f6a480f1f24d8fd31ae4",
+          "git_blob": "7912cdb33a94b55963284a24f274b3f9aeb74912"
+        },
+        "A137.json": {
+          "sha256": "dbd47e8e0476556582eb06eb5d51755a0563fbba12c07d5a780fc14a9ef89f11",
+          "git_blob": "091b0617cd278368018a8a931a550f8aed7c9fbe"
+        },
+        "v02.psd": {
+          "sha256": "844ed762ca5d31d36f2cb22c5ba1a3a3a1c92075ab59f772f31c7afeec397e3b",
+          "git_blob": "05251ab2d8549b405ec0437ac9cb00b1d5285988"
+        },
+        "Q095_4c3294f9e9264168_k.png": {
+          "sha256": "0207c4793e1271a5bdb99241d5bddb385a32f8d4477be11ed6d66225b28ddeff",
+          "git_blob": "7a912be4c236aae66025f0c483493ad5c7a9a06c"
+        },
+        "Q095_b69d89272fa52a60_source_k.png": {
+          "sha256": "ce274b238320eb09659b39fb008df9166d4f6c65774dfc8535664c25cacaed3a",
+          "git_blob": "cce5ecafd6cf228fd5ecff759fa564df312a1e47"
+        },
+        "Q095_13497d0995cb4553_source_k.png": {
+          "sha256": "1182991fd8bc1bb96535bf9e2d18cba7b73225be25c832ea9c074b96e91fe019",
+          "git_blob": "68b478f98dcd09e6352997c0165a1d3a6835d22d"
+        },
+        "plate.png": {
+          "sha256": "7f8245d2364efe50cb3bc68794a23d3737b790c63859671679e1c2c602892531",
+          "git_blob": "98796627c842f9058e7c6cc74764178dfc3ba045"
+        },
+        "protected.png": {
+          "sha256": "884c61374c7847c5bd799ea61d97fc635b0708499d8e6e1bad217a58b22eceea",
+          "git_blob": "627c3dedd3f7c0880086a7ed61d51a8741ffe7f6"
+        },
+        "letters.png": {
+          "sha256": "02fc566aada1d500a7b6ba4b968c1f3252f557e6d092d3ce6d21d19971065931",
+          "git_blob": "25ace0887e7d5e043d06767808e0413a20e1b045"
+        },
+        "core.png": {
+          "sha256": "ebd084c8585ded421addf2c648f5c1cf008ca46e73430c8b5caf361e62b36c8a",
+          "git_blob": "d959ebc7278c743cc8acfee3de9c7d12af03fa8c"
+        },
+        "allowed.png": {
+          "sha256": "dc261f7cd2cfbb126b3ce0d6016c2619529c1b488d6e1adca758f650411e7a16",
+          "git_blob": "73d595bca400ac8006bc0ba436d74aab7c9111a6"
+        }
+      },
+      "isolated_output_paths": [
+        "textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds"
+      ],
+      "source_png_sha256": "87e07ac6048303819b306aef3ed653ebd3a7735c7fc52a4f285cc7348023b211",
+      "clean_png_sha256": "24ec941567eb0b0377030f1e333abcdcac0b525c9e8d96251a587a3d013e67fe",
+      "final_png_sha256": "974c8cf482bdde642f57e095bdf60767fc8a76583a20fa31127e20d3b2e2c653",
+      "raw_png_sha256": "05f918330fdfa383d221e91581f972bf96a08a40c24f16e79018536829a55243",
+      "prior_png_sha256": "bbdd00821a0b2806a92e6b9750990771c131b22ed177eacb7fdfd17086ef77dd",
+      "brush_png_sha256": "93511e771af5a3a3bbe1e8dac1d847262f9fd5a36baaa4da9634b24fcc79d567",
+      "upstream_clean_sha256": "7f8245d2364efe50cb3bc68794a23d3737b790c63859671679e1c2c602892531",
+      "uv_proof": {
+        "texture_index": 32,
+        "common_path": true,
+        "xml_XY_4x_normalized_UV_and_HD_atlas": 87,
+        "max_UV_residual_in_native_pixels": 0.00010239999983241432,
+        "foreign_uv_overlap": 0,
+        "original_pc_ref": "3ce344e7ed6b1b535f5e4d34c1192071ff7afbe6",
+        "initial_reference": "c03151f87e25946f5d666214bd27a28c3acc8619",
+        "registered_ref": "570815300283c9f32a76fc32246a0083f50fa339"
+      },
+      "witness_rows_verified": 22,
+      "boundary_evidence": {
+        "witness_22_sha256": "9ddff87ac245a551d4a847b47df2c6249bbe978d73ee57efaa5f4e4ffe63dfb2",
+        "witness_rows_checked": 22,
+        "witness_mismatches": 0,
+        "clarification": "PSD_owning_alpha in the producer TSV is the raw layer -1 sample (zero beyond that layer rectangle), NOT the effective rendered alpha. The separate user mask -2 and the rendered text halo were independently inspected.",
+        "keep_445": {
+          "sprite": 445,
+          "logo_layer": 749,
+          "name": "Enzo-Ferrari-logo",
+          "raw_alpha_at_samples": 255,
+          "actual_user_mask_channel": -2,
+          "mask_xyxy": [
+            806,
+            348,
+            1480,
+            529
+          ],
+          "checked": 121994,
+          "nonzero": 36229,
+          "mask_sha256": "c5a1e077e0b0bc53db2db9d51809351dee9f1eb1ad482f3e3def8b2abaa49993",
+          "mask_vs_source_alpha_mismatches": 0,
+          "logo_RGBA_changes": 0,
+          "uv_above": 455,
+          "protected_xyxy": [
+            1331,
+            528,
+            1342,
+            529
+          ],
+          "raw_y": 3567,
+          "alpha_1": 11,
+          "source_ci_prior_clean_final": "01010101",
+          "legacy_A81_plate_only": "00000000",
+          "blank_rows_before_text": 8,
+          "reason": "Only this disjoint 11px component of the Enzo mask falls into #445. The above row y527 is also blank. Preserve exclusively as logo, not an English text component."
+        },
+        "remove_467": {
+          "sprite": 467,
+          "text_layer": 798,
+          "name": "Tuned",
+          "shadow_xyxy": [
+            3340,
+            56,
+            3341,
+            67
+          ],
+          "raw_y_ascending": [
+            4029,
+            4040
+          ],
+          "alpha_in_readable_order": [
+            1,
+            1,
+            2,
+            2,
+            3,
+            3,
+            3,
+            2,
+            2,
+            1,
+            1
+          ],
+          "alpha_prev_column": [
+            5,
+            7,
+            9,
+            11,
+            12,
+            12,
+            12,
+            11,
+            9,
+            7,
+            5
+          ],
+          "direct_psd_alpha": 0,
+          "all_white_rgb": true,
+          "strictly_decreasing_each_row_x3330_to_3341": true,
+          "isolated_extended_roi": [
+            2960,
+            16,
+            3384,
+            176
+          ],
+          "component_px": 31092,
+          "seed_px": 11420,
+          "outside_coarse_roi_only": 11,
+          "inside_uv_other_components": 0,
+          "expanded_margin_separate_components": 2,
+          "expanded_margin_separate_pixels": 254,
+          "minimum_other_component_chebyshev_distance_px": 35,
+          "unowned_or_protected": 0,
+          "final_and_clean": "00000000",
+          "reason": "One physical connected component even on a 4-neighborhood in the UV. Every #798 glyph seed and the extra column fall in the same isolated 8-component even with an expanded margin; white halo tapers to zero on each row. The effect is inside the A81 source, core, allowance and actual PC UV, not an expansion of those masks."
+        }
+      },
+      "photometry": {
+        "native_sheet_crops": 36,
+        "native_RGB_max_error": 1,
+        "enlarged_3x_RGB_max_error": 1,
+        "duplicate_subpixel_phases_checked": 72,
+        "alpha_positive_debug_mismatch": 0,
+        "scale_sheet_dimensions_checked": 24
+      },
+      "checked_lines": [
+        {
+          "id": "Q095_b69d89272fa52a60",
+          "sprite": 445,
+          "legacy_index": 63,
+          "english": "Please stand by.",
+          "korean": "잠시 기다려 주세요.",
+          "verdict": "C1_STATIC_PASS",
+          "previous_reason": "QA_SOURCE_LINE_LAYOUT_UNVERIFIED",
+          "coarse_xyxy": [
+            0,
+            309,
+            1746,
+            916
+          ],
+          "xml_uv_xyxy": [
+            0,
+            528,
+            1544,
+            728
+          ],
+          "psd_layer": 778,
+          "psd_text_xyxy": [
+            171,
+            545,
+            1341,
+            680
+          ],
+          "psd_text_pixels": 56679,
+          "source_components": [
+            {
+              "bbox": [
+                1331,
+                528,
+                1342,
+                529
+              ],
+              "alpha_pixels": 11,
+              "seeds": 0
+            },
+            {
+              "bbox": [
+                159,
+                537,
+                672,
+                689
+              ],
+              "alpha_pixels": 61788,
+              "seeds": 25068
+            },
+            {
+              "bbox": [
+                672,
+                537,
+                1135,
+                689
+              ],
+              "alpha_pixels": 54190,
+              "seeds": 21278
+            },
+            {
+              "bbox": [
+                1119,
+                537,
+                1369,
+                714
+              ],
+              "alpha_pixels": 30460,
+              "seeds": 10333
+            }
+          ],
+          "legacy_source_xyxy": [
+            159,
+            528,
+            1369,
+            714
+          ],
+          "source_xyxy": [
+            159,
+            537,
+            1369,
+            714
+          ],
+          "source_alpha_pixels_erased": 146438,
+          "excluded_unseeded_px": 11,
+          "source_over_coarse_roi_px": 0,
+          "source_in_other_uv": 0,
+          "unapproved_change": 0,
+          "original_english_or_shadow_left": 0,
+          "clean_under_target_alpha_positive": 0,
+          "source_distinct_other_registered_overlaps": 0,
+          "donor": "Q095_b69d89272fa52a60_source_k.png",
+          "role": "A",
+          "donor_trim_xyxy": [
+            53,
+            235,
+            2064,
+            485
+          ],
+          "donor_alpha_gt0_component_sizes": [
+            130521,
+            90579,
+            142399
+          ],
+          "isolated_unseeded_alpha1_ignored": 743,
+          "kernel_first_pass": "vertical",
+          "uniform_destination_xyxy": [
+            169,
+            551,
+            1359,
+            699
+          ],
+          "rounding_aspect_relative_error": 0.00043,
+          "verified_alpha_samples": 176120,
+          "verified_rgb_pixel_triplets": 126790,
+          "donor_mismatches": 0,
+          "final_ink_xyxy": [
+            170,
+            552,
+            1359,
+            699
+          ],
+          "final_ink_px": 126790,
+          "source_margin_ltrb": [
+            11,
+            15,
+            10,
+            15
+          ],
+          "uv_margin_ltrb": [
+            170,
+            24,
+            185,
+            29
+          ],
+          "common_px": 110911,
+          "common_same_rgba_as_source_and_independent_donor": 21,
+          "scope_union_px": 162317,
+          "changed_vs_prior": 162296,
+          "clean_uv_sha256": "e1cb6214b1494b261a519aa965f8cf0ba118bce8f267cd6ebff3f077633e2dc1",
+          "final_uv_sha256": "7b0ac7a66b7d3ef53975e4067b836a109d1bc42d58287546ef369aee95d070c2",
+          "visual": "잠시 기다려 주세요. 한 줄. 띄어쓰기와 끝 마침표가 보이고 ㅁ·ㄷ·ㄹ 및 문장 중간 공백이 유지된다. 밝은 금색 경사체와 흰색·남색 테두리가 배경과 구분되고 원문 그림자는 남지 않았다. 원문보다 드롭 섀도가 약하지만 판독상 문제 없음."
+        },
+        {
+          "id": "Q095_13497d0995cb4553",
+          "sprite": 464,
+          "legacy_index": 82,
+          "english": "Manual",
+          "korean": "수동",
+          "verdict": "C1_STATIC_PASS",
+          "previous_reason": "QA_SOURCE_NOT_ISOLATED_ALPHA_TEXT",
+          "coarse_xyxy": [
+            2857,
+            217,
+            3294,
+            332
+          ],
+          "xml_uv_xyxy": [
+            2800,
+            208,
+            3352,
+            344
+          ],
+          "psd_layer": 789,
+          "psd_text_xyxy": [
+            2894,
+            237,
+            3257,
+            311
+          ],
+          "psd_text_pixels": 15012,
+          "source_components": [
+            {
+              "bbox": [
+                2876,
+                218,
+                3276,
+                330
+              ],
+              "alpha_pixels": 36825,
+              "seeds": 15012
+            }
+          ],
+          "legacy_source_xyxy": [
+            2876,
+            218,
+            3276,
+            330
+          ],
+          "source_xyxy": [
+            2876,
+            218,
+            3276,
+            330
+          ],
+          "source_alpha_pixels_erased": 36825,
+          "excluded_unseeded_px": 0,
+          "source_over_coarse_roi_px": 0,
+          "source_in_other_uv": 0,
+          "unapproved_change": 0,
+          "original_english_or_shadow_left": 0,
+          "clean_under_target_alpha_positive": 0,
+          "source_distinct_other_registered_overlaps": 0,
+          "donor": "Q095_13497d0995cb4553_source_k.png",
+          "role": "B",
+          "donor_trim_xyxy": [
+            536,
+            88,
+            1683,
+            635
+          ],
+          "donor_alpha_gt0_component_sizes": [
+            506502
+          ],
+          "isolated_unseeded_alpha1_ignored": 312,
+          "kernel_first_pass": "vertical",
+          "uniform_destination_xyxy": [
+            2965,
+            221,
+            3187,
+            327
+          ],
+          "rounding_aspect_relative_error": 0.001217,
+          "verified_alpha_samples": 23532,
+          "verified_rgb_pixel_triplets": 18796,
+          "donor_mismatches": 0,
+          "final_ink_xyxy": [
+            2966,
+            222,
+            3187,
+            326
+          ],
+          "final_ink_px": 18796,
+          "source_margin_ltrb": [
+            90,
+            4,
+            89,
+            4
+          ],
+          "uv_margin_ltrb": [
+            166,
+            14,
+            165,
+            18
+          ],
+          "common_px": 16369,
+          "common_same_rgba_as_source_and_independent_donor": 9,
+          "scope_union_px": 39252,
+          "changed_vs_prior": 39243,
+          "clean_uv_sha256": "2a1a4751460c2af021834a1d6f4d45d75367b9bb807614ecc18a600f11f6ff7f",
+          "final_uv_sha256": "b36edbed1da63afd6684c2c6ea23a1c9a7d2ea9d651afae37759ca5fb1255f61",
+          "visual": "수동. ㅅ·ㅜ, ㄷ·ㅗ·ㅇ의 획과 속공간이 읽히며 바깥 흰 테두리와 남색 경계가 유지된다. 영문 Manual 잔상·잘림·다른 표시와 간섭 없음."
+        },
+        {
+          "id": "Q095_4c3294f9e9264168",
+          "sprite": 467,
+          "legacy_index": 85,
+          "english": "Tuned",
+          "korean": "튜닝",
+          "verdict": "C1_STATIC_PASS",
+          "previous_reason": "QA_SOURCE_NOT_ISOLATED_ALPHA_TEXT",
+          "coarse_xyxy": [
+            2998,
+            38,
+            3340,
+            154
+          ],
+          "xml_uv_xyxy": [
+            2976,
+            40,
+            3368,
+            160
+          ],
+          "psd_layer": 798,
+          "psd_text_xyxy": [
+            3022,
+            60,
+            3322,
+            134
+          ],
+          "psd_text_pixels": 11420,
+          "source_components": [
+            {
+              "bbox": [
+                3003,
+                41,
+                3341,
+                153
+              ],
+              "alpha_pixels": 31092,
+              "seeds": 11420
+            }
+          ],
+          "legacy_source_xyxy": [
+            3003,
+            41,
+            3341,
+            153
+          ],
+          "source_xyxy": [
+            3003,
+            41,
+            3341,
+            153
+          ],
+          "source_alpha_pixels_erased": 31092,
+          "excluded_unseeded_px": 0,
+          "source_over_coarse_roi_px": 11,
+          "source_in_other_uv": 0,
+          "unapproved_change": 0,
+          "original_english_or_shadow_left": 0,
+          "clean_under_target_alpha_positive": 0,
+          "source_distinct_other_registered_overlaps": 0,
+          "donor": "Q095_4c3294f9e9264168_k.png",
+          "role": "A",
+          "donor_trim_xyxy": [
+            276,
+            1,
+            2020,
+            716
+          ],
+          "donor_alpha_gt0_component_sizes": [
+            1004204
+          ],
+          "isolated_unseeded_alpha1_ignored": 18,
+          "kernel_first_pass": "horizontal",
+          "uniform_destination_xyxy": [
+            3042,
+            44,
+            3301,
+            150
+          ],
+          "rounding_aspect_relative_error": 0.001736,
+          "verified_alpha_samples": 27454,
+          "verified_rgb_pixel_triplets": 22752,
+          "donor_mismatches": 0,
+          "final_ink_xyxy": [
+            3042,
+            44,
+            3301,
+            150
+          ],
+          "final_ink_px": 22752,
+          "source_margin_ltrb": [
+            39,
+            3,
+            40,
+            3
+          ],
+          "uv_margin_ltrb": [
+            66,
+            4,
+            67,
+            10
+          ],
+          "common_px": 19938,
+          "common_same_rgba_as_source_and_independent_donor": 12,
+          "scope_union_px": 33906,
+          "changed_vs_prior": 33894,
+          "clean_uv_sha256": "913b57b7584a03e2f922bafaec66d9d00d974c0fa6122e443d68b7a5f30cec37",
+          "final_uv_sha256": "9c544fd4586a31490e5815992484a3a64346421ed1f88c256d7c96484bce1eea",
+          "visual": "튜닝. ㅌ·ㅠ 및 닝의 받침 ㅇ이 식별된다. 수동보다 밝은 붉은 광택과 강한 검정 그림자는 원본 한글 PNG의 차이이며 글자가 잘리거나 영문 d가 비치지 않는다."
+        }
+      ],
+      "changed_alpha_pixels": 233720,
+      "changed_rgb_pixels": 217069,
+      "outside_union_raw_sha256": "c08ba46ac119852bc64de361949b9b9ea5aa6033dfcfd9e7a2cccf9c2cf8e538",
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Incremental Q095 COMMON PC TextureIndex 32, sprites #445, #464, #467 only. One replacement of prior SHA 6eaf209a, never a net new DDS. Not the A81 legacy flattened candidate; no new visual approval of older unrelated text, variants or modes.",
+      "physical_cells": 3,
+      "physical_new": 3,
+      "logical_new": 3,
+      "physical_repaired": 0,
+      "net_dds_additions": 0,
+      "protection_verdict": "C1_STATIC_PASS",
+      "ink_and_typography_verdict": "C1_STATIC_PASS",
+      "whole_atlas_verdict": "NOT_REQUESTED_UNRELATED_TEN_REGISTRATIONS_REMAIN_HOLD",
+      "remaining_registration_count": 10,
+      "runtime_validation": "UNTESTED",
+      "c3": "NOT_RUN",
+      "release_approved": false,
+      "note": "Verified A/B source PNGs numerically against all per-position target alpha values and the visible RGB triples: preserve 8-components containing alpha>=16, omit only disconnected alpha=1 noise, crop to component union, compare source samples with 3-lobe Lanczos weights, alpha weighting, Q16 clamping per axis and integer /257 export. No new bitmap or DDS written. The 42 source/target intersections with matching RGBA are independently predicted by donor samples and the CLEAN underneath is transparent. A81 plate is not a substitute for the scoped CLEAN: it erases the Enzo tail. Do not extend to small TA, 15-course, other variants or release based on this result.",
+      "protected_pixels": 16541741,
+      "changed_outside_prior": 0,
+      "changed_vs_prior": 235433,
+      "changed_vs_source": 789976,
+      "previous_opaque_restorations": 86585,
+      "prior_edits_protected": 554543,
+      "prior_edits_changed": 0,
+      "owned_source_ink": 214355,
+      "owned_final_ink": 168338,
+      "source_target_union": 235475,
+      "other_holds_retained": [
+        {
+          "id": "Q095_33ecaebcda7a82c7",
+          "english": "Real Player Only",
+          "xyxy": [
+            2322,
+            544,
+            2584,
+            693
+          ],
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q095_50e8901240df8ca5",
+          "english": "Manual Transmission",
+          "xyxy": [
+            1590,
+            548,
+            1854,
+            655
+          ],
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q095_588b6568a8de7c8f",
+          "english": "Automatic Transmission",
+          "xyxy": [
+            1948,
+            548,
+            2212,
+            657
+          ],
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q095_9f589bc61b1ec38c",
+          "english": "OutRun Mode",
+          "xyxy": [
+            464,
+            1244,
+            688,
+            1354
+          ],
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q095_7df6e5a93ccb7271",
+          "english": "Heart Attack Mode",
+          "xyxy": [
+            54,
+            1246,
+            248,
+            1407
+          ],
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q095_d1e36e6a4765a908",
+          "english": "Time Attack Mode",
+          "xyxy": [
+            838,
+            1246,
+            1034,
+            1407
+          ],
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q095_06d2b7de8ed3b74c",
+          "english": "Time Attack Mode 15 continuous course",
+          "xyxy": [
+            3490,
+            1670,
+            3775,
+            1857
+          ],
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q095_ba20bdfa91f818d6",
+          "english": "YES",
+          "xyxy": [
+            2742,
+            1726,
+            2988,
+            1838
+          ],
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q095_3f83420414b71418",
+          "english": "OutRun Mode 15 continuous course",
+          "xyxy": [
+            3685,
+            2120,
+            3970,
+            2330
+          ],
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q095_70955fb41be5a394",
+          "english": "RANDOM",
+          "xyxy": [
+            2060,
+            2328,
+            2670,
+            2589
+          ],
+          "changed_vs_prior": 0
+        }
+      ],
+      "independent_carryover": {
+        "source_vs_previous": 554543,
+        "source_vs_candidate": 789976,
+        "ci_vs_previous": 188607,
+        "ci_vs_candidate": 424040,
+        "previous_changes_touched": 0,
+        "previous_unique_changes_modified": 0,
+        "previous_ci_painted_regions_unchanged": 4,
+        "previous_no_xyxy": [
+          58,
+          3272,
+          531,
+          3600
+        ],
+        "previous_no_only_rgba_sha256": "b1097a8312e578c2bf2fb1872d24d134ac4ce6ea295ecaf33757129a45d873a1",
+        "previous_no_restored_opacity_px": 86585,
+        "previous_no_pixels_lost": 0,
+        "previous_large_time_attacks": [
+          {
+            "panel": [
+              1808,
+              3271,
+              2285,
+              3601
+            ],
+            "clock": [
+              2005,
+              3397,
+              2187,
+              3579
+            ],
+            "panel_sha256": "981b3c35d3234b4498ff921c376945c721a3063e2fb206edce834c1fee1e88aa",
+            "clock_rect_sha256": "0c4c7d30efe69b6d7a11f82020137bacf68c7bde51ecfab85a5237b605f253ee",
+            "changed_panel_or_clock_px": 0
+          },
+          {
+            "panel": [
+              1224,
+              3711,
+              1701,
+              4041
+            ],
+            "clock": [
+              1421,
+              3837,
+              1603,
+              4019
+            ],
+            "panel_sha256": "981b3c35d3234b4498ff921c376945c721a3063e2fb206edce834c1fee1e88aa",
+            "clock_rect_sha256": "0c4c7d30efe69b6d7a11f82020137bacf68c7bde51ecfab85a5237b605f253ee",
+            "changed_panel_or_clock_px": 0
+          }
+        ],
+        "other_xml_sprites_unchanged": 84,
+        "owned_source": 214355,
+        "target_ink": 168338,
+        "allowed_union": 235475,
+        "final_pixel_changes": 235433,
+        "total_protected": 16541741,
+        "outside_readable_rgba_sha256": "558be9bceab6e56f39cd2cc2adb277aed1bc1d4f52ac69626bc19b9d81df6ef3",
+        "protected_mismatch_count": 0,
+        "legacy_protected_touched": 0,
+        "legacy_allowance_violations": 0,
+        "source_candidate_raw_flipY_checked": true,
+        "all_four_dds_Pillow_vs_direct_header_decode": true,
+        "exact_sheets": [
+          "SOURCE",
+          "PRIOR",
+          "RAW",
+          "READABLE",
+          "LETTERING",
+          "CLEAN",
+          "SOURCE_OWNER",
+          "TARGET_OWNER",
+          "DELTA"
+        ],
+        "new_dds_raw_pixel_bytes_sha256": "4228231b40f5c1d2e2610c6793917ab7ad45e8dc2fc248d4ffd62e0301d2cc74",
+        "new_dds_readable_pixel_bytes_sha256": "c1515bef65ec19e5c09bb9cb0ff3892943dfb55074cbf06f43d177da108d44a4"
+      }
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}

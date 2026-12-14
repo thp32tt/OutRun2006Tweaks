@@ -1,0 +1,509 @@
+{
+  "schema": "Q095-selector-three-native-readback-v1",
+  "scope": "Producer audit only; not C1, C3 or runtime. Actual common texture index 32, not the mode name or a Keyboard/controller alias.",
+  "script_sha256": "18f2fedcc21c373208e3fa2e3f6913ecafc6e6376b28c8eac21ca6e8ae07721d",
+  "receipt_sha256": "ab3d15cc8b4b32645e0cd20b47fc35c1ae33f399b429649c274ca13956f2e2b8",
+  "producer_sha256": "2ce902fa76e8227a4376dd2fee9b4731d0d6b8a5f04f146ad611d9594744aa31",
+  "verification_finish_sha256": "5da9377bc55c604e578f24ed10489595557f94521b89835e018c21cb1b35cc73",
+  "source_sha256": "7b41a04e2b0736717dd0da4d82f9e18f3aac7c469a5738848c5cfa6bf28e15b5",
+  "CI_45530926148_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "exact_CI_nested_prior": true,
+  "CI_prior_sha256": "df2f05d0269cbb3f623f2c3d19cb396bbe832987876908c960404538e619475e",
+  "previous_C1_sha256": "b3765a18f73cd1953e3e340bb3b668573c1a27ed4b98d682bcb03954eb2e23fd",
+  "immediate_prior_sha256": "6eaf209a0083f178a2821919f5be0a0f176686d1b8b2457df7601d569524ef3c",
+  "candidate_sha256": "a2eabaf1b5bef859429f19faea269e2f8b0731c24d7065ead9c3c0ef111817c5",
+  "checked_qa_files": 39,
+  "registered": [
+    {
+      "idx": 63,
+      "sprite": 445,
+      "roi": "Q095_b69d89272fa52a60",
+      "owner": "A",
+      "registered": "잠시 기다려 주세요.",
+      "uv": [
+        0,
+        528,
+        1544,
+        728
+      ],
+      "actual_positive_alpha_bbox": [
+        159,
+        537,
+        1369,
+        714
+      ],
+      "final_positive_alpha_bbox": [
+        170,
+        552,
+        1359,
+        699
+      ],
+      "PSD_text_layer": 778,
+      "PSD_text_seeds": 56679,
+      "actual_components": 3,
+      "owned_source": 146438,
+      "CLEAN_owned_alpha_remaining": 0,
+      "coarse_extra_English_pixels": 0,
+      "preserved_foreign": 11,
+      "target": 126790,
+      "union": 162317,
+      "delta": 162296,
+      "PSD_bounded_raw_sha256": "96b82d1bd324b2a5bf1c347b330c3f014ebe3444d5531b921997d076089d65a0",
+      "K_input_clean_alpha1_disconnected_only": 743,
+      "new_target_in_unapproved": 0
+    },
+    {
+      "idx": 82,
+      "sprite": 464,
+      "roi": "Q095_13497d0995cb4553",
+      "owner": "B",
+      "registered": "수동",
+      "uv": [
+        2800,
+        208,
+        3352,
+        344
+      ],
+      "actual_positive_alpha_bbox": [
+        2876,
+        218,
+        3276,
+        330
+      ],
+      "final_positive_alpha_bbox": [
+        2966,
+        222,
+        3187,
+        326
+      ],
+      "PSD_text_layer": 789,
+      "PSD_text_seeds": 15012,
+      "actual_components": 1,
+      "owned_source": 36825,
+      "CLEAN_owned_alpha_remaining": 0,
+      "coarse_extra_English_pixels": 0,
+      "preserved_foreign": 0,
+      "target": 18796,
+      "union": 39252,
+      "delta": 39243,
+      "PSD_bounded_raw_sha256": "462ee7b7aa6b1c4167b2f5b1b1fc72f8ffbb927c5d29810e20adaaad8e2f2ae5",
+      "K_input_clean_alpha1_disconnected_only": 312,
+      "new_target_in_unapproved": 0
+    },
+    {
+      "idx": 85,
+      "sprite": 467,
+      "roi": "Q095_4c3294f9e9264168",
+      "owner": "A",
+      "registered": "튜닝",
+      "uv": [
+        2976,
+        40,
+        3368,
+        160
+      ],
+      "actual_positive_alpha_bbox": [
+        3003,
+        41,
+        3341,
+        153
+      ],
+      "final_positive_alpha_bbox": [
+        3042,
+        44,
+        3301,
+        150
+      ],
+      "PSD_text_layer": 798,
+      "PSD_text_seeds": 11420,
+      "actual_components": 1,
+      "owned_source": 31092,
+      "CLEAN_owned_alpha_remaining": 0,
+      "coarse_extra_English_pixels": 11,
+      "preserved_foreign": 0,
+      "target": 22752,
+      "union": 33906,
+      "delta": 33894,
+      "PSD_bounded_raw_sha256": "739bc1a71d9d5b781ad80000afad862dcc4b38e5739dfb36dfc60709271e0f90",
+      "K_input_clean_alpha1_disconnected_only": 18,
+      "new_target_in_unapproved": 0
+    }
+  ],
+  "held_unchanged_other_cells": [
+    {
+      "sprite": 385,
+      "uv": [
+        0,
+        3216,
+        584,
+        3656
+      ],
+      "prior_equals_final_sha256": "0bb38b58725d9dca4f8e0314d77705f178d73fe23313bc29003cdd5ae621c2b5"
+    },
+    {
+      "sprite": 386,
+      "uv": [
+        584,
+        3216,
+        1168,
+        3656
+      ],
+      "prior_equals_final_sha256": "6b22a959d59b5875440667c6dee1a57133bd8e37d3750297017135bbf74c1e5d"
+    },
+    {
+      "sprite": 387,
+      "uv": [
+        1168,
+        3216,
+        1752,
+        3656
+      ],
+      "prior_equals_final_sha256": "4372f6143ce898624b6b7f50efd1b68466286f903a5219c21dad6adac5e98f8d"
+    },
+    {
+      "sprite": 388,
+      "uv": [
+        1752,
+        3216,
+        2336,
+        3656
+      ],
+      "prior_equals_final_sha256": "bbf5eff676a89fa46b1176788829ebc0df8ad5cf5a956b5334f3e3d5d99f2678"
+    },
+    {
+      "sprite": 391,
+      "uv": [
+        1168,
+        3656,
+        1752,
+        4096
+      ],
+      "prior_equals_final_sha256": "bbf5eff676a89fa46b1176788829ebc0df8ad5cf5a956b5334f3e3d5d99f2678"
+    },
+    {
+      "sprite": 427,
+      "uv": [
+        3448,
+        1648,
+        3840,
+        1928
+      ],
+      "prior_equals_final_sha256": "b07c0f0e4d668f4ea876f00140a5f4ef63407d736eaa166868a24870d3ac969c"
+    },
+    {
+      "sprite": 428,
+      "uv": [
+        3640,
+        2072,
+        4032,
+        2352
+      ],
+      "prior_equals_final_sha256": "3ab45e1d8d545acab025132e9d3e23970b59908151a9b6418ec0e6cbc89f5b43"
+    },
+    {
+      "sprite": 429,
+      "uv": [
+        3640,
+        2496,
+        4032,
+        2776
+      ],
+      "prior_equals_final_sha256": "29d7386ccab18bc8013bde338a9f7e44b1ca2c1e19b840956e9ec5288495245a"
+    },
+    {
+      "sprite": 432,
+      "uv": [
+        784,
+        1224,
+        1176,
+        1504
+      ],
+      "prior_equals_final_sha256": "dd3cdbcb8acd640a8dc7e8082895b8a5fd0b22578356cfaf8d9556e087410db8"
+    }
+  ],
+  "all_87_XML_XY_UV_match_4x": true,
+  "Enzo_kept_11_hex": "01010101",
+  "Tuned_column_removed_11": true,
+  "witness_22_sha256": "9ddff87ac245a551d4a847b47df2c6249bbe978d73ee57efaa5f4e4ffe63dfb2",
+  "all_previous_554543_preserved": true,
+  "previous_86585_preserved": true,
+  "charged_owner_alpha": 214355,
+  "new_ink_alpha": 168338,
+  "union": 235475,
+  "exact_changed": 235433,
+  "outside_unchanged": 16541741,
+  "outside_changed": 0,
+  "QA_sheets_at_100_75_50_25_rows_above_5_channels": {
+    "STANDBY_BLACK": [
+      [
+        96124,
+        96124,
+        0,
+        121155
+      ],
+      [
+        54599,
+        54599,
+        0,
+        68478
+      ],
+      [
+        24421,
+        24421,
+        0,
+        30652
+      ],
+      [
+        6368,
+        6368,
+        0,
+        7929
+      ]
+    ],
+    "GEARS_BLACK": [
+      [
+        65989,
+        65989,
+        0,
+        36985
+      ],
+      [
+        37090,
+        37090,
+        0,
+        20816
+      ],
+      [
+        16475,
+        16475,
+        0,
+        9339
+      ],
+      [
+        4112,
+        4112,
+        0,
+        2363
+      ]
+    ],
+    "STANDBY_GRAY": [
+      [
+        130924,
+        130924,
+        0,
+        121123
+      ],
+      [
+        74521,
+        74521,
+        0,
+        68704
+      ],
+      [
+        33222,
+        33222,
+        0,
+        31168
+      ],
+      [
+        8497,
+        8497,
+        0,
+        8320
+      ]
+    ],
+    "GEARS_GRAY": [
+      [
+        64878,
+        64878,
+        0,
+        38648
+      ],
+      [
+        36434,
+        36434,
+        0,
+        21940
+      ],
+      [
+        16189,
+        16189,
+        0,
+        9936
+      ],
+      [
+        4054,
+        4054,
+        0,
+        2626
+      ]
+    ],
+    "STANDBY_WHITE": [
+      [
+        119284,
+        119284,
+        0,
+        114181
+      ],
+      [
+        69672,
+        69672,
+        0,
+        64580
+      ],
+      [
+        31776,
+        31776,
+        0,
+        29220
+      ],
+      [
+        8543,
+        8543,
+        0,
+        8082
+      ]
+    ],
+    "GEARS_WHITE": [
+      [
+        45128,
+        45128,
+        0,
+        35491
+      ],
+      [
+        25893,
+        25893,
+        0,
+        20711
+      ],
+      [
+        11655,
+        11655,
+        0,
+        9262
+      ],
+      [
+        3066,
+        3066,
+        0,
+        2519
+      ]
+    ]
+  },
+  "visual_gate": "Checked cropped sheets match all four rows, region and prescribed dimensions. Corrected preview only after failed GEARS crop setup. Only one saved DDS, not republished.",
+  "hold_15cc": {
+    "scope": "No intervention. 255 of 256 opaque gray values had direct unoccluded samples on the dark plates. Two gray-183 points remain ambiguous in red. Never substitute an adjacent shade.",
+    "unique_keys": 497,
+    "unknown_opaque_gray": 183,
+    "known_adjacent_182": [
+      100,
+      99,
+      99
+    ],
+    "known_adjacent_184": [
+      101,
+      99,
+      99
+    ],
+    "dark_panel_evidence": [
+      {
+        "sprite": 386,
+        "derived_small_sprite": 427,
+        "psd_main_text": 154,
+        "psd_main_icon": 149,
+        "nested_psb_offset": 55687292,
+        "small_PSD_layer": 267,
+        "small_transform_PLld": [
+          3431.5116000000003,
+          1625.9060010910034,
+          3856.4884,
+          1625.9060010910034,
+          3856.4884,
+          1946.0939989089966,
+          3431.5116000000003,
+          1946.0939989089966
+        ],
+        "nested_and_large_text_icon_all_channels_match": true,
+        "missing_gray_183_at": [
+          886,
+          3460
+        ],
+        "visible_preexisting_RGBA": [
+          42,
+          41,
+          41,
+          255
+        ],
+        "untouched": true
+      },
+      {
+        "sprite": 387,
+        "derived_small_sprite": 428,
+        "psd_main_text": 140,
+        "psd_main_icon": 135,
+        "nested_psb_offset": 59748544,
+        "small_PSD_layer": 262,
+        "small_transform_PLld": [
+          3623.5116000000003,
+          2049.9060010910034,
+          4048.4884,
+          2049.9060010910034,
+          4048.4884,
+          2370.0939989089966,
+          3623.5116000000003,
+          2370.0939989089966
+        ],
+        "nested_and_large_text_icon_all_channels_match": true,
+        "missing_gray_183_at": [
+          1427,
+          3435
+        ],
+        "visible_preexisting_RGBA": [
+          215,
+          213,
+          213,
+          255
+        ],
+        "untouched": true
+      }
+    ],
+    "v01_git_blob": "22856a7bac060583c1a48b1df582b9dac4c65e3d",
+    "v01_clock_circle_bbox": [
+      836,
+      3402,
+      1010,
+      3576
+    ],
+    "v02_clock_bbox": [
+      837,
+      3397,
+      1019,
+      3579
+    ],
+    "v01_car_bbox": [
+      1330,
+      3417,
+      1606,
+      3579
+    ],
+    "v02_car_bbox": [
+      1330,
+      3415,
+      1603,
+      3575
+    ],
+    "reject_v01_geometry": true
+  },
+  "hold_small_time_attack": {
+    "sprite": 432,
+    "psd_main_layer": 282,
+    "nested_psb_offset": 58245914,
+    "reason": "Only merged, transformed small output. The native small text/clock seam was not demonstrated pixel-exactly with no text. No resized mask substitution."
+  },
+  "original_files_preserved": true,
+  "package_written": false,
+  "remote_writes": 0,
+  "runtime": "UNTESTED",
+  "release": false
+}
