@@ -107,6 +107,7 @@ struct Seen {
 };
 struct Trace {
     GpuOwner& owner; IDirect3DDevice9& d; std::uint64_t gen; bool skin; float viewX, viewZ; Seen seen{};bool selected4K=false,embeddedPaint=false;
+    float speedDegrees=0,rpmDegrees=0;
     bool active(){return owner.CandidateResourceCurrent(&d,FerrariModelSlot::GenericId,17,gen,9);}
     IsolatedEyeRaster raster(){return {this,[](void* x)noexcept{return static_cast<Trace*>(x)->active();},
         [](void* x)noexcept{return static_cast<Trace*>(x)->active();},
@@ -173,6 +174,13 @@ struct Trace {
                 if(world.m[0][1]!=0){
                     assert(bmask==8||bmask==16);
                     s.dials|=bmask==8?DashboardSpeedNeedleBit:DashboardRpmNeedleBit;
+                    if(self.speedDegrees){
+                        // Independent row-vector oracle: both pivots point down
+                        // car -Z in this fixture. Observe the actual draw matrix.
+                        const float a=(bmask==8?self.speedDegrees:self.rpmDegrees)*.01745329252f;
+                        assert(std::abs(world.m[0][0]-std::cos(a))<2e-5f);
+                        assert(std::abs(world.m[0][1]+std::sin(a))<2e-5f);
+                    }
                 }
                 if(bmask&((1u<<6)|(1u<<7)|(1u<<8)|(1u<<9))) {
                     // Chassis must not inherit any moving gauge transform.
@@ -320,7 +328,7 @@ void run() {
         assert(m.meshes.size()==18u&&m.dashboardBindings.size()==2u);
     }
     auto submit=[&](bool skin,bool gear,const Shape& body,bool selected4K=false,bool embeddedPaint=false,
-                    unsigned live=DashboardBothNeedles){
+                    unsigned live=DashboardBothNeedles,bool repaired=false){
         native=skin?15:0;
         const auto beforeBytes=fs::file_size(panel);
         selectedSkin=skin?L"Test Red":nullptr;
@@ -357,6 +365,35 @@ void run() {
             }
             t.seen.full();assert(t.seen.tri==274&&t.seen.dials==live&&t.seen.gear==unsigned(gear));
             ++passes;calls+=t.seen.calls;
+        }
+        if(repaired){
+            struct Sample {float speed;unsigned rpm;float speedDeg,rpmDeg;};
+            const Sample points[]={{0,0,10,20},{50,1500,25,35},{100,3000,40,50},
+                                   {150,5250,70,95},{200,7500,100,140},{500,15000,100,140}};
+            unsigned frames=0;
+            for(auto v:points){
+                auto sample=SanitizeDashboardTelemetry(v.speed,v.rpm,4);
+                assert(owner.Kn5DashboardReady(sample));
+                for(float eye:{0.f,-.032f,.032f}){
+                    Trace t{owner,d,gen,skin,eye,0};t.speedDegrees=v.speedDeg;t.rpmDegrees=v.rpmDeg;
+                    auto raster=t.raster();raster.desktop=eye==0.f;
+                    D3DMATRIX w{},view{},proj{};for(int i=0;i<4;++i)w.m[i][i]=view.m[i][i]=proj.m[i][i]=1.f;
+                    w.m[3][1]=lift;view.m[3][0]=eye;proj.m[2][3]=-1;
+                    auto submitPass=[&](IsolatedMeshPass phase){
+                        auto draw=owner.DrawNativeScene(&d,w,view,proj,sample,0,30+frames,raster.desktop?0:70+frames,0,&raster,phase);
+                        assert(draw.isolatedEyeComplete&&draw.receipt.stateRestored&&!draw.receipt.stateMayBeDirty&&before.Same(d.p));
+                    };
+                    if(raster.desktop){
+                        assert(owner.PrepareManagedMono(&d,AcMenuVariant(native),lift));
+                        submitPass(IsolatedMeshPass::All);
+                    }else{
+                        submitPass(IsolatedMeshPass::OpaqueOnly);submitPass(IsolatedMeshPass::GlassOnly);
+                    }
+                    t.seen.full();assert(t.seen.dials==DashboardBothNeedles&&t.seen.tri==274&&t.seen.gear==unsigned(gear));
+                }
+                ++frames;
+            }
+            assert(frames==6&&reads==1);
         }
         owner.OnDeviceReset();for(auto& r:d.staged)assert(!r.refs&&!r.locked);
         assert(fs::file_size(panel)==beforeBytes);
@@ -427,6 +464,11 @@ void run() {
     std::ofstream(analog)<<sample.analog;
     submit(false,false,sample);
     assert(passes==102u);
+    std::ofstream(analog)<<"[SPEED_INDICATOR]\nLUT=(200=100|0=10|100=40|100=40)\n[RPM_INDICATOR]\nLUT=Dial.lut\n";
+    std::ofstream(dir/"data"/"Dial.lut")<<"3000|50\n3000|50\n7500|140\n0|20\n";
+    for(bool tuned:{false,true})submit(tuned,tuned,sample,false,false,DashboardBothNeedles,true);
+    assert(passes==114u);
+    std::cout<<"AC_LIVE_DIAL_MATRIX_PASS 12 mono+24 stereo eye draws; 72 actual dial matrices, 17 body tags, endpoints and interpolation\n";
     std::cout<<"AC_STATIC_GAUGE_SUBMISSION_PASS 18 degraded + 6 live views; telemetry, gear and body gates preserved\n";
     std::cout<<"AC_PNG_CABIN_SUBMISSION_PASS 2 cars, 12 views, HR both orders, PNG paint, dials, gear, state restore\n";
     std::cout<<"AC_LARGE_KN5_SUBMISSION_PASS 3 full cars, 18 mock views, 96 mesh calls, "

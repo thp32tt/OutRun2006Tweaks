@@ -625,6 +625,10 @@ class GpuOwner final {
             const auto mask=managerDials_.staticMask;
             if(mask)OutRunVR::AcDebug::Load(mask==DashboardBothNeedles?"GAUGE_STATIC_BOTH":
                 mask==DashboardSpeedNeedleBit?"GAUGE_STATIC_SPEED":"GAUGE_STATIC_RPM","KN5_GAUGE_CURVE");
+            for(unsigned dial=0;dial<2;++dial){
+                const auto& note=managerDials_.notes[dial];
+                if(note[0])OutRunVR::AcDebug::Load(dial?"GAUGE_RPM":"GAUGE_SPEED",note.data());
+            }
             const auto& info=result.images;
             OutRunVR::AcDebug::Images(info.skinRequested,info.references,info.skinMatches,info.embeddedPng);
         }

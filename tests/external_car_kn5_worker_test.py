@@ -62,6 +62,7 @@ static const auto caller=std::this_thread::get_id();
 // loader's status, error and thread, including its no-retry behavior.
 namespace OutRunVR::AcDebug {
     static std::string stage,detail,staticGauges;
+    static std::array<std::string,2> curveNote{};
     static unsigned calls=0;
     static bool skinRequested=false;
     static unsigned references=0,hits=0,embeddedPng=0,imageEvents=0;
@@ -72,7 +73,11 @@ namespace OutRunVR::AcDebug {
     inline void Load(const char* status,const char* message){
         assert(std::this_thread::get_id()==caller && status && message);
         stage=status;detail=message;++calls;
-        if(stage=="REQUEST")staticGauges.clear();
+        if(stage=="REQUEST"){staticGauges.clear();curveNote={};}
+        if(stage=="GAUGE_SPEED"||stage=="GAUGE_RPM"){
+            auto& note=curveNote[stage=="GAUGE_RPM"];
+            assert(note.empty()&&detail.size()<=96);note=detail;
+        }
         if(detail=="KN5_GAUGE_CURVE"&&stage!="CPU_FAILED"){
             assert(staticGauges.empty());staticGauges=stage;
         }
@@ -341,12 +346,59 @@ int main(int argc,char** argv){
         assert(why=="KN5_GAUGE_CURVE"&&rejected.meshes.empty());
         assert(!ParseExternalKn5Stream(strict,rejected,why,files));
         assert(why=="KN5_GAUGE_CURVE"&&rejected.meshes.empty());
+        {
+            // The same unambiguous input map in two encodings. An explicit
+            // LUT overrides STEP; preserve negative/counterclockwise motion.
+            std::ofstream(analog)<<"[SPEED_INDICATOR]\nLUT=(100=40|0=10|200=100|100=40)\nSTEP=20\n"
+                                 <<"[RPM_INDICATOR]\nLUT=Dial.lut\n";
+            std::ofstream(mapped/"data"/"Dial.lut")<<"0|0\n3000|-30\n3000|-30\n7000|-90\n";
+            Owner canonical;canonical.check(true,true);
+            const auto& d=canonical.cpu_.dashboardBindings;
+            assert(DashboardNeedleMask(d.data(),d.size())==DashboardBothNeedles);
+            assert(reads==1&&bodyBytesRead==before&&OutRunVR::AcDebug::staticGauges.empty());
+            const auto& notes=OutRunVR::AcDebug::curveNote;
+            assert(notes[0].find("INLINE_SORT_DEDUP_n4_k3")!=std::string::npos);
+            assert(notes[1].find("FILE_DEDUP_n4_k3")!=std::string::npos);
+            for(const auto& dial:d){
+                bool speed=dial.kind==DashboardKind::SpeedNeedle;
+                for(unsigned i=0;i<=8000;i+=10){
+                    const float x=speed?i/20.f:float(i);
+                    const auto sample=SanitizeDashboardTelemetry(i/20.f,i,0);
+                    const float degrees=speed?(x<=100?10+.3f*x:x<200?40+.6f*(x-100):100):
+                        (x<=3000?-.01f*x:x<7000?-30-.015f*(x-3000):-90);
+                    assert(std::abs(DashboardAngle(dial,sample)-degrees*.01745329252f)<2e-6f);
+                }
+            }
+            std::ofstream(analog)<<"[SPEED_INDICATOR]\nLUT=Dial.lut\n[RPM_INDICATOR]\nSTEP=0.03\n";
+            for(bool exact:{true,false}){
+                std::ofstream lut(mapped/"data"/"Dial.lut");
+                for(int i=0;i<=400;++i)lut<<i<<"|"<<(exact?i*.5f:float(i%2))<<"\n";
+                lut.close();
+                Owner dense;dense.check(true,true);
+                if(exact){
+                    assert(notes[0].find("FILE_PACK_n401_k2")!=std::string::npos);
+                    const auto& speed=dense.cpu_.dashboardBindings.at(0);
+                    assert(speed.kind==DashboardKind::SpeedNeedle&&speed.kn5Curve.size()==2);
+                    for(int k=0;k<=1000;++k)
+                        assert(std::abs(DashboardAngle(speed,SanitizeDashboardTelemetry(.5f*k,0,0))-
+                            .25f*(std::min)(800,k)*.01745329252f)<2e-6f);
+                }else assert(notes[0].find("FILE_LIMIT_n401_k0")!=std::string::npos);
+            }
+            std::ofstream(analog)<<"[SPEED_INDICATOR]\nLUT=(0=0|100001=10)\n[RPM_INDICATOR]\nSTEP=.15\n";
+            Owner bounds;bounds.check(true,true);
+            assert(OutRunVR::AcDebug::staticGauges=="GAUGE_STATIC_BOTH");
+            assert(notes[0].find("INLINE_INPUT_n2_k0_x0_")!=std::string::npos);
+            assert(notes[1].find("STEP_ANGLE_n2_k0_x0_20000_deg0_3000")!=std::string::npos);
+            std::ofstream(analog)<<curve;
+            std::cout<<"AC_LIVE_DIAL_CURVE_PASS 1602 signed table and 1001 dense-table samples, 401 non-collinear refused\n";
+        }
         auto start=std::chrono::steady_clock::now();
         Owner degraded;degraded.check(true,true);
         const auto us=std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now()-start).count();
         assert(reads==1&&bodyBytesRead==before&&degraded.cpu_.acVisual);
         assert(OutRunVR::AcDebug::staticGauges=="GAUGE_STATIC_SPEED");
+        assert(OutRunVR::AcDebug::curveNote[0].find("INLINE_CONFLICT_n3_k0")!=std::string::npos);
         const auto& bound=degraded.cpu_.dashboardBindings;
         assert(DashboardNeedleMask(bound.data(),bound.size())==DashboardRpmNeedleBit);
         std::cout<<"AC_MANAGED_GAUGE_PASS size="<<fs::file_size(large)<<" rangeBytes="<<before

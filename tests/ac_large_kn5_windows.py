@@ -62,6 +62,9 @@ int main(int argc,char** argv) try {
         fs::create_directories(car/"data");
         TestCar::Shape shape(selected?6:5,true,!selected);
         if(!selected)embedded(shape,3,samplePng()); // v5: dual cabin and embedded detail after 128 MiB
+        // v5 remains a clean control. v6 uses two recoverable manager LUTs.
+        if(selected)shape.analog="[SPEED_INDICATOR]\nLUT=(200=100|0=10|100=40|100=40)\n"
+                                 "[RPM_INDICATOR]\nLUT=(0=20|3000=50|3000=50|7500=140)\n";
         std::ofstream(car/"data"/"analog_instruments.ini",std::ios::binary)<<shape.analog;
         const auto bytes=selected?TestCar::saveSelected4K(expected,shape):TestCar::saveLarge(expected,shape);
         assert(bytes>134217728u);
@@ -92,7 +95,8 @@ int main(int argc,char** argv) try {
     assert(input.Source().length==fs::file_size(body));
     Kn5TextureOverride visual;Model model;
     Kn5VisualImages images{};images.decodePng=&Kn5Skin::DecodePng;
-    const bool ok=ParseExternalKn5Stream(input.Source(),model,error,config,&visual,&images);
+    Kn5Gauges::ManagerDials dials;
+    const bool ok=ParseExternalKn5Stream(input.Source(),model,error,config,&visual,&images,&dials);
     if(negative){
         assert(!ok&&model.meshes.empty()&&model.textures.empty());
         assert(error==(flag=="--trailing"?"KN5_TRAILING_DATA":"KN5_TRUNCATED"));
@@ -101,6 +105,15 @@ int main(int argc,char** argv) try {
     if(!ok)throw std::runtime_error(error);
     assert(model.acVisual&&model.dashboardEnabled&&model.meshes.size()==17u);
     assert(images.references==5u&&!images.skinMatches);
+    assert(!dials.staticMask&&DashboardNeedleMask(model.dashboardBindings.data(),model.dashboardBindings.size())==DashboardBothNeedles);
+    if(!images.embeddedPng){
+        assert(dials.notes[0][0]&&dials.notes[1][0]&&model.dashboardBindings.size()==2u);
+        const auto sample=SanitizeDashboardTelemetry(150.f,5250,4);
+        for(const auto& dial:model.dashboardBindings){
+            const float degrees=dial.kind==DashboardKind::SpeedNeedle?70.f:95.f;
+            assert(std::abs(DashboardAngle(dial,sample)-degrees*.01745329252f)<2e-6f);
+        }
+    }else assert(!dials.notes[0][0]&&!dials.notes[1][0]);
     if(images.embeddedPng){
         const auto& material=model.acMaterials.at(model.meshes.at(0).material);
         const auto& png=model.textures.at(material.detail);

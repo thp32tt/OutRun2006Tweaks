@@ -3,7 +3,9 @@
 // worker. Format reference: open-ac 526d966, formats/ac/instruments.cpp,
 // formats/ac/ac_text.cpp and app/drive.cpp. MIT notice: external_car_kn5.hpp.
 #include "external_car_kn5_gear.hpp"
+#include <algorithm>
 #include <charconv>
+#include <cstdio>
 #include <map>
 #include <string_view>
 #include <system_error>
@@ -118,8 +120,10 @@ inline bool SafeName(const std::string& leaf,View ext) {
 
 // A manager may keep an authored needle mesh at rest if its calibration
 // curve is unsupported. These bits are NOT telemetry or binding coverage.
+using CurveNote=std::array<char,97>;
 struct ManagerDials {
     unsigned staticMask=0;
+    std::array<CurveNote,2> notes{};
     bool accepts(unsigned live) const noexcept {
         return !(live&staticMask) && (live|staticMask)==DashboardBothNeedles;
     }
@@ -128,9 +132,78 @@ struct ManagerDials {
 struct Needle {
     std::string name;
     DashboardBinding binding;
+    CurveNote note{};
     bool matched=false,staticCurve=false;
     unsigned count=0;
 };
+struct CurvePoint {float input;double degrees;};
+
+// Remove a point only when its authored angle lies EXACTLY on the segment.
+// Use a dyadic grid, never an epsilon: with |x| <= 100000, |degrees| <= 1440
+// the worst product is 200000 * 2880 * 2^32 < INT64_MAX. Non-grid values
+// stay in the table. Downsampling by stride would lose dial calibration.
+inline bool Straight(const CurvePoint& a,const CurvePoint& b,const CurvePoint& c) noexcept {
+    auto scale=[](double x){return x*65536.;};
+    for(const auto& p:{a,b,c})
+        if(std::trunc(scale(p.input))!=scale(p.input)||
+           std::trunc(scale(p.degrees))!=scale(p.degrees))return false;
+    auto delta=[&](double x,double y){return static_cast<std::int64_t>(scale(x)-scale(y));};
+    return delta(b.input,a.input)*delta(c.degrees,a.degrees)==
+           delta(c.input,a.input)*delta(b.degrees,a.degrees);
+}
+
+// Only the manager calls this for an otherwise rejected curve. The source
+// is already bounded by Lines (4 KiB per line / 16 KiB external LUT).
+// gro-ove/actools e5e5c94, LutDataFile.Stringify(): order rows by X.
+// Require one authored Y per X. Never choose by row order or STEP.
+inline bool RecoverCurve(std::vector<CurvePoint>& points,const char* source,
+                         float maxValue,CurveNote& note) {
+    Check(!points.empty(),"KN5_GAUGE_INERT_CURVE");
+    const unsigned rows=static_cast<unsigned>(points.size());
+    auto low=points.front(),high=low;
+    for(const auto& p:points){
+        low.input=(std::min)(p.input,low.input);high.input=(std::max)(p.input,high.input);
+        low.degrees=(std::min)(p.degrees,low.degrees);high.degrees=(std::max)(p.degrees,high.degrees);
+    }
+    auto report=[&](const char* reason,bool live=false){
+        // No car, file or object names, only counts, extrema and fixed labels.
+        std::snprintf(note.data(),note.size(),"%s_%s_n%u_k%u_x%.5g_%.5g_deg%.5g_%.5g",
+            source,reason,rows,live?static_cast<unsigned>(points.size()):0u,
+            double(low.input),double(high.input),low.degrees,high.degrees);
+        return live;
+    };
+    if(low.input< -100000.f || high.input>100000.f)return report("INPUT");
+    if(low.degrees< -1440. || high.degrees>1440.)return report("ANGLE");
+    const auto less=[](const CurvePoint& a,const CurvePoint& b){return a.input<b.input;};
+    const bool sort=!std::is_sorted(points.begin(),points.end(),less);
+    if(sort)std::sort(points.begin(),points.end(),less);
+    std::size_t kept=0;
+    for(const auto p:points){
+        if(kept && points[kept-1].input==p.input){
+            if(points[kept-1].degrees!=p.degrees)return report("CONFLICT");
+        }else points[kept++]=p;
+    }
+    const bool dedup=kept<points.size();
+    points.resize(kept);
+    const bool pack=kept>256;
+    if(pack){
+        kept=0;
+        for(const auto p:points){
+            while(kept>=2 && Straight(points[kept-2],points[kept-1],p))--kept;
+            points[kept++]=p;
+        }
+        if(kept>256)return report("LIMIT");
+        points.resize(kept);
+    }
+    bool moves=false;
+    for(std::size_t i=1;i<points.size();++i){
+        const auto& a=points[i-1];const auto& b=points[i];
+        if(a.input<maxValue && b.input>0.f &&
+           float(a.degrees*.017453292519943295)!=float(b.degrees*.017453292519943295))moves=true;
+    }
+    if(!moves)return report("INERT");
+    return report(pack?"PACK":sort?(dedup?"SORT_DEDUP":"SORT"):"DEDUP",true);
+}
 inline Needle ReadNeedle(const Ini& ini,const Kn5DataFiles& files,bool speed,
                          bool allowStaticCurve=false) {
     const auto it=ini.find(speed?"speed_indicator":"rpm_indicator");
@@ -143,17 +216,15 @@ inline Needle ReadNeedle(const Ini& ini,const Kn5DataFiles& files,bool speed,
     auto& b=n.binding;
     b.kind=speed?DashboardKind::SpeedNeedle:DashboardKind::RpmNeedle;
     const float maxValue=speed?500.f:20000.f; // same bounds as DashboardTelemetry
+    std::vector<CurvePoint> points;
+    bool repair=false;
     const auto add=[&](float input,double degrees){
-        if(n.staticCurve)return; // still parse all numbers, delimiters and file bounds
-        const bool supported=b.kn5Curve.size()<256 && std::abs(input)<=100000.f &&
-            std::abs(degrees)<=1440.0 && (b.kn5Curve.empty() || input>b.kn5Curve.back()[0]);
-        if(!supported) {
+        if(points.size()>=256 || std::abs(input)>100000.f || std::abs(degrees)>1440. ||
+           (!points.empty() && input<=points.back().input)){
             Check(allowStaticCurve,"KN5_GAUGE_CURVE");
-            n.staticCurve=true;
-            b.kn5Curve.clear(); // never use a partial curve or synthesize motion
-            return;
+            repair=true;
         }
-        b.kn5Curve.push_back({input,static_cast<float>(degrees*0.017453292519943295)});
+        points.push_back({input,degrees});
     };
     const auto pair=[&](View line,char sep){
         const auto p=line.find(sep);
@@ -182,7 +253,11 @@ inline Needle ReadNeedle(const Ini& ini,const Kn5DataFiles& files,bool speed,
         Check(src!=files.end(),"KN5_GAUGE_LUT_MISSING");
         Lines(src->second,16384,[&](View line){pair(line,'|');});
     }
-    if(n.staticCurve)return n;
+    if(repair && !RecoverCurve(points,lut.empty()?"STEP":lut.front()=='('?"INLINE":"FILE",maxValue,n.note)){
+        n.staticCurve=true;
+        return n;
+    }
+    for(const auto& p:points)b.kn5Curve.push_back({p.input,static_cast<float>(p.degrees*.017453292519943295)});
     bool moves=false;
     for(std::size_t j=1;j<b.kn5Curve.size();++j) {
         const auto& p=b.kn5Curve[j-1];
@@ -236,7 +311,8 @@ public:
 
     ManagerDials managerDials() const noexcept {
         return {(needles[0].staticCurve?DashboardSpeedNeedleBit:0u) |
-                (needles[1].staticCurve?DashboardRpmNeedleBit:0u)};
+                (needles[1].staticCurve?DashboardRpmNeedleBit:0u),
+                {needles[0].note,needles[1].note}};
     }
 
     // Called on active nodes only. ARROW_* is an actual transform: all its
