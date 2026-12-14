@@ -1,0 +1,21 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "3d2620cbe3f63a5eb6a867c9fb62bf0ec829a848",
+  "queue": "Q097",
+  "sprite": 254,
+  "label_ko": "자동",
+  "candidate_sha256": "f09fb59946226b9c29bf845021bcd60e2f3fbeb6a01f6ebcab4679841cc7d278",
+  "c1_receipt_sha256": "f5fbd8ea9f4614e8c77257beedec93c72559ace7e0150bded221d573ba3b48a9",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "PC #254 only; 100%, 75%, 50% and 25% diagnostic renders.",
+  "changed_pixels": 50006,
+  "preserved_neighbor_uvs": 35,
+  "preserved_existing_pixels": 188093,
+  "inherited_other_protected_differences": 139788,
+  "foreground_style": "HOLD_STYLE",
+  "filtering": "HOLD_RUNTIME_FILTER",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
