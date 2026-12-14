@@ -37,10 +37,10 @@ inline bool attempted=false;
 inline ULONGLONG epoch=0;
 inline Policy::Budget channels[Count]{};
 
-inline const char* Field(const wchar_t* key,char (&out)[97]) noexcept {
+inline const char* Field(const wchar_t* key,char (&out)[97],bool skin=false) noexcept {
     wchar_t value[97]{};
     const DWORD n=GetEnvironmentVariableW(key,value,97);
-    return n>=97?"INVALID":Policy::Leaf(out,value);
+    return n>=97?"INVALID":Policy::Leaf(out,value,skin);
 }
 inline HANDLE Open() noexcept {
     wchar_t path[1024]{};
@@ -130,7 +130,7 @@ inline void Begin(bool vr) noexcept {
         "event=begin build=%s route=%s requested=%s car=%s slot=%s skin=%s allViews=%s kn5=%s pid=%lu\r\n",
         build,vr?"VR":"2D",Field(L"OUTRUN_AC_MODE",mode),
         Field(L"OUTRUN_VR_ASSETTO_KN5_CAR",car),Field(L"OUTRUN_VR_ASSETTO_KN5_SLOT",slot),
-        Field(L"OUTRUN_VR_ASSETTO_KN5_SKIN",skin),Field(L"OUTRUN_AC_ALL_VIEWS",all),
+        Field(L"OUTRUN_VR_ASSETTO_KN5_SKIN",skin,true),Field(L"OUTRUN_AC_ALL_VIEWS",all),
         Field(L"OUTRUN_VR_ASSETTO_KN5_TEST",kn5),GetCurrentProcessId());
     Write(row,n);
 }

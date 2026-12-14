@@ -27,14 +27,25 @@ int main() {
     assert(separate.Admit(1,0)); // device errors are independent of draw budget
     char out[97]{};
     assert(!std::strcmp(Leaf(out,L"car_22-A"),"car_22-A"));
+    assert(!std::strcmp(Leaf(out,L"Red. 01"),"INVALID")); // other fields stay strict
+    assert(!std::strcmp(Leaf(out,L"Red. 01",true),"Red.+01"));
+    assert(!std::strcmp(Leaf(out,L"01 - red",true),"01+-+red"));
+    assert(!std::strcmp(Leaf(out,L"a.b",true),"a.b"));
+    assert(!std::strcmp(Leaf(out,L"",true),"NONE"));
+    const wchar_t* badSkins[]={L"../red",L"red\\blue",L"private:secret",L"red\nslot=3",
+        L"red+white",L".red",L"red.",L" red",L"red ",L"bad\tname",L"red=1"};
+    for(const auto* skin:badSkins)assert(!std::strcmp(Leaf(out,skin,true),"INVALID"));
     assert(!std::strcmp(Leaf(out,L"I:\\Users\\secret"),"INVALID"));
     assert(!std::strcmp(Leaf(out,L"bad\nrow"),"INVALID"));
     assert(!std::strcmp(Leaf(out,L""),"NONE"));
     wchar_t longName[98]{};
     for (int i=0;i<97;++i) longName[i]=L'x';
     assert(!std::strcmp(Leaf(out,longName),"INVALID"));
+    assert(!std::strcmp(Leaf(out,longName,true),"INVALID"));
     longName[96]=0;
     assert(std::strlen(Leaf(out,longName))==96);
+    longName[94]=L' ';
+    assert(std::strlen(Leaf(out,longName,true))==96 && out[94]=='+');
     assert(!std::strcmp(Token(out,"GOOD-01.4"),"GOOD-01.4"));
     assert(!std::strcmp(Token(out,"bad\r\nevent=begin"),"bad__event_begin"));
     assert(!std::strcmp(Token(out,nullptr),"NONE"));

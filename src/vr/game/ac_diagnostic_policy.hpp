@@ -30,12 +30,17 @@ constexpr bool Safe(unsigned c) noexcept {
 }
 // Managed car/skin fields are single leaves, not paths. Reject rather than
 // echo any part of a malformed request. Never record a command line.
-inline const char* Leaf(char (&out)[97],const wchar_t* input) noexcept {
+// Skin folders alone permit internal spaces and dots. '+' is not a valid
+// skin input, so use it for spaces to preserve the 96-byte single-token field.
+inline const char* Leaf(char (&out)[97],const wchar_t* input,bool skin=false) noexcept {
     if(!input||!*input)return "NONE";
     std::size_t n=0;
     while(input[n]){
-        if(n==96||!Safe(static_cast<unsigned>(input[n])))return "INVALID";
-        out[n]=static_cast<char>(input[n]);
+        if(n==96)return "INVALID";
+        const auto c=input[n];
+        const bool separator=skin && n>0 && (c==L' '||c==L'.') && input[n+1]!=0;
+        if(!separator && !Safe(static_cast<unsigned>(c)))return "INVALID";
+        out[n]=c==L' '?'+':static_cast<char>(c);
         ++n;
     }
     out[n]=0;

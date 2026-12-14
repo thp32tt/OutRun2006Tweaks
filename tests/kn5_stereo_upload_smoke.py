@@ -215,6 +215,16 @@ int main(int argc,char** argv){
 src+=r"""
 // Run the same child worker, checked texture staging, OVC-compatible owner and
 // DrawNativeScene used by the manager. No real D3D device or HMD is involved.
+// Inspect the actual rows on the default-pool stand-in, including level 1.
+void maskedUpload(const Resource& t,bool alpha) {
+ assert(t.format==D3DFMT_A8R8G8B8&&t.levels.size()==2);
+ for(unsigned i=0;i<5;++i){
+  const unsigned level=i==4?1:0;
+  const auto* px=t.levels.at(level).data()+t.pitch.at(level)*((i%4)/2)+4*(i%2);
+  assert(px[0]==30+i&&px[1]==20+i&&px[2]==10+i&&px[3]==(alpha?40+i:255));
+ }
+ assert(t.levels.at(0).at(8)==0xdd&&t.levels.at(1).at(4)==0xdd);
+}
 struct MaterialEye {
  IDirect3DDevice9& d;GpuOwner& owner;unsigned eye,gear;bool skin,digital;
  std::uint64_t generation;
@@ -265,7 +275,9 @@ struct MaterialEye {
    if(p.pc[2]==.75f){
     assert(!blend&&p.pc[7]==-1.f);
     for(unsigned i=1;i<=3;++i){
-     assert(p.tex[i]&&p.tex[i]->format==D3DFMT_DXT1&&p.pc[11+i]==1.f);
+     assert(p.tex[i]&&p.pc[11+i]==1.f);
+     if(skin&&digital&&i==3){maskedUpload(*p.tex[i],false);continue;}
+     assert(p.tex[i]->format==D3DFMT_DXT1);
      assert(p.tex[i]->levels.at(0).at(0)==0x11u*(i+1u));
     }
     assert(p.pc[15]==7.f&&p.pc[20]==.4f&&p.pc[21]==.5f&&p.pc[22]==.6f);
@@ -280,7 +292,8 @@ struct MaterialEye {
     assert(p.pc[7]==.25f&&v==3&&n==1);
     // Test the actual four luminance/alpha texels with staging row padding.
     const std::uint32_t expected[]={0x06121212u,0xffa5a5a5u,0x34484848u,0x56efefefu};
-    for(unsigned i=0;i<4;++i)
+    if(skin&&digital)maskedUpload(t,true);
+    else for(unsigned i=0;i<4;++i)
      assert(U32(bytes.data()+t.pitch.at(0)*(i/2)+4*(i%2))==expected[i]);
     ++pane;
    }else{
@@ -312,6 +325,13 @@ void managedSmoke(){
  unsigned pairs=0,vetoes=0,retries=0,meshes=0;
  for(unsigned version:{5u,6u})for(bool digital:{false,true})for(bool skin:{false,true}){
   const VisualFixture car(version);
+  const auto red=dir/"skins"/"Red";
+  if(skin&&digital){
+   save(red/"Fine.dds",masked32(true,false));
+   save(red/"Inside.dds",masked32(true,true));
+  }else{
+   fs::remove(red/"Fine.dds");fs::remove(red/"Inside.dds");
+  }
   std::ofstream(dir/"data"/"analog_instruments.ini")<<car.analog;
   std::ofstream(dir/"data"/"digital_instruments.ini")<<(digital?car.digital:"");
   save(dir/"MyCar.kn5",car.b);selectedSkin=skin?L"Red":nullptr;

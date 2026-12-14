@@ -105,14 +105,14 @@ def smoke(exe):
         child = app/"ACGameSmoke.exe"
         shutil.copy2(exe,child)
         logs = app/"AC-Logs"
-        def invoke(value=None, route="2D", car="f50_red", mode=None):
+        def invoke(value=None, route="2D", car="f50_red", mode=None, skin="red-white"):
             env = {k:v for k,v in os.environ.items() if not k.upper().startswith("OUTRUN_")}
             if value is not None:
                 env["OUTRUN_AC_DEBUG"]=value
             env.update(OUTRUN_AC_MODE=mode or route, OUTRUN_VR_LAUNCH="1" if route=="VR" else "0",
                        OUTRUN_AC_ALL_VIEWS="1", OUTRUN_VR_ASSETTO_KN5_TEST="1",
                        OUTRUN_VR_ASSETTO_KN5_CAR=car, OUTRUN_VR_ASSETTO_KN5_SLOT="2",
-                       OUTRUN_VR_ASSETTO_KN5_SKIN="red-white")
+                       OUTRUN_VR_ASSETTO_KN5_SKIN=skin)
             subprocess.run([str(child),route],cwd=work,env=env,check=True,timeout=20)
             assert not (work/"AC-Logs").exists(), "must not use current directory"
         for v in (None,"","0","10","yes","1 "):
@@ -130,8 +130,13 @@ def smoke(exe):
         assert not list(outside.iterdir())
         logs.rmdir()
         previous={}
-        for route,car,mode in (("2D","f50_red","2D"),("VR","f50_red","VR"),("2D","private/secret","VR")):
-            invoke("1",route,car,mode)
+        for route,car,mode,skin,encoded in (
+            ("2D","f50_red","2D","red-white","red-white"),
+            ("2D","f50_red","2D","01 - red","01+-+red"),
+            ("VR","f50_red","VR","Red. 01","Red.+01"),
+            ("2D","private/secret","VR","private/secret","INVALID"),
+        ):
+            invoke("1",route,car,mode,skin)
             added=set(logs.glob("AC-*.log"))-set(previous)
             assert len(added)==1
             log=added.pop()
@@ -142,7 +147,7 @@ def smoke(exe):
             assert "build=UNKNOWN" not in text and "build=unknown" not in text
             first=text.splitlines()[0]
             for term in ("route="+route,"requested="+mode,"car="+("INVALID" if "/" in car else car),
-                         "slot=2","skin=red-white","allViews=1","kn5=1"):
+                         "slot=2","skin="+encoded,"allViews=1","kn5=1"):
                 assert term in first,(term,first)
             for term in ("event=view","camera=1","camera=2","event=fallback","DIRECTGPU_NOT_READY",
                          "event=result","REPLACED","CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED",

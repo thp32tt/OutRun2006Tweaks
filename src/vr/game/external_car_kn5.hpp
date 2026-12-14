@@ -502,7 +502,8 @@ class Parser {
                 requireBudget(128u+(p.size-128u)*2u);
                 t=ExpandWindowA8L8(p,payloadBudget-gpuBytes);
             }
-            else if(!ReadDiffuse(p,false,t))throw Rejection{"KN5_VISUAL_UNSUPPORTED_DDS: "+DiagnosticId(name)};
+            else if(!ParseDds(p.data,p.size,t,false,DdsSource::Kn5Visual))
+                throw Rejection{"KN5_VISUAL_UNSUPPORTED_DDS: "+DiagnosticId(name)};
             it=visualTextures.emplace(name,ResolvedTexture{publish(std::move(t)),windowOnly,false}).first;
             ++images.references;
             images.skinMatches+=unsigned(status==Kn5OverrideResult::Found);

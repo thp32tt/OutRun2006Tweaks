@@ -8,7 +8,7 @@ OutRun 2006  |  AC 차량 관리자
    00-AC-MANAGER.exe를 여세요. 하위 폴더에 넣지 마세요.
    예: I:\game\OutRun_vr_1\00-AC-MANAGER.exe
    이전 .bat / .cmd / .ps1은 실행하지 마세요.
-   이전 a8c3867, cd52cd81, 22233dda, f8f84811 관리자가 설치된 경우에도 같은 사본에 압축을 풀면 됩니다.
+   이전 a8c3867, cd52cd81, 22233dda, f8f84811, 505e741d 관리자가 설치된 경우에도 같은 사본에 압축을 풀면 됩니다.
    게임과 기존 관리자를 먼저 닫고, 새 관리자와 문서는 덮어쓰세요.
    기존 AC-Portable 안의 backup 폴더와 state.txt는 지우지 마세요.
 3. '차량 폴더 열기'를 누르고 원본 AC 차량 폴더를 통째로 넣은 뒤
@@ -27,6 +27,7 @@ KN5 전체 용량만으로 실행을 거부하지 않습니다. 관리자는 형
 
 상세 로그는 기본적으로 꺼져 있습니다. 문제를 재현하기 전 '상세 로그'를 켜세요.
 게임의 AC 전용 로그는 AC-Logs 폴더, 실행기 로그는 AC-Portable\launch.log입니다.
+event=begin의 skin 값에서 +는 공백입니다. 예: 01+-+red는 ‘01 - red’입니다.
 event=images에서 SKIN_UNMATCHED는 요청한 스킨과 일치하는 텍스처가 없어
 내장 외형을 읽었다는 뜻입니다. SKIN_MATCHED는 한 개 이상 일치했다는 뜻입니다.
 embeddedPng는 KN5에서 읽은 PNG 수입니다. 이 기록만으로 화면 표시는 확인할 수 없습니다.

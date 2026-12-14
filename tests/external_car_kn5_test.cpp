@@ -206,6 +206,21 @@ struct VisualFixture : GaugeFixture {
     b.erase(b.begin()+pos,b.begin()+pos+previous);
     b.insert(b.begin()+pos,png.begin(),png.end());
 }
+// Synthetic 2x2 + 1x1. X (unused) has deliberately non-opaque values.
+// Byte order, not the filename, determines the four little-endian masks.
+[[maybe_unused]] inline Bytes masked32(bool redFirst,bool alpha){
+    Bytes image(128);std::memcpy(image.data(),"DDS ",4);
+    set(image,4,124);set(image,8,0x2100f);set(image,12,2);set(image,16,2);
+    set(image,20,8);set(image,28,2);set(image,76,32);set(image,80,alpha?0x41:0x40);
+    set(image,88,32);set(image,92,redFirst?0xff:0xff0000);set(image,96,0xff00);
+    set(image,100,redFirst?0xff0000:0xff);set(image,104,alpha?0xff000000u:0u);
+    set(image,108,0x401008);
+    for(unsigned i=0;i<5;++i){
+        image.push_back(std::uint8_t((redFirst?10:30)+i));image.push_back(std::uint8_t(20+i));
+        image.push_back(std::uint8_t((redFirst?30:10)+i));image.push_back(std::uint8_t(40+i));
+    }
+    return image;
+}
 unsigned checks=0;
 #define CHECK(expr) do {++checks;if(!(expr)){std::cerr<<"FAIL line "<<__LINE__<<": " #expr " ("<<why<<")\n";return 1;}}while(0)
 // A lever is a cosmetic omission, never a guess about the pose of arbitrary weighted meshes.
@@ -318,6 +333,56 @@ int mirrorChecks(std::string& why) {
     CHECK(!read("GLOBAL_Specchio","ksWindscreen","Mirror_Glass",.16f) && why=="KN5_VISUAL_WINDOW_FULLY_OPAQUE");
     CHECK(!read("GLOBAL_Specchio","ksPerPixelReflection","Windscreen_Mirror_Glass",.16f) && why=="KN5_VISUAL_WINDOW_FULLY_OPAQUE");
     CHECK(!read("GLOBAL_Specchio","ksPerPixelReflection","Mirror_Glass",.9f) && why=="KN5_VISUAL_WINDOW_FULLY_OPAQUE");
+    return 0;
+}
+int visualRgbChecks(std::string& why) {
+    const VisualFixture src;
+    const Kn5DataFiles live{{"analog_instruments.ini",src.analog}};
+    Model result;
+    auto parse=[&](const char* key,const Bytes& dds){
+        return ParseExternalKn5Visual(src.b.data(),src.b.size(),result,why,live,
+            [&](std::string_view ref,Bytes& out,std::string&){
+                if(ref!=key)return Kn5OverrideResult::Missing;
+                out=dds;return Kn5OverrideResult::Found;
+            });
+    };
+    for(bool redFirst:{true,false})for(bool alpha:{false,true}){
+        const auto input=masked32(redFirst,alpha);
+        auto expected=masked32(false,true);
+        if(!alpha)for(unsigned i=131;i<expected.size();i+=4)expected[i]=255;
+        Texture old;
+        if(redFirst||!alpha)CHECK(!ParseDds(input.data(),input.size(),old,false)); // OVC unchanged
+        CHECK(parse("car.dds",input));
+        const auto& actual=result.textures.at(result.acMaterials.at(0).diffuse);
+        CHECK(actual.format==TextureFormat::ARGB32 && actual.mips==2 && actual.dds==expected);
+        CHECK(ParseDds(actual.dds.data(),actual.dds.size(),old,false));
+        if(alpha){
+            CHECK(parse("inside.dds",input));
+            CHECK(result.textures.at(result.acMaterials.at(1).diffuse).dds==expected);
+        }else{
+            CHECK(!parse("inside.dds",input)&&why=="KN5_VISUAL_WINDOW_FULLY_OPAQUE");
+            CHECK(result.textures.at(result.acMaterials.at(0).diffuse).dds==expected);
+        }
+    }
+    // No skin selected: the embedded txDiffuse goes through the same path.
+    auto b=src.b;
+    auto image=masked32(true,true);
+    set(b,src.dds-4,static_cast<unsigned>(image.size()));
+    b.erase(b.begin()+src.dds,b.begin()+src.dds+136);
+    b.insert(b.begin()+src.dds,image.begin(),image.end());
+    const auto original=b;
+    CHECK(ParseExternalKn5Visual(b.data(),b.size(),result,why,live));
+    CHECK(b==original && result.textures.at(result.acMaterials.at(0).diffuse).dds==masked32(false,true));
+    // Missing alpha flags, overlapping masks, stray pitch, cubemaps and bad mip sizes remain invalid.
+    for(const auto& bad:std::array<std::pair<unsigned,unsigned>,9>{{
+            {80,0x40u},{92,0xff00u},{96,0xffu},{100,0xffu},{104,0u},
+            {20,12u},{112,0x200u},{28,3u},{8,0xa100fu}}}){
+        auto corrupt=image;set(corrupt,bad.first,bad.second);
+        CHECK(!parse("car.dds",corrupt)&&why.find("KN5_VISUAL_UNSUPPORTED_DDS")==0);
+    }
+    image.pop_back();CHECK(!parse("car.dds",image));
+    image.push_back(0);image.push_back(0);CHECK(!parse("car.dds",image));
+    CHECK(result.textures.at(result.acMaterials.at(0).diffuse).dds==masked32(false,true));
     return 0;
 }
 int visualChecks(std::string& why) {
@@ -502,6 +567,7 @@ int main() {
     CHECK(mirrorChecks(why)==0);
     CHECK(shiftPartChecks(why)==0);
     CHECK(visualChecks(why)==0);
+    CHECK(visualRgbChecks(why)==0);
     const Fixture f;
     auto rejected=[&](const std::uint8_t* data,std::size_t size) {
         why.clear();

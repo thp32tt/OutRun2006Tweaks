@@ -113,7 +113,7 @@ inline unsigned Crc32(const std::uint8_t* p,std::size_t size) noexcept {
 // One texture per shader slot per live draw, plus two tints and gear ink.
 constexpr unsigned Kn5MaxTextures=4u*MaxGroups+3u,Kn5MaxTextureEdge=4096u;
 constexpr std::size_t Kn5MaxPictureBytes=128u+4u*(4u*Kn5MaxTextureEdge*Kn5MaxTextureEdge-1u)/3u;
-enum class DdsSource { Ovc,Kn5 };
+enum class DdsSource { Ovc,Kn5,Kn5Visual };
 inline bool ParseDds(const std::uint8_t* d,std::size_t size,Texture& out,bool legacy,
                      DdsSource source=DdsSource::Ovc) {
     if(!d || size<128 || std::memcmp(d,"DDS ",4)!=0 ||
@@ -124,7 +124,8 @@ inline bool ParseDds(const std::uint8_t* d,std::size_t size,Texture& out,bool le
     if((U32(d+112)&0x0020fe00u)!=0u || (U32(d+8)&0x00800000u)!=0u ||
        U32(d+24)>1u)return false;
     const unsigned width=U32(d+16),height=U32(d+12);
-    const bool kn5=source==DdsSource::Kn5 && !legacy;
+    const bool visual=source==DdsSource::Kn5Visual && !legacy;
+    const bool kn5=visual || (source==DdsSource::Kn5 && !legacy);
     const unsigned maxEdge=kn5?Kn5MaxTextureEdge:2048u;
     if(width>maxEdge || height>maxEdge ||
        (width&(width-1))!=0 || (height&(height-1))!=0)
@@ -139,10 +140,11 @@ inline bool ParseDds(const std::uint8_t* d,std::size_t size,Texture& out,bool le
     for(unsigned dim=maxDim;dim>1;dim>>=1)++fullMips;
     if(!mip || mip>fullMips)return false;
     TextureFormat format;
+    bool redFirst=false,noAlpha=false;
     unsigned blockBytes=0;
     if(U32(d+84)==0x31545844u) {format=TextureFormat::DXT1;blockBytes=8;}
     else if(U32(d+84)==0x35545844u) {format=TextureFormat::DXT5;blockBytes=16;}
-    else if(source==DdsSource::Kn5 && !legacy && U32(d+84)==0x33545844u) {
+    else if(kn5 && U32(d+84)==0x33545844u) {
         // Native BC2, explicit alpha (not premultiplied DXT2). The existing
         // OVC profiles must not silently acquire a new accepted format.
         const auto flags=U32(d+8);
@@ -155,6 +157,19 @@ inline bool ParseDds(const std::uint8_t* d,std::size_t size,Texture& out,bool le
     else if(U32(d+84)==0 && U32(d+88)==32 &&
             U32(d+92)==0x00ff0000u && U32(d+96)==0x0000ff00u &&
             U32(d+100)==0x000000ffu && U32(d+104)==0xff000000u) {
+        format=TextureFormat::ARGB32;
+    } else if(visual && U32(d+84)==0 && U32(d+88)==32 && U32(d+96)==0xff00u) {
+        // Some AC diffuse, glass and detail maps use RGBA rather than BGRA
+        // byte order, or X instead of alpha. Only accept exact 8:8:8:8 masks,
+        // tightly packed rows and explicit RGB/alpha flags. Never sample X.
+        const auto flags=U32(d+8);
+        redFirst=U32(d+92)==0xffu && U32(d+100)==0xff0000u;
+        const bool blueFirst=U32(d+92)==0xff0000u && U32(d+100)==0xffu;
+        noAlpha=U32(d+80)==0x40u && U32(d+104)==0;
+        const bool alpha=U32(d+80)==0x41u && U32(d+104)==0xff000000u;
+        if((!redFirst && !blueFirst) || (!alpha && !noAlpha) ||
+           (flags&0x81007u)!=0x1007u || ((flags&8u) && U32(d+20)!=width*4u) ||
+           !(U32(d+108)&0x1000u) || U32(d+112)!=0u)return false;
         format=TextureFormat::ARGB32;
     } else return false;
     std::size_t need=128;
@@ -176,6 +191,17 @@ inline bool ParseDds(const std::uint8_t* d,std::size_t size,Texture& out,bool le
     out.width=width;out.height=height;out.mips=mip;out.format=format;
     out.dds.assign(d,d+size);
     if(omitted)out.dds[28]=1;
+    if(redFirst || noAlpha){
+        // Normalize every checked mip in the retained buffer. No second
+        // allocation, format change on the GPU or edit to the source image.
+        auto& image=out.dds;
+        if(redFirst)std::swap_ranges(image.begin()+92,image.begin()+96,image.begin()+100);
+        if(noAlpha){image[80]=0x41;image[107]=0xff;}
+        for(std::size_t i=128;i<need;i+=4){
+            if(redFirst)std::swap(image[i],image[i+2]);
+            if(noAlpha)image[i+3]=0xff;
+        }
+    }
     return true;
 }
 inline bool Parse(const std::uint8_t* d,std::size_t size,Model& out,std::string& error) {
