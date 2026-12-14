@@ -1,0 +1,962 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q061-INSTRUCTIONS",
+  "reviewed_at_kst": "2026-12-14T14:28:42+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "9f7597bb6d11d10e533044fa918eeff0667f16eb",
+  "prior_c1_receipt_sha256": "ded749d80eaf0ad1e86d716300106f3726d5e81c2fced60d706a2defd3c8c282",
+  "method": "Independent C1 on the new SHA. Check archived Q061 task #35 and prior CI DDS; compare exact A166 negative control, current source, PC XML, HD atlas and B/B/A author PNGs. Independently parse all four DDS as little-endian and compare with Pillow RAW plus full native FLIPY. Recompute source ink and local clear-color support from imagery, check four- and eight-connected components, 2243 distinct boundary witnesses, all Korean donor samples, 129 other sprites and all non-target bytes. Inspect pre-existing 100/75/50/25% black, gray and white rows, five-way context, negative controls and 2x boundary and alpha details. Verify native and 2x composites within one display level. #55 is out of scope and unchanged, not promoted. All coordinates half-open native READABLE unless specified. No image creation, edits, live queue, remote writes, deployment or gameplay.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 3,
+    "distinct_visual_additions": 3,
+    "logical_prompts": 3,
+    "unrelated_registrations_still_held": 16,
+    "preexisting_frozen_not_approved": [
+      55
+    ]
+  },
+  "records": [
+    {
+      "task_id": "HDAT-681c25eb190fbb8b9d0f2191",
+      "target": "textures/load/spr_sprani_game_cvt_Exst/C4A2937B_1024x1024.dds",
+      "evidence_png_sha256": {
+        "SOURCE_OWNER.png": "cb4f2effe25ef5a26ed5dfb6d3fb5d94b22f8344e795cf7e4598d3bb3ae9d781",
+        "TARGET_OWNER.png": "3c753698a60b29e1c30787e40059445a6372db3b7a450857258ee6b55f4b2d56",
+        "DELTA.png": "cf62ff5cc13d4e04c170db7261b16723fe0e4a5d808faf8d4ef24322db099bff",
+        "SOURCE.png": "b394732a4bae4a4f910363d8afbb0c8c4fe3db291dfe515501ba92dde1c548dd",
+        "PRIOR.png": "a14135ec7b584b9ad6f45830fd381c94a2ce749ac2aa0ba2bf8e44dfcde5b207",
+        "CLEAN.png": "3a4bfd20fde3b12665610b265121e3932525fe49985b6fc00c2538891dbbbe3e",
+        "READABLE.png": "3d9be9be53638846b7530756dad228252d9b7e86f0b26fe8eef90dd9bca7adb2",
+        "RAW.png": "637bda8308189e13a088ce0ad5ac70458f6ff17e5c53668f86f0ceca3dd49231",
+        "LETTERING.png": "e960425e30c60426e146f137677297b980748d819cd4b9a9f9dafc1c95eba4e7",
+        "ROWS_BLACK_100.png": "24ada8dd6401166edab2d66c55bb2bc3917e3278bad89f00e336b020a31936d0",
+        "ROWS_BLACK_75.png": "d92beff06586e3cdd5741dec402db5fe588cbca64794bd337d822183d4639820",
+        "ROWS_BLACK_50.png": "aff1bdaba8ee732b4a734dcfb7f63e587d4672943a792fde28a042fdcec2a5bd",
+        "ROWS_BLACK_25.png": "8b6bbf2d09f3dad73cacdceeb9448dd88968cf9fd960c3ed0f10e810c49b1ad4",
+        "ROWS_GRAY_100.png": "99d48dea8ec6681e2f56a4968c27f65276cdc5007f4f1f78eaf805528dd121ad",
+        "ROWS_GRAY_75.png": "c3ee268b5483e6ac9b1c8b79d81041607c7433378ea0e4e78c77eb7a8fb6efde",
+        "ROWS_GRAY_50.png": "8997bb42d379c84650689df323ce7e2bc8dba270bfd6d3af0855dd58f5b4aabd",
+        "ROWS_GRAY_25.png": "13aa63b59ba8aa69c1db74bd70dd4d30ca2c3d14fa6552e588b5b8c89c7a14f7",
+        "ROWS_WHITE_100.png": "8b4a32d8cf16507beb7f048279feeb2a4ddccdae3524eab5b10cc76a46fa4d44",
+        "ROWS_WHITE_75.png": "dc150473f23f6fc0355cce41abd0062bcf05c088a4a20c3ded80708059c3d455",
+        "ROWS_WHITE_50.png": "417430c7263de6fdc9810024511ef7436730a334808a44b5b72bdd7f229ca50d",
+        "ROWS_WHITE_25.png": "7d2fd9d07e1f28eb138c97b7e180785b7227c4a216e8261f0e1c1674790bb90b",
+        "ICON_GATE_REAL_2X.png": "592d55c1e8eca904bd1b3de94ad6e6106d91c577c8310264a504b2caac72af33",
+        "ICON_GATE_ALPHA_GT0_2X.png": "4afda4bb3e66d4426723a4898b81c585592796e86ba59130ae57278bb819d380",
+        "ICON_HEART_REAL_2X.png": "254e743374eec7b56375b2d9e89d8f390576f70633c97fede0e4bcf352cddb1d",
+        "ICON_HEART_ALPHA_GT0_2X.png": "9e1d3a43fabb655520ed1aaf81a0551e6244a50da4d9634a81064b4c833b24d3",
+        "TRAIL_GATE_REAL_2X.png": "ec5ca378b4dc6e3055bf9382dbc11247784eaec46193fd78f87211628aedadab",
+        "TRAIL_GATE_ALPHA_GT0_2X.png": "9e621ad82f8e2be9f2a088d6d25a52f24a9b5eb7364f6ee76c2c53bffe80a139",
+        "TRAIL_HEART_REAL_2X.png": "4d9b4961add02e39ecde681c328fb06398f07fe7557312ae849f7a2f147a5341",
+        "TRAIL_HEART_ALPHA_GT0_2X.png": "2094af2e3fb8b30fe0e183971c767e8d9a2a31a1b6fee5253721a9a9f659cdc5",
+        "TRAIL_PASS_REAL_2X.png": "66ab7b9cc1a222e46cca32cabe95d2eca6b134aa01e83a06a146fabb11e02f0e",
+        "TRAIL_PASS_ALPHA_GT0_2X.png": "6281fe325df437e7950e79cf9cb753e84e7e011f29c5fa987f482ed3dd53da40",
+        "CONTROL_FIVE.png": "1e19129ccb618d458cba765b3bf399f9712b69f40fa1019d39003debbb6ddc01",
+        "PRIOR_55.png": "c6ba82ab94b1b75d3f3050af1aa6549a2d96d01d9224a95734df5fd1e70e81c7",
+        "PRIOR_55_ALPHA_GT0.png": "be59a675adfe11233afb6f275bbf269f09a934390501b118279c2be578fc211a"
+      },
+      "producer_metadata_sha256": "ba0b908bfa95951cc9b8854bff990411834308c07579dfc2614ae3f5bce682f1",
+      "producer_readback_sha256": "bd8b09df83dd14f750b085f00ca1b4f7d74268f3aa700b603da802c06082e61f",
+      "source_reference_sha256": "cc5b4a3f8574cf5e1b539b72f7fcb221ddb45a08f75ae5e5b3870ec4d4662282",
+      "verified_input_blobs": {
+        "source.dds": {
+          "sha256": "821dddc662ca2349aa313f49278d5558c07e29b7a8f5d755e6987a349f0e7dd0",
+          "git_blob": "aa0e87be65349bca1ddad278f8f336f9511c95f5"
+        },
+        "Q061_c1c73f966f0ec18f_k.png": {
+          "sha256": "fe20a2ab13677697691cc296f45f252a1e1a262b886784035c0d9119c2f4be3f",
+          "git_blob": "76769121e71afb55ff87738173071c634f6a5200"
+        },
+        "Q061_d09b126a2b69bc9e_k.png": {
+          "sha256": "c39d37bdd268d3f948903d605823de64f79ccee297bdde8a781d319f03bbb96a",
+          "git_blob": "b28647270272f8b2aea217062d6b706219e6eb98"
+        },
+        "Q061_ec334afe238fd69e_source_k.png": {
+          "sha256": "317ea51aef703de363a48dfbf4656e1207dd69a783eb7c34ee8cc407c57eca00",
+          "git_blob": "a9f4e2cb236f2a10859cea4ca3096a5c1019fa6d"
+        },
+        "A166_BATCH_REPORT.json": {
+          "sha256": "3c1b6eb06fe8e4abdaf0621b3b396ff119f4b6d6ca67d479ec26277e4c32d45e",
+          "git_blob": "72e76347e7254b916ceac28e32a600f4f09a48eb"
+        },
+        "C254_CONTROLLER_FINAL_QA.json": {
+          "sha256": "dd9f09661d088b1c97fda64701691bd978554fd78fc436cbe4b7d118ec754349",
+          "git_blob": "ae9b67b681283c61d541f2a498599f768e24063d"
+        },
+        "C254_q061_C4A2937B_MACHINE_QA.json": {
+          "sha256": "b9356d54ef1e7a79ee3ba02e6ae1fef380f08ddf746d7ac7081d9036742e41ad",
+          "git_blob": "6e62ec5f73f48e5a9ac423bc47b2eb2b16ba794f"
+        },
+        "C1_Q061_Q102_Q104_Q060_SOURCE_CLEAN_FINAL_VERDICTS.json": {
+          "sha256": "5eecb31e72eb08f92bdd3ad14a7ee8ea9052e2b6a13d426657593f2cded71cc7",
+          "git_blob": "59aea0447c72e1ee24e1972945ed24f8516c35e0"
+        },
+        "A166.dds": {
+          "sha256": "df250af92785727f38d176f3b2569c9d6d2b0e7a3f7d296adaa2f5c343b1d71e",
+          "git_blob": "0c57868bb7486296ccd39c50d7157ba545aff9b5"
+        },
+        "4x_C4A2937B_1024x1024_atlas.json": {
+          "sha256": "42187599208e8c053e0adf9b2feda42ab4c8a4ae5aed61f5b59a81952b751e29",
+          "git_blob": "513576a924edde6e2dbfbf4f66716f92412c597b"
+        },
+        "info.xml": {
+          "sha256": "3c93b04d50bf41f0c324000ff6eb5d8707cb8862ca4da795dab5169c56acf2e3",
+          "git_blob": "d9185e1d8117c3d0ca7730c2332b74dca257368d"
+        }
+      },
+      "producer_files_verified": 36,
+      "prior_manifest_index_1based": 35,
+      "prior_extracted_exact": true,
+      "uv_proof": {
+        "PC_XML_4x_atlas_matches": 132,
+        "texture_index": 0,
+        "normalized_uv_max_px_error": 0.00010239999983241432,
+        "other_uv_overlap": 0,
+        "pc_ref": "3ce344e7ed6b1b535f5e4d34c1192071ff7afbe6",
+        "asset_head": "9f7597bb6d11d10e533044fa918eeff0667f16eb",
+        "initial_ref": "c03151f87e25946f5d666214bd27a28c3acc8619"
+      },
+      "source_dds_sha256": "821dddc662ca2349aa313f49278d5558c07e29b7a8f5d755e6987a349f0e7dd0",
+      "prior_dds_sha256": "1097706f63708afd282b7ca12036d5fc1d37564cf1c5d501c0015d8f74e8850c",
+      "original_run_prior_dds_sha256": "1097706f63708afd282b7ca12036d5fc1d37564cf1c5d501c0015d8f74e8850c",
+      "candidate_dds_sha256": "e50bd0295d2d995785d21f6edaaadda09e02b5492161ecd82416a303882f0d83",
+      "legacy_A166_dds_sha256": "df250af92785727f38d176f3b2569c9d6d2b0e7a3f7d296adaa2f5c343b1d71e",
+      "source_blob": "aa0e87be65349bca1ddad278f8f336f9511c95f5",
+      "original_run_prior_archive_sha256": "35cd337ddc3ae08dbe67d5e981ebedb7151804e2b74e5cb0985847633606d94e",
+      "native_size": [
+        4096,
+        4096
+      ],
+      "format": "RGBA8",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "header_sha256": "1423e78cee15fd3ff3c64370535b96c9892e47010f24f4f692e4ca6d59faf24f",
+      "size": 67108992,
+      "channel_masks": [
+        255,
+        65280,
+        16711680,
+        4278190080
+      ],
+      "raw_and_readable_exact": true,
+      "independent_rgba_matches_pillow": true,
+      "source_readable_rgba_sha256": "f7762fd80547673ef186b1e5389384097b2fe848ebc6380eaf654f86f116a86e",
+      "candidate_readable_rgba_sha256": "fd242b3a04c63e6572b44cb40c08fe29736c7056bc04c8999d34a0a17feaa67d",
+      "raw_candidate_rgba_sha256": "2cdeaac6b385d7f87bbb2e6189f304c99be3b7cf14ca2c9faef952313ba8c04e",
+      "verified_dds": {
+        "SOURCE": {
+          "dds_sha256": "821dddc662ca2349aa313f49278d5558c07e29b7a8f5d755e6987a349f0e7dd0",
+          "raw_pixels_sha256": "c90394435a096cd17879e4b5a93aa0696e52764efceda23ea957b751cf3b477c",
+          "readable_pixels_sha256": "f7762fd80547673ef186b1e5389384097b2fe848ebc6380eaf654f86f116a86e",
+          "header_sha256": "1423e78cee15fd3ff3c64370535b96c9892e47010f24f4f692e4ca6d59faf24f",
+          "direct_Pillow_mismatches": 0
+        },
+        "PRIOR": {
+          "dds_sha256": "1097706f63708afd282b7ca12036d5fc1d37564cf1c5d501c0015d8f74e8850c",
+          "raw_pixels_sha256": "9d9cdc6cc0735fe07613168a14bf637b3081354e8cbe21b69fda24d2e4a3326c",
+          "readable_pixels_sha256": "e7af82ae643745c2cd5283629b674269cd5c124e62a74ccbdcfb82ed9616bf29",
+          "header_sha256": "1423e78cee15fd3ff3c64370535b96c9892e47010f24f4f692e4ca6d59faf24f",
+          "direct_Pillow_mismatches": 0
+        },
+        "LEGACY": {
+          "dds_sha256": "df250af92785727f38d176f3b2569c9d6d2b0e7a3f7d296adaa2f5c343b1d71e",
+          "raw_pixels_sha256": "beea71961602580847ac615a06529cfc93944161bf515d9d65130159fe0bd7a2",
+          "readable_pixels_sha256": "eceb35d27387374de9a50d11cfeb83a9c4e229924fd7bd5faf24e31135b8310b",
+          "header_sha256": "1423e78cee15fd3ff3c64370535b96c9892e47010f24f4f692e4ca6d59faf24f",
+          "direct_Pillow_mismatches": 0
+        },
+        "READABLE": {
+          "dds_sha256": "e50bd0295d2d995785d21f6edaaadda09e02b5492161ecd82416a303882f0d83",
+          "raw_pixels_sha256": "2cdeaac6b385d7f87bbb2e6189f304c99be3b7cf14ca2c9faef952313ba8c04e",
+          "readable_pixels_sha256": "fd242b3a04c63e6572b44cb40c08fe29736c7056bc04c8999d34a0a17feaa67d",
+          "header_sha256": "1423e78cee15fd3ff3c64370535b96c9892e47010f24f4f692e4ca6d59faf24f",
+          "direct_Pillow_mismatches": 0
+        }
+      },
+      "isolated_output_paths": [
+        "textures/load/spr_sprani_game_cvt_Exst/C4A2937B_1024x1024.dds"
+      ],
+      "source_png_sha256": "b394732a4bae4a4f910363d8afbb0c8c4fe3db291dfe515501ba92dde1c548dd",
+      "clean_png_sha256": "3a4bfd20fde3b12665610b265121e3932525fe49985b6fc00c2538891dbbbe3e",
+      "final_png_sha256": "3d9be9be53638846b7530756dad228252d9b7e86f0b26fe8eef90dd9bca7adb2",
+      "raw_png_sha256": "637bda8308189e13a088ce0ad5ac70458f6ff17e5c53668f86f0ceca3dd49231",
+      "prior_png_sha256": "a14135ec7b584b9ad6f45830fd381c94a2ce749ac2aa0ba2bf8e44dfcde5b207",
+      "brush_png_sha256": "e960425e30c60426e146f137677297b980748d819cd4b9a9f9dafc1c95eba4e7",
+      "changed_vs_source": 128915,
+      "changed_vs_prior": 98574,
+      "changed_alpha_pixels": 96678,
+      "changed_rgb_pixels": 86934,
+      "source_target_union": 98685,
+      "owned_source_ink": 93511,
+      "owned_final_ink": 78217,
+      "protected_pixels": 16678531,
+      "outside_union_raw_sha256": "8bb25163a1383238fda6bc3573df4eac82ce2cbe929fcf688f602247df26fac6",
+      "changed_outside_prior": 0,
+      "prior_edits_protected": 30341,
+      "prior_edits_changed": 0,
+      "unchanged_orthogonal_sprites": 129,
+      "other_holds_retained": [
+        {
+          "id": "Q061_fa3aee16a8174302",
+          "english": "Collect coins!",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_e2165bef4d5a7678",
+          "english": "BLUE",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_b0158ad1e7fa3f75",
+          "english": "Don't crash!",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_66dfaa7e327e0c62",
+          "english": "RED",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_fa8ed9b5cd1b82de",
+          "english": "Run through red!",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_7c72919f43df94b9",
+          "english": "Run through blue!",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_5cc35796bf17b80e",
+          "english": "Pass the convoy!",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_ff5ea58817f04868",
+          "english": "Catch the Heart!",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_709f706348a901d0",
+          "english": "Beat that car!",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_e2813b06b091e99b",
+          "english": "Drift!",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_fd78c902dc83b019",
+          "english": "STAGE BONUS",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_4e7b1afaac18ef4c",
+          "english": "GET!!",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_7d414e61a6bc6a31",
+          "english": "Beat that car!",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_e04b8bf5b077aaab",
+          "english": "Drift and",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_1c6dfc102ba43c9c",
+          "english": "NEXT STAGE",
+          "changed_vs_prior": 0
+        },
+        {
+          "id": "Q061_bff40350adce5040",
+          "english": "Position",
+          "changed_vs_prior": 0
+        }
+      ],
+      "legacy_A166_vs_source": 795351,
+      "preserved_55": {
+        "id": "Q061_112529fb9e9964f7",
+        "verdict": "HOLD_EVIDENCE_NO_CHANGE_OR_PROMOTION",
+        "uv_xyxy": [
+          3568,
+          1008,
+          4072,
+          1128
+        ],
+        "unchanged_prior_rgba_sha256": "3cea7e9f00756449405b7a3938edc7ffd87ac8ee4595ff194cc319ff5d8fc6e7",
+        "changed_vs_prior": 0,
+        "previous_changes": 30341,
+        "detached_components": 20,
+        "detached_pixels": 117,
+        "white_source_matches": 113,
+        "source_matching_alpha_range": [
+          2,
+          12
+        ],
+        "different_alpha1": 4
+      },
+      "witness_rows_verified": 2243,
+      "mismatch": 0,
+      "witness_tsv_sha256": "14ecf694ec45f7b53b9a920aac948eb86271ab5e6bbfcbfcd8a5c6e498499d90",
+      "car_controls": [
+        {
+          "sprite": 45,
+          "uv": [
+            2016,
+            760,
+            2520,
+            1008
+          ],
+          "A166_touched": 4540,
+          "A166_alpha_lost": 993,
+          "A166_lost_alpha16": 791,
+          "A166_lost_opaque": 513,
+          "lost_bbox": [
+            2171,
+            998,
+            2359,
+            1008
+          ],
+          "patched": 0,
+          "source_prior_clean_final_rgba_sha256": "d5e75765ce40dc1b4ea469f868ed03f60d23171ff287a679b011ecee6178ce15"
+        },
+        {
+          "sprite": 46,
+          "uv": [
+            2520,
+            760,
+            3024,
+            1008
+          ],
+          "A166_touched": 4570,
+          "A166_alpha_lost": 309,
+          "A166_lost_alpha16": 277,
+          "A166_lost_opaque": 93,
+          "lost_bbox": [
+            2761,
+            998,
+            2925,
+            1005
+          ],
+          "patched": 0,
+          "source_prior_clean_final_rgba_sha256": "6af1fd39a0d9696a8714e7a5a017abb1225c5c24430886e1fcedf670c663bd07"
+        }
+      ],
+      "legacy_lower_traces": [
+        {
+          "sprite": 52,
+          "omitted_in_A166": 319,
+          "omitted_opaque": 257,
+          "old_edge_xyxy": [
+            2264,
+            1106,
+            2460,
+            1111
+          ],
+          "remaining_visible_in_clean_or_candidate": 0
+        },
+        {
+          "sprite": 53,
+          "omitted_in_A166": 6,
+          "omitted_opaque": 0,
+          "old_edge_xyxy": [
+            2630,
+            1106,
+            2636,
+            1107
+          ],
+          "remaining_visible_in_clean_or_candidate": 0
+        },
+        {
+          "sprite": 54,
+          "omitted_in_A166": 573,
+          "omitted_opaque": 349,
+          "old_edge_xyxy": [
+            3151,
+            1106,
+            3361,
+            1115
+          ],
+          "remaining_visible_in_clean_or_candidate": 0
+        }
+      ],
+      "ocr_exception": {
+        "sprite": 54,
+        "not_in_ocr_but_in_exact_uv": 43,
+        "top_y1023": 40,
+        "top_x_intervals": [
+          [
+            3078,
+            3086
+          ],
+          [
+            3097,
+            3106
+          ],
+          [
+            3297,
+            3305
+          ],
+          [
+            3394,
+            3401
+          ],
+          [
+            3548,
+            3556
+          ]
+        ],
+        "right_x3566": 3,
+        "right_y": [
+          1038,
+          1039,
+          1040
+        ],
+        "source": "ffffff01",
+        "next_inward_alpha_min": 60,
+        "next_outward_alpha_max": 0,
+        "component_4_and_8_px": 34084,
+        "extended_8_connectivity_test_xyxy": [
+          3000,
+          976,
+          3632,
+          1160
+        ],
+        "nearest_other_component_chebyshev_px": 25,
+        "remaining_in_final": 0
+      },
+      "photometry": {
+        "native_sheet_segments_verified": 44,
+        "native_RGB_display_max_abs_error": 1,
+        "two_x_phases_checked": 100,
+        "enlarged_max_error": 1,
+        "alpha_positive_mask_error": 0,
+        "heart_line_sample_rule": "Gold diagnostic only: shown R>175 G>135 B<95. The visual verdict is separate from this non-normative count.",
+        "heart_line_samples": [
+          {
+            "bg": "GRAY",
+            "scale_pct": 100,
+            "gold_samples": 9421,
+            "gold_extent_in_cell": [
+              48,
+              34,
+              456,
+              83
+            ]
+          },
+          {
+            "bg": "GRAY",
+            "scale_pct": 75,
+            "gold_samples": 5165,
+            "gold_extent_in_cell": [
+              36,
+              26,
+              342,
+              62
+            ]
+          },
+          {
+            "bg": "GRAY",
+            "scale_pct": 50,
+            "gold_samples": 2200,
+            "gold_extent_in_cell": [
+              24,
+              17,
+              228,
+              41
+            ]
+          },
+          {
+            "bg": "GRAY",
+            "scale_pct": 25,
+            "gold_samples": 482,
+            "gold_extent_in_cell": [
+              12,
+              9,
+              114,
+              21
+            ]
+          },
+          {
+            "bg": "WHITE",
+            "scale_pct": 100,
+            "gold_samples": 9428,
+            "gold_extent_in_cell": [
+              48,
+              34,
+              456,
+              83
+            ]
+          },
+          {
+            "bg": "WHITE",
+            "scale_pct": 75,
+            "gold_samples": 5171,
+            "gold_extent_in_cell": [
+              36,
+              26,
+              342,
+              62
+            ]
+          },
+          {
+            "bg": "WHITE",
+            "scale_pct": 50,
+            "gold_samples": 2219,
+            "gold_extent_in_cell": [
+              24,
+              17,
+              228,
+              41
+            ]
+          },
+          {
+            "bg": "WHITE",
+            "scale_pct": 25,
+            "gold_samples": 485,
+            "gold_extent_in_cell": [
+              12,
+              9,
+              114,
+              21
+            ]
+          },
+          {
+            "bg": "BLACK",
+            "scale_pct": 100,
+            "gold_samples": 9412,
+            "gold_extent_in_cell": [
+              48,
+              34,
+              456,
+              83
+            ]
+          },
+          {
+            "bg": "BLACK",
+            "scale_pct": 75,
+            "gold_samples": 5158,
+            "gold_extent_in_cell": [
+              36,
+              26,
+              342,
+              62
+            ]
+          },
+          {
+            "bg": "BLACK",
+            "scale_pct": 50,
+            "gold_samples": 2192,
+            "gold_extent_in_cell": [
+              24,
+              17,
+              228,
+              41
+            ]
+          },
+          {
+            "bg": "BLACK",
+            "scale_pct": 25,
+            "gold_samples": 483,
+            "gold_extent_in_cell": [
+              12,
+              9,
+              114,
+              21
+            ]
+          }
+        ]
+      },
+      "checked_lines": [
+        {
+          "id": "Q061_d09b126a2b69bc9e",
+          "sprite": 52,
+          "english": "Go through the gate!",
+          "korean": "게이트를 통과하세요!",
+          "verdict": "C1_STATIC_PASS",
+          "previous_reason": "ROI_OVERLAP_NEEDS_MANUAL_QA",
+          "coarse_xyxy": [
+            2066,
+            1022,
+            2548,
+            1112
+          ],
+          "xml_uv_xyxy": [
+            2056,
+            1008,
+            2560,
+            1128
+          ],
+          "legacy_A166_xyxy": [
+            2066,
+            998,
+            2548,
+            1106
+          ],
+          "source_xyxy": [
+            2067,
+            1022,
+            2547,
+            1111
+          ],
+          "source_components": [
+            {
+              "box": [
+                2067,
+                1022,
+                2547,
+                1111
+              ],
+              "alpha_positive": 32522,
+              "alpha_ge16": 31493,
+              "alpha_ge240": 30069
+            }
+          ],
+          "alpha_zero_original_exact_ffffff00": 27958,
+          "source_alpha_positive": 32522,
+          "clean_non_ffffff00": 0,
+          "unremoved_original_non_donor": 0,
+          "donor": "Q061_d09b126a2b69bc9e_k.png",
+          "role": "B",
+          "donor_trim_xyxy": [
+            32,
+            215,
+            2050,
+            538
+          ],
+          "kept_source_alpha_gt0_px": 559512,
+          "dust_alpha1_disconnected": 331,
+          "uniform_destination_xyxy": [
+            2074,
+            1029,
+            2540,
+            1104
+          ],
+          "rounding_aspect_relative_error": 0.0054972,
+          "kernel_first_pass": "vertical",
+          "verified_alpha_samples": 34950,
+          "verified_RGB_triplets": 29570,
+          "donor_mismatches": 0,
+          "final_ink_xyxy": [
+            2075,
+            1030,
+            2539,
+            1103
+          ],
+          "final_ink_px": 29570,
+          "original_ink_margins_ltrb": [
+            8,
+            8,
+            8,
+            8
+          ],
+          "uv_margins_ltrb": [
+            19,
+            22,
+            21,
+            25
+          ],
+          "common_same_rgba_as_source_and_independent_donor": 37,
+          "scope_union_px": 34629,
+          "changed_vs_prior": 34592,
+          "tone": {
+            "alpha_ge240_gold_samples": 8796,
+            "alpha_ge240_dark_samples": 9026,
+            "alpha_ge240_white_samples": 1960,
+            "median_gold_rgba": [
+              252,
+              225,
+              1,
+              253
+            ],
+            "median_dark_rgba": [
+              0,
+              0,
+              11,
+              253
+            ]
+          },
+          "final_uv_sha256": "5fd1797d43509aaf256dd17cfae214ddd397e7124ffd868e5b81eea40786a2fd",
+          "clean_uv_sha256": "85bd2f06b50a14e706502de486a490452069fa8e52b0bafca3d739d5d28ae5f7",
+          "visual": "게이트를 통과하세요! 단어 간격은 좁지만 노랑 글자와 흰 외곽선이 분리되어 읽힌다. 원문 g 하단 흰 흔적과 차량 하부 잘림 없음."
+        },
+        {
+          "id": "Q061_ec334afe238fd69e",
+          "sprite": 53,
+          "english": "Cut the line!",
+          "korean": "하트선을 통과하세요!",
+          "verdict": "C1_STATIC_PASS",
+          "previous_reason": "ROI_OVERLAP_NEEDS_MANUAL_QA",
+          "coarse_xyxy": [
+            2296,
+            844,
+            3336,
+            1315
+          ],
+          "xml_uv_xyxy": [
+            2560,
+            1008,
+            3064,
+            1128
+          ],
+          "legacy_A166_xyxy": [
+            2595,
+            998,
+            3029,
+            1106
+          ],
+          "source_xyxy": [
+            2596,
+            1027,
+            3028,
+            1107
+          ],
+          "source_components": [
+            {
+              "box": [
+                2596,
+                1027,
+                2732,
+                1107
+              ],
+              "alpha_positive": 8760,
+              "alpha_ge16": 8460,
+              "alpha_ge240": 8009
+            },
+            {
+              "box": [
+                2739,
+                1028,
+                2864,
+                1106
+              ],
+              "alpha_positive": 7736,
+              "alpha_ge16": 7490,
+              "alpha_ge240": 7119
+            },
+            {
+              "box": [
+                2875,
+                1028,
+                3028,
+                1106
+              ],
+              "alpha_positive": 10409,
+              "alpha_ge16": 10071,
+              "alpha_ge240": 9594
+            }
+          ],
+          "alpha_zero_original_exact_ffffff00": 33575,
+          "source_alpha_positive": 26905,
+          "clean_non_ffffff00": 0,
+          "unremoved_original_non_donor": 0,
+          "donor": "Q061_ec334afe238fd69e_source_k.png",
+          "role": "B",
+          "donor_trim_xyxy": [
+            38,
+            287,
+            1847,
+            552
+          ],
+          "kept_source_alpha_gt0_px": 404993,
+          "dust_alpha1_disconnected": 322,
+          "uniform_destination_xyxy": [
+            2602,
+            1036,
+            3022,
+            1098
+          ],
+          "rounding_aspect_relative_error": 0.0076499,
+          "kernel_first_pass": "vertical",
+          "verified_alpha_samples": 26040,
+          "verified_RGB_triplets": 22720,
+          "donor_mismatches": 0,
+          "final_ink_xyxy": [
+            2602,
+            1036,
+            3022,
+            1098
+          ],
+          "final_ink_px": 22720,
+          "original_ink_margins_ltrb": [
+            6,
+            9,
+            6,
+            9
+          ],
+          "uv_margins_ltrb": [
+            42,
+            28,
+            42,
+            30
+          ],
+          "common_same_rgba_as_source_and_independent_donor": 0,
+          "scope_union_px": 29615,
+          "changed_vs_prior": 29615,
+          "tone": {
+            "alpha_ge240_gold_samples": 9023,
+            "alpha_ge240_dark_samples": 9159,
+            "alpha_ge240_white_samples": 0,
+            "median_gold_rgba": [
+              252,
+              201,
+              1,
+              253
+            ],
+            "median_dark_rgba": [
+              0,
+              7,
+              53,
+              253
+            ]
+          },
+          "final_uv_sha256": "d663d1239144d4dfb66035893501399adaa5d7d605dc89f6ee1c14ac2077c48c",
+          "clean_uv_sha256": "85bd2f06b50a14e706502de486a490452069fa8e52b0bafca3d739d5d28ae5f7",
+          "visual": "하트선을 통과하세요! 흰 외곽선이 없는 B 원재료와 일치한다. 검은 배경에서는 남색 가장자리가 약해지지만 노란색 글자와 조사 을, 두 번째 단어, 끝 느낌표가 검정·회색·흰색 100/75/50/25% 모두에서 읽힌다. 흰 외곽선 유무만으로 반려할 이유 없음."
+        },
+        {
+          "id": "Q061_c1c73f966f0ec18f",
+          "sprite": 54,
+          "english": "Keep passing the cars!",
+          "korean": "계속 차량을 추월하세요!",
+          "verdict": "C1_STATIC_PASS",
+          "previous_reason": "ROI_OVERLAP_NEEDS_MANUAL_QA",
+          "coarse_xyxy": [
+            3068,
+            1024,
+            3566,
+            1116
+          ],
+          "xml_uv_xyxy": [
+            3064,
+            1008,
+            3568,
+            1128
+          ],
+          "legacy_A166_xyxy": [
+            3067,
+            1022,
+            3568,
+            1106
+          ],
+          "source_xyxy": [
+            3068,
+            1023,
+            3567,
+            1115
+          ],
+          "source_components": [
+            {
+              "box": [
+                3068,
+                1023,
+                3567,
+                1115
+              ],
+              "alpha_positive": 34084,
+              "alpha_ge16": 33216,
+              "alpha_ge240": 31695
+            }
+          ],
+          "alpha_zero_original_exact_ffffff00": 26396,
+          "source_alpha_positive": 34084,
+          "clean_non_ffffff00": 0,
+          "unremoved_original_non_donor": 0,
+          "donor": "Q061_c1c73f966f0ec18f_k.png",
+          "role": "A",
+          "donor_trim_xyxy": [
+            30,
+            225,
+            2120,
+            497
+          ],
+          "kept_source_alpha_gt0_px": 469544,
+          "dust_alpha1_disconnected": 167,
+          "uniform_destination_xyxy": [
+            3075,
+            1037,
+            3559,
+            1100
+          ],
+          "rounding_aspect_relative_error": 0.0001671,
+          "kernel_first_pass": "vertical",
+          "verified_alpha_samples": 30492,
+          "verified_RGB_triplets": 25927,
+          "donor_mismatches": 0,
+          "final_ink_xyxy": [
+            3075,
+            1037,
+            3559,
+            1100
+          ],
+          "final_ink_px": 25927,
+          "original_ink_margins_ltrb": [
+            7,
+            14,
+            8,
+            15
+          ],
+          "uv_margins_ltrb": [
+            11,
+            29,
+            9,
+            28
+          ],
+          "common_same_rgba_as_source_and_independent_donor": 74,
+          "scope_union_px": 34441,
+          "changed_vs_prior": 34367,
+          "tone": {
+            "alpha_ge240_gold_samples": 8022,
+            "alpha_ge240_dark_samples": 7880,
+            "alpha_ge240_white_samples": 1612,
+            "median_gold_rgba": [
+              252,
+              224,
+              1,
+              253
+            ],
+            "median_dark_rgba": [
+              0,
+              1,
+              21,
+              253
+            ]
+          },
+          "final_uv_sha256": "30eb62eee862358e4aa53db35b965ef6d31452cc164aa56445fe98b53c63ff71",
+          "clean_uv_sha256": "85bd2f06b50a14e706502de486a490452069fa8e52b0bafca3d739d5d28ae5f7",
+          "visual": "계속 차량을 추월하세요! 세 어절과 느낌표가 분명하고 원문 p·g의 하단 흰 흔적이 남지 않는다. 얇은 흰 테두리와 짙은 그림자가 다른 표시와 겹치지 않는다."
+        }
+      ],
+      "clean_binding": "Scoped CLEAN only. All 87,929 samples that were transparent at source in these disjoint UVs are exactly FFFFFF00. The 93,511 positive-alpha text pixels are the only pixels returned to FFFFFF00, not to transparent black. Exact equality to prior outside the source support; every overlay sample is on transparent CLEAN.",
+      "legacy_status": "A166 df250af9 had a historical scoped C3 pass followed by C1 HOLD_NO_SHA_PINNED_VALID_CLEAN. No earlier approval is inherited. It is used here solely as a negative control, not as the edit base or a donor.",
+      "verdict": "C1_STATIC_PASS",
+      "scope": "Common PC gameplay TextureIndex 0. Sprites #52, #53, #54 as three separate, inset 504 x 120 UV cells. One DDS overlay against CI #35. No other sprite, variant or release approval.",
+      "physical_cells": 3,
+      "physical_new": 3,
+      "logical_new": 3,
+      "physical_repaired": 0,
+      "protection_verdict": "C1_STATIC_PASS",
+      "ink_and_typography_verdict": "C1_STATIC_PASS",
+      "whole_atlas_verdict": "NOT_REQUESTED_UNRELATED_16_REGISTRATIONS_REMAIN_HOLD_AND_55_FROZEN",
+      "remaining_registration_count": 16,
+      "runtime_validation": "UNTESTED",
+      "c3": "NOT_RUN",
+      "release_approved": false,
+      "note": "The 111 pixels exactly matching source RGBA are white edge coincidences (#52: 37; #53: 0; #54: 74). Each is cleared in the scoped CLEAN and exactly predicted by an independently sampled current donor. All 91,482 destination alpha and 78,217 visible RGB triples were checked via three-lobe windowed sinc, alpha-weighted contributors, per-axis Q16 clamp, integer /257 conversion; only disconnected alpha=1 samples are excluded. No original, asset, DDS, preview or reference was produced or modified. #55 detached points remain separately held, not attributed to this change."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}

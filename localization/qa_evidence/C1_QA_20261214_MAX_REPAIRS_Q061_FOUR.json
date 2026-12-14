@@ -1,0 +1,289 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q061-FOUR",
+  "reviewed_at_kst": "2026-12-14T15:01:11+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "9f7597bb6d11d10e533044fa918eeff0667f16eb",
+  "prior_c1_receipt_sha256": "fd0693ad50f801f15f29f9001d23c2fcf4203212c474bdeba8674604908468f4",
+  "method": "Independent check on new four-scope SHA. Match source, run 45530926148 manifest, reviewed transcript and A reference by SHA and Git blob, PC coordinates/UV and atlas. Compare DDS RAW/Pillow/FLIPY and every protected byte. Re-evaluate A alpha>15 centered fit, 8-bit premultiplied separable Lanczos-3 integer sample weights, 49 prior alpha blends and all prior #55 values. Verify all witness rows, owner masks, both CLEAN states and direct #52–54 equality. Inspect native and scaled real-color views separately from alpha diagnostics. Read only; no asset generation.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 4,
+    "distinct_visual_additions": 1,
+    "logical_prompts": 1,
+    "unchanged_prior_cells": [
+      52,
+      53,
+      54
+    ],
+    "newly_checked_legacy_cell": 55,
+    "unrelated_registrations_still_held": 16
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_game_cvt_Exst/C4A2937B_1024x1024.dds",
+      "task_id": "HDAT-681c25eb190fbb8b9d0f2191",
+      "prior_manifest_index_1based": 35,
+      "source_dds_sha256": "821dddc662ca2349aa313f49278d5558c07e29b7a8f5d755e6987a349f0e7dd0",
+      "prior_dds_sha256": "b1e6d0509392bfce2db0dafb7242426d90c5a1497fd7dc4d41d66a455df30698",
+      "original_run_prior_dds_sha256": "1097706f63708afd282b7ca12036d5fc1d37564cf1c5d501c0015d8f74e8850c",
+      "candidate_dds_sha256": "70bf0b073c6d13431e05238d64bcd62613f29044a7f057c75558768a50ae110b",
+      "source_blob": "aa0e87be65349bca1ddad278f8f336f9511c95f5",
+      "parent_c1_receipt_sha256": "fd0693ad50f801f15f29f9001d23c2fcf4203212c474bdeba8674604908468f4",
+      "parent_candidate_dds_sha256": "b1e6d0509392bfce2db0dafb7242426d90c5a1497fd7dc4d41d66a455df30698",
+      "mixed_control_sha256": "e50bd0295d2d995785d21f6edaaadda09e02b5492161ecd82416a303882f0d83",
+      "producer_metadata_sha256": "1b67935466f1609fcdc6e7b0eb52c97e7dcddb2f1109a6d158b8d743bfbeda39",
+      "clean_png_sha256": "da5d7dea01ec4aa393b338814f565ed155e395918b4be4d5bf73848728b3a66d",
+      "clean55_png_sha256": "1c78b9271c0709b857e00cdc339c3abb6ea49e085e41886fdcac3aca816407c7",
+      "raw_png_sha256": "55d60661bb2bbde688aef7f9f63bfda0560b38184c720b2001e2ad414c9e0e3a",
+      "final_png_sha256": "faf05180d97657d452b95b8f724c45b2b5343714f944a7fe582cd49d59785b0e",
+      "native_size": [
+        4096,
+        4096
+      ],
+      "format": "RGBA8",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "size": 67108992,
+      "checked_lines": [
+        {
+          "sprite": 52,
+          "id": "Q061_d09b126a2b69bc9e",
+          "korean": "게이트를 통과하세요!",
+          "uv": [
+            2056,
+            1008,
+            2560,
+            1128
+          ],
+          "changed_vs_original": 34592,
+          "changed_vs_C1_parent": 0,
+          "readable_uv_sha256": "5fd1797d43509aaf256dd17cfae214ddd397e7124ffd868e5b81eea40786a2fd",
+          "verdict": "C1_STATIC_PASS"
+        },
+        {
+          "sprite": 53,
+          "id": "Q061_ec334afe238fd69e",
+          "korean": "하트선을 통과하세요!",
+          "uv": [
+            2560,
+            1008,
+            3064,
+            1128
+          ],
+          "changed_vs_original": 29615,
+          "changed_vs_C1_parent": 0,
+          "readable_uv_sha256": "d663d1239144d4dfb66035893501399adaa5d7d605dc89f6ee1c14ac2077c48c",
+          "verdict": "C1_STATIC_PASS"
+        },
+        {
+          "sprite": 54,
+          "id": "Q061_c1c73f966f0ec18f",
+          "korean": "계속 차량을 추월하세요!",
+          "uv": [
+            3064,
+            1008,
+            3568,
+            1128
+          ],
+          "changed_vs_original": 34367,
+          "changed_vs_C1_parent": 0,
+          "readable_uv_sha256": "30eb62eee862358e4aa53db35b965ef6d31452cc164aa56445fe98b53c63ff71",
+          "verdict": "C1_STATIC_PASS"
+        },
+        {
+          "sprite": 55,
+          "id": "Q061_112529fb9e9964f7",
+          "korean": "속도를 2배로!",
+          "uv": [
+            3568,
+            1008,
+            4072,
+            1128
+          ],
+          "changed_vs_original": 30454,
+          "changed_vs_C1_parent": 30454,
+          "readable_uv_sha256": "69e07161b5f927f85d3d9e25f9204d6209bc588ec0a4afd82e2bab0c5579aac3",
+          "verdict": "C1_STATIC_PASS"
+        }
+      ],
+      "changed_vs_prior": 30454,
+      "changed_vs_source": 129028,
+      "changed_vs_original_run_prior": 101984,
+      "changed_vs_mixed_control": 3410,
+      "changed_vs_parent_in_three_uv": 0,
+      "protected_pixels": 16648001,
+      "outside_owner_raw_rgba_sha256": "a921a924e72141cca7e2dd71e6fc120998fcf92bdf5f68a347d6fba6f96074d2",
+      "changed_outside_prior": 0,
+      "changed_outside_target": 0,
+      "unmodified_other_uvs": 128,
+      "unchanged_45_46_car_alpha_controls": [
+        993,
+        309
+      ],
+      "photometry_max_abs_8bit": {
+        "ONLY_55_WHITE": 1,
+        "ALL_FOUR_WHITE": 1,
+        "ONLY_55_GRAY": 1,
+        "ALL_FOUR_GRAY": 1,
+        "ONLY_55_BLACK": 1,
+        "ALL_FOUR_BLACK": 1,
+        "CONTEXT": 1
+      },
+      "source_target_union": 129215,
+      "unchanged_equal_intersections": 187,
+      "header_sha256": "1423e78cee15fd3ff3c64370535b96c9892e47010f24f4f692e4ca6d59faf24f",
+      "raw_rgba_sha256": "8f87ed8662488e99289df30e2eac331e83b14bdd7b643440d6ed88e2c00a09fe",
+      "readable_rgba_sha256": "8a289bf826f8eae5dfe4f1c883562c665bcf5270e040683221502646b62774f8",
+      "direct_Pillow_mismatches": 0,
+      "raw_and_readable_exact": true,
+      "scope": "PC common, TextureIndex 0, #52–55 only. One new independent static correction at #55; three exact matching controls at #52–54. Neither the previous mixed #55 nor any other artwork is promoted.",
+      "reference_55": {
+        "source_ref": "9f7597bb6d11d10e533044fa918eeff0667f16eb",
+        "source_blob": "aa0e87be65349bca1ddad278f8f336f9511c95f5",
+        "atlas_ref": "3ce344e7ed6b1b535f5e4d34c1192071ff7afbe6",
+        "xml_and_4x_agree": 132,
+        "registered_donor_sha256": "e1c1be3286947dbf305e25b4c350d320c88139cc0adae242c61f9b22c428053e",
+        "registered_donor_blob": "3294037c5ebab5275bdd27ea3827ea811abac0f2",
+        "transcript_sha256": "56083ac778492071d14084b37abdc555aab2047edb297c389c89821e48cf65d9",
+        "crosswalk_sha256": "3ef9b89fccecde197717273b6e7d6d02a84e53c3774702056db76b52bd32e95f",
+        "transcript_status": "transcribed_reviewed",
+        "crosswalk_status_not_inherited": "CANDIDATE_ONLY_QA_UNVERIFIED",
+        "uid": "Q061_112529fb9e9964f7",
+        "source_text": "Double the speed!",
+        "korean": "속도를 2배로!",
+        "original_ink": [
+          3608,
+          1026,
+          4031,
+          1112
+        ],
+        "source_alpha_ge16": [
+          3609,
+          1027,
+          4031,
+          1112
+        ],
+        "donor_alpha_ge16": [
+          170,
+          178,
+          2051,
+          537
+        ],
+        "dest": [
+          3620,
+          1031,
+          4020,
+          1107
+        ],
+        "ink_insets": [
+          12,
+          5,
+          11,
+          5
+        ],
+        "uv_insets": [
+          52,
+          23,
+          52,
+          21
+        ],
+        "glyph_rgba_sha256": "bd4f210cce6ed6f33e85bce326869ee74aa7f67f78cd33a563cf7c92dfdc17c4",
+        "glyph_samples_tested": 30400,
+        "glyph_channel_mismatch": 0,
+        "ink_rgba_equal": 27128,
+        "components_n": 4,
+        "singletons": [
+          [
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            1
+          ]
+        ],
+        "inspected_evidence_hashes": 42
+      },
+      "independent_55": {
+        "uv": [
+          3568,
+          1008,
+          4072,
+          1128
+        ],
+        "source8_components": 1,
+        "original_ink": 27354,
+        "source_alpha_ge16": 27192,
+        "source_alpha_1_15": 162,
+        "clean_alpha_positive": 0,
+        "blank_native_white_alpha0": 32463,
+        "moat_15px_white_alpha0": 25194,
+        "unchanged_e7e7e700": 663,
+        "min_gray_chessboard_distance": 16,
+        "restored_ffffff00_from_00000000": 3289,
+        "hidden_all_in_source_ge16": true,
+        "of_which_opaque_source": 2987,
+        "old_alpha1_15_solo_removed": 113,
+        "solo_alpha_minmax": [
+          2,
+          12
+        ],
+        "original_english_mixed_under_A": 49,
+        "mixed_corrected": 8,
+        "mixed_equal": 41,
+        "prior_equal_K": 27120,
+        "A_exact_ko": 27128,
+        "black_alpha1_donor_fringe_pixels": 4,
+        "registered_ko_8_components": 4,
+        "old_ci_reproduced": 60480,
+        "witness_3451_all_fields_equal": true,
+        "witness_sha256": "1143aeac523bbfa607970271fc8f0a58df3fae2a52680c55439452edfc4cbe38",
+        "source_or_A": 30530,
+        "vs_source_rgba_changes": 30454,
+        "vs_old55_rgba_changes": 3410,
+        "vs_old55_alpha_changes": 121,
+        "changed_beyond_scope": 0,
+        "final_readable_uv_sha256": "69e07161b5f927f85d3d9e25f9204d6209bc588ec0a4afd82e2bab0c5579aac3",
+        "src_readable_uv_sha256": "bc2114a08caf70da2aa7a427e2c1eaaebec1b894ba5104a6898bf39c0111d45f",
+        "old_readable_uv_sha256": "3cea7e9f00756449405b7a3938edc7ffd87ac8ee4595ff194cc319ff5d8fc6e7",
+        "clean_readable_uv_sha256": "b045c1f0c2d8261a66e76a07611c29fbd5200b83b146513ba6609a7645392613"
+      },
+      "visual": "At native, 75%, 50% and 25% on black, gray and white, 속도를 2배로! is centered and readable including the numeral, bottom strokes and exclamation. No clipping, English shadow or adjacent collision in final. At 4x, the old left/right and upper alpha-only English fringes are gone. A few low-alpha edge samples including the four disconnected black alpha-1 pixels (one pair, two singles) reproduce the registered A filtering exactly, not the English source. Four-cell views at 100% and 50%, and context: car, heart, panel and neighboring lettering intact.",
+      "verdict": "C1_STATIC_PASS",
+      "physical_cells": 4,
+      "physical_new": 1,
+      "logical_new": 1,
+      "protection_verdict": "PASS",
+      "whole_atlas_verdict": "NOT_APPROVED_AS_COMPLETE",
+      "legacy_55_verdict": "NOT_PROMOTED",
+      "runtime_validation": "UNTESTED",
+      "c3": "NOT_RUN",
+      "release_approved": false,
+      "package_approved": false,
+      "install_constraints": {
+        "allowed_existing_full_file_sha256_only": [
+          "821dddc662ca2349aa313f49278d5558c07e29b7a8f5d755e6987a349f0e7dd0",
+          "1097706f63708afd282b7ca12036d5fc1d37564cf1c5d501c0015d8f74e8850c"
+        ],
+        "missing_custom_unverified_or_other_baseline": "STOP_NO_WRITE",
+        "backup": "Require a byte-identical backup of the exact input and verify restoration; do not overwrite custom #55. Home install unknown. No package approval or installation.",
+        "already_candidate": "NO_WRITE"
+      },
+      "note": "This SHA corrects the existing CI #55: only 113 isolated residues, 8 mixed samples, and 3289 transparent RGB restorations on original English ink differ there. #52–54 equal the source-only three-cell parent. 16 other requests still held. No changes made to original, CI, candidate, package or home files."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}

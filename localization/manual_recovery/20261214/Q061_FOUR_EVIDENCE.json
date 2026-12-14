@@ -1,0 +1,75 @@
+{
+  "schema": "Q061-four-exact-A-review-v1",
+  "scope": "New #55 only; static producer measurements, not C1. No inherited approval or deployment.",
+  "producer_sha256": "673d5c708a4a908cb30afcd8b7ab897e3a984e218ad59dcc47fa97efcd84031b",
+  "audit_sha256": "57a86e9b4a5666d34d481ad49696f7d72770dcc29719ec28b4096de9f2e0a99d",
+  "receipt_sha256": "1b67935466f1609fcdc6e7b0eb52c97e7dcddb2f1109a6d158b8d743bfbeda39",
+  "prior_three_C1_sha256": "fd0693ad50f801f15f29f9001d23c2fcf4203212c474bdeba8674604908468f4",
+  "source_sha256": "821dddc662ca2349aa313f49278d5558c07e29b7a8f5d755e6987a349f0e7dd0",
+  "base_three_sha256": "b1e6d0509392bfce2db0dafb7242426d90c5a1497fd7dc4d41d66a455df30698",
+  "prior_mixed_negative_control": "e50bd0295d2d995785d21f6edaaadda09e02b5492161ecd82416a303882f0d83",
+  "trial_sha256": "70bf0b073c6d13431e05238d64bcd62613f29044a7f057c75558768a50ae110b",
+  "translation": [
+    "Double the speed!",
+    "속도를 2배로!"
+  ],
+  "A_png_sha256": "e1c1be3286947dbf305e25b4c350d320c88139cc0adae242c61f9b22c428053e",
+  "glyph_Raw_RGBA_sha256": "bd4f210cce6ed6f33e85bce326869ee74aa7f67f78cd33a563cf7c92dfdc17c4",
+  "prior_accepted_three_unchanged": [
+    {
+      "sprite": 52,
+      "matched_prior_sha256": "5fd1797d43509aaf256dd17cfae214ddd397e7124ffd868e5b81eea40786a2fd"
+    },
+    {
+      "sprite": 53,
+      "matched_prior_sha256": "d663d1239144d4dfb66035893501399adaa5d7d605dc89f6ee1c14ac2077c48c"
+    },
+    {
+      "sprite": 54,
+      "matched_prior_sha256": "30eb62eee862358e4aa53db35b965ef6d31452cc164aa56445fe98b53c63ff71"
+    }
+  ],
+  "source_only_3_negative": {
+    "unexpected_pixels_beyond_registered_body": 2076,
+    "expected_A_layer_known_fingerprint": false,
+    "dark_prior_PNG_zero_fill": 0,
+    "other_3_changed": 0
+  },
+  "CI_mixed_negative": {
+    "unexpected_pixels_beyond_registered_body": 112,
+    "expected_A_layer_known_fingerprint": false,
+    "dark_prior_PNG_zero_fill": 3289,
+    "other_3_changed": 0
+  },
+  "trial": {
+    "unexpected_pixels_beyond_registered_body": 0,
+    "expected_A_layer_known_fingerprint": true,
+    "dark_prior_PNG_zero_fill": 0,
+    "other_3_changed": 0
+  },
+  "55_positive_source": 27354,
+  "55_previous_placement_full_reconstruction_samples": 60480,
+  "55_fitted_ink": 27128,
+  "55_exact_unchanged_ink": 27120,
+  "55_prior_white_under_Korean": 49,
+  "55_corrected_blends": 8,
+  "55_removed_solo_English": 113,
+  "55_hidden_color_updates_with_exact_English_ownership": 3289,
+  "55_hidden_were_originally_opaque": 2987,
+  "55_gray_border_unchanged": 663,
+  "55_moat_15px_white_bg_samples": 25194,
+  "55_source_clear_RGBA": "ffffff00",
+  "55_witness_count": 3451,
+  "55_witness_sha256": "1143aeac523bbfa607970271fc8f0a58df3fae2a52680c55439452edfc4cbe38",
+  "55_trial_readable_sha256": "69e07161b5f927f85d3d9e25f9204d6209bc588ec0a4afd82e2bab0c5579aac3",
+  "55_clean_readable_sha256": "b045c1f0c2d8261a66e76a07611c29fbd5200b83b146513ba6609a7645392613",
+  "55_change_vs_three": 30454,
+  "visible_corrections_vs_mixed": 121,
+  "all_changed_vs_original": 129028,
+  "all_outside_ink_unchanged": 16648001,
+  "other_original_sprites": 128,
+  "comparison_views": 24,
+  "old_overlay_unchanged": true,
+  "runtime": "UNTESTED",
+  "release": false
+}

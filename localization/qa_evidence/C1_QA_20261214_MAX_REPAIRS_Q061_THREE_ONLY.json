@@ -1,0 +1,163 @@
+{
+  "schema": "outrun.c1.manual_native_recheck.v1",
+  "run_key": "OUTRUN-C1-20261214-MAX-REPAIRS-Q061-THREE-ONLY",
+  "reviewed_at_kst": "2026-12-14T14:47:42+09:00",
+  "role": "C1",
+  "reviewer": "Independent C1 / GPT-6.3 Astra Max",
+  "source_ref": "9f7597bb6d11d10e533044fa918eeff0667f16eb",
+  "prior_c1_receipt_sha256": "5b4b7f5e4070f91770e70beeb7028e0a7459035001f5c681d914f27c2ac803e1",
+  "method": "New isolated SHA only. Verify original and exact CI, prior scoped C1, PC XML/4x UV, DDS RAW and FLIPY versus Pillow, CLEAN and prior lettering, and every changed tuple. Compare all three physical cells and both car controls against the pinned parent and original. Check both known-base streams by hashing unchanged byte runs and listed RGBA in RAW order without writing patched images. Inspect gray 100/75/50/25%, black/white 50%, context and #55; verify native gray/white/black composites. No package or asset modified.",
+  "results": {
+    "distinct_replacements": 1,
+    "static_pass": 1,
+    "fail": 0,
+    "hold_evidence": 0,
+    "physical_cells_reviewed": 3,
+    "distinct_visual_additions": 0,
+    "logical_prompts": 0,
+    "preexisting_frozen_not_approved": [
+      55
+    ],
+    "unrelated_registrations_still_held": 16
+  },
+  "records": [
+    {
+      "target": "textures/load/spr_sprani_game_cvt_Exst/C4A2937B_1024x1024.dds",
+      "task_id": "HDAT-681c25eb190fbb8b9d0f2191",
+      "prior_manifest_index_1based": 35,
+      "source_dds_sha256": "821dddc662ca2349aa313f49278d5558c07e29b7a8f5d755e6987a349f0e7dd0",
+      "prior_dds_sha256": "821dddc662ca2349aa313f49278d5558c07e29b7a8f5d755e6987a349f0e7dd0",
+      "original_run_prior_dds_sha256": "1097706f63708afd282b7ca12036d5fc1d37564cf1c5d501c0015d8f74e8850c",
+      "candidate_dds_sha256": "b1e6d0509392bfce2db0dafb7242426d90c5a1497fd7dc4d41d66a455df30698",
+      "source_blob": "aa0e87be65349bca1ddad278f8f336f9511c95f5",
+      "parent_c1_receipt_sha256": "5b4b7f5e4070f91770e70beeb7028e0a7459035001f5c681d914f27c2ac803e1",
+      "parent_candidate_dds_sha256": "e50bd0295d2d995785d21f6edaaadda09e02b5492161ecd82416a303882f0d83",
+      "producer_metadata_sha256": "22218d57fcea3a9ab7d7a9834c8562796ef2118c3ab5583643e8bcae70b65af0",
+      "clean_png_sha256": "bcc8be22c788208bddfe6904d94410515c64ac81edd5ddf274b1e8a522bb44a2",
+      "raw_png_sha256": "a09e1991b9219a68f07615faf016f2383a2ef546e51a9363b5fe74f23830dea9",
+      "final_png_sha256": "827e21bda46418b8075e7f8d456362722b5f625e630de0e5e72ee9e62fc654ba",
+      "native_size": [
+        4096,
+        4096
+      ],
+      "format": "RGBA8",
+      "orientation": "FLIPY",
+      "mips": 1,
+      "header_equal": true,
+      "size": 67108992,
+      "checked_lines": [
+        {
+          "sprite": 52,
+          "id": "Q061_d09b126a2b69bc9e",
+          "korean": "게이트를 통과하세요!",
+          "uv": [
+            2056,
+            1008,
+            2560,
+            1128
+          ],
+          "changed_vs_original": 34592,
+          "changed_vs_C1_parent": 0,
+          "readable_uv_sha256": "5fd1797d43509aaf256dd17cfae214ddd397e7124ffd868e5b81eea40786a2fd",
+          "verdict": "C1_STATIC_PASS"
+        },
+        {
+          "sprite": 53,
+          "id": "Q061_ec334afe238fd69e",
+          "korean": "하트선을 통과하세요!",
+          "uv": [
+            2560,
+            1008,
+            3064,
+            1128
+          ],
+          "changed_vs_original": 29615,
+          "changed_vs_C1_parent": 0,
+          "readable_uv_sha256": "d663d1239144d4dfb66035893501399adaa5d7d605dc89f6ee1c14ac2077c48c",
+          "verdict": "C1_STATIC_PASS"
+        },
+        {
+          "sprite": 54,
+          "id": "Q061_c1c73f966f0ec18f",
+          "korean": "계속 차량을 추월하세요!",
+          "uv": [
+            3064,
+            1008,
+            3568,
+            1128
+          ],
+          "changed_vs_original": 34367,
+          "changed_vs_C1_parent": 0,
+          "readable_uv_sha256": "30eb62eee862358e4aa53db35b965ef6d31452cc164aa56445fe98b53c63ff71",
+          "verdict": "C1_STATIC_PASS"
+        }
+      ],
+      "changed_vs_prior": 98574,
+      "changed_vs_source": 98574,
+      "changed_vs_parent": 30341,
+      "changed_vs_parent_in_three_uv": 0,
+      "protected_pixels": 16678642,
+      "outside_delta_raw_rgba_sha256": "9b417117471da5e071c4a9e8304820013e1e7f8fdbd02e46f73a3a0645b44aef",
+      "changed_outside_prior": 0,
+      "changed_outside_target": 0,
+      "unmodified_other_uvs": 129,
+      "unchanged_45_46_car_alpha_controls": [
+        993,
+        309
+      ],
+      "unchanged_original_55_xyxy": [
+        3568,
+        1008,
+        4072,
+        1128
+      ],
+      "source_55_readable_rgba_sha256": "bc2114a08caf70da2aa7a427e2c1eaaebec1b894ba5104a6898bf39c0111d45f",
+      "old_55_readable_rgba_sha256": "3cea7e9f00756449405b7a3938edc7ffd87ac8ee4595ff194cc319ff5d8fc6e7",
+      "photometry_max_abs_8bit": 1,
+      "source_target_union": 98685,
+      "unchanged_equal_intersections": 111,
+      "evidence_only": {
+        "delta_sha256": "aeb3f516fcf75596ecdd972d9fce46e59f91931cfed39fd9fa00f55378a9090d",
+        "size": 788604,
+        "strictly_sorted_unique_raw_indices": 98574,
+        "wrong_source_or_output_or_foreign_indices": 0,
+        "streaming_digest_trials": [
+          {
+            "base": "821dddc662ca2349aa313f49278d5558c07e29b7a8f5d755e6987a349f0e7dd0",
+            "expected": "b1e6d0509392bfce2db0dafb7242426d90c5a1497fd7dc4d41d66a455df30698",
+            "matched": true,
+            "label_55": "Unchanged original English"
+          },
+          {
+            "base": "1097706f63708afd282b7ca12036d5fc1d37564cf1c5d501c0015d8f74e8850c",
+            "expected": "e50bd0295d2d995785d21f6edaaadda09e02b5492161ecd82416a303882f0d83",
+            "matched": true,
+            "label_55": "Existing #55 byte-identical; no approval"
+          }
+        ]
+      },
+      "header_sha256": "1423e78cee15fd3ff3c64370535b96c9892e47010f24f4f692e4ca6d59faf24f",
+      "raw_rgba_sha256": "2bdcc72287c5beb5f87e73fd3aca10ddfadf454fdb556c7a6155a58811aecb6c",
+      "readable_rgba_sha256": "e5125b15aedbc07db31cc5b4f0703c1b665a423622091988dcfa037b5154a3ee",
+      "direct_Pillow_mismatches": 0,
+      "raw_and_readable_exact": true,
+      "scope": "Common PC TextureIndex 0; source-only isolation of the already approved #52, #53, #54. No additional translations; all other 129 UVs, including both cars and #55, equal the original.",
+      "verdict": "C1_STATIC_PASS",
+      "physical_cells": 3,
+      "physical_new": 0,
+      "logical_new": 0,
+      "protection_verdict": "C1_STATIC_PASS",
+      "whole_atlas_verdict": "NOT_PROMOTED",
+      "legacy_55_verdict": "HOLD_EVIDENCE_NO_CHANGE_OR_PROMOTION",
+      "runtime_validation": "UNTESTED",
+      "c3": "NOT_RUN",
+      "release_approved": false,
+      "package_approved": false,
+      "note": "Use the original-only full candidate only against verified 821dddc6 source. Replacing 1097706f wholesale would undo 30,341 #55 changes. Only the exact scoped comparison against that second hash has a preservation proof; it yields e50bd029 and does not approve #55. Any other, missing or custom baseline is unverified; skip. No installer, package, runtime or user-installation claim."
+    }
+  ],
+  "runtime_validation": "UNTESTED",
+  "release_approved": false,
+  "prior_manifest_sha256": "73abf37db92a44fc470358e19e5fd43fd14d99259b4883e4320c882b0e9f7977",
+  "prior_run_id": 45530926148
+}
