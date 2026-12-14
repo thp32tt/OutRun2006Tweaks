@@ -1,0 +1,19 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "5fae2c4de480042a9eacfbaea9b6eb55033822b4",
+  "queue": "Q097",
+  "sprite": 260,
+  "label": "2P",
+  "candidate_sha256": "c6495856cb0a3b9e2dcd46189719fdf1dfee35b9360b43ca13114f2a2256e8bd",
+  "c1_receipt_sha256": "58a1f9996c54898549ff2009553d1fefc9ecc7fc7b573478a4e043f59ee98309",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "PC #260 original player-number art preservation only; pixel-exact restored sprite; 25–100% diagnostics.",
+  "restored_pixels": 8842,
+  "preserved_neighbor_uvs": 35,
+  "new_translation_rows": 0,
+  "unrelated_256": "HOLD_INHERITED",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
