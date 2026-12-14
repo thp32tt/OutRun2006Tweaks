@@ -1,0 +1,27 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "base_commit": "0d6eed5629017c25ab1588b9b66c6be13c34a542",
+  "queue": "Q212",
+  "issue": "IGR-029",
+  "sprites": [
+    718,
+    720
+  ],
+  "candidate_dds_sha256": "aba79b60c2bd3ca72ccd6fd90463e954401f97d2362e4ca1bda47988bf21436d",
+  "independent_receipt_sha256": "559145a38b0c5ba3411884bf6aa6912791160c55dae2e8a8f5d3fbd50da8cd68",
+  "producer_receipt_sha256": "7644eee99c42daf82f976f0a40bcf9446bb7dfedb7c7cfa2ffbcf10d6f187f5a",
+  "verification": {
+    "scope": "C1_STATIC_PASS: non-overlapping integration of two already scoped-pass labels",
+    "changed_alpha_samples": 54515,
+    "overlap_samples": 0,
+    "changed_rgb_samples": 0,
+    "unchanged_pixels": 4139789,
+    "matching_candidate_pixels_per_sprite": 129904,
+    "other_uv_cells_unchanged": 58,
+    "unchanged_prior_sprite": 719,
+    "new_translation_count": 0
+  },
+  "issue_status": "OPEN",
+  "runtime_validation": "UNTESTED",
+  "package_eligible": false
+}
