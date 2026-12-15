@@ -1,0 +1,29 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "queue": "Q212",
+  "sprites": [
+    723
+  ],
+  "label_ko": "완료",
+  "candidate_sha256": "36b9e838153c38660ef44a185e9ca12d9534f79db939d076b9f1da8031e6fac4",
+  "png_sha256": "0d73f0233bdc52884e7553c83475cf1e1fa41239acd3d9166118ff2a938fa6d0",
+  "parent_dds_sha256": "a84dcf3400b076b1e168d0edbb49ac96c79d47e32b7e49c4bd1775a93122079f",
+  "c1_receipt_sha256": "7fbafb8045423d50b5588bc6af35194a6cbff3f16c88aec25fffa4de225ceb22",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "One large DONE PC sprite, not the smaller previously reviewed sprite. 50% readable, 25% stroke separation and dark contrast held.",
+  "english_clean_points": 5661,
+  "changed_alpha_pixels": 7679,
+  "rgb_changes": 0,
+  "preserved_nontext_points": 73,
+  "preserved_neighbor_uvs": 59,
+  "preserved_previous_sprites_count": 9,
+  "untranslated_sprites": [
+    709,
+    721
+  ],
+  "style": "HOLD_LOW_CONTRAST_SMALL_SCALE",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
