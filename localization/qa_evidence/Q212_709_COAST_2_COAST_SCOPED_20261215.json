@@ -1,0 +1,30 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "queue": "Q212",
+  "sprites": [
+    709
+  ],
+  "label_ko": "코스트 2 코스트",
+  "candidate_sha256": "234c0246075a8f978a691bfd1e884fa64d13c22176301b6e7c4eb2f90b5b3a7a",
+  "parent_dds_sha256": "a84dcf3400b076b1e168d0edbb49ac96c79d47e32b7e49c4bd1775a93122079f",
+  "png_sha256": "3e78941501ae0f3854a7bd2205b65eb088940fc7d093a92e67d9094cf7a074e9",
+  "c1_png_receipt_sha256": "b8e3b48dd680b0095fb2fea05111c3eed03ebd46dcc3a1fa406bdb73f2056970",
+  "c1_receipt_sha256": "326f456b9b4b60af603564a6d8222fe8bc692e35f68c8550e0ee16f70e738510",
+  "verdict": "C1_STATIC_PASS",
+  "scope": "One saved PC sprite only, 50/100% legibility. Separate sibling of #707, not integrated with #723.",
+  "english_clean_points": 84262,
+  "preserved_original_numeral_points": 7610,
+  "changed_alpha_pixels": 125711,
+  "rgb_changes": 0,
+  "preserved_neighbor_uvs": 59,
+  "preserved_previous_sprites_count": 9,
+  "untranslated_sprites_in_this_sibling": [
+    721,
+    723
+  ],
+  "ingame_report": "IGR-001 OPEN",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
