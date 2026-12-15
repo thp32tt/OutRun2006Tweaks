@@ -182,6 +182,24 @@ int main(){
         unsigned what=e<17?e:e<48?0:e%4==3?2:0;
         unsigned count=e==18?5:4;
         for(unsigned i=0;i<count;++i)draw(e==17?i+1:e==18?2:e==19?13:e==20?20:what);
+        if(capture && e==42) {
+            R7VisualTraceContext otherDraw{cmd,false};
+            otherDraw.command.scope=RenderScope::None;
+            // Paired world, two untagged flats, rejected prepare, failed restore,
+            // offscreen and HUD. Only the first five belong in scene=.
+            auto one=[&](const char* route,bool world,bool pair,bool restored,unsigned char why){
+                R7TraceVisualEyes(otherDraw,route,pair,world,false,7746,true,0,pair,0,0,
+                    restored,0,0,why);
+            };
+            one("STEREO_PAIR",true,true,true,0);
+            one("STEREO_PAIR",false,true,true,13);
+            { FlatProbe::MaskScope mask(true,true); one("STEREO_PAIR",false,true,true,2); }
+            one("PREPARE_REJECT_SINGLE",false,false,true,0);
+            one("STEREO_PAIR",false,true,false,0);
+            one("OFFSCREEN_SINGLE",false,false,true,0);
+            otherDraw.command.scope=RenderScope::ScreenHud;
+            one("STEREO_PAIR",false,true,true,13);
+        }
         const bool published=e%3!=1;
         if(Enabled() && published)recorder.Published(e+1);
         if(capture && published) {
@@ -230,7 +248,8 @@ def run(path):
     return opt,host
 with tempfile.TemporaryDirectory() as t:
     opt,host=run(Path(t))
-raw=re.sub(r' nw=[0-9a-f]{8}(?=\r\n)','',opt)
+assert opt.count(" scene=")==1 and " scene=1/2/1/1/1/1" in opt
+raw=re.sub(r' nw=[0-9a-f]{8}(?=\r\n)','',opt.replace(" scene=1/2/1/1/1/1",""))
 # Independent b67e7af fixture before nw existed. Erase only pointer-derived
 # signatures for compiler portability; the masked route is checked below.
 reference=re.sub(r'sig=[0-9a-f]{8}/[0-9a-f]{8}', 'sig=-', raw)
@@ -259,7 +278,7 @@ def window(e):return e<320 or 640<=e<736 or 900<=e<1076 or 1250<=e<1290
 outside=[i for i,r in b.items() if 'nw' in r and not window(i)]
 assert not outside,('outside startup/transition window',outside)
 assert all(('nw' in r)==(window(i) and int(r['flat'])>0) for i,r in b.items())
-assert len(opt)-len(raw)==12*sum('nw' in r for r in b.values())
+assert len(opt)-len(raw)==12*sum('nw' in r for r in b.values())+len(" scene=1/2/1/1/1/1")
 assert all(len(line)<=512 for line in opt.splitlines() if ' sky_start ' in line)
 assert all(b[i].get('nw')=='12121212' for i in [e for e in b if 50<e<1290 and window(e) and e%4==3])
 print('PASS: 5000 quiet menu frames, 1500 synthetic frames,',len(a),'rows,',

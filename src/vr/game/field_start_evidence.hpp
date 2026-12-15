@@ -22,6 +22,9 @@ namespace OutRunVR::FieldSky
             unsigned sourceKey=0, routeKey=0, skyKeeps=0, skyVeto=0;
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
             unsigned why=0, wvp=0;
+            unsigned unbound=0, claimed=0;
+            unsigned sceneWorld=0, sceneFlat=0, sceneUnknown=0;
+            unsigned sceneMasked=0, sceneSingle=0, sceneBad=0;
 #endif
         } x;
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
@@ -147,6 +150,29 @@ namespace OutRunVR::FieldSky
             return Active() && (frames<Limit || lateBurst) && !x.wvp;
         }
         void NoteWvp(unsigned value) noexcept { if(WantsWvp())x.wvp=value; }
+        void LateSky(bool consumed) noexcept
+        {
+            if(Active()) ++(consumed ? x.claimed : x.unbound);
+        }
+        // Untagged R7 draws only. This is not a background-pixel detector.
+        // Failure/single buckets are disjoint from clean pairs. Missing rows
+        // and the R13 mask are subcounts of flat, not additional draws.
+        void Scene(const char* route,bool world,bool la,unsigned left,bool ra,
+                   unsigned right,bool restored,bool missing) noexcept
+        {
+            if(!Active())return;
+            if(!ra && route && (std::strcmp(route,"OFFSCREEN_SINGLE")==0 ||
+                                std::strcmp(route,"BASE_BYPASS_SINGLE")==0))return;
+            if(!restored || (la && (left>>31)) ||
+               ((ra || right!=0x8000000au) && (right>>31))) ++x.sceneBad;
+            else if(!la || !ra)++x.sceneSingle;
+            else if(world)++x.sceneWorld;
+            else {
+                ++x.sceneFlat;
+                if(missing)++x.sceneUnknown;
+                if(FlatProbe::activeMask==0x10u)++x.sceneMasked;
+            }
+        }
 #endif
         void SkyMask(unsigned veto) noexcept
         {
@@ -192,18 +218,28 @@ namespace OutRunVR::FieldSky
                 x={};
                 return;
             }
+            char extra[112]{};
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            if(x.sceneWorld || x.sceneFlat || x.sceneSingle || x.sceneBad)
+                std::snprintf(extra,sizeof(extra)," scene=%u/%u/%u/%u/%u/%u",
+                    x.sceneWorld,x.sceneFlat,x.sceneUnknown,x.sceneMasked,x.sceneSingle,x.sceneBad);
+            if(x.unbound || x.claimed) {
+                const auto pos=std::strlen(extra);
+                std::snprintf(extra+pos,sizeof(extra)-pos," late=%u/%u",x.unbound,x.claimed);
+            }
+#endif
             const int n=std::snprintf(batch+used,sizeof(batch)-used,
                 "tick=%llu sky_start epoch=%llu mode=%u pending=%u published=%u pose=%u/%u "
                 "src=%u phase=%u mask=%u/%u drop=%u/%u plans=%u "
                 "queue=%u tag=%u match=%u reject=%u rot=%u flat=%u single=%u bad=%u "
                 "fixed=%u eyes=%u left=%08x right=%08x restore=%u sig=%08x/%08x keep=%u veto=%x "
-                "eligible=%u direct=%u defer=%u hold=%u failure=%u hr=%08x build=%.16s\r\n",
+                "eligible=%u direct=%u defer=%u hold=%u failure=%u hr=%08x build=%.16s%s\r\n",
                 static_cast<unsigned long long>(tick),static_cast<unsigned long long>(epoch),
                 mode,pending,x.published,framePose,x.pose,x.sources,x.phases,
                 x.in,x.out,x.dropIn,x.dropOut,x.plans,x.queued,x.tags,x.match,x.rejected,
                 x.rot,x.flat,x.single,x.bad,x.fixed,x.attempted,x.left,x.right,x.restored,
                 x.sourceKey,x.routeKey,x.skyKeeps,x.skyVeto,eligible?1u:0u,direct?1u:0u,deferred?1u:0u,
-                held?1u:0u,reason,hr,build);
+                held?1u:0u,reason,hr,build,extra);
             if(n>0 && static_cast<std::size_t>(n)<sizeof(batch)-used) {
                 used+=static_cast<std::size_t>(n);
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)

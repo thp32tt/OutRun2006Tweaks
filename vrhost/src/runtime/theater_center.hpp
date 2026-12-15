@@ -44,14 +44,30 @@ namespace OutRunVrTheaterCenter
         bool candidate = false;
         bool proposed = false;
         bool valid = false;
+        bool accepted = false;
+        bool keepHeading = false;
         XrPosef center{};
         XrSpace space = XR_NULL_HANDLE;
         std::uint64_t generation = 0;
 
         void Enter(bool fromGame) noexcept
         {
+            // A look to the side at GAMEEXIT is not a recenter. Carry only
+            // the heading of a primary menu the user actually saw. Never
+            // carry the old position, texture, provisional sample or ticket.
+            const bool keep = fromGame && accepted && valid && !pending;
+            const auto previousSpace = space;
+            const auto previousGeneration = generation;
+            const auto previousHeading = center.orientation;
             *this = Latch{};
             returning = fromGame;
+            if (keep)
+            {
+                keepHeading = true;
+                space = previousSpace;
+                generation = previousGeneration;
+                center.orientation = previousHeading;
+            }
             OutRunVrR26RecenterHardening::InvalidateFallbackAnchor();
         }
 
@@ -62,6 +78,8 @@ namespace OutRunVrTheaterCenter
             bool ready, bool explicitRequest, bool liveMenu, XrPosef head) noexcept
         {
             sampled = candidate = false;
+            if (explicitRequest || space != local || generation != gen || (refresh && valid))
+                keepHeading = false;
             if (refresh || space != local || generation != gen)
             {
                 // The previous menu receipt belongs to the old LOCAL basis.
@@ -69,7 +87,7 @@ namespace OutRunVrTheaterCenter
                 // missing or in-flight pixels. Keep its provisional plane fixed
                 // until a live menu can claim this one-shot. A committed manual
                 // request below still owns the anchor, even on a cached tick.
-                valid = proposed = false;
+                accepted = valid = proposed = false;
                 pending = true;
             }
             if (!ready || !local ||
@@ -80,6 +98,7 @@ namespace OutRunVrTheaterCenter
                 // Looking straight up/down gives no heading. Reuse only a
                 // valid same-LOCAL plane and retry the live claim later.
                 if (!LevelHeading(head)) return valid;
+                if (keepHeading) head.orientation = center.orientation;
                 space = local;
                 generation = gen;
                 center = head;
@@ -107,6 +126,7 @@ namespace OutRunVrTheaterCenter
         void Finish(bool acceptedPrimary) noexcept
         {
             if (candidate && acceptedPrimary) pending = false;
+            if (acceptedPrimary && valid && !pending) accepted = true;
             candidate = false;
         }
     };

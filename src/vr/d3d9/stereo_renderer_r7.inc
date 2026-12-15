@@ -73,6 +73,10 @@ namespace OutRunVRRenderer
         int eye,std::uint32_t& poseSequence) noexcept;
     bool GetQuestNativeEyeInversePair(float outMatrices[2][16],
         std::uint32_t& poseSequence) noexcept;
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+    bool GetR26LateSky(IDirect3DDevice9* device, std::uint64_t serial,
+        float* patched, float* projection, std::uint32_t& generation, std::uint32_t& pose) noexcept;
+#endif
 }
 
 namespace OutRunVRStereo
@@ -832,6 +836,34 @@ namespace OutRunVRStereo
                 ? &QuestNativePairLatch.headInverse : nullptr;
         }
 
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+        // Only R26 may arm this single-draw claim after checking the physical
+        // VS, uploaded rows, projection, pose and full draw-time hazard gate.
+        // No mutation of CurrentVertexShaderIdentity or general WVP state.
+        struct R7LateSkyClaim
+        {
+            inline static thread_local const R7LateSkyClaim* active = nullptr;
+            std::uintptr_t shader = 0;
+            std::uint64_t serial = 0;
+            std::uint32_t ticket = 0;
+            ~R7LateSkyClaim() noexcept { if (active == this) active = nullptr; }
+            static bool Consume(IDirect3DDevice9* device, float* verified,
+                std::uint32_t& generation, std::uint32_t& pose,
+                std::uintptr_t& shaderOut, std::uint64_t& serialOut) noexcept
+            {
+                const auto* claim = active;
+                if (!claim) return false;
+                active = nullptr;
+                if (!OutRunVRRenderer::GetR26LateSky(device, claim->serial, verified,
+                        nullptr, generation, pose) || generation != claim->ticket)
+                    return false;
+                shaderOut = claim->shader;
+                serialOut = claim->serial;
+                OutRunVR::FieldSky::StartTrace.LateSky(true);
+                return true;
+            }
+        };
+#endif
 		enum class EyeBuildResult { NonWorld, WorldStereo, FatalError };
 		// Stable low nibble of the optional nw field, not a render policy.
 		enum class FlatCause : unsigned char {
@@ -1108,7 +1140,13 @@ namespace OutRunVRStereo
 			std::uint32_t verifiedGeneration = 0, verifiedPoseSequence = 0;
 			std::uintptr_t verifiedShaderIdentity = 0;
 			std::uint64_t verifiedShaderSerial = 0;
-			if (!OutRunVRRenderer::GetLastVerifiedWvp(verifiedConstants, verifiedGeneration, verifiedPoseSequence, verifiedShaderIdentity, verifiedShaderSerial)) return state.NonWorld(FlatCause::NoVerifiedRows);
+			if (!OutRunVRRenderer::GetLastVerifiedWvp(verifiedConstants, verifiedGeneration,
+					verifiedPoseSequence, verifiedShaderIdentity, verifiedShaderSerial)
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+				&& !R7LateSkyClaim::Consume(device, verifiedConstants, verifiedGeneration,
+					verifiedPoseSequence, verifiedShaderIdentity, verifiedShaderSerial)
+#endif
+				) return state.NonWorld(FlatCause::NoVerifiedRows);
 			std::uintptr_t shaderIdentity = 0; std::uint64_t shaderSerial = 0;
 			if (!GetCurrentShaderEpoch(shaderIdentity, shaderSerial)) return EyeBuildResult::FatalError;
 			if (verifiedShaderIdentity != shaderIdentity || verifiedShaderSerial != shaderSerial)
@@ -2040,6 +2078,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     fixedFunctionWorld,poseSequence,leftAttempted,static_cast<unsigned>(leftHr),
                     rightAttempted,static_cast<unsigned>(rightHr),restoreOk,
                     CurrentVertexShaderIdentity.load(std::memory_order_relaxed),flatReason);
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            else if(trace.command.scope==OutRunVR::GameSemantic::RenderScope::None &&
+                    OutRunVR::FieldSky::StartTrace.Active())
+                OutRunVR::FieldSky::StartTrace.Scene(route,worldStereo,leftAttempted,
+                    static_cast<unsigned>(leftHr),rightAttempted,static_cast<unsigned>(rightHr),
+                    restoreOk,flatReason==static_cast<unsigned char>(FlatCause::NoVerifiedRows));
+#endif
 			if(!trace.enabled)return;
 			const bool exactPmtEntry=trace.lensPmt.serial!=0;
 			const bool inlineLinked=trace.lensInline.sourceSerial!=0;

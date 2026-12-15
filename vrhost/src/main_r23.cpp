@@ -4305,6 +4305,9 @@ int main(int argc, char** argv)
                     cachedMenuProjectionValid = false;
                     awaitingFirstGameplayStereo = false;
                     menuProjectionAnchorValid = false;
+                    // A basis invalidation during the race can leave LOCAL's
+                    // handle and generation unchanged. Do not carry that yaw.
+                    if (refreshMenuAnchorAfterLocate) theaterCenter.accepted = false;
                     refreshMenuAnchorAfterLocate = true;
                     theaterCenter.Enter(lastPresentation == OutRunVR::PresentationGameplay);
                 }
@@ -5305,11 +5308,18 @@ int main(int argc, char** argv)
                          OutRunVrFinalTest::LastSubmittedInLocal);
                     const auto pose = !submitted ? XrPosef{} : (primaryTheaterReceipt ? quad.pose :
                         OutRunVrTheaterCenter::Plane(theaterCenter.center, 1.5f));
+                    // Keep the original 19 columns. Append the same-frame
+                    // heading policy, VIEW-in-LOCAL and LOCAL-in-natural
+                    // orientations. The latter is not VD's overlay transform.
+                    const auto& origin = OutRunVrR26RecenterHardening::NaturalFromApplication.orientation;
                     fieldHost.Row("theater_center", fs.predictedDisplayTime, hostSequence,
                         theaterState, theaterCenter.generation, theaterCenter.returning,
                         theaterBlocked, theaterSampled, theaterCandidate, actualFinalLayerKind,
                         submitted, pose.position.x, pose.position.y, pose.position.z,
-                        pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w);
+                        pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w,
+                        theaterCenter.keepHeading, head.pose.orientation.x, head.pose.orientation.y,
+                        head.pose.orientation.z, head.pose.orientation.w,
+                        origin.x, origin.y, origin.z, origin.w);
                 }
                 fieldHost.StartHandoff(requestedPresentation == OutRunVR::PresentationGameplay,
                     fs.predictedDisplayTime,hostSequence,static_cast<unsigned>(requestedPresentation),

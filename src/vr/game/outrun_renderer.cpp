@@ -112,6 +112,8 @@ namespace OutRunVRRenderer
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
 		// Defined by the R23 overlay in the same translation unit.
 		void R28RetireStockRows() noexcept;
+		void R26RememberLateSky(IDirect3DDevice9* device, const float* patched,
+			const float* raw, const OutRunVR::HudNativeSource::SourceStamp& before) noexcept;
 #endif
 
 		// Stock 0x00400000 image-base addresses expressed as RVAs for ASLR safety.
@@ -198,6 +200,18 @@ namespace OutRunVRRenderer
 		float LastGameWvpWrite[16]{};
 		float LastRawGameWvpWrite[16]{};
 		bool LastGameWvpWriteValid = false;
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+		// D3D9 permits a constant upload while no VS is bound. Keep this
+		// receipt separate: it is never a general-purpose verified WVP.
+		struct R26UnboundSkyWrite
+		{
+			IDirect3DDevice9* device = nullptr; // identity only
+			std::uint64_t shaderEpoch = 0, draw = 0, epoch = 0, upload = 0, stock = 0;
+			std::uint32_t pose = 0, generation = 0;
+			float patched[16]{}, raw[16]{}, projection[16]{};
+		};
+		thread_local R26UnboundSkyWrite R26UnboundSky{};
+#endif
 		// Only the exact, direct C993 owner may assemble split original c64 writes.
 		// Never seed it from a prior game matrix or stereo-injected GPU state.
 		thread_local OutRunVR::LensCentre::PartialWvpUpload LensCentrePartialWvp{};
@@ -1845,6 +1859,9 @@ namespace OutRunVRRenderer
 
 		void InvalidateVerifiedWvp()
 		{
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+			R26UnboundSky.device = nullptr;
+#endif
 			LastVerifiedWvpValid = false;
 			LastVerifiedWvpPoseSequence = 0;
 			LastVerifiedShaderIdentity = 0;
@@ -2462,6 +2479,12 @@ namespace OutRunVRRenderer
 					FrameTelemetryFlags |= ClientRendererPoseInjected;
 					const UINT wvpOffsetRegisters = OutRunWvpRegister - startRegister;
 					RecordVerifiedWvp(patchedData + wvpOffsetRegisters * 4);
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+					if (!LastVerifiedWvpValid && !hudBefore.shader &&
+						hudBefore.scope == OutRunVR::GameSemantic::RenderScope::WorldSky)
+						R26RememberLateSky(device, patchedData + wvpOffsetRegisters * 4,
+							constantData + wvpOffsetRegisters * 4, hudBefore);
+#endif
 					if (!FirstInjectedLogged)
 					{
 						FirstInjectedLogged = true;

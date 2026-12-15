@@ -696,7 +696,7 @@ namespace OutRunVRStereo
         // A zero bitset means "let R9/R7 validate and rotate"; never fabricate
         // a shader, synthesize eye transforms, or borrow a previous frame.
         unsigned R26SkyMaskVeto(IDirect3DDevice9* device,
-            const R13EffectSnapshot& effect) noexcept
+            const R13EffectSnapshot& effect, R7LateSkyClaim* late = nullptr) noexcept
         {
             using namespace OutRunVR::GameSemantic;
             const auto physical = CapturePhysicalDrawCommand();
@@ -727,8 +727,21 @@ namespace OutRunVRStereo
 
             float verified[16]{}, live[16]{}, savedProjection[16]{};
             std::uint32_t generation = 0, pose = 0, projGeneration = 0, projPose = 0;
-            const bool haveWvp = OutRunVRRenderer::GetLastVerifiedWvp(
+            bool haveWvp = OutRunVRRenderer::GetLastVerifiedWvp(
                 verified, generation, pose, verifiedShader, verifiedSerial);
+            // VS may first be bound after a verified physical sky upload.
+            // The shadow alone never qualifies. Re-read the independent
+            // native-success receipt at R7, for THIS top-level draw only.
+            if (!haveWvp && late && !R7LateSkyClaim::active &&
+                OutRunVRRenderer::GetR26LateSky(device, serial, verified, savedProjection,
+                    generation, pose))
+            {
+                late->ticket = projGeneration = generation;
+                late->shader = verifiedShader = shader;
+                late->serial = verifiedSerial = serial;
+                projPose = pose;
+                haveWvp = true;
+            }
             if (!haveWvp || !generation || !pose ||
                 shader != verifiedShader || serial != verifiedSerial)
             {
@@ -756,8 +769,8 @@ namespace OutRunVRStereo
                 !FloatArrayNear(live, verified, 16, VerifiedWvpEpsilon))
                 return 64u;
             D3DMATRIX projection{};
-            if (!OutRunVRRenderer::GetR28VerifiedProjection(savedProjection,
-                    projGeneration, projPose) || projGeneration != generation ||
+            if ((!projGeneration && !OutRunVRRenderer::GetR28VerifiedProjection(savedProjection,
+                    projGeneration, projPose)) || projGeneration != generation ||
                 projPose != pose || !ReadProjection(projection) ||
                 !FloatArrayNear(reinterpret_cast<const float*>(&projection),
                     savedProjection, 16, VerifiedWvpEpsilon))
@@ -836,10 +849,15 @@ namespace OutRunVRStereo
                 if (OutRunVR::GameSemantic::CapturePhysicalDrawCommand().scope ==
                     OutRunVR::GameSemantic::RenderScope::WorldSky)
                 {
-                    const unsigned veto = R26SkyMaskVeto(device, effect);
+                    R7LateSkyClaim late;
+                    const unsigned veto = R26SkyMaskVeto(device, effect, &late);
                     if (OutRunVR::FieldSky::Enabled())
                         OutRunVR::FieldSky::StartTrace.SkyMask(veto);
-                    if (!veto) return r9Draw();
+                    if (!veto)
+                    {
+                        if (late.ticket) R7LateSkyClaim::active = &late;
+                        return r9Draw();
+                    }
                 }
 #endif
                 return legacyWithSnapshot();

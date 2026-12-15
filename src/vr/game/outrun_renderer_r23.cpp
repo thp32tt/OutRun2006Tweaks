@@ -578,6 +578,75 @@ namespace OutRunVRRenderer
     }
 
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
+    namespace
+    {
+        // Called ONLY after TryPrepareOutRunWvp and the native write both
+        // succeeded, still in the exact non-queued 4521C0 producer. A null
+        // tracked shader (but a stable epoch) before AND after is required.
+        void R26RememberLateSky(IDirect3DDevice9* device, const float* patched,
+            const float* raw, const OutRunVR::HudNativeSource::SourceStamp& before) noexcept
+        {
+            using namespace OutRunVR::GameSemantic;
+            const auto source = CapturePhysicalDrawCommand();
+            std::uintptr_t shader = 0;
+            std::uint64_t epoch = 0;
+            auto& receipt = R26UnboundSky;
+            receipt.device = nullptr;
+            if (!device || device != R28StockDevice || R28StockDepth != 1 ||
+                !R28StockSerial || !LensCentreUploadGeneration || !PresentPoseLocked ||
+                !LatchedPoseSequence || !LatchedPoseEpoch || !before.shaderEpoch ||
+                before.poseEpoch != LatchedPoseEpoch || before.queueActive ||
+                before.producer != ProducerToken::None || source.queued ||
+                source.producer != ProducerToken::None || source.scope != RenderScope::WorldSky ||
+                before.drawSerial != OutRunVRStereo::GetTopLevelDrawSerial() ||
+                OutRunVRStereo::GetCurrentShaderEpoch(shader, epoch) || shader ||
+                epoch != before.shaderEpoch || !GetRendererBaseProjection(receipt.projection))
+                return;
+            std::memcpy(receipt.patched, patched, sizeof(receipt.patched));
+            std::memcpy(receipt.raw, raw, sizeof(receipt.raw));
+            receipt.shaderEpoch = epoch;
+            receipt.draw = before.drawSerial;
+            receipt.epoch = LatchedPoseEpoch;
+            receipt.pose = LatchedPoseSequence;
+            receipt.upload = LensCentreUploadGeneration;
+            receipt.stock = R28StockSerial;
+            if (++receipt.generation == 0) ++receipt.generation;
+            receipt.device = device;
+            OutRunVR::FieldSky::StartTrace.LateSky(false);
+        }
+    }
+
+    // Only the immediately following top-level draw and first shader bind
+    // can claim an unbound native upload. Reject stale/reentrant game writes,
+    // even when the stock shadow or the pose number happens to match again.
+    bool GetR26LateSky(IDirect3DDevice9* device, std::uint64_t serial,
+        float* patched, float* projection, std::uint32_t& generation, std::uint32_t& pose) noexcept
+    {
+        using namespace OutRunVR::GameSemantic;
+        const auto& receipt = R26UnboundSky;
+        if (!device || device != receipt.device || !serial || serial != receipt.shaderEpoch + 1 ||
+            R28StockDepth || R28StockDevice != device || R28StockSerial != receipt.stock ||
+            !R28RawWvpComplete() || LensCentreUploadGeneration != receipt.upload ||
+            LastVerifiedWvpValid || LastGameWvpWriteValid || !LatchedHeadInverseValid ||
+            !RendererInjectionAllowed.load(std::memory_order_acquire) || !PresentPoseLocked ||
+            LatchedPoseEpoch != receipt.epoch || LatchedPoseSequence != receipt.pose ||
+            receipt.draw + 1 != OutRunVRStereo::GetTopLevelDrawSerial() ||
+            std::memcmp(receipt.raw, R28RawWvp, sizeof(receipt.raw)))
+            return false;
+        const auto command = CapturePhysicalDrawCommand();
+        D3DMATRIX view{}, proj{}, worldView{};
+        if (command.scope != RenderScope::WorldSky || command.queued ||
+            command.producer != ProducerToken::None || !RendererGlobalsChecked ||
+            !RendererGlobalsValid || !ReadRendererMatrices(view, proj, worldView, false) ||
+            !MatrixNear(receipt.raw, MultiplyMatrix(worldView, proj), true, WvpVerifyAbsoluteEpsilon))
+            return false;
+        std::memcpy(patched, receipt.patched, sizeof(receipt.patched));
+        if (projection) std::memcpy(projection, receipt.projection, sizeof(receipt.projection));
+        generation = receipt.generation;
+        pose = receipt.pose;
+        return true;
+    }
+
     // First 0x10 veto of a sampled frame only. These independent facts are
     // observations, not authority to bind a VS or substitute a matrix. No
     // device queries, setters, pointer values or matrix data in the log.

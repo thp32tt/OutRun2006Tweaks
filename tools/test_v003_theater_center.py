@@ -43,6 +43,7 @@ for forbidden in ('ReferenceSpaceChanged(', 'QueueApplicationRecenter(', 'xrLoca
 ticket=R[R.index("    struct GameSubmissionTicket"):R.index("    inline XrResult XRAPI_CALL EndFrame(")]
 code = recenter + "\nnamespace OutRunVrR26RecenterHardening {\n" + ticket + "}\n" + r"""
 #include <limits>
+#include <algorithm>
 #include <vector>
 #include <random>
 #include "runtime/theater_center.hpp"
@@ -424,6 +425,7 @@ proof = code[:code.index(' if(mode>=32)')].replace('int main(',support+'int main
  }
  auto pos=log.find(key);CHECK(pos!=std::string::npos);
  const auto line=log.substr(pos,log.find('\n',pos)-pos);
+ CHECK(std::count(line.begin(),line.end(),'\t')==27); // 19 legacy fields + hold/head/origin
  CHECK(line.size()<500&&line.find("\t1\tmenu-local-fixed-quad-fresh\t1\t0.72\t")!=std::string::npos);
  for(int i=0;i<120;++i)show(.9f,true);
  CHECK(accepted==fieldHost.rows);
@@ -438,3 +440,8 @@ proof = code[:code.index(' if(mode>=32)')].replace('int main(',support+'int main
 """
 cpp(proof,range(9+12*4))
 print('PASS: theater retry confirmation after fallback, boot, F12, re-wear, reset, log-off and event pressure; 48 first-layer tracking transitions')
+
+# The independent fixture runs against the real presentation-switch code.
+import subprocess, sys
+from pathlib import Path
+subprocess.run([sys.executable, str(Path(__file__).with_name("test_v003_menu_return_heading.py"))], check=True)

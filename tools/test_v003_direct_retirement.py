@@ -124,7 +124,7 @@ struct Loop {
         Meta ReadStereoMeta()const{return {9999};}
     } shared;
     struct Compositor {void ReferenceSpaceChanged(){}} compositor;
-    struct Theater {void Enter(bool){}} theaterCenter;
+    struct Theater {bool accepted=false;void Enter(bool){}} theaterCenter;
     struct Quad {void Reset(){}} bootstrapQuad;
     bool matchedStereoValid=false,cachedProjectionValid=false,cachedMenuProjectionValid=false;
     bool awaitingFirstGameplayStereo=false,menuProjectionAnchorValid=false,refreshMenuAnchorAfterLocate=false;

@@ -89,6 +89,7 @@ namespace spdlog {void info(const char*){}}
 namespace OutRunVRRenderer {
 struct LatchedStereoFrame{unsigned poseSequence=7746; bool valid=true;};
 bool R28PerspectiveWorldSemantic(){return fault!=BadSemantic;}
+bool GetR26LateSky(IDirect3DDevice9*,std::uint64_t,float*,float*,std::uint32_t&,std::uint32_t&){return false;}
 unsigned InspectR26SkySource(IDirect3DDevice9*,std::uintptr_t,std::uint64_t){return 0;}
 bool GetLatchedStereoFrame(LatchedStereoFrame& s){s.poseSequence=fault==PoseMismatch?20:7746;return fault!=MissingPose;}
 bool GetLastVerifiedWvp(float*,unsigned& g,unsigned& p,std::uintptr_t& s,std::uint64_t& k){
@@ -187,7 +188,8 @@ unsigned R28RebindSemanticReject=0,R28RebindNoVerified=0,R28RebindPoseReject=0;
 unsigned R28RebindConstantMismatch=0,R28RebindProjectionMismatch=0,R28ShaderEpochWorldRebinds=0;
 bool R28FirstShaderEpochWorldLogged=false;
 '''
-body = (extract(r13,'bool R13DrawTimeFragileEffectNeedsZeroDisparity(')
+body = (extract(r7,'struct R7LateSkyClaim')+';\n'
+        +extract(r13,'bool R13DrawTimeFragileEffectNeedsZeroDisparity(')
         +extract(r13,'template <typename LegacyDraw>\n        HRESULT R13RunLegacyDrawWithDrawTimeEffectPolicy(')
         +extract(r26,'bool R28CanRebindVerifiedWorld(')
         +extract(r26,'template <typename R9Draw>\n        HRESULT R28RunWithVerifiedWorldEpoch(')
@@ -463,3 +465,4 @@ if __name__ == '__main__':
     if sys.platform == "linux":
         subprocess.run([sys.executable, str(root/"tools/test_v003_sky_nonworld.py")], check=True)
         subprocess.run([sys.executable, str(root/"tools/test_v003_sky_wvp.py")], check=True)
+        subprocess.run([sys.executable, str(root/"tools/test_v003_sky_deferred.py")], check=True)
