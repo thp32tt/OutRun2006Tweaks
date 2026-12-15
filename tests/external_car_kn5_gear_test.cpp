@@ -17,6 +17,10 @@ int main() {
     style.size=.05f;
     std::size_t bytes=0;
     std::string failure;
+    assert(AppendKn5GearDisplay(model,style,w,bytes,failure,0,0,true));
+    assert(!bytes&&model.meshes.empty()&&model.textures.empty()&&model.dashboardBindings.empty());
+    std::size_t excess=1;
+    assert(!AppendKn5GearDisplay(model,style,w,excess,failure,0,0,true)&&failure=="KN5_GEAR_BUDGET");
     assert(AppendKn5GearDisplay(model,style,w,bytes,failure));
     assert(failure.empty());
     assert(model.dashboardEnabled&&model.meshes.size()==8&&model.textures.size()==1);

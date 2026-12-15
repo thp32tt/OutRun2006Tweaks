@@ -24,7 +24,7 @@ inline bool Enabled() noexcept {
     return enabled;
 }
 
-enum Channel : unsigned {ViewLog,LoadLog,ResultLog,FallbackLog,PairLog,DeviceLog,IdentityLog,ImageLog,Count};
+enum Channel : unsigned {ViewLog,LoadLog,ResultLog,FallbackLog,PairLog,DeviceLog,IdentityLog,ImageLog,GearLog,Count};
 inline std::atomic_flag busy=ATOMIC_FLAG_INIT;
 struct Guard {
     bool held=!busy.test_and_set(std::memory_order_acquire);
@@ -102,6 +102,9 @@ inline void Event(Channel channel,const char* name,const char* status,const char
         return;
     }
     const auto now=GetTickCount64();
+    // A selected car is fixed for this process. One bounded gear note,
+    // independent of the normal CPU/GPU status channel's burst budget.
+    if(channel==GearLog&&channels[channel].written)return;
     const auto key=(static_cast<std::uint64_t>(static_cast<unsigned>(id))<<32)|
                    static_cast<unsigned>(code);
     const auto signature=Hash(Hash(Hash(key,status),detail),source);
@@ -176,7 +179,8 @@ inline void View(bool vr,int camera,int carId,const char* reason) noexcept {
                   " route=%s camera=%d",vr?"VR":"2D",camera);
 }
 inline void Load(const char* status,const char* detail) noexcept {
-    Detail::Event(Detail::LoadLog,"load",status,detail,nullptr,-1,0,"");
+    const bool gear=status&&(!std::strcmp(status,"GEAR_OMITTED")||!std::strcmp(status,"GEAR_VEC3"));
+    Detail::Event(gear?Detail::GearLog:Detail::LoadLog,"load",status,detail,nullptr,-1,0,"");
 }
 // CPU intake only, not a claim that the GPU presented this skin.
 inline void Images(bool requested,unsigned total,unsigned hits,unsigned png) noexcept {

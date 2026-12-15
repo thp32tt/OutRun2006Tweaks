@@ -94,11 +94,37 @@ inline float Number(const Section& s,const char* key,float fallback) {
     const auto it=s.find(key);
     return it==s.end()?fallback:Number(it->second);
 }
-inline std::array<float,3> Triple(View s) {
+// Managed visual streams only. Never log raw mod text or infer a missing
+// coordinate. A missing INI field retains its existing default (count 0).
+struct GearVectorInfo {
+    unsigned position=0,color=0;
+    bool omitted=false;
+    bool report() const noexcept {return omitted || position==4 || color==4;}
+};
+inline std::array<float,3> Triple(View s,GearVectorInfo* info=nullptr,bool position=false) {
+    if(info) {
+        const auto fields=1u+static_cast<unsigned>(std::count(s.begin(),s.end(),','));
+        (position?info->position:info->color)=fields;
+        if(fields==4) {
+            // open-ac 526d966 AcIni::vec3 consumes only the first three.
+            // Accept one finite trailing number or a final comma, not
+            // arbitrary suffixes. Do not assign alpha or scale semantics.
+            const auto last=s.rfind(',');
+            const auto tail=Trim(s.substr(last+1));
+            if(!tail.empty())Number(tail);
+            s=s.substr(0,last);
+        }
+    }
     std::array<float,3> v{};
     for(unsigned i=0;i<3;++i) {
         const auto split=s.find(',');
-        Check((split==View::npos)==(i==2),"KN5_GEAR_VECTOR");
+        if((split==View::npos)!=(i==2)) {
+            Check(info!=nullptr,"KN5_GEAR_VECTOR");
+            // Only the extra procedural glyphs are optional. No guessed
+            // vector is used for drawing, bindings or coverage.
+            info->omitted=true;
+            return {};
+        }
         v[i]=Number(s.substr(0,split));
         if(i<2)s.remove_prefix(split+1);
     }
@@ -124,6 +150,7 @@ using CurveNote=std::array<char,97>;
 struct ManagerDials {
     unsigned staticMask=0;
     std::array<CurveNote,2> notes{};
+    GearVectorInfo gear{};
     bool accepts(unsigned live) const noexcept {
         return !(live&staticMask) && (live|staticMask)==DashboardBothNeedles;
     }
@@ -267,7 +294,7 @@ inline Needle ReadNeedle(const Ini& ini,const Kn5DataFiles& files,bool speed,
     Check(moves,"KN5_GAUGE_INERT_CURVE");
     return n;
 }
-inline Kn5GearDisplay ReadGear(View digital) {
+inline Kn5GearDisplay ReadGear(View digital,GearVectorInfo* info=nullptr) {
     Kn5GearDisplay gear;
     for(const auto& entry:ReadIni(digital)) {
         const auto& s=entry.second;
@@ -276,13 +303,13 @@ inline Kn5GearDisplay ReadGear(View digital) {
         gear.parent=Lower(Value(s,"parent"));
         Check(!gear.parent.empty() && gear.parent.size()<=512,"KN5_GEAR_PARENT");
         gear.size=Number(s,"size",0.01f);
-        if(s.count("position"))gear.position=Triple(Value(s,"position"));
+        if(s.count("position"))gear.position=Triple(Value(s,"position"),info,true);
         const auto align=Lower(Value(s,"align"));
         Check(align.empty() || align=="left" || align=="center" || align=="right",
               "KN5_GEAR_ALIGN");
         gear.align=align=="center"?0:align=="right"?1:-1;
         if(s.count("color")) {
-            const auto rgb=Triple(Value(s,"color"));
+            const auto rgb=Triple(Value(s,"color"),info);
             for(unsigned i=0;i<3;++i) {
                 Check(rgb[i]>=0.f && rgb[i]<=255.f,"KN5_GEAR_COLOR");
                 gear.color[i]=static_cast<std::uint8_t>(rgb[i]);
@@ -295,24 +322,25 @@ inline Kn5GearDisplay ReadGear(View digital) {
 class Profile {
     std::array<Needle,2> needles{};
     Kn5GearDisplay gear{};
+    GearVectorInfo gearInfo{};
     DashboardMatrix displayWorld{};
     bool displayFound=false;
 public:
-    explicit Profile(const Kn5DataFiles& files,bool allowStaticCurve=false) {
+    explicit Profile(const Kn5DataFiles& files,bool managed=false) {
         const auto ini=files.find("analog_instruments.ini");
         Check(ini!=files.end(),"KN5_GAUGE_ANALOG_MISSING");
         const auto ac=ReadIni(ini->second);
-        needles[0]=ReadNeedle(ac,files,true,allowStaticCurve);
-        needles[1]=ReadNeedle(ac,files,false,allowStaticCurve);
+        needles[0]=ReadNeedle(ac,files,true,managed);
+        needles[1]=ReadNeedle(ac,files,false,managed);
         Check(needles[0].name!=needles[1].name,"KN5_GAUGE_SAME_NODE");
         const auto di=files.find("digital_instruments.ini");
-        if(di!=files.end())gear=ReadGear(di->second);
+        if(di!=files.end())gear=ReadGear(di->second,managed?&gearInfo:nullptr);
     }
 
     ManagerDials managerDials() const noexcept {
         return {(needles[0].staticCurve?DashboardSpeedNeedleBit:0u) |
                 (needles[1].staticCurve?DashboardRpmNeedleBit:0u),
-                {needles[0].note,needles[1].note}};
+                {needles[0].note,needles[1].note},gearInfo};
     }
 
     // Called on active nodes only. ARROW_* is an actual transform: all its
@@ -352,7 +380,7 @@ public:
         model.dashboardBindings.push_back(std::move(b));
         ++n.count;
     }
-    unsigned extraGroups() const noexcept {return gear.parent.empty()?0u:Kn5GearGlyphCount;}
+    unsigned extraGroups() const noexcept {return gear.parent.empty()||gearInfo.omitted?0u:Kn5GearGlyphCount;}
     void finish(Model& model,std::size_t& bytes,float floorY,
                 std::size_t budget,unsigned textureLimit) {
         Check(needles[0].count!=0,"KN5_GAUGE_SPEED_MESH_MISSING");
@@ -361,7 +389,7 @@ public:
             Check(displayFound,"KN5_GEAR_PARENT_MISSING");
             const auto first=model.meshes.size();
             std::string why;
-            if(!AppendKn5GearDisplay(model,gear,displayWorld,bytes,why,budget,textureLimit))
+            if(!AppendKn5GearDisplay(model,gear,displayWorld,bytes,why,budget,textureLimit,gearInfo.omitted))
                 throw Kn5Detail::Rejection{why};
             // Never let a malformed display position move the car when the
             // runtime recomputes the floor over all indexed vertices.

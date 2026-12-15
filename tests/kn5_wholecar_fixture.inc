@@ -328,11 +328,11 @@ void run() {
         assert(m.meshes.size()==18u&&m.dashboardBindings.size()==2u);
     }
     auto submit=[&](bool skin,bool gear,const Shape& body,bool selected4K=false,bool embeddedPaint=false,
-                    unsigned live=DashboardBothNeedles,bool repaired=false){
+                    unsigned live=DashboardBothNeedles,bool repaired=false,bool omitted=false){
         native=skin?15:0;
         const auto beforeBytes=fs::file_size(panel);
         selectedSkin=skin?L"Test Red":nullptr;
-        std::ofstream(dir/"data"/"digital_instruments.ini")<<(gear?body.digital:"");
+        std::ofstream(dir/"data"/"digital_instruments.ini")<<((gear||omitted)?body.digital:"");
         IDirect3DDevice9 d;Resource stock{0,200};
         GpuOwner owner;float lift=0;
         if(!wait(owner,lift)){
@@ -468,6 +468,16 @@ void run() {
     std::ofstream(dir/"data"/"Dial.lut")<<"3000|50\n3000|50\n7500|140\n0|20\n";
     for(bool tuned:{false,true})submit(tuned,tuned,sample,false,false,DashboardBothNeedles,true);
     assert(passes==114u);
+    // Simulated stock and tuned F50 selection with both repaired dials. Each
+    // runs six telemetry samples through managed mono and both stereo eyes.
+    for(bool omit:{false,true}){
+        auto car=sample;
+        car.digital="[ITEM_0]\nTYPE=GEAR\nPARENT=DISPLAY_DATA\n";
+        car.digital+=omit?"POSITION=0,0.03\nCOLOR=255,128,24\n":"POSITION=0,0.03,0\nCOLOR=255,128,24,255\n";
+        submit(omit,!omit,car,false,false,DashboardBothNeedles,true,omit);
+    }
+    assert(passes==126u);
+    std::cout<<"AC_GEAR_VECTOR_SUBMISSION_PASS extended RGB and short position; 12 mono + 24 stereo eye samples, both dials\n";
     std::cout<<"AC_LIVE_DIAL_MATRIX_PASS 12 mono+24 stereo eye draws; 72 actual dial matrices, 17 body tags, endpoints and interpolation\n";
     std::cout<<"AC_STATIC_GAUGE_SUBMISSION_PASS 18 degraded + 6 live views; telemetry, gear and body gates preserved\n";
     std::cout<<"AC_PNG_CABIN_SUBMISSION_PASS 2 cars, 12 views, HR both orders, PNG paint, dials, gear, state restore\n";

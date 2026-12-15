@@ -61,7 +61,7 @@ static const auto caller=std::this_thread::get_id();
 // Spy only the Win32 sink in this portable harness. Observe the production
 // loader's status, error and thread, including its no-retry behavior.
 namespace OutRunVR::AcDebug {
-    static std::string stage,detail,staticGauges;
+    static std::string stage,detail,staticGauges,gearNote;
     static std::array<std::string,2> curveNote{};
     static unsigned calls=0;
     static bool skinRequested=false;
@@ -73,7 +73,10 @@ namespace OutRunVR::AcDebug {
     inline void Load(const char* status,const char* message){
         assert(std::this_thread::get_id()==caller && status && message);
         stage=status;detail=message;++calls;
-        if(stage=="REQUEST"){staticGauges.clear();curveNote={};}
+        if(stage=="REQUEST"){staticGauges.clear();curveNote={};gearNote.clear();}
+        if(stage=="GEAR_VEC3"||stage=="GEAR_OMITTED"){
+            assert(gearNote.empty()&&detail.size()<=96);gearNote=stage+":"+detail;
+        }
         if(stage=="GAUGE_SPEED"||stage=="GAUGE_RPM"){
             auto& note=curveNote[stage=="GAUGE_RPM"];
             assert(note.empty()&&detail.size()<=96);note=detail;
@@ -316,6 +319,58 @@ int main(int argc,char** argv){
     }
     selectedSlot=L"2";selectedCar=L"Car_A";
     const auto large=mapped/"Car_A.kn5";
+    // Same error class as the F50 field report, not the owner's actual INI.
+    // Only managed whole-car streams may recover the optional gear vector.
+    {
+        const auto file=mapped/"data"/"digital_instruments.ini";
+        const std::string head="[ITEM_1]\nTYPE=GEAR\nPARENT=DISPLAY_DATA\n";
+        const auto item=head+"POSITION=0,0.03,0\nCOLOR=255,128,24,1\n";
+        const VisualFixture sample(6);
+        Kn5DataFiles files{{"analog_instruments.ini",fixture.analog},{"digital_instruments.ini",item}};
+        Model model;std::string why;
+        const Kn5Detail::Input strict{sample.b.size(),nullptr,
+            [](void*,std::uint64_t,std::uint8_t*,std::size_t){assert(false);return false;}};
+        const Kn5TextureOverride visual;
+        assert(!ParseExternalKn5Stream(strict,model,why,files,&visual)&&why=="KN5_GEAR_VECTOR");
+        assert(!ParseExternalKn5Visual(sample.b.data(),sample.b.size(),model,why,files)&&why=="KN5_GEAR_VECTOR");
+        auto accepted=[&](const std::string& ini,bool glyphs,const char* note){
+            std::ofstream(file)<<ini;
+            Owner owner;owner.check(true,true);
+            assert(reads==1&&owner.cpu_.acVisual&&OutRunVR::AcDebug::gearNote==note);
+            const auto& bindings=owner.cpu_.dashboardBindings;
+            assert(DashboardNeedleMask(bindings.data(),bindings.size())==DashboardBothNeedles);
+            assert(DashboardGearMask(bindings.data(),bindings.size())==(glyphs?255u:0u));
+            if(glyphs)assert(U32(owner.cpu_.textures.back().dds.data()+128)==0xffff8018u);
+        };
+        accepted(item,true,"GEAR_VEC3:KN5_GEAR_VECTOR_P3_C4");
+        accepted(head+"POSITION=0,0.03,0,\nCOLOR=255,128,24\n",true,"GEAR_VEC3:KN5_GEAR_VECTOR_P4_C3");
+        accepted(head+"POSITION=0,0.03\nCOLOR=255,128,24\n",false,"GEAR_OMITTED:KN5_GEAR_VECTOR_P2_C3");
+        accepted(head+"COLOR=25\n",false,"GEAR_OMITTED:KN5_GEAR_VECTOR_P0_C1");
+        accepted(head+"POSITION=0,0,0,0,0\nCOLOR=20,50\n",false,"GEAR_OMITTED:KN5_GEAR_VECTOR_P5_C2");
+        accepted(fixture.digital,true,"");
+        auto rejected=[&](const std::string& ini,const char* expected){
+            std::ofstream(file)<<ini;
+            Owner owner;owner.check(false,true,expected);
+            assert(owner.cpu_.meshes.empty()&&OutRunVR::AcDebug::gearNote.empty());
+        };
+        rejected(item+head,"KN5_GAUGE_SECTION");
+        rejected(item+"[ITEM_2]\nTYPE=GEAR\nPARENT=DISPLAY_DATA\n","KN5_GEAR_AMBIGUOUS_ITEM");
+        rejected(head+"POSITION=0,nan,0,1\n","KN5_GAUGE_NUMBER");
+        rejected(head+"COLOR=256,1,2,3\n","KN5_GEAR_COLOR");
+        rejected(head+"POSITION=4,0,0\nCOLOR=255,128\n","KN5_GEAR_STYLE");
+        rejected(head+"POSITION=0,0\nSIZE=1\n","KN5_GEAR_STYLE");
+        rejected(head+"COLOR="+std::string(4097,','),"KN5_GAUGE_LINE_SIZE");
+        rejected("[ITEM_0]\nTYPE=GEAR\nPARENT=BAD\nCOLOR=1,2","KN5_GEAR_PARENT_MISSING");
+        std::ofstream(mapped/"data"/"analog_instruments.ini")<<fixture.analog<<"LUT=../bad.lut\n";
+        rejected(item,"KN5_GAUGE_LUT_NAME");assert(!reads);
+        std::ofstream(mapped/"data"/"analog_instruments.ini")<<fixture.analog;
+        // VisualFixture prepends its own texture/material table; rebase
+        // GaugeFixture's body offset to the relocated geometry root.
+        auto bad=sample.b;bad.at(sample.root+(sample.body.indices-GaugeFixture(6).root))=9;save(large,bad);
+        rejected(item,"KN5_INDEX");
+        save(large,sample.b);fs::remove(file);
+        std::cout<<"AC_MANAGER_GEAR_VECTOR_PASS strict opt-in, RGB, omissions, guards and single-load notes\n";
+    }
     saveLarge(large,VisualFixture(6),true);
     Owner wide;wide.check(true,true);
     assert(reads==1&&wide.cpu_.acVisual&&wide.cpu_.meshes.size()>=4);

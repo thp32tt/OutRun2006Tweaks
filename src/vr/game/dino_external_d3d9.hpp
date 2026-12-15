@@ -629,6 +629,12 @@ class GpuOwner final {
                 const auto& note=managerDials_.notes[dial];
                 if(note[0])OutRunVR::AcDebug::Load(dial?"GAUGE_RPM":"GAUGE_SPEED",note.data());
             }
+            const auto& gear=managerDials_.gear;
+            if(gear.report()){
+                char detail[64]{};
+                std::snprintf(detail,sizeof(detail),"KN5_GEAR_VECTOR_P%u_C%u",gear.position,gear.color);
+                OutRunVR::AcDebug::Load(gear.omitted?"GEAR_OMITTED":"GEAR_VEC3",detail);
+            }
             const auto& info=result.images;
             OutRunVR::AcDebug::Images(info.skinRequested,info.references,info.skinMatches,info.embeddedPng);
         }

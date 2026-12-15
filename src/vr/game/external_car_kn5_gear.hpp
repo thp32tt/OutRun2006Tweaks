@@ -51,7 +51,7 @@ inline constexpr unsigned Kn5GearGlyphCount=8u;
 inline bool AppendKn5GearDisplay(Model& model,const Kn5GearDisplay& style,
                                  const DashboardMatrix& world,std::size_t& gpuBytes,
                                  std::string& failure,std::size_t budget=MaxGpuPayloadBytes,
-                                 unsigned textureLimit=MaxMaterials) {
+                                 unsigned textureLimit=MaxMaterials,bool validateOnly=false) {
     using namespace Kn5GearDetail;
     auto fail=[&](const char* why){failure=why;return false;};
     if(style.parent.empty()||!std::isfinite(style.size)||style.size<0.001f||
@@ -71,6 +71,14 @@ inline bool AppendKn5GearDisplay(Model& model,const Kn5GearDisplay& style,
         return fail("KN5_GEAR_TRANSFORM");
     Vec normal=Cross(right,up);
     if(!Unit(normal))return fail("KN5_GEAR_TRANSFORM");
+    // A managed unsupported vector omits the glyphs, never parent/style
+    // validation. No mesh, binding, ink or resource charge is published.
+    if(validateOnly){
+        if(model.meshes.size()>MaxGroups||model.textures.size()>textureLimit||
+           gpuBytes>budget||model.vertices>MaxVertices||model.triangles>MaxTriangles)
+            return fail("KN5_GEAR_BUDGET");
+        failure.clear();return true;
+    }
     // Follow AC readout's authored -Z face; sub-mm lift avoids z-fighting.
     for(unsigned j=0;j<3u;++j)origin[j]+=normal[j]*0.0003f;
     constexpr unsigned glyphs=Kn5GearGlyphCount;

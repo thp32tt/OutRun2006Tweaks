@@ -59,6 +59,8 @@ int main(int argc, char** argv) {
     Identity(2,0,0,2,1);
     Identity(2,0,0,0,2);
     Load("REQUEST","KN5");
+    Load("GEAR_VEC3","KN5_GEAR_VECTOR_P3_C4");
+    Load("GEAR_OMITTED","KN5_GEAR_VECTOR_P2_C3");
     Load("CPU_FAILED","KN5_VISUAL_UNSUPPORTED_DDS: private.dds");
     Load("CPU_FAILED","KN5_VISUAL_UNSUPPORTED_PNG: private.png");
     Images(true,5,0,1);

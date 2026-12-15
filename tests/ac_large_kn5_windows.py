@@ -66,6 +66,8 @@ int main(int argc,char** argv) try {
         if(selected)shape.analog="[SPEED_INDICATOR]\nLUT=(200=100|0=10|100=40|100=40)\n"
                                  "[RPM_INDICATOR]\nLUT=(0=20|3000=50|3000=50|7500=140)\n";
         std::ofstream(car/"data"/"analog_instruments.ini",std::ios::binary)<<shape.analog;
+        if(selected)std::ofstream(car/"data"/"digital_instruments.ini",std::ios::binary)
+            <<"[ITEM_0]\nTYPE=GEAR\nPARENT=DISPLAY_DATA\nPOSITION=0,0.03\nCOLOR=255,128,24,255\n";
         const auto bytes=selected?TestCar::saveSelected4K(expected,shape):TestCar::saveLarge(expected,shape);
         assert(bytes>134217728u);
         return 0;
@@ -107,13 +109,14 @@ int main(int argc,char** argv) try {
     assert(images.references==5u&&!images.skinMatches);
     assert(!dials.staticMask&&DashboardNeedleMask(model.dashboardBindings.data(),model.dashboardBindings.size())==DashboardBothNeedles);
     if(!images.embeddedPng){
+        assert(dials.gear.omitted&&dials.gear.position==2&&dials.gear.color==4);
         assert(dials.notes[0][0]&&dials.notes[1][0]&&model.dashboardBindings.size()==2u);
         const auto sample=SanitizeDashboardTelemetry(150.f,5250,4);
         for(const auto& dial:model.dashboardBindings){
             const float degrees=dial.kind==DashboardKind::SpeedNeedle?70.f:95.f;
             assert(std::abs(DashboardAngle(dial,sample)-degrees*.01745329252f)<2e-6f);
         }
-    }else assert(!dials.notes[0][0]&&!dials.notes[1][0]);
+    }else assert(!dials.gear.report()&&!dials.notes[0][0]&&!dials.notes[1][0]);
     if(images.embeddedPng){
         const auto& material=model.acMaterials.at(model.meshes.at(0).material);
         const auto& png=model.textures.at(material.detail);

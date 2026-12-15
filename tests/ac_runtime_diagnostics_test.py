@@ -17,6 +17,7 @@ def release(dll,sha):
     assert len(sha)==40 and set(sha)<=set("0123456789abcdef")
     for text in (sha[:12],"event=begin build=","route=%s","D3D_INIT_FAILED",
                  "KN5_NO_EXTERIOR_BODY","KN5_VISUAL_UNSUPPORTED_PNG","SKIN_UNMATCHED",
+                 "GEAR_VEC3","GEAR_OMITTED","KN5_GEAR_VECTOR_P%u_C%u",
                  "CPU_READY","GPU_FAILED","GPU_READY","PRIVATE_STAGE_COMPLETE",
                  "VR_START65","VR_GOAL","PREVIEW_EDGE_NOT_VERIFIED",
                  "CANDIDATE_PAIR_SHARED_FRAME_PUBLISHED","KN5_RANGE_READ_FAILED",
@@ -154,6 +155,7 @@ def smoke(exe):
                      "status=STOCK detail=PREVIEW_EDGE_NOT_VERIFIED source=NONE carId=-1" in row]
             assert len(refusal)==1 and text.splitlines()[1]==refusal[0]
             assert "OTHER_EARLY_DETAIL" not in text
+            assert text.count("status=GEAR_")==1 and "status=GEAR_VEC3 detail=KN5_GEAR_VECTOR_P3_C4 " in text
             first=text.splitlines()[0]
             for term in ("route="+route,"requested="+mode,"car="+("INVALID" if "/" in car else car),
                          "slot=2","skin="+encoded,"allViews=1","kn5=1"):
