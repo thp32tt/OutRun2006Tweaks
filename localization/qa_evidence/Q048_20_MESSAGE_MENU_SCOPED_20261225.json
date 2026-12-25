@@ -1,0 +1,427 @@
+{
+  "candidate_sha256": "a076aedf7fbd5db91d55ea27c9dbf023d684c7c5eb04648eee4a35ba7ffe1485",
+  "parent_sha256": "22f5d0fd7147993daa6f6bc4829b4ef42d23eb627a5af1e645a29b12a3902c46",
+  "stock_sha256": "3c58bf9587d0454e5bb8733bd35c5b2613b11c7fd52c49a428f0fa5fb4cea12d",
+  "clean_sha256": "3ec314347591e547a3e2f38cafea2a9387ec981d6ee89bfcd5d2358610b5d142",
+  "package_sha256": "a6873af397a877c5716338fce5008286e54958a6c5a53c301cbf7e894725726d",
+  "native_dimensions": [
+    2048,
+    2048
+  ],
+  "actual_other_uv_unchanged": 144,
+  "outside_ink_changed_px": 0,
+  "total_changed_px": 184780,
+  "xor_runs": 8831,
+  "exact_delta_forward_reverse": true,
+  "actual_visual_review": "Root viewed all 20 native-size before/clean/final lettering, clear Korean, original RGB and transparent background preserved; no 25% gate.",
+  "physical_pass": 20,
+  "registered_scoped": 0,
+  "lifetime_count_delta": 0,
+  "runtime": "UNTESTED",
+  "proof": [
+    {
+      "sprite": 27,
+      "english": "VOICE MESSAGE",
+      "korean": "음성 메시지",
+      "geometry": [
+        0,
+        372,
+        644,
+        436
+      ],
+      "ink_bbox": [
+        2,
+        385,
+        401,
+        424
+      ],
+      "changed_px": 10070,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 26,
+      "english": "PLAYERS LIST",
+      "korean": "플레이어 목록",
+      "geometry": [
+        0,
+        436,
+        664,
+        500
+      ],
+      "ink_bbox": [
+        6,
+        446,
+        369,
+        488
+      ],
+      "changed_px": 9933,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 25,
+      "english": "DOWNLOAD GHOST",
+      "korean": "고스트 다운로드",
+      "geometry": [
+        0,
+        500,
+        720,
+        564
+      ],
+      "ink_bbox": [
+        8,
+        510,
+        482,
+        553
+      ],
+      "changed_px": 13172,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 24,
+      "english": "TEXT MESSAGE",
+      "korean": "문자 메시지",
+      "geometry": [
+        0,
+        564,
+        748,
+        628
+      ],
+      "ink_bbox": [
+        4,
+        577,
+        366,
+        616
+      ],
+      "changed_px": 9178,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 23,
+      "english": "ACCEPT",
+      "korean": "수락",
+      "geometry": [
+        0,
+        628,
+        888,
+        692
+      ],
+      "ink_bbox": [
+        3,
+        637,
+        184,
+        676
+      ],
+      "changed_px": 4308,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 22,
+      "english": "FEEDBACK",
+      "korean": "피드백",
+      "geometry": [
+        0,
+        692,
+        940,
+        756
+      ],
+      "ink_bbox": [
+        8,
+        703,
+        255,
+        742
+      ],
+      "changed_px": 6385,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 53,
+      "english": "SEND MESSAGE",
+      "korean": "메시지 보내기",
+      "geometry": [
+        644,
+        372,
+        1216,
+        436
+      ],
+      "ink_bbox": [
+        644,
+        385,
+        1023,
+        424
+      ],
+      "changed_px": 10089,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 56,
+      "english": "FRIENDS LIST",
+      "korean": "친구 목록",
+      "geometry": [
+        664,
+        436,
+        1328,
+        500
+      ],
+      "ink_bbox": [
+        666,
+        446,
+        1018,
+        488
+      ],
+      "changed_px": 9117,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 58,
+      "english": "TYPE MESSAGE",
+      "korean": "메시지 입력",
+      "geometry": [
+        720,
+        500,
+        1424,
+        564
+      ],
+      "ink_bbox": [
+        721,
+        512,
+        1106,
+        552
+      ],
+      "changed_px": 9860,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 60,
+      "english": "LOAD GAME DATA",
+      "korean": "게임 데이터 불러오기",
+      "geometry": [
+        748,
+        564,
+        1468,
+        628
+      ],
+      "ink_bbox": [
+        753,
+        577,
+        1176,
+        616
+      ],
+      "changed_px": 11754,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 62,
+      "english": "DECLINE",
+      "korean": "거절",
+      "geometry": [
+        888,
+        628,
+        1680,
+        692
+      ],
+      "ink_bbox": [
+        892,
+        637,
+        1092,
+        676
+      ],
+      "changed_px": 5061,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 64,
+      "english": "REPLY",
+      "korean": "답장",
+      "geometry": [
+        940,
+        692,
+        1828,
+        756
+      ],
+      "ink_bbox": [
+        942,
+        704,
+        1090,
+        742
+      ],
+      "changed_px": 3535,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 54,
+      "english": "PLAYBACK",
+      "korean": "재생",
+      "geometry": [
+        1216,
+        372,
+        1736,
+        436
+      ],
+      "ink_bbox": [
+        1216,
+        385,
+        1467,
+        424
+      ],
+      "changed_px": 6036,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 57,
+      "english": "AUTOSAVE",
+      "korean": "자동 저장",
+      "geometry": [
+        1328,
+        436,
+        1992,
+        500
+      ],
+      "ink_bbox": [
+        1328,
+        446,
+        1604,
+        488
+      ],
+      "changed_px": 7503,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 59,
+      "english": "SKIP",
+      "korean": "건너뛰기",
+      "geometry": [
+        1424,
+        500,
+        1928,
+        564
+      ],
+      "ink_bbox": [
+        1424,
+        512,
+        1533,
+        552
+      ],
+      "changed_px": 3246,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 61,
+      "english": "DELETE",
+      "korean": "삭제",
+      "geometry": [
+        1468,
+        564,
+        1900,
+        628
+      ],
+      "ink_bbox": [
+        1469,
+        578,
+        1649,
+        616
+      ],
+      "changed_px": 4466,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 71,
+      "english": "RECORD",
+      "korean": "기록",
+      "geometry": [
+        1608,
+        836,
+        2032,
+        900
+      ],
+      "ink_bbox": [
+        1608,
+        853,
+        1800,
+        892
+      ],
+      "changed_px": 5273,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 70,
+      "english": "To:",
+      "korean": "수신:",
+      "geometry": [
+        1416,
+        832,
+        1608,
+        900
+      ],
+      "ink_bbox": [
+        1420,
+        845,
+        1487,
+        888
+      ],
+      "changed_px": 1958,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 18,
+      "english": "RECEIVED MESSAGE",
+      "korean": "받은 메시지",
+      "geometry": [
+        0,
+        900,
+        1308,
+        988
+      ],
+      "ink_bbox": [
+        1,
+        913,
+        802,
+        977
+      ],
+      "changed_px": 29603,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    },
+    {
+      "sprite": 5,
+      "english": "SEND MESSAGE",
+      "korean": "보낼 메시지",
+      "geometry": [
+        0,
+        1372,
+        1320,
+        1468
+      ],
+      "ink_bbox": [
+        0,
+        1391,
+        619,
+        1457
+      ],
+      "changed_px": 24233,
+      "clean_alpha_zero": true,
+      "source_RGB_preserved": true
+    }
+  ],
+  "source_zip_sha256": "64feab4e4bdc61598417490ffbbc1cb84aaf1c813fab569aa04b080ab44c19da",
+  "owner_map_sha256": "389045c51daee2050f45712e2af0bd247753109de41bcf8a0a438a16208c204c",
+  "independent_c1_sha256": "065d317ade5325c8476efe5be668d0659503922fd69a82d08fd725d3264e301d",
+  "evidence_note": "Private artifacts retained; metadata only. These actual physical English labels were outside the registered 954, not a new registered completion count. Exact stock, cumulative parent, and 144 other UV preserved. No deployment."
+}
