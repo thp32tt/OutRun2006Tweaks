@@ -1,0 +1,67 @@
+{
+  "candidate_sha256": "24dea7302915853f5266c28f323983ca7723fdb46a84864fe1173acb422bfe3d",
+  "parent_sha256": "4b8bb598f2e80875eabe989b14750529e2a612f80d1f3b5a108ceed3756a6acc",
+  "stock_sha256": "cfed1de58cefd8c235fc464e27058439ffd26427294a3bce17192e584679426a",
+  "package_sha256": "5ef9c88b474a987eb7ac446018501b0658fe0671eeccfd38c4d35968ef334094",
+  "physical_pass": 4,
+  "current_unique_registered_increment": 4,
+  "historical_lifetime_increment": 0,
+  "other_uv_unchanged": 34,
+  "outside_scope_changed": 0,
+  "changed_pixels": 54592,
+  "changed_bytes": 159871,
+  "all_alpha_exact": true,
+  "forward_reverse_exact": true,
+  "proof": [
+    {
+      "owner": 472,
+      "registry": "Q100_fe82b5a79217c955",
+      "duplicate_registry_excluded": [],
+      "source_rgba_sha256": "440ec5b1e0eb6a07aec08033fe71c03b099e1f2692c0b6c2541f209f32c39504",
+      "candidate_rgba_sha256": "d21da4e6474a945b68b3f5b424ffe84cca5d1f32f8b1a19f6fa5c3aebd5a487e",
+      "changed_pixels": 9081,
+      "exact_question_or_digit_preserved": true
+    },
+    {
+      "owner": 500,
+      "registry": "Q100_84c26a1be776761c",
+      "duplicate_registry_excluded": [
+        "Q100_0ec68698c4ea7f02"
+      ],
+      "source_rgba_sha256": "63d2d46ead1119075b2ce3cfd71002f02cd5aebc01ae9278247c5fa7b8b11131",
+      "candidate_rgba_sha256": "64b3dfa3416210d362d331f52f634e0027d5807f1090a0303833c6bdf30f2588",
+      "changed_pixels": 15629,
+      "exact_question_or_digit_preserved": true
+    },
+    {
+      "owner": 501,
+      "registry": "Q100_bffb98811ed62767",
+      "duplicate_registry_excluded": [
+        "Q100_f9a73c0f2b6b7965"
+      ],
+      "source_rgba_sha256": "f597476c86a2540804ef9258a253b88302e1158105cd4f395d28e169a3fe3081",
+      "candidate_rgba_sha256": "ec50bcdb6e1cc334f3dac700d91b12045c1982404837ea7ffdfb9e7e2d4e7d4a",
+      "changed_pixels": 16416,
+      "exact_question_or_digit_preserved": true
+    },
+    {
+      "owner": 502,
+      "registry": "Q100_5b6fcae5650c4de4",
+      "duplicate_registry_excluded": [
+        "Q100_31f47653202cf567"
+      ],
+      "source_rgba_sha256": "c5916fd1f98be90a51882fd832e4781b465da9b37e4ef1c8fc248b872b8bed3f",
+      "candidate_rgba_sha256": "ded51a7253eaecff37d7fd723fa31bd73aa3dee445bfd950dc6c1d02ec079886",
+      "changed_pixels": 13466,
+      "exact_question_or_digit_preserved": true
+    }
+  ],
+  "visual_review": "Four native panels reviewed, text readable, prior frame and question/numeral art preserved. No visible English residue.",
+  "runtime": "UNTESTED",
+  "producer_library_id": "libfile_10d8d2f0d0bc8191ab58bcec28d2ac7d",
+  "c1_library_id": "libfile_5bb7fcf9964081918f1f1d8d758300ec",
+  "c1_sha256": "fa9c588b074d6390db9ae1dce487ef6e0030efc733faedcf048237c4bc2b0a40",
+  "current_physical_scope_count": 199,
+  "current_unique_registered_scope_count": 106,
+  "conservative_total_registry_lower_bound": 408
+}
