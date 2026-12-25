@@ -33,7 +33,23 @@ PREVIOUS=[
     # e7b939d5d7062966b1bdbba1b8ef72655daa015cd7492ffb9bf48cdca32652c7
     ('505e741da50babe30b6d39813ac5a7e55ebb5c3e',
      '27b26b560ed8118542eeda31fba01e384f2888dcd689dc4c507089234f7fdd7f',
-     '2f0b96429a6586b3e6a9f1ddd53388c5e66e2de37039085dd90d7175a422a290')]
+     '2f0b96429a6586b3e6a9f1ddd53388c5e66e2de37039085dd90d7175a422a290'),
+    # Windows job 151472684905
+    ('c5778e9baee91b6f3ee9a2ce3d649bad86292807',
+     '0b51ad215acf62fc13e38d3010c8ec5417f7e407f6ce2ece647d763a2e2c05ff',
+     '5372f4e2deb714fef27213aa5b453e295c152cac7efd41edd2d975ae596539df'),
+    # Windows run 49302516560
+    ('e3722722a4a7c7cb49d2b69b790ec92691f46d5b',
+     '4907c61da066cf928d3aa3dc73e6bfa2a4220faf05c5333ac1d223c25c6b1531',
+     '85332ed09c2954c0ae9feeddbecfb1083e0d3937e387b50e53f4f1ea3881968b'),
+    # Windows job 152965743607 (first 036ac7a build)
+    ('036ac7ad7e6cc774165fda480c323a4c53f342dc',
+     'd004896492b1df1ba7e187291be41bb622551181399ce32c57732573dabea127',
+     '39bdd0c57cc8d980cb4458b47b833457d8b5a18c92e780cee3cabe5baa626c78'),
+    # Windows job 160109071388 (rebuilt 036ac7a)
+    ('036ac7ad7e6cc774165fda480c323a4c53f342dc',
+     '16a61d17254e080e29506735b45ef89acb2f0c4fb08437bdf3a6e1ebec3a337a',
+     '0d8a4a05232b542e410d0cff4a1eec9ff8af23e00b884fdf00adc45c40166315')]
 ACCEPTED=[
     # v0.03 unmodified
     ('5d3c4fa550f3589323d1bddf65f475915f97b1bcdd3904ba50df865e002b7443',
@@ -59,6 +75,9 @@ def build(a):
                   (PREVIOUS[2][0],digest(b'physical fixture dll'),digest(b'physical fixture host')),
                   (PREVIOUS[3][0],digest(b'visual fixture dll'),digest(b'visual fixture host')),
                   (PREVIOUS[4][0],digest(b'scene fixture dll'),digest(b'scene fixture host'))]
+        for release,label in zip(PREVIOUS[5:],('provenance','needle','first-036','rebuilt-036'),strict=True):
+            previous.append((release[0],digest((label+' fixture dll').encode()),
+                             digest((label+' fixture host').encode())))
         retail=digest((a.fixture/GAME).read_bytes())
         if retail==RETAIL: raise ValueError('never use a retail EXE as a fixture')
         approved=[tuple(digest((a.fixture/n).read_bytes()) for n in (DLL,HOST))]

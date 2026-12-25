@@ -1,4 +1,5 @@
 """Actual Windows manager/child processes; synthetic KN5 headers, not rendered assets."""
+import ast
 import ctypes as ct
 from ctypes import wintypes as wt
 import hashlib
@@ -86,6 +87,30 @@ def win_click():
         finally:
             if p.poll() is None: p.kill()
 
+# Independent pin expectations from QA.json in the four shipped Windows artifacts.
+releases=[
+    ('c5778e9baee91b6f3ee9a2ce3d649bad86292807',
+     '0b51ad215acf62fc13e38d3010c8ec5417f7e407f6ce2ece647d763a2e2c05ff',
+     '5372f4e2deb714fef27213aa5b453e295c152cac7efd41edd2d975ae596539df','provenance'),
+    ('e3722722a4a7c7cb49d2b69b790ec92691f46d5b',
+     '4907c61da066cf928d3aa3dc73e6bfa2a4220faf05c5333ac1d223c25c6b1531',
+     '85332ed09c2954c0ae9feeddbecfb1083e0d3937e387b50e53f4f1ea3881968b','needle'),
+    ('036ac7ad7e6cc774165fda480c323a4c53f342dc',
+     'd004896492b1df1ba7e187291be41bb622551181399ce32c57732573dabea127',
+     '39bdd0c57cc8d980cb4458b47b833457d8b5a18c92e780cee3cabe5baa626c78','first-036'),
+    ('036ac7ad7e6cc774165fda480c323a4c53f342dc',
+     '16a61d17254e080e29506735b45ef89acb2f0c4fb08437bdf3a6e1ebec3a337a',
+     '0d8a4a05232b542e410d0cff4a1eec9ff8af23e00b884fdf00adc45c40166315','rebuilt-036'),
+]
+module=ast.parse((here/'build.py').read_text(encoding='utf-8'))
+history=ast.literal_eval(next(n.value for n in module.body if isinstance(n,ast.Assign)
+                              and any(getattr(t,'id',None)=='PREVIOUS' for t in n.targets)))
+for sha,dll,host,label in releases:
+    need((sha,dll,host) in history,'missing delivered AC release tuple: '+label)
+for a in releases:
+    for b in releases:
+        if a!=b: need((a[0],a[1],b[2]) not in history,'mixed delivered pair allowed')
+print('AC_SHIPPED_RELEASE_PINS_PASS',flush=True)
 if sys.platform!='win32':
     # Portable source regression. The full black box is mandatory on Windows.
     src=(here/'Manager.cs').read_text(encoding='utf-8')
@@ -250,8 +275,36 @@ class Child {
     run('--restore')
     unchanged(stock,target_state)
     print('MANAGER_505E741D_LAUNCH_RESTORE_PASS',flush=True)
+    variants=[(sha,((label+' fixture dll').encode(),(label+' fixture host').encode()),label)
+              for sha,_,_,label in releases]
+    for sha,pair,label in variants:
+        metadata=receipt(pair,sha)
+        reset(pair,metadata)
+        run('--check',bad=True)
+        unchanged(pair,metadata)
+        run('--launch','2d',*args)
+        unchanged(current,target_state)
+        need(mark.read_text(encoding='utf-8-sig')=='2D:'+car.name,'launch failed: '+label)
+        time.sleep(1.6)
+        mark.unlink()
+        run('--check')
+        run('--restore')
+        unchanged(stock,target_state)
+        print('MANAGER_SHIPPED_MIGRATION_PASS '+label,flush=True)
+    # Authentic receipts from either same-commit build must not authorize the
+    # other binary pair; fabricated same-SHA mixed receipts must also fail.
+    for sa,pa,_ in variants[2:]:
+        for sb,pb,_ in variants[2:]:
+            if pa==pb: continue
+            mixed=(pa[0],pb[1])
+            for live,meta in ((pa,receipt(pb,sb)),(mixed,receipt(pa,sa)),(mixed,receipt(mixed,sa))):
+                reset(live,meta)
+                run('--install',bad=True)
+                run('--restore',bad=True)
+                unchanged(live,meta)
+    print('MANAGER_SAME_SHA_CROSS_BUILD_REJECT_PASS',flush=True)
     transcript=log.read_text(encoding='utf-8-sig')
-    for key in (old_sha,large_sha,slot_sha,visual_sha,scene_sha):
+    for key in (old_sha,large_sha,slot_sha,visual_sha,scene_sha,*(r[0] for r in releases)):
         need('MIGRATE_READY from='+key+' to='+source in transcript,'missing upgrade evidence '+key)
     need('slot=2 slot_kind=menu' in transcript,'manager menu slot lost')
     print('MANAGER_CD52CD81_LAUNCH_LOG_PASS',flush=True)
