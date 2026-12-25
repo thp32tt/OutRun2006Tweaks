@@ -1,0 +1,122 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "queue": "Q095",
+  "target": "textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+  "source_branch_head": "9d829b08fb56c59426a268bc164b8734644f7ff5",
+  "source_dds_sha256": "7b41a04e2b0736717dd0da4d82f9e18f3aac7c469a5738848c5cfa6bf28e15b5",
+  "parent_dds_sha256": "3db94d39638b986d592e42282dd0ca55b0fe856642fdae38a7a122b5e3892d6c",
+  "candidate_sha256": "a50be72ef6a3eee34ed41c441edfc4b05292aefb8de50a14e89f054a79976d3b",
+  "private_delta_package_sha256": "e0a3404a045eaf7fdfd25863f7d906851e6b90772b5bc9cf143c33d8f847b4e7",
+  "independent_c1_receipt_sha256": "ef95afc318a1d0d76872c4f64fb734726c343a31d28df582f2ab5dfba894fd14",
+  "clean_psd_sha256": "844ed762ca5d31d36f2cb22c5ba1a3a3a1c92075ab59f772f31c7afeec397e3b",
+  "layer_archives_sha256": [
+    "1fffd6f96ef16714de822d7b162dfbd8a1f1c1e66c83e41abaa088678a72dd1f",
+    "85cf9cf7f3243270ac6e915dc3dd4c6871139e3c708ec927dd22e88edf5da41c"
+  ],
+  "verdict": "C1_STATIC_PASS",
+  "scope": [
+    {
+      "sprite": 429,
+      "roi": null,
+      "changed_px": 17679,
+      "geometry": [
+        3640,
+        2496,
+        4032,
+        2776
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 430,
+      "roi": "Q095_7df6e5a93ccb7271",
+      "changed_px": 18355,
+      "geometry": [
+        0,
+        1224,
+        392,
+        1504
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 431,
+      "roi": "Q095_9f589bc61b1ec38c",
+      "changed_px": 15451,
+      "geometry": [
+        392,
+        1224,
+        784,
+        1504
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 432,
+      "roi": "Q095_d1e36e6a4765a908",
+      "changed_px": 17690,
+      "geometry": [
+        784,
+        1224,
+        1176,
+        1504
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 433,
+      "roi": null,
+      "changed_px": 18355,
+      "geometry": [
+        1176,
+        1224,
+        1568,
+        1504
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 434,
+      "roi": null,
+      "changed_px": 15451,
+      "geometry": [
+        1568,
+        1224,
+        1960,
+        1504
+      ],
+      "alpha_unchanged": true
+    }
+  ],
+  "labels_ko": [
+    "타임 어택 모드",
+    "하트 어택 모드",
+    "아웃런 모드",
+    "타임 어택 모드",
+    "하트 어택 모드",
+    "아웃런 모드"
+  ],
+  "native_size": [
+    4096,
+    4096
+  ],
+  "changed_pixels": 102981,
+  "other_uvs_preserved": 81,
+  "outside_changes": 0,
+  "alpha_changes": 0,
+  "clock_exact_stock_restored_pixels": 531,
+  "delta_forward_reverse_exact": true,
+  "historical_held_ids": [
+    "Q095_7df6e5a93ccb7271",
+    "Q095_9f589bc61b1ec38c",
+    "Q095_d1e36e6a4765a908"
+  ],
+  "physical_pass": 6,
+  "registered_scoped": 3,
+  "lifetime_count_increment": 0,
+  "lifetime_count_note": "Lifetime membership and original registered crop hashes unavailable; count as distinct scoped physical verification, not automatic cumulative gain.",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
