@@ -1,0 +1,152 @@
+{
+  "candidate": "b64fc2d3f5853243fe2af2cea199fb97295cd94533ab8093d88d9cc9c4f6b1e7",
+  "parent": "b1ca15369ca545f14d1d6c5fd22f6d687e08b91464b73f66d462692a4e2afbd1",
+  "package": "1446ec817c37aa78ca3ea6ea1a2d6dae6b460932e7ad3ad723d318f12a945f47",
+  "stock_owner_archive": "086b94a075f7b07160e3dc6131deeb5f6af726eb27541434f74b148ba53db706",
+  "physical_pass": 14,
+  "text_slots": 12,
+  "registered_current_unique_increment": 1,
+  "other_uv_unchanged": 61,
+  "outside_scope_changed_px": 0,
+  "xor_runs": 10363,
+  "roundtrip": true,
+  "changed_pixels": 229923,
+  "changed_bytes": 313696,
+  "proof": [
+    {
+      "owner": 1535,
+      "registry": "Q205_7626b77585666ef0",
+      "source_rgba_sha256": "7ba53ce4c496aa80fdec4380d3e68babf5021c3f178a40521e2e7a7f0eef9bdb",
+      "candidate_rgba_sha256": "4789e44e233cdad6e96651b6446c74c3753f84b0d01945b593736b33e60ad2de",
+      "changed_pixels": 6307,
+      "protected_pixels": 0,
+      "bar_exact_stock": false
+    },
+    {
+      "owner": 1524,
+      "registry": null,
+      "source_rgba_sha256": "731b1483ac847878f215ded4bf7bc79ae9ef9b2cff1c8d9baf168aabcc575aed",
+      "candidate_rgba_sha256": "731b1483ac847878f215ded4bf7bc79ae9ef9b2cff1c8d9baf168aabcc575aed",
+      "changed_pixels": 16948,
+      "protected_pixels": 0,
+      "bar_exact_stock": true
+    },
+    {
+      "owner": 1525,
+      "registry": null,
+      "source_rgba_sha256": "ef24a5afd6877088fc6c976bb48c4357b7c7f7318f93560536f21991f887df40",
+      "candidate_rgba_sha256": "ef24a5afd6877088fc6c976bb48c4357b7c7f7318f93560536f21991f887df40",
+      "changed_pixels": 7064,
+      "protected_pixels": 0,
+      "bar_exact_stock": true
+    },
+    {
+      "owner": 1479,
+      "registry": null,
+      "source_rgba_sha256": "76aa7e08b91b7382030dac00e4d77629b05d695366a6e9cab113d8598b5d463a",
+      "candidate_rgba_sha256": "081cea9590f004fd4269ec31976fe5b640faafb8d3439021e27bab564ba35912",
+      "changed_pixels": 72125,
+      "protected_pixels": 0,
+      "bar_exact_stock": false
+    },
+    {
+      "owner": 1502,
+      "registry": null,
+      "source_rgba_sha256": "3b47310a49e507133cd4640e1979dc296fd4b67ba3cbd0e58d0fa37784356fff",
+      "candidate_rgba_sha256": "d2772165faf4c03a87491714f9728547c0d1a786ee658de1db11fe9e34bc2aa3",
+      "changed_pixels": 12628,
+      "protected_pixels": 0,
+      "bar_exact_stock": false
+    },
+    {
+      "owner": 1486,
+      "registry": null,
+      "source_rgba_sha256": "d063c7c8e31b93501b945fb28064eb0df4663356e9b8dcc7dfaac9e633f4e75d",
+      "candidate_rgba_sha256": "ae6e2463f110c0a6a2266bf532f0b9cd3ed614fa42133dd31059dc7f6c7639da",
+      "changed_pixels": 19337,
+      "protected_pixels": 0,
+      "bar_exact_stock": false
+    },
+    {
+      "owner": 1475,
+      "registry": null,
+      "source_rgba_sha256": "b75976cd867856ebaafa99cfd857a7f0b6495bae74a6b395ec2dbbdb31ed1598",
+      "candidate_rgba_sha256": "c5648caf5dbcc16e457b7c035648b7aa16f72f887c08b3865521946d40ca42d1",
+      "changed_pixels": 50789,
+      "protected_pixels": 0,
+      "bar_exact_stock": false
+    },
+    {
+      "owner": 1517,
+      "registry": null,
+      "source_rgba_sha256": "1c9391a4590420dcf5e3704e373d6fd9bb7fada7917d58a70a90a94dfb25a701",
+      "candidate_rgba_sha256": "7f1004604a60a929da0b8a690e34df482bd77d818e6769893011749ee1481667",
+      "changed_pixels": 8940,
+      "protected_pixels": 39064,
+      "bar_exact_stock": false
+    },
+    {
+      "owner": 1521,
+      "registry": null,
+      "source_rgba_sha256": "0bd21a502e1ac3f5dd436a0735dd0f7d2bf0aaa1386ed28cbb31591647d7d126",
+      "candidate_rgba_sha256": "2f0734359b5919c7c0db74cc6ade4655002aacecf1154b1d211bc1ff7af134db",
+      "changed_pixels": 5854,
+      "protected_pixels": 0,
+      "bar_exact_stock": false
+    },
+    {
+      "owner": 1526,
+      "registry": null,
+      "source_rgba_sha256": "f21ca6bedcfe700f2fcfbb236fc27a491ae8aa2b18f4761398dad387dcaefbfc",
+      "candidate_rgba_sha256": "015aeed4ffc9aef1a7ea0e5a8c3ebae7893f6429e33def64507817de6308ee6f",
+      "changed_pixels": 5721,
+      "protected_pixels": 0,
+      "bar_exact_stock": false
+    },
+    {
+      "owner": 1527,
+      "registry": null,
+      "source_rgba_sha256": "2f981f9f43ebbb5e3820e408e9a2ee13768a8c58acf3ee00887eb989752388f4",
+      "candidate_rgba_sha256": "49396aea2157edfcbcb96180b5a63f27e330892a2766abc795723559dd557c08",
+      "changed_pixels": 5319,
+      "protected_pixels": 4656,
+      "bar_exact_stock": false
+    },
+    {
+      "owner": 1530,
+      "registry": null,
+      "source_rgba_sha256": "98411f20475c7cf10d3cfd8d678e0e763df730e30cd58b95adc39afe9d95021f",
+      "candidate_rgba_sha256": "e076b248c77fdc84ee42af41e7329e40933d52b4bf1bc4e7ecc1d6454edf424d",
+      "changed_pixels": 6352,
+      "protected_pixels": 0,
+      "bar_exact_stock": false
+    },
+    {
+      "owner": 1531,
+      "registry": null,
+      "source_rgba_sha256": "2eebc2fdde5f4f8952a9eb1da9b1d4c0f926020558861483655613f312e5696a",
+      "candidate_rgba_sha256": "6077d2064198a21a9e7737ddf6b9c5a5239717abc3d3a0eda94a35af64961c02",
+      "changed_pixels": 6058,
+      "protected_pixels": 0,
+      "bar_exact_stock": false
+    },
+    {
+      "owner": 1532,
+      "registry": null,
+      "source_rgba_sha256": "ec0390ae95fd3167a182bf05b37a3ec4a811f112444b2a3f01518b5f8e81a76b",
+      "candidate_rgba_sha256": "d90cd1ee3cd338a43cceb9436893ba63ae893b3a99507167523fe9749631abe3",
+      "changed_pixels": 6481,
+      "protected_pixels": 0,
+      "bar_exact_stock": false
+    }
+  ],
+  "visual_review": "14 native before/after panels verified. Restored exact yellow and gray bars; local AT no split; red ranking letters legible and within owner; Korean text clear. No runtime test.",
+  "runtime": "UNTESTED",
+  "source_commit": "a95efe01d1f136514cef94b0d9e9fd61df021754",
+  "producer_library_id": "libfile_1074155f6ba4819192b4dae9af8d10cf",
+  "c1_library_id": "libfile_7dd0bad064fc819194397421117e3edc",
+  "c1_sha256": "f52b306a70d9ffb95528b05ac6c06183d021af8207c834f0f1d611a8f28efa67",
+  "counting": "14 physical, 12 localized text, 2 restored graphics; 1 registered current scope, no increase to lifetime 408 lower bound until ledger reconciliation",
+  "current_physical_scope_count": 110,
+  "current_unique_registered_scope_count": 60
+}
