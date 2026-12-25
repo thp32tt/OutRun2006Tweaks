@@ -1,0 +1,78 @@
+{
+  "status": "PASS_NATIVE_C1_RUNTIME_UNTESTED",
+  "variants": [
+    {
+      "variant": "Xbox",
+      "path": "textures/load/Xbox/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+      "parent_SHA256": "6abb556c6e53b4634249d1785e6856e7c1eb18d6ec8348330d69d11536e49a17",
+      "stock_SHA256": "54f0203391d76783cd13b3de06a2f51fc3f54ce9b1e2f4017b4b97ab0e0780b0",
+      "candidate_SHA256": "1a06852aa91552562a3656f973c27642ca1ae1b172469a5bce44e8c59b5e24eb",
+      "delta_SHA256": "4150d932f03c61362538d19be1922cb779b9f5e540b2d3ef1bcc71b8694bd2b8",
+      "changed_RGBA_pixels": 69386,
+      "other_81_UV_exact": true,
+      "outside_scope_pixels": 0,
+      "header_exact": true,
+      "exact_forward_reverse": true
+    },
+    {
+      "variant": "Switch",
+      "path": "textures/load/Switch/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+      "parent_SHA256": "a9fb635bac18f58a41c5b05f4f543dbe1d9f2693bce83562ebbeb1771f3b2769",
+      "stock_SHA256": "bd4f8247dd5b99f3a66539ed9ca29d30d27fe0b714cf302f890309d3a41786cb",
+      "candidate_SHA256": "0851c9a7f442e885a82feb0b20e55b97529db54f8992f1b4e5251891bede3181",
+      "delta_SHA256": "4150d932f03c61362538d19be1922cb779b9f5e540b2d3ef1bcc71b8694bd2b8",
+      "changed_RGBA_pixels": 69386,
+      "other_81_UV_exact": true,
+      "outside_scope_pixels": 0,
+      "header_exact": true,
+      "exact_forward_reverse": true
+    }
+  ],
+  "records": [
+    {
+      "variant": "Xbox",
+      "owner": 120,
+      "roi": "Q054_09c99df535a2a0b6",
+      "visual": "PASS_DONOR",
+      "source_exact": true,
+      "registered_hash_absent": true
+    },
+    {
+      "variant": "Xbox",
+      "owner": 121,
+      "roi": "Q054_5122f504ed13121f",
+      "visual": "PASS_DONOR",
+      "source_exact": true,
+      "registered_hash_absent": true
+    },
+    {
+      "variant": "Switch",
+      "owner": 120,
+      "roi": "Q054_eb40f33a1d54b74b",
+      "visual": "PASS_DONOR",
+      "source_exact": true,
+      "registered_hash_absent": true
+    },
+    {
+      "variant": "Switch",
+      "owner": 121,
+      "roi": "Q054_8cd3e8916dca5dea",
+      "visual": "PASS_DONOR",
+      "source_exact": true,
+      "registered_hash_absent": true
+    }
+  ],
+  "physical": 4,
+  "registered": 4,
+  "strict_increment": 0,
+  "changed_pixels": 138772,
+  "visual": "Viewed all four native panels; exact approved donor legible, no visible ghost, no clipping; all 81 other UVs per variant unchanged.",
+  "producer_library_id": "libfile_f95f7657a42c8191b4e9b9e9415d092f",
+  "producer_sha256": "3057fc1d2bee68c569d340c6a8f9a36023aee0e8a2d07e1802f2f30f77b8a3fb",
+  "c1_library_id": "libfile_16da966580648191b3996a7f38cdbca9",
+  "c1_sha256": "14b22c3a727c595cea87914dfe5aee4972c764ce3205f72b4ba1ff4ad2712f45",
+  "current_physical_scope_count": 322,
+  "current_unique_registered_scope_count": 145,
+  "historical_lower_bound": 408,
+  "runtime": "UNTESTED"
+}
