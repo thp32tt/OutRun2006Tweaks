@@ -1,0 +1,230 @@
+{
+  "candidate_sha256": "e4315466fdd22245ebd593d498a5f069509cc296de16b58d5e31f33f57adf60e",
+  "parent_sha256": "f07e3e29d751aef151811ec990564a4da43bde2faadf330546c1f376c947cf47",
+  "stock_sha256": "f7847db97bedbe2168d545664b39eea77367a667dad6dbd95646888c241d4b3e",
+  "clean_sha256": "2ec4a20252a0f66bc634c927bb581a9d22e770541c09771b9a75c6db902ed67d",
+  "package_sha256": "363e44f07f279e319a1b0bf515211b6b2db80c391f924e5c2c9e863837ad4eb0",
+  "native_dimensions": [
+    4096,
+    4096
+  ],
+  "actual_other_uv_unchanged": 83,
+  "outside_ink_changed_px": 0,
+  "total_changed_px": 412893,
+  "xor_runs": 6953,
+  "exact_delta_forward_reverse": true,
+  "visual_review": "All ten native before/final images independently visually viewed on two backgrounds. Matching style/readable Korean; MES source bevel and alpha exact. Clean alpha mask independently verified.",
+  "physical_pass": 10,
+  "registered_current_unique_scope_pass": 9,
+  "lifetime_count_delta": 0,
+  "registered_exact_broad_crop_checks": [
+    {
+      "id": "Q121_a9fbb2d93b8b6dbd_RB_B",
+      "bbox": [
+        2455,
+        1248,
+        3419,
+        1375
+      ],
+      "registered": "5676cf08d2d253a58dedd8f467227dba877689ed1505650ef90a88bbe8b3c8a1",
+      "actual_png": "5676cf08d2d253a58dedd8f467227dba877689ed1505650ef90a88bbe8b3c8a1",
+      "match": true
+    },
+    {
+      "id": "Q121_24b34af9518cc1ea",
+      "bbox": [
+        1232,
+        768,
+        1796,
+        854
+      ],
+      "registered": "26f25b3ebea605db0b5477786c3163b68400ec9851136c0c88f60d76cefeb46c",
+      "actual_png": "26f25b3ebea605db0b5477786c3163b68400ec9851136c0c88f60d76cefeb46c",
+      "match": true
+    },
+    {
+      "id": "Q121_30667e7a5825aca0",
+      "bbox": [
+        746,
+        447,
+        1564,
+        739
+      ],
+      "registered": "6892904b418ec91c1a28aca5fb9f2b17181b6693ebff8b8d57a54c35afa21ef4",
+      "actual_png": "6892904b418ec91c1a28aca5fb9f2b17181b6693ebff8b8d57a54c35afa21ef4",
+      "match": true
+    },
+    {
+      "id": "Q121_b0e5eeeba94ae7c8",
+      "bbox": [
+        1782,
+        754,
+        2239,
+        875
+      ],
+      "registered": "2b2ab38164bad37745187d9e7b2c744345083093c80624999e80cffae1515435",
+      "actual_png": "2b2ab38164bad37745187d9e7b2c744345083093c80624999e80cffae1515435",
+      "match": true
+    }
+  ],
+  "runtime": "UNTESTED",
+  "proof": [
+    {
+      "sprite": 177,
+      "registry": "Q121_a9fbb2d93b8b6dbd_RB_B",
+      "source": "Select car setting",
+      "korean": "차량 설정 선택",
+      "owner": [
+        2216,
+        1248,
+        3672,
+        1368
+      ],
+      "changed_px": 58031,
+      "clean_alpha_zero": true,
+      "visible_alpha_before": 46031
+    },
+    {
+      "sprite": 195,
+      "registry": "Q121_24b34af9518cc1ea",
+      "source": "Transmission",
+      "korean": "변속기",
+      "owner": [
+        1232,
+        752,
+        1800,
+        872
+      ],
+      "changed_px": 18829,
+      "clean_alpha_zero": true,
+      "visible_alpha_before": 17858
+    },
+    {
+      "sprite": 197,
+      "registry": "Q121_b0e5eeeba94ae7c8",
+      "source": "For Experts",
+      "korean": "상급자용",
+      "owner": [
+        1800,
+        752,
+        2224,
+        872
+      ],
+      "changed_px": 34894,
+      "clean_alpha_zero": true,
+      "visible_alpha_before": 33712
+    },
+    {
+      "sprite": 171,
+      "registry": "Q121_7d604aea11ee8cd5",
+      "source": "The course from the original OutRun2.",
+      "korean": "오리지널 아웃런2의\n코스입니다.",
+      "owner": [
+        2896,
+        1856,
+        3880,
+        2008
+      ],
+      "changed_px": 45760,
+      "clean_alpha_zero": true,
+      "visible_alpha_before": 41707
+    },
+    {
+      "sprite": 172,
+      "registry": "Q121_87a498b96e5f222b",
+      "source": "A brand new course designed for OutRun2: SP.",
+      "korean": "아웃런2 SP용으로\n새롭게 설계된 코스입니다.",
+      "owner": [
+        2896,
+        1688,
+        3880,
+        1840
+      ],
+      "changed_px": 54733,
+      "clean_alpha_zero": true,
+      "visible_alpha_before": 51363
+    },
+    {
+      "sprite": 161,
+      "registry": "Q121_1899c0152ffdcde2",
+      "source": "Music will be Randomly Selected.",
+      "korean": "음악이 무작위로\n선택됩니다.",
+      "owner": [
+        1760,
+        2352,
+        2728,
+        2584
+      ],
+      "changed_px": 117995,
+      "clean_alpha_zero": true,
+      "visible_alpha_before": 100994
+    },
+    {
+      "sprite": 199,
+      "registry": "Q121_9a62ccb58daa23ae",
+      "source": "Normal",
+      "korean": "보통",
+      "owner": [
+        2616,
+        752,
+        3008,
+        872
+      ],
+      "changed_px": 35765,
+      "clean_alpha_zero": true,
+      "visible_alpha_before": 34842
+    },
+    {
+      "sprite": 200,
+      "registry": "Q121_9a62ccb58daa23ae",
+      "source": "difficult",
+      "korean": "어려움",
+      "owner": [
+        3008,
+        752,
+        3288,
+        872
+      ],
+      "changed_px": 22274,
+      "clean_alpha_zero": true,
+      "visible_alpha_before": 22183
+    },
+    {
+      "sprite": 204,
+      "registry": "Q121_30667e7a5825aca0",
+      "source": "Maximum Speed",
+      "korean": "최고 속도",
+      "owner": [
+        936,
+        544,
+        1504,
+        648
+      ],
+      "changed_px": 14171,
+      "clean_alpha_zero": true,
+      "visible_alpha_before": 12448
+    },
+    {
+      "sprite": 215,
+      "registry": "Q121_ee45cd46f3b02118",
+      "source": "More Engine sound",
+      "korean": "엔진음 크게",
+      "owner": [
+        2768,
+        368,
+        3192,
+        456
+      ],
+      "changed_px": 10441,
+      "psd_old_text_pixels": 7337,
+      "bevel_alpha_exact": true,
+      "new_text_inner_area_px": 6054
+    }
+  ],
+  "independent_c1_sha256": "a27ce46a31c84116c35f5edb2ffdae61b40089fe567aad71191eae4f36921415",
+  "target": "textures/load/spr_sprani_selector_cvt_Exst/FD90AA9_1024x1024.dds",
+  "source_owner_zip_sha256": "da85cdc5ab937627f11040cb40bb8cbc3ca5cd35a2a11ab73b2daef1eac32310",
+  "exact_psd_layer_zip_sha256": "e193e674468449f9895581e7f11bf65a08a56312d694291af4d42bc6e2507d8e",
+  "source_psd_sha256": "9531a50d9c080e5743373225405c4ade85284e25a6e9135c27101e19962f7d8a",
+  "historical": "No exact explicit prior PASS found in bounded evidence; #195 and #197 old PNG HOLD. Current native scope 9 registry IDs, ten distinct actual sprites; historical total not augmented. Cloud rebuild byte-identical. Metadata only, private assets retained."
+}
