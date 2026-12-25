@@ -1,0 +1,232 @@
+{
+  "candidate_sha256": "a91b6c6e4106584b4d102a612360eb0740f269d02d14400b535860fa9d945ded",
+  "parent_sha256": "d7155fc2f5af7369c496cf3e965ca083a590d031e0584fa7e6afc04029aac68a",
+  "stock_sha256": "a74d31016e9ab38da4f6bd9a37196848534b9a1c8ac04db3f071000030681c4d",
+  "clean_sha256": "4d2945918cadc0ffe9509391d6652af802e341e9fe6c710787c9a075653818b4",
+  "package_sha256": "31342e4349421151d3fbb50a9277f90cd6e1940919f2428b6eef546f565f07ae",
+  "native_dimensions": [
+    2048,
+    2048
+  ],
+  "format": "BC3 DXT5, 1 mip, original header",
+  "physical_pass": 21,
+  "registered_current_unique_increment": 21,
+  "duplicate_registered_rows_excluded": 4,
+  "historical_lifetime_increment": 0,
+  "registered_source_png_hash_matches": 25,
+  "other_uv_unchanged": 17,
+  "outside_owned_compressed_blocks_changed": 0,
+  "changed_BC3_blocks": 15609,
+  "changed_rgba_pixels": 209373,
+  "changed_bytes": 143082,
+  "xor_runs": 1386,
+  "forward_reverse_exact": true,
+  "visual_review": "All 21 native proof panels viewed at native size. Clear Korean zodiac and country labels, no clipping; source-equivalent color and baseline. Preserved outside aligned owner blocks.",
+  "proof": [
+    {
+      "owner": 73,
+      "registry": "Q161_1feedeb0bc9341cc",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "cfba51a247d5a6a47c5587e8d61252c444cdb8649c09293378531d8e6d8beefe",
+      "changed_BC3_blocks": 552,
+      "changed_pixels": 7611,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 74,
+      "registry": "Q161_3b5295459e4be3d2",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "df482466fd8b4af95ab136d171862f32630693feed85e6e6e0e482e57e0e8704",
+      "changed_BC3_blocks": 670,
+      "changed_pixels": 8879,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 75,
+      "registry": "Q161_623eedb28e9bece8",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "df1c1860c062daa8b6fb2e0909a53a29cc1e8dc054a5dbe334fe2ed25dff43c0",
+      "changed_BC3_blocks": 726,
+      "changed_pixels": 9696,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 76,
+      "registry": "Q161_9c1095bac503b8c5",
+      "duplicate_registry_excluded": [
+        "Q161_73e0b73011bd08af"
+      ],
+      "candidate_rgba_sha256": "9aa437457f0050b1bf2f9dcc17e6a564b2c5c38f8babaa3a09c319eab7ef2929",
+      "changed_BC3_blocks": 1009,
+      "changed_pixels": 12982,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 77,
+      "registry": "Q161_563039872fa7181e",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "c364e46de4c154f41053934d5e95d3b6818920c5ee215af62f6e1d61853d9e3e",
+      "changed_BC3_blocks": 695,
+      "changed_pixels": 9813,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 79,
+      "registry": "Q161_a0f1b3a49edfa829",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "59f6c3ba486150f5008cf215120fe92d33a4db21c8b75b22d11481d098653e33",
+      "changed_BC3_blocks": 514,
+      "changed_pixels": 7503,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 80,
+      "registry": "Q161_53de9255d1000233",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "0c0429c68407483ccf96563d3d73f71de5473a6fbc822a317fe1f40b791d7427",
+      "changed_BC3_blocks": 681,
+      "changed_pixels": 9286,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 81,
+      "registry": "Q161_3935ff67daceaf17",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "fc7d8559a4f1440c7ed8fa41af9c5ed51d9129ec2936c9652841850377697fe8",
+      "changed_BC3_blocks": 893,
+      "changed_pixels": 11858,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 82,
+      "registry": "Q161_a0aa6db4d10210d3",
+      "duplicate_registry_excluded": [
+        "Q161_59340de4d748c184"
+      ],
+      "candidate_rgba_sha256": "5553ef127508b143e1bb2bb29262a3bffeed02445670bb99f62ff2fae1c99feb",
+      "changed_BC3_blocks": 622,
+      "changed_pixels": 8153,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 83,
+      "registry": "Q161_42f038b9fa20580e",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "2bc06bf45e690f0c062512f4cf18964e83884c8958bb96f1e39106a17d7a1853",
+      "changed_BC3_blocks": 500,
+      "changed_pixels": 6833,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 84,
+      "registry": "Q161_2ad4d17612e81c03",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "fe5280562076a379b73b1d3e54b095f6eaa72d1ec7548d0cd805ccd38a0e78b8",
+      "changed_BC3_blocks": 851,
+      "changed_pixels": 11153,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 85,
+      "registry": "Q161_5d82b5fcd656adda",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "d1daa72329259fc1446cd17dc859ef101b78cbe2df2ac3d24f5062dbddc551f4",
+      "changed_BC3_blocks": 693,
+      "changed_pixels": 9439,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 86,
+      "registry": "Q161_5edf693621dc45a1_RB_B",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "e1252c675c0027a13cc35e29117f28c075aabee133d1daa660e3519e958b879f",
+      "changed_BC3_blocks": 1025,
+      "changed_pixels": 13662,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 87,
+      "registry": "Q161_df71217914fbbe2a",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "7cfea5201886350d46f8008521d6eac59f7ebb66efbdc469e0c4d970e13cfc29",
+      "changed_BC3_blocks": 682,
+      "changed_pixels": 9269,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 89,
+      "registry": "Q161_296f622bed3245f4",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "1b9ba9c795001e60e9487c1c0a449d828b725df3ef61f499649f29937732cf0b",
+      "changed_BC3_blocks": 1053,
+      "changed_pixels": 13979,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 94,
+      "registry": "Q161_d413f217f1218b7a_RB_B",
+      "duplicate_registry_excluded": [
+        "Q161_269062c9f73b89e2"
+      ],
+      "candidate_rgba_sha256": "daa4e2ae7f8cd6ec9ecb76dd49322b34c3a5dd4d14bb2a5f12b5f78e122ecaeb",
+      "changed_BC3_blocks": 1023,
+      "changed_pixels": 13707,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 97,
+      "registry": "Q161_72a382df95bd7d28",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "9b683b48aaeddadc6939fb80a4d04e039af31611607da82ca9581778e0380849",
+      "changed_BC3_blocks": 501,
+      "changed_pixels": 7353,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 98,
+      "registry": "Q161_835f21f8b3b20bd1",
+      "duplicate_registry_excluded": [
+        "Q161_7acd346f895eb1fe"
+      ],
+      "candidate_rgba_sha256": "aecc01042c4323d97903b6c167a212815b3ec49d1b8afae2973a0ab2af6f019c",
+      "changed_BC3_blocks": 862,
+      "changed_pixels": 10590,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 101,
+      "registry": "Q161_a6f4d13b268bdb67",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "585991957d93180f1c7639e80decaa1d331dc0bf6f9d128ba649b0fff76dbf1b",
+      "changed_BC3_blocks": 666,
+      "changed_pixels": 9115,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 105,
+      "registry": "Q161_2477321b0942c89b",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "7af3da4a501567c6b44936c46782c3484f56e9e12ec7f2d12743d8cae74987ba",
+      "changed_BC3_blocks": 617,
+      "changed_pixels": 8241,
+      "source_equals_stock": true
+    },
+    {
+      "owner": 109,
+      "registry": "Q161_72168a7e71342541",
+      "duplicate_registry_excluded": [],
+      "candidate_rgba_sha256": "f8dfb31d003fe406599d09a3d589c3a650997251818331efe96b3d185d5ec982",
+      "changed_BC3_blocks": 774,
+      "changed_pixels": 10251,
+      "source_equals_stock": true
+    }
+  ],
+  "runtime": "UNTESTED",
+  "source_commit": "a95efe01d1f136514cef94b0d9e9fd61df021754",
+  "producer_library_id": "libfile_9bb8855751a08191b7b65311973b42c4",
+  "c1_library_id": "libfile_f04407f2c9c88191923d84362b696ec0",
+  "c1_sha256": "03d569052db8dee189ffb0cdff93dead9333776abf61174a44b9f99ddedce423",
+  "current_physical_scope_count": 190,
+  "current_unique_registered_scope_count": 97,
+  "conservative_total_registry_lower_bound": 408
+}
