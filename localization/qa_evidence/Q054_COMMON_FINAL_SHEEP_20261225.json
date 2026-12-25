@@ -1,0 +1,27 @@
+{
+  "status": "PASS_NATIVE_C1_RUNTIME_UNTESTED",
+  "candidate": "1cde4d38477c6c9df5c0e638968cd9964f1a483ed517bd074123537f8f64439d",
+  "parent_intermediate": "5a45879c2b8a52a6a0b5d7df03333a1b18b773faafa9900f61012b218862a010",
+  "all_three_routes_roundtrip": true,
+  "source_and_donor_exact": true,
+  "owner136": [
+    2648,
+    224,
+    3408,
+    316
+  ],
+  "changed_pixels": 37570,
+  "other_82_UV_exact": true,
+  "visual": "Root viewed native comparison, precise prior donor, no ghost clipping.",
+  "physical_increment": 1,
+  "registered_increment": 0,
+  "strict_increment": 0,
+  "producer_library_id": "libfile_da58ac05930c819188dcf37936b0884e",
+  "producer_sha256": "6bfe212995be877041beff6d92e9a1f2cd27e6f6ce156941e3f081323fba46e5",
+  "c1_library_id": "libfile_3901dc6f44b88191b9ae50149f55a4b6",
+  "c1_sha256": "ad9f670db13a4e5aa04642a9262ded02f16cb79d2dfde26c2cd16a1343dbc569",
+  "current_physical_scope_count": 323,
+  "current_unique_registered_scope_count": 145,
+  "historical_lower_bound": 408,
+  "runtime": "UNTESTED"
+}
