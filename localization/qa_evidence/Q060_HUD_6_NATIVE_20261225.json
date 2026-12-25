@@ -1,0 +1,28 @@
+{
+  "source": "6a33c7307e33337af085f0fffea081de8659ed1806f4ef4d2a8809d4120cadbc",
+  "source_owner_crops_sha256": "3b948766db6b32ec9c114d6523cc6dc675af65329d0fdeca7dc5686b9732bdb9",
+  "parent": "f6af94627c464f837acba60e36272e7c58e06af711c525ac0a0b8441c5df77e0",
+  "candidate": "fa533495ec3674e1306759eb95f811c35914ed5414b88d7625803491cd650b4c",
+  "native_physical": 6,
+  "registered": [
+    "Q060_c8f5068ad89a5b9c",
+    "Q060_2aec6ab90b406fd8",
+    "Q060_7cce1a9a91ebb4dc"
+  ],
+  "available_exact_owner_crops": 6,
+  "broad_registry_crop_hashes_not_asserted": true,
+  "other_uv_unchanged": 106,
+  "fringe_preserved": 1371,
+  "exact_rollback": true,
+  "paired_white_colored_miles_alpha_exact": true,
+  "changed_pixels": 274899,
+  "runtime": "UNTESTED",
+  "visual": "all 6 native proof viewed; white knockout pairs, no obvious clipping",
+  "producer_library_id": "libfile_6f8f46fcf0ac8191b2bb8c0deb1b49fa",
+  "producer_sha256": "9f611af21b095873af9b2322338ce36e0b39295b7d84b06ca4f59c6e247fe79d",
+  "current_physical_scope_count": 282,
+  "current_unique_registered_scope_count": 120,
+  "historical_lifetime_lower_bound": 408,
+  "c1_library_id": "libfile_0a2d1657b4508191a40ce86aa6707fce",
+  "c1_sha256": "6e41084d0859e7776a0ebd07d4339a606eb6adbe804c23ff1c82f3363d42791a"
+}
