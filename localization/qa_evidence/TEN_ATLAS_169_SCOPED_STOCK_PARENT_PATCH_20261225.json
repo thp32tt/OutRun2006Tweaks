@@ -1,0 +1,88 @@
+{
+  "scope": "10 distinct DDS, 169 current C1 physical scopes, current unique production-linked registry76; Q205 all 80 registered visual 76 Korean and four duplicate cleared; historical lower bound 408/954; not full release",
+  "manifest_sha256": "d02517a0773b812a7c4161ada0deb8110d4dbbd40825e748a079be9b52b2fbe5",
+  "apply_sha256": "76986b36bc097f5f830f1806a2cb7f3cfa67d048099d47b412da428f263da7ba",
+  "actual_cli_results": {
+    "stock_forward": 10,
+    "parent_forward": 10,
+    "stock_reverse": 10,
+    "parent_reverse": 10,
+    "source_unchanged": true,
+    "wrong_last_source_rejected_no_output": true,
+    "existing_output_rejected": true
+  },
+  "runtime": "UNTESTED",
+  "actual_logs": {
+    "parent-reverse.log": "e6f6671491a381a342318ad7f838e388cfb659c62438f8cf2c6324020500b90a",
+    "parent-forward.log": "e6f6671491a381a342318ad7f838e388cfb659c62438f8cf2c6324020500b90a",
+    "stock-forward.log": "9820034b5c83deff7dc7353e91f42e47cbcbb6bd2c1b646b7f17f48049718da3",
+    "stock-reverse.log": "9820034b5c83deff7dc7353e91f42e47cbcbb6bd2c1b646b7f17f48049718da3"
+  },
+  "source_assets": [
+    {
+      "id": "Q095",
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+      "candidate_sha256": "014f7acb9eea4e5991bf536f7829a5194cee5f9d1fb7e260439159630e216f94",
+      "current_verified_physical_scopes": 20
+    },
+    {
+      "id": "Q048",
+      "target": "textures/load/spr_sprani_etc_cvt_Exst/B1696633_512x512.dds",
+      "candidate_sha256": "a076aedf7fbd5db91d55ea27c9dbf023d684c7c5eb04648eee4a35ba7ffe1485",
+      "current_verified_physical_scopes": 20
+    },
+    {
+      "id": "Q054",
+      "target": "textures/load/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+      "candidate_sha256": "5a45879c2b8a52a6a0b5d7df03333a1b18b773faafa9900f61012b218862a010",
+      "current_verified_physical_scopes": 5
+    },
+    {
+      "id": "Q061",
+      "target": "textures/load/spr_sprani_game_cvt_Exst/C4A2937B_1024x1024.dds",
+      "candidate_sha256": "e209e35890084fd2b3fe37d729a8307af8f99d3574e974f7bdbca5d3b95d3323",
+      "current_verified_physical_scopes": 1
+    },
+    {
+      "id": "Q121",
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/FD90AA9_1024x1024.dds",
+      "candidate_sha256": "e4315466fdd22245ebd593d498a5f069509cc296de16b58d5e31f33f57adf60e",
+      "current_verified_physical_scopes": 10
+    },
+    {
+      "id": "Q051",
+      "target": "textures/load/spr_sprani_etc_cvt_Exst/FF2462BB_1024x512.dds",
+      "candidate_sha256": "e2e2aca533bba64f1510e703bda41520d64884e8cebaf38241e343fd744634f1",
+      "current_verified_physical_scopes": 36
+    },
+    {
+      "id": "Q205-Common",
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "candidate_sha256": "fed4358bbc438cc568cc09e91dd6dd59755d92b1aa08e1f0cf18e6d34d94228b",
+      "current_verified_physical_scopes": 16
+    },
+    {
+      "id": "Q205-PlayStation",
+      "target": "textures/load/PlayStation/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "candidate_sha256": "a05fa48640aab2ae81790502c56f6fd8c0bf7ccf79972308501121d42d175814",
+      "current_verified_physical_scopes": 21
+    },
+    {
+      "id": "Q205-Switch",
+      "target": "textures/load/Switch/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "candidate_sha256": "a603f8fd1354dd94465e594128469953f38c90d426cac86cb931b86a2eda54df",
+      "current_verified_physical_scopes": 20
+    },
+    {
+      "id": "Q205-Xbox",
+      "target": "textures/load/Xbox/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "candidate_sha256": "96d12cf910d2709ddb57c6356ae33d74088f33e74cd3ac495fedfe7526e06d2e",
+      "current_verified_physical_scopes": 20
+    }
+  ],
+  "library_file_id": "libfile_9af3e8961d6081918aaa0ada501e519c",
+  "package_sha256": "e6f6494dc7981810e221df4b3faaf8bfffbfbe317e9798e0b3a98abf29d06252",
+  "package_bytes": 15128884,
+  "verify_sha256": "dff5dc27c07bdaf5dd932a1476d3b2f77e726d8c4d40ea98e9ebea468cd6372f",
+  "last_c1_commit": "ab773a10ea4954ea7cbae8d1538cd4397b0396e7"
+}
