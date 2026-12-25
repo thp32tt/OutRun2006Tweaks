@@ -1,0 +1,106 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "queue": "Q095",
+  "target": "textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+  "source_branch_head": "c57e28daf4161b9142faae3f77e2d17b26ce71db",
+  "source_dds_sha256": "7b41a04e2b0736717dd0da4d82f9e18f3aac7c469a5738848c5cfa6bf28e15b5",
+  "parent_dds_sha256": "0affc56d3465cc4125041bfa8a07096ac429bae750565878120396791e1811a4",
+  "candidate_sha256": "3db94d39638b986d592e42282dd0ca55b0fe856642fdae38a7a122b5e3892d6c",
+  "private_delta_package_sha256": "7cbb515b90b4e9777306f17705100d2bb976332a9be9f95a97f5e5b6e6efe8eb",
+  "independent_c1_receipt_sha256": "c169b397e36d64d318576ea2780a68ddd9f87837245ec9c7c1a8c4560145f4b2",
+  "clean_psd_sha256": "844ed762ca5d31d36f2cb22c5ba1a3a3a1c92075ab59f772f31c7afeec397e3b",
+  "layer_archive_sha256": "6b13a44d67a87695ff5f35a579ddd417ffa01682f08a4c39ab82a740971f7bc5",
+  "verdict": "C1_STATIC_PASS",
+  "scope": [
+    {
+      "sprite": 446,
+      "roi": "Q095_50e8901240df8ca5",
+      "changed_px": 12147,
+      "geometry": [
+        1544,
+        528,
+        1904,
+        728
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 447,
+      "roi": "Q095_588b6568a8de7c8f",
+      "changed_px": 13714,
+      "geometry": [
+        1904,
+        528,
+        2264,
+        728
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 448,
+      "roi": "Q095_33ecaebcda7a82c7",
+      "changed_px": 14371,
+      "geometry": [
+        2264,
+        528,
+        2624,
+        728
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 425,
+      "roi": "Q095_ba20bdfa91f818d6",
+      "changed_px": 18980,
+      "geometry": [
+        2664,
+        1648,
+        3056,
+        1928
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 426,
+      "roi": null,
+      "changed_px": 15830,
+      "geometry": [
+        3056,
+        1648,
+        3448,
+        1928
+      ],
+      "alpha_unchanged": true
+    }
+  ],
+  "labels_ko": [
+    "수동 변속",
+    "자동 변속",
+    "실제 플레이어 전용",
+    "예",
+    "아니오"
+  ],
+  "native_size": [
+    4096,
+    4096
+  ],
+  "changed_pixels": 75042,
+  "other_uvs_preserved": 82,
+  "outside_changes": 0,
+  "alpha_changes": 0,
+  "delta_forward_reverse_exact": true,
+  "historical_held_ids": [
+    "Q095_50e8901240df8ca5",
+    "Q095_588b6568a8de7c8f",
+    "Q095_33ecaebcda7a82c7",
+    "Q095_ba20bdfa91f818d6"
+  ],
+  "physical_pass": 5,
+  "registered_scoped": 4,
+  "lifetime_count_increment": 0,
+  "lifetime_count_note": "Exact current roster membership and original registered crop hashes not available. Prior held IDs recorded, not automatically counted.",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
