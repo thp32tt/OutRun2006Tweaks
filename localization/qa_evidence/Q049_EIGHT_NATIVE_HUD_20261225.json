@@ -1,0 +1,77 @@
+{
+  "status": "PASS_NATIVE_C1_RUNTIME_UNTESTED",
+  "parent": "e068dba7cb4472ea5b2742bd37ecdea1639b60beceee4f11d19e6bb6fe150a59",
+  "stock": "b5c0a868add94395745af1827c21ddddd178439b5b4614fbadd8f0e4135a9887",
+  "candidate": "d1618be7c885e6c6faca147cae95f70a6b99175a5cb9cbeff5c19f6547bf6530",
+  "records": [
+    {
+      "owner": 380,
+      "registered_roi": "Q049_bab10fa1a1995348",
+      "canonical": "REGISTRY_HASH_ABSENT",
+      "changed": 218342,
+      "source_clean_final_native_review": "PASS"
+    },
+    {
+      "owner": 382,
+      "registered_roi": "Q049_3549f00ed08f125a",
+      "canonical": "REGISTRY_HASH_ABSENT",
+      "changed": 91913,
+      "source_clean_final_native_review": "PASS"
+    },
+    {
+      "owner": 386,
+      "registered_roi": "Q049_6b10a52fadd35e7d",
+      "canonical": "MATCH",
+      "changed": 35178,
+      "source_clean_final_native_review": "PASS"
+    },
+    {
+      "owner": 387,
+      "registered_roi": null,
+      "canonical": "NOT_REGISTERED",
+      "changed": 10307,
+      "source_clean_final_native_review": "PASS"
+    },
+    {
+      "owner": 391,
+      "registered_roi": null,
+      "canonical": "NOT_REGISTERED",
+      "changed": 4572,
+      "source_clean_final_native_review": "PASS"
+    },
+    {
+      "owner": 399,
+      "registered_roi": null,
+      "canonical": "NOT_REGISTERED",
+      "changed": 10734,
+      "source_clean_final_native_review": "PASS"
+    },
+    {
+      "owner": 409,
+      "registered_roi": "Q049_8aea01d250190d2b",
+      "canonical": "REGISTRY_HASH_ABSENT",
+      "changed": 49383,
+      "source_clean_final_native_review": "PASS"
+    },
+    {
+      "owner": 420,
+      "registered_roi": "Q049_933dc2d9364976fd",
+      "canonical": "MATCH",
+      "changed": 36515,
+      "source_clean_final_native_review": "PASS"
+    }
+  ],
+  "other_owners_unchanged": 53,
+  "outside_all_targets_identical": true,
+  "changed_pixels": 456944,
+  "both_delta_routes_round_trip": true,
+  "visual": "Root viewed all eight original/clean/final native-size panels; Hangul legible, no visible English ghost, no target owner clipping, similar source styles. STEER and CHANGE VIEW retain original edge alignment. Not game runtime verified.",
+  "producer_library_id": "libfile_ac145cd4ba888191803260c5d1b0a8d7",
+  "producer_sha256": "4c982fca6652119b7674b9c4323b33337bb60ca63eb130e07aa4a932a9c657e9",
+  "c1_library_id": "libfile_e5653844debc8191ad6023a03e1a7dc5",
+  "c1_sha256": "da3bf86d25596f641764c4ce970a982b4b7d94deadd5a69dfed8f5407258db9b",
+  "current_physical_scope_count": 306,
+  "current_unique_registered_scope_count": 138,
+  "historical_lower_bound": 408,
+  "runtime": "UNTESTED"
+}
