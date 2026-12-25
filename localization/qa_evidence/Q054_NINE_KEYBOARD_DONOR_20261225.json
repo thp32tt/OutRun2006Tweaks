@@ -1,0 +1,84 @@
+{
+  "status": "PASS_NATIVE_C1_RUNTIME_UNTESTED",
+  "parent": "49bbc41ccd820df42f1f8338f9ea85e3c43a4986ec04630a50963c55dc1b4eb0",
+  "candidate": "d79658d108722c8abf6fd980ff26d167f5c7377d0f9bf1fde7ab555bba1195e9",
+  "donor": "af87f94cab891d34023c3ed12560922cfb7b3db9c7e62e5986c5b2be9838f6c1",
+  "records": [
+    {
+      "owner": 117,
+      "changed": 56293,
+      "stock_both_exact": true,
+      "exact_donor_art": true,
+      "visual": "PASS"
+    },
+    {
+      "owner": 120,
+      "changed": 33030,
+      "stock_both_exact": true,
+      "exact_donor_art": true,
+      "visual": "PASS"
+    },
+    {
+      "owner": 121,
+      "changed": 36356,
+      "stock_both_exact": true,
+      "exact_donor_art": true,
+      "visual": "PASS"
+    },
+    {
+      "owner": 122,
+      "changed": 27852,
+      "stock_both_exact": true,
+      "exact_donor_art": true,
+      "visual": "PASS"
+    },
+    {
+      "owner": 130,
+      "changed": 41038,
+      "stock_both_exact": true,
+      "exact_donor_art": true,
+      "visual": "PASS"
+    },
+    {
+      "owner": 145,
+      "changed": 53730,
+      "stock_both_exact": true,
+      "exact_donor_art": true,
+      "visual": "PASS"
+    },
+    {
+      "owner": 146,
+      "changed": 49183,
+      "stock_both_exact": true,
+      "exact_donor_art": true,
+      "visual": "PASS"
+    },
+    {
+      "owner": 147,
+      "changed": 52109,
+      "stock_both_exact": true,
+      "exact_donor_art": true,
+      "visual": "PASS"
+    },
+    {
+      "owner": 148,
+      "changed": 46860,
+      "stock_both_exact": true,
+      "exact_donor_art": true,
+      "visual": "PASS"
+    }
+  ],
+  "changed_pixels": 396451,
+  "other_UV_exact": 74,
+  "historical_count_increment": 0,
+  "registered_increment": 0,
+  "visual": "Root viewed all nine native comparison panels, no English ghost or clipping; reused exact approved donor.",
+  "producer_library_id": "libfile_d914fc9ebb708191949da26f9524f633",
+  "producer_sha256": "e163edb04f102978a3fc0df00495d7da3a324fe20b9ab3d3c8f4adcc03fa5194",
+  "c1_library_id": "libfile_b149b8d1b750819197364372f7653c39",
+  "c1_sha256": "92e4a12b8122638ba0d5e24af2e98774cbf6d62d10ca12d066d744b498d10db5",
+  "current_physical_scope_count": 318,
+  "current_unique_registered_scope_count": 141,
+  "historical_lower_bound": 408,
+  "runtime": "UNTESTED"
+}
