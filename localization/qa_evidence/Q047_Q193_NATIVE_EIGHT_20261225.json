@@ -1,0 +1,193 @@
+{
+  "Q047": {
+    "status": "PASS_NATIVE_C1_RUNTIME_UNTESTED",
+    "candidate": "0f8908cdc84ff472bf4ebde5682164a568c078a546b3c49c955f224bdd28d19f",
+    "routes": {
+      "ci": {
+        "input_SHA256": "882acd26e0a4379920734262d501d6790392501f57d44e36d55e1990723f16eb",
+        "output_SHA256": "0f8908cdc84ff472bf4ebde5682164a568c078a546b3c49c955f224bdd28d19f",
+        "delta_SHA256": "b4c22099b7cae44d7360237935ebfded559715fff5ab5e5d0ca4f6a6947491c5"
+      },
+      "parent": {
+        "input_SHA256": "0e242d264fec43e3e877ed32ee47dc0d364f6687640ab5f9ed1a638eb6d79f0f",
+        "output_SHA256": "0f8908cdc84ff472bf4ebde5682164a568c078a546b3c49c955f224bdd28d19f",
+        "delta_SHA256": "e441d2fc08a0a42b8ca8c4aafe933e9107c6ad9c46d6a44ef4348e1aa5d5ad67"
+      }
+    },
+    "records": [
+      {
+        "pc_sprite": 561,
+        "true_owner": [
+          1616,
+          552,
+          2856,
+          1024
+        ],
+        "actual_text_box": [
+          1880,
+          961,
+          2013,
+          1016
+        ],
+        "current_stock_top_and_bottom_RGBA_identical": true,
+        "stock_source_png_sha": "09925a57b0ed39dc96dc8356da5f1b5f68f9ceafe0a49ed90b7939ddb5f9c2f5",
+        "source_rgba_sha": "07b99da51a0ab491e935ef6f37667b2227be90bcc06c6d22262f57c7bca70308",
+        "exact_Korean_donor_rgba_sha": "2ecd1d481587715381d576097268c662051ac7f0f85b74d0410443553da6bfff",
+        "physical_text": "Space → 공백",
+        "changed_RGBA_pixels": 3991,
+        "reg_id": null
+      },
+      {
+        "pc_sprite": 562,
+        "true_owner": [
+          2856,
+          552,
+          4096,
+          1024
+        ],
+        "actual_text_box": [
+          3120,
+          961,
+          3253,
+          1016
+        ],
+        "current_stock_top_and_bottom_RGBA_identical": true,
+        "stock_source_png_sha": "09925a57b0ed39dc96dc8356da5f1b5f68f9ceafe0a49ed90b7939ddb5f9c2f5",
+        "source_rgba_sha": "07b99da51a0ab491e935ef6f37667b2227be90bcc06c6d22262f57c7bca70308",
+        "exact_Korean_donor_rgba_sha": "2ecd1d481587715381d576097268c662051ac7f0f85b74d0410443553da6bfff",
+        "physical_text": "Space → 공백",
+        "changed_RGBA_pixels": 3991,
+        "reg_id": null
+      }
+    ],
+    "protected_outside_label_and_prior2_exact": true,
+    "other5_UV_exact": true,
+    "changed_pixels": 7982,
+    "visual": "Both actual native context panels viewed, 공백 legible, surrounding character keys unchanged.",
+    "physical": 2,
+    "registered": 0,
+    "strict_increment": 0
+  },
+  "Q193_four": {
+    "status": "PASS_NATIVE_C1_RUNTIME_UNTESTED",
+    "candidate": "a6f9b24c3c257a2ba464a2c743096af1f9a1effef05f6fa8516c5d6deb17875f",
+    "parent": "dcb5ff55985c7c40dec34803dbb6f7df9bdc306b1ef94a927012105777d5150e",
+    "stock": "d308bf0558ed46ab531c869c65260e37a02f125ceaf7efd0f12524c3d0266451",
+    "records": [
+      {
+        "owner": 921,
+        "changed": 5166,
+        "registry": "Q193_b01644f0b8afb491_RB_B",
+        "source_exact": true,
+        "visual": "PASS_DARK_LIGHT"
+      },
+      {
+        "owner": 922,
+        "changed": 5422,
+        "registry": "Q193_fe6d0e758aa98b86_RB_B",
+        "source_exact": true,
+        "visual": "PASS_DARK_LIGHT"
+      },
+      {
+        "owner": 918,
+        "changed": 20109,
+        "registry": null,
+        "source_exact": true,
+        "visual": "PASS_DARK_LIGHT"
+      },
+      {
+        "owner": 927,
+        "changed": 13690,
+        "registry": "Q193_99b35bc369d60cb4",
+        "source_exact": true,
+        "visual": "PASS_DARK_LIGHT"
+      }
+    ],
+    "changed_pixels": 44387,
+    "other14_exact": true,
+    "roundtrip": true,
+    "visual": "Root viewed all8 light/dark native panels; flat source palette and existing Goal E donor+exact stock Latin suffix preserved. All three ranking owners intentionally unchanged.",
+    "physical": 4,
+    "registered": 3,
+    "strict_increment": 0
+  },
+  "Q193_prefix": {
+    "status": "PASS_PREFIX_REPAIR_ONLY_RUNTIME_UNTESTED",
+    "candidate": "34a749644405319336acd8f17eb4aac3beb8babdbe983f3f9de68e1e181e7abc",
+    "parent": "a6f9b24c3c257a2ba464a2c743096af1f9a1effef05f6fa8516c5d6deb17875f",
+    "routes": {
+      "parent": {
+        "input_SHA256": "a6f9b24c3c257a2ba464a2c743096af1f9a1effef05f6fa8516c5d6deb17875f",
+        "output_SHA256": "34a749644405319336acd8f17eb4aac3beb8babdbe983f3f9de68e1e181e7abc",
+        "delta_SHA256": "0845b1649480692642b99a853a983fb9e7d39b7533f57a5c5131d8e204192941"
+      },
+      "ci": {
+        "input_SHA256": "dcb5ff55985c7c40dec34803dbb6f7df9bdc306b1ef94a927012105777d5150e",
+        "output_SHA256": "34a749644405319336acd8f17eb4aac3beb8babdbe983f3f9de68e1e181e7abc",
+        "delta_SHA256": "61f9156e74f14fb1f652d2b4ea1144f14b9bc38c7a5453a1f87c5ee1b0e489b8"
+      }
+    },
+    "rows": [
+      {
+        "owner": 914,
+        "native_owner": [
+          0,
+          692,
+          1800,
+          852
+        ],
+        "source_identical_residual_prefix": [
+          0,
+          692,
+          68,
+          852
+        ],
+        "residual_English": "Vi",
+        "sourceRGBA_sha": "ab7ad0bffa8690bfb13b6af6df1b6323072a5c9f3b1c47a6ec3e490e6569ed1d",
+        "changed_alpha_only_pixels": 1686,
+        "remaining_current_Korean_unchanged": true
+      },
+      {
+        "owner": 915,
+        "native_owner": [
+          0,
+          532,
+          1800,
+          692
+        ],
+        "source_identical_residual_prefix": [
+          0,
+          532,
+          154,
+          692
+        ],
+        "residual_English": "View",
+        "sourceRGBA_sha": "8fed4e6caae7ab437093a19e7d580a9c778a16ca290e5387111beb47a64f4b09",
+        "changed_alpha_only_pixels": 3569,
+        "remaining_current_Korean_unchanged": true
+      }
+    ],
+    "changed_alpha_only_pixels": 5255,
+    "other_Korean_and_prior4_exact": true,
+    "visual": "Both ranking panels viewed; English prefixes removed; original Korean ranking text unchanged; online ranking owner 916 English remains HOLD. No claim full ranking repair.",
+    "physical": 2,
+    "registered_prior_repair": 2,
+    "strict_increment": 0
+  },
+  "Q047_producer_library": "libfile_23bf7fb208f48191a329a9099d6ba0b4",
+  "Q047_producer_sha256": "7ac2a9dc41f760d97146681d681555bf8f1ab016ff13bcba6adb6c8b688e9977",
+  "Q047_c1_library": "libfile_12176b25a644819188d7d18ca11ac483",
+  "Q047_c1_sha256": "770f5151976d98077f4854403e094266236b6d8c05fbadd4e6b7abb02228af95",
+  "Q193_four_producer_library": "libfile_4692f3d33b7881919aea213d7041728c",
+  "Q193_four_producer_sha256": "09077a45dd0324f8b5edc4eef3af2f3ce480a2ab7996daeae901b29d5f8ccf30",
+  "Q193_four_C1_library": "libfile_96f102682e108191886d5b43fa605f91",
+  "Q193_four_C1_sha256": "658d5dcc583a2433c8a509a68c68d97cdfe16d25d100526b0887ed3b27bced54",
+  "Q193_prefix_producer_library": "libfile_5d31c9b124308191afe373e63e4c815a",
+  "Q193_prefix_producer_sha256": "92489111227c324169a7a692dee3658ac66f38b421f6f7c92416b3a442bf830c",
+  "Q193_prefix_C1_library": "libfile_c772ee063c688191b77a7d83502dc6a4",
+  "Q193_prefix_C1_sha256": "5ed36da5b0010181eebf8af2cf99fefe86290300461a1077b2826da24b9b752b",
+  "current_physical_scope_count": 338,
+  "current_unique_registered_scope_count": 153,
+  "historical_lower_bound": 408,
+  "hold": "Q193 online ranking #916 actual English, exact historical donor f1c2b73… unavailable, prior Korean only prefix cleaned; no redraw."
+}
