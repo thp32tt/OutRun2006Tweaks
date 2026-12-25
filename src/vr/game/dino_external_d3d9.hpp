@@ -47,11 +47,16 @@
 #include "render_semantics.hpp"
 #include "../d3d9/internal_wvp_write.hpp"
 #include "ac_view_policy.hpp"
+#include "ac_mono_part_policy.hpp"
 
 namespace OutRunVR::DinoSidecar {
 // Independent of an optional R29 linked renderer TU: release builds can
 // include the R26-safe owner instead. Check actual COM surface identities
 // before any external car CPU/GPU preparation. Fail closed on any D3D error.
+inline bool AcFatalDeviceResult(HRESULT h) noexcept {
+    return h==D3DERR_DEVICELOST||h==D3DERR_DEVICENOTRESET||h==D3DERR_DRIVERINTERNALERROR||
+        h==D3DERR_DEVICEHUNG||h==D3DERR_DEVICEREMOVED||h==D3DERR_OUTOFVIDEOMEMORY||h==E_OUTOFMEMORY;
+}
 inline bool MainBackbufferActive(IDirect3DDevice9* device) noexcept {
     if(!device)return false;
     IDirect3DSurface9* active=nullptr;
@@ -169,9 +174,32 @@ struct ExternalVehicleStageInput {
 struct GpuDrawResult final {
     HRESULT hr=E_FAIL;
     MeshDrawReceipt receipt{};
+    const char* stage="ADMISSION";
+    const char* api=nullptr;
+    bool fatalDevice=false;
+    HRESULT apiHr=S_OK; // only meaningful when api is non-null
+    int mesh=-1,material=-1;
+    unsigned skipped=0, optionalMaps=0;
+    int firstSkipped=-1;
+    const char* restoreStage="NOT_STARTED";
+    const char* restoreBank=nullptr;
     bool isolatedEyeComplete=false; // never a live per-mesh stereo receipt
 };
 class GpuOwner final {
+    struct CaptureDevice {
+        IDirect3DDevice9* d; GpuDrawResult& log;
+        HRESULT Note(const char* name,HRESULT hr) const noexcept {
+            if(FAILED(hr)&&(!log.api||(!log.fatalDevice&&AcFatalDeviceResult(hr)))){log.api=name;log.apiHr=hr;}
+            log.fatalDevice|=AcFatalDeviceResult(hr);
+            return hr;
+        }
+        HRESULT GetVertexShader(IDirect3DVertexShader9** x){return Note("GetVertexShader",d->GetVertexShader(x));}
+        HRESULT GetPixelShader(IDirect3DPixelShader9** x){return Note("GetPixelShader",d->GetPixelShader(x));}
+        HRESULT GetVertexDeclaration(IDirect3DVertexDeclaration9** x){return Note("GetVertexDeclaration",d->GetVertexDeclaration(x));}
+        HRESULT GetFVF(DWORD* x){return Note("GetFVF",d->GetFVF(x));}
+        HRESULT GetVertexShaderConstantF(UINT r,float* x,UINT n){return Note("GetVertexShaderConstantF",d->GetVertexShaderConstantF(r,x,n));}
+        HRESULT GetPixelShaderConstantF(UINT r,float* x,UINT n){return Note("GetPixelShaderConstantF",d->GetPixelShaderConstantF(r,x,n));}
+    };
     struct GpuMesh {
         IDirect3DVertexBuffer9* vb=nullptr;
         IDirect3DIndexBuffer9* ib=nullptr;
@@ -388,11 +416,11 @@ class GpuOwner final {
     // in the same eye: those external pixels are already on the target.
     // Stop retries until the real D3D9 Reset, preventing another partial
     // submission in subsequent frames.
-    void QuarantineFailedSubmission(IDirect3DDevice9* device) noexcept {
+    void QuarantineFailedSubmission(IDirect3DDevice9* device,const char* reason="GPU_PARTIAL_SUBMISSION") noexcept {
         const auto retired=ReleaseGpu();
         if(gpuGeneration_==retired){
             gpuRetry_.NoteFailure(device);
-            gpuFailure_="GPU_PARTIAL_SUBMISSION";
+            gpuFailure_=reason;
             OutRunVR::AcDebug::Load("GPU_FAILED",gpuFailure_);
             preparation_=Preparation::Failed;
         }
@@ -908,8 +936,8 @@ public:
     // A verified-epoch mismatch after GPU submissions is not recoverable
     // by drawing the stock body over the already modified eye. Keep the
     // current frame partial and use original PMT from the next frame.
-    void QuarantineUnsafeFrame(IDirect3DDevice9* device) noexcept {
-        QuarantineFailedSubmission(device);
+    void QuarantineUnsafeFrame(IDirect3DDevice9* device,const char* reason="GPU_PARTIAL_SUBMISSION") noexcept {
+        QuarantineFailedSubmission(device,reason);
     }
     bool UsesKn5Cockpit() const noexcept {return kn5Body_;}
     // Both authored dials remain required. Only the managed visual loader
@@ -1194,6 +1222,14 @@ public:
         std::array<GlassDepthItem,MaxGroups> glassOrder{};
         unsigned opaqueCount=0u,glassCount=0u;
         if(isolated&&meshes_.size()>MaxGroups)return result;
+        const bool shaderMono=mono&&cpu_.acVisual&&pbrReady_;
+        const auto recordApi=[&](const char* api,HRESULT code) noexcept {
+            if(FAILED(code)&&(!result.api||(!result.fatalDevice&&AcFatalDeviceResult(code)))){result.api=api;result.apiHr=code;}
+            result.fatalDevice|=AcFatalDeviceResult(code);
+            return code;
+        };
+        unsigned bodyParts=0;
+        CaptureDevice captureDevice{device,result};
         if(glassRun){
             // Preserve the merged order across owners. Revalidate the
             // exact requested run against this immutable resource generation.
@@ -1227,6 +1263,24 @@ public:
             const auto* binding=DashboardFor(mesh);
             if(!DashboardOverlayMeshVisible(binding,dashboard,embeddedNeedleMask,embeddedGearMask))
                 continue;
+            if(shaderMono){
+                const bool digit=IsDashboardReadout(binding);
+                const bool materialOk=mesh.material<cpu_.acMaterials.size()&&
+                    cpu_.acMaterials[mesh.material].blended==mesh.glass;
+                const bool base=materialOk && ResolveExternalTexture(textures_,textureAliases_.albedo,
+                    cpu_.acMaterials[mesh.material].diffuse)!=nullptr;
+                const auto admission=AdmitMonoPart(mesh.glass||digit,
+                    mesh.vb&&mesh.ib&&mesh.vertexCount&&mesh.indexCount&&mesh.indexCount%3u==0u,
+                    materialOk,base);
+                if(admission==MonoPartAdmission::SkipDecoration){
+                    if(!result.skipped++)result.firstSkipped=static_cast<int>(i);
+                    continue;
+                }
+                if(admission==MonoPartAdmission::Reject){
+                    result.stage="BODY_PREFLIGHT";result.mesh=i;result.material=mesh.material;return result;
+                }
+                if(!mesh.glass&&!binding)++bodyParts;
+            }
             ++result.receipt.expectedMeshes;
             if(isolated){
                 if(mesh.glass){
@@ -1236,6 +1290,7 @@ public:
                 }else opaqueOrder[opaqueCount++]=i;
             }
         }
+        if(shaderMono&&!bodyParts){result.stage="NO_OPAQUE_BODY";return result;}
         if(isolated){
             if(!glassRun)SortGlassBackToFront(glassOrder.data(),glassCount);
             if(!current())return result;
@@ -1277,16 +1332,16 @@ public:
         TransformBank stockTransforms{{D3DTS_WORLD,D3DTS_VIEW,D3DTS_PROJECTION},{}};
         TransformBank meshTransforms=stockTransforms;
         auto readRaster=[&](D3DRENDERSTATETYPE key,DWORD* value) noexcept {
-            return SUCCEEDED(device->GetRenderState(key,value));
+            return SUCCEEDED(recordApi("GetRenderState",device->GetRenderState(key,value)));
         };
         auto writeRaster=[&](D3DRENDERSTATETYPE key,DWORD value) noexcept {
-            return SUCCEEDED(device->SetRenderState(key,value));
+            return SUCCEEDED(recordApi("SetRenderState",device->SetRenderState(key,value)));
         };
         auto readTransform=[&](D3DTRANSFORMSTATETYPE key,D3DMATRIX* value) noexcept {
-            return SUCCEEDED(device->GetTransform(key,value));
+            return SUCCEEDED(recordApi("GetTransform",device->GetTransform(key,value)));
         };
         auto writeTransform=[&](D3DTRANSFORMSTATETYPE key,const D3DMATRIX& value) noexcept {
-            return SUCCEEDED(device->SetTransform(key,&value));
+            return SUCCEEDED(recordApi("SetTransform",device->SetTransform(key,&value)));
         };
         // Initial and per-material fixed-function transforms are consumed
         // directly by D3D9. PBR consumes its separate VS constant witness.
@@ -1329,16 +1384,16 @@ public:
         meshRouting.values={D3DTA_CURRENT,D3DTOP_SELECTARG1,D3DTA_TEXTURE,
             D3DTOP_SELECTARG1,D3DTA_TEXTURE,0u,D3DTTFF_DISABLE,D3DTOP_DISABLE};
         auto readSampling=[&](SamplerKey key,DWORD* value) noexcept {
-            return SUCCEEDED(device->GetSamplerState(key.slot,key.state,value));
+            return SUCCEEDED(recordApi("GetSamplerState",device->GetSamplerState(key.slot,key.state,value)));
         };
         auto writeSampling=[&](SamplerKey key,DWORD value) noexcept {
-            return SUCCEEDED(device->SetSamplerState(key.slot,key.state,value));
+            return SUCCEEDED(recordApi("SetSamplerState",device->SetSamplerState(key.slot,key.state,value)));
         };
         auto readRouting=[&](RoutingKey key,DWORD* value) noexcept {
-            return SUCCEEDED(device->GetTextureStageState(key.stage,key.state,value));
+            return SUCCEEDED(recordApi("GetTextureStageState",device->GetTextureStageState(key.stage,key.state,value)));
         };
         auto writeRouting=[&](RoutingKey key,DWORD value) noexcept {
-            return SUCCEEDED(device->SetTextureStageState(key.stage,key.state,value));
+            return SUCCEEDED(recordApi("SetTextureStageState",device->SetTextureStageState(key.stage,key.state,value)));
         };
         auto expectWorldConstants=[&](const D3DMATRIX& w) noexcept {
             std::memcpy(meshConstants.vertex.data(),&w.m[0][0],16*sizeof(float));
@@ -1349,13 +1404,13 @@ public:
         using Geometry=ExternalGeometryIdentity<IDirect3DVertexBuffer9,IDirect3DIndexBuffer9>;
         ExternalGeometryRestoreWitness<IDirect3DVertexBuffer9,IDirect3DIndexBuffer9> stockGeometry;
         auto readStream=[&](IDirect3DVertexBuffer9** vb,unsigned* offset,unsigned* stride) noexcept {
-            return SUCCEEDED(device->GetStreamSource(0,vb,offset,stride));
+            return SUCCEEDED(recordApi("GetStreamSource",device->GetStreamSource(0,vb,offset,stride)));
         };
         auto readIndex=[&](IDirect3DIndexBuffer9** ib) noexcept {
-            return SUCCEEDED(device->GetIndices(ib));
+            return SUCCEEDED(recordApi("GetIndices",device->GetIndices(ib)));
         };
         auto readFreq=[&](unsigned stream,unsigned* freq) noexcept {
-            return SUCCEEDED(device->GetStreamSourceFreq(stream,freq));
+            return SUCCEEDED(recordApi("GetStreamSourceFreq",device->GetStreamSourceFreq(stream,freq)));
         };
         auto writeStockGeometryPrefix=[&](const Geometry& g,unsigned known) noexcept {
             return RestoreExternalBindings(restorable,
@@ -1368,10 +1423,10 @@ public:
             return writeStockGeometryPrefix(g,4);
         };
         auto readStockTexture=[&](unsigned slot,IDirect3DBaseTexture9** out) noexcept {
-            return SUCCEEDED(device->GetTexture(slot,out));
+            return SUCCEEDED(recordApi("GetTexture",device->GetTexture(slot,out)));
         };
         auto writeStockTexture=[&](unsigned slot,IDirect3DBaseTexture9* texture) noexcept {
-            return SUCCEEDED(device->SetTexture(slot,texture));
+            return SUCCEEDED(recordApi("SetTexture",device->SetTexture(slot,texture)));
         };
         auto releaseStockCaptures=[&]() noexcept {
             stockGeometry.ReleaseCapture();stockTextures.ReleaseCapture();stockPipeline.ReleaseCapture();
@@ -1383,16 +1438,24 @@ public:
             const auto geometry=stockGeometry.Identity();
             const auto textures=stockTextures.Identity();
             const auto pipeline=stockPipeline.Identity();
+            auto auditRestore=[&](const char* bank,ExternalTextureRestoreResult state) noexcept {
+                if(state!=ExternalTextureRestoreResult::Exact&&!result.restoreBank)result.restoreBank=bank;
+                return state;
+            };
+            auto auditBank=[&](const char* bank,bool exact) noexcept {
+                if(!exact&&!result.restoreBank)result.restoreBank=bank;
+                return exact;
+            };
             return FinishExternalStockStateRetained(restorable,
-                [&](){return stockGeometry.Recover(restorable,readStream,readIndex,readFreq,writeStockGeometry);},
-                [&](){return stockTextures.Recover(restorable,readStockTexture,writeStockTexture);},
+                [&](){return auditRestore("GEOMETRY",stockGeometry.Recover(restorable,readStream,readIndex,readFreq,writeStockGeometry));},
+                [&](){return auditRestore("TEXTURES",stockTextures.Recover(restorable,readStockTexture,writeStockTexture));},
                 [&](){
-                    const auto pipelineResult=stockPipeline.Recover(restorable,device);
-                    const bool constantsExact=!witnessPbr||stockConstants.Finish(restorable,device);
-                    const bool transformsExact=stockTransforms.Recover(restorable,readTransform,writeTransform);
-                    const bool rasterExact=stockRaster.Recover(restorable,readRaster,writeRaster);
-                    const bool samplingExact=stockSampling.Recover(restorable,readSampling,writeSampling);
-                    const bool routingExact=stockRouting.Recover(restorable,readRouting,writeRouting);
+                    const auto pipelineResult=auditRestore("PIPELINE",stockPipeline.Recover(restorable,device));
+                    const bool constantsExact=auditBank("CONSTANTS",!witnessPbr||stockConstants.Finish(restorable,device));
+                    const bool transformsExact=auditBank("TRANSFORMS",stockTransforms.Recover(restorable,readTransform,writeTransform));
+                    const bool rasterExact=auditBank("RASTER",stockRaster.Recover(restorable,readRaster,writeRaster));
+                    const bool samplingExact=auditBank("SAMPLERS",stockSampling.Recover(restorable,readSampling,writeSampling));
+                    const bool routingExact=auditBank("ROUTING",stockRouting.Recover(restorable,readRouting,writeRouting));
                     return constantsExact&&transformsExact&&rasterExact&&samplingExact&&routingExact?
                         pipelineResult:ExternalTextureRestoreResult::Dirty;
                 },
@@ -1415,15 +1478,19 @@ public:
             // Do not release an earlier owner when a later getter fails.
             // Keep every successfully read prefix, and repair only those
             // known values before releasing any of the original COM refs.
-            const bool captured=stockTextures.CaptureRetained(current,readStockTexture)&&
-                stockGeometry.CaptureRetained(current,readStream,readIndex,readFreq)&&
-                stockPipeline.CaptureRetained(current,device)&&
-                (!witnessPbr||stockConstants.Capture(current,device))&&
-                stockRaster.Capture(current,readRaster)&&
-                stockTransforms.Capture(current,readTransform)&&
-                stockSampling.Capture(current,readSampling)&&
-                stockRouting.Capture(current,readRouting);
+            auto capture=[&](const char* name,auto&& fn) noexcept {
+                result.stage=name;return fn();
+            };
+            const bool captured=capture("CAP_TEXTURE",[&](){return stockTextures.CaptureRetained(current,readStockTexture);})&&
+                capture("CAP_GEOMETRY",[&](){return stockGeometry.CaptureRetained(current,readStream,readIndex,readFreq);})&&
+                capture("CAP_PIPELINE",[&](){return stockPipeline.CaptureRetained(current,&captureDevice);})&&
+                (!witnessPbr||capture("CAP_CONSTANTS",[&](){return stockConstants.Capture(current,&captureDevice);}))&&
+                capture("CAP_RASTER",[&](){return stockRaster.Capture(current,readRaster);})&&
+                capture("CAP_TRANSFORMS",[&](){return stockTransforms.Capture(current,readTransform);})&&
+                capture("CAP_SAMPLERS",[&](){return stockSampling.Capture(current,readSampling);})&&
+                capture("CAP_ROUTING",[&](){return stockRouting.Capture(current,readRouting);});
             if(!captured){
+                result.restoreStage="INCOMPLETE_SNAPSHOT";
                 RecoverExternalStockCaptureFailure(restorable,[&](){
                     stockGeometry.RecoverCaptured(restorable,readStream,readIndex,readFreq,writeStockGeometryPrefix);
                     stockTextures.RecoverCaptured(restorable,readStockTexture,writeStockTexture);
@@ -1458,12 +1525,13 @@ public:
             if(!isolated)return true;
             std::array<float,16> actual{};
             return restorable()&&writerCurrent()&&
-                SUCCEEDED(device->GetVertexShaderConstantF(64,actual.data(),4))&&
+                SUCCEEDED(recordApi("GetVertexShaderConstantF64",device->GetVertexShaderConstantF(64,actual.data(),4)))&&
                 restorable()&&writerCurrent()&&
                 std::memcmp(actual.data(),stockWvp.data(),sizeof(stockWvp))==0;
         };
+        result.stage="CAP_NATIVE_WVP";
         if(isolated&&(!current()||
-            FAILED(device->GetVertexShaderConstantF(64,stockWvp.data(),4))||!current())){
+            FAILED(recordApi("GetVertexShaderConstantF64",device->GetVertexShaderConstantF(64,stockWvp.data(),4)))||!current())){
             restoreWholeStockState();
             // No StateBlock was created, but the incomplete WVP witness
             // cannot certify a clean old-frame fallback.
@@ -1472,16 +1540,18 @@ public:
             return result;
         }
         IDirect3DStateBlock9* saved=nullptr;
+        result.stage="CAP_STATEBLOCK";
         if(!CaptureExternalDrawState(saved,stereoRetry_,
             [&](IDirect3DStateBlock9** out) noexcept {
                 if(!current())return false;
-                return SUCCEEDED(device->CreateStateBlock(D3DSBT_ALL,out));
+                return SUCCEEDED(recordApi("CreateStateBlock",device->CreateStateBlock(D3DSBT_ALL,out)));
             },
-            [&]() noexcept {return current()&&SUCCEEDED(saved->Capture());},
+            [&]() noexcept {return current()&&SUCCEEDED(recordApi("StateBlockCapture",saved->Capture()));},
             [&]() noexcept {saved->Release();},!isolated)){
             if(isolated){
                 const bool recovered=restoreWholeStockState();
                 const bool exact=recovered&&verifyStockWvp();
+                result.restoreStage=exact?"RESTORED":"INCOMPLETE_STATEBLOCK";
                 result.receipt.stateRestored=exact;
                 result.receipt.stateMayBeDirty=!exact;
                 if(exact&&current())isolatedRetry_.OnCleanStageFailure();
@@ -1490,6 +1560,7 @@ public:
         }
         // A changed binding during StateBlock capture is not a new
         // original state: decline the mesh pass and run common restoration.
+        result.stage="VERIFY_CAPTURE";
         HRESULT hr=(!isolated||(current()&&stockTextures.Verify(owned,readStockTexture)&&
             stockGeometry.Verify(owned,readStream,readIndex,readFreq)&&
             stockPipeline.Verify(owned,device)&&
@@ -1506,19 +1577,23 @@ public:
         // the texture cache. A successful nested Apply is not a new cache key.
         DWORD lastCull=D3DCULL_NONE;
         auto configureMeshPipeline=[&]() noexcept {
+        result.stage="SETUP_PIPELINE";
         lastCull=D3DCULL_NONE; // a nested dashboard or new eye rebinds the setup raster bank
         meshPipeline.Release();
         if(isolated){
             expectRaster(configuredGlass);
             meshTransforms.values={world,view,projection};
-            if(!current()||FAILED(device->SetVertexShader(nullptr))||
-                !current()||FAILED(device->SetPixelShader(nullptr))||
-                !current()||FAILED(device->SetStreamSourceFreq(0,1u))||
-                !current()||FAILED(device->SetStreamSourceFreq(1,1u))||
-                !current()||FAILED(device->SetFVF(fvf))||
-                !meshTransforms.Apply(current,writeTransform)||
+            if(!current()||FAILED(recordApi("SetVertexShader",device->SetVertexShader(nullptr)))||
+                !current()||FAILED(recordApi("SetPixelShader",device->SetPixelShader(nullptr)))||
+                !current()||FAILED(recordApi("SetStreamSourceFreq",device->SetStreamSourceFreq(0,1u)))||
+                !current()||FAILED(recordApi("SetStreamSourceFreq",device->SetStreamSourceFreq(1,1u)))||
+                !current()||FAILED(recordApi("SetFVF",device->SetFVF(fvf)))||
+                // A fully programmable desktop KN5 reads VS constants, not native fixed-function
+                // transforms, and its pixel shader supersedes the FFP cascade. Keep both stock
+                // snapshots/readbacks intact; do not perturb those unrelated native states.
+                (!shaderMono&&!meshTransforms.Apply(current,writeTransform))||
                 !meshRaster.Apply(current,writeRaster)||
-                !meshRouting.Apply(current,writeRouting)||
+                (!shaderMono&&!meshRouting.Apply(current,writeRouting))||
                 !meshSampling.Apply(current,writeSampling)||
                 (witnessPbr&&(!current()||
                     FAILED(pbrShaders_.BindGuarded(device,world,view,projection,current)))))
@@ -1674,7 +1749,7 @@ public:
         auto bindTexture=[&](unsigned slot,IDirect3DTexture9* texture) noexcept {
             return textureBinding.Bind(slot,texture,isolated!=nullptr,current,
                 [&](unsigned stage,IDirect3DTexture9* value) noexcept {
-                    return SUCCEEDED(device->SetTexture(stage,value));
+                    return SUCCEEDED(recordApi("SetTexture",device->SetTexture(stage,value)));
                 });
         };
         // The renderer invokes this after its native-current callbacks, not
@@ -1731,6 +1806,7 @@ public:
             const unsigned index=pass?glassOrder[order].index:(isolated?opaqueOrder[order]:order);
             if(index>=meshes_.size()){hr=E_FAIL;break;}
             const auto m=meshes_[index];
+            result.mesh=static_cast<int>(index);result.material=static_cast<int>(m.material);result.stage="MESH_STATE";
             if(!MeshInDrawPass(m.glass,pass)){
                 if(isolated){hr=E_FAIL;break;}
                 continue;
@@ -1750,7 +1826,7 @@ public:
             // Opaque first, then tagged translucent glass. Transparent glass
             // must not write the depth buffer or hide the track from cockpit.
             if(!isolated||std::memcmp(&lastWorld,&meshWorld,sizeof(meshWorld))!=0) {
-                if(!current() || FAILED(device->SetTransform(D3DTS_WORLD,&meshWorld)) ||
+                if(!current() || (!shaderMono&&FAILED(device->SetTransform(D3DTS_WORLD,&meshWorld))) ||
                    (pbrReady_ && (!current() || FAILED(pbrShaders_.SetWorldGuarded(device,meshWorld,current))))) {
                     hr=E_FAIL;break;
                 }
@@ -1764,7 +1840,7 @@ public:
             DWORD requiredCull=D3DCULL_NONE;
             // Authored KN5 fronts include paint and alpha-tested decals.
             // Generated dashboard ink has no source winding; keep it two-sided.
-            if(isolated&&acVisual&&(!binding||binding->kind!=DashboardKind::GearVisible)) {
+            if(isolated&&acVisual&&!IsDashboardReadout(binding)) {
                 const auto policy=AcGlassCullFace(true,true,&meshWorld.m[0][0],
                     &view.m[0][0],&projection.m[0][0]);
                 if(policy==AcCullFace::Unproven){hr=E_FAIL;break;}
@@ -1772,26 +1848,27 @@ public:
             }
             if(!isolated||!passBound||lastGlass!=m.glass||lastCull!=requiredCull) {
                 if((lastCull!=requiredCull&&(!current()||
-                       FAILED(device->SetRenderState(D3DRS_CULLMODE,requiredCull)))) ||
-                   !current() || FAILED(device->SetRenderState(D3DRS_ZWRITEENABLE,m.glass?FALSE:TRUE)) ||
-                   !current() || FAILED(device->SetRenderState(D3DRS_ALPHABLENDENABLE,m.glass?TRUE:FALSE)) ||
+                       FAILED(recordApi("SetRenderState",device->SetRenderState(D3DRS_CULLMODE,requiredCull))))) ||
+                   !current() || FAILED(recordApi("SetRenderState",device->SetRenderState(D3DRS_ZWRITEENABLE,m.glass?FALSE:TRUE))) ||
+                   !current() || FAILED(recordApi("SetRenderState",device->SetRenderState(D3DRS_ALPHABLENDENABLE,m.glass?TRUE:FALSE))) ||
                    (!isolated&&(
-                    !current() || FAILED(device->SetRenderState(D3DRS_SRCBLEND,D3DBLEND_SRCALPHA)) ||
-                    !current() || FAILED(device->SetRenderState(D3DRS_DESTBLEND,D3DBLEND_INVSRCALPHA)) ||
-                    !current() || FAILED(device->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE,FALSE))))) {
+                    !current() || FAILED(recordApi("SetRenderState",device->SetRenderState(D3DRS_SRCBLEND,D3DBLEND_SRCALPHA))) ||
+                    !current() || FAILED(recordApi("SetRenderState",device->SetRenderState(D3DRS_DESTBLEND,D3DBLEND_INVSRCALPHA))) ||
+                    !current() || FAILED(recordApi("SetRenderState",device->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE,FALSE)))))) {
                     hr=E_FAIL;break;
                 }
                 if(!current()){hr=E_FAIL;break;}
                 if(isolated)expectRaster(m.glass,requiredCull);
                 lastCull=requiredCull;lastGlass=m.glass;passBound=true;
             }
-            if(!current() || FAILED(device->SetStreamSource(0,m.vb,0,sizeof(Vertex))) ||
-               !current() || FAILED(device->SetIndices(m.ib)) || !current()) {hr=E_FAIL;break;}
+            if(!current() || FAILED(recordApi("SetStreamSource",device->SetStreamSource(0,m.vb,0,sizeof(Vertex)))) ||
+               !current() || FAILED(recordApi("SetIndices",device->SetIndices(m.ib))) || !current()) {hr=E_FAIL;break;}
             const bool bindMaterial=!isolated||lastMaterial!=m.material;
             // An adjacent mesh with the same material keeps the proven
             // texture-cache identity; do not resolve aliases again. The
             // physical verification at every DIP remains mandatory.
             if(bindMaterial&&acVisual){
+                result.stage="MATERIAL";
                 if(!isolated||m.material>=cpu_.acMaterials.size()){hr=E_FAIL;break;}
                 // Resolve and snapshot material data before touching the
                 // driver. Its callbacks can synchronously retire the owner.
@@ -1802,7 +1879,10 @@ public:
                 for(unsigned stage=0;stage<4;++stage){
                     if(indices[stage]==~0u){if(!stage)complete=false;continue;}
                     maps[stage]=ResolveExternalTexture(textures_,textureAliases_.albedo,indices[stage]);
-                    if(!maps[stage])complete=false;
+                    if(!maps[stage]){
+                        if(shaderMono&&stage)++result.optionalMaps;
+                        else complete=false;
+                    }
                 }
                 const unsigned flags=(maps[1]?AcMaterial::Normal:0u)|
                     (maps[2]?AcMaterial::Maps:0u)|(maps[3]?AcMaterial::Detail:0u);
@@ -1811,7 +1891,7 @@ public:
                         material.blended,material.alphaTested,constants)||
                    !bindTexture(0,maps[0])||!bindTexture(1,maps[1])||
                    !bindTexture(2,maps[2])||!bindTexture(3,maps[3])||
-                   !current()||FAILED(device->SetPixelShaderConstantF(0,constants,6))||!current()){
+                   !current()||FAILED(recordApi("SetPixelShaderConstantF",device->SetPixelShaderConstantF(0,constants,6)))||!current()){
                     hr=E_FAIL;break;
                 }
                 std::memcpy(meshConstants.pixel.data(),constants,sizeof(constants));
@@ -1833,8 +1913,8 @@ public:
                 const float eyeOrm[4]{eye[0],eye[1],eye[2],
                                       orm?(ormLuminance_[textureAliases_.orm[m.material]]?2.f:1.f):0.f};
                 if(!bindTexture(1,normal) || !bindTexture(2,orm) ||
-                   !current() || FAILED(device->SetPixelShaderConstantF(0,factors,1)) ||
-                   !current() || FAILED(device->SetPixelShaderConstantF(1,eyeOrm,1))) {
+                   !current() || FAILED(recordApi("SetPixelShaderConstantF",device->SetPixelShaderConstantF(0,factors,1))) ||
+                   !current() || FAILED(recordApi("SetPixelShaderConstantF",device->SetPixelShaderConstantF(1,eyeOrm,1)))) {
                     hr=E_FAIL;break;
                 }
                 if(witnessPbr){
@@ -1851,6 +1931,7 @@ public:
                 expectedGeometry={m.vb,m.ib,0u,static_cast<unsigned>(sizeof(Vertex)),1u,1u};
                 ++result.receipt.attemptedMeshes;
                 result.receipt.possiblySubmitted=true;
+                result.stage="SUBMIT";
                 hr=isolated->draw(isolated->context,m.vertexCount,m.indexCount/3,&verifyMaterial,
                     [](void* context) noexcept {
                         return (*static_cast<decltype(verifyMaterial)*>(context))();
@@ -1902,7 +1983,7 @@ public:
             if(!restorable()||!writerCurrent()||!verifyStockWvp())return E_FAIL;
             // A silent c64 change during material/raster/Release must not
             // be erased by Apply and then misreported as a clean restore.
-            const HRESULT restore=saved->Apply();
+            const HRESULT restore=recordApi("StateBlockApply",saved->Apply());
             return writerCurrent()&&SUCCEEDED(restore)&&verifyStockWvp()?restore:E_FAIL;
         };
         // Release the temporary external declaration/shader references
@@ -1922,6 +2003,8 @@ public:
             const bool rasterCurrent=recovered&&current();
             const bool wvpExact=verifyStockWvp();
             const bool stateOk=recovered&&wvpExact;
+            result.restoreStage=FAILED(restore)?"APPLY_OR_OWNER":!jointRestore?"JOINT_READBACK":
+                !wvpExact?"NATIVE_WVP":interleaveDirty?"NESTED":"RESTORED";
             result.receipt.stateRestored=stateOk;
             result.receipt.stateMayBeDirty=!stateOk;
             result.isolatedEyeComplete=stateOk&&rasterCurrent&&SUCCEEDED(hr)&&

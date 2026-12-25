@@ -294,11 +294,16 @@ inline Needle ReadNeedle(const Ini& ini,const Kn5DataFiles& files,bool speed,
     Check(moves,"KN5_GAUGE_INERT_CURVE");
     return n;
 }
-inline Kn5GearDisplay ReadGear(View digital,GearVectorInfo* info=nullptr) {
+inline Kn5GearDisplay ReadGear(View digital,GearVectorInfo* info=nullptr,bool speed=false) {
     Kn5GearDisplay gear;
     for(const auto& entry:ReadIni(digital)) {
         const auto& s=entry.second;
-        if(entry.first.rfind("item_",0)!=0 || Lower(Value(s,"type"))!="gear")continue;
+        if(entry.first.rfind("item_",0)!=0 || Lower(Value(s,"type"))!=(speed?"speed":"gear"))continue;
+        if(speed){
+            const auto units=Lower(Value(s,"units"));
+            Check((units.empty() || units=="kmh") && Value(s,"prefix").empty() &&
+                  Value(s,"postfix").empty() && Number(s,"decimals",0.f)==0.f,"KN5_SPEED_STYLE");
+        }
         Check(gear.parent.empty(),"KN5_GEAR_AMBIGUOUS_ITEM");
         gear.parent=Lower(Value(s,"parent"));
         Check(!gear.parent.empty() && gear.parent.size()<=512,"KN5_GEAR_PARENT");
@@ -321,10 +326,10 @@ inline Kn5GearDisplay ReadGear(View digital,GearVectorInfo* info=nullptr) {
 
 class Profile {
     std::array<Needle,2> needles{};
-    Kn5GearDisplay gear{};
+    Kn5GearDisplay gear{},digitalSpeed{};
     GearVectorInfo gearInfo{};
-    DashboardMatrix displayWorld{};
-    bool displayFound=false;
+    DashboardMatrix displayWorld{},speedWorld{};
+    bool displayFound=false,speedFound=false,speedAmbiguous=false;
 public:
     explicit Profile(const Kn5DataFiles& files,bool managed=false) {
         const auto ini=files.find("analog_instruments.ini");
@@ -334,7 +339,19 @@ public:
         needles[1]=ReadNeedle(ac,files,false,managed);
         Check(needles[0].name!=needles[1].name,"KN5_GAUGE_SAME_NODE");
         const auto di=files.find("digital_instruments.ini");
-        if(di!=files.end())gear=ReadGear(di->second,managed?&gearInfo:nullptr);
+        if(di!=files.end()){
+            gear=ReadGear(di->second,managed?&gearInfo:nullptr);
+            // Only augment a managed model whose analog speed calibration was
+            // already rejected. A digital SPEED section explicitly specifies
+            // the true LCD location; never infer a usable analog curve.
+            if(managed && needles[0].staticCurve){
+                try {
+                    GearVectorInfo speedInfo{};
+                    auto candidate=ReadGear(di->second,&speedInfo,true);
+                    if(!speedInfo.omitted && candidate.align==1)digitalSpeed=std::move(candidate);
+                }catch(const Kn5Detail::Rejection&){} // optional unsupported style
+            }
+        }
     }
 
     ManagerDials managerDials() const noexcept {
@@ -366,6 +383,10 @@ public:
             Check(kind==1 && !displayFound && owner<0,"KN5_GEAR_AMBIGUOUS_PARENT");
             displayFound=true;
             displayWorld=world;
+        }
+        if(!digitalSpeed.parent.empty() && name==digitalSpeed.parent){
+            if(kind!=1 || speedFound || owner>=0)speedAmbiguous=true;
+            else {speedFound=true;speedWorld=world;}
         }
         return owner;
     }
@@ -400,6 +421,14 @@ public:
                 for(unsigned j=0;j<3;++j)
                     Check(bounds.low[j]>=-10.f && bounds.high[j]<=10.f,"KN5_GEAR_ENVELOPE");
             }
+        }
+        // A real LCD is optional when the analog mesh was retained at rest.
+        // Insufficient draw/texture/memory capacity, unavailable or ambiguous
+        // LCD transform, or unsupported style cannot reject a valid body.
+        if(speedFound && !speedAmbiguous && model.acMaterials.size()<MaxGroups-1u) {
+            std::string ignored;
+            (void)AppendKn5DigitalSpeedDisplay(model,digitalSpeed,speedWorld,bytes,ignored,
+                                                budget,textureLimit,floorY);
         }
         model.dashboardEnabled=!model.dashboardBindings.empty();
     }

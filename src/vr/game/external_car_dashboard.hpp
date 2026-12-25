@@ -13,7 +13,8 @@ namespace OutRunVR::DinoSidecar {
 enum class DashboardKind : std::uint32_t {
     SpeedNeedle=1,
     RpmNeedle=2,
-    GearVisible=3
+    GearVisible=3,
+    SpeedDigitVisible=4 // KN5 generated runtime binding; never an OVC4 record
 };
 
 struct DashboardTelemetry final {
@@ -76,12 +77,14 @@ inline bool ValidDashboardBinding(
     if(b.meshIndex>=meshCount)return false;
     const auto kind=static_cast<std::uint32_t>(b.kind);
     if(kind<static_cast<std::uint32_t>(DashboardKind::SpeedNeedle) ||
-       kind>static_cast<std::uint32_t>(DashboardKind::GearVisible))
+       kind>static_cast<std::uint32_t>(DashboardKind::SpeedDigitVisible))
         return false;
     for(float v:b.pivot)
         if(!std::isfinite(v)||std::fabs(v)>10000.f)return false;
     if(b.kind==DashboardKind::GearVisible)
         return b.gear<=7u && b.kn5Curve.empty();
+    if(b.kind==DashboardKind::SpeedDigitVisible)
+        return b.gear<30u && b.kn5Curve.empty();
     float axisLen2=0.f;
     for(float v:b.axis) {
         if(!std::isfinite(v)||std::fabs(v)>1.001f)return false;
@@ -104,11 +107,22 @@ inline bool ValidDashboardBinding(
         std::fabs(b.angleMaxRad)<=12.566371f;
 }
 
+inline bool IsDashboardReadout(const DashboardBinding* b) noexcept {
+    return b && (b->kind==DashboardKind::GearVisible || b->kind==DashboardKind::SpeedDigitVisible);
+}
 inline bool DashboardMeshVisible(
     const DashboardBinding* binding,const DashboardTelemetry& telemetry) noexcept
 {
-    return !binding || binding->kind!=DashboardKind::GearVisible ||
-        (telemetry.valid && telemetry.gear==binding->gear);
+    if(!binding)return true;
+    if(binding->kind==DashboardKind::GearVisible)
+        return telemetry.valid && telemetry.gear==binding->gear;
+    if(binding->kind!=DashboardKind::SpeedDigitVisible)return true;
+    if(!telemetry.valid || !std::isfinite(telemetry.speedKph) || binding->gear>=30u)return false;
+    // A bounded three-place integer km/h display, right-to-left digit code.
+    const auto speed=static_cast<unsigned>(std::floor(std::clamp(telemetry.speedKph,0.f,500.f)));
+    const auto place=binding->gear/10u,digit=binding->gear%10u;
+    const unsigned divisor=place==2u?100u:place==1u?10u:1u;
+    return (place==0u || speed>=divisor) && (speed/divisor)%10u==digit;
 }
 
 // Two independently embedded needles, not one all-or-nothing indicator.
@@ -183,7 +197,7 @@ inline bool DashboardOverlayMeshVisible(
 inline float DashboardAngle(
     const DashboardBinding& binding,const DashboardTelemetry& telemetry) noexcept
 {
-    if(!telemetry.valid || binding.kind==DashboardKind::GearVisible)return 0.f;
+    if(!telemetry.valid || IsDashboardReadout(&binding))return 0.f;
     const float value=binding.kind==DashboardKind::SpeedNeedle ?
         telemetry.speedKph:telemetry.rpm;
     if(!binding.kn5Curve.empty()) {
@@ -258,7 +272,7 @@ inline DashboardMatrix DashboardWorldMatrix(
     const DashboardMatrix& baseWorld,const DashboardBinding* binding,
     const DashboardTelemetry& telemetry) noexcept
 {
-    if(!binding || binding->kind==DashboardKind::GearVisible)
+    if(!binding || IsDashboardReadout(binding))
         return baseWorld;
     return DashboardMultiply(DashboardLocalRotation(*binding,telemetry),baseWorld);
 }

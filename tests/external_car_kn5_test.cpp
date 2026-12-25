@@ -786,6 +786,52 @@ int main() {
         CHECK(ComputeIndexedMeshBounds(strip,bounds));
         CHECK(!Kn5Detail::OpaqueWindscreenTrim(mat,"windscreen_int_black_gls",false,strip,bounds));
     }
+    // Real AC digital SPEED can remain useful when the authored analog
+    // curve is unrepresentable. Digit glyphs are independent of needle
+    // and gear masks, and optional LCD input never suppresses a valid body.
+    {
+        VisualFixture f;
+        Kn5DataFiles files{{"analog_instruments.ini","[SPEED_INDICATOR]\nSTEP=230\nOBJECT_NAME=ARROW_SPEED\n[RPM_INDICATOR]\nSTEP=.0228\nOBJECT_NAME=ARROW_RPM\n"},
+                           {"digital_instruments.ini","[ITEM_0]\nTYPE=SPEED\nPARENT=DISPLAY_DATA\nPOSITION=-.042,0,0\nSIZE=.04\nCOLOR=210,255,30,255\nALIGN=RIGHT\nUNITS=KMH\n"}};
+        Kn5TextureOverride visual;
+        auto parse=[&](Model& out,Kn5Gauges::ManagerDials& dials){
+            Kn5Detail::Input input{f.b.size(),&f.b,[](void* ctx,std::uint64_t pos,std::uint8_t* out,std::size_t n){
+                const auto& bytes=*static_cast<const Bytes*>(ctx);
+                if(pos>bytes.size() || n>bytes.size()-pos)return false;
+                std::memcpy(out,bytes.data()+static_cast<std::size_t>(pos),n);
+                return true;
+            }};
+            return ParseExternalKn5Stream(input,out,why,files,&visual,nullptr,&dials);
+        };
+        Model result;Kn5Gauges::ManagerDials dials{};
+        CHECK(parse(result,dials));
+        CHECK(dials.staticMask==1u && DashboardNeedleMask(result.dashboardBindings.data(),result.dashboardBindings.size())==2u);
+        CHECK(DashboardGearMask(result.dashboardBindings.data(),result.dashboardBindings.size())==0u);
+        const auto digits=[](const Model& m,const DashboardTelemetry& telemetry) {
+            std::vector<unsigned> out;
+            for(const auto& b:m.dashboardBindings)if(b.kind==DashboardKind::SpeedDigitVisible && DashboardMeshVisible(&b,telemetry))out.push_back(b.gear);
+            return out;
+        };
+        CHECK(digits(result,SanitizeDashboardTelemetry(0.f,1000u,0u))==std::vector<unsigned>{0});
+        CHECK(digits(result,SanitizeDashboardTelemetry(9.f,1000u,3u))==std::vector<unsigned>{9});
+        CHECK(digits(result,SanitizeDashboardTelemetry(10.f,1000u,3u))==(std::vector<unsigned>{0,11}));
+        CHECK(digits(result,SanitizeDashboardTelemetry(120.f,1000u,3u))==(std::vector<unsigned>{0,12,21}));
+        CHECK(digits(result,SanitizeDashboardTelemetry(500.f,1000u,3u))==(std::vector<unsigned>{0,10,25}));
+        CHECK(digits(result,DashboardTelemetry{}).empty());
+        unsigned digitBindings=0;
+        for(const auto& b:result.dashboardBindings)if(b.kind==DashboardKind::SpeedDigitVisible){
+            ++digitBindings;
+            CHECK(ValidDashboardBinding(b,static_cast<unsigned>(result.meshes.size())));
+            CHECK(IsDashboardReadout(&b) && DashboardAngle(b,SanitizeDashboardTelemetry(120.f,1000u,3u))==0.f);
+        }
+        CHECK(digitBindings==30u);
+        files["digital_instruments.ini"]="[ITEM_0]\nTYPE=SPEED\nPARENT=MISSING_LCD\nSIZE=.04\nALIGN=RIGHT\nUNITS=KMH\n";
+        CHECK(parse(result,dials));
+        CHECK(digits(result,SanitizeDashboardTelemetry(120.f,1000u,3u)).empty());
+        files["digital_instruments.ini"]="[ITEM_0]\nTYPE=SPEED\nPARENT=DISPLAY_DATA\nSIZE=invalid\nALIGN=RIGHT\nUNITS=KMH\n";
+        CHECK(parse(result,dials));
+        CHECK(digits(result,SanitizeDashboardTelemetry(120.f,1000u,3u)).empty());
+    }
     CHECK(mirrorChecks(why)==0);
     CHECK(shiftPartChecks(why)==0);
     CHECK(visualChecks(why)==0);

@@ -45,13 +45,18 @@ inline Texture SolidInk(const std::array<std::uint8_t,3>& color) {
 inline constexpr std::uint8_t Pixels[8][5]{
     {0,0,7,0,0},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},
     {5,5,7,1,1},{7,4,7,1,7},{7,4,7,5,7},{7,1,2,2,2}};
+inline constexpr std::uint8_t DigitPixels[10][5]{
+    {7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},
+    {5,5,7,1,1},{7,4,7,1,7},{7,4,7,5,7},{7,1,2,2,2},
+    {7,5,7,5,7},{7,5,7,1,7}};
 } // namespace Kn5GearDetail
 
 inline constexpr unsigned Kn5GearGlyphCount=8u;
-inline bool AppendKn5GearDisplay(Model& model,const Kn5GearDisplay& style,
+inline constexpr unsigned Kn5DigitalSpeedGlyphCount=30u;
+inline bool AppendKn5Readout(Model& model,const Kn5GearDisplay& style,
                                  const DashboardMatrix& world,std::size_t& gpuBytes,
-                                 std::string& failure,std::size_t budget=MaxGpuPayloadBytes,
-                                 unsigned textureLimit=MaxMaterials,bool validateOnly=false) {
+                                 std::string& failure,std::size_t budget,
+                                 unsigned textureLimit,bool validateOnly,bool speed,float floorY=-10.f) {
     using namespace Kn5GearDetail;
     auto fail=[&](const char* why){failure=why;return false;};
     if(style.parent.empty()||!std::isfinite(style.size)||style.size<0.001f||
@@ -81,31 +86,41 @@ inline bool AppendKn5GearDisplay(Model& model,const Kn5GearDisplay& style,
     }
     // Follow AC readout's authored -Z face; sub-mm lift avoids z-fighting.
     for(unsigned j=0;j<3u;++j)origin[j]+=normal[j]*0.0003f;
-    constexpr unsigned glyphs=Kn5GearGlyphCount;
+    const unsigned glyphs=speed?Kn5DigitalSpeedGlyphCount:Kn5GearGlyphCount;
     if(model.meshes.size()>MaxGroups-glyphs||model.textures.size()>=textureLimit||
        gpuBytes>budget||model.vertices>MaxVertices||model.triangles>MaxTriangles)
         return fail("KN5_GEAR_BUDGET");
     const auto material=static_cast<unsigned>(model.textures.size());
-    std::array<Mesh,glyphs> meshes{};
+    std::vector<Mesh> meshes(glyphs);
     unsigned newVertices=0,newTriangles=0;
     const float p=style.size/5.f;
-    const float start=-((1.f+static_cast<float>(style.align))*0.5f)*(3.f*p);
+    const float width=speed?11.f*p:3.f*p; // 3 digits, 1 pixel inter-digit spacing
+    const float start=-((1.f+static_cast<float>(style.align))*0.5f)*width;
     for(unsigned gear=0;gear<glyphs;++gear){
         auto& m=meshes[gear];
-        m.name="ac_native_readout_gear_"+std::to_string(gear);
+        m.name=std::string(speed?"ac_native_readout_speed_":"ac_native_readout_gear_")+std::to_string(gear);
+        const auto* pixels=speed?DigitPixels[gear%10u]:Pixels[gear];
+        const float xbase=start+(speed?float(2u-gear/10u)*4.f*p:0.f);
         m.material=material;
         const auto dot=[&](float x,float y){
             const auto point=[&](unsigned j){return origin[j]+right[j]*x+up[j]*y;};
             return Vertex{point(0),point(1),point(2),normal[0],normal[1],normal[2],0.5f,0.5f};
         };
         for(unsigned row=0;row<5u;++row)for(unsigned col=0;col<3u;++col){
-            if(!(Pixels[gear][row]&(4u>>col)))continue;
-            const float x=start+static_cast<float>(col)*p;
+            if(!(pixels[row]&(4u>>col)))continue;
+            const float x=xbase+static_cast<float>(col)*p;
             const float y=static_cast<float>(4u-row)*p;
             const auto i=static_cast<unsigned>(m.vertices.size());
             m.vertices.push_back(dot(x,y));m.vertices.push_back(dot(x+p,y));
             m.vertices.push_back(dot(x+p,y+p));m.vertices.push_back(dot(x,y+p));
             m.indices.insert(m.indices.end(),{i,i+1u,i+2u,i,i+2u,i+3u});
+        }
+        // Optional speed glyphs must prove their envelope before publication.
+        if(speed){
+            IndexedMeshBounds bounds{};
+            if(!ComputeIndexedMeshBounds(m,bounds) || bounds.low[1]<floorY)return fail("KN5_SPEED_FLOOR");
+            for(unsigned i=0;i<3;++i)if(bounds.low[i]<-10.f || bounds.high[i]>10.f)
+                return fail("KN5_SPEED_ENVELOPE");
         }
         newVertices+=static_cast<unsigned>(m.vertices.size());
         newTriangles+=static_cast<unsigned>(m.indices.size()/3u);
@@ -122,7 +137,7 @@ inline bool AppendKn5GearDisplay(Model& model,const Kn5GearDisplay& style,
     for(unsigned gear=0;gear<glyphs;++gear){
         DashboardBinding b{};
         b.meshIndex=static_cast<unsigned>(model.meshes.size());
-        b.kind=DashboardKind::GearVisible;b.gear=gear;
+        b.kind=speed?DashboardKind::SpeedDigitVisible:DashboardKind::GearVisible;b.gear=gear;
         model.dashboardBindings.push_back(b);
         model.meshes.push_back(std::move(meshes[gear]));
     }
@@ -131,5 +146,16 @@ inline bool AppendKn5GearDisplay(Model& model,const Kn5GearDisplay& style,
     model.dashboardEnabled=true;
     failure.clear();
     return true;
+}
+inline bool AppendKn5GearDisplay(Model& model,const Kn5GearDisplay& style,
+                                 const DashboardMatrix& world,std::size_t& gpuBytes,
+                                 std::string& failure,std::size_t budget=MaxGpuPayloadBytes,
+                                 unsigned textureLimit=MaxMaterials,bool validateOnly=false) {
+    return AppendKn5Readout(model,style,world,gpuBytes,failure,budget,textureLimit,validateOnly,false);
+}
+inline bool AppendKn5DigitalSpeedDisplay(Model& model,const Kn5GearDisplay& style,
+                                        const DashboardMatrix& world,std::size_t& bytes,
+                                        std::string& why,std::size_t budget,unsigned textureLimit,float floorY) {
+    return AppendKn5Readout(model,style,world,bytes,why,budget,textureLimit,false,true,floorY);
 }
 } // namespace OutRunVR::DinoSidecar

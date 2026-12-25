@@ -23,6 +23,9 @@ struct AcMonoRaster final {
     D3DMATRIX world{},view{},projection{};
     DashboardTelemetry sample{};
     bool dirty=false,partial=false;
+    unsigned dipCalls=0,dipOk=0;
+    HRESULT dipHr=S_OK;
+    const char* rasterStage="NOT_ENTERED";
     AcMonoRaster()=default;
     AcMonoRaster(const Self&)=delete;
     Self& operator=(const Self&)=delete;
@@ -65,18 +68,35 @@ struct AcMonoRaster final {
             [](void* p,UINT vertices,UINT triangles,void* data,
                 IsolatedEyeRaster::MaterialCheck material) noexcept->HRESULT {
                 auto& tx=*static_cast<Self*>(p);
-                if(!triangles||!vertices||!tx.Attachments()||!material||!material(data)||
-                    !tx.Current())return E_FAIL;
-                const auto hr=tx.device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST,0,0,vertices,0,triangles);
-                return SUCCEEDED(hr)&&tx.Current()?hr:E_FAIL;
+                tx.rasterStage="ATTACHMENTS";
+                if(!triangles||!vertices||!tx.Attachments())return E_FAIL;
+                tx.rasterStage="VERIFY_MATERIAL";
+                if(!material||!material(data))return E_FAIL;
+                tx.rasterStage="OWNER";if(!tx.Current())return E_FAIL;
+                tx.rasterStage="DRIVER_DIP";++tx.dipCalls;
+                const auto hr=tx.dipHr=tx.device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST,0,0,vertices,0,triangles);
+                if(FAILED(hr))return hr;
+                ++tx.dipOk;tx.rasterStage="POST_DIP_OWNER";
+                return tx.Current()?hr:E_FAIL;
             },true};
         auto& gpu=GlobalGpu();
         const auto result=gpu.DrawNativeScene(device,world,view,projection,sample,0,
             epoch,0,0,&raster);
-        const bool ok=result.isolatedEyeComplete&&result.receipt.stateRestored&&
+        const bool deviceFault=result.fatalDevice||AcFatalDeviceResult(dipHr);
+        const bool ok=!deviceFault&&result.isolatedEyeComplete&&result.receipt.stateRestored&&
             !result.receipt.stateMayBeDirty&&Attachments();
-        dirty=result.receipt.stateMayBeDirty;
-        partial=!ok&&result.receipt.possiblySubmitted;
+        dirty=result.receipt.stateMayBeDirty||deviceFault;
+        // Only the driver edge may have written pixels. Material verification
+        // failure before the first DIP is not a partial raster. Dirty state
+        // continues to quarantine independently, even with zero DIPs.
+        partial=MonoPartial(ok,dipCalls);
+        if(!ok||result.skipped||result.optionalMaps){
+            const bool dipError=FAILED(dipHr);
+            OutRunVR::AcDebug::MonoDraw(ok?"DRAWN_DEGRADED":result.stage,result.restoreStage,
+                dipError?"DrawIndexedPrimitive":result.api,dipError?dipHr:result.apiHr,
+                result.mesh,result.material,dipCalls,dipOk,result.receipt.expectedMeshes,
+                result.skipped,result.firstSkipped,result.optionalMaps,rasterStage,result.restoreBank,groups.model);
+        }
         // A clean-state partial draw has already revoked this frame's seed.
         // Requiring Current() here would silently reduce the device quarantine
         // to a 120-frame retry. Verify the actual owner *after* GpuOperation
@@ -84,7 +104,7 @@ struct AcMonoRaster final {
         // successor, even if it reuses this exact D3D device and car.
         if((partial||dirty)&&generation&&gpu.CandidateResourceGeneration(device,
             FerrariModelSlot::GenericId,AcMenuVariant(groups.model))==generation)
-            gpu.QuarantineUnsafeFrame(device);
+            gpu.QuarantineUnsafeFrame(device,deviceFault?"GPU_DEVICE_ERROR":dirty?"GPU_STATE_UNVERIFIED":"GPU_PARTIAL_SUBMISSION");
         return ok;
     }
     bool Omit(bool owned) noexcept {

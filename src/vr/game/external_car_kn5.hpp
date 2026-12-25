@@ -934,16 +934,20 @@ public:
             const auto firstGlyph=model.meshes.size();
             gauges->finish(model,gpuBytes,floorY,payloadBudget,overrides?Kn5MaxTextures:MaxMaterials);
             if(overrides && firstGlyph<model.meshes.size()){
-                // Gear helper publishes only one monochrome ink texture for all gears.
-                // Its original mesh.material is a texture ID, not a visual material ID.
-                AcMaterial::Material ink;
-                ink.diffuse=model.meshes[firstGlyph].material;
-                ink.params.ambient=1.f;ink.params.diffuse=0.f;
-                Check(ink.diffuse<model.textures.size(),"KN5_VISUAL_GEAR_TEXTURE");
-                const auto id=appendMaterial(ink);
+                // Generated gear and optional digital speed glyphs each
+                // retain their own authored ink. Map the helper texture ID
+                // to a single unlit visual material per distinct ink.
+                std::map<unsigned,unsigned> inks;
                 for(auto i=firstGlyph;i<model.meshes.size();++i){
-                    Check(model.meshes[i].material==ink.diffuse,"KN5_VISUAL_GEAR_TEXTURE");
-                    model.meshes[i].material=id;
+                    const auto textureId=model.meshes[i].material;
+                    Check(textureId<model.textures.size(),"KN5_VISUAL_GEAR_TEXTURE");
+                    auto it=inks.find(textureId);
+                    if(it==inks.end()){
+                        AcMaterial::Material ink;
+                        ink.diffuse=textureId;ink.params.ambient=1.f;ink.params.diffuse=0.f;
+                        it=inks.emplace(textureId,appendMaterial(ink)).first;
+                    }
+                    model.meshes[i].material=it->second;
                 }
             }
         }

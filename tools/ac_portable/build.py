@@ -53,7 +53,11 @@ PREVIOUS=[
     # Windows job 160122189809
     ('204d29b303f827a0f50814e93ba20221881eece4',
      '38c888c1b098854a19f85ae968ef88cd8ddd4a19ab5fe607c8e0e4bca611341a',
-     '20737366c900502bb1b01ccb222b4ba893b242edf9f652a7b88ef1e6365e9d36')]
+     '20737366c900502bb1b01ccb222b4ba893b242edf9f652a7b88ef1e6365e9d36'),
+    # Windows run 51798305385 artifact 17853478105
+    ('690568edd51df04da08ca0e40be7e6f1ec41fb53',
+     '849ae22dce6004c423d1d685004fe107853b1e69f7aafac50d9b4dce4a4aa70d',
+     'f25f9efba553ed9ed37ae194be8cd485f60d148c3e247f47c19f6c494464bb0e')]
 ACCEPTED=[
     # v0.03 unmodified
     ('5d3c4fa550f3589323d1bddf65f475915f97b1bcdd3904ba50df865e002b7443',
@@ -79,7 +83,7 @@ def build(a):
                   (PREVIOUS[2][0],digest(b'physical fixture dll'),digest(b'physical fixture host')),
                   (PREVIOUS[3][0],digest(b'visual fixture dll'),digest(b'visual fixture host')),
                   (PREVIOUS[4][0],digest(b'scene fixture dll'),digest(b'scene fixture host'))]
-        for release,label in zip(PREVIOUS[5:],('provenance','needle','first-036','rebuilt-036','receipt-204d'),strict=True):
+        for release,label in zip(PREVIOUS[5:],('provenance','needle','first-036','rebuilt-036','receipt-204d','receipt-690568e'),strict=True):
             previous.append((release[0],digest((label+' fixture dll').encode()),
                              digest((label+' fixture host').encode())))
         retail=digest((a.fixture/GAME).read_bytes())

@@ -104,6 +104,9 @@ releases=[
     ('204d29b303f827a0f50814e93ba20221881eece4',
      '38c888c1b098854a19f85ae968ef88cd8ddd4a19ab5fe607c8e0e4bca611341a',
      '20737366c900502bb1b01ccb222b4ba893b242edf9f652a7b88ef1e6365e9d36','receipt-204d'),
+    ('690568edd51df04da08ca0e40be7e6f1ec41fb53',
+     '849ae22dce6004c423d1d685004fe107853b1e69f7aafac50d9b4dce4a4aa70d',
+     'f25f9efba553ed9ed37ae194be8cd485f60d148c3e247f47c19f6c494464bb0e','receipt-690568e'),
 ]
 module=ast.parse((here/'build.py').read_text(encoding='utf-8'))
 history=ast.literal_eval(next(n.value for n in module.body if isinstance(n,ast.Assign)

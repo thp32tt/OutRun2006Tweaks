@@ -24,7 +24,7 @@ inline bool Enabled() noexcept {
     return enabled;
 }
 
-enum Channel : unsigned {ViewLog,LoadLog,ResultLog,FallbackLog,PairLog,DeviceLog,IdentityLog,ImageLog,GearLog,Count};
+enum Channel : unsigned {ViewLog,LoadLog,ResultLog,FallbackLog,PairLog,DeviceLog,IdentityLog,ImageLog,GearLog,MonoDrawLog,Count};
 inline std::atomic_flag busy=ATOMIC_FLAG_INIT;
 struct Guard {
     bool held=!busy.test_and_set(std::memory_order_acquire);
@@ -181,6 +181,15 @@ inline void View(bool vr,int camera,int carId,const char* reason) noexcept {
 inline void Load(const char* status,const char* detail) noexcept {
     const bool gear=status&&(!std::strcmp(status,"GEAR_OMITTED")||!std::strcmp(status,"GEAR_VEC3"));
     Detail::Event(gear?Detail::GearLog:Detail::LoadLog,"load",status,detail,nullptr,-1,0,"");
+}
+// Numeric mesh/material indexes only; no files, addresses or asset content.
+inline void MonoDraw(const char* stage,const char* restoration,const char* api,long hr,
+    int mesh,int material,unsigned actualCalls,unsigned successful,unsigned planned,unsigned skipped,
+    int firstSkipped,unsigned optionalMaps,const char* rasterStage,const char* bank,int id) noexcept {
+    Detail::Event(Detail::MonoDrawLog,"mono_draw",stage,restoration,"KN5",id,0,
+        " api=%s hrKnown=%u hr=0x%08X mesh=%d material=%d dipCalls=%u dipOK=%u planned=%u skipped=%u firstSkip=%d optionalMaps=%u edge=%s restoreBank=%s",
+        api?api:"NONE",api?1u:0u,static_cast<unsigned>(hr),mesh,material,actualCalls,successful,
+        planned,skipped,firstSkipped,optionalMaps,rasterStage,bank?bank:"NONE");
 }
 // CPU intake only, not a claim that the GPU presented this skin.
 inline void Images(bool requested,unsigned total,unsigned hits,unsigned png) noexcept {

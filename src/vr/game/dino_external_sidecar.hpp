@@ -362,7 +362,7 @@ inline bool Parse(const std::uint8_t* d,std::size_t size,Model& out,std::string&
             b.inputMin=F32(d+pos+40);b.inputMax=F32(d+pos+44);
             b.angleMinRad=F32(d+pos+48);b.angleMaxRad=F32(d+pos+52);
             pos+=RecordBytes;
-            if(!ValidDashboardBinding(b,groups) || meshBound[b.meshIndex])
+            if(b.kind==DashboardKind::SpeedDigitVisible || !ValidDashboardBinding(b,groups) || meshBound[b.meshIndex])
                 return fail("dashboard binding bounds");
             meshBound[b.meshIndex]=true;
             parsed.dashboardBindings.push_back(b);
