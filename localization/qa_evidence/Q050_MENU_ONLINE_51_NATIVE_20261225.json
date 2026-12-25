@@ -1,0 +1,47 @@
+{
+  "source_sha256": "3a2a40256a6c3c945dfd4fab275edba5ec05802e4cff54f2ad93d5196cd992fe",
+  "base_sha256": "005580b0b856bc774ca66375b257b52266f704a17a55dd12217e92c573745bd4",
+  "final_sha256": "af56ce9efd00a82801f808e76bfe71fc28281f0084b14cec8e58c8cb6ba0b044",
+  "physical": 51,
+  "registry_increment": 0,
+  "other_uv_unchanged": 65,
+  "changed_pixels": 545049,
+  "stages": [
+    {
+      "candidate": "ad486e1e965967de4414b9b6e528b85452f545659f5784d389ec736e4737a741",
+      "parent": "005580b0b856bc774ca66375b257b52266f704a17a55dd12217e92c573745bd4",
+      "patch": "bc739c519c5e07126e6dfc203a0efca4ddac252058ed938d4dfd1e1d5b2ca498",
+      "physical": 40,
+      "changed_pixels": 385859,
+      "other_uv_unchanged": 76,
+      "protected_weak_fringe": 21,
+      "forward_reverse_exact": true
+    },
+    {
+      "candidate": "af56ce9efd00a82801f808e76bfe71fc28281f0084b14cec8e58c8cb6ba0b044",
+      "parent": "ad486e1e965967de4414b9b6e528b85452f545659f5784d389ec736e4737a741",
+      "patch": "4cc898d6587d82ec3409a44c79c4b25768e6e4e109d4556d3fb49e4510019e21",
+      "physical": 11,
+      "changed_pixels": 159190,
+      "other_uv_unchanged": 105,
+      "protected_weak_fringe": 3,
+      "forward_reverse_exact": true
+    }
+  ],
+  "runtime": "UNTESTED",
+  "visual": "All 51 native before/after personally checked, readable, no clipping; dummy/brand and 65 other UV unchanged",
+  "producer_library_ids": [
+    "libfile_e66f5589a8808191b581d7ef42aa3218",
+    "libfile_2e8f28b33e4c8191b02739103e382eb2"
+  ],
+  "producer_sha256": [
+    "1d2ecfe12d03c58c104d616d46390210318cbc68ae110a2d0fc86759c40db03e",
+    "52837e674191fe6d809bb9efcc51d22fc7a3cb38cb48d8bf899a3a74ae69b459"
+  ],
+  "current_physical_scope_count": 276,
+  "current_unique_registered_scope_count": 117,
+  "historical_lifetime_lower_bound": 408,
+  "isolated_stock_only_24_excluded": true,
+  "c1_library_id": "libfile_298ce928d65c8191ac1a85926d71068a",
+  "c1_sha256": "f8040e77520edb41800685dc186e3ed3b5414f9d663b808d0548d4c79b9dbf8a"
+}
