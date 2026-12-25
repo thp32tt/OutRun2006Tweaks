@@ -1,0 +1,116 @@
+{
+  "candidate_sha256": "5a45879c2b8a52a6a0b5d7df03333a1b18b773faafa9900f61012b218862a010",
+  "parent_sha256": "b1a738ebd66ca885d14bec67ff236ed663d5beecf29a803a16c8b122eccaa1a2",
+  "stock_sha256": "61c82072fcc44e9e5f4c6f127d2a29b17abecf5cdb536a5609512246d1ab8d15",
+  "clean_sha256": "95bf36591125f80bb62d32270739089b42f91fadd646e78d1422ece7c4e2c10c",
+  "package_sha256": "ef12b0a1bfc23ff6d3d44d7422190b02ba413529ca31dbbc6f3fab46af590e0a",
+  "native_dimensions": [
+    4096,
+    2048
+  ],
+  "actual_other_uv_unchanged": 78,
+  "outside_owner_changed_px": 0,
+  "total_changed_px": 216119,
+  "prior_seam_pixels_preserved": 183,
+  "xor_runs": 2694,
+  "exact_delta_forward_reverse": true,
+  "visual_review": "All five native proof images individually reviewed. Exact previously approved donor lettering reused, source visible English removed, no new artwork.",
+  "physical_pass": 5,
+  "registered_current_scope_pass": 5,
+  "lifetime_count_delta": 0,
+  "registered_exact_broad_crop_checks": {
+    "Q054_8c67f9e4490894e8": "7ab2cf3c47cd3e3f90f3ff848f4658318eb3cb70638cb68126464b95426b7c67",
+    "Q054_aa022a1fbb2de297": "f7a206d4dc624c4dfc55f87543cbf9431087bcf67dc172f05a29b78b99bc0855"
+  },
+  "other_registered_crop_sha_blank": 3,
+  "runtime": "UNTESTED",
+  "proof": [
+    {
+      "sprite": 120,
+      "roi": "Q054_9f830c717b379c82",
+      "english": "Count the gifts!",
+      "korean": "선물을 세세요!",
+      "geometry": [
+        0,
+        116,
+        760,
+        208
+      ],
+      "changed_px": 33030,
+      "prior_pixels_preserved": 0,
+      "source_donor_exact": true,
+      "visible_donor_exact": true
+    },
+    {
+      "sprite": 121,
+      "roi": "Q054_776a0e04038be7f0",
+      "english": "Match the total!",
+      "korean": "합계를 맞히세요!",
+      "geometry": [
+        0,
+        36,
+        760,
+        116
+      ],
+      "changed_px": 36356,
+      "prior_pixels_preserved": 0,
+      "source_donor_exact": true,
+      "visible_donor_exact": true
+    },
+    {
+      "sprite": 130,
+      "roi": "Q054_8c67f9e4490894e8",
+      "english": "Count Blue Cars!",
+      "korean": "파란색 차를 세세요!",
+      "geometry": [
+        748,
+        208,
+        1496,
+        316
+      ],
+      "changed_px": 41035,
+      "prior_pixels_preserved": 42,
+      "source_donor_exact": true,
+      "visible_donor_exact": true
+    },
+    {
+      "sprite": 145,
+      "roi": "Q054_aa022a1fbb2de297",
+      "english": "Drive above the speed!",
+      "korean": "지정 속도 이상으로 달리세요!",
+      "geometry": [
+        800,
+        468,
+        1556,
+        636
+      ],
+      "changed_px": 53589,
+      "prior_pixels_preserved": 141,
+      "source_donor_exact": true,
+      "visible_donor_exact": true
+    },
+    {
+      "sprite": 147,
+      "roi": "Q054_85a8ad3334363978",
+      "english": "Slipstream the cars!",
+      "korean": "슬립스트림하세요!",
+      "geometry": [
+        2284,
+        468,
+        2940,
+        636
+      ],
+      "changed_px": 52109,
+      "prior_pixels_preserved": 0,
+      "source_donor_exact": true,
+      "visible_donor_exact": true
+    }
+  ],
+  "independent_c1_sha256": "ad56578a0743444979e1e6be8691ac7e580a755356c367ceb8261c920e17ab71",
+  "target": "textures/load/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+  "source_owner_zip_sha256": [
+    "4b29b751c00412c187dd103f6fd63af1a5333ff073fcbd2f2b31727ec97289c3",
+    "659d58e4fde25e01b15e68c642c878d3465ef12a820167737e85b002a983964e"
+  ],
+  "exact_source_crop_audit": "Both registered broad PNG hashes verified from exact authorized source. Three registry crop hash fields blank. Current Common physical owner match; no Keyboard/PS count duplication. Metadata only, private patch retained."
+}
