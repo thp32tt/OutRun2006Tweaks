@@ -1,0 +1,78 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "queue": "Q095",
+  "target": "textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+  "source_branch_head": "d0dc266b842e6af99ccf05c27a71eb2017aadba0",
+  "source_dds_sha256": "7b41a04e2b0736717dd0da4d82f9e18f3aac7c469a5738848c5cfa6bf28e15b5",
+  "parent_dds_sha256": "a50be72ef6a3eee34ed41c441edfc4b05292aefb8de50a14e89f054a79976d3b",
+  "candidate_sha256": "7611d8abadeb418bbc30f6c33307da5fb2995be04891f6f40b03918ad51dc5db",
+  "private_delta_package_sha256": "0a74b3eed27079103970ea8419bbcb0875a998e14d8fe9fb907df9ee3d748b1b",
+  "independent_c1_receipt_sha256": "071d14cf515333b8305825acfcf64765d45cc081fb83114edd16139211f1e8d2",
+  "clean_psd_sha256": "844ed762ca5d31d36f2cb22c5ba1a3a3a1c92075ab59f772f31c7afeec397e3b",
+  "layer_archive_sha256": "10dfa51983ca101c36eef4786cebf79b0fa98f82349033ff0f7584cd68d8f18c",
+  "verdict": "C1_STATIC_PASS",
+  "scope": [
+    {
+      "sprite": 411,
+      "roi": "Q095_70955fb41be5a394",
+      "changed_px": 11516,
+      "geometry": [
+        2080,
+        2352,
+        2600,
+        2776
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 384,
+      "roi": null,
+      "changed_px": 26111,
+      "geometry": [
+        3504,
+        3656,
+        4088,
+        4096
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 443,
+      "roi": null,
+      "changed_px": 227122,
+      "geometry": [
+        0,
+        728,
+        1560,
+        944
+      ],
+      "alpha_unchanged": false
+    }
+  ],
+  "labels_ko": [
+    "무작위",
+    "예",
+    "참가 접수 대기 중."
+  ],
+  "native_size": [
+    4096,
+    4096
+  ],
+  "changed_pixels": 264749,
+  "other_uvs_preserved": 84,
+  "outside_changes": 0,
+  "alpha_changes_only_in_isolated_text443": true,
+  "random_original_lower_art_identical": true,
+  "delta_forward_reverse_exact": true,
+  "historical_held_ids": [
+    "Q095_70955fb41be5a394"
+  ],
+  "physical_pass": 3,
+  "registered_scoped": 1,
+  "lifetime_count_increment": 0,
+  "lifetime_count_note": "Lifetime membership and original registered crop hashes unavailable; count as distinct scoped physical verification, not automatic cumulative gain.",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
