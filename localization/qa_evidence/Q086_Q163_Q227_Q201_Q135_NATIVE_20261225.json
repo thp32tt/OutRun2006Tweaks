@@ -1,0 +1,121 @@
+{
+  "date": "2026-12-25",
+  "previous_current_physical": 200,
+  "new_cumulative_physical": 25,
+  "current_physical": 225,
+  "registered_current_unique_increment": 10,
+  "current_registered_unique": 117,
+  "isolated_stock_only_physical": 24,
+  "historical_lifetime_lower_bound": 408,
+  "registry_exact_crop_blank_excluded_from_exact_hash_claims": true,
+  "results": [
+    {
+      "q": "086",
+      "scope": "exact cumulative parent",
+      "candidate": "d343845f76ef27b4808d140d003560df137faca21218975fab628f9c1a18bd31",
+      "source": "9caaf9d94bb853f8cc00faad6bf03fb6460e893a726c5e200fe4a7826768f3bf",
+      "parent": "e71485e186c8131f007fcb0773fbf392c47eea607b3968e73601b6bb7245c2b4",
+      "rollback_both": true,
+      "dimensions": [
+        4096,
+        4096
+      ],
+      "registry_exact": 0,
+      "registry_blank": 4,
+      "native_slots": 16,
+      "unchanged_other_uv": 90,
+      "changed_pixels": 704571,
+      "changed_bc3_blocks": 45829,
+      "producer_library_id": "libfile_f4454e65654881918cfef8df3ad294c3",
+      "producer_sha256": "2d4c95e81e38022db440efdbe206bf70cbfd5d0a62be6d335611c50d03c572dd",
+      "visual": "PASS native before/after viewed legible, no clipping or obvious art damage",
+      "runtime": "UNTESTED"
+    },
+    {
+      "q": "163",
+      "scope": "stock-only isolated",
+      "candidate": "e11a3c85c1c0010d97e87ec6c09ba6dab835b5a30d770284b585ed587029fd7a",
+      "source": "7cf4f4c63eb95aea8b98a652051eb4c453596c2214124983d63c46a2f152885d",
+      "parent": "7cf4f4c63eb95aea8b98a652051eb4c453596c2214124983d63c46a2f152885d",
+      "rollback_both": true,
+      "dimensions": [
+        1024,
+        2048
+      ],
+      "registry_exact": 24,
+      "registry_blank": 0,
+      "native_slots": 24,
+      "unchanged_other_uv": 0,
+      "changed_pixels": 249756,
+      "producer_library_id": "libfile_8bc67740cc58819198ab676930300fc3",
+      "producer_sha256": "b615cdee0d73ff0667045fb38ebb408bddc78b6d7357f57e38944720cce47014",
+      "visual": "PASS native before/after viewed legible, no clipping or obvious art damage",
+      "runtime": "UNTESTED"
+    },
+    {
+      "q": "227",
+      "scope": "exact cumulative parent",
+      "candidate": "36267b13c52d6f49400b0ea963858f23e1b30d4d08a0a837b058e1966f90629c",
+      "source": "769308121df7229766b50eea1d43c68703e1720df4147ec8f34b735e2a9527f3",
+      "parent": "fde67b7546a3ba9ba7524de9aaa48572bff9086f1a5c6efebf6757e541b4ca2c",
+      "rollback_both": true,
+      "dimensions": [
+        2048,
+        2048
+      ],
+      "registry_exact": 4,
+      "registry_blank": 0,
+      "native_slots": 7,
+      "unchanged_other_uv": 30,
+      "changed_pixels": 240287,
+      "producer_library_id": "libfile_20bc1c243a3881918eeaa5d4e0f4e59d",
+      "producer_sha256": "ee32e997caeb133cd193766d48e00b48fd7a1a7f2ef27ca8e76fa24614c467c6",
+      "visual": "PASS native before/after viewed legible, no clipping or obvious art damage",
+      "runtime": "UNTESTED"
+    },
+    {
+      "q": "201",
+      "scope": "exact cumulative parent",
+      "candidate": "a9ca3a10f934a44c208ea961cb433200e2a845414e71ebecdf1676f302edfd85",
+      "source": "6ac5ffd02c9162499f09f0b476176b56f0b144789f546ef34147d94e0a8451e5",
+      "parent": "e74f698391402257d72624f4ee451e2c380eda2b64da2b7b39cabea3a9c9eb6f",
+      "rollback_both": true,
+      "dimensions": [
+        2048,
+        2048
+      ],
+      "registry_exact": 0,
+      "registry_blank": 1,
+      "native_slots": 1,
+      "unchanged_other_uv": 18,
+      "changed_pixels": 24932,
+      "producer_library_id": "libfile_9b628fb70724819189ea675ef72ab0e2",
+      "producer_sha256": "b8797bbb15a8aca3a03158cead8951679f9a35484803b686fe70c64a5bb8e34d",
+      "visual": "PASS native before/after viewed legible, no clipping or obvious art damage",
+      "runtime": "UNTESTED"
+    },
+    {
+      "q": "135",
+      "scope": "exact cumulative parent",
+      "candidate": "be9e3f5105827552c843d61f8cbd10e96afd9bc532dfa05a50e1dae2fa1e9e05",
+      "source": "dafe21ec29ace60273f3ec10a40072446f3f28232b3f9a8acce3897ade1eff06",
+      "parent": "0ba820549d4a7d7949dfd894dc63d630d9c3ce7dc54af599f7fe4b0210512e77",
+      "rollback_both": true,
+      "dimensions": [
+        2048,
+        256
+      ],
+      "registry_exact": 0,
+      "registry_blank": 1,
+      "native_slots": 1,
+      "unchanged_other_uv": 10,
+      "changed_pixels": 3549,
+      "producer_library_id": "libfile_d0f64892d9248191b1fe166b8673292f",
+      "producer_sha256": "0e9b6e97fd5d9b364727a85a55d848d11d962f5965a5c1dacdd9912a5f72ebd1",
+      "visual": "PASS native before/after viewed legible, no clipping or obvious art damage",
+      "runtime": "UNTESTED"
+    }
+  ],
+  "c1_library_id": "libfile_65504a891e688191bd84a8d37d3db2ac",
+  "c1_sha256": "39a2b58d0a6839613e25e216c8702f1d6f3d7cb28b57e27e7ccd3526125ec6a9"
+}
