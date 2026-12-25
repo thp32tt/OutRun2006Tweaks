@@ -1,0 +1,23 @@
+{
+  "candidate": "f3855ff9b6ff8f87fbefa6aabdf027278f1a84de41ea2abc2ed5f3e6dc8040aa",
+  "parent": "ad5537f4ad102609726244dfe208a3c78e0465f4d0b02052b91de3570795db2b",
+  "source": "a29d70ffef85c74c67f78752b4dcc83cc4055220313952536081441a54f6b1aa",
+  "four_exact_stock_owner_crops": true,
+  "broad_RANDOM_source_sha256": "cce5a11acdc845e42e6d24f4fe3ca9ed4f57395b388cd0e284abfdd011cca964",
+  "source_PSD_mask_reconstruction": true,
+  "10050_effect_pixels_max_error_2": true,
+  "all_alpha_and_question_symbol_preserved": true,
+  "other_UV_exact": 44,
+  "changed_pixels": 208530,
+  "forward_reverse_both_exact": true,
+  "native_visual_all4_pass": true,
+  "registered_physical": 1,
+  "current_physical_scope_count": 286,
+  "current_unique_registered_scope_count": 121,
+  "historical_lower_bound": 408,
+  "runtime": "UNTESTED",
+  "producer_library_id": "libfile_72f1672098788191900cd56a6ce00e02",
+  "producer_sha256": "af534ac170d4ebd1e38ca2428ae0b116e4b35224c8a07b68eb2c86f95298438b",
+  "c1_library_id": "libfile_043af1092ce881918927c0a0e1605340",
+  "c1_sha256": "2db075f6c158672b3dcf5ad7c89b5ce07e3e51ed3eba3239787fb9e38543e8d6"
+}
