@@ -1,0 +1,649 @@
+{
+  "candidate_sha256": "e359644e8cd8f9c9c1f7183b659cac8fa30e9299c628981fe06a380f0a4a8d7d",
+  "parent_sha256": "b515a48d628701217100c1ece348d197a8a6a15eb9a7e5419d5ed8e051076955",
+  "stock_sha256": "5b029de75fa10ed00e547ef2c5d9df9691e8e5d8b9f2622fee62bc4972c7ae67",
+  "clean_sha256": "0c1ff61d437a657451566d827f42aafc5fc4cd5835aeee5f638555ffcefaecd2",
+  "historical_donor_sha256": "c9ae1b1222ddd1516160912cdd6d28dcd65ac17e4dc806d1c51f05feb10c0b9c",
+  "historical_donor_verdict": "D74 STATIC_QA_PASS_PENDING_INGAME, no runtime promotion",
+  "package_sha256": "4edd0df06c3d4fea57019619cb9e1fc436116b623b6d38521695bd920f9608b4",
+  "native_dimensions": [
+    4096,
+    2048
+  ],
+  "actual_other_uv_unchanged": 102,
+  "outside_owner_changed_px": 0,
+  "total_changed_px": 388038,
+  "xor_runs": 18070,
+  "exact_delta_forward_reverse": true,
+  "visual_review": "All 22 native before/clean/after reviewed. 19 exact donor lettering retained. Native 602 soundtrack English S, 635 rival stray triangle removed, 668 mirrored drift replaced with readable Korean. Prior total time large spacing retained.",
+  "physical_pass": 22,
+  "registered_current_unique_scope_pass": 22,
+  "lifetime_count_delta": 0,
+  "registered_exact_broad_crop_match_count": 23,
+  "registered_crop_checks": [
+    {
+      "id": "Q051_bf44216163755c6f",
+      "bbox": [
+        2286,
+        429,
+        3593,
+        721
+      ],
+      "registered": "5fee580bd0ca8dcc8d759b74f7de61ad6910bc0dce5570d09ebb23b5e1fbb058",
+      "actual_png": "5fee580bd0ca8dcc8d759b74f7de61ad6910bc0dce5570d09ebb23b5e1fbb058",
+      "match": true
+    },
+    {
+      "id": "Q051_f3f412964382b8cf",
+      "bbox": [
+        2204,
+        465,
+        2608,
+        675
+      ],
+      "registered": "885b8ba560410a895c80041b1483c5cc1fb0de1389d5c152ea6a5cfb06647b79",
+      "actual_png": "885b8ba560410a895c80041b1483c5cc1fb0de1389d5c152ea6a5cfb06647b79",
+      "match": true
+    },
+    {
+      "id": "Q051_cf1eb0f81ca6763c",
+      "bbox": [
+        1797,
+        361,
+        3165,
+        628
+      ],
+      "registered": "edae69bd3e238b52db1fb24183889823f4f118a2b3cce1d1c1ffb19ef792cad1",
+      "actual_png": "edae69bd3e238b52db1fb24183889823f4f118a2b3cce1d1c1ffb19ef792cad1",
+      "match": true
+    },
+    {
+      "id": "Q051_9f750bfb7dc3f4ac",
+      "bbox": [
+        0,
+        531,
+        651,
+        806
+      ],
+      "registered": "323df0bb754704404df9536f4c623e97bd94ab2eb558c07a058deb7d41df73af",
+      "actual_png": "323df0bb754704404df9536f4c623e97bd94ab2eb558c07a058deb7d41df73af",
+      "match": true
+    },
+    {
+      "id": "Q051_b1b43c6f0f1307b5",
+      "bbox": [
+        644,
+        308,
+        2115,
+        668
+      ],
+      "registered": "e5b6c7db609afa6824a706e16631c0316a6b0fe597487d4f83611d286892df3f",
+      "actual_png": "e5b6c7db609afa6824a706e16631c0316a6b0fe597487d4f83611d286892df3f",
+      "match": true
+    },
+    {
+      "id": "Q051_e7b2239e5e609ef0",
+      "bbox": [
+        2198,
+        240,
+        2800,
+        309
+      ],
+      "registered": "4c6d18cbcfcc18ab096cd8d6368fc654a13b5bb7572583553c4f19331471270c",
+      "actual_png": "4c6d18cbcfcc18ab096cd8d6368fc654a13b5bb7572583553c4f19331471270c",
+      "match": true
+    },
+    {
+      "id": "Q051_d101fcb97f3d640e",
+      "bbox": [
+        0,
+        174,
+        661,
+        248
+      ],
+      "registered": "cde56e7820de78e4649d49654aa07e5c63bd5c02a5944f14308c3310ac7402fb",
+      "actual_png": "cde56e7820de78e4649d49654aa07e5c63bd5c02a5944f14308c3310ac7402fb",
+      "match": true
+    },
+    {
+      "id": "Q051_80bcc9147dafefa0",
+      "bbox": [
+        1663,
+        1163,
+        1978,
+        1315
+      ],
+      "registered": "14eee488b2fda6b1e58ec747cd2d1e0f69f6dcb7d14c0c833e87bde2fd0d2ec7",
+      "actual_png": "14eee488b2fda6b1e58ec747cd2d1e0f69f6dcb7d14c0c833e87bde2fd0d2ec7",
+      "match": true
+    },
+    {
+      "id": "Q051_600f745bebc803a5",
+      "bbox": [
+        2210,
+        305,
+        2910,
+        383
+      ],
+      "registered": "abe3ee4ecf7a6be60ec7ed368ad2f0e96027a626c303d2691c4a488a3a6d496e",
+      "actual_png": "abe3ee4ecf7a6be60ec7ed368ad2f0e96027a626c303d2691c4a488a3a6d496e",
+      "match": true
+    },
+    {
+      "id": "Q051_7c2e96e66b11229c",
+      "bbox": [
+        3316,
+        186,
+        3586,
+        244
+      ],
+      "registered": "5cd41253fbdb26dfee166b3b6a787234d79dc610e389cf222042427c5826d3b7",
+      "actual_png": "5cd41253fbdb26dfee166b3b6a787234d79dc610e389cf222042427c5826d3b7",
+      "match": true
+    },
+    {
+      "id": "Q051_dcb17b73f904a244",
+      "bbox": [
+        1088,
+        305,
+        1661,
+        387
+      ],
+      "registered": "97410f6c230fcf6b8b62698777dea3568f7a7a0daef9fd43f65af441921e630a",
+      "actual_png": "97410f6c230fcf6b8b62698777dea3568f7a7a0daef9fd43f65af441921e630a",
+      "match": true
+    },
+    {
+      "id": "Q051_1381fab4eb86867c",
+      "bbox": [
+        14,
+        604,
+        494,
+        731
+      ],
+      "registered": "8e1578a65adda92b826cc97dee1617fdaa3130ade123bfa1f340491c1c4e4a89",
+      "actual_png": "8e1578a65adda92b826cc97dee1617fdaa3130ade123bfa1f340491c1c4e4a89",
+      "match": true
+    },
+    {
+      "id": "Q051_a12debc77e462078",
+      "bbox": [
+        0,
+        208,
+        854,
+        472
+      ],
+      "registered": "26620023f51b9894a340a644303f246a28a8adffbe02b137233f53fe1b9f3cf7",
+      "actual_png": "26620023f51b9894a340a644303f246a28a8adffbe02b137233f53fe1b9f3cf7",
+      "match": true
+    },
+    {
+      "id": "Q051_4f4aac3336cde097",
+      "bbox": [
+        2345,
+        276,
+        3213,
+        568
+      ],
+      "registered": "b85b5c4abd4f3b98bfc9b67219e72b45fe7d2b71d5168aa374a01c448aace7cd",
+      "actual_png": "b85b5c4abd4f3b98bfc9b67219e72b45fe7d2b71d5168aa374a01c448aace7cd",
+      "match": true
+    },
+    {
+      "id": "Q051_416002fd46b637ab",
+      "bbox": [
+        0,
+        332,
+        506,
+        638
+      ],
+      "registered": "beff90b12e21b3da15aca71cb3e6347287be384836bdaf4c6c0b6710f470fe8b",
+      "actual_png": "beff90b12e21b3da15aca71cb3e6347287be384836bdaf4c6c0b6710f470fe8b",
+      "match": true
+    },
+    {
+      "id": "Q051_0d236d0d79a87905",
+      "bbox": [
+        495,
+        317,
+        2155,
+        691
+      ],
+      "registered": "26f64faeceb1ec47836cf3b41e50a0317f341b249120caff7d2f2fa31fed5c86",
+      "actual_png": "26f64faeceb1ec47836cf3b41e50a0317f341b249120caff7d2f2fa31fed5c86",
+      "match": true
+    },
+    {
+      "id": "Q051_d182ab06baaed210",
+      "bbox": [
+        869,
+        0,
+        1757,
+        247
+      ],
+      "registered": "793689572ef0e3cd77357bec0b6eaf8f311763c4f8c9fd7d494031f71f3862f0",
+      "actual_png": "793689572ef0e3cd77357bec0b6eaf8f311763c4f8c9fd7d494031f71f3862f0",
+      "match": true
+    },
+    {
+      "id": "Q051_f4fd8c0c51f8f567",
+      "bbox": [
+        944,
+        143,
+        1817,
+        393
+      ],
+      "registered": "e11283a02f6befdbd7356037907067143064792d2215824b1bfbd3483e80c356",
+      "actual_png": "e11283a02f6befdbd7356037907067143064792d2215824b1bfbd3483e80c356",
+      "match": true
+    },
+    {
+      "id": "Q051_8cdb9d244cd8d757",
+      "bbox": [
+        3036,
+        0,
+        3726,
+        209
+      ],
+      "registered": "cbe2999f360b4a8d942fb48cda380f398bd55da5c45c5adcc2ebde337a91586b",
+      "actual_png": "cbe2999f360b4a8d942fb48cda380f398bd55da5c45c5adcc2ebde337a91586b",
+      "match": true
+    },
+    {
+      "id": "Q051_9953bbddf2606524",
+      "bbox": [
+        3050,
+        48,
+        3696,
+        255
+      ],
+      "registered": "1acdba3ca28d55eba0421ada86eda51fdad7f1d78a0a5f77cc77c2d3292cd3c7",
+      "actual_png": "1acdba3ca28d55eba0421ada86eda51fdad7f1d78a0a5f77cc77c2d3292cd3c7",
+      "match": true
+    },
+    {
+      "id": "Q051_17cc55180a097d10",
+      "bbox": [
+        1935,
+        0,
+        3050,
+        205
+      ],
+      "registered": "f874d846167c5f5c4eb542bed76e36175d983873dcec1a2df52bd05aa8bcfe05",
+      "actual_png": "f874d846167c5f5c4eb542bed76e36175d983873dcec1a2df52bd05aa8bcfe05",
+      "match": true
+    },
+    {
+      "id": "Q051_e50f972c9ab405c8",
+      "bbox": [
+        0,
+        382,
+        1021,
+        773
+      ],
+      "registered": "b5b1a3dec010e7c12c1d15c99f6149d214b69ae849b9ba4d1b981736a0437029",
+      "actual_png": "b5b1a3dec010e7c12c1d15c99f6149d214b69ae849b9ba4d1b981736a0437029",
+      "match": true
+    },
+    {
+      "id": "Q051_4a8f479dbea83acf",
+      "bbox": [
+        0,
+        35,
+        722,
+        268
+      ],
+      "registered": "e29ac413f761c53b93cfd3975fd6fa64477e32ce0c16dd8651c54cf8687c5512",
+      "actual_png": "e29ac413f761c53b93cfd3975fd6fa64477e32ce0c16dd8651c54cf8687c5512",
+      "match": true
+    },
+    {
+      "id": "Q051_ee6887dd454add11",
+      "bbox": [
+        3002,
+        1404,
+        3512,
+        1560
+      ],
+      "registered": "",
+      "match": null
+    }
+  ],
+  "runtime": "UNTESTED",
+  "proof": [
+    {
+      "sprite": 575,
+      "registry": "Q051_a12debc77e462078",
+      "source": "ENTER ACCOUNT NAME:",
+      "korean": "계정 이름 입력:",
+      "owner": [
+        0,
+        312,
+        1120,
+        376
+      ],
+      "changed_px": 13068,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 578,
+      "registry": "Q051_4a8f479dbea83acf",
+      "source": "ACCOUNT PASSWORD:",
+      "korean": "계정 비밀번호:",
+      "owner": [
+        0,
+        120,
+        1100,
+        184
+      ],
+      "changed_px": 12646,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 577,
+      "registry": "Q051_d101fcb97f3d640e",
+      "source": "CURSING OR LEWDNESS",
+      "korean": "욕설 또는 음란 표현",
+      "owner": [
+        0,
+        184,
+        1116,
+        248
+      ],
+      "changed_px": 13242,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 618,
+      "registry": "Q051_f4fd8c0c51f8f567",
+      "source": "OFFENSIVE MESSAGE",
+      "korean": "모욕적 메시지",
+      "owner": [
+        1116,
+        248,
+        2232,
+        312
+      ],
+      "changed_px": 11963,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 619,
+      "registry": "Q051_e7b2239e5e609ef0",
+      "source": "GOOD ATTITUDE",
+      "korean": "좋은 태도",
+      "owner": [
+        2232,
+        248,
+        3348,
+        312
+      ],
+      "changed_px": 8628,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 624,
+      "registry": "Q051_dcb17b73f904a244",
+      "source": "GREAT SESSION",
+      "korean": "즐거운 경기",
+      "owner": [
+        1120,
+        312,
+        2236,
+        376
+      ],
+      "changed_px": 9001,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 625,
+      "registry": "Q051_600f745bebc803a5",
+      "source": "THREATS OR HARASSMENT",
+      "korean": "협박 또는 괴롭힘",
+      "owner": [
+        2236,
+        312,
+        3352,
+        376
+      ],
+      "changed_px": 15037,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 613,
+      "registry": "Q051_7c2e96e66b11229c",
+      "source": "LOGIN:",
+      "korean": "로그인:",
+      "owner": [
+        3348,
+        184,
+        3916,
+        248
+      ],
+      "changed_px": 4075,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 600,
+      "registry": "Q051_d182ab06baaed210",
+      "source": "EXIT OUTRUN PLUS",
+      "korean": "아웃런 플러스 종료",
+      "owner": [
+        1060,
+        56,
+        2120,
+        120
+      ],
+      "changed_px": 11034,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 601,
+      "registry": "Q051_17cc55180a097d10",
+      "source": "REGISTER NEW ACCOUNT",
+      "korean": "새 계정 등록",
+      "owner": [
+        2120,
+        56,
+        3180,
+        120
+      ],
+      "changed_px": 13926,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 602,
+      "registry": "Q051_8cdb9d244cd8d757",
+      "source": "SOUNDTRACK",
+      "korean": "사운드트랙",
+      "owner": [
+        3180,
+        56,
+        3844,
+        120
+      ],
+      "changed_px": 7627,
+      "clean_alpha_zero": true,
+      "exact_donor_corrected_pixels": 249
+    },
+    {
+      "sprite": 606,
+      "registry": "Q051_9953bbddf2606524",
+      "source": "LOAD / SAVE",
+      "korean": "불러오기 / 저장",
+      "owner": [
+        3248,
+        120,
+        3912,
+        184
+      ],
+      "changed_px": 7057,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 627,
+      "registry": "Q051_4f4aac3336cde097",
+      "source": "DELETE ACCOUNT",
+      "korean": "계정 삭제",
+      "owner": [
+        2560,
+        380,
+        3736,
+        444
+      ],
+      "changed_px": 9360,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 636,
+      "registry": "Q051_bf44216163755c6f",
+      "source": "REGISTER NEW ACCOUNT",
+      "korean": "새 계정 등록",
+      "owner": [
+        2480,
+        532,
+        3952,
+        616
+      ],
+      "changed_px": 30824,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 572,
+      "registry": "Q051_e50f972c9ab405c8",
+      "source": "DELETE ACCOUNT",
+      "korean": "계정 삭제",
+      "owner": [
+        0,
+        528,
+        1312,
+        616
+      ],
+      "changed_px": 21592,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 573,
+      "registry": "Q051_416002fd46b637ab",
+      "source": "SIGN IN",
+      "korean": "로그인",
+      "owner": [
+        0,
+        444,
+        780,
+        528
+      ],
+      "changed_px": 9505,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 629,
+      "registry": "Q051_b1b43c6f0f1307b5",
+      "source": "ENTER XBOX PASSCODE",
+      "korean": "XBOX 패스코드 입력",
+      "owner": [
+        900,
+        452,
+        1888,
+        528
+      ],
+      "changed_px": 33806,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 630,
+      "registry": "Q051_cf1eb0f81ca6763c",
+      "source": "Brake pedal + Shift : Player Only Mode Entry",
+      "korean": "브레이크 페달 + 시프트: 플레이어 전용 모드 진입",
+      "owner": [
+        1888,
+        456,
+        3080,
+        528
+      ],
+      "changed_px": 49070,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 635,
+      "registry": "Q051_f3f412964382b8cf",
+      "source": "Rival",
+      "korean": "라이벌",
+      "owner": [
+        2280,
+        528,
+        2480,
+        616
+      ],
+      "changed_px": 5943,
+      "clean_alpha_zero": true,
+      "exact_donor_corrected_pixels": 19
+    },
+    {
+      "sprite": 668,
+      "registry": "Q051_80bcc9147dafefa0",
+      "source": "Drift!",
+      "korean": "드리프트!",
+      "owner": [
+        1456,
+        1144,
+        2184,
+        1312
+      ],
+      "changed_px": 14301,
+      "clean_alpha_zero": true,
+      "mirrored_donor_replaced": true
+    },
+    {
+      "sprite": 682,
+      "registry": "Q051_ee6887dd454add11",
+      "source": "Don't lose your girlfriend!",
+      "korean": "여자친구를\n놓치지 마세요!",
+      "owner": [
+        2896,
+        1400,
+        3624,
+        1568
+      ],
+      "changed_px": 60269,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    },
+    {
+      "sprite": 571,
+      "registry": "Q051_1381fab4eb86867c",
+      "source": "Total Time",
+      "korean": "총 시간",
+      "owner": [
+        0,
+        616,
+        504,
+        720
+      ],
+      "changed_px": 26064,
+      "clean_alpha_zero": true,
+      "exact_visible_donor": true
+    }
+  ],
+  "independent_c1_sha256": "168e47cac60394205bbdceb25aee5d19924f2196093d9bbbddbc2e8e5162a539",
+  "target": "textures/load/spr_sprani_etc_cvt_Exst/FF2462BB_1024x512.dds",
+  "source_and_donor_owner_zip_sha256": "4f458d2605330a7152bf7ef440b28e8c27a7460b3f80791801e771e206d3f81d",
+  "historical": "D74 static QA PASS pending gameplay, actual source donor recovered from authorized local backup. 19 exact visible donors reused, three material corrections. 22 current registered native placements, no historical lifetime credit. Metadata only, private assets retained."
+}
