@@ -1,0 +1,55 @@
+{
+  "status": "PASS_FOLLOWON_EXACT_27_COMBINED_UNTESTED",
+  "zip_sha256": "0813d8c94a42c1a23d585b705f8a21b613b9f66f12b665762b3efb024a30a692",
+  "manifest_sha256": "146a55b52413305f75c9ac66b6932588ec7280c57284e99b7626cb90f05ab594",
+  "all_53_deltas_decompressed_size_hash_header_exact": true,
+  "prior_44_route_bytes_and_metadata_equal": true,
+  "profiles_targets_no_duplicate": true,
+  "current_physical_scopes": 318,
+  "new_36_scopes_7_dds": true,
+  "actual_independent_forward_reverse": 14,
+  "actual_followon_checks": [
+    {
+      "id": "Q101",
+      "input": "ad5537f4ad102609726244dfe208a3c78e0465f4d0b02052b91de3570795db2b",
+      "output": "f3855ff9b6ff8f87fbefa6aabdf027278f1a84de41ea2abc2ed5f3e6dc8040aa"
+    },
+    {
+      "id": "Q111",
+      "input": "ea845747b8013560992d0df3f9d8698211aafa054c94f6ea8ce88bda35fbb903",
+      "output": "e43f6d75e1d382c34cda03291cd6c51d48b8dba6f81bb8dc17fe64b240b1fc60"
+    },
+    {
+      "id": "Q049",
+      "input": "e068dba7cb4472ea5b2742bd37ecdea1639b60beceee4f11d19e6bb6fe150a59",
+      "output": "d1618be7c885e6c6faca147cae95f70a6b99175a5cb9cbeff5c19f6547bf6530"
+    },
+    {
+      "id": "Q043-PlayStation",
+      "input": "03aa707b7ba275c2b80008aa44ac485dd26e5656e8156768990ca382b5ac5352",
+      "output": "808a5cc2ab4b96ba34f5857b9c65957de20ea0134e771ac13086071d636e2a77"
+    },
+    {
+      "id": "Q043-Switch",
+      "input": "0b5e4052c7a43f17e24d4089b4b92e403dc7be489fb5e9e1a80d8f613f65f3a5",
+      "output": "bee326f6e39932191abb83b9b016888d40f9fa7b884e750faa0b479fb1fd6ce4"
+    },
+    {
+      "id": "Q043-Xbox",
+      "input": "6d67e898a7a18f1a96e98be01c77a7d96cb7e2f35feca42e8ac5b0d25936173a",
+      "output": "23eed4161f99ef14f527095741aa2dfa6747cab65777490e1608a911acd419bd"
+    },
+    {
+      "id": "Q054-Keyboard",
+      "input": "49bbc41ccd820df42f1f8338f9ea85e3c43a4986ec04630a50963c55dc1b4eb0",
+      "output": "d79658d108722c8abf6fd980ff26d167f5c7377d0f9bf1fde7ab555bba1195e9"
+    }
+  ],
+  "full_27": "NOT_RUN_PRIOR_FIXTURES_UNAVAILABLE",
+  "runtime": "UNTESTED",
+  "kit_library_id": "libfile_e4469b887ed08191b7fb027f35d46e0e",
+  "c1_library_id": "libfile_d0936eea006481919d872eec69f05d32",
+  "c1_sha256": "545d6fcdab9d3a0598d9361d0609aa19e540393382ce28456ccae16b832b3a67",
+  "current_unique_registered_scope_count": 141,
+  "historical_lower_bound": 408
+}
