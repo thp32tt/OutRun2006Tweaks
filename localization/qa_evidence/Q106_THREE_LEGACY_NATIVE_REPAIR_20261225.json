@@ -1,0 +1,55 @@
+{
+  "status": "PASS_NATIVE_C1_RUNTIME_UNTESTED",
+  "candidate": "17cd6c487ebb26a735055dce826621c8b2d9fd24f0b9fc25af55e84ffabc8887",
+  "routes": {
+    "stock": {
+      "input_SHA256": "4e486f35ca8982266f7f52e4d45aca20a12a2a4fe2a62fee9083db72c7454f9b",
+      "output_SHA256": "17cd6c487ebb26a735055dce826621c8b2d9fd24f0b9fc25af55e84ffabc8887",
+      "delta_SHA256": "ef3d85377a165624f0e18159fcfe5fa1aa6f62cd2270f1fc3d9bc578dd3b0bc8"
+    },
+    "intermediate": {
+      "input_SHA256": "095c0928ae05bbb16d7bb9ce15bf344455744c5584a1da106c13d124c17738ee",
+      "output_SHA256": "17cd6c487ebb26a735055dce826621c8b2d9fd24f0b9fc25af55e84ffabc8887",
+      "delta_SHA256": "b2f636570994c05b8366efb3c3e26ba10700454fcd49336df3ad95eaa46cbbd3"
+    },
+    "parent": {
+      "input_SHA256": "22c79da25782b39910f141f181fa0c4834f023ebeac566fea2affe87f782e9e6",
+      "output_SHA256": "17cd6c487ebb26a735055dce826621c8b2d9fd24f0b9fc25af55e84ffabc8887",
+      "delta_SHA256": "3935265daf5dc21d2e90ef5f975662a58c227879dd3eae257932a4fe46de0910"
+    }
+  },
+  "records": [
+    {
+      "owner": 340,
+      "changed": 20408,
+      "source_exact": true,
+      "visual": "PASS_DARK_LIGHT"
+    },
+    {
+      "owner": 343,
+      "changed": 35619,
+      "source_exact": true,
+      "visual": "PASS_DARK_LIGHT"
+    },
+    {
+      "owner": 345,
+      "changed": 11355,
+      "source_exact": true,
+      "visual": "PASS_DARK_LIGHT"
+    }
+  ],
+  "other_28_exact": true,
+  "changed_pixels": 67382,
+  "visual": "Root viewed all six native dark/light comparisons: prior clipped black donor corrected, source-style text, shifted expert donor safe and music foreign fragments removed, no clipping or ghost.",
+  "physical": 3,
+  "registered": 2,
+  "strict_increment": 0,
+  "producer_library_id": "libfile_553c732512c4819195250c546594e83d",
+  "producer_sha256": "894c6bba80c3502fd7caae8614655bbf3862f06293a94bd94de5673d9fc72a26",
+  "c1_library_id": "libfile_a328aa349f0881918f1941a9c18551b4",
+  "c1_sha256": "919a38270904a89fe627f261752e7349da55da9d542214e466da7ab77633d437",
+  "current_physical_scope_count": 330,
+  "current_unique_registered_scope_count": 148,
+  "historical_lower_bound": 408,
+  "runtime": "UNTESTED"
+}
