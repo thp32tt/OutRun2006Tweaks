@@ -158,12 +158,36 @@ struct VertexSite {
     unsigned node,count;
     std::uint64_t start;
 };
+// A few actual static AC meshes use a large constant UV coordinate on
+// a duplicated vertex island. Wrapped samplers make an integer translation
+// of the entire primitive invariant, including derivatives. Verify that
+// all triangles touching that coordinate have *identical* values before
+// admitting it; do not individually wrap varying coordinates.
+inline bool ConstantWrappedUv(const std::uint8_t* vb,const std::uint8_t* ib,
+                              unsigned n,unsigned count,unsigned axis) {
+    std::vector<std::uint8_t> referenced(n,0);
+    for(unsigned i=0;i<count;i+=3) {
+        const auto a=U16(ib+i*2u),b=U16(ib+(i+1)*2u),c=U16(ib+(i+2)*2u);
+        const auto x=F32(vb+a*44u+axis*4u),y=F32(vb+b*44u+axis*4u),z=F32(vb+c*44u+axis*4u);
+        if(std::abs(x)>10000.f || std::abs(y)>10000.f || std::abs(z)>10000.f) {
+            if(!std::isfinite(x) || x!=y || x!=z || std::abs(x)>65536.f)return false;
+            referenced[a]=referenced[b]=referenced[c]=1;
+        }
+    }
+    for(unsigned i=0;i<n;++i) {
+        const auto x=F32(vb+i*44u+axis*4u);
+        if(!std::isfinite(x) || (std::abs(x)>10000.f && !referenced[i]))return false;
+    }
+    return true;
+}
 inline Vertex Place(const std::uint8_t* raw,const Matrix& world,const float* normal,
-                    const VertexSite& site,unsigned index) {
+                    const VertexSite& site,unsigned index,bool wrapU=false,bool wrapV=false) {
     float v[8]{};
     for(unsigned i=0;i<8;++i) {
         v[i]=F32(raw+i*4u);
         const bool finite=std::isfinite(v[i]);
+        if(finite && std::abs(v[i])>10000.f && ((i==6 && wrapU)||(i==7 && wrapV)))
+            v[i]=v[i]-std::floor(v[i]);
         if(!finite || std::abs(v[i])>10000.f) {
             // Deliberately numeric: the runtime's 96-character reason filter
             // rejects paths/long strings. No mesh names or local file paths.
@@ -362,7 +386,7 @@ inline bool HasWindowAlpha(const Texture& t) noexcept {
 struct Material {
     std::string diffuse,normal,maps,detail;
     AcMaterial::Params params;
-    bool stockMirrorSurface=false;
+    bool stockMirrorSurface=false,blackWindscreenTrim=false;
     bool window=false,alpha=false,broken=false,multiMap=false,alphaTested=false,blended=false;
 };
 // A rejected model can be untrusted: keep its filename useful in one log line.
@@ -435,6 +459,34 @@ inline bool StockMirrorGlass(const Material& m,const std::string& name,bool tran
     double diagonal2=0;
     for(unsigned j=0;j<3;++j){const double d=bounds.high[j]-bounds.low[j];diagonal2+=d*d;}
     return mirror && diagonal2<=.60*.60;
+}
+
+// Authored F50 black windshield trim is a separate opaque reflective
+// border around, not a substitute for, the true blended glass. Name alone
+// is insufficient. Constrain it to the authored material, flags, diffuse
+// map, and sparse projected geometry. The true glass is still required.
+inline bool OpaqueWindscreenTrim(const Material& m,const std::string& name,bool transparent,
+                                 const Mesh& mesh,const IndexedMeshBounds& bounds) {
+    if(!m.blackWindscreenTrim || m.alpha || transparent || m.diffuse!="black.dds" ||
+       !m.normal.empty() || !m.detail.empty() || !m.maps.empty() ||
+       (name!="windscreen_int_black_gls" && name!="windscreen_ext_black_gls"))return false;
+    unsigned a=0,b=1;
+    double rectangle=0.;
+    for(unsigned i=0;i<3;++i)for(unsigned j=i+1;j<3;++j){
+        const double area=double(bounds.high[i]-bounds.low[i])*(bounds.high[j]-bounds.low[j]);
+        if(area>rectangle){rectangle=area;a=i;b=j;}
+    }
+    if(rectangle<.05 || rectangle>8.)return false;
+    double area=0.;
+    for(std::size_t k=0;k<mesh.indices.size();k+=3){
+        const auto p=mesh.vertices[mesh.indices[k]],q=mesh.vertices[mesh.indices[k+1]],
+                   r=mesh.vertices[mesh.indices[k+2]];
+        const float x[]{p.x,p.y,p.z},y[]{q.x,q.y,q.z},z[]{r.x,r.y,r.z};
+        area+=.5*std::abs((double(y[a])-x[a])*(double(z[b])-x[b])-
+                          (double(y[b])-x[b])*(double(z[a])-x[a]));
+        if(area>.25*rectangle)return false;
+    }
+    return area>0.;
 }
 
 // The existing FFP pass uses both sides and texture alpha directly; a
@@ -641,6 +693,7 @@ class Parser {
             const auto name=r.token(),shader=r.token();
             mat.window=shader=="kswindscreen" || WindowName(name);
             mat.stockMirrorSurface=name=="global_specchio" && shader=="ksperpixelreflection";
+            mat.blackWindscreenTrim=name=="black_gls" && shader=="ksperpixelreflection";
             mat.broken=shader=="ksbrokenglass";
             mat.multiMap=shader.rfind("ksperpixelmultimap",0)==0;
             const auto blend=r.byte();
@@ -771,7 +824,18 @@ class Parser {
         Mesh m;
         m.vertices.reserve(n);
         const VertexSite site{nodes,n,vertexOffset};
-        for(unsigned i=0;i<n;++i)m.vertices.push_back(Place(vb+i*44u,world,normal,site,i));
+        // The managed material shader samples all ordinary maps with WRAP.
+        // Scaled detail UVs may not share that period: do not repair them.
+        bool wrapU=false,wrapV=false;
+        if(overrides && (!mat.params.useDetail || mat.detail.empty())) {
+            for(unsigned i=0;i<n && !(wrapU&&wrapV);++i) {
+                if(std::abs(F32(vb+i*44u+24u))>10000.f)wrapU=true;
+                if(std::abs(F32(vb+i*44u+28u))>10000.f)wrapV=true;
+            }
+            if(wrapU)wrapU=ConstantWrappedUv(vb,ib,n,count,6);
+            if(wrapV)wrapV=ConstantWrappedUv(vb,ib,n,count,7);
+        }
+        for(unsigned i=0;i<n;++i)m.vertices.push_back(Place(vb+i*44u,world,normal,site,i,wrapU,wrapV));
         m.indices.resize(count);
         for(unsigned i=0;i<count;++i)m.indices[i]=U16(ib+2u*i);
         if(Mirrored(world))
@@ -783,7 +847,8 @@ class Parser {
         floorY=(std::min)(floorY,bounds.low[1]);
         const bool candidateGlass=mat.window || WindowName(name);
         const bool mirror=overrides && StockMirrorGlass(mat,name,transparent,bounds);
-        const bool glass=candidateGlass && !mirror;
+        const bool trim=overrides && OpaqueWindscreenTrim(mat,name,transparent,m,bounds);
+        const bool glass=candidateGlass && !mirror && !trim;
         // Approximate other alpha/cutout surfaces with the sorted blended
         // pass. Decals cannot on their own satisfy the window requirement.
         const bool blended=glass || (overrides?mat.blended:mat.alpha) || transparent;
@@ -793,7 +858,7 @@ class Parser {
             Check(!glass,"KN5_GAUGE_WINDOW_SURFACE");
             gauges->bind(owner,model);
         }
-        const bool bodyCandidate=!blended && !mirror && owner<0;
+        const bool bodyCandidate=!blended && !mirror && !trim && owner<0;
         hasOpaque|=bodyCandidate;
         hasExterior|=bodyCandidate && !cabin && !clipped;
         hasWindow|=glass;

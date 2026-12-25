@@ -731,6 +731,61 @@ int main() {
             set(src.b,fieldAt,previous);
         }
     }
+    // Large constant UV in an isolated triangle is lossless when all
+    // ordinary maps wrap and no scaled detail texture is sampled.
+    {
+        VisualFixture f;
+        set(f.b,f.root+12,7);
+        const auto tri=triangle(f.b,"ConstantWrapped",2); // diffuse-only badge
+        const Kn5DataFiles files{{"analog_instruments.ini",f.analog}};
+        Model clean,adjusted;
+        CHECK(ParseExternalKn5Visual(f.b.data(),f.b.size(),clean,why,files));
+        for(unsigned i=0;i<3;++i) set(f.b,tri.vertices+i*44u+28,0x47434DC5u);
+        CHECK(ParseExternalKn5Visual(f.b.data(),f.b.size(),adjusted,why,files));
+        CHECK(adjusted.meshes.size()==clean.meshes.size());
+        const auto& actual=adjusted.meshes.back();
+        const auto& expected=clean.meshes.back();
+        CHECK(actual.indices==expected.indices);
+        CHECK(actual.vertices.size()==3);
+        for(unsigned i=0;i<3;++i) {
+            auto v=actual.vertices[i];CHECK(v.v==.76953125f);
+            v.v=expected.vertices[i].v;
+            CHECK(!std::memcmp(&v,&expected.vertices[i],sizeof(Vertex)));
+        }
+        set(f.b,tri.vertices+28,0x47434DC4u); // varying UV is not a constant seam
+        CHECK(!ParseExternalKn5Visual(f.b.data(),f.b.size(),adjusted,why,files));
+        CHECK(why.find("KN5_VERTEX_RANGE_V_MAG")==0);
+        for(unsigned i=0;i<3;++i) set(f.b,tri.vertices+i*44u+28,0x47800001u); // above hard cap
+        CHECK(!ParseExternalKn5Visual(f.b.data(),f.b.size(),adjusted,why,files));
+        CHECK(why.find("KN5_VERTEX_RANGE_V_MAG")==0);
+        for(unsigned i=0;i<3;++i) set(f.b,tri.vertices+i*44u+28,0xc7434dc5u);
+        CHECK(ParseExternalKn5Visual(f.b.data(),f.b.size(),adjusted,why,files));
+        for(const auto& v:adjusted.meshes.back().vertices) CHECK(v.v==.23046875f);
+    }
+    // Name alone cannot waive real windscreen alpha requirements. Only
+    // corroborated opaque authored sparse trim is eligible and wide
+    // opaque panes or transparent versions never receive this exception.
+    {
+        Kn5Detail::Material mat;mat.blackWindscreenTrim=true;mat.diffuse="black.dds";
+        Mesh strip;
+        strip.vertices={{0,0,0,0,1,0,0,0},{1,0,1,0,1,0,0,1},{.48f,0,.52f,0,1,0,1,0}};
+        strip.indices={0,1,2};
+        IndexedMeshBounds bounds;
+        CHECK(ComputeIndexedMeshBounds(strip,bounds));
+        CHECK(Kn5Detail::OpaqueWindscreenTrim(mat,"windscreen_int_black_gls",false,strip,bounds));
+        CHECK(Kn5Detail::OpaqueWindscreenTrim(mat,"windscreen_ext_black_gls",false,strip,bounds));
+        CHECK(!Kn5Detail::OpaqueWindscreenTrim(mat,"windscreen",false,strip,bounds));
+        CHECK(!Kn5Detail::OpaqueWindscreenTrim(mat,"windscreen_int_black_gls",true,strip,bounds));
+        mat.alpha=true;CHECK(!Kn5Detail::OpaqueWindscreenTrim(mat,"windscreen_int_black_gls",false,strip,bounds));
+        mat.alpha=false;mat.diffuse="glass.dds";
+        CHECK(!Kn5Detail::OpaqueWindscreenTrim(mat,"windscreen_int_black_gls",false,strip,bounds));
+        mat.diffuse="black.dds";mat.blackWindscreenTrim=false;
+        CHECK(!Kn5Detail::OpaqueWindscreenTrim(mat,"windscreen_int_black_gls",false,strip,bounds));
+        mat.blackWindscreenTrim=true;
+        strip.vertices[2].x=0;strip.vertices[2].z=1; // fully opaque half-screen
+        CHECK(ComputeIndexedMeshBounds(strip,bounds));
+        CHECK(!Kn5Detail::OpaqueWindscreenTrim(mat,"windscreen_int_black_gls",false,strip,bounds));
+    }
     CHECK(mirrorChecks(why)==0);
     CHECK(shiftPartChecks(why)==0);
     CHECK(visualChecks(why)==0);
