@@ -1,0 +1,44 @@
+{
+  "candidate": "e43f6d75e1d382c34cda03291cd6c51d48b8dba6f81bb8dc17fe64b240b1fc60",
+  "parent": "a1e1220a7cfe2f3efd3f99397b5dfa835ca03c965a760897cfd084b1e323c3e9",
+  "source": "a8942f076b9c3d8cddd62ba39c84a3b3abea72b2ba19a61a21e9a2bd6f8e8036",
+  "three_exact_source_owner_crops": true,
+  "three_native_visuals_pass": true,
+  "prior_nine_and_other_50_UV_exact": true,
+  "changed_pixels": 26242,
+  "forward_reverse_exact": true,
+  "details": [
+    {
+      "owner": 274,
+      "old_RGB_reconstruction_max": 2,
+      "alpha_exact": true,
+      "changed_pixels": 9399,
+      "registered_broad_expected_blank": true
+    },
+    {
+      "owner": 275,
+      "old_RGB_reconstruction_max": 1,
+      "alpha_exact": true,
+      "changed_pixels": 10202,
+      "registered_broad_expected_blank": true
+    },
+    {
+      "owner": 276,
+      "old_RGB_reconstruction_max": 1,
+      "alpha_exact": true,
+      "changed_pixels": 6641,
+      "registered_broad_expected_blank": true
+    }
+  ],
+  "registered_physical": 3,
+  "current_physical_scope_count": 298,
+  "current_unique_registered_scope_count": 133,
+  "historical_lower_bound": 408,
+  "runtime": "UNTESTED",
+  "producer_library_id": "libfile_357a30ee85108191b762678a9987b439",
+  "producer_sha256": "df0302bcaefecba0ad5a640d08f6af99f108a2cefca42d9cbf107a5b493be8fd",
+  "aggregate_library_id": "libfile_5858ec4cbf6c81918d536450d20211c1",
+  "aggregate_sha256": "d027ee3c7d71c5bb730278a26109ebf746d1ce824472ec18ed3ce9352f4aa934",
+  "c1_library_id": "libfile_52737482fd08819183c90de394598be5",
+  "c1_sha256": "379406422e2a688889fe1f61db9573445c570776b5739c77145849a3210a55e7"
+}
