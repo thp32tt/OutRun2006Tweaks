@@ -685,6 +685,52 @@ int main() {
         CHECK(p.u==0.25f && p.v==0.75f);
         CHECK(BatchExternalOpaqueMeshes(m)==0 && DeduplicateExternalVertices(m)==0);
     }
+
+    // Read through the managed streamed parser twice. An authoring tool can
+    // leave a tangent undefined on a degenerate UV island. Our 32-byte GPU
+    // vertex does not contain a tangent; compare every output vertex/index.
+    {
+        VisualFixture src;
+        set(src.b,src.root+12,7);
+        const auto off=triangle(src.b,"NoPrivateMeshNameInLog",0);
+        const Kn5DataFiles files{{"analog_instruments.ini",src.analog}};
+        Kn5TextureOverride visual{};
+        auto parse=[&](Model& out) {
+            Kn5Detail::Input input{src.b.size(),&src.b,
+                [](void* ctx,std::uint64_t pos,std::uint8_t* out,std::size_t n) {
+                    const auto& bytes=*static_cast<const Bytes*>(ctx);
+                    if(pos>bytes.size() || n>bytes.size()-pos)return false;
+                    std::memcpy(out,bytes.data()+static_cast<std::size_t>(pos),n);
+                    return true;
+                }};
+            return ParseExternalKn5Stream(input,out,why,files,&visual);
+        };
+        Model clean,actual;
+        CHECK(parse(clean));
+        const auto at=off.vertices+44u; // second indexed vertex, not byte zero
+        set(src.b,at+32,0x7fc00001u); // tangent.x: NaN
+        set(src.b,at+36,0x7f800000u); // tangent.y: infinity
+        set(src.b,at+40,0x7f7fffffu); // tangent.z: large finite
+        CHECK(parse(actual));
+        CHECK(actual.meshes.size()==clean.meshes.size() && actual.vertices==clean.vertices);
+        for(std::size_t i=0;i<clean.meshes.size();++i){
+            const auto& a=actual.meshes[i];const auto& b=clean.meshes[i];
+            CHECK(a.indices==b.indices && a.vertices.size()==b.vertices.size());
+            CHECK(!std::memcmp(a.vertices.data(),b.vertices.data(),b.vertices.size()*sizeof(Vertex)));
+        }
+        const std::array<const char*,8> fields{{"PX","PY","PZ","NX","NY","NZ","U","V"}};
+        for(unsigned k=0;k<fields.size();++k)for(unsigned bad:{0x7fc00001u,0x472fc800u}){
+            const auto fieldAt=at+k*4u;
+            const auto previous=U32(src.b.data()+fieldAt);
+            set(src.b,fieldAt,bad);
+            CHECK(!parse(actual) && actual.meshes.size()==clean.meshes.size());
+            CHECK(why.find(std::string("KN5_VERTEX_RANGE_")+fields[k]+
+                  (bad==0x7fc00001u?"_NF_N":"_MAG_N"))==0);
+            CHECK(why.find("_V1of3_O"+std::to_string(fieldAt)+"_B"+std::to_string(bad)+"_S44")!=why.npos);
+            CHECK(why.size()<=96 && why.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")==why.npos);
+            set(src.b,fieldAt,previous);
+        }
+    }
     CHECK(mirrorChecks(why)==0);
     CHECK(shiftPartChecks(why)==0);
     CHECK(visualChecks(why)==0);

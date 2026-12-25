@@ -150,11 +150,28 @@ inline bool Mirrored(const Matrix& m) noexcept {
     const double a=m[0],b=m[1],c=m[2],d=m[4],e=m[5],f=m[6],g=m[8],h=m[9],i=m[10];
     return a*(e*i-f*h)+b*(f*g-d*i)+c*(d*h-e*g)<0;
 }
-inline Vertex Place(const std::uint8_t* raw,const Matrix& world,const float* normal) {
-    float v[11]{};
-    for(unsigned i=0;i<11;++i) {
+// KN5 static vertices occupy 44 bytes: xyz, normal, uv, then tangent.xyz.
+// OR's Vertex retains only the first 32 bytes (lighting derives its tangent
+// basis independently). Consume/validate the entire byte span in mesh(), but
+// do not reject a valid draw for undefined values in unused tangent channels.
+struct VertexSite {
+    unsigned node,count;
+    std::uint64_t start;
+};
+inline Vertex Place(const std::uint8_t* raw,const Matrix& world,const float* normal,
+                    const VertexSite& site,unsigned index) {
+    float v[8]{};
+    for(unsigned i=0;i<8;++i) {
         v[i]=F32(raw+i*4u);
-        Check(std::isfinite(v[i]) && std::abs(v[i])<=10000.f,"KN5_VERTEX_RANGE");
+        const bool finite=std::isfinite(v[i]);
+        if(!finite || std::abs(v[i])>10000.f) {
+            // Deliberately numeric: the runtime's 96-character reason filter
+            // rejects paths/long strings. No mesh names or local file paths.
+            constexpr const char* fields[]={"PX","PY","PZ","NX","NY","NZ","U","V"};
+            throw Rejection{std::string("KN5_VERTEX_RANGE_")+fields[i]+(finite?"_MAG_N":"_NF_N")+
+                std::to_string(site.node)+"_V"+std::to_string(index)+"of"+std::to_string(site.count)+
+                "_O"+std::to_string(site.start+44ull*index+4u*i)+"_B"+std::to_string(U32(raw+i*4u))+"_S44"};
+        }
     }
     float p[3]{};
     double n[3]{};
@@ -753,7 +770,8 @@ class Parser {
         Check(ExternalCarPbrNormalMatrix(world.data(),normal),"KN5_SINGULAR_TRANSFORM");
         Mesh m;
         m.vertices.reserve(n);
-        for(unsigned i=0;i<n;++i)m.vertices.push_back(Place(vb+i*44u,world,normal));
+        const VertexSite site{nodes,n,vertexOffset};
+        for(unsigned i=0;i<n;++i)m.vertices.push_back(Place(vb+i*44u,world,normal,site,i));
         m.indices.resize(count);
         for(unsigned i=0;i<count;++i)m.indices[i]=U16(ib+2u*i);
         if(Mirrored(world))

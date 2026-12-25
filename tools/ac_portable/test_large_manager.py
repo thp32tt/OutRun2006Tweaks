@@ -87,7 +87,7 @@ def win_click():
         finally:
             if p.poll() is None: p.kill()
 
-# Independent pin expectations from QA.json in the four shipped Windows artifacts.
+# Independent pin expectations from QA.json in the shipped Windows artifacts.
 releases=[
     ('c5778e9baee91b6f3ee9a2ce3d649bad86292807',
      '0b51ad215acf62fc13e38d3010c8ec5417f7e407f6ce2ece647d763a2e2c05ff',
@@ -101,6 +101,9 @@ releases=[
     ('036ac7ad7e6cc774165fda480c323a4c53f342dc',
      '16a61d17254e080e29506735b45ef89acb2f0c4fb08437bdf3a6e1ebec3a337a',
      '0d8a4a05232b542e410d0cff4a1eec9ff8af23e00b884fdf00adc45c40166315','rebuilt-036'),
+    ('204d29b303f827a0f50814e93ba20221881eece4',
+     '38c888c1b098854a19f85ae968ef88cd8ddd4a19ab5fe607c8e0e4bca611341a',
+     '20737366c900502bb1b01ccb222b4ba893b242edf9f652a7b88ef1e6365e9d36','receipt-204d'),
 ]
 module=ast.parse((here/'build.py').read_text(encoding='utf-8'))
 history=ast.literal_eval(next(n.value for n in module.body if isinstance(n,ast.Assign)
@@ -293,9 +296,9 @@ class Child {
         print('MANAGER_SHIPPED_MIGRATION_PASS '+label,flush=True)
     # Authentic receipts from either same-commit build must not authorize the
     # other binary pair; fabricated same-SHA mixed receipts must also fail.
-    for sa,pa,_ in variants[2:]:
-        for sb,pb,_ in variants[2:]:
-            if pa==pb: continue
+    for sa,pa,_ in variants:
+        for sb,pb,_ in variants:
+            if sa!=sb or pa==pb: continue
             mixed=(pa[0],pb[1])
             for live,meta in ((pa,receipt(pb,sb)),(mixed,receipt(pa,sa)),(mixed,receipt(mixed,sa))):
                 reset(live,meta)
