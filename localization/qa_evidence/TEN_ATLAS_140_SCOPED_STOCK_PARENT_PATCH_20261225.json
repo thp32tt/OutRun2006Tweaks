@@ -1,0 +1,88 @@
+{
+  "scope": "10 distinct DDS, 140 current C1 physical scopes, current unique registered75, overall conservative historical lower bound 408/954; not full release",
+  "manifest_sha256": "fb5505013fcd41570f7d617bc6ad42862fbf08eaaacebcd37883a02e69ae9317",
+  "apply_sha256": "76986b36bc097f5f830f1806a2cb7f3cfa67d048099d47b412da428f263da7ba",
+  "actual_cli_results": {
+    "stock_forward": 10,
+    "parent_forward": 10,
+    "stock_reverse": 10,
+    "parent_reverse": 10,
+    "source_unchanged": true,
+    "wrong_last_source_rejected_no_output": true,
+    "existing_output_rejected": true
+  },
+  "runtime": "UNTESTED",
+  "actual_logs": {
+    "parent-reverse.log": "e6f6671491a381a342318ad7f838e388cfb659c62438f8cf2c6324020500b90a",
+    "parent-forward.log": "e6f6671491a381a342318ad7f838e388cfb659c62438f8cf2c6324020500b90a",
+    "stock-forward.log": "9820034b5c83deff7dc7353e91f42e47cbcbb6bd2c1b646b7f17f48049718da3",
+    "stock-reverse.log": "9820034b5c83deff7dc7353e91f42e47cbcbb6bd2c1b646b7f17f48049718da3"
+  },
+  "source_assets": [
+    {
+      "id": "Q095",
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+      "candidate_sha256": "014f7acb9eea4e5991bf536f7829a5194cee5f9d1fb7e260439159630e216f94",
+      "current_verified_physical_scopes": 20
+    },
+    {
+      "id": "Q048",
+      "target": "textures/load/spr_sprani_etc_cvt_Exst/B1696633_512x512.dds",
+      "candidate_sha256": "a076aedf7fbd5db91d55ea27c9dbf023d684c7c5eb04648eee4a35ba7ffe1485",
+      "current_verified_physical_scopes": 20
+    },
+    {
+      "id": "Q054",
+      "target": "textures/load/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+      "candidate_sha256": "5a45879c2b8a52a6a0b5d7df03333a1b18b773faafa9900f61012b218862a010",
+      "current_verified_physical_scopes": 5
+    },
+    {
+      "id": "Q061",
+      "target": "textures/load/spr_sprani_game_cvt_Exst/C4A2937B_1024x1024.dds",
+      "candidate_sha256": "e209e35890084fd2b3fe37d729a8307af8f99d3574e974f7bdbca5d3b95d3323",
+      "current_verified_physical_scopes": 1
+    },
+    {
+      "id": "Q121",
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/FD90AA9_1024x1024.dds",
+      "candidate_sha256": "e4315466fdd22245ebd593d498a5f069509cc296de16b58d5e31f33f57adf60e",
+      "current_verified_physical_scopes": 10
+    },
+    {
+      "id": "Q051",
+      "target": "textures/load/spr_sprani_etc_cvt_Exst/FF2462BB_1024x512.dds",
+      "candidate_sha256": "e2e2aca533bba64f1510e703bda41520d64884e8cebaf38241e343fd744634f1",
+      "current_verified_physical_scopes": 36
+    },
+    {
+      "id": "Q205-Common",
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "candidate_sha256": "b64fc2d3f5853243fe2af2cea199fb97295cd94533ab8093d88d9cc9c4f6b1e7",
+      "current_verified_physical_scopes": 15
+    },
+    {
+      "id": "Q205-PlayStation",
+      "target": "textures/load/PlayStation/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "candidate_sha256": "b6e964c2727b1c259bb808d238354a6e8bbf2acd58e27bd8dd38998391590a80",
+      "current_verified_physical_scopes": 11
+    },
+    {
+      "id": "Q205-Switch",
+      "target": "textures/load/Switch/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "candidate_sha256": "edfef62470f9e0c197445163c1dcbd8d15e5b975ed9b1e0df8335a2b0c3920f3",
+      "current_verified_physical_scopes": 11
+    },
+    {
+      "id": "Q205-Xbox",
+      "target": "textures/load/Xbox/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "candidate_sha256": "a737ae1ec7004140d24ac9da99c473ebd6e141b18cb2a930e04d296f67c2f8b3",
+      "current_verified_physical_scopes": 11
+    }
+  ],
+  "library_file_id": "libfile_8a58fa40815c81918d548ccf7766be42",
+  "package_sha256": "96c5320603730b3ec28896dffc832b8947f44d9fe040ddf351f15d6a0ba25802",
+  "package_bytes": 14571126,
+  "verify_sha256": "ce316a9e679de18611ed6c0eee405ce54ef0dd9bd33924c6dea25f76d6ca984a",
+  "last_c1_commit": "507b887a6de859e8c3461b378fbecd8e70d6f542"
+}
