@@ -1,0 +1,31 @@
+{
+  "package_library_id": "libfile_245bf710542881919c1455c7614c9823",
+  "package_sha256": "510ed9e0dcbb03c6cf2359d23be293845a7f6b6ff60cba890a5b344c4e9c2777",
+  "package_size": 25611057,
+  "manifest_sha256": "400c326b777ff3ac0f590f4f865ae7535cc22b9de61046a400c7bf4e8a2a4337",
+  "verify_sha256": "4d842e10a1a3e89fdddfffb5600e77b41fbef7c2c0575e6fdf108f01c97b2e2b",
+  "cli_sha256": "31eb22c4ec7d6d9bdd9c1296e702947fc479890d88713206841b291981f8c723",
+  "physical_current": 282,
+  "registered_current": 120,
+  "historical_954_lower_bound": 408,
+  "prior_11_190_preserved": true,
+  "latest_9_92": true,
+  "stock_only_separate_38": true,
+  "prior_actual_cli_ops": 44,
+  "new_actual_cli_ops": 44,
+  "root_independent_spot_cli_ops": 4,
+  "root_independent_route44_hash_size_header": true,
+  "root_independent_prior22_byte_exact": true,
+  "full_combined_20_run": false,
+  "source_unchanged": true,
+  "runtime": "UNTESTED",
+  "q060_stock_route": "UNSUPPORTED; only exact parent or official CI",
+  "root_checked_final": {
+    "Q050": "af56ce9efd00a82801f808e76bfe71fc28281f0084b14cec8e58c8cb6ba0b044",
+    "Q060": "fa533495ec3674e1306759eb95f811c35914ed5414b88d7625803491cd650b4c"
+  },
+  "root_checked_rollback": {
+    "Q050": "005580b0b856bc774ca66375b257b52266f704a17a55dd12217e92c573745bd4",
+    "Q060": "f6af94627c464f837acba60e36272e7c58e06af711c525ac0a0b8441c5df77e0"
+  }
+}
