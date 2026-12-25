@@ -1,0 +1,156 @@
+{
+  "schema": "outrun.6-atlas.private-exact.1",
+  "current_verified_physical_scopes": 92,
+  "registered_lifetime_increment": 0,
+  "runtime": "UNTESTED",
+  "assets": [
+    {
+      "id": "Q095",
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+      "current_verified_physical_scopes": 20,
+      "candidate_sha256": "014f7acb9eea4e5991bf536f7829a5194cee5f9d1fb7e260439159630e216f94",
+      "routes": {
+        "stock": {
+          "bytes": 67108992,
+          "input_sha256": "7b41a04e2b0736717dd0da4d82f9e18f3aac7c469a5738848c5cfa6bf28e15b5",
+          "output_sha256": "014f7acb9eea4e5991bf536f7829a5194cee5f9d1fb7e260439159630e216f94",
+          "file": "delta/Q095-stock.zlib",
+          "delta_sha256": "8b680650e04ecb748400d1686b0d263e2f4b0de0ebe374f72524cb5e45693d76"
+        },
+        "parent": {
+          "bytes": 67108992,
+          "input_sha256": "0affc56d3465cc4125041bfa8a07096ac429bae750565878120396791e1811a4",
+          "output_sha256": "014f7acb9eea4e5991bf536f7829a5194cee5f9d1fb7e260439159630e216f94",
+          "file": "delta/Q095-parent.zlib",
+          "delta_sha256": "ba82e356eb44b69c6951c2e27bfd3d70a4cd27966a911d1d692142cf0c9fb232"
+        }
+      }
+    },
+    {
+      "id": "Q048",
+      "target": "textures/load/spr_sprani_etc_cvt_Exst/B1696633_512x512.dds",
+      "current_verified_physical_scopes": 20,
+      "candidate_sha256": "a076aedf7fbd5db91d55ea27c9dbf023d684c7c5eb04648eee4a35ba7ffe1485",
+      "routes": {
+        "stock": {
+          "bytes": 16777344,
+          "input_sha256": "3c58bf9587d0454e5bb8733bd35c5b2613b11c7fd52c49a428f0fa5fb4cea12d",
+          "output_sha256": "a076aedf7fbd5db91d55ea27c9dbf023d684c7c5eb04648eee4a35ba7ffe1485",
+          "file": "delta/Q048-stock.zlib",
+          "delta_sha256": "28720aa3cf30b7c4d0515bab4005e50cd98c7db7fb6676c977fd8dfe3018953f"
+        },
+        "parent": {
+          "bytes": 16777344,
+          "input_sha256": "22f5d0fd7147993daa6f6bc4829b4ef42d23eb627a5af1e645a29b12a3902c46",
+          "output_sha256": "a076aedf7fbd5db91d55ea27c9dbf023d684c7c5eb04648eee4a35ba7ffe1485",
+          "file": "delta/Q048-parent.zlib",
+          "delta_sha256": "76447b51b4765bd5b65f63ab0d12c6dfdd0cb47353e853c8967975c6c8958111"
+        }
+      }
+    },
+    {
+      "id": "Q054",
+      "target": "textures/load/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+      "current_verified_physical_scopes": 5,
+      "candidate_sha256": "5a45879c2b8a52a6a0b5d7df03333a1b18b773faafa9900f61012b218862a010",
+      "routes": {
+        "stock": {
+          "bytes": 33554560,
+          "input_sha256": "61c82072fcc44e9e5f4c6f127d2a29b17abecf5cdb536a5609512246d1ab8d15",
+          "output_sha256": "5a45879c2b8a52a6a0b5d7df03333a1b18b773faafa9900f61012b218862a010",
+          "file": "delta/Q054-stock.zlib",
+          "delta_sha256": "c3685fdfddf711a4f4ef5ea5beab27dea3573371706d77b6e8a7e4ab54e7da06"
+        },
+        "parent": {
+          "bytes": 33554560,
+          "input_sha256": "b1a738ebd66ca885d14bec67ff236ed663d5beecf29a803a16c8b122eccaa1a2",
+          "output_sha256": "5a45879c2b8a52a6a0b5d7df03333a1b18b773faafa9900f61012b218862a010",
+          "file": "delta/Q054-parent.zlib",
+          "delta_sha256": "7ab93de6d4fcc3fb64236ee89c0fb6a304e2dfa1adcd51e046193bb745c0dc23"
+        }
+      }
+    },
+    {
+      "id": "Q061",
+      "target": "textures/load/spr_sprani_game_cvt_Exst/C4A2937B_1024x1024.dds",
+      "current_verified_physical_scopes": 1,
+      "candidate_sha256": "e209e35890084fd2b3fe37d729a8307af8f99d3574e974f7bdbca5d3b95d3323",
+      "routes": {
+        "stock": {
+          "bytes": 67108992,
+          "input_sha256": "821dddc662ca2349aa313f49278d5558c07e29b7a8f5d755e6987a349f0e7dd0",
+          "output_sha256": "e209e35890084fd2b3fe37d729a8307af8f99d3574e974f7bdbca5d3b95d3323",
+          "file": "delta/Q061-stock.zlib",
+          "delta_sha256": "b67f46cde9b0a42dedf5d811999a8b26d03a1ec3c39c740203a06b5b2b7bbb76"
+        },
+        "parent": {
+          "bytes": 67108992,
+          "input_sha256": "1c83d982a765e94eac008c855f1c9b669ad9020811c8996499359a76f252775e",
+          "output_sha256": "e209e35890084fd2b3fe37d729a8307af8f99d3574e974f7bdbca5d3b95d3323",
+          "file": "delta/Q061-parent.zlib",
+          "delta_sha256": "1cfed2f726ebd91cdbb8223163b3edda0ac98bdf087af8542a51a5b89474b2e8"
+        }
+      }
+    },
+    {
+      "id": "Q121",
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/FD90AA9_1024x1024.dds",
+      "current_verified_physical_scopes": 10,
+      "candidate_sha256": "e4315466fdd22245ebd593d498a5f069509cc296de16b58d5e31f33f57adf60e",
+      "routes": {
+        "stock": {
+          "bytes": 67108992,
+          "input_sha256": "f7847db97bedbe2168d545664b39eea77367a667dad6dbd95646888c241d4b3e",
+          "output_sha256": "e4315466fdd22245ebd593d498a5f069509cc296de16b58d5e31f33f57adf60e",
+          "file": "delta/Q121-stock.zlib",
+          "delta_sha256": "d09f9557e6ad98d483de4c8ddc249c8f106c260bfb361f1f28375d009b1ffdc0"
+        },
+        "parent": {
+          "bytes": 67108992,
+          "input_sha256": "f07e3e29d751aef151811ec990564a4da43bde2faadf330546c1f376c947cf47",
+          "output_sha256": "e4315466fdd22245ebd593d498a5f069509cc296de16b58d5e31f33f57adf60e",
+          "file": "delta/Q121-parent.zlib",
+          "delta_sha256": "75723d405eb5b9379a10057fd3ecbc4908dc0d126f27d830acc052a3763acb3c"
+        }
+      }
+    },
+    {
+      "id": "Q051",
+      "target": "textures/load/spr_sprani_etc_cvt_Exst/FF2462BB_1024x512.dds",
+      "current_verified_physical_scopes": 36,
+      "candidate_sha256": "e2e2aca533bba64f1510e703bda41520d64884e8cebaf38241e343fd744634f1",
+      "routes": {
+        "stock": {
+          "bytes": 33554560,
+          "input_sha256": "5b029de75fa10ed00e547ef2c5d9df9691e8e5d8b9f2622fee62bc4972c7ae67",
+          "output_sha256": "e2e2aca533bba64f1510e703bda41520d64884e8cebaf38241e343fd744634f1",
+          "file": "delta/Q051-stock.zlib",
+          "delta_sha256": "3fd505cf1810920faec62e4f377f7abbb94a3f935b9f730a362b76a337f9f899"
+        },
+        "parent": {
+          "bytes": 33554560,
+          "input_sha256": "b515a48d628701217100c1ece348d197a8a6a15eb9a7e5419d5ed8e051076955",
+          "output_sha256": "e2e2aca533bba64f1510e703bda41520d64884e8cebaf38241e343fd744634f1",
+          "file": "delta/Q051-parent.zlib",
+          "delta_sha256": "9e775e97c1f583624601357a36c5e9029f7f5290b0b0746a7af347edefc6b8a9"
+        }
+      }
+    }
+  ],
+  "artifact_sha256": "51ea6ab7b0294fed2e18b89c3b499fbb7b906e5d01b9de224c67644fbf50787d",
+  "manifest_sha256": "a15fc14a1e96b5b84a395ce6be042cc41f68e0e7e8b8a798ba1320538b10dbbb",
+  "artifact_bytes": 11586075,
+  "current_unique_registered_scope": 55,
+  "verification": {
+    "actual_exact_stock_output": 6,
+    "actual_exact_parent_output": 6,
+    "actual_exact_stock_reverse": 6,
+    "actual_exact_parent_reverse": 6,
+    "wrong_last_input_no_partial_output": true,
+    "existing_output_rejected": true,
+    "source_files_unchanged": true,
+    "private_source_delta_kit_only": true,
+    "raw_dds_in_archive": 0,
+    "windows_game_runtime": "UNTESTED"
+  }
+}
