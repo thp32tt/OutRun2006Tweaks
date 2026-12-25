@@ -1,0 +1,232 @@
+{
+  "package": "4a7c1296779083469807ab96aaab0ca7b7e097fa6fcf1234219ff427d8c0847d",
+  "stock_owner_archive": "b499e65fe4057fc807c97af3c83e339db3d9379c0efdae119d8a17788f77915a",
+  "physical_pass": 19,
+  "registered_current_unique_increment": 1,
+  "historical_lifetime_increment": 0,
+  "bar_repair": 0,
+  "routes": [
+    {
+      "route": "PlayStation",
+      "parent": "b6e964c2727b1c259bb808d238354a6e8bbf2acd58e27bd8dd38998391590a80",
+      "candidate": "39e7cd7156046149466d2a564f9e081080e021f6d9d4394542953b4edd322225",
+      "stock": "1017e32a7aed5bab90aebc7473ae05d526d425bea62c09625f6453ef2b01a1d7",
+      "changed_pixels": 63595,
+      "changed_bytes": 94488,
+      "other_uv_unchanged": 68,
+      "outside_scope_changed_px": 0,
+      "xor_runs": 3200,
+      "roundtrip": true,
+      "proof": [
+        {
+          "owner": 1517,
+          "registry": null,
+          "source_rgba_sha256": "2844a13c5f54e149f0eb44c731decefb02ea9a22d447ab52952ec1ae34446443",
+          "candidate_rgba_sha256": "fc5c765174e9299e859e5349455108eac532b6e5319efb056f459b387ae3de93",
+          "changed_pixels": 8940,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 39064
+        },
+        {
+          "owner": 1521,
+          "registry": null,
+          "source_rgba_sha256": "7c5e758f03459d9b2463039bf1e8cb868d3f5c6b79dc496bfa626b1559487b4d",
+          "candidate_rgba_sha256": "868a00a226d64c6f42f983feb939a6df68be1ea69fefafb68573438813d60794",
+          "changed_pixels": 5855,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1526,
+          "registry": null,
+          "source_rgba_sha256": "903967ac3b73225b0bc85dd39d67c88bd98226feb777cb3330f870e25e486ed4",
+          "candidate_rgba_sha256": "e8e9915f89dd1d171bbb61f3ed50ae6380ec3089a223f70da30c640f12b31ac8",
+          "changed_pixels": 5721,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1527,
+          "registry": null,
+          "source_rgba_sha256": "81c79fd29d9aaf0208e03b61b0710d84c1d1f3ab0cc42f9f0dd06af5c8f9fffb",
+          "candidate_rgba_sha256": "d44ff98504f7e93c9d019d487f0fd11f534b42c6fe63aa8c1dc7843793e5d059",
+          "changed_pixels": 5319,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 4656
+        },
+        {
+          "owner": 1530,
+          "registry": null,
+          "source_rgba_sha256": "d70612a3ab00c5856897be73293e2201926314cc932b3d2ab9910fb0e9e93ca5",
+          "candidate_rgba_sha256": "87bca2047ad4d46d54b055a200768ecda8585f0f328e6759be248fadc74ed735",
+          "changed_pixels": 6353,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1531,
+          "registry": null,
+          "source_rgba_sha256": "a1ddf9a5d5653c2da0dd5d20e865bbd592645b073668e417a280d81a788f8e23",
+          "candidate_rgba_sha256": "fe7f28fcd16a764831c65f45a1f823b1fe67f1e0da5976ebefb39ac5c27e7c8d",
+          "changed_pixels": 6060,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1476,
+          "registry": "Q205_610a003bbc54f7c3",
+          "source_rgba_sha256": "8a26203e4d6d9a5bfd114678821f131d3308cbc807dce3da49544d33e71b11ae",
+          "candidate_rgba_sha256": "8fc39b0cf0fe156573e7334baf8c79a0b2dd21264df7f819241a8f799536e831",
+          "changed_pixels": 25347,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        }
+      ]
+    },
+    {
+      "route": "Switch",
+      "parent": "edfef62470f9e0c197445163c1dcbd8d15e5b975ed9b1e0df8335a2b0c3920f3",
+      "candidate": "10c3d15655981207739c4e7471e1cd6c051b966965b5f33f5189cb888ab7537d",
+      "stock": "a55d7923ece473218260de226159d1399a51043b9ccd0520f789c7e5da29d619",
+      "changed_pixels": 38248,
+      "changed_bytes": 69141,
+      "other_uv_unchanged": 69,
+      "outside_scope_changed_px": 0,
+      "xor_runs": 1917,
+      "roundtrip": true,
+      "proof": [
+        {
+          "owner": 1517,
+          "registry": null,
+          "source_rgba_sha256": "2844a13c5f54e149f0eb44c731decefb02ea9a22d447ab52952ec1ae34446443",
+          "candidate_rgba_sha256": "fc5c765174e9299e859e5349455108eac532b6e5319efb056f459b387ae3de93",
+          "changed_pixels": 8940,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 39064
+        },
+        {
+          "owner": 1521,
+          "registry": null,
+          "source_rgba_sha256": "7c5e758f03459d9b2463039bf1e8cb868d3f5c6b79dc496bfa626b1559487b4d",
+          "candidate_rgba_sha256": "868a00a226d64c6f42f983feb939a6df68be1ea69fefafb68573438813d60794",
+          "changed_pixels": 5855,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1526,
+          "registry": null,
+          "source_rgba_sha256": "903967ac3b73225b0bc85dd39d67c88bd98226feb777cb3330f870e25e486ed4",
+          "candidate_rgba_sha256": "e8e9915f89dd1d171bbb61f3ed50ae6380ec3089a223f70da30c640f12b31ac8",
+          "changed_pixels": 5721,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1527,
+          "registry": null,
+          "source_rgba_sha256": "81c79fd29d9aaf0208e03b61b0710d84c1d1f3ab0cc42f9f0dd06af5c8f9fffb",
+          "candidate_rgba_sha256": "d44ff98504f7e93c9d019d487f0fd11f534b42c6fe63aa8c1dc7843793e5d059",
+          "changed_pixels": 5319,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 4656
+        },
+        {
+          "owner": 1530,
+          "registry": null,
+          "source_rgba_sha256": "d70612a3ab00c5856897be73293e2201926314cc932b3d2ab9910fb0e9e93ca5",
+          "candidate_rgba_sha256": "87bca2047ad4d46d54b055a200768ecda8585f0f328e6759be248fadc74ed735",
+          "changed_pixels": 6353,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1531,
+          "registry": null,
+          "source_rgba_sha256": "a1ddf9a5d5653c2da0dd5d20e865bbd592645b073668e417a280d81a788f8e23",
+          "candidate_rgba_sha256": "fe7f28fcd16a764831c65f45a1f823b1fe67f1e0da5976ebefb39ac5c27e7c8d",
+          "changed_pixels": 6060,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        }
+      ]
+    },
+    {
+      "route": "Xbox",
+      "parent": "a737ae1ec7004140d24ac9da99c473ebd6e141b18cb2a930e04d296f67c2f8b3",
+      "candidate": "008c788298071953454c873d329d8e15b1614dd9c09e81d3bc1d742f48d1a20f",
+      "stock": "39e2c8c08a1b213eb963a4debe3b192f665456d7a44f3cca6aee1c16a3fbf9d7",
+      "changed_pixels": 38248,
+      "changed_bytes": 69141,
+      "other_uv_unchanged": 69,
+      "outside_scope_changed_px": 0,
+      "xor_runs": 1917,
+      "roundtrip": true,
+      "proof": [
+        {
+          "owner": 1517,
+          "registry": null,
+          "source_rgba_sha256": "2844a13c5f54e149f0eb44c731decefb02ea9a22d447ab52952ec1ae34446443",
+          "candidate_rgba_sha256": "fc5c765174e9299e859e5349455108eac532b6e5319efb056f459b387ae3de93",
+          "changed_pixels": 8940,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 39064
+        },
+        {
+          "owner": 1521,
+          "registry": null,
+          "source_rgba_sha256": "7c5e758f03459d9b2463039bf1e8cb868d3f5c6b79dc496bfa626b1559487b4d",
+          "candidate_rgba_sha256": "868a00a226d64c6f42f983feb939a6df68be1ea69fefafb68573438813d60794",
+          "changed_pixels": 5855,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1526,
+          "registry": null,
+          "source_rgba_sha256": "903967ac3b73225b0bc85dd39d67c88bd98226feb777cb3330f870e25e486ed4",
+          "candidate_rgba_sha256": "e8e9915f89dd1d171bbb61f3ed50ae6380ec3089a223f70da30c640f12b31ac8",
+          "changed_pixels": 5721,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1527,
+          "registry": null,
+          "source_rgba_sha256": "81c79fd29d9aaf0208e03b61b0710d84c1d1f3ab0cc42f9f0dd06af5c8f9fffb",
+          "candidate_rgba_sha256": "d44ff98504f7e93c9d019d487f0fd11f534b42c6fe63aa8c1dc7843793e5d059",
+          "changed_pixels": 5319,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 4656
+        },
+        {
+          "owner": 1530,
+          "registry": null,
+          "source_rgba_sha256": "d70612a3ab00c5856897be73293e2201926314cc932b3d2ab9910fb0e9e93ca5",
+          "candidate_rgba_sha256": "87bca2047ad4d46d54b055a200768ecda8585f0f328e6759be248fadc74ed735",
+          "changed_pixels": 6353,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1531,
+          "registry": null,
+          "source_rgba_sha256": "a1ddf9a5d5653c2da0dd5d20e865bbd592645b073668e417a280d81a788f8e23",
+          "candidate_rgba_sha256": "fe7f28fcd16a764831c65f45a1f823b1fe67f1e0da5976ebefb39ac5c27e7c8d",
+          "changed_pixels": 6060,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        }
+      ]
+    }
+  ],
+  "visual_review": "Seven native panels viewed; six identical proof panels across all three routes, full pixels independently compared. Existing blocky PS SORRY donor legible, six labels crisp. Protected fringe unchanged.",
+  "runtime": "UNTESTED",
+  "source_commit": "a95efe01d1f136514cef94b0d9e9fd61df021754",
+  "producer_library_id": "libfile_ccbe79a22edc8191821076e6bf649455",
+  "c1_library_id": "libfile_ec7f1a440de88191ae7710f93af8896f",
+  "c1_sha256": "6c5cce5086e45771f9675193c23672037e8a4a8e6fec0c07d173f71f2d15a321",
+  "current_physical_scope_count": 159,
+  "current_unique_registered_scope_count": 76,
+  "conservative_total_registry_lower_bound": 408
+}
