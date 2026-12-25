@@ -1,0 +1,25 @@
+{
+  "q": "236",
+  "scope": "stock-only isolated",
+  "candidate": "59b0e4f43b4b6ee067a3170a3290faf5ac21beb1416734bd37be6c2f068ef909",
+  "source": "a1c7f7d6ca5d2440076e49477cefecbf5084b4188072f3427ff13e5da24bc518",
+  "parent": "a1c7f7d6ca5d2440076e49477cefecbf5084b4188072f3427ff13e5da24bc518",
+  "rollback_both": true,
+  "dimensions": [
+    2048,
+    2048
+  ],
+  "registry_exact": 14,
+  "registry_blank": 0,
+  "native_slots": 14,
+  "unchanged_other_uv": 1,
+  "changed_pixels": 599387,
+  "visual": "all 14 native before-after viewed, right-alignment and legibility pass",
+  "producer_library_id": "libfile_a12bd4e54dfc81919098db4c4e36f9f4",
+  "producer_sha256": "c5d873d8ad82b278ec2d33b29f7469522bb4d6af147ed6cfb1355f762245f912",
+  "runtime": "UNTESTED",
+  "counted_in_cumulative": false,
+  "stock_only_total": 38,
+  "c1_library_id": "libfile_51bacb4516bc819198d4bf2249bdcfe8",
+  "c1_sha256": "c47f869b25c96ae3f93d7ef3f0eadf6a692ddca2f54a79607678539c4fd38fe9"
+}
