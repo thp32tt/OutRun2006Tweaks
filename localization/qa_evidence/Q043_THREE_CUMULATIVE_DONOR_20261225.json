@@ -1,0 +1,48 @@
+{
+  "status": "PASS_NATIVE_C1_RUNTIME_UNTESTED",
+  "records": [
+    {
+      "variant": "PlayStation",
+      "parent": "03aa707b7ba275c2b80008aa44ac485dd26e5656e8156768990ca382b5ac5352",
+      "candidate": "808a5cc2ab4b96ba34f5857b9c65957de20ea0134e771ac13086071d636e2a77",
+      "registered_roi": "Q043_8c2673128986a6c8",
+      "native_review": "PASS_REUSED_APPROVED_DONOR",
+      "source_and_donor_exact": true,
+      "outside_and_passed_exact": true,
+      "forward_reverse_exact": true
+    },
+    {
+      "variant": "Switch",
+      "parent": "0b5e4052c7a43f17e24d4089b4b92e403dc7be489fb5e9e1a80d8f613f65f3a5",
+      "candidate": "bee326f6e39932191abb83b9b016888d40f9fa7b884e750faa0b479fb1fd6ce4",
+      "registered_roi": "Q043_ff4cb68946ab376b",
+      "native_review": "PASS_REUSED_APPROVED_DONOR",
+      "source_and_donor_exact": true,
+      "outside_and_passed_exact": true,
+      "forward_reverse_exact": true
+    },
+    {
+      "variant": "Xbox",
+      "parent": "6d67e898a7a18f1a96e98be01c77a7d96cb7e2f35feca42e8ac5b0d25936173a",
+      "candidate": "23eed4161f99ef14f527095741aa2dfa6747cab65777490e1608a911acd419bd",
+      "registered_roi": "Q043_611d77bb8595b600",
+      "native_review": "PASS_REUSED_APPROVED_DONOR",
+      "source_and_donor_exact": true,
+      "outside_and_passed_exact": true,
+      "forward_reverse_exact": true
+    }
+  ],
+  "visual": "Viewed all three native panels: same existing Korean approved flat-orange donor, legible, no visible ghost; no style redesign requested.",
+  "physical_scopes": 3,
+  "registered_hash_absent": 3,
+  "new_lifetime_count": 0,
+  "changed_pixels": 1146219,
+  "producer_library_id": "libfile_ab4ed96044208191b91e6cb59b9676e5",
+  "producer_sha256": "f57c1240bd33d856a77b462c068bdd6b4208bd2c889a66c4298ee02f5b33d641",
+  "c1_library_id": "libfile_22fbb057a2b881918987f2b2e2f3b536",
+  "c1_sha256": "85c2d755715f0e194ae48bc72fae3e30d8a44bd4d9d56ecc63f6ea4a37c39783",
+  "current_physical_scope_count": 309,
+  "current_unique_registered_scope_count": 141,
+  "historical_lower_bound": 408,
+  "runtime": "UNTESTED"
+}
