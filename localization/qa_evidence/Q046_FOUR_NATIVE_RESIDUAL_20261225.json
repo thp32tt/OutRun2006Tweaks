@@ -1,0 +1,49 @@
+{
+  "status": "PASS_NATIVE_C1_RUNTIME_UNTESTED",
+  "parent": "7ad7b0c1d43149f03daa07d278373927daea8a9f10c6fffa84c427fc9e3e28b1",
+  "candidate": "cedfa2604e1ff83a550035de4274f216747cb417f1a39410f3dac54ec62be169",
+  "source": "1a01e19b2749acdd275d10ff6e82bcb525d6621fd9118fb0c1fa5997c4c1dfa5",
+  "records": [
+    {
+      "owner": 175,
+      "changed": 5580,
+      "registry": null,
+      "source_exact": true,
+      "native_visual": "PASS"
+    },
+    {
+      "owner": 189,
+      "changed": 9857,
+      "registry": "Q046_9a7a44871d33cdc4",
+      "source_exact": true,
+      "native_visual": "PASS"
+    },
+    {
+      "owner": 194,
+      "changed": 20392,
+      "registry": null,
+      "source_exact": true,
+      "native_visual": "PASS"
+    },
+    {
+      "owner": 212,
+      "changed": 5484,
+      "registry": null,
+      "source_exact": true,
+      "native_visual": "PASS"
+    }
+  ],
+  "changed_pixels": 41313,
+  "other_65_UV_exact": true,
+  "roundtrip": true,
+  "visual": "Root viewed all four native panels; exact source palette and readable Korean, no English ghost/clipping. Dark text reproduced from original, not lightened arbitrarily.",
+  "strict_increment": 0,
+  "producer_library_id": "libfile_de01c67e18e48191bc87ad1fbde14dcf",
+  "producer_sha256": "f5d3e87db65b9fde992d841b9cc5b7870e7f1e031af8d32c1fcaab03b03f8cf4",
+  "c1_library_id": "libfile_ed765af487b481919058d12b119dcc91",
+  "c1_sha256": "f05db33bb2d0913b21635e048ee4b52d61f1cb91f3529d54e8a91cbdfdf4e205",
+  "current_physical_scope_count": 327,
+  "current_unique_registered_scope_count": 146,
+  "historical_lower_bound": 408,
+  "runtime": "UNTESTED"
+}
