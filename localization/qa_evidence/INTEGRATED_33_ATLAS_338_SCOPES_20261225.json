@@ -1,0 +1,56 @@
+{
+  "status": "PASS_LATEST_COHORT_EXACT_33_COMBINED_UNTESTED",
+  "zip_sha256": "2ffe1f62669e99d18e0f7abffaa733854ceb37aa3c105d026bce10def0d46f68",
+  "manifest_sha256": "5623090640ffa908b3ec9ac760214e14528edfe602c686d02be4a47be17adead",
+  "all_64_deltas_decompressed_size_hash_header_exact": true,
+  "prior_53_compressed_payloads_preserved": true,
+  "all_28_prior_other_assets_exact": true,
+  "Q054_intermediate_exact_previous_candidate": true,
+  "33_unique_targets": true,
+  "current_physical_scopes": 338,
+  "actual_independent_forward_reverse": 14,
+  "actual_followon_checks": [
+    {
+      "id": "Q054",
+      "input": "b1a738ebd66ca885d14bec67ff236ed663d5beecf29a803a16c8b122eccaa1a2",
+      "output": "1cde4d38477c6c9df5c0e638968cd9964f1a483ed517bd074123537f8f64439d"
+    },
+    {
+      "id": "Q054-Switch",
+      "input": "a9fb635bac18f58a41c5b05f4f543dbe1d9f2693bce83562ebbeb1771f3b2769",
+      "output": "0851c9a7f442e885a82feb0b20e55b97529db54f8992f1b4e5251891bede3181"
+    },
+    {
+      "id": "Q054-Xbox",
+      "input": "6abb556c6e53b4634249d1785e6856e7c1eb18d6ec8348330d69d11536e49a17",
+      "output": "1a06852aa91552562a3656f973c27642ca1ae1b172469a5bce44e8c59b5e24eb"
+    },
+    {
+      "id": "Q046",
+      "input": "7ad7b0c1d43149f03daa07d278373927daea8a9f10c6fffa84c427fc9e3e28b1",
+      "output": "cedfa2604e1ff83a550035de4274f216747cb417f1a39410f3dac54ec62be169"
+    },
+    {
+      "id": "Q106",
+      "input": "22c79da25782b39910f141f181fa0c4834f023ebeac566fea2affe87f782e9e6",
+      "output": "17cd6c487ebb26a735055dce826621c8b2d9fd24f0b9fc25af55e84ffabc8887"
+    },
+    {
+      "id": "Q047",
+      "input": "0e242d264fec43e3e877ed32ee47dc0d364f6687640ab5f9ed1a638eb6d79f0f",
+      "output": "0f8908cdc84ff472bf4ebde5682164a568c078a546b3c49c955f224bdd28d19f"
+    },
+    {
+      "id": "Q193",
+      "input": "a6f9b24c3c257a2ba464a2c743096af1f9a1effef05f6fa8516c5d6deb17875f",
+      "output": "34a749644405319336acd8f17eb4aac3beb8babdbe983f3f9de68e1e181e7abc"
+    }
+  ],
+  "full_33": "NOT_RUN_PRIOR_FIXTURES_UNAVAILABLE",
+  "runtime": "UNTESTED",
+  "kit_library_id": "libfile_87a6ea2609f881918627bfeda85c8564",
+  "c1_library_id": "libfile_2e51bbde31488191852fe3a2df104136",
+  "c1_sha256": "7b2d015dc7858982722d4ea8a161d6c06c3aa3b272e82a5d2608a0b8e73b7d46",
+  "current_unique_registered_scope_count": 153,
+  "historical_lower_bound": 408
+}
