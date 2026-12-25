@@ -1,0 +1,223 @@
+{
+  "package": "81aeb6144cac7330afffc03b6af9768e940fb19ee1410dccaebbb39a3b44e14f",
+  "stock_owner_archive": "b499e65fe4057fc807c97af3c83e339db3d9379c0efdae119d8a17788f77915a",
+  "physical_pass": 18,
+  "registered_current_unique_increment": 12,
+  "historical_lifetime_increment": 0,
+  "bar_repair": 6,
+  "routes": [
+    {
+      "route": "PlayStation",
+      "parent": "4053f25d1fc5ff3bd46ebfaf54f1c5f55a8c9f881e9f0ba0d563c4707b3adf08",
+      "candidate": "f556b1321382f96622b31b14007711e2b54c3728df5ae946012670b56f00635d",
+      "stock": "1017e32a7aed5bab90aebc7473ae05d526d425bea62c09625f6453ef2b01a1d7",
+      "changed_pixels": 47222,
+      "changed_bytes": 135279,
+      "other_uv_unchanged": 69,
+      "outside_scope_changed_px": 0,
+      "xor_runs": 1400,
+      "roundtrip": true,
+      "proof": [
+        {
+          "owner": 1533,
+          "registry": "Q205_fd37c94b1d0ba52a",
+          "source_rgba_sha256": "e2df28e619ec1d081c04ee713e3d6a9728fca39c6014c896c04dc8d935548b8f",
+          "candidate_rgba_sha256": "f6cefdc252379c68b1959c6b1a97e0bc36c4cf57ab7a50ec58cc25303c3795b3",
+          "changed_pixels": 8046,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": false
+        },
+        {
+          "owner": 1534,
+          "registry": "Q205_337727fff753fc09",
+          "source_rgba_sha256": "06fefc7a15e4909b18d90a080aa242b1e60bd7890a0f088761e75c91f58298ab",
+          "candidate_rgba_sha256": "7586a277865face806dd603d80abfdf2315ffbc5bef27d227bfe2381bfa37066",
+          "changed_pixels": 5571,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": false
+        },
+        {
+          "owner": 1536,
+          "registry": "Q205_0a943e3cce5355b1",
+          "source_rgba_sha256": "af92d016ccde0fea09fe22415b1707bee6f00027e6d7342d3e4894d99bbbcb55",
+          "candidate_rgba_sha256": "8e6ca999bf52d85eac82508f78a8dbb31c1ec1f23244fe02a5a1c6d5fdcc153d",
+          "changed_pixels": 5388,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": false
+        },
+        {
+          "owner": 1535,
+          "registry": "Q205_6c35ed05f19acdeb",
+          "source_rgba_sha256": "476941dcf8aaa348479887e80f046eada2e2d66f7acf9d3650b5934f20b979ed",
+          "candidate_rgba_sha256": "63f09ac08e02a727e3ba5822d898b4160d1b2082b7f6191ba464a372e6c2f317",
+          "changed_pixels": 4123,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": false
+        },
+        {
+          "owner": 1524,
+          "registry": null,
+          "source_rgba_sha256": "4e1d030263bc880027b3298e090a6b7f4e68a32fbc9c5ecf1567046cf7fdc34c",
+          "candidate_rgba_sha256": "4e1d030263bc880027b3298e090a6b7f4e68a32fbc9c5ecf1567046cf7fdc34c",
+          "changed_pixels": 17015,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": true
+        },
+        {
+          "owner": 1525,
+          "registry": null,
+          "source_rgba_sha256": "a38cea3bdc8fe0c670c9c79dcde86b0c7adfe58cd4e891d61f1db0d1c08c88b2",
+          "candidate_rgba_sha256": "a38cea3bdc8fe0c670c9c79dcde86b0c7adfe58cd4e891d61f1db0d1c08c88b2",
+          "changed_pixels": 7079,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": true
+        }
+      ]
+    },
+    {
+      "route": "Switch",
+      "parent": "dc870680678598b5f481773db65958036d95753e21bea82b6c7769e057e28348",
+      "candidate": "244a06fa9668c755d0a11c846580a13f01e56b1e322f75b35be1a24e923fdf9b",
+      "stock": "a55d7923ece473218260de226159d1399a51043b9ccd0520f789c7e5da29d619",
+      "changed_pixels": 66659,
+      "changed_bytes": 221496,
+      "other_uv_unchanged": 69,
+      "outside_scope_changed_px": 0,
+      "xor_runs": 1324,
+      "roundtrip": true,
+      "proof": [
+        {
+          "owner": 1533,
+          "registry": "Q205_046fcc0daca43f81",
+          "source_rgba_sha256": "e2df28e619ec1d081c04ee713e3d6a9728fca39c6014c896c04dc8d935548b8f",
+          "candidate_rgba_sha256": "f6cefdc252379c68b1959c6b1a97e0bc36c4cf57ab7a50ec58cc25303c3795b3",
+          "changed_pixels": 8046,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": false
+        },
+        {
+          "owner": 1534,
+          "registry": "Q205_25a25ea70a7c60bd",
+          "source_rgba_sha256": "06fefc7a15e4909b18d90a080aa242b1e60bd7890a0f088761e75c91f58298ab",
+          "candidate_rgba_sha256": "7586a277865face806dd603d80abfdf2315ffbc5bef27d227bfe2381bfa37066",
+          "changed_pixels": 5571,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": false
+        },
+        {
+          "owner": 1536,
+          "registry": "Q205_ccfd6c0c8f718195",
+          "source_rgba_sha256": "af92d016ccde0fea09fe22415b1707bee6f00027e6d7342d3e4894d99bbbcb55",
+          "candidate_rgba_sha256": "8e6ca999bf52d85eac82508f78a8dbb31c1ec1f23244fe02a5a1c6d5fdcc153d",
+          "changed_pixels": 5902,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": false
+        },
+        {
+          "owner": 1535,
+          "registry": "Q205_0ffb5ffc7300a50f",
+          "source_rgba_sha256": "476941dcf8aaa348479887e80f046eada2e2d66f7acf9d3650b5934f20b979ed",
+          "candidate_rgba_sha256": "68cca33d03edc309dd1328185fd6be501f123bb90b888f081cd6cc14363d96f6",
+          "changed_pixels": 5009,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": false
+        },
+        {
+          "owner": 1524,
+          "registry": null,
+          "source_rgba_sha256": "4e1d030263bc880027b3298e090a6b7f4e68a32fbc9c5ecf1567046cf7fdc34c",
+          "candidate_rgba_sha256": "4e1d030263bc880027b3298e090a6b7f4e68a32fbc9c5ecf1567046cf7fdc34c",
+          "changed_pixels": 16775,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": true
+        },
+        {
+          "owner": 1525,
+          "registry": null,
+          "source_rgba_sha256": "a38cea3bdc8fe0c670c9c79dcde86b0c7adfe58cd4e891d61f1db0d1c08c88b2",
+          "candidate_rgba_sha256": "a38cea3bdc8fe0c670c9c79dcde86b0c7adfe58cd4e891d61f1db0d1c08c88b2",
+          "changed_pixels": 25356,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": true
+        }
+      ]
+    },
+    {
+      "route": "Xbox",
+      "parent": "bad35e46d4d8b8e7b9a5efacb9f185bc69c1034f259379ca88ed3c6dccad5afd",
+      "candidate": "d5907b69a7a8213e6373156d76ed48b6d59f3ae62b68029798866ae807334205",
+      "stock": "39e2c8c08a1b213eb963a4debe3b192f665456d7a44f3cca6aee1c16a3fbf9d7",
+      "changed_pixels": 66605,
+      "changed_bytes": 221431,
+      "other_uv_unchanged": 69,
+      "outside_scope_changed_px": 0,
+      "xor_runs": 1319,
+      "roundtrip": true,
+      "proof": [
+        {
+          "owner": 1533,
+          "registry": "Q205_3d441997a445bf84",
+          "source_rgba_sha256": "e2df28e619ec1d081c04ee713e3d6a9728fca39c6014c896c04dc8d935548b8f",
+          "candidate_rgba_sha256": "f6cefdc252379c68b1959c6b1a97e0bc36c4cf57ab7a50ec58cc25303c3795b3",
+          "changed_pixels": 8046,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": false
+        },
+        {
+          "owner": 1534,
+          "registry": "Q205_f5593859251b7fdf",
+          "source_rgba_sha256": "06fefc7a15e4909b18d90a080aa242b1e60bd7890a0f088761e75c91f58298ab",
+          "candidate_rgba_sha256": "7586a277865face806dd603d80abfdf2315ffbc5bef27d227bfe2381bfa37066",
+          "changed_pixels": 5571,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": false
+        },
+        {
+          "owner": 1536,
+          "registry": "Q205_577a4b82bb0daaa1",
+          "source_rgba_sha256": "af92d016ccde0fea09fe22415b1707bee6f00027e6d7342d3e4894d99bbbcb55",
+          "candidate_rgba_sha256": "8e6ca999bf52d85eac82508f78a8dbb31c1ec1f23244fe02a5a1c6d5fdcc153d",
+          "changed_pixels": 5939,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": false
+        },
+        {
+          "owner": 1535,
+          "registry": "Q205_52459c200912d499",
+          "source_rgba_sha256": "476941dcf8aaa348479887e80f046eada2e2d66f7acf9d3650b5934f20b979ed",
+          "candidate_rgba_sha256": "ef1bc6aab977e19bdec6f6a6f0e04400ddd490cd5ac46397a1ade9ee8e20adfc",
+          "changed_pixels": 4919,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": false
+        },
+        {
+          "owner": 1524,
+          "registry": null,
+          "source_rgba_sha256": "4e1d030263bc880027b3298e090a6b7f4e68a32fbc9c5ecf1567046cf7fdc34c",
+          "candidate_rgba_sha256": "4e1d030263bc880027b3298e090a6b7f4e68a32fbc9c5ecf1567046cf7fdc34c",
+          "changed_pixels": 16774,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": true
+        },
+        {
+          "owner": 1525,
+          "registry": null,
+          "source_rgba_sha256": "a38cea3bdc8fe0c670c9c79dcde86b0c7adfe58cd4e891d61f1db0d1c08c88b2",
+          "candidate_rgba_sha256": "a38cea3bdc8fe0c670c9c79dcde86b0c7adfe58cd4e891d61f1db0d1c08c88b2",
+          "changed_pixels": 25356,
+          "prior_before_after_exact": true,
+          "bar_exact_stock": true
+        }
+      ]
+    }
+  ],
+  "visual_review": "All 18 native before-after viewed; exact historic donor reuse. Bars restored, split AT/Friends removed. Prior low-resolution labels remain pixelated but legible; no new damage, defer aesthetic redraw.",
+  "runtime": "UNTESTED",
+  "source_commit": "a95efe01d1f136514cef94b0d9e9fd61df021754",
+  "producer_library_id": "libfile_fec420b50d108191951687e2ac6fe4da",
+  "c1_library_id": "libfile_7164590a19ac81918762a9d4adfd953e",
+  "c1_sha256": "644876330de76944f2b0e7f8fd18d78a184690e7d71f0a8f05497dd5f895f748",
+  "current_physical_scope_count": 128,
+  "current_unique_registered_scope_count": 72,
+  "conservative_total_registry_lower_bound": 408
+}
