@@ -1,0 +1,112 @@
+{
+  "schema": "outrun.localization.scoped-static.v1",
+  "queue": "Q095",
+  "target": "textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+  "source_branch_head": "5286286e074c89dee17957dbd72ae1aecbef8aa5",
+  "source_dds_sha256": "7b41a04e2b0736717dd0da4d82f9e18f3aac7c469a5738848c5cfa6bf28e15b5",
+  "parent_dds_sha256": "7611d8abadeb418bbc30f6c33307da5fb2995be04891f6f40b03918ad51dc5db",
+  "candidate_sha256": "014f7acb9eea4e5991bf536f7829a5194cee5f9d1fb7e260439159630e216f94",
+  "private_delta_package_sha256": "955d9a78c95445adce85f63de2f504bf266109cd359fffc85fd8bf8e8b9ff91c",
+  "independent_c1_receipt_sha256": "264cafc28e5b046b396cbebf15aa4790668e33d8b55a5699d18fe15a7222c553",
+  "approved_small_donor_sha256": "a50be72ef6a3eee34ed41c441edfc4b05292aefb8de50a14e89f054a79976d3b",
+  "verdict": "C1_STATIC_PASS",
+  "scope": [
+    {
+      "sprite": 388,
+      "roi": null,
+      "changed_px": 31478,
+      "geometry": [
+        1752,
+        3216,
+        2336,
+        3656
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 389,
+      "roi": null,
+      "changed_px": 32855,
+      "geometry": [
+        2336,
+        3216,
+        2920,
+        3656
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 390,
+      "roi": null,
+      "changed_px": 27884,
+      "geometry": [
+        584,
+        3656,
+        1168,
+        4096
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 391,
+      "roi": null,
+      "changed_px": 31451,
+      "geometry": [
+        1168,
+        3656,
+        1752,
+        4096
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 392,
+      "roi": null,
+      "changed_px": 32855,
+      "geometry": [
+        1752,
+        3656,
+        2336,
+        4096
+      ],
+      "alpha_unchanged": true
+    },
+    {
+      "sprite": 393,
+      "roi": null,
+      "changed_px": 27884,
+      "geometry": [
+        2336,
+        3656,
+        2920,
+        4096
+      ],
+      "alpha_unchanged": true
+    }
+  ],
+  "labels_ko": [
+    "타임 어택 모드",
+    "하트 어택 모드",
+    "아웃런 모드",
+    "타임 어택 모드",
+    "하트 어택 모드",
+    "아웃런 모드"
+  ],
+  "native_size": [
+    4096,
+    4096
+  ],
+  "changed_pixels": 184407,
+  "other_uvs_preserved": 81,
+  "outside_changes": 0,
+  "alpha_changes": 0,
+  "delta_forward_reverse_exact": true,
+  "physical_pass": 6,
+  "registered_scoped": 0,
+  "lifetime_count_increment": 0,
+  "lifetime_count_note": "All six are extra large physical placements; no separate roster ID.",
+  "whole_dds": "HOLD",
+  "runtime_validation": "UNTESTED",
+  "package_approved": false,
+  "release_approved": false
+}
