@@ -1,0 +1,96 @@
+{
+  "scope": "11 distinct DDS, 190 current C1 physical scopes, current unique production-linked registry97; Q205 all 80 registered visual (76 Korean and four duplicate cleared); historical lower bound 408/954; no full release",
+  "manifest_sha256": "a529797d8401ece2f6c0d1190523788554e41a1b47f60b38fae7c7ec62e08f0d",
+  "apply_sha256": "76986b36bc097f5f830f1806a2cb7f3cfa67d048099d47b412da428f263da7ba",
+  "actual_cli_results": {
+    "stock_forward": 11,
+    "parent_forward": 11,
+    "stock_reverse": 11,
+    "parent_reverse": 11,
+    "source_unchanged": true,
+    "wrong_last_source_rejected_no_output": true,
+    "existing_output_rejected": true
+  },
+  "runtime": "UNTESTED",
+  "actual_logs": {
+    "parent-reverse.log": "bd223a4406b28751eccc5dbcada5ae1f7459c0771b6a5cd1041f88a432d2a38e",
+    "parent-forward.log": "bd223a4406b28751eccc5dbcada5ae1f7459c0771b6a5cd1041f88a432d2a38e",
+    "stock-forward.log": "dd43782f8a8d1bbdb3fc65d9be635dd8fec41dbffb1087d9c203443f35f5f988",
+    "stock-reverse.log": "dd43782f8a8d1bbdb3fc65d9be635dd8fec41dbffb1087d9c203443f35f5f988"
+  },
+  "source_assets": [
+    {
+      "id": "Q095",
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/37759842_1024x1024.dds",
+      "candidate_sha256": "014f7acb9eea4e5991bf536f7829a5194cee5f9d1fb7e260439159630e216f94",
+      "current_verified_physical_scopes": 20
+    },
+    {
+      "id": "Q048",
+      "target": "textures/load/spr_sprani_etc_cvt_Exst/B1696633_512x512.dds",
+      "candidate_sha256": "a076aedf7fbd5db91d55ea27c9dbf023d684c7c5eb04648eee4a35ba7ffe1485",
+      "current_verified_physical_scopes": 20
+    },
+    {
+      "id": "Q054",
+      "target": "textures/load/spr_sprani_fruity_cvt_Exst/FA7BBB13_1024x512.dds",
+      "candidate_sha256": "5a45879c2b8a52a6a0b5d7df03333a1b18b773faafa9900f61012b218862a010",
+      "current_verified_physical_scopes": 5
+    },
+    {
+      "id": "Q061",
+      "target": "textures/load/spr_sprani_game_cvt_Exst/C4A2937B_1024x1024.dds",
+      "candidate_sha256": "e209e35890084fd2b3fe37d729a8307af8f99d3574e974f7bdbca5d3b95d3323",
+      "current_verified_physical_scopes": 1
+    },
+    {
+      "id": "Q121",
+      "target": "textures/load/spr_sprani_selector_cvt_Exst/FD90AA9_1024x1024.dds",
+      "candidate_sha256": "e4315466fdd22245ebd593d498a5f069509cc296de16b58d5e31f33f57adf60e",
+      "current_verified_physical_scopes": 10
+    },
+    {
+      "id": "Q051",
+      "target": "textures/load/spr_sprani_etc_cvt_Exst/FF2462BB_1024x512.dds",
+      "candidate_sha256": "e2e2aca533bba64f1510e703bda41520d64884e8cebaf38241e343fd744634f1",
+      "current_verified_physical_scopes": 36
+    },
+    {
+      "id": "Q205-Common",
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "candidate_sha256": "fed4358bbc438cc568cc09e91dd6dd59755d92b1aa08e1f0cf18e6d34d94228b",
+      "current_verified_physical_scopes": 16
+    },
+    {
+      "id": "Q205-PlayStation",
+      "target": "textures/load/PlayStation/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "candidate_sha256": "a05fa48640aab2ae81790502c56f6fd8c0bf7ccf79972308501121d42d175814",
+      "current_verified_physical_scopes": 21
+    },
+    {
+      "id": "Q205-Switch",
+      "target": "textures/load/Switch/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "candidate_sha256": "a603f8fd1354dd94465e594128469953f38c90d426cac86cb931b86a2eda54df",
+      "current_verified_physical_scopes": 20
+    },
+    {
+      "id": "Q205-Xbox",
+      "target": "textures/load/Xbox/spr_sprani_sumo_fe_cvt_Exst/ACF61D7C_1024x512.dds",
+      "candidate_sha256": "96d12cf910d2709ddb57c6356ae33d74088f33e74cd3ac495fedfe7526e06d2e",
+      "current_verified_physical_scopes": 20
+    },
+    {
+      "id": "Q161",
+      "target": "textures/load/spr_sprani_sumo_fe_cvt_Exst/55B57CDE_512x512.dds",
+      "candidate_sha256": "a91b6c6e4106584b4d102a612360eb0740f269d02d14400b535860fa9d945ded",
+      "current_verified_physical_scopes": 21
+    }
+  ],
+  "library_file_id": "libfile_3206e02cf1f08191a5fa74fc83db3543",
+  "package_sha256": "e53bcd58e9d8ec748ee9dfb4bbd65e52efa34c6bef6499dc1fbdaea6ff6c9a8a",
+  "package_bytes": 15414617,
+  "verify_sha256": "6f147b01be3d3a859b02961dd08b5a4d6c45b332de25d0b09851a30ffdc24d5d",
+  "last_c1_commit": "e09e49093c82dc31bafbc8f3a247bbf66c51ce2f",
+  "registry_overlay_97_library_id": "libfile_92546d4a775c81919e56a3b52722f44d",
+  "registry_overlay_97_sha256": "cccff527804bf3ba2f15cc4ed83e1918f94e4271246f19f89488955fc9080d6c"
+}
