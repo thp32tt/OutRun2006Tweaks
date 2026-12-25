@@ -1,0 +1,65 @@
+{
+  "candidate_sha256": "b73de9e27401ef94a2b622992bc535bc68b0a8604234e03cf52f5c3f855c2f85",
+  "parent_sha256": "d23c936a478bb31ca96494d52a498c252d519a83463a53b59bb95b5d4b46d997",
+  "stock_sha256": "f83f58483aab7a99ffe230c86eaa0527d9b7323be36808bdf69f2817e29c9f61",
+  "package_sha256": "4d1c48fad8fe35573a7a2ca3572092b58023ca7bb2f58cb6f23e1aa3de148342",
+  "physical_pass": 4,
+  "current_unique_registered_increment": 4,
+  "historical_lifetime_increment": 0,
+  "other_uv_unchanged": 56,
+  "outside_scope_changed": 0,
+  "changed_pixels": 279244,
+  "changed_bytes": 279244,
+  "all_RGB_exact": true,
+  "forward_reverse_exact": true,
+  "proof": [
+    {
+      "owner": 708,
+      "registry": [
+        "Q212_93d0e452d5296cd6"
+      ],
+      "source_rgba_sha256": "c261300118486f6ce23d64d7a266cde1d862b9cc5e7e4036cbf4118e43bcb7b8",
+      "candidate_rgba_sha256": "b2837cddab3f19b4f4b6d9768e41d7bfa477024c5b1a76ee5cd418eff4a3db00",
+      "protected_pixels_exact": 2,
+      "changed_pixels": 86311
+    },
+    {
+      "owner": 709,
+      "registry": [
+        "Q212_d44a4c79a86fa848"
+      ],
+      "source_rgba_sha256": "cab331e3a4ae9e07f7356c099cc3d20c53b1375636debd8195e8910165a9290a",
+      "candidate_rgba_sha256": "27d6b61955748f8cccdd4d18db0c159273618927d34109f46c39bb725598fb7b",
+      "protected_pixels_exact": 9750,
+      "changed_pixels": 125711
+    },
+    {
+      "owner": 710,
+      "registry": [
+        "Q212_eece084213157579"
+      ],
+      "source_rgba_sha256": "6a9ccf8a964ad209ac318112da95d0cab9a8096ad980ab3a72c04f103529cd87",
+      "candidate_rgba_sha256": "04ea0a69b95967e2656e69da4165067a1c54f3d886ded13bc0a739c1279c6ad8",
+      "protected_pixels_exact": 0,
+      "changed_pixels": 63135
+    },
+    {
+      "owner": 746,
+      "registry": [
+        "Q212_fa46a980b01f234e"
+      ],
+      "source_rgba_sha256": "aaa8ce62c91e92f7fe97da79c5f8fb8908539c1212c64a680e6cbf7475be6c9d",
+      "candidate_rgba_sha256": "e1a93d71260ef30f6af03f96e5933754c0d0109b1e4b00463958629056b913d0",
+      "protected_pixels_exact": 0,
+      "changed_pixels": 4087
+    }
+  ],
+  "visual_review": "Four native panels viewed: showroom, coast 2 coast with exact numeral, outrun, done. Text legible, no visible clipping.",
+  "runtime": "UNTESTED",
+  "producer_library_id": "libfile_97b2bc1530748191b8b8e8669d92888c",
+  "c1_library_id": "libfile_2d53b41f98708191898df65add010a3f",
+  "c1_sha256": "9912930696ba6113044dc22d2bc09f74c10d06972e7c9eb6d594f604d982872a",
+  "current_physical_scope_count": 195,
+  "current_unique_registered_scope_count": 102,
+  "conservative_total_registry_lower_bound": 408
+}
