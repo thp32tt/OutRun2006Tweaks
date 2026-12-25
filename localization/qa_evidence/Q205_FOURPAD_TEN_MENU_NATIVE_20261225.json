@@ -1,0 +1,165 @@
+{
+  "package": "13333f30f3d4752bb5e5eb53c5949f62528e07b306dd8244c8897a1a084e5df2",
+  "stock_owner_archive": "b499e65fe4057fc807c97af3c83e339db3d9379c0efdae119d8a17788f77915a",
+  "physical_pass": 10,
+  "registered_current_unique_increment": 0,
+  "historical_lifetime_increment": 0,
+  "bar_repair": 0,
+  "routes": [
+    {
+      "route": "Common",
+      "parent": "b64fc2d3f5853243fe2af2cea199fb97295cd94533ab8093d88d9cc9c4f6b1e7",
+      "candidate": "fed4358bbc438cc568cc09e91dd6dd59755d92b1aa08e1f0cf18e6d34d94228b",
+      "stock": "58a75fe75b5672169dcc2ed1f9993d462d80b700d4e12dad453b70f2ab701a5f",
+      "changed_pixels": 6700,
+      "changed_bytes": 6700,
+      "other_uv_unchanged": 74,
+      "outside_scope_changed_px": 0,
+      "xor_runs": 415,
+      "roundtrip": true,
+      "proof": [
+        {
+          "owner": 1523,
+          "registry": null,
+          "source_rgba_sha256": "742fb2bb42a79cb9c8285ef970ecd6fb11f099da10eeb659c190e0d57edd0fce",
+          "candidate_rgba_sha256": "319a285936d51e0dd97c9fe0da9f65153f6b19d3e4273345ae9931f70f88d26f",
+          "changed_pixels": 6700,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        }
+      ]
+    },
+    {
+      "route": "PlayStation",
+      "parent": "39e7cd7156046149466d2a564f9e081080e021f6d9d4394542953b4edd322225",
+      "candidate": "a05fa48640aab2ae81790502c56f6fd8c0bf7ccf79972308501121d42d175814",
+      "stock": "1017e32a7aed5bab90aebc7473ae05d526d425bea62c09625f6453ef2b01a1d7",
+      "changed_pixels": 63974,
+      "changed_bytes": 69275,
+      "other_uv_unchanged": 72,
+      "outside_scope_changed_px": 0,
+      "xor_runs": 3707,
+      "roundtrip": true,
+      "proof": [
+        {
+          "owner": 1475,
+          "registry": null,
+          "source_rgba_sha256": "b75976cd867856ebaafa99cfd857a7f0b6495bae74a6b395ec2dbbdb31ed1598",
+          "candidate_rgba_sha256": "c5648caf5dbcc16e457b7c035648b7aa16f72f887c08b3865521946d40ca42d1",
+          "changed_pixels": 50789,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1532,
+          "registry": null,
+          "source_rgba_sha256": "367a66ee068d40a6136a902d30a459830f714222ab33547e1e0f684e0e7ba752",
+          "candidate_rgba_sha256": "d4151d6954e1f0f9d69f2a70a33af98f04badfee3efb2c18e74725c77fc3a16a",
+          "changed_pixels": 6483,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1523,
+          "registry": null,
+          "source_rgba_sha256": "b5fcb29c15ca2de67ddc72a25ef53c8471e148e77152d1d8694dd22703afbeb8",
+          "candidate_rgba_sha256": "c16789eb02a4fa5b099e7b73f7f0505ebfe5eaa4f2313f1070c4a9af92d1ea6e",
+          "changed_pixels": 6702,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        }
+      ]
+    },
+    {
+      "route": "Switch",
+      "parent": "10c3d15655981207739c4e7471e1cd6c051b966965b5f33f5189cb888ab7537d",
+      "candidate": "a603f8fd1354dd94465e594128469953f38c90d426cac86cb931b86a2eda54df",
+      "stock": "a55d7923ece473218260de226159d1399a51043b9ccd0520f789c7e5da29d619",
+      "changed_pixels": 63974,
+      "changed_bytes": 69275,
+      "other_uv_unchanged": 72,
+      "outside_scope_changed_px": 0,
+      "xor_runs": 3707,
+      "roundtrip": true,
+      "proof": [
+        {
+          "owner": 1475,
+          "registry": null,
+          "source_rgba_sha256": "b75976cd867856ebaafa99cfd857a7f0b6495bae74a6b395ec2dbbdb31ed1598",
+          "candidate_rgba_sha256": "c5648caf5dbcc16e457b7c035648b7aa16f72f887c08b3865521946d40ca42d1",
+          "changed_pixels": 50789,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1532,
+          "registry": null,
+          "source_rgba_sha256": "367a66ee068d40a6136a902d30a459830f714222ab33547e1e0f684e0e7ba752",
+          "candidate_rgba_sha256": "d4151d6954e1f0f9d69f2a70a33af98f04badfee3efb2c18e74725c77fc3a16a",
+          "changed_pixels": 6483,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1523,
+          "registry": null,
+          "source_rgba_sha256": "b5fcb29c15ca2de67ddc72a25ef53c8471e148e77152d1d8694dd22703afbeb8",
+          "candidate_rgba_sha256": "c16789eb02a4fa5b099e7b73f7f0505ebfe5eaa4f2313f1070c4a9af92d1ea6e",
+          "changed_pixels": 6702,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        }
+      ]
+    },
+    {
+      "route": "Xbox",
+      "parent": "008c788298071953454c873d329d8e15b1614dd9c09e81d3bc1d742f48d1a20f",
+      "candidate": "96d12cf910d2709ddb57c6356ae33d74088f33e74cd3ac495fedfe7526e06d2e",
+      "stock": "39e2c8c08a1b213eb963a4debe3b192f665456d7a44f3cca6aee1c16a3fbf9d7",
+      "changed_pixels": 63974,
+      "changed_bytes": 69275,
+      "other_uv_unchanged": 72,
+      "outside_scope_changed_px": 0,
+      "xor_runs": 3707,
+      "roundtrip": true,
+      "proof": [
+        {
+          "owner": 1475,
+          "registry": null,
+          "source_rgba_sha256": "b75976cd867856ebaafa99cfd857a7f0b6495bae74a6b395ec2dbbdb31ed1598",
+          "candidate_rgba_sha256": "c5648caf5dbcc16e457b7c035648b7aa16f72f887c08b3865521946d40ca42d1",
+          "changed_pixels": 50789,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1532,
+          "registry": null,
+          "source_rgba_sha256": "367a66ee068d40a6136a902d30a459830f714222ab33547e1e0f684e0e7ba752",
+          "candidate_rgba_sha256": "d4151d6954e1f0f9d69f2a70a33af98f04badfee3efb2c18e74725c77fc3a16a",
+          "changed_pixels": 6483,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        },
+        {
+          "owner": 1523,
+          "registry": null,
+          "source_rgba_sha256": "b5fcb29c15ca2de67ddc72a25ef53c8471e148e77152d1d8694dd22703afbeb8",
+          "candidate_rgba_sha256": "c16789eb02a4fa5b099e7b73f7f0505ebfe5eaa4f2313f1070c4a9af92d1ea6e",
+          "changed_pixels": 6702,
+          "exact_stock_and_donor_verified": true,
+          "protected_px": 0
+        }
+      ]
+    }
+  ],
+  "visual_review": "Four native panels viewed; three identical across pad routes. NORMAL right aligned with exact positive 3px right margin, clean Korean labels, exact C1 Common glyph donor for PSP and Nationality. All other UV exact.",
+  "runtime": "UNTESTED",
+  "source_commit": "a95efe01d1f136514cef94b0d9e9fd61df021754",
+  "producer_library_id": "libfile_d9ac4268df448191bb6bb8a7db57450d",
+  "c1_library_id": "libfile_a9d660e67af48191a55f2428c74d6ff1",
+  "c1_sha256": "d7b556ddd3199f5992b2acd09ff80590a9374b4cb31208955b450b4c3324eef2",
+  "current_physical_scope_count": 169,
+  "current_unique_registered_scope_count": 76,
+  "conservative_total_registry_lower_bound": 408
+}
