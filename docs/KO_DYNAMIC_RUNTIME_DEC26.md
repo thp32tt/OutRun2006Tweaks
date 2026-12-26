@@ -1,0 +1,7 @@
+# Dynamic Korean text: exact field successor (internal candidate)
+
+TASK_ID KO-RUNTIME-DYNAMIC-DEC26. Source follows exact field menu candidate aa6bb5bc52615858eee77e07d950b8b4ece5fc10. 1,166 eligible rows = 1,125 literal + 41 strict one-placeholder catalog IDs (21 %d and 20 %s). Counts are source coverage, not observed gameplay. Console/unreachable prompts remain conditional.
+
+No variadic replay. The two verified stock printer prologues and live resolver table identity, unique/identical aliases, one plain matching %d or %s only, bounded ASCII original/argument and font checks are mandatory. Integer uses typed int32_t to_chars; string is bounded read-only printable ASCII, no controls or arbitrary format. Both original and Korean are expanded in private buffers. The native printer receives a masked original-length layout, no translation or arbitrary printf format. Original argument slots are untouched; translation queued by frame ownership. The historic local wrapper 0x8F45A may forward only the actual literal table pointer and only if the exact direct E8 returns from the known Sumo target. All other wrappers/copied/player-name buffers, signature or format mismatch, unavailable glyphs, and capacity limits fall back to stock. No raw arguments or names logged. Default marker behavior and all renderer/host/AC/gameplay boundaries remain unchanged.
+
+RUNTIME_VALIDATION=UNTESTED; no user mid-test request or release delivery. Internal exact-SHA Win32 CI verifies typed formatting/overflow/invalid inputs and stock fallback.

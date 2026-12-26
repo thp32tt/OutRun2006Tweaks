@@ -1,4 +1,6 @@
 #include "../src/ko_desktop_literals.hpp"
+#include "../src/ko_single_format.hpp"
+#include <limits>
 #include "../src/ko_vr_theater_route.hpp"
 #include <cassert>
 #include <string>
@@ -13,13 +15,37 @@ int main(){
  constexpr auto eye=OutRunVR::UI::BuildMenuContentBounds(2496,2688);
  static_assert(eye.valid() && eye.x==0 && eye.y>400 && eye.width==2496);
  static_assert(!OutRunVR::UI::BuildMenuContentBounds(0,0).valid());
+ unsigned decimal=0,strings=0;
  for(size_t i=0;i<std::size(rows);++i) {
     assert(rows[i].id<1355 && (i==0 || rows[i-1].id<rows[i].id));
-    assert(rows[i].text[0] && !strchr(rows[i].text,'%'));
+    assert(rows[i].text[0]);
+    const auto k=formatKind(rows[i].text); assert(k!=FormatKind::Reject);
+    decimal+=k==FormatKind::Integer; strings+=k==FormatKind::AsciiText;
  }
+ assert(decimal==21 && strings==20);
+ assert(formatKind("plain")==FormatKind::Literal);
+ for(auto s:{"%n","%08d","%ld","%d %s","%%","%1$s","%","%.3s","%i","%p"})assert(formatKind(s)==FormatKind::Reject);
+ std::array<char,16> arg{};assert(integerArg((std::numeric_limits<int32_t>::min)(),arg)&&std::string(arg.data())=="-2147483648");
+ std::array<char,240> nt{};std::array<char,768> ko{};
+ assert(compose("Button %d",FormatKind::Integer,arg.data(),nt));
+ assert(compose("버튼 %d",FormatKind::Integer,arg.data(),ko));
+ assert(std::string(nt.data())=="Button -2147483648" && std::string(ko.data())=="버튼 -2147483648");
+ assert(!compose("Button %s",FormatKind::Integer,arg.data(),nt));
+ assert(!compose("Button %d",FormatKind::Integer,"name",nt));
+ assert(!compose("Button %d",FormatKind::Integer,"2147483648",nt));
+ assert(compose("Press %s to continue",FormatKind::AsciiText,"Enter",nt));
+ assert(compose("계속하려면 %s을(를) 누르십시오.",FormatKind::AsciiText,"Enter",ko));
+ assert(std::string(nt.data())=="Press Enter to continue" && std::string(ko.data())=="계속하려면 Enter을(를) 누르십시오.");
+ assert(!compose("%s",FormatKind::AsciiText,"name%p",nt));
+ assert(!compose("%s",FormatKind::AsciiText,"name\n",nt));
+ assert(!compose("%s",FormatKind::AsciiText,"한글",nt));
+ assert(!compose("%s",FormatKind::AsciiText,std::string(97,'a'),nt));
+ std::array<char,3> tiny{}; assert(!compose("a %d",FormatKind::Integer,"10",tiny));
  std::array<const char*,1356> table{};char a[]="Screen Position",copy[]="Screen Position";
  table[0]=a;assert(lookup(table.data(),a)->id==0);assert(!lookup(table.data(),copy));
  table[1]=a;assert(!lookup(table.data(),a));table[1]=nullptr;
+ table[1184]=a;assert(!lookup(table.data(),a));table[1184]=nullptr;
+ char typed[]="Button %d";table[1184]=typed;assert(lookup(table.data(),typed)->id==1184);
  table[1355]=a;assert(!lookup(table.data(),a));assert(!lookup(nullptr,a));assert(!lookup(table.data(),nullptr));
  std::array<char,240> buf{};
  assert(mask("First\nSecond",buf) && std::string(buf.data())=="     \n      ");

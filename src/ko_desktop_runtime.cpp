@@ -7,6 +7,7 @@
 #include <iterator>
 #include "ko_desktop_runtime.hpp"
 #include "ko_desktop_literals.hpp"
+#include "ko_single_format.hpp"
 #include "ko_vr_theater_route.hpp"
 #include <array>
 #include <cmath>
@@ -31,6 +32,8 @@ static std::array<bool,1356> reported{};
 static unsigned reportCount=0;
 struct Cmd { uint16_t id; const char* text; short x,y,h; float scaleY; unsigned color, flags; };
 static std::array<Cmd,1024> queue{};
+// Dynamic text is owned by its frame queue slot until the draw drains it.
+static std::array<std::array<char,768>,1024> formattedQueue{};
 static bool vrOptIn=false;
 static bool requested() {
     if(!Settings::OverlayEnabled) return false;
@@ -87,17 +90,87 @@ static const char*const* textTable() {
     if(!readable(link,sizeof(*link))) return nullptr;
     auto t=*link; return readable(t,sizeof(*t)*1356)?t:nullptr;
 }
+// Historical local-text object return 0x8F45A: require the actual direct
+// E8 call to Sumo_Printf too. Do not use content lookup or copied buffers.
+static bool wrapperSite(uintptr_t ret) {
+    constexpr uintptr_t localReturn=0x8F45A;
+    if(ret!=reinterpret_cast<uintptr_t>(Module::exe_ptr(localReturn)))return false;
+    const auto* call=Module::exe_ptr<uint8_t>(localReturn-5);
+    if(!readable(call,5)||call[0]!=0xe8)return false;
+    int32_t rel{};std::memcpy(&rel,call+1,sizeof rel);
+    return ret+static_cast<uintptr_t>(rel)==reinterpret_cast<uintptr_t>(Module::exe_ptr(sumo));
+}
+template<size_t N> static bool readAscii(const char* ptr,std::array<char,N>& out,bool controls) {
+    if(!ptr)return false;
+    const auto addr=reinterpret_cast<uintptr_t>(ptr);
+    const bool contiguous=readable(ptr,N); // usual case: one memory-region query, not one per glyph
+    for(size_t i=0;i<N;++i){
+        if(addr+i<addr || (!contiguous && !readable(reinterpret_cast<const void*>(addr+i),1)))return false;
+        const auto ch=*reinterpret_cast<const unsigned char*>(addr+i);
+        if(!ch){out[i]=0;return i>0;}
+        if(ch>=127 || (ch<32&&(!controls||(ch!='\n'&&ch!='\r'&&ch!='\t'))))return false;
+        out[i]=static_cast<char>(ch);
+    }
+    return false;
+}
 static void print(SafetyHookContext& c) {
     if(!installed || GetCurrentThreadId()!=drawingThread || !allowedNow() || !ready || queued>=queue.size()) return;
-    auto slot=reinterpret_cast<const char**>(uintptr_t(c.esp)+4);
+    auto stack=uintptr_t(c.esp);
+    if(stack>UINTPTR_MAX-12)return;
+    auto slot=reinterpret_cast<const char**>(stack+4);
+    if(!readable(slot,sizeof *slot))return;
     const char* original=*slot;
-    const auto* row=lookup(textTable(),original);
-    if(!row || !glyphsOk[row->id]) return;
-    // Cap output for the native 256-byte print buffer. Leave placeholders and
-    // any legacy control sequences to the original printer, without reading varargs.
+    auto table=textTable();
+    const auto* row=lookup(table,original);
+    // The exact local text-object wrapper may forward a table pointer.
+    // Never translate copied buffers or arbitrary player-name content.
+    if(!row){
+        auto retSlot=reinterpret_cast<const uintptr_t*>(stack);
+        if(!readable(retSlot,sizeof *retSlot)||!wrapperSite(*retSlot))return;
+        std::array<char,3> fmt{};
+        if(!readAscii(original,fmt,false)||strcmp(fmt.data(),"%s"))return;
+        auto strSlot=reinterpret_cast<const char*const*>(stack+8);
+        if(!readable(strSlot,sizeof *strSlot))return;
+        original=*strSlot;
+        row=lookup(table,original);
+        if(!row||formatKind(row->text)!=FormatKind::Literal)return;
+    }
+    if(!glyphsOk[row->id]) return;
+    std::array<char,240> native{};
+    if(!readAscii(original,native,true))return;
+    const auto kind=formatKind(row->text);
+    if(kind==FormatKind::Reject || formatKind(native.data())!=kind)return;
+    const char* text=row->text;
     thread_local std::array<char,240> blank{};
-    if(!mask(original,blank)) return;
-    Cmd cmd{row->id,row->text,*Module::exe_ptr<short>(0x556BB8),*Module::exe_ptr<short>(0x556BBA),
+    if(kind==FormatKind::Literal){
+        if(!mask(native.data(),blank))return;
+    }else{
+        // Exact stock printf signature and one typed x86 argument only.
+        // We do not call printf, modify this argument, or reconstruct va_list.
+        auto argSlot=reinterpret_cast<const uint32_t*>(stack+8);
+        if(!readable(argSlot,sizeof *argSlot))return;
+        const uint32_t raw=*argSlot;
+        std::array<char,16> integer{};
+        std::array<char,97> ascii{};
+        std::string_view param;
+        if(kind==FormatKind::Integer){
+            int32_t value{};std::memcpy(&value,&raw,sizeof value);
+            if(!integerArg(value,integer))return;
+            param=integer.data();
+        }else{
+            if(!readAscii(reinterpret_cast<const char*>(uintptr_t(raw)),ascii,false))return;
+            param=ascii.data();
+        }
+        if(!plainAscii(param))return;
+        for(unsigned char ch:param)if(!font || !font->IsGlyphInFont(ImWchar(ch)))return;
+        std::array<char,240> nativeExpanded{};
+        auto& translated=formattedQueue[queued];
+        if(!compose(native.data(),kind,param,nativeExpanded) ||
+           !compose(row->text,kind,param,translated) ||
+           !mask(nativeExpanded.data(),blank))return;
+        text=translated.data();
+    }
+    Cmd cmd{row->id,text,*Module::exe_ptr<short>(0x556BB8),*Module::exe_ptr<short>(0x556BBA),
             *Module::exe_ptr<short>(0x556BBE),*Module::exe_ptr<float>(0x556BC8),
             *Module::exe_ptr<unsigned>(0x556BCC),*Module::exe_ptr<unsigned>(0x556BD8)};
     if(!std::isfinite(cmd.scaleY) || std::abs(cmd.scaleY)>32 || std::abs(int(cmd.h))>512) return;
