@@ -60,6 +60,8 @@ static bool requested() {
 static HudPolicy::Route routeNow() {
     using HudPolicy::Route;
     if(!Settings::OverlayEnabled)return Route::Off;
+    // Ordinary 2D intentionally keeps all formerly supported table rows
+    // (including exact DNF); only AC's opt-in desktop path is result-only.
     if(!Settings::VREnabled)return vrOptIn?Route::Off:Route::Desktop;
     if(!vrOptIn||!Game::current_mode||Settings::UIScalingMode<=0)return Route::Off;
     const int state=int(*Game::current_mode);
@@ -183,12 +185,28 @@ static void print(SafetyHookContext& c) {
     if(stack>UINTPTR_MAX-12)return;
     auto slot=reinterpret_cast<const char**>(stack+4);
     const bool resultOnly=route==HudPolicy::Route::ResultHud || route==HudPolicy::Route::ResultDesktop;
-    const bool dnfOwned=Dnf::pending.take(reinterpret_cast<uintptr_t>(slot)) && dnfLayoutVerified;
+    const auto* retSlot=reinterpret_cast<const uintptr_t*>(stack);
+    // When UI scaling is disabled the stage midhook is not installed. In
+    // that case *only* the untouched E8 and exact native return prove DNF.
+    // Relocated midhook calls use the synchronous one-shot argument slot.
+    const bool bracketed=Dnf::pending.take(reinterpret_cast<uintptr_t>(slot));
+    const bool direct=!Settings::VREnabled && readable(retSlot,sizeof *retSlot) &&
+        *retSlot==reinterpret_cast<uintptr_t>(Module::exe_ptr(0x9772c)) &&
+        callTarget(0x97727,sumo);
+    const bool dnfOwned=dnfLayoutVerified && (bracketed || direct);
     if(resultOnly && !dnfOwned)return;
     if(!readable(slot,sizeof *slot))return;
     const char* original=*slot;
     auto table=textTable();
-    const auto* row=lookup(table,original);
+    // A canonical resolver+slot identifies ID 1080 even if two language
+    // rows alias the same address. Never relax lookup for other callers.
+    const Row* row=nullptr;
+    if(dnfOwned && table && original && table[1080]==original){
+        const auto it=std::lower_bound(std::begin(rows),std::end(rows),1080,
+            [](const Row& r,int id){return r.id<id;});
+        if(it!=std::end(rows) && it->id==1080)row=it;
+    }
+    if(!row)row=lookup(table,original);
     // The exact local text-object wrapper may forward a table pointer.
     // Never translate copied buffers or arbitrary player-name content.
     if(!row){
@@ -242,7 +260,7 @@ static void print(SafetyHookContext& c) {
             *Module::exe_ptr<short>(0x556BBE),*Module::exe_ptr<float>(0x556BC8),
             *Module::exe_ptr<unsigned>(0x556BCC),*Module::exe_ptr<unsigned>(0x556BD8)};
     if(!std::isfinite(cmd.scaleY) || std::abs(cmd.scaleY)>32 || std::abs(int(cmd.h))>512) return;
-    if(route==HudPolicy::Route::Hud && !HudPolicy::admitsHudId(cmd.id,cmd.h,cmd.scaleY))return;
+    if(route==HudPolicy::Route::Hud && !Dnf::accepts(dnfOwned,row->id) && !HudPolicy::admitsHudId(cmd.id,cmd.h,cmd.scaleY))return;
     if(Dnf::accepts(dnfOwned,row->id)){
         if((cmd.flags&7u)!=1u || cmd.scaleY!=1.f ||
            *Module::exe_ptr<float>(0x556BC4)!=1.f)return;
