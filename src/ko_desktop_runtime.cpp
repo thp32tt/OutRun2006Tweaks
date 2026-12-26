@@ -9,6 +9,7 @@
 #include "ko_desktop_literals.hpp"
 #include "ko_single_format.hpp"
 #include "ko_runtime_hud_policy.hpp"
+#include "ko_dnf_call.hpp"
 #include "ko_vr_theater_route.hpp"
 #include <array>
 #include <cmath>
@@ -31,7 +32,7 @@ static size_t queued=0;
 static std::array<bool,1356> glyphsOk{};
 static std::array<bool,1356> reported{};
 static unsigned reportCount=0;
-struct Cmd { uint16_t id; const char* text; short x,y,h; float scaleY; unsigned color, flags; };
+struct Cmd { uint16_t id; const char* text; short x,y,h; float scaleY; unsigned color, flags; int dnfWidth=0; };
 static std::array<Cmd,1024> queue{};
 // Dynamic text is owned by its frame queue slot until the draw drains it.
 static std::array<std::array<char,768>,1024> formattedQueue{};
@@ -39,6 +40,10 @@ static bool vrOptIn=false,vrTheaterOptIn=false,vrHudOptIn=false;
 static HudPolicy::Route armedRoute=HudPolicy::Route::Off;
 static ImDrawList* submittedHudList=nullptr;
 static thread_local HudPolicy::PairGate hudGate;
+static bool dnfLayoutVerified=false;
+static bool stereoRoute(HudPolicy::Route r){
+    return r==HudPolicy::Route::Hud || r==HudPolicy::Route::ResultHud;
+}
 static bool marker(const char* name) {
     std::error_code error;
     return std::filesystem::is_regular_file(Module::DllPath.parent_path()/"localization"/name,error);
@@ -60,6 +65,7 @@ static HudPolicy::Route routeNow() {
     const int state=int(*Game::current_mode);
     const bool gameplay=Game::is_vr_gameplay_presentation();
     if(vrTheaterOptIn&&Settings::UILetterboxing>0&&VrTheater::accepts(state,gameplay))return Route::Theater;
+    if(vrHudOptIn&&gameplay&&Dnf::resultPhase(state))return Route::ResultHud;
     if(vrHudOptIn&&HudPolicy::admitsVrRace(state,gameplay))return Route::Hud;
     return Route::Off;
 }
@@ -152,12 +158,33 @@ template<size_t N> static bool readAscii(const char* ptr,std::array<char,N>& out
     }
     return false;
 }
+// SHA-verified canonical x86 parent: get original width, subtract from EDI,
+ // locate, resolve same text a second time, then enter the bracketed Sumo_Printf.
+ // Fingerprint only untouched bytes before the midhook, and check direct targets.
+static constexpr uint8_t dnfLayoutBytes[]={0x68,0x38,0x04,0,0};
+static bool callTarget(uintptr_t rva,uintptr_t expected){
+    auto* p=Module::exe_ptr<uint8_t>(rva);
+    if(!readable(p,5)||p[0]!=0xE8)return false;
+    int32_t rel{};std::memcpy(&rel,p+1,4);
+    return reinterpret_cast<uintptr_t>(p)+5+rel==reinterpret_cast<uintptr_t>(Module::exe_ptr(expected));
+}
+static bool verifyDnfLayout(){
+    static constexpr uint8_t position[]={0x2b,0xf8,0x53,0x57};
+    static constexpr uint8_t pushed[]={0x50};
+    return matches(0x97703,dnfLayoutBytes) && callTarget(0x97708,resolver) &&
+        matches(0x9770d,pushed) && callTarget(0x9770e,0x2c370) &&
+        matches(0x97713,position) && callTarget(0x97717,0x2cc00) &&
+        matches(0x9771c,dnfLayoutBytes) && callTarget(0x97721,resolver) && matches(0x97726,pushed);
+}
 static void print(SafetyHookContext& c) {
     const auto route=routeNow();
     if(hudGate.active || !installed || GetCurrentThreadId()!=drawingThread || route==HudPolicy::Route::Off || route!=armedRoute || !ready || queued>=queue.size())return;
     auto stack=uintptr_t(c.esp);
     if(stack>UINTPTR_MAX-12)return;
     auto slot=reinterpret_cast<const char**>(stack+4);
+    const bool resultOnly=route==HudPolicy::Route::ResultHud || route==HudPolicy::Route::ResultDesktop;
+    const bool dnfOwned=Dnf::pending.take(reinterpret_cast<uintptr_t>(slot)) && dnfLayoutVerified;
+    if(resultOnly && !dnfOwned)return;
     if(!readable(slot,sizeof *slot))return;
     const char* original=*slot;
     auto table=textTable();
@@ -175,6 +202,7 @@ static void print(SafetyHookContext& c) {
         row=lookup(table,original);
         if(!row||formatKind(row->text)!=FormatKind::Literal)return;
     }
+    if(resultOnly && !Dnf::accepts(dnfOwned,row->id))return;
     if(!glyphsOk[row->id]) return;
     std::array<char,240> native{};
     if(!readAscii(original,native,true))return;
@@ -215,10 +243,19 @@ static void print(SafetyHookContext& c) {
             *Module::exe_ptr<unsigned>(0x556BCC),*Module::exe_ptr<unsigned>(0x556BD8)};
     if(!std::isfinite(cmd.scaleY) || std::abs(cmd.scaleY)>32 || std::abs(int(cmd.h))>512) return;
     if(route==HudPolicy::Route::Hud && !HudPolicy::admitsHudId(cmd.id,cmd.h,cmd.scaleY))return;
+    if(Dnf::accepts(dnfOwned,row->id)){
+        if((cmd.flags&7u)!=1u || cmd.scaleY!=1.f ||
+           *Module::exe_ptr<float>(0x556BC4)!=1.f)return;
+        using StockWidth=int(__cdecl*)(const char*);
+        // Only the exact resolver pointer is measured. No substituted text
+        // is ever passed to the game's narrow-byte native width routine.
+        cmd.dnfWidth=reinterpret_cast<StockWidth>(Module::exe_ptr(0x2c370))(original);
+        if(cmd.dnfWidth<1 || cmd.dnfWidth>640)return;
+    }
     queue[queued++]=cmd;
     // Keep native output until the previous independent HUD pass completed
     // both eyes. On route loss the next frame re-arms with a near-invisible probe.
-    if(route!=HudPolicy::Route::Hud || hudGate.maySuppress())*slot=blank.data();
+    if(!stereoRoute(route) || hudGate.maySuppress())*slot=blank.data();
 }
 void draw() {
     const auto route=routeNow();
@@ -254,7 +291,7 @@ void draw() {
     const float sy=Game::screen_scale?Game::screen_scale->y:d.y/480.f;
     if(!std::isfinite(sx)||!std::isfinite(sy)||sx<=0||sy<=0){resetFrame();return;}
     const bool uniform=Settings::UIScalingMode>0;
-    const bool hud=route==HudPolicy::Route::Hud;
+    const bool hud=stereoRoute(route);
     const bool theater=route==HudPolicy::Route::Theater;
     float nativeW=d.x,nativeH=d.y;
     if(hud){
@@ -270,13 +307,25 @@ void draw() {
     const float dx=theater?bounds.x:(uniform?(nativeW-640.f*uniformScale)*.5f*scaleX:0.f);
     const float dy=theater?bounds.y:0.f;
     if(theater)list->PushClipRect(ImVec2(bounds.x,bounds.y),ImVec2(bounds.x+bounds.width,bounds.y+bounds.height),true);
+    // Never submit unrelated background commands as a result label.
+    const bool ownResultList=route==HudPolicy::Route::ResultHud && queued!=0;
+    if(ownResultList){
+        ImGui::SetNextWindowPos(ImVec2(0,0));
+        ImGui::SetNextWindowSize(d);
+        ImGui::Begin("###KoExactDnf",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoBackground|
+            ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoInputs|ImGuiWindowFlags_NoFocusOnAppearing|
+            ImGuiWindowFlags_NoBringToFrontOnFocus);
+        list=ImGui::GetWindowDrawList();
+        list->PushClipRect(ImVec2(0,0),d,false);
+    }
     const bool probe=hud&&!hudGate.maySuppress();
     for(size_t i=0;i<queued;i++){
         const auto& c=queue[i];const float h=c.h?float(std::abs(int(c.h))):16.f;
         float x=dx+c.x*mx, y=dy+(c.y-((c.flags&8)?h*.5f:(c.flags&16)?h:0.f))*my;
         const float size=std::clamp(h*std::abs(c.scaleY)*my,8.f,192.f);
         const auto dimensions=font->CalcTextSizeA(size,FLT_MAX,0,c.text);
-        if(!(c.flags&1))x-=(c.flags&4)?dimensions.x*.5f:dimensions.x;
+        if(c.dnfWidth>0)x=dx+(c.x+c.dnfWidth)*mx-dimensions.x;
+        else if(!(c.flags&1))x-=(c.flags&4)?dimensions.x*.5f:dimensions.x;
         const auto argb=c.color;
         const auto alpha=(argb>>24)&255;
         const auto color=IM_COL32((argb>>16)&255,(argb>>8)&255,argb&255,probe&&alpha?1:alpha);
@@ -298,6 +347,7 @@ void draw() {
             spdlog::info("KoreanSafeLiteral2D: queued overlay draw id={} (not frame capture)",c.id);
         }
     }
+    if(ownResultList){list->PopClipRect();ImGui::End();}
     if(theater)list->PopClipRect();
     if(hud&&!submittedHudList)hudGate.reset();
     queued=0;
@@ -319,6 +369,7 @@ public:
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
         vrHudOptIn=vrOptIn&&marker("enable-ko-v003-field-hud.flag");
 #endif
+        dnfLayoutVerified=verifyDnfLayout();
         installed=true;
         spdlog::info("KoreanSafeLiteral: route {} ready for font validation",vrOptIn?"theater-only":"desktop");
         return true;

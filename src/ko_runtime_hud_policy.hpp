@@ -3,7 +3,7 @@
 #include <cmath>
 #include <cstdint>
 namespace KoDesktop::HudPolicy {
-enum class Route { Off, Desktop, Theater, Hud };
+enum class Route { Off, Desktop, Theater, Hud, ResultDesktop, ResultHud };
 struct PairGate {
     bool previous=false,active=false,failed=false;
     unsigned attempts=0;

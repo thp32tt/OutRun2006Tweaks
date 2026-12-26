@@ -2,6 +2,7 @@
 #include "plugin.hpp"
 #include "game_addrs.hpp"
 #include "vr/game/render_semantics.hpp"
+#include "ko_dnf_call.hpp"
 #include "vr/game/hud_command_batch.hpp"
 #include "vr/game/goal_result_parent_provenance.hpp"
 #include "vr/game/sprite_queue_tail_proof.hpp"
@@ -2119,6 +2120,18 @@ class UIScaling : public Hook
 		OutRunStagePrintfEntrySerial = 0;
 	}
 
+    // Exact middle result call; disassembly shows push eax after lookup #1080.
+    // ESP is the address of the pushed format argument BEFORE the E8.
+    static_assert(OutRunStagePrintfCalls[1] == 0x97727);
+    static void DnfPrintfEnter(safetyhook::Context& c) {
+        OutRunStagePrintfEnter(c);
+        if(OutRunStagePrintfDepth==1) KoDesktop::Dnf::pending.enter(c.esp);
+    }
+    static void DnfPrintfLeave(safetyhook::Context& c) {
+        KoDesktop::Dnf::pending.leave();
+        OutRunStagePrintfLeave(c);
+    }
+
 	// R74 exact result-progress CALL boundaries: the parent 0x2D200 creates
 	// queued SpriteNodes, so lower glyph/put_clip hooks do not capture every
 	// sibling or animated percentage component. Snapshot the parent CALL,
@@ -4186,10 +4199,10 @@ public:
 		{
 			OutRunStagePrintfEnterHooks[i] = safetyhook::create_mid(
 				Module::exe_ptr(OutRunStagePrintfCalls[i]),
-				OutRunStagePrintfEnter);
+				i == 1 ? DnfPrintfEnter : OutRunStagePrintfEnter);
 			OutRunStagePrintfLeaveHooks[i] = safetyhook::create_mid(
 				Module::exe_ptr(OutRunStagePrintfCalls[i] + 5),
-				OutRunStagePrintfLeave);
+				i == 1 ? DnfPrintfLeave : OutRunStagePrintfLeave);
 			stageHookOk = stageHookOk &&
 				OutRunStagePrintfEnterHooks[i] && OutRunStagePrintfLeaveHooks[i];
 		}

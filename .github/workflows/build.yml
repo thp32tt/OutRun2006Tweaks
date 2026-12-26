@@ -26,6 +26,11 @@ jobs:
           cl /nologo /std:c++17 /EHsc /utf-8 tools\test_ko_desktop_literals.cpp /Fe:ko_literal_tests.exe || exit /b 1
           ko_literal_tests.exe || exit /b 1
 
+      - name: Verify exact single-use DNF source and unchanged native result projection
+        run: |
+          python tools/test_ko_dnf_source.py
+          python tools/verify_vr_r26_result_hud_pose.py
+
       - name: Verify separate native HUD and F11 source owners
         run: python tools/test_ko_hud_route_source.py
 
