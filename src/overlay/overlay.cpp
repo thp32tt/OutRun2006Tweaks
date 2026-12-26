@@ -8,6 +8,7 @@
 #include "notifications.hpp"
 #include "resource.h"
 #include "overlay.hpp"
+#include "ko_desktop_runtime.hpp"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -450,6 +451,7 @@ void Overlay::rebuild_fonts()
 		io.Fonts->AddFontDefault(&config);
 	}
 
+	KoDesktop::addFont();
 #if IMGUI_VERSION_NUM >= 19200
 	// From 1.92 ImGui rasterises glyphs on demand at whatever size the style
 	// asks for, so the size a font was added at no longer decides how big it
@@ -1056,6 +1058,7 @@ bool Overlay::render()
 		if (settings_write())
 			SettingsDirtyPending = false;
 	}
+	KoDesktop::draw();
 	ImGui::EndFrame();
 
 	if (overlay_visible)

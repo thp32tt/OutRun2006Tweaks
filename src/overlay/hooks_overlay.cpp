@@ -3,6 +3,7 @@
 #include <shellapi.h>
 #include "hook_mgr.hpp"
 #include "plugin.hpp"
+#include "ko_desktop_runtime.hpp"
 #include "game_addrs.hpp"
 #include <imgui.h>
 #include <backends/imgui_impl_win32.h>
@@ -612,6 +613,7 @@ class D3DHooks : public Hook
 	inline static SafetyHookMid midhook_d3dTemporariesRelease{};
 	static void D3DTemporariesRelease(SafetyHookContext& ctx)
 	{
+		KoDesktop::deviceLost();
 		if (overlayInited)
 			ImGui_ImplDX9_InvalidateDeviceObjects();
 
