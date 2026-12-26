@@ -23,7 +23,10 @@ static std::atomic<DWORD> drawingThread{0};
 static ImFont* font=nullptr;
 static std::atomic_bool ready{false};
 static size_t queued=0;
-struct Cmd { const char* text; short x,y,h; float scaleY; unsigned color, flags; };
+static std::array<bool,1356> glyphsOk{};
+static std::array<bool,1356> reported{};
+static unsigned reportCount=0;
+struct Cmd { uint16_t id; const char* text; short x,y,h; float scaleY; unsigned color, flags; };
 static std::array<Cmd,1024> queue{};
 static bool requested() {
     if (Settings::VREnabled || !Settings::OverlayEnabled) return false;
@@ -78,12 +81,12 @@ static void print(SafetyHookContext& c) {
     auto slot=reinterpret_cast<const char**>(uintptr_t(c.esp)+4);
     const char* original=*slot;
     const auto* row=lookup(textTable(),original);
-    if(!row) return;
+    if(!row || !glyphsOk[row->id]) return;
     // Cap output for the native 256-byte print buffer. Leave placeholders and
     // any legacy control sequences to the original printer, without reading varargs.
     thread_local std::array<char,240> blank{};
     if(!mask(original,blank)) return;
-    Cmd cmd{row->text,*Module::exe_ptr<short>(0x556BB8),*Module::exe_ptr<short>(0x556BBA),
+    Cmd cmd{row->id,row->text,*Module::exe_ptr<short>(0x556BB8),*Module::exe_ptr<short>(0x556BBA),
             *Module::exe_ptr<short>(0x556BBE),*Module::exe_ptr<float>(0x556BC8),
             *Module::exe_ptr<unsigned>(0x556BCC),*Module::exe_ptr<unsigned>(0x556BD8)};
     if(!std::isfinite(cmd.scaleY) || std::abs(cmd.scaleY)>32 || std::abs(int(cmd.h))>512) return;
@@ -94,7 +97,21 @@ void draw() {
     if(!installed || Settings::VREnabled || !Settings::OverlayEnabled || !font){resetFrame(); return;}
     drawingThread=GetCurrentThreadId();
     if(!ready) {
-        ready=ImGui::GetIO().DisplaySize.x>0 && ImGui::GetIO().DisplaySize.y>0 && font->IsGlyphInFont(0xd55c);
+        if(ImGui::GetIO().DisplaySize.x<=0 || ImGui::GetIO().DisplaySize.y<=0 || !font->IsGlyphInFont(0xd55c)) return;
+        // Built-in rows contain verified UTF-8 BMP text, no arbitrary paths/input.
+        // Keep stock if this exact font lacks even one visible glyph in the row.
+        for (const Row& row:rows) {
+            bool ok=true;
+            for(auto p=reinterpret_cast<const unsigned char*>(row.text);*p;) {
+                unsigned cp=*p++;
+                if(cp>=0xc0 && cp<0xe0){cp=((cp&31)<<6)|(*p++&63);}
+                else if(cp>=0xe0 && cp<0xf0){cp=((cp&15)<<6)|(*p++&63);cp=(cp<<6)|(*p++&63);}
+                else if(cp>=0x80){ok=false;break;}
+                if(cp>=32 && !font->IsGlyphInFont(static_cast<ImWchar>(cp))){ok=false;break;}
+            }
+            glyphsOk[row.id]=ok;
+        }
+        ready=true;
         return; // start suppressing originals only after first Korean-capable frame
     }
     const auto d=ImGui::GetIO().DisplaySize;
@@ -113,6 +130,10 @@ void draw() {
         if(!(c.flags&1)){const auto w=font->CalcTextSizeA(size,FLT_MAX,0,c.text).x;x-=(c.flags&4)?w*.5f:w;}
         const auto argb=c.color;
         list->AddText(font,size,ImVec2(x,y),IM_COL32((argb>>16)&255,(argb>>8)&255,argb&255,(argb>>24)&255),c.text);
+        if(reportCount<16 && !reported[c.id]){
+            reported[c.id]=true;++reportCount;
+            spdlog::info("KoreanSafeLiteral2D: queued overlay draw id={} (not frame capture)",c.id);
+        }
     }
     queued=0;
 }
