@@ -2,12 +2,19 @@
 #include "../src/ko_single_format.hpp"
 #include "../src/ko_runtime_hud_policy.hpp"
 #include <limits>
+#include "../src/ko_dnf_call.hpp"
 #include "../src/ko_vr_theater_route.hpp"
 #include "../src/ko_ac_menu_route.hpp"
 #include <cassert>
 #include <string>
 int main(){
  using namespace KoDesktop;
+ Dnf::CallSlot one{};assert(!one.take(0));
+ one.enter(0x1000);assert(!one.take(0x1004));
+ assert(one.take(0x1000));assert(!one.take(0x1000));
+ one.enter(0x1000);one.leave();assert(!one.take(0x1000));
+ for(int s=-1;s<0x30;++s)assert(Dnf::resultPhase(s)==(s>=0x13&&s<=0x15));
+ assert(Dnf::accepts(true,1080)&&!Dnf::accepts(false,1080)&&!Dnf::accepts(true,1079));
  for(int state=-1;state<=0x25;++state){
     assert(!AcMenu::accepts(true,state,false));
     assert(!AcMenu::accepts(false,state,true));
