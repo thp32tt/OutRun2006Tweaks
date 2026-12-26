@@ -61,7 +61,11 @@ PREVIOUS=[
     # Delivered CI 51808598641 artifact 17857599327; archive SHA eed040065fef85cfa2f402642af18571190d264502d893b50859ba86056763eb
     ('3774535cd1b6cb3701ac5ac6c818f1bd678927f6',
      '5edbf645a66b77f248443f921a72c845fd5df59f2c11b303417cbcdd62aa639f',
-     'df88d3dfdf9310c0dc6270ade55fca60e8081a0d4b23d638acfb881bbb2f7b33')]
+     'df88d3dfdf9310c0dc6270ade55fca60e8081a0d4b23d638acfb881bbb2f7b33'),
+    # Exact delivered 51899131251 / artifact 17893860069; inner ZIP 94fb317b7c4415524758560cecc3b2d30b85e48ee866b97e304f1d330e987920
+    ('e90d36169c95d347ce759aa283bbbe186106b324',
+     '00d47202c1430d1eaa53ee2ebd13cdca1f9e9e10ae368d794e989c06a8bc4d17',
+     '3f397b5f6dfcafb5ff2cbccb796bb005f15bc0fa5c478c5ec3c55d549edfb131')]
 ACCEPTED=[
     # v0.03 unmodified
     ('5d3c4fa550f3589323d1bddf65f475915f97b1bcdd3904ba50df865e002b7443',
@@ -87,7 +91,7 @@ def build(a):
                   (PREVIOUS[2][0],digest(b'physical fixture dll'),digest(b'physical fixture host')),
                   (PREVIOUS[3][0],digest(b'visual fixture dll'),digest(b'visual fixture host')),
                   (PREVIOUS[4][0],digest(b'scene fixture dll'),digest(b'scene fixture host'))]
-        for release,label in zip(PREVIOUS[5:],('provenance','needle','first-036','rebuilt-036','receipt-204d','receipt-690568e','receipt-3774535c'),strict=True):
+        for release,label in zip(PREVIOUS[5:],('provenance','needle','first-036','rebuilt-036','receipt-204d','receipt-690568e','receipt-3774535c','receipt-e90d3616'),strict=True):
             previous.append((release[0],digest((label+' fixture dll').encode()),
                              digest((label+' fixture host').encode())))
         retail=digest((a.fixture/GAME).read_bytes())
