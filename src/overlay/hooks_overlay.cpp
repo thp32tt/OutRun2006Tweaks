@@ -8,6 +8,7 @@
 #include <backends/imgui_impl_win32.h>
 #include <backends/imgui_impl_dx9.h>
 #include "overlay.hpp"
+namespace KoStock2D { void device_lost() noexcept; }
 
 namespace Settings
 {
@@ -219,6 +220,7 @@ class D3DHooks : public Hook
 	inline static SafetyHookMid midhook_d3dTemporariesRelease{};
 	static void D3DTemporariesRelease(SafetyHookContext& ctx)
 	{
+		KoStock2D::device_lost();
 		if (overlayInited)
 			ImGui_ImplDX9_InvalidateDeviceObjects();
 
