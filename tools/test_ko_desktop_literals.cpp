@@ -1,5 +1,6 @@
 #include "../src/ko_desktop_literals.hpp"
 #include "../src/ko_single_format.hpp"
+#include "../src/ko_runtime_hud_policy.hpp"
 #include <limits>
 #include "../src/ko_ac_menu_route.hpp"
 #include <cassert>
@@ -11,6 +12,19 @@ int main(){
   assert(!AcMenu::accepts(false,state,true));
   assert(AcMenu::accepts(false,state,false)==(state==4||state==9||state==10||state==32));
  }
+ for(int state=-1;state<=0x25;++state){
+  assert(HudPolicy::admitsVrRace(state,true)==(state==0x10));
+  assert(!HudPolicy::admitsVrRace(state,false));
+ }
+ for(unsigned id=0;id<1356;++id)
+  assert(HudPolicy::admitsHudId(uint16_t(id),16,1.f)==((id>=847&&id<=883)||id==539||id==983||id==1093||id==1094));
+ assert(!HudPolicy::admitsHudId(847,25,1.f));
+ assert(!HudPolicy::admitsHudId(847,16,std::numeric_limits<float>::infinity()));
+ assert(!HudPolicy::compact(935,16,1.f));
+ assert(HudPolicy::compact(847,16,1.f));
+ assert(HudPolicy::validSource(1920,1080,3440,1440));
+ assert(HudPolicy::validSource(2496,2688,1920,1080));
+ assert(!HudPolicy::validSource(0,1080,1920,1080));
  unsigned decimal=0,strings=0;
  for(size_t i=0;i<std::size(rows);++i) {
     assert(rows[i].id<1355 && (i==0 || rows[i-1].id<rows[i].id));

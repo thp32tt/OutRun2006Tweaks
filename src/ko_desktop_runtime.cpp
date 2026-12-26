@@ -7,6 +7,7 @@
 #include "ko_desktop_runtime.hpp"
 #include "ko_desktop_literals.hpp"
 #include "ko_single_format.hpp"
+#include "ko_runtime_hud_policy.hpp"
 #include "ko_ac_menu_route.hpp"
 #include <array>
 #include <cmath>
@@ -19,7 +20,7 @@
 #include "plugin.hpp"
 #include "game_addrs.hpp"
 
-static_assert(STATE_TITLE==0x04 && STATE_MENU==0x09 && STATE_SELECTOR==0x0a && STATE_SUMO_FE==0x20);
+static_assert(STATE_TITLE==0x04 && STATE_MENU==0x09 && STATE_SELECTOR==0x0a && STATE_SUMO_FE==0x20 && STATE_GAME==0x10);
 namespace KoDesktop {
 static std::atomic_bool installed{false};
 static std::atomic<DWORD> drawingThread{0};
@@ -33,15 +34,25 @@ struct Cmd { uint16_t id; const char* text; short x,y,h; float scaleY; unsigned 
 static std::array<Cmd,1024> queue{};
 // Dynamic text is owned by its frame queue slot until the draw drains it.
 static std::array<std::array<char,768>,1024> formattedQueue{};
-static bool requested() {
-    if (Settings::VREnabled || !Settings::OverlayEnabled) return false;
+static bool menuOptIn=false,hudOptIn=false;
+static int armedState=-1;
+static bool marker(const char* name) {
     std::error_code error;
-    return std::filesystem::is_regular_file(Module::DllPath.parent_path()/"localization"/"enable-ko-ac2d-menu.flag",error);
+    return std::filesystem::is_regular_file(Module::DllPath.parent_path()/"localization"/name,error);
 }
-static bool allowedNow() {
-    return Settings::OverlayEnabled && Game::current_mode && AcMenu::accepts(Settings::VREnabled.get(), int(*Game::current_mode), Game::is_vr_gameplay_presentation());
+static bool requested() {
+    return !Settings::VREnabled&&Settings::OverlayEnabled&&
+        (marker("enable-ko-ac2d-menu.flag")||marker("enable-ko-ac2d-hud.flag"));
 }
-static void resetFrame() { ready=false; queued=0; }
+static int routeState() {
+    if(Settings::VREnabled||!Settings::OverlayEnabled||!Game::current_mode)return -1;
+    const int state=int(*Game::current_mode);
+    const bool gameplay=Game::is_vr_gameplay_presentation();
+    if(menuOptIn&&AcMenu::accepts(false,state,gameplay))return state;
+    if(hudOptIn&&HudPolicy::admitsVrRace(state,gameplay))return state;
+    return -1;
+}
+static void resetFrame(){ready=false;queued=0;armedState=-1;}
 void deviceLost(){ resetFrame(); }
 void addFont() {
     resetFrame(); font=nullptr;
@@ -107,7 +118,8 @@ template<size_t N> static bool readAscii(const char* ptr,std::array<char,N>& out
     return false;
 }
 static void print(SafetyHookContext& c) {
-    if(!installed || GetCurrentThreadId()!=drawingThread || !allowedNow() || !ready || queued>=queue.size()) return;
+    const int route=routeState();
+    if(!installed||route<0||route!=armedState||GetCurrentThreadId()!=drawingThread||!ready||queued>=queue.size())return;
     auto stack=uintptr_t(c.esp);
     if(stack>UINTPTR_MAX-12)return;
     auto slot=reinterpret_cast<const char**>(stack+4);
@@ -167,11 +179,14 @@ static void print(SafetyHookContext& c) {
             *Module::exe_ptr<short>(0x556BBE),*Module::exe_ptr<float>(0x556BC8),
             *Module::exe_ptr<unsigned>(0x556BCC),*Module::exe_ptr<unsigned>(0x556BD8)};
     if(!std::isfinite(cmd.scaleY) || std::abs(cmd.scaleY)>32 || std::abs(int(cmd.h))>512) return;
+    if(route==0x10&&!HudPolicy::admitsHudId(cmd.id,cmd.h,cmd.scaleY))return;
     queue[queued++]=cmd;
     *slot=blank.data();
 }
 void draw() {
-    if(!installed || !allowedNow() || !font){resetFrame(); return;}
+    const int route=routeState();
+    if(!installed||route<0||!font){resetFrame();return;}
+    if(route!=armedState){resetFrame();armedState=route;}
     drawingThread=GetCurrentThreadId();
     if(!ready) {
         if(ImGui::GetIO().DisplaySize.x<=0 || ImGui::GetIO().DisplaySize.y<=0 || !font->IsGlyphInFont(0xd55c)) return;
@@ -204,9 +219,17 @@ void draw() {
         const auto& c=queue[i];const float h=c.h?float(std::abs(int(c.h))):16.f;
         float x=dx+c.x*mx, y=(c.y-((c.flags&8)?h*.5f:(c.flags&16)?h:0.f))*my;
         const float size=std::clamp(h*std::abs(c.scaleY)*my,8.f,192.f);
-        if(!(c.flags&1)){const auto w=font->CalcTextSizeA(size,FLT_MAX,0,c.text).x;x-=(c.flags&4)?w*.5f:w;}
-        const auto argb=c.color;
-        list->AddText(font,size,ImVec2(x,y),IM_COL32((argb>>16)&255,(argb>>8)&255,argb&255,(argb>>24)&255),c.text);
+        const auto dimensions=font->CalcTextSizeA(size,FLT_MAX,0,c.text);
+        if(!(c.flags&1))x-=(c.flags&4)?dimensions.x*.5f:dimensions.x;
+        const auto argb=c.color,alpha=(argb>>24)&255;
+        if(route==0x10&&HudPolicy::compact(c.id,c.h,c.scaleY)){
+            const float stroke=std::clamp(size*.055f,1.f,2.f);
+            const auto outline=IM_COL32(((argb>>16)&255)/5,((argb>>8)&255)/5,(argb&255)/5,alpha);
+            const ImVec4 clip(x,y,x+dimensions.x,y+dimensions.y);
+            for(const auto& delta : {ImVec2(-stroke,0),ImVec2(stroke,0),ImVec2(0,-stroke),ImVec2(0,stroke),ImVec2(-stroke,-stroke),ImVec2(stroke,-stroke),ImVec2(-stroke,stroke),ImVec2(stroke,stroke)})
+                list->AddText(font,size,ImVec2(x+delta.x,y+delta.y),outline,c.text,nullptr,0,&clip);
+        }
+        list->AddText(font,size,ImVec2(x,y),IM_COL32((argb>>16)&255,(argb>>8)&255,argb&255,alpha),c.text);
         if(reportCount<16 && !reported[c.id]){
             reported[c.id]=true;++reportCount;
             spdlog::info("KoreanSafeLiteral2D: queued overlay draw id={} (not frame capture)",c.id);
@@ -226,7 +249,9 @@ public:
         if(!a) return false;
         b=safetyhook::create_mid(Module::exe_ptr(sumo),print);
         if(!b){a.reset();return false;}
-        installed=true; spdlog::info("KoreanSafeLiteral2D: AC desktop menu-only literal renderer ready for font validation");return true;
+        menuOptIn=marker("enable-ko-ac2d-menu.flag");
+        hudOptIn=marker("enable-ko-ac2d-hud.flag");
+        installed=true; spdlog::info("KoreanSafeLiteral2D: AC desktop menu/HUD candidate ready for font validation");return true;
     }
 };
 static Hook2D hook;
