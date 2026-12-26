@@ -4,6 +4,19 @@
 #include <cstdint>
 namespace KoDesktop::HudPolicy {
 enum class Route { Off, Desktop, Theater, Hud };
+struct PairGate {
+    bool previous=false,active=false,failed=false;
+    unsigned attempts=0;
+    void reset() noexcept { previous=active=failed=false;attempts=0; }
+    void begin() noexcept { active=true;failed=false;attempts=0; }
+    void record(bool success) noexcept {
+        if(!active)return;
+        if(attempts<0xffffffffu)++attempts;
+        failed|=!success;
+    }
+    void end() noexcept { previous=active&&attempts>0&&!failed;active=false; }
+    bool maySuppress()const noexcept{return previous;}
+};
 constexpr bool admitsVrRace(int state, bool gameplay) noexcept {
     // No START/load, WARP, pause, GOAL/result, menu or other 3D objects.
     return gameplay&&state==0x10;

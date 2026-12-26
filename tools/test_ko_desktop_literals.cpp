@@ -2,16 +2,24 @@
 #include "../src/ko_single_format.hpp"
 #include "../src/ko_runtime_hud_policy.hpp"
 #include <limits>
+#include "../src/ko_vr_theater_route.hpp"
 #include "../src/ko_ac_menu_route.hpp"
 #include <cassert>
 #include <string>
 int main(){
  using namespace KoDesktop;
  for(int state=-1;state<=0x25;++state){
-  assert(!AcMenu::accepts(true,state,false));
-  assert(!AcMenu::accepts(false,state,true));
-  assert(AcMenu::accepts(false,state,false)==(state==4||state==9||state==10||state==32));
+    assert(!AcMenu::accepts(true,state,false));
+    assert(!AcMenu::accepts(false,state,true));
+    assert(AcMenu::accepts(false,state,false)==VrTheater::accepts(state,false));
+    assert(!VrTheater::accepts(state,true));
+    assert(VrTheater::accepts(state,false)==(state==4||state==9||state==10||state==32));
  }
+ constexpr auto wide=OutRunVR::UI::BuildMenuContentBounds(3440,1440);
+ static_assert(wide.valid() && wide.x>700 && wide.width<2000 && wide.y==0);
+ constexpr auto eye=OutRunVR::UI::BuildMenuContentBounds(2496,2688);
+ static_assert(eye.valid() && eye.x==0 && eye.y>400 && eye.width==2496);
+ static_assert(!OutRunVR::UI::BuildMenuContentBounds(0,0).valid());
  for(int state=-1;state<=0x25;++state){
   assert(HudPolicy::admitsVrRace(state,true)==(state==0x10));
   assert(!HudPolicy::admitsVrRace(state,false));
@@ -22,6 +30,13 @@ int main(){
  assert(!HudPolicy::admitsHudId(847,16,std::numeric_limits<float>::infinity()));
  assert(!HudPolicy::compact(935,16,1.f));
  assert(HudPolicy::compact(847,16,1.f));
+ HudPolicy::PairGate gate;
+ assert(!gate.maySuppress());gate.record(true);assert(!gate.maySuppress());
+ gate.begin();gate.end();assert(!gate.maySuppress());
+ gate.begin();gate.record(true);gate.record(false);gate.end();assert(!gate.maySuppress());
+ gate.begin();gate.record(true);gate.record(true);gate.end();assert(gate.maySuppress());
+ gate.begin();gate.record(false);gate.end();assert(!gate.maySuppress());
+ gate.begin();gate.record(true);gate.end();gate.reset();assert(!gate.maySuppress());
  assert(HudPolicy::validSource(1920,1080,3440,1440));
  assert(HudPolicy::validSource(2496,2688,1920,1080));
  assert(!HudPolicy::validSource(0,1080,1920,1080));

@@ -1,4 +1,4 @@
-// Exact 3774535c AC parent. Menu-only desktop Korean literals; no VR/AC scene drawing changes.
+// AC native portable parent cef3f95d. Explicit, independent 2D and VR routes; no vehicle owner or manager mutation.
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 #include <algorithm>
@@ -8,6 +8,7 @@
 #include "ko_desktop_literals.hpp"
 #include "ko_single_format.hpp"
 #include "ko_runtime_hud_policy.hpp"
+#include "ko_vr_theater_route.hpp"
 #include "ko_ac_menu_route.hpp"
 #include <array>
 #include <cmath>
@@ -34,25 +35,65 @@ struct Cmd { uint16_t id; const char* text; short x,y,h; float scaleY; unsigned 
 static std::array<Cmd,1024> queue{};
 // Dynamic text is owned by its frame queue slot until the draw drains it.
 static std::array<std::array<char,768>,1024> formattedQueue{};
+static bool vrOptIn=false,vrTheaterOptIn=false,vrHudOptIn=false;
 static bool menuOptIn=false,hudOptIn=false;
-static int armedState=-1;
+static int armedDesktopState=-1;
+static HudPolicy::Route armedRoute=HudPolicy::Route::Off;
+static ImDrawList* submittedHudList=nullptr;
+static thread_local HudPolicy::PairGate hudGate;
 static bool marker(const char* name) {
     std::error_code error;
     return std::filesystem::is_regular_file(Module::DllPath.parent_path()/"localization"/name,error);
 }
 static bool requested() {
-    return !Settings::VREnabled&&Settings::OverlayEnabled&&
-        (marker("enable-ko-ac2d-menu.flag")||marker("enable-ko-ac2d-hud.flag"));
+    if(!Settings::OverlayEnabled) return false;
+    if(!Settings::VREnabled)return marker("enable-ko-ac2d-menu.flag")||marker("enable-ko-ac2d-hud.flag");
+    return marker("enable-ko-acvr-theater.flag")
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+        || marker("enable-ko-acvr-hud.flag")
+#endif
+        ;
 }
-static int routeState() {
-    if(Settings::VREnabled||!Settings::OverlayEnabled||!Game::current_mode)return -1;
+static HudPolicy::Route routeNow() {
+    using HudPolicy::Route;
+    if(!Settings::OverlayEnabled||!Game::current_mode)return Route::Off;
     const int state=int(*Game::current_mode);
     const bool gameplay=Game::is_vr_gameplay_presentation();
-    if(menuOptIn&&AcMenu::accepts(false,state,gameplay))return state;
-    if(hudOptIn&&HudPolicy::admitsVrRace(state,gameplay))return state;
-    return -1;
+    if(!Settings::VREnabled){
+        if(vrOptIn)return Route::Off;
+        return (menuOptIn&&AcMenu::accepts(false,state,gameplay))||
+               (hudOptIn&&HudPolicy::admitsVrRace(state,gameplay))?Route::Desktop:Route::Off;
+    }
+    if(!vrOptIn||Settings::UIScalingMode<=0)return Route::Off;
+    if(vrTheaterOptIn&&Settings::UILetterboxing>0&&VrTheater::accepts(state,gameplay))return Route::Theater;
+    if(vrHudOptIn&&HudPolicy::admitsVrRace(state,gameplay))return Route::Hud;
+    return Route::Off;
 }
-static void resetFrame(){ready=false;queued=0;armedState=-1;}
+static void resetFrame() {
+    ready=false;queued=0;armedRoute=HudPolicy::Route::Off;armedDesktopState=-1;submittedHudList=nullptr;hudGate.reset();
+}
+bool hudRenderActive(){return hudGate.active;}
+void hudStereoResult(bool success){hudGate.record(success);}
+void beginHudStereoPass(){hudGate.begin();}
+void endHudStereoPass(){hudGate.end();}
+static void copyDrawDataShell(ImDrawData& dst,const ImDrawData& src){
+    dst.Clear();dst.Valid=src.Valid;dst.FrameCount=src.FrameCount;
+    dst.DisplayPos=src.DisplayPos;dst.DisplaySize=src.DisplaySize;
+    dst.FramebufferScale=src.FramebufferScale;dst.OwnerViewport=src.OwnerViewport;dst.Textures=src.Textures;
+}
+bool splitHudDrawData(ImDrawData* src,ImDrawData& hud,ImDrawData& main){
+    if(!src||!submittedHudList)return false;
+    ImDrawList* owned=submittedHudList;submittedHudList=nullptr;
+    bool found=false;
+    for(auto* list:src->CmdLists)found|=list==owned;
+    if(!found){hudGate.reset();return false;}
+    copyDrawDataShell(hud,*src);copyDrawDataShell(main,*src);
+    for(auto* list:src->CmdLists){
+        if(list==owned)hud.AddDrawList(list);
+        else main.AddDrawList(list);
+    }
+    return true;
+}
 void deviceLost(){ resetFrame(); }
 void addFont() {
     resetFrame(); font=nullptr;
@@ -118,8 +159,9 @@ template<size_t N> static bool readAscii(const char* ptr,std::array<char,N>& out
     return false;
 }
 static void print(SafetyHookContext& c) {
-    const int route=routeState();
-    if(!installed||route<0||route!=armedState||GetCurrentThreadId()!=drawingThread||!ready||queued>=queue.size())return;
+    const auto route=routeNow();
+    if(hudGate.active || !installed || GetCurrentThreadId()!=drawingThread || route==HudPolicy::Route::Off || route!=armedRoute || !ready || queued>=queue.size())return;
+    if(route==HudPolicy::Route::Desktop&&int(*Game::current_mode)!=armedDesktopState)return;
     auto stack=uintptr_t(c.esp);
     if(stack>UINTPTR_MAX-12)return;
     auto slot=reinterpret_cast<const char**>(stack+4);
@@ -179,15 +221,22 @@ static void print(SafetyHookContext& c) {
             *Module::exe_ptr<short>(0x556BBE),*Module::exe_ptr<float>(0x556BC8),
             *Module::exe_ptr<unsigned>(0x556BCC),*Module::exe_ptr<unsigned>(0x556BD8)};
     if(!std::isfinite(cmd.scaleY) || std::abs(cmd.scaleY)>32 || std::abs(int(cmd.h))>512) return;
-    if(route==0x10&&!HudPolicy::admitsHudId(cmd.id,cmd.h,cmd.scaleY))return;
+    if((route==HudPolicy::Route::Hud||(route==HudPolicy::Route::Desktop&&armedDesktopState==0x10)) && !HudPolicy::admitsHudId(cmd.id,cmd.h,cmd.scaleY))return;
     queue[queued++]=cmd;
-    *slot=blank.data();
+    // Keep native output until the previous independent HUD pass completed
+    // both eyes. On route loss the next frame re-arms with a near-invisible probe.
+    if(route!=HudPolicy::Route::Hud || hudGate.maySuppress())*slot=blank.data();
 }
 void draw() {
-    const int route=routeState();
-    if(!installed||route<0||!font){resetFrame();return;}
-    if(route!=armedState){resetFrame();armedState=route;}
+    const auto route=routeNow();
+    submittedHudList=nullptr;
+    if(!installed||route==HudPolicy::Route::Off||!font){resetFrame();return;}
+    const int desktopState=route==HudPolicy::Route::Desktop?int(*Game::current_mode):-1;
+    if(route!=armedRoute||desktopState!=armedDesktopState){resetFrame();armedRoute=route;armedDesktopState=desktopState;}
     drawingThread=GetCurrentThreadId();
+    const auto pixels=ImGui::GetIO().DisplaySize;
+    const auto bounds=OutRunVR::UI::BuildMenuContentBounds(pixels.x,pixels.y);
+    if(route==HudPolicy::Route::Theater && !bounds.valid()){resetFrame();return;}
     if(!ready) {
         if(ImGui::GetIO().DisplaySize.x<=0 || ImGui::GetIO().DisplaySize.y<=0 || !font->IsGlyphInFont(0xd55c)) return;
         // Built-in rows contain verified UTF-8 BMP text, no arbitrary paths/input.
@@ -213,28 +262,52 @@ void draw() {
     const float sy=Game::screen_scale?Game::screen_scale->y:d.y/480.f;
     if(!std::isfinite(sx)||!std::isfinite(sy)||sx<=0||sy<=0){resetFrame();return;}
     const bool uniform=Settings::UIScalingMode>0;
-    const float mx=uniform?(std::min)(sx,sy):sx,my=uniform?mx:sy;
-    const float dx=uniform?(d.x-640.f*mx)*.5f:0.f;
+    const bool hud=route==HudPolicy::Route::Hud;
+    const bool theater=route==HudPolicy::Route::Theater;
+    float nativeW=d.x,nativeH=d.y;
+    if(hud){
+        if(!Game::screen_scale){resetFrame();return;}
+        const auto* size=Game::screen_resolution;
+        if(!size||!HudPolicy::validSource(size->x,size->y,d.x,d.y)){resetFrame();return;}
+        nativeW=size->x;nativeH=size->y;
+    }
+    const float scaleX=hud?d.x/nativeW:1.f,scaleY=hud?d.y/nativeH:1.f;
+    const float uniformScale=(std::min)(sx,sy);
+    const float mx=theater?bounds.width/640.f:(uniform?uniformScale:sx)*scaleX;
+    const float my=theater?bounds.height/480.f:(uniform?uniformScale:sy)*scaleY;
+    const float dx=theater?bounds.x:(uniform?(nativeW-640.f*uniformScale)*.5f*scaleX:0.f);
+    const float dy=theater?bounds.y:0.f;
+    if(theater)list->PushClipRect(ImVec2(bounds.x,bounds.y),ImVec2(bounds.x+bounds.width,bounds.y+bounds.height),true);
+    const bool probe=hud&&!hudGate.maySuppress();
     for(size_t i=0;i<queued;i++){
         const auto& c=queue[i];const float h=c.h?float(std::abs(int(c.h))):16.f;
-        float x=dx+c.x*mx, y=(c.y-((c.flags&8)?h*.5f:(c.flags&16)?h:0.f))*my;
+        float x=dx+c.x*mx, y=dy+(c.y-((c.flags&8)?h*.5f:(c.flags&16)?h:0.f))*my;
         const float size=std::clamp(h*std::abs(c.scaleY)*my,8.f,192.f);
         const auto dimensions=font->CalcTextSizeA(size,FLT_MAX,0,c.text);
         if(!(c.flags&1))x-=(c.flags&4)?dimensions.x*.5f:dimensions.x;
-        const auto argb=c.color,alpha=(argb>>24)&255;
-        if(route==0x10&&HudPolicy::compact(c.id,c.h,c.scaleY)){
+        const auto argb=c.color;
+        const auto alpha=(argb>>24)&255;
+        const auto color=IM_COL32((argb>>16)&255,(argb>>8)&255,argb&255,probe&&alpha?1:alpha);
+        // Prior IGR-006/007 compact native HUD styling; confirmation/menu text
+        // stays the clean base face. The stroke never expands its text bounds.
+        const bool compact=(hud||(!vrOptIn&&Game::current_mode&&int(*Game::current_mode)==0x10))&&
+             HudPolicy::compact(c.id,c.h,c.scaleY)&&!probe;
+        if(compact){
             const float stroke=std::clamp(size*.055f,1.f,2.f);
             const auto outline=IM_COL32(((argb>>16)&255)/5,((argb>>8)&255)/5,(argb&255)/5,alpha);
             const ImVec4 clip(x,y,x+dimensions.x,y+dimensions.y);
             for(const auto& delta : {ImVec2(-stroke,0),ImVec2(stroke,0),ImVec2(0,-stroke),ImVec2(0,stroke),ImVec2(-stroke,-stroke),ImVec2(stroke,-stroke),ImVec2(-stroke,stroke),ImVec2(stroke,stroke)})
                 list->AddText(font,size,ImVec2(x+delta.x,y+delta.y),outline,c.text,nullptr,0,&clip);
         }
-        list->AddText(font,size,ImVec2(x,y),IM_COL32((argb>>16)&255,(argb>>8)&255,argb&255,alpha),c.text);
+        list->AddText(font,size,ImVec2(x,y),color,c.text);
+        if(hud&&alpha)submittedHudList=list;
         if(reportCount<16 && !reported[c.id]){
             reported[c.id]=true;++reportCount;
             spdlog::info("KoreanSafeLiteral2D: queued overlay draw id={} (not frame capture)",c.id);
         }
     }
+    if(theater)list->PopClipRect();
+    if(hud&&!submittedHudList)hudGate.reset();
     queued=0;
 }
 class Hook2D final:public Hook{
@@ -249,9 +322,16 @@ public:
         if(!a) return false;
         b=safetyhook::create_mid(Module::exe_ptr(sumo),print);
         if(!b){a.reset();return false;}
-        menuOptIn=marker("enable-ko-ac2d-menu.flag");
-        hudOptIn=marker("enable-ko-ac2d-hud.flag");
-        installed=true; spdlog::info("KoreanSafeLiteral2D: AC desktop menu/HUD candidate ready for font validation");return true;
+        vrOptIn=Settings::VREnabled;
+        menuOptIn=!vrOptIn&&marker("enable-ko-ac2d-menu.flag");
+        hudOptIn=!vrOptIn&&marker("enable-ko-ac2d-hud.flag");
+        vrTheaterOptIn=vrOptIn&&marker("enable-ko-acvr-theater.flag");
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+        vrHudOptIn=vrOptIn&&marker("enable-ko-acvr-hud.flag");
+#endif
+        installed=true;
+        spdlog::info("KoreanSafeLiteral: AC {} route ready for font validation",vrOptIn?"VR opt-in":"desktop opt-in");
+        return true;
     }
 };
 static Hook2D hook;
