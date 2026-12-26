@@ -98,4 +98,37 @@ int main(){
  assert(mask(std::string(239,'x').c_str(),buf));assert(!mask(std::string(240,'x').c_str(),buf));
  assert(!mask("%s",buf) && !mask("%n",buf) && !mask("100%%",buf) && !mask("\x1b",buf));
  assert(!mask("\x80",buf) && !mask("",buf) && !mask(nullptr,buf));
+ {
+namespace M=KoDesktop::MenuCopies;
+ using R=M::Button;
+ for(int s=0;s<48;++s){
+   assert(M::rewardPhase(s,2,false)==(s==0x24));
+   assert(!M::rewardPhase(s,2,true));assert(!M::rewardPhase(s,1,false));
+ }
+ assert(M::rewardId(0,R::MissionFirst)==947);
+ assert(M::rewardId(3,R::MissionSecond)==954);
+ assert(M::rewardId(7,R::MissionSecond)==961);
+ assert(M::rewardId(8,R::MissionFirst)==962);
+ assert(!M::rewardId(8,R::MissionSecond)&&!M::rewardId(6,R::MissionSecond));
+ assert(!M::rewardId(-1,R::MissionFirst)&&!M::rewardId(9,R::MissionFirst)&&!M::rewardId(1,R::Left960));
+ assert(M::styledId(0x8d2e6)==498 && M::styledRole(0x8d2e6)==R::Left960);
+ assert(M::styledId(0x8d365)==497 && M::styledRole(0x8d365)==R::RightDEC);
+ assert(!M::styledId(0x8d2e7));
+ for(auto p:M::scoreWrites)assert(M::scoreWriteRole(p.ret)==p.role);
+ for(auto p:M::scoreDraws)assert(M::scoreDrawRole(p.ret)==p.role);
+ assert(M::scoreWriteRole(0xcb749)==M::scoreDrawRole(0xcc3ad));
+ assert(M::scoreWriteRole(0xcf1bc)!=M::scoreDrawRole(0xcc3ad));
+ assert(M::scoreWriteRole(0xcb74a)==R::None && M::scoreDrawRole(0xcc3ae)==R::None);
+ std::array<std::string_view,16> slots{};
+ M::Lines ln;slots[0]="First";slots[1]="Second";
+ assert(M::wrappedLines("First \nSecond","첫째\n둘째",slots,ln) && ln.count==2 && ln.rows[1]=="둘째");
+ slots[2]="Third";assert(!M::wrappedLines("First\nSecond","첫째\n둘째",slots,ln));
+ assert(M::wrappedLines("First\nSecond\nThird","첫째\n둘째\n셋째",slots,ln)&&ln.count==3);
+ slots[2]={};assert(!M::wrappedLines("First\nSecond","오직 하나",slots,ln));
+ assert(!M::wrappedLines("First\nOther","첫째\n둘째",slots,ln));
+ slots[1]={};slots[2]="Second";assert(!M::wrappedLines("First\nSecond","첫째\n둘째",slots,ln));
+ assert(!M::rewardPhase(0x12,2,false)); // pause not reward
+
+ }
+
 }

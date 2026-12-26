@@ -41,7 +41,13 @@ static bool vrOptIn=false,vrTheaterOptIn=false,vrHudOptIn=false;
 static HudPolicy::Route armedRoute=HudPolicy::Route::Off;
 static ImDrawList* submittedHudList=nullptr;
 static thread_local HudPolicy::PairGate hudGate;
-static bool dnfLayoutVerified=false;
+static bool dnfLayoutVerified=false,expandedLayoutVerified=false;
+struct WrappedState {
+    uintptr_t object=0,stack=0,owner=0;unsigned id=0,count=0,next=0;
+    std::array<std::array<char,128>,3> stock{};
+    std::array<std::array<char,240>,3> blank{};
+};
+static thread_local WrappedState wrapPlan{};
 static bool stereoRoute(HudPolicy::Route r){
     return r==HudPolicy::Route::Hud || r==HudPolicy::Route::ResultHud;
 }
@@ -67,13 +73,14 @@ static HudPolicy::Route routeNow() {
     if(!vrOptIn||!Game::current_mode||Settings::UIScalingMode<=0)return Route::Off;
     const int state=int(*Game::current_mode);
     const bool gameplay=Game::is_vr_gameplay_presentation();
+    if(vrTheaterOptIn&&Settings::UILetterboxing>0&&state==STATE_SUMOREWARD&&!gameplay)return Route::RewardTheater;
     if(vrTheaterOptIn&&Settings::UILetterboxing>0&&VrTheater::accepts(state,gameplay))return Route::Theater;
     if(vrHudOptIn&&gameplay&&Dnf::resultPhase(state))return Route::ResultHud;
     if(vrHudOptIn&&HudPolicy::admitsVrRace(state,gameplay))return Route::Hud;
     return Route::Off;
 }
 static void resetFrame() {
-    ready=false;queued=0;armedRoute=HudPolicy::Route::Off;submittedHudList=nullptr;hudGate.reset();
+    ready=false;queued=0;wrapPlan.count=0;armedRoute=HudPolicy::Route::Off;submittedHudList=nullptr;hudGate.reset();
 }
 bool hudRenderActive(){return hudGate.active;}
 void hudStereoResult(bool success){hudGate.record(success);}
@@ -180,8 +187,8 @@ static bool verifyDnfLayout(){
         matches(0x9771c,dnfLayoutBytes) && callTarget(0x97721,resolver) && matches(0x97726,pushed);
 }
 // Buttons at Window+960/DEC copy stock strings into a Text object's buffer.
-// Track only these two witnessed roles; all generic copied/player/formatted
-// strings and the 16 shared wrapping buffers stay native.
+// Track only witnessed button, score and mission-reward object roles.
+// Generic copied/player/formatted strings and unidentified wraps stay native.
 namespace MC=MenuCopies;
 static std::atomic_bool menuHooks{false};
 static MC::Book<> menuBook{};
@@ -200,26 +207,65 @@ static const Row* rowById(unsigned id){
     const auto it=std::lower_bound(std::begin(rows),std::end(rows),id,[](const Row& a,unsigned k){return a.id<k;});
     return it!=std::end(rows)&&it->id==id?it:nullptr;
 }
+
+static bool isRewardState(){
+    return Game::current_mode && MC::rewardPhase(int(*Game::current_mode),
+        *Module::exe_ptr<int>(0x27ee50),Game::is_vr_gameplay_presentation());
+}
+static bool scoreState(){return Game::current_mode&&VrTheater::accepts(int(*Game::current_mode),
+        Game::is_vr_gameplay_presentation());}
+static uintptr_t rva(uintptr_t value){
+    const auto base=reinterpret_cast<uintptr_t>(Module::exe_ptr(0));
+    return value>=base?value-base:0;
+}
+static MC::Button missionRoleForWrite(uintptr_t ret){
+    return ret==0x98110?MC::Button::MissionFirst:ret==0x98162?MC::Button::MissionSecond:MC::Button::None;
+}
+static MC::Button missionRoleForDraw(uintptr_t ret){
+    return ret==0x9811c?MC::Button::MissionFirst:ret==0x9816e?MC::Button::MissionSecond:MC::Button::None;
+}
+static void recordCopy(SafetyHookContext& c,MC::Button role,unsigned id,const char* source){
+    if(role==MC::Button::None||!id||!source||!c.esi||c.esi>UINTPTR_MAX-0x4e||c.eax<1||c.eax>=240)return;
+    const auto table=textTable();
+    if(!table||table[id]!=source)return;
+    const auto* row=rowById(id);
+    if(!row||formatKind(row->text)!=FormatKind::Literal)return;
+    std::array<char,240> original{};
+    if(!readAscii(source,original,true)||formatKind(original.data())!=FormatKind::Literal||
+       std::strlen(original.data())!=c.eax)return;
+    const char* dst=reinterpret_cast<const char*>(uintptr_t(c.esi)+0x4eu);
+    if(!readable(dst,c.eax+1u)||std::memcmp(dst,original.data(),c.eax+1u))return;
+    MenuWrite g;menuBook.assign(c.esi,role,row->id,reinterpret_cast<uintptr_t>(source));
+}
+static void menuStyledEnd(SafetyHookContext& c){
+    if(!expandedLayoutVerified||!menuHooks.load())return;
+    const auto sp=uintptr_t(c.esp);
+    if(sp>UINTPTR_MAX-20||!readable(reinterpret_cast<const void*>(sp+8),12))return;
+    const auto ret=rva(*reinterpret_cast<const uintptr_t*>(sp+8));
+    if(*reinterpret_cast<const uintptr_t*>(sp+12)!=c.esi)return;
+    recordCopy(c,MC::styledRole(ret),MC::styledId(ret),*reinterpret_cast<const char*const*>(sp+16));
+}
 static void menuWriteEnd(SafetyHookContext& c){
     if(!menuHooks.load()||!c.esi||c.esi>UINTPTR_MAX-0x4e||c.eax<1||c.eax>=240)return;
     const auto sp=uintptr_t(c.esp);
     if(sp>UINTPTR_MAX-0x24u||!readable(reinterpret_cast<const void*>(sp+0x14),16))return;
     const uintptr_t ret=*reinterpret_cast<const uintptr_t*>(sp+0x14);
-    const auto role=ret==reinterpret_cast<uintptr_t>(Module::exe_ptr(0x8cbd1))?MC::Button::RightDEC:
+    auto role=ret==reinterpret_cast<uintptr_t>(Module::exe_ptr(0x8cbd1))?MC::Button::RightDEC:
                     ret==reinterpret_cast<uintptr_t>(Module::exe_ptr(0x8cbf1))?MC::Button::Left960:MC::Button::None;
-    if(role==MC::Button::None)return;
     const char* source=*reinterpret_cast<const char*const*>(sp+0x1c);
     const auto outer=*reinterpret_cast<const uintptr_t*>(sp+0x20);
-    const unsigned id=MC::assignedId(outer-reinterpret_cast<uintptr_t>(Module::exe_ptr(0)),role);
-    const auto table=textTable();
-    if(!id||!table||table[id]!=source)return;
-    const auto* row=rowById(id);
-    if(!row||formatKind(row->text)!=FormatKind::Literal)return;
-    std::array<char,240> original{};
-    if(!readAscii(source,original,true)||formatKind(original.data())!=FormatKind::Literal||std::strlen(original.data())!=c.eax)return;
-    const char* dst=reinterpret_cast<const char*>(uintptr_t(c.esi)+0x4eu);
-    if(!readable(dst,c.eax+1u)||std::memcmp(dst,original.data(),c.eax+1u))return;
-    MenuWrite g;menuBook.assign(c.esi,role,row->id,reinterpret_cast<uintptr_t>(source));
+    unsigned id=MC::assignedId(outer-reinterpret_cast<uintptr_t>(Module::exe_ptr(0)),role);
+    if(role==MC::Button::None&&expandedLayoutVerified){
+        role=missionRoleForWrite(rva(ret));
+        if(role!=MC::Button::None){
+            if(!isRewardState())return;
+            id=MC::rewardId(*Module::exe_ptr<int>(0x27ee4c),role);
+        }else{
+            role=MC::scoreWriteRole(rva(ret));
+            if(role!=MC::Button::None)id=1067;
+        }
+    }
+    recordCopy(c,role,id,source);
 }
 static const Row* copiedButton(const char*const* table,const char* copy,uintptr_t stack){
     if(!menuHooks.load()||!table||!copy||stack>UINTPTR_MAX-28u||
@@ -258,12 +304,188 @@ static bool verifyMenuWriters(){
        callTarget(0xddb64,0x8eec0)&&callTarget(0xddbd9,0x8eec0)&&callTarget(0x11eed7,0x8eec0);
 }
 
+
+static const Row* exactCopiedRow(const char*const* table,uintptr_t obj,MC::Button role,unsigned expected=0){
+    if(!expandedLayoutVerified||!menuHooks.load()||!table||!obj||obj>UINTPTR_MAX-0x4e||
+       role==MC::Button::None)return nullptr;
+    MC::Entry e;{MenuWrite g;e=menuBook.get(obj,role);}
+    if(!e.source||e.id>=1355||(expected&&e.id!=expected)||table[e.id]!=reinterpret_cast<const char*>(e.source))return nullptr;
+    const auto* row=rowById(e.id);
+    if(!row||formatKind(row->text)!=FormatKind::Literal)return nullptr;
+    std::array<char,240> original{};
+    if(!readAscii(table[e.id],original,true))return nullptr;
+    const auto n=std::strlen(original.data())+1;
+    auto* copy=reinterpret_cast<const char*>(obj+0x4eu);
+    return readable(copy,n)&&std::memcmp(copy,original.data(),n)==0?row:nullptr;
+}
+static const Row* copiedScore(const char*const* table,const char* copy,uintptr_t stack){
+    if(!scoreState()||!copy||uintptr_t(copy)<0x4e||stack>UINTPTR_MAX-28u||
+       !readable(reinterpret_cast<const void*>(stack+24),4))return nullptr;
+    const auto parent=rva(*reinterpret_cast<const uintptr_t*>(stack+24));
+    return exactCopiedRow(table,uintptr_t(copy)-0x4e,MC::scoreDrawRole(parent),1067);
+}
+static bool verifyExpandedLayout(){
+    constexpr uint8_t wrapStart[]={0x83,0xec,0x0c,0x53,0x55,0x56,0x57,0x8b,0xf1},
+      pixelJump[]={0x8a,0x46,0x4d,0x83,0xc4,0x18,0x84,0xc0,0x74,0x08,0x8b,0xce,0x5e,0xe9,0x8d,0xfc,0xff,0xff},
+      pixelPrint[]={0x57}, styledEnd[]={0x8b,0x54,0x24,0x14,0x89,0x86,0x58,0x04,0,0},
+      missionIndex[]={0xa1,0x4c,0xee,0x67,0,0x8d,0x34,0xc0},
+      missionA[]={0x50,0x8d,0x54,0x24,0x18,0x52},missionB[]={0x50,0x8d,0x4c,0x24,0x18,0x51},
+      rewardState[]={0xe8,0xb6,0xe7,0xff,0xff,0x85,0xc0,0x74,0x0d,0x6a,0x24,0xeb,0x0f},
+      noId[]={0x68,0xf2,1,0,0},yesId[]={0x68,0xf1,1,0,0},
+      scoreId[]={0x68,0x2b,0x04,0,0};
+    if(!matches(0x8f0b0,wrapStart)||!matches(0x8f411,pixelJump)||
+       !callTarget(0x8f0b9,0x8eb60)||!matches(0x8f18b,pixelPrint)||!callTarget(0x8f18c,sumo)||
+       !matches(0x8f2af,styledEnd)||!callTarget(0x8f299,0x180265)||
+       !matches(0x8d2d2,noId)||!callTarget(0x8d2d7,resolver)||!callTarget(0x8d2e1,0x8f280)||
+       !matches(0x8d351,yesId)||!callTarget(0x8d356,resolver)||!callTarget(0x8d360,0x8f280)||
+       !matches(0x980b4,missionIndex)||!matches(0x9811c,missionIndex)||
+       !callTarget(0x98100,resolver)||!matches(0x98105,missionA)||!callTarget(0x9810b,0x8ee80)||!callTarget(0x98117,0x8f3c0)||
+       !callTarget(0x98152,resolver)||!matches(0x98157,missionB)||!callTarget(0x9815d,0x8ee80)||!callTarget(0x98169,0x8f3c0)||
+       !matches(0x9b0d5,rewardState))return false;
+    for(int i=0;i<9;++i){
+        const auto v=Module::exe_ptr<int>(0x1c1e88+i*72);
+        const unsigned b=MC::rewardSecond[i];
+        if(!readable(v,6*sizeof(int))||v[0]!=int(MC::rewardFirst[i])||v[1]!=260||v[2]!=20||
+           v[3]!=(b?int(b):-1)||v[4]!=310||v[5]!=20)return false;
+    }
+    for(auto p:MC::scoreWrites)
+        if(!matches(p.imm,scoreId)||!callTarget(p.resolver,resolver)||!callTarget(p.ret-5,0x8ee80))return false;
+    for(auto p:MC::scoreDraws){
+        const auto o=p.offset;
+        const uint8_t code[]={0x8b,0x86,uint8_t(o),uint8_t(o>>8),uint8_t(o>>16),0,
+            0x8d,0x8e,uint8_t(o),uint8_t(o>>8),uint8_t(o>>16),0,0xff,0x50,0x0c};
+        if(!matches(p.ret-15,code))return false;
+    }
+    return true;
+}
+
+static bool theaterRoute(HudPolicy::Route route){
+    return route==HudPolicy::Route::Theater||route==HudPolicy::Route::RewardTheater;
+}
+static bool rewardRoute(HudPolicy::Route route){
+    return route==HudPolicy::Route::RewardDesktop||route==HudPolicy::Route::RewardTheater;
+}
+// The native reward producer uses font 3/scale 1, its own 640x480-centered
+// placement, and pixel wrapping with a 16x128 scratch region. Validate ALL
+// nonempty lines, widths, glyphs, clip and available queue slots before
+// suppressing the first original line; never touch the game's scratch.
+static bool wrappedFits(const Cmd& c,std::string_view text,HudPolicy::Route route,int rectW){
+    if(!font||rectW<=0||!Game::screen_scale)return false;
+    const auto d=ImGui::GetIO().DisplaySize;
+    const auto b=OutRunVR::UI::BuildMenuContentBounds(d.x,d.y);
+    const float sx=Game::screen_scale->x,sy=Game::screen_scale->y;
+    if(!std::isfinite(sx)||!std::isfinite(sy)||sx<=0||sy<=0||d.x<=0||d.y<=0)return false;
+    const bool theater=theaterRoute(route),uniform=Settings::UIScalingMode>0;
+    if(theater&&!b.valid())return false;
+    const float u=(std::min)(sx,sy);
+    const float mx=theater?b.width/640.f:uniform?u:sx;
+    const float my=theater?b.height/480.f:uniform?u:sy;
+    const float dx=theater?b.x:uniform?(d.x-640.f*u)*.5f:0.f,dy=theater?b.y:0.f;
+    const float h=float(std::abs(int(c.h))),size=std::clamp(h*std::abs(c.scaleY)*my,8.f,192.f);
+    if(h<4||h>64||!std::isfinite(size)||!std::isfinite(mx)||mx<=0||
+       !std::isfinite(my)||my<=0)return false;
+    const auto dim=font->CalcTextSizeA(size,FLT_MAX,0,text.data(),text.data()+text.size());
+    float x=dx+c.x*mx,y=dy+(c.y-((c.flags&8)?h*.5f:(c.flags&16)?h:0.f))*my;
+    if(!(c.flags&1))x-=(c.flags&4)?dim.x*.5f:dim.x;
+    const float left=theater?b.x:0.f,right=theater?b.x+b.width:d.x;
+    const float top=theater?b.y:0.f,bottom=theater?b.y+b.height:d.y;
+    return std::isfinite(dim.x)&&std::isfinite(dim.y)&&dim.x>0&&dim.y>0&&
+        dim.x<=float(rectW)*mx&&x>=left&&x+dim.x<=right&&y>=top&&y+dim.y<=bottom;
+}
+static void printWrapped(SafetyHookContext& c,HudPolicy::Route route,uintptr_t stack,const char** slot){
+    if(!expandedLayoutVerified||!menuHooks.load()||stereoRoute(route)||
+       stack>UINTPTR_MAX-52u||!readable(reinterpret_cast<const void*>(stack+48),4)||
+       c.ebx>=16||!c.esi||!readable(reinterpret_cast<const void*>(c.esi),0x48c))return;
+    const uintptr_t parent=rva(*reinterpret_cast<const uintptr_t*>(stack+48));
+    const uintptr_t object=c.esi;
+    const auto mission=missionRoleForDraw(parent);
+    const auto score=MC::scoreDrawRole(parent);
+    const bool reward=isRewardState()&&mission!=MC::Button::None;
+    const bool scoreboard=scoreState()&&score!=MC::Button::None&&!rewardRoute(route);
+    if(!reward&&!scoreboard)return;
+    const auto role=reward?mission:score;
+    const unsigned id=reward?MC::rewardId(*Module::exe_ptr<int>(0x27ee4c),mission):1067;
+    const auto table=textTable();
+    const auto* row=exactCopiedRow(table,object,role,id);
+    if(!id||!row||!glyphsOk[id]||!font)return;
+    const auto scratch=reinterpret_cast<const char*>(Module::exe_ptr(0x4303e8));
+    const unsigned index=c.ebx;
+    if(reinterpret_cast<const char*>(c.edi)!=scratch+index*128||*slot!=scratch+index*128)return;
+    const auto field=[object](uintptr_t off){return *reinterpret_cast<const int*>(object+off);};
+    const auto ffield=[object](uintptr_t off){return *reinterpret_cast<const float*>(object+off);};
+    if(!index){
+        wrapPlan={};
+        if(!readable(scratch,16*128)||!readable(table[id],1))return;
+        std::array<char,240> native{};
+        if(!readAscii(table[id],native,true))return;
+        std::array<std::string_view,16> observed{};
+        for(unsigned j=0;j<observed.size();++j){
+            auto start=scratch+j*128;
+            auto end=static_cast<const char*>(std::memchr(start,0,128));
+            if(!end)return;
+            observed[j]=std::string_view(start,size_t(end-start));
+        }
+        MC::Lines lines;
+        if(!MC::wrappedLines(native.data(),row->text,observed,lines)||
+           !lines.count||lines.count>queue.size()-queued)return;
+        if(scoreboard&&lines.count!=1)return;
+        const int x=*Module::exe_ptr<short>(0x556BB8), y=*Module::exe_ptr<short>(0x556BBA);
+        const auto h=*Module::exe_ptr<short>(0x556BBE);
+        const auto scale=*Module::exe_ptr<float>(0x556BC8);
+        const auto argb=*Module::exe_ptr<unsigned>(0x556BCC);
+        const auto flags=*Module::exe_ptr<unsigned>(0x556BD8);
+        if(!std::isfinite(scale)||scale<.5f||scale>2.f||!(argb>>24)||x<0||x>640||y<0||y>480||
+           ((flags&7u)!=1u&&(flags&7u)!=2u&&(flags&7u)!=4u))return;
+        const int step=field(0x484);
+        const auto width64=int64_t(field(0x468))-int64_t(field(0x460));
+        if(step<1||step>64||width64<1||width64>4096)return;
+        const int rectW=int(width64);
+        if(reward&&(x!=320||y!=(role==MC::Button::MissionFirst?260:310)||
+            field(0x450)!=3||field(0x454)!=9||field(0x480)!=0x104||flags!=0x104u||
+            scale!=1.f||ffield(0x478)!=1.f||ffield(0x47c)!=1.f||step!=30||
+            field(0x460)!=-640||field(0x464)!=0||field(0x468)!=1280||field(0x46c)!=480))return;
+        std::array<Cmd,3> cmds{};
+        for(unsigned j=0;j<lines.count;++j){
+            if(lines.rows[j].size()>=formattedQueue[queued+j].size()||
+               !mask(observed[j].data(),wrapPlan.blank[j]))return;
+            const auto yy=y+int(j)*step;
+            if(yy>480)return;
+            cmds[j]={row->id,nullptr,short(x),short(yy),h,scale,argb,flags};
+            if(!wrappedFits(cmds[j],lines.rows[j],route,rectW))return;
+            std::memcpy(wrapPlan.stock[j].data(),observed[j].data(),observed[j].size());
+            wrapPlan.stock[j][observed[j].size()]=0;
+        }
+        // Reserve the complete queue group before suppressing any stock line.
+        for(unsigned j=0;j<lines.count;++j){
+            auto& dst=formattedQueue[queued];const auto src=lines.rows[j];
+            std::memcpy(dst.data(),src.data(),src.size());dst[src.size()]=0;
+            cmds[j].text=dst.data();queue[queued++]=cmds[j];
+        }
+        wrapPlan.object=object;wrapPlan.stack=stack;wrapPlan.owner=parent;wrapPlan.id=id;
+        wrapPlan.count=lines.count;wrapPlan.next=0;
+    }
+    // Re-check the exact invocation and slot identity on every native row.
+    // The fixed original loop calls only Sumo_Printf between these rows.
+    if(wrapPlan.count && wrapPlan.object==object&&wrapPlan.stack==stack&&wrapPlan.owner==parent&&
+       wrapPlan.id==id&&wrapPlan.next==index&&index<wrapPlan.count&&
+       std::memcmp(*slot,wrapPlan.stock[index].data(),std::strlen(wrapPlan.stock[index].data())+1)==0){
+        *slot=wrapPlan.blank[index].data();
+        if(++wrapPlan.next==wrapPlan.count)wrapPlan.count=0;
+    }
+}
+
 static void print(SafetyHookContext& c) {
     const auto route=routeNow();
-    if(hudGate.active || !installed || GetCurrentThreadId()!=drawingThread || route==HudPolicy::Route::Off || route!=armedRoute || !ready || queued>=queue.size())return;
+    if(hudGate.active || !installed || GetCurrentThreadId()!=drawingThread || route==HudPolicy::Route::Off || route!=armedRoute || !ready)return;
     auto stack=uintptr_t(c.esp);
     if(stack>UINTPTR_MAX-12)return;
     auto slot=reinterpret_cast<const char**>(stack+4);
+    if(!readable(slot,sizeof *slot))return;
+    if(readable(reinterpret_cast<const void*>(stack),4)&&
+       *reinterpret_cast<const uintptr_t*>(stack)==reinterpret_cast<uintptr_t>(Module::exe_ptr(0x8f191))){
+        printWrapped(c,route,stack,slot);return;
+    }
+    if(rewardRoute(route)||queued>=queue.size())return;
     const bool resultOnly=route==HudPolicy::Route::ResultHud || route==HudPolicy::Route::ResultDesktop;
     const auto* retSlot=reinterpret_cast<const uintptr_t*>(stack);
     // When UI scaling is disabled the stage midhook is not installed. In
@@ -288,7 +510,7 @@ static void print(SafetyHookContext& c) {
     }
     if(!row)row=lookup(table,original);
     // The exact local text-object wrapper may forward a table pointer.
-    // Never translate copied buffers or arbitrary player-name content.
+    // Copied entries require their producer/object/owner receipt; player names remain stock.
     bool fromButton=false;
     if(!row){
         auto retSlot=reinterpret_cast<const uintptr_t*>(stack);
@@ -301,6 +523,7 @@ static void print(SafetyHookContext& c) {
         row=lookup(table,original);
         if(!row && !stereoRoute(route)){
             row=copiedButton(table,original,stack);fromButton=(row!=nullptr);
+            if(!row)row=copiedScore(table,original,stack);
         }
         if(!row||formatKind(row->text)!=FormatKind::Literal)return;
     }
@@ -368,7 +591,7 @@ void draw() {
     drawingThread=GetCurrentThreadId();
     const auto pixels=ImGui::GetIO().DisplaySize;
     const auto bounds=OutRunVR::UI::BuildMenuContentBounds(pixels.x,pixels.y);
-    if(route==HudPolicy::Route::Theater && !bounds.valid()){resetFrame();return;}
+    if(theaterRoute(route) && !bounds.valid()){resetFrame();return;}
     if(!ready) {
         if(ImGui::GetIO().DisplaySize.x<=0 || ImGui::GetIO().DisplaySize.y<=0 || !font->IsGlyphInFont(0xd55c)) return;
         // Built-in rows contain verified UTF-8 BMP text, no arbitrary paths/input.
@@ -395,7 +618,7 @@ void draw() {
     if(!std::isfinite(sx)||!std::isfinite(sy)||sx<=0||sy<=0){resetFrame();return;}
     const bool uniform=Settings::UIScalingMode>0;
     const bool hud=stereoRoute(route);
-    const bool theater=route==HudPolicy::Route::Theater;
+    const bool theater=theaterRoute(route);
     float nativeW=d.x,nativeH=d.y;
     if(hud){
         if(!Game::screen_scale){resetFrame();return;}
@@ -453,11 +676,11 @@ void draw() {
     if(ownResultList){list->PopClipRect();ImGui::End();}
     if(theater)list->PopClipRect();
     if(hud&&!submittedHudList)hudGate.reset();
-    queued=0;
+    queued=0;wrapPlan.count=0;
 }
 class Hook2D final:public Hook{
     SafetyHookMid a{},b{};
-    std::array<SafetyHookMid,10> owners{};
+    std::array<SafetyHookMid,10> owners{};SafetyHookMid styledOwner{};
     bool installMenu(){
         if(!verifyMenuWriters())return false;
         struct Source {uintptr_t off;void (*fn)(SafetyHookContext&);};
@@ -468,6 +691,10 @@ class Hook2D final:public Hook{
         for(size_t i=0;i<std::size(src);++i){
             owners[i]=safetyhook::create_mid(Module::exe_ptr(src[i].off),src[i].fn);
             if(!owners[i]){for(auto& hook:owners)hook.reset();return false;}
+        }
+        if(expandedLayoutVerified){
+            styledOwner=safetyhook::create_mid(Module::exe_ptr(0x8f2af),menuStyledEnd);
+            if(!styledOwner)expandedLayoutVerified=false;
         }
         return true;
     }
@@ -487,6 +714,7 @@ public:
         vrHudOptIn=vrOptIn&&marker("enable-ko-v003-field-hud.flag");
 #endif
         dnfLayoutVerified=verifyDnfLayout();
+        expandedLayoutVerified=verifyExpandedLayout();
         menuHooks.store(installMenu());
         spdlog::info("Korean button copy ownership: {}",menuHooks.load()?"armed":"stock fallback");
         installed=true;

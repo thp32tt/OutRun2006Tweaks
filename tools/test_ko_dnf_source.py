@@ -28,3 +28,17 @@ assert '0x8c94a' in k and '0x8c9c2' in k and '0x8cbd1' in k and '0x8cbf1' in k
 assert 'if(!row && !stereoRoute(route))' in k and 'if(!verifyMenuWriters())return false;' in k
 assert 'for(auto& hook:owners)hook.reset();return false;' in k
 print('DNF exact native input slot and separately armed finite HUD route: PASS')
+
+assert 'route==HudPolicy::Route::RewardDesktop||route==HudPolicy::Route::RewardTheater' in k
+assert 'state==STATE_SUMOREWARD&&!gameplay' in k
+assert 'const uintptr_t parent=rva(*reinterpret_cast<const uintptr_t*>(stack+48))' in k
+assert 'MC::wrappedLines(native.data(),row->text,observed,lines)' in k
+assert 'lines.count>queue.size()-queued' in k
+assert 'if(!wrappedFits(cmds[j],lines.rows[j],route,rectW))return;' in k
+assert 'const char*' in k and '0x4303e8' in k and 'c.edi' in k
+assert '0x8f191' in k and 'callTarget(0x8f18c,sumo)' in k
+assert 'MC::rewardId(*Module::exe_ptr<int>(0x27ee4c),mission)' in k
+assert 'table[e.id]!=reinterpret_cast<const char*>(e.source)' in k
+assert 'if(rewardRoute(route)||queued>=queue.size())return;' in k
+assert 'menuStyledEnd' in k and '0x8f2af' in k and 'MC::scoreWriteRole(rva(ret))' in k
+print('Reward exact wrapped full-line plan / score and styled-button provenance: PASS')
