@@ -1,0 +1,194 @@
+// Private source candidate; include only in upstream overlay.cpp. No additional
+// proxy DLL, executable, config/SaveGame writes, VR host, or custom D3D device.
+#pragma once
+#include <wincrypt.h>
+#include <imgui.h>
+#include <atomic>
+#include <cfloat>
+#include <cstring>
+#include <utility>
+#include <cstdio>
+#include <array>
+#include "ko_2d_policy.hpp"
+#pragma comment(lib, "crypt32.lib")
+namespace KoStock2D {
+using StockMenu::Row;
+struct Item { const char* ko; short x,y,h; float sy; unsigned color,flags; };
+static std::array<Item,128> frame{};
+static unsigned count=0;
+static bool catalogAttempted=false;
+static bool checked=false,admitted=false,tried=false,active=false,drawn=false;
+static bool marker_ok() noexcept {
+    try {std::error_code ec;return std::filesystem::is_regular_file(Module::DllPath.parent_path()/"localization"/"enable-ko-stock-2d.flag",ec);}catch(...){return false;}
+}
+static std::atomic<DWORD> owner{0};
+static ImFont* face=nullptr;
+static std::array<bool,1356> can_render{};
+static SafetyHookMid spr_hook{},sumo_hook{};
+
+static bool allow(){
+    if(checked)return admitted;
+    checked=true;
+    if(!marker_ok())return false;
+    // This exact image is where literal argument ownership was established.
+    // Hashing uses the Windows provider; never modify the mapped image or file.
+    // Reject relocated images: the canonical title stores absolute pointers.
+    if(reinterpret_cast<uintptr_t>(Module::ExeHandle)!=0x400000u)return false;
+    std::ifstream in(Module::ExePath,std::ios::binary|std::ios::ate);
+    if(!in)return false;
+    const auto n=static_cast<std::streamoff>(in.tellg());
+    if(n<0x10000||n>64*1024*1024)return false;
+    std::vector<BYTE> exe(static_cast<size_t>(n));
+    in.seekg(0);
+    if(!in.read(reinterpret_cast<char*>(exe.data()),n))return false;
+    std::array<BYTE,32> result{};DWORD length=static_cast<DWORD>(result.size());
+    constexpr BYTE expected[]={0x68,0xce,0xb3,0x86,0x82,0x90,0x66,0xf8,0x45,0x5b,0x9d,0x02,0x73,0x20,0xaf,0x96,0x25,0x84,0x32,0x1f,0x3e,0x2e,0x8a,0x79,0xc7,0x28,0x41,0x49,0x5a,0x61,0x34,0xc3};
+    admitted=CryptHashCertificate2(L"SHA256",0,nullptr,exe.data(),static_cast<DWORD>(n),result.data(),&length)&&length==sizeof(expected)&&!memcmp(result.data(),expected,length);
+    return admitted;
+}
+void device_lost() noexcept { active=false;drawn=false;count=0; }
+static void invalidate() noexcept { device_lost();face=nullptr;can_render.fill(false); }
+static void add_font() noexcept {
+    try{
+        if(!allow())return;
+        if(!catalogAttempted) {
+            catalogAttempted=true;
+            const auto path=Module::DllPath.parent_path()/"localization"/"ko-menu-2d.tsv";
+            std::error_code ec;auto bytes=std::filesystem::file_size(path,ec);
+            if(!ec&&bytes<=512*1024){std::ifstream input(path,std::ios::binary);if(input)StockMenu::catalog().load(input);}
+        }
+        wchar_t wd[MAX_PATH]{};const auto n=GetWindowsDirectoryW(wd,MAX_PATH);
+        if(!n||n>=MAX_PATH)return;
+        const auto p=std::filesystem::path(wd)/L"Fonts"/L"malgun.ttf";
+        std::error_code ec;
+        if(!std::filesystem::is_regular_file(p,ec))return;
+        const auto utf8=p.u8string();
+        face=ImGui::GetIO().Fonts->AddFontFromFileTTF(reinterpret_cast<const char*>(utf8.c_str()),20.f);
+    }catch(...){invalidate();}
+}
+static bool readable(const void* address, size_t bytes) {
+    MEMORY_BASIC_INFORMATION m{};
+    if(!address || !VirtualQuery(address,&m,sizeof m) || m.State!=MEM_COMMIT ||
+       (m.Protect&(PAGE_GUARD|PAGE_NOACCESS))) return false;
+    const auto prot=m.Protect&0xff;
+    if(prot!=PAGE_READONLY && prot!=PAGE_READWRITE && prot!=PAGE_WRITECOPY &&
+       prot!=PAGE_EXECUTE_READ && prot!=PAGE_EXECUTE_READWRITE && prot!=PAGE_EXECUTE_WRITECOPY) return false;
+    const auto begin=reinterpret_cast<uintptr_t>(address), region=reinterpret_cast<uintptr_t>(m.BaseAddress);
+    return begin>=region && begin-region<=m.RegionSize && bytes<=m.RegionSize-(begin-region);
+}
+static constexpr uintptr_t resolver=0x65EB0, spr=0x2CCE0, sumo=0x2CDD0;
+static constexpr uint8_t resolverBytes[]={0x8B,0x44,0x24,0x04,0x8B,0x0D,0x74,0x8D,0x7F,0,0x8B,0x04,0x81,0xC3};
+static constexpr uint8_t sprBytes[]={0x81,0xEC,0x08,1,0,0,0xA1,0,0x5A,0x73,0,0x8B,0x8C,0x24,0x0C,1};
+static constexpr uint8_t sumoBytes[]={0x81,0xEC,4,1,0,0,0xA1,0,0x5A,0x73,0,0x8B,0x8C,0x24,8,1};
+template<size_t N> bool matches(uintptr_t offset,const uint8_t(&pattern)[N]){
+    const auto* p=Module::exe_ptr(offset);return readable(p,N) && !memcmp(p,pattern,N);
+}
+// This exact resolver executes "mov ecx,[0x7f8d74]; mov eax,[ecx+eax*4]; ret".
+// No resolver detour, no content-based fallback and no translation-fed printf.
+static const char*const* textTable() {
+    auto link=reinterpret_cast<const char*const*const*>(uintptr_t{0x7f8d74});
+    if(!readable(link,sizeof(*link))) return nullptr;
+    auto t=*link; return readable(t,sizeof(*t)*1356)?t:nullptr;
+}
+template<size_t N> static bool readAscii(const char* ptr,std::array<char,N>& out,bool controls) {
+    if(!ptr)return false;
+    const auto addr=reinterpret_cast<uintptr_t>(ptr);
+    const bool contiguous=readable(ptr,N); // usual case: one memory-region query, not one per glyph
+    for(size_t i=0;i<N;++i){
+        if(addr+i<addr || (!contiguous && !readable(reinterpret_cast<const void*>(addr+i),1)))return false;
+        const auto ch=*reinterpret_cast<const unsigned char*>(addr+i);
+        if(!ch){out[i]=0;return i>0;}
+        if(ch>=127 || (ch<32&&(!controls||(ch!='\n'&&ch!='\r'&&ch!='\t'))))return false;
+        out[i]=static_cast<char>(ch);
+    }
+    return false;
+}
+// The only temporary write is the argument of a proved stock UI literal call.
+// One blank buffer per queue entry avoids aliases between nested calls.
+static std::array<std::array<char,128>,128> blanks{};
+static void capture(SafetyHookContext& c) noexcept {
+    if(GetCurrentThreadId()!=owner.load(std::memory_order_acquire))return;
+    if(!active||!Game::current_mode||*Game::current_mode!=STATE_MENU||count>=frame.size())return;
+    const auto sp=static_cast<uintptr_t>(c.esp);
+    if(sp>UINTPTR_MAX-8)return;
+    auto slot=reinterpret_cast<const char**>(sp+4);
+    if(!readable(slot,sizeof(*slot)))return;
+    const auto* key=*slot;
+    const auto* row=StockMenu::unique(textTable(),key);
+    if(!row||!can_render[row->id])return;
+    std::array<char,128> ascii{};
+    if(!readAscii(key,ascii,false)||!StockMenu::literal(ascii.data()))return;
+    if(!readable(Module::exe_ptr(0x556BB8),0x24))return;
+    Item i{row->ko,*Module::exe_ptr<short>(0x556BB8),*Module::exe_ptr<short>(0x556BBA),
+        *Module::exe_ptr<short>(0x556BBE),*Module::exe_ptr<float>(0x556BC8),
+        *Module::exe_ptr<unsigned>(0x556BCC),*Module::exe_ptr<unsigned>(0x556BD8)};
+    if(!std::isfinite(i.sy)||i.sy<=0||i.sy>8||std::abs(int(i.h))>192||
+       !(i.color>>24)||((i.flags&7)!=1&&(i.flags&7)!=2&&(i.flags&7)!=4))return;
+    if(!Game::screen_scale || !face)return;
+    const auto display=ImGui::GetIO().DisplaySize;
+    const auto sx=Game::screen_scale->x,sy=Game::screen_scale->y;
+    if(!(sx>0 && sy>0 && display.x>0 && display.y>0))return;
+    const bool uniform=Settings::UIScalingMode>0;const auto u=(std::min)(sx,sy);
+    const float mx=uniform?u:sx,my=uniform?u:sy,dx=uniform?(display.x-640.f*u)/2.f:0.f;
+    const float h=i.h?float(std::abs(int(i.h))):16.f,size=std::clamp(h*i.sy*my,8.f,192.f);
+    const auto dim=face->CalcTextSizeA(size,FLT_MAX,0,i.ko);
+    const float x=dx+i.x*mx-((i.flags&1)?0.f:(i.flags&4)?dim.x*.5f:dim.x);
+    const float y=(i.y-((i.flags&8)?h*.5f:(i.flags&16)?h:0.f))*my;
+    if(!(dim.x>0 && dim.y>0 && x>=0 && y>=0 && x+dim.x<=display.x && y+dim.y<=display.y))return;
+    const auto n=std::strlen(ascii.data());
+    const auto here=count++;frame[here]=i;
+    // The first actual batch is output in parallel with stock (not proof of gameplay).
+    if(!drawn)return;
+    auto& b=blanks[here];std::fill_n(b.data(),n,' ');b[n]=0;*slot=b.data();
+}
+static bool arm(){
+    if(tried)return bool(spr_hook)&&bool(sumo_hook);
+    tried=true;
+    if(!matches(resolver,resolverBytes)||!matches(spr,sprBytes)||!matches(sumo,sumoBytes))return false;
+    auto a=safetyhook::create_mid(Module::exe_ptr(spr),capture);
+    if(!a)return false;
+    auto b=safetyhook::create_mid(Module::exe_ptr(sumo),capture);
+    if(!b)return false; // local handle also rolls back a partial install
+    spr_hook=std::move(a);sumo_hook=std::move(b);return true;
+}
+static bool has_glyphs(const char* s){
+    // Every canary text is UTF-8, BMP. Multibyte paths are source-validated.
+    for(auto p=reinterpret_cast<const unsigned char*>(s);*p;){
+        unsigned cp=*p++;
+        if(cp>=0xc2 && cp<=0xdf){cp=((cp&31)<<6)|(*p++&63);}
+        else if(cp>=0xe0 && cp<=0xef){cp=((cp&15)<<6)|(*p++&63);cp=(cp<<6)|(*p++&63);}
+        else if(cp>=128)return false;
+        if(!face->IsGlyphInFont(static_cast<ImWchar>(cp)))return false;
+    }
+    return true;
+}
+static void render() noexcept {
+    if(!face||!admitted)return;
+    try{
+        const auto display=ImGui::GetIO().DisplaySize;
+        auto* dev=Game::D3DDevice_ptr?Game::D3DDevice():nullptr;
+        if(!(display.x>0&&display.y>0)||!dev||dev->TestCooperativeLevel()!=D3D_OK||
+           !Game::screen_scale||!Game::current_mode||*Game::current_mode!=STATE_MENU){device_lost();return;}
+        const float sx=Game::screen_scale->x,sy=Game::screen_scale->y;
+        if(!(sx>0&&sy>0)||!std::isfinite(sx)||!std::isfinite(sy)){device_lost();return;}
+        if(!active){
+            for(const auto& r:StockMenu::catalog().entries)if(r.ko)can_render[r.id]=has_glyphs(r.ko);
+            if(std::none_of(can_render.begin(),can_render.end(),[](bool a){return a;})||!arm())return;
+            owner.store(GetCurrentThreadId(),std::memory_order_release);active=true;return;
+        }
+        const bool uniform=Settings::UIScalingMode>0;const auto u=(std::min)(sx,sy);
+        const float mx=uniform?u:sx,my=uniform?u:sy,dx=uniform?(display.x-640.f*u)/2.f:0.f;
+        auto* list=ImGui::GetBackgroundDrawList();
+        for(unsigned n=0;n<count;n++){
+            const auto& i=frame[n];
+            const float h=i.h?float(std::abs(int(i.h))):16.f,size=std::clamp(h*i.sy*my,8.f,192.f);
+            float x=dx+i.x*mx;const float y=(i.y-((i.flags&8)?h*.5f:(i.flags&16)?h:0.f))*my;
+            const auto dim=face->CalcTextSizeA(size,FLT_MAX,0,i.ko);
+            if(!(i.flags&1))x-=(i.flags&4)?dim.x*.5f:dim.x;
+            const auto a=i.color;list->AddText(face,size,{x,y},IM_COL32((a>>16)&255,(a>>8)&255,a&255,a>>24),i.ko);
+        }
+        if(count)drawn=true; // caller still owns Present; never a gameplay receipt
+        count=0;
+    }catch(...){device_lost();}
+}
+} // namespace KoStock2D

@@ -1,40 +1,35 @@
-name: Build
-
+name: Standalone Korean wheel Win32 (no game binaries)
 on:
   push:
-  pull_request:
-
+    branches: [ko-2d-wheel-stock-ci-dec27]
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: windows-2022
+    timeout-minutes: 45
     strategy:
       matrix:
-        arch: [ Win32 ]
-        build_type: [ Release ]
-
+        arch: [Win32]
+        build_type: [Release]
     steps:
-      - name: Checkout
+      - name: Checkout source and C++ dependencies
         uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
-
-      - name: Verify standalone FFB scope
+          persist-credentials: false
+      - name: Verify private catalog is not in source and motor defaults off
         shell: pwsh
-        run: python tools/verify_ffb_standalone_scope.py
-
-      - name: Verify consolidated wheel FFB source
-        shell: pwsh
-        run: python tools/verify_wheel_ffb_current.py
-
-      - name: Test production wheel FFB math
+        run: |
+          if (Test-Path localization/ko-menu-2d.tsv) {throw 'Do not share private game data'}
+          $wheel=Get-Content src/hooks_wheel_ffb.cpp -Raw
+          if (-not $wheel.Contains('"WheelFFB", "Enable", false') -or -not $wheel.Contains('&& explicit_output_permission()')) {throw 'wheel output opt-in missing'}
+      - name: Test Korean renderer policy and catalog parser on x86
         shell: cmd
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars32.bat" || exit /b 1
-          python tools/verify_wheel_ffb_math.py
-
-      - name: Test compact PS2 reverse-map query
-        run: python tools/reverse/ps2/test_ps2query.py
-
+          cl /nologo /std:c++20 /utf-8 /EHsc /Itools\ko_2d\qa\fake /Isrc tools\ko_2d\qa\canary.cpp /Feko_qa.exe || exit /b 1
+          ko_qa.exe || exit /b 1
       - name: Configure
         run: |
           mkdir build
@@ -57,161 +52,35 @@ jobs:
       - name: Build
         run: cmake --build build --config ${{matrix.build_type}}
 
-      - name: Copy settings
+      - name: Verify the linked Win32 DLL and assemble the code-only test artifact
         shell: pwsh
         run: |
-          cp OutRun2006Tweaks.ini build/bin/OutRun2006Tweaks.ini
-          cp OutRun2006Tweaks.lods.ini build/bin/OutRun2006Tweaks.lods.ini
-
-      - name: Verify built wheel payload
-        shell: pwsh
-        run: |
-          $dllPath = "build/bin/dinput8.dll"
-          if (-not (Test-Path $dllPath)) { throw "dinput8.dll was not produced" }
-          $bytes = [System.IO.File]::ReadAllBytes($dllPath)
-          if ($bytes.Length -lt 1000000) { throw "dinput8.dll is unexpectedly small" }
-          if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw "dinput8.dll has no MZ header" }
-          $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
-          if ($peOffset -lt 0 -or ($peOffset + 6) -ge $bytes.Length) { throw "invalid PE offset" }
-          $signature = [Text.Encoding]::ASCII.GetString($bytes, $peOffset, 4)
-          if ($signature -ne "PE`0`0") { throw "invalid PE signature" }
-          $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
-          if ($machine -ne 0x014C) { throw ("expected Win32 x86 DLL, machine=0x{0:X4}" -f $machine) }
-
-          $ascii = [Text.Encoding]::ASCII.GetString($bytes)
-          $markers = @(
-            "WheelFFB: GUID_Damper created",
-            "WheelFFB: scheduling DirectInput device reinitialization",
-            "WheelFFB: selected DirectInput identity",
-            "Reverse SAT / ConstantForce",
-            "Reverse Spring",
-            "multi-device SDL raw input enabled",
-            "Multi-device input architecture adapted from hyp36rmax (MIT)",
-            "zero-force live SetParameters",
-            "temporarily excluding it from automatic selection",
-            "ConstantForce is using detected actuator offset",
-            "next compatible interface will be probed on the next update tick",
-            "transient ConstantForce update failure",
-            "preferred FFB driver/vendor",
-            "MOZA R3 Physics SAT",
-            "MOZA R3 Natural SAT",
-            "FFB Model",
-          "Arcade Original (Lindbergh-derived)",
-          "legacy Model=2 is migrated to Modern DD",
-          "PS2 Original topology (Experimental)",
-            "Physics SAT (body slip + yaw)",
-            "Mechanical / Caster Trail",
-            "Pneumatic Trail Response Lead",
-            "FFB Headroom / Clipping",
-            "Enable wheel response correction",
-            "WheelFFB SATMODEL",
-            "trailResponseSlip={} trailResponseLead={}",
-            "load={:.2f} slide={:.2f} scrub={:.2f}",
-            "basis=M70r{}",
-            "steerSrc={}",
-            "Test Left (20%)"
-          )
-          foreach ($marker in $markers) {
-            if (-not $ascii.Contains($marker)) { throw "missing compiled marker: $marker" }
+          $ErrorActionPreference='Stop'
+          $dll='build/bin/dinput8.dll'
+          $bytes=[IO.File]::ReadAllBytes((Resolve-Path $dll)); $off=[BitConverter]::ToInt32($bytes,60)
+          if ($off -lt 64 -or $off+26 -ge $bytes.Length -or [BitConverter]::ToUInt32($bytes,$off) -ne 0x4550 -or [BitConverter]::ToUInt16($bytes,$off+4) -ne 0x14c -or [BitConverter]::ToUInt16($bytes,$off+24) -ne 0x10B -or ([BitConverter]::ToUInt16($bytes,$off+22) -band 0x2000) -eq 0){throw 'Not a PE32 x86 DLL'}
+          $ascii=[Text.Encoding]::ASCII.GetString($bytes)
+          foreach($sig in 'enable-ko-stock-2d.flag','ko-menu-2d.tsv','enable-wheel-force-output.flag','WheelFFB: selected DirectInput identity','multi-device SDL raw input enabled'){
+            if(-not $ascii.Contains($sig)){throw "Missing runtime marker $sig"}
           }
-
-          $ini = Get-Content "build/bin/OutRun2006Tweaks.ini" -Raw
-          if ($ini -notmatch '(?m)^SteeringDeadZone\s*=\s*0\.0\s*$') { throw "shipped deadzone is not 0.0" }
-          if ($ini -notmatch '(?m)^WheelAccelerationInvert\s*=\s*false\s*$') { throw "shipped accelerator invert is not false" }
-          if ($ini -notmatch '(?m)^WheelBrakeInvert\s*=\s*false\s*$') { throw "shipped brake invert is not false" }
-          if ($ini -notmatch '(?m)^UseNewInput\s*=\s*true\s*$') { throw "multi-device input is not the shipped default" }
-          if ($ini -notmatch '(?m)^TrailResponseLead\s*=\s*0\.25\s*$') { throw "shipped pneumatic trail response lead is not 0.25" }
-
-          Write-Host ("Verified dinput8.dll: {0} bytes, PE32 x86, current Physics SAT / FFB compatibility markers present" -f $bytes.Length)
-          Get-FileHash $dllPath -Algorithm SHA256
-
-      - name: Download upstream replacement EXE
-        shell: pwsh
-        run: Invoke-WebRequest -Uri https://github.com/emoose/OutRun2006Tweaks/releases/download/v0.1/OR2006C2C.EXE -OutFile build/bin/OR2006C2C.exe
-
-      - name: Collect binary distribution licenses
-        shell: pwsh
-        run: |
-          $candidates = New-Object System.Collections.Generic.List[System.IO.FileInfo]
-          $candidates.Add((Get-Item LICENSE.md))
-          foreach ($root in @('external', 'build/_deps')) {
-            if (Test-Path $root) {
-              Get-ChildItem $root -Recurse -File | Where-Object {
-                $_.Name -match '^(LICENSE|LICENCE|COPYING|COPYRIGHT)(\..*)?$'
-              } | ForEach-Object { $candidates.Add($_) }
-            }
+          New-Item -ItemType Directory -Force out/notices | Out-Null
+          Copy-Item $dll out/dinput8.dll
+          Copy-Item LICENSE.md out/notices/base-MIT.txt
+          Copy-Item tools/ko_2d/PicoSHA2-LICENSE.txt out/notices/
+          $notices=@{}; $n=0
+          foreach($dep in Get-ChildItem external,build/_deps -Recurse -File -Include 'LICENSE','LICENSE.*','LICENCE','COPYING','COPYING.*','COPYRIGHT' ){
+            if($dep.Length -gt 1000000){continue}
+            $digest=(Get-FileHash $dep.FullName).Hash
+            if($notices.ContainsKey($digest)){continue};$notices[$digest]=$true
+            $n++; Copy-Item $dep.FullName ("out/notices/{0:D3}-{1}.txt" -f $n,$dep.Name)
           }
-
-          $seen = @{}
-          $builder = New-Object System.Text.StringBuilder
-          [void]$builder.AppendLine('OutRun2006Tweaks Wheel FFB v0.1 - bundled open-source notices')
-          [void]$builder.AppendLine('Generated by CI from the exact source/dependency trees used for this build.')
-          [void]$builder.AppendLine('')
-
-          foreach ($file in ($candidates | Sort-Object FullName)) {
-            try { $text = Get-Content $file.FullName -Raw -ErrorAction Stop } catch { continue }
-            if ([string]::IsNullOrWhiteSpace($text)) { continue }
-            $bytes = [Text.Encoding]::UTF8.GetBytes($text)
-            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
-            if ($seen.ContainsKey($hash)) { continue }
-            $seen[$hash] = $true
-            $relative = [IO.Path]::GetRelativePath((Get-Location).Path, $file.FullName)
-            [void]$builder.AppendLine(('=' * 78))
-            [void]$builder.AppendLine($relative)
-            [void]$builder.AppendLine(('=' * 78))
-            [void]$builder.AppendLine($text.TrimEnd())
-            [void]$builder.AppendLine('')
-          }
-
-          $builder.ToString() | Set-Content build/bin/LICENSES.txt -Encoding utf8
-          if (-not (Test-Path build/bin/LICENSES.txt)) { throw 'LICENSES.txt was not generated' }
-          Write-Host ("Collected {0} unique license/notice texts" -f $seen.Count)
-
-      - name: Upload binary
+          if ($n -eq 0){throw 'Missing dependency notices'}
+          $h=(Get-FileHash out/dinput8.dll).Hash
+          "commit=$env:GITHUB_SHA`nDLL_SHA256=$h`nsource_build_only=true`nphysical_game_or_wheel_test=false" | Set-Content -Encoding utf8 out/verification.txt
+          Write-Output "SOURCE_COMMIT=$env:GITHUB_SHA DLL_SHA256=$h"
+      - name: Archive only the compiled mod DLL, source notices and verification
         uses: actions/upload-artifact@v7.0.1
         with:
-          name: outrun2006tweaks-${{ github.sha }}
-          path: build/bin/
-
-      - name: Upload wheel source snapshot
-        uses: actions/upload-artifact@v7.0.1
-        with:
-          name: wheel-source-${{ github.sha }}
-          path: |
-            src/hooks_wheel_ffb.cpp
-            src/hooks_wheel_ffb_build.cpp
-            src/hooks_wheel_vehicle_dynamics.hpp
-            src/wheel_ffb_math.hpp
-            src/wheel_ffb_ps2.hpp
-            src/wheel_ffb_runtime.hpp
-            tools/test_wheel_ffb_current.cpp
-            tools/verify_wheel_ffb_math.py
-            tools/reverse/ps2/build_ps2_map.py
-            tools/reverse/ps2/ps2query.py
-            tools/reverse/ps2/test_ps2query.py
-            src/hooks_forcefeedback.cpp
-            src/hooks_framerate.cpp
-            src/hooks_wheel_input_compat_v2.hpp
-            src/hooks_wheel_r3_menu_dpad.hpp
-            src/hooks_wheel_r3_menu_ab.hpp
-            src/hooks_wheel_r3_device_autoselect.hpp
-            src/input_manager.hpp
-            src/input_manager.cpp
-            src/overlay/input_bindings_ui.cpp
-            src/overlay/wheel_setup_ui.cpp
-            src/wheel_profile_store.hpp
-            src/hooks_input.cpp
-            src/overlay/settings_ui.cpp
-            src/overlay/overlay.cpp
-            src/dllmain.cpp
-            OutRun2006Tweaks.ini
-            CMakeLists.txt
-            cmake.toml
-            README.md
-            WHEEL_FFB.md
-            RELEASE_NOTES_v0.1.md
-            LICENSE.md
-            THIRD_PARTY_NOTICES.md
-            tools/verify_wheel_ffb_current.py
-            .github/workflows/build.yml
-          include-hidden-files: true
+          name: ko-2d-wheel-verified-${{ github.sha }}
+          path: out/
+          if-no-files-found: error

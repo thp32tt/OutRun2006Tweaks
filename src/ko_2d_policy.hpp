@@ -1,0 +1,81 @@
+#pragma once
+#include <array>
+#include <string_view>
+#include <cstdint>
+#include <charconv>
+#include <istream>
+#include <string>
+namespace StockMenu {
+struct Row { unsigned id; const char* ko; };
+inline constexpr Row rows[]={
+{0, "화면 위치"},
+{1, "일반 (4:3)"},
+{2, "와이드스크린 (16:9)"},
+{3, "범퍼"},
+{4, "내부"},
+{5, "외부"},
+{8, "매우 쉬움"},
+{9, "쉬움"},
+{10, "보통"},
+{11, "어려움"},
+{12, "매우 어려움"},
+{13, "영어"},
+{14, "프랑스어"},
+{15, "이탈리아어"},
+{16, "독일어"},
+{17, "스페인어"},
+{18, "켜기"},
+{19, "끄기"},
+{20, "설정 A"},
+{21, "설정 B"},
+};
+// Extra translations stay in a local UTF-8 TSV. Never feed the contents to printf.
+// Malformed or conflicting catalogs fail as a unit, leaving only built-ins active.
+struct Catalog {
+    std::array<std::string,1356> data{};
+    std::array<Row,1356> entries{};
+    Catalog(){for(auto r:rows)entries[r.id]=r;}
+    bool load(std::istream& s) {
+        std::array<std::string,1356> parsed{};std::string line;size_t bytes=0, count=0;
+        while(std::getline(s,line)) {
+            bytes+=line.size()+1; if(bytes>512*1024||line.size()>512)return false;
+            if(!line.empty()&&line.back()=='\r')line.pop_back();
+            if(line.empty())continue;
+            const auto t=line.find('\t');if(t==std::string::npos||t==0||t>4||t+1==line.size())return false;
+            unsigned id{};auto num=std::from_chars(line.data(),line.data()+t,id);
+            if(num.ec!=std::errc{}||num.ptr!=line.data()+t||id>=parsed.size()||!parsed[id].empty())return false;
+            const std::string text=line.substr(t+1);size_t glyphs=0;
+            for(size_t k=0;k<text.size();++glyphs) {
+                const auto a=(unsigned char)text[k++]; if(a>=32 && a<127 && a!='%')continue;
+                unsigned min=0, n=0, cp=0;
+                if(a>=0xC2&&a<=0xDF){min=128;n=1;cp=a&31;}else if(a>=0xE0&&a<=0xEF){min=2048;n=2;cp=a&15;}else return false;
+                if(k+n>text.size())return false;
+                while(n--){unsigned b=(unsigned char)text[k++];if((b&192)!=128)return false;cp=(cp<<6)|(b&63);}
+                if(cp<min||(cp>=0xD800&&cp<=0xDFFF)||(cp>=0x80&&cp<=0x9f))return false;
+            }
+            if(glyphs>96)return false;
+            parsed[id]=text;++count;
+        }
+        if(s.bad()||!count)return false;
+        data=std::move(parsed);entries.fill({});for(auto r:rows)entries[r.id]=r;
+        for(unsigned id=0;id<data.size();++id)if(!data[id].empty())entries[id]=Row{id,data[id].c_str()};
+        return true;
+    }
+    const Row* find(const char*const* table,const char* key)const noexcept {
+        if(!table||!key)return nullptr;
+        const Row* hit=nullptr;
+        for(unsigned i=0;i<1356;i++) if(table[i]==key){
+            if(hit||!entries[i].ko)return nullptr;
+            hit=&entries[i];
+        }
+        return hit;
+    }
+};
+inline Catalog& catalog(){static Catalog c;return c;}
+inline const Row* unique(const char*const* t,const char* k)noexcept{return catalog().find(t,k);}
+inline bool literal(std::string_view s) noexcept {
+    if(s.empty()||s.size()>127)return false;
+    for(unsigned char c:s)if(c<32||c>=127||c=='%')return false;
+    return true;
+}
+} // namespace StockMenu

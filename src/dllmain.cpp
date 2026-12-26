@@ -8,6 +8,35 @@
 #include "plugin.hpp"
 #include "game_addrs.hpp"
 
+// Identity gate for this particular localization/wheel layout only.
+// No executable is distributed or altered. Do not touch game data or hooks
+// when the installed image has a different identity. No crypto provider is
+// opened under loader lock: use the pinned, MIT-licensed portable header.
+#include "ko_picosha2.hpp"
+#include <array>
+
+static bool Ko2DMatchesKnownLayout() noexcept {
+    if (reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) != 0x400000u) return false;
+    wchar_t path[32768]{};
+    const DWORD n=GetModuleFileNameW(nullptr,path,DWORD(std::size(path)));
+    if(!n || n>=std::size(path))return false;
+    HANDLE f=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(f==INVALID_HANDLE_VALUE)return false;
+    struct Closing { HANDLE file; ~Closing(){CloseHandle(file);} } closing{f};
+    LARGE_INTEGER length{};
+    if(!GetFileSizeEx(f,&length)||length.QuadPart<65536||length.QuadPart>64LL*1024*1024)return false;
+    try {
+        using Byte=unsigned char;
+        constexpr std::array<Byte,32> expected={0x68,0xce,0xb3,0x86,0x82,0x90,0x66,0xf8,0x45,0x5b,0x9d,0x02,0x73,0x20,0xaf,0x96,0x25,0x84,0x32,0x1f,0x3e,0x2e,0x8a,0x79,0xc7,0x28,0x41,0x49,0x5a,0x61,0x34,0xc3};
+        picosha2::hash256_one_by_one digest; std::array<Byte,8192> block{}; LONGLONG total=0;
+        for(;;){DWORD got=0;if(!ReadFile(f,block.data(),DWORD(block.size()),&got,nullptr))return false;
+            if(!got)break;total+=got;if(total>length.QuadPart)return false;digest.process(block.begin(),block.begin()+got);}
+        if(total!=length.QuadPart)return false;
+        digest.finish();std::array<Byte,32> answer{};digest.get_hash_bytes(answer.begin(),answer.end());
+        return answer==expected;
+    } catch(...) {return false;}
+}
+
 void InitExceptionHandler(); // hooks_exceptions.cpp
 
 namespace Module
@@ -162,7 +191,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, int ul_reason_for_call, LPVOID lpReserved
 		proxy::on_attach(Module::DllHandle);
 
 		static std::once_flag flag;
-		std::call_once(flag, Plugin_Init);
+		std::call_once(flag, []{if(Ko2DMatchesKnownLayout())Plugin_Init(); else OutputDebugStringA("OutRun KO 2D: unknown image; mod is inactive, system DirectInput forwarded.\n");});
 	}
 	else if (ul_reason_for_call == DLL_PROCESS_DETACH)
 	{

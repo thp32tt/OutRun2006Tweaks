@@ -40,9 +40,9 @@ extern float VibrationRightMotor;
 namespace Settings
 {
     extern Setting<bool> UseNewInput;
-    // Experimental branch: enabled by default, but deliberately conservative for DD wheels.
+    // 2D Korean package: an unconfigured wheel must not receive motor commands.
     Setting<bool> WheelFFBEnable{
-        "WheelFFB", "Enable", true,
+        "WheelFFB", "Enable", false,
         "Enable experimental DirectInput COM force feedback for steering wheels."
     };
 
@@ -2132,9 +2132,22 @@ namespace
             return DIENUM_STOP;
         }
 
+        // Keep old saved enable=true profiles inert until this release is
+        // explicitly armed by the owner. Never create the permission file.
+        static bool explicit_output_permission()
+        {
+            static const bool armed=[]() {
+                try {
+                    std::error_code ec;
+                    return std::filesystem::is_regular_file(Module::DllPath.parent_path()/"localization"/"enable-wheel-force-output.flag", ec);
+                } catch(...) { return false; }
+            }();
+            return armed;
+        }
+
         bool disable_live_if_needed()
         {
-            if (Settings::WheelFFBEnable)
+            if (Settings::WheelFFBEnable && explicit_output_permission())
                 return false;
 
             const bool hadInitializedOutput = initialized_;

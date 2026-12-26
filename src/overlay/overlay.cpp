@@ -15,6 +15,7 @@
 #include <vector>
 #include <ini.h>
 #include "input_manager.hpp"
+#include "ko_2d_stock.inl"
 
 Notifications Notifications::instance;
 
@@ -146,6 +147,7 @@ void Overlay::rebuild_fonts()
 	const float sizePixels = std::floor(BaseFontSize * std::clamp(GlobalFontScale, 0.5f, 5.0f));
 
 	ImGuiIO& io = ImGui::GetIO();
+	KoStock2D::invalidate();
 	io.Fonts->Clear();
 
 	// Read the file rather than handing ImGui the path, so a Windows directory
@@ -187,6 +189,7 @@ void Overlay::rebuild_fonts()
 		config.SizePixels = sizePixels;
 		io.Fonts->AddFontDefault(&config);
 	}
+	KoStock2D::add_font();
 
 #if IMGUI_VERSION_NUM >= 19200
 	// From 1.92 ImGui rasterises glyphs on demand at whatever size the style
@@ -679,6 +682,7 @@ bool Overlay::render()
 
 	// Start the Dear ImGui frame
 	ImGui::NewFrame();
+	KoStock2D::render();
 
 	// Notifications are rendered before any other window
 	Notifications::instance.render();
