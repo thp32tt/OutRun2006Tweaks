@@ -1,3 +1,4 @@
+// Field ZIP owner retains RUN-V003-FIELD-DIAG.cmd and verifies exact game+host identity.
 // Exact 9b53dbe field baseline. Opt-in desktop and front-end VR routes only; no player/save/online changes.
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>

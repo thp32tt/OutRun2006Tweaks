@@ -10,3 +10,5 @@ Device test, before any default: start with normal VR/no marker; confirm same ex
 
 
 Exact new parent: 9b53dbe78e98497a32e113bbb5dc5c2a0eee958d (Library receipt OutRun_VR_9b53dbe_FIELD_ONLY.zip). Existing R26 late sky correction, heading carry across race return, tracking/recenter, device-reset and host source unchanged. The candidate is not a portable replacement package or proof of actual HMD play.
+
+This branch is admitted into the existing exact R41/XR-frame field ZIP verifier (six members, source+DLL+host hashes, native launcher execution fixture), not the public release publisher. Marker files remain absent by default.
