@@ -26,6 +26,13 @@ int main(){
  assert(!HudPolicy::admitsHudId(847,16,std::numeric_limits<float>::infinity()));
  assert(!HudPolicy::compact(935,16,1.f));
  assert(HudPolicy::compact(847,16,1.f));
+ HudPolicy::PairGate gate;
+ assert(!gate.maySuppress());gate.record(true);assert(!gate.maySuppress());
+ gate.begin();gate.end();assert(!gate.maySuppress());
+ gate.begin();gate.record(true);gate.record(false);gate.end();assert(!gate.maySuppress());
+ gate.begin();gate.record(true);gate.record(true);gate.end();assert(gate.maySuppress());
+ gate.begin();gate.record(false);gate.end();assert(!gate.maySuppress());
+ gate.begin();gate.record(true);gate.end();gate.reset();assert(!gate.maySuppress());
  assert(HudPolicy::validSource(1920,1080,3440,1440));
  assert(HudPolicy::validSource(2496,2688,1920,1080));
  assert(!HudPolicy::validSource(0,1080,1920,1080));
@@ -37,6 +44,9 @@ int main(){
     decimal+=k==FormatKind::Integer; strings+=k==FormatKind::AsciiText;
  }
  assert(decimal==21 && strings==20);
+ assert(std::find_if(std::begin(rows),std::end(rows),[](const Row& r){return r.id==452&&std::string_view(r.text)=="자동";})!=std::end(rows));
+ assert(std::find_if(std::begin(rows),std::end(rows),[](const Row& r){return r.id==453&&std::string_view(r.text)=="수동";})!=std::end(rows));
+ assert(std::find_if(std::begin(rows),std::end(rows),[](const Row& r){return r.id==1080&&std::string_view(r.text)=="미완주";})!=std::end(rows));
  assert(formatKind("plain")==FormatKind::Literal);
  for(auto s:{"%n","%08d","%ld","%d %s","%%","%1$s","%","%.3s","%i","%p"})assert(formatKind(s)==FormatKind::Reject);
  std::array<char,16> arg{};assert(integerArg((std::numeric_limits<int32_t>::min)(),arg)&&std::string(arg.data())=="-2147483648");

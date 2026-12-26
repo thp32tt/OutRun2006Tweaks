@@ -38,9 +38,7 @@ static std::array<std::array<char,768>,1024> formattedQueue{};
 static bool vrOptIn=false,vrTheaterOptIn=false,vrHudOptIn=false;
 static HudPolicy::Route armedRoute=HudPolicy::Route::Off;
 static ImDrawList* submittedHudList=nullptr;
-static bool hudPreviousPass=false;
-static thread_local bool hudRender=false,hudFailed=false;
-static thread_local unsigned hudAttempts=0;
+static thread_local HudPolicy::PairGate hudGate;
 static bool marker(const char* name) {
     std::error_code error;
     return std::filesystem::is_regular_file(Module::DllPath.parent_path()/"localization"/name,error);
@@ -66,14 +64,12 @@ static HudPolicy::Route routeNow() {
     return Route::Off;
 }
 static void resetFrame() {
-    ready=false;queued=0;armedRoute=HudPolicy::Route::Off;submittedHudList=nullptr;hudPreviousPass=false;
+    ready=false;queued=0;armedRoute=HudPolicy::Route::Off;submittedHudList=nullptr;hudGate.reset();
 }
-bool hudRenderActive(){return hudRender;}
-void hudStereoResult(bool success){if(hudRender){++hudAttempts;hudFailed|=!success;}}
-void beginHudStereoPass(){hudRender=true;hudAttempts=0;hudFailed=false;}
-void endHudStereoPass(){
-    hudRender=false;hudPreviousPass=hudAttempts>0&&!hudFailed;
-}
+bool hudRenderActive(){return hudGate.active;}
+void hudStereoResult(bool success){hudGate.record(success);}
+void beginHudStereoPass(){hudGate.begin();}
+void endHudStereoPass(){hudGate.end();}
 static void copyDrawDataShell(ImDrawData& dst,const ImDrawData& src){
     dst.Clear();dst.Valid=src.Valid;dst.FrameCount=src.FrameCount;
     dst.DisplayPos=src.DisplayPos;dst.DisplaySize=src.DisplaySize;
@@ -84,7 +80,7 @@ bool splitHudDrawData(ImDrawData* src,ImDrawData& hud,ImDrawData& main){
     ImDrawList* owned=submittedHudList;submittedHudList=nullptr;
     bool found=false;
     for(auto* list:src->CmdLists)found|=list==owned;
-    if(!found){hudPreviousPass=false;return false;}
+    if(!found){hudGate.reset();return false;}
     copyDrawDataShell(hud,*src);copyDrawDataShell(main,*src);
     for(auto* list:src->CmdLists){
         if(list==owned)hud.AddDrawList(list);
@@ -158,7 +154,7 @@ template<size_t N> static bool readAscii(const char* ptr,std::array<char,N>& out
 }
 static void print(SafetyHookContext& c) {
     const auto route=routeNow();
-    if(!installed || GetCurrentThreadId()!=drawingThread || route==HudPolicy::Route::Off || route!=armedRoute || !ready || queued>=queue.size())return;
+    if(hudGate.active || !installed || GetCurrentThreadId()!=drawingThread || route==HudPolicy::Route::Off || route!=armedRoute || !ready || queued>=queue.size())return;
     auto stack=uintptr_t(c.esp);
     if(stack>UINTPTR_MAX-12)return;
     auto slot=reinterpret_cast<const char**>(stack+4);
@@ -222,7 +218,7 @@ static void print(SafetyHookContext& c) {
     queue[queued++]=cmd;
     // Keep native output until the previous independent HUD pass completed
     // both eyes. On route loss the next frame re-arms with a near-invisible probe.
-    if(route!=HudPolicy::Route::Hud || hudPreviousPass)*slot=blank.data();
+    if(route!=HudPolicy::Route::Hud || hudGate.maySuppress())*slot=blank.data();
 }
 void draw() {
     const auto route=routeNow();
@@ -274,7 +270,7 @@ void draw() {
     const float dx=theater?bounds.x:(uniform?(nativeW-640.f*uniformScale)*.5f*scaleX:0.f);
     const float dy=theater?bounds.y:0.f;
     if(theater)list->PushClipRect(ImVec2(bounds.x,bounds.y),ImVec2(bounds.x+bounds.width,bounds.y+bounds.height),true);
-    const bool probe=hud&&!hudPreviousPass;
+    const bool probe=hud&&!hudGate.maySuppress();
     for(size_t i=0;i<queued;i++){
         const auto& c=queue[i];const float h=c.h?float(std::abs(int(c.h))):16.f;
         float x=dx+c.x*mx, y=dy+(c.y-((c.flags&8)?h*.5f:(c.flags&16)?h:0.f))*my;
@@ -303,7 +299,7 @@ void draw() {
         }
     }
     if(theater)list->PopClipRect();
-    if(hud&&!submittedHudList)hudPreviousPass=false;
+    if(hud&&!submittedHudList)hudGate.reset();
     queued=0;
 }
 class Hook2D final:public Hook{

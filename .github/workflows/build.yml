@@ -26,6 +26,9 @@ jobs:
           cl /nologo /std:c++17 /EHsc /utf-8 tools\test_ko_desktop_literals.cpp /Fe:ko_literal_tests.exe || exit /b 1
           ko_literal_tests.exe || exit /b 1
 
+      - name: Verify separate native HUD and F11 source owners
+        run: python tools/test_ko_hud_route_source.py
+
       - name: Verify consolidated wheel FFB source
         shell: pwsh
         run: python tools/verify_wheel_ffb_current.py

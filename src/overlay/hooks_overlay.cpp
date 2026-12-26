@@ -592,8 +592,7 @@ class D3DHooks : public Hook
 			overlayActive = Overlay::render();
 			ImGui::Render();
 			ImDrawData koHudData, mainData;
-			auto* drawData=ImGui::GetDrawData();
-			if(KoDesktop::splitHudDrawData(drawData,koHudData,mainData)){
+			if(KoDesktop::splitHudDrawData(ImGui::GetDrawData(),koHudData,mainData)){
 				// The localized gameplay glyph list is NOT an F11 window.
 				KoDesktop::beginHudStereoPass();
 				if(vrGameplay){
@@ -602,7 +601,15 @@ class D3DHooks : public Hook
 					ImGui_ImplDX9_RenderDrawData(&koHudData);
 				}
 				KoDesktop::endHudStereoPass();
-				drawData=&mainData;
+				const bool ordinaryF11=overlayActive&&vrGameplay;
+				if(ordinaryF11){
+					OutRunVR::GameSemantic::ScopedExternalOverlaySemantic ordinaryScope(
+						OutRunVR::GameSemantic::RenderScope::ScreenOverlay2D);
+					ImGui_ImplDX9_RenderDrawData(&mainData);
+				}else{
+					ImGui_ImplDX9_RenderDrawData(&mainData);
+				}
+				return;
 			}
 
 			// In gameplay the VR draw hooks own main-backbuffer 2D placement.
@@ -614,11 +621,11 @@ class D3DHooks : public Hook
 			{
 				OutRunVR::GameSemantic::ScopedExternalOverlaySemantic semantic(
 					OutRunVR::GameSemantic::RenderScope::ScreenOverlay2D);
-				ImGui_ImplDX9_RenderDrawData(drawData);
+				ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
 			}
 			else
 			{
-				ImGui_ImplDX9_RenderDrawData(drawData);
+				ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
 			}
 		}
 	}
