@@ -107,6 +107,9 @@ releases=[
     ('690568edd51df04da08ca0e40be7e6f1ec41fb53',
      '849ae22dce6004c423d1d685004fe107853b1e69f7aafac50d9b4dce4a4aa70d',
      'f25f9efba553ed9ed37ae194be8cd485f60d148c3e247f47c19f6c494464bb0e','receipt-690568e'),
+    ('3774535cd1b6cb3701ac5ac6c818f1bd678927f6',
+     '5edbf645a66b77f248443f921a72c845fd5df59f2c11b303417cbcdd62aa639f',
+     'df88d3dfdf9310c0dc6270ade55fca60e8081a0d4b23d638acfb881bbb2f7b33','receipt-3774535c'),
 ]
 module=ast.parse((here/'build.py').read_text(encoding='utf-8'))
 history=ast.literal_eval(next(n.value for n in module.body if isinstance(n,ast.Assign)
@@ -309,6 +312,34 @@ class Child {
                 run('--restore',bad=True)
                 unchanged(live,meta)
     print('MANAGER_SAME_SHA_CROSS_BUILD_REJECT_PASS',flush=True)
+    # 3774535c is receipt-only. Reject both cross-version mixed directions,
+    # forged/missing receipts, and old source with the new binary pair.
+    migrated_sha,migrated_pair,_=variants[-1]
+    for prior_sha,prior_pair,_ in variants[:-1]:
+        for live,meta in ((migrated_pair,receipt(prior_pair,prior_sha)),
+                          (prior_pair,receipt(migrated_pair,migrated_sha)),
+                          ((migrated_pair[0],prior_pair[1]),receipt(migrated_pair,migrated_sha)),
+                          ((prior_pair[0],migrated_pair[1]),receipt(migrated_pair,migrated_sha))):
+            reset(live,meta)
+            run('--install',bad=True)
+            run('--restore',bad=True)
+            unchanged(live,meta)
+    reset(migrated_pair,receipt(migrated_pair,migrated_sha)+'!'.encode())
+    run('--install',bad=True)
+    unchanged(migrated_pair,receipt(migrated_pair,migrated_sha)+'!'.encode())
+    reset(migrated_pair,receipt(migrated_pair,migrated_sha))
+    state.unlink()
+    run('--install',bad=True)
+    need(not state.exists() and read(root)==migrated_pair and read(backup)==stock,
+         'regenerated missing 3774535c receipt')
+    state.write_bytes(receipt(migrated_pair,migrated_sha))
+    put(backup,(stock[0],migrated_pair[1]))
+    run('--install',bad=True)
+    run('--restore',bad=True)
+    need(read(root)==migrated_pair and state.read_bytes()==receipt(migrated_pair,migrated_sha)
+         and read(backup)==(stock[0],migrated_pair[1]),'mutated damaged 3774535c backup')
+    put(backup,stock)
+    print('MANAGER_3774535C_MIXED_PAIR_REJECT_PASS',flush=True)
     transcript=log.read_text(encoding='utf-8-sig')
     for key in (old_sha,large_sha,slot_sha,visual_sha,scene_sha,*(r[0] for r in releases)):
         need('MIGRATE_READY from='+key+' to='+source in transcript,'missing upgrade evidence '+key)
