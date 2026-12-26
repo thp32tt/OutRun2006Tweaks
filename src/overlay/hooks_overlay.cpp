@@ -591,6 +591,19 @@ class D3DHooks : public Hook
 			ImGui_ImplWin32_NewFrame();
 			overlayActive = Overlay::render();
 			ImGui::Render();
+			ImDrawData koHudData, mainData;
+			auto* drawData=ImGui::GetDrawData();
+			if(KoDesktop::splitHudDrawData(drawData,koHudData,mainData)){
+				// The localized gameplay glyph list is NOT an F11 window.
+				KoDesktop::beginHudStereoPass();
+				if(vrGameplay){
+					OutRunVR::GameSemantic::ScopedExternalOverlaySemantic hudScope(
+						OutRunVR::GameSemantic::RenderScope::ScreenHud);
+					ImGui_ImplDX9_RenderDrawData(&koHudData);
+				}
+				KoDesktop::endHudStereoPass();
+				drawData=&mainData;
+			}
 
 			// In gameplay the VR draw hooks own main-backbuffer 2D placement.
 			// The F11 Tweaks shell is external ImGui UI, not a game sprite producer:
@@ -601,11 +614,11 @@ class D3DHooks : public Hook
 			{
 				OutRunVR::GameSemantic::ScopedExternalOverlaySemantic semantic(
 					OutRunVR::GameSemantic::RenderScope::ScreenOverlay2D);
-				ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
+				ImGui_ImplDX9_RenderDrawData(drawData);
 			}
 			else
 			{
-				ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
+				ImGui_ImplDX9_RenderDrawData(drawData);
 			}
 		}
 	}

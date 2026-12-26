@@ -22,6 +22,7 @@
 #include "projected_lens_r85_source_policy.hpp"
 #include "stage_extension_eye_plane.hpp"
 #include "f11_screen_2d.hpp"
+#include "ko_desktop_runtime.hpp"
 #include "hud_1080p_reference.hpp"
 #include "r30_early_rhw_shadow.hpp"
 #include "vr/game/render_semantics.hpp"
@@ -3186,11 +3187,17 @@ namespace OutRunVRStereo
             RECT& stockScissor, RECT eyeScissors[2],
             D3DVIEWPORT9& eyeViewport) noexcept
         {
+            // Keep F11's ScreenOverlay2D owner unchanged. The only second
+            // owner is the separately submitted optional Korean gameplay HUD
+            // draw list, never an arbitrary ScreenHud Game SpriteNode.
+            const bool koHud=KoDesktop::hudRenderActive();
+            const auto scope=OutRunVR::GameSemantic::EffectiveScope();
+            const auto expectedScope=koHud?OutRunVR::GameSemantic::RenderScope::ScreenHud:
+                OutRunVR::GameSemantic::RenderScope::ScreenOverlay2D;
             if (!device || !R30SafeStereoBase(device) ||
                 !FrameHadWorldStereo || !FrameHadDuplicatedDraw ||
                 OutRunVR::GameSemantic::ExternalOverlaySemanticDepth == 0 ||
-                OutRunVR::GameSemantic::EffectiveScope() !=
-                    OutRunVR::GameSemantic::RenderScope::ScreenOverlay2D ||
+                scope != expectedScope ||
                 CurrentVertexShaderIdentity.load(std::memory_order_acquire))
                 return false;
 
@@ -3267,6 +3274,8 @@ namespace OutRunVRStereo
                     device, nullptr, 0, 0, state, nullptr) &&
                 state.hudWorldLockValid;
 
+            // Native HUD must never take F11's independent FOV-only fallback.
+            if(koHud&&!finiteWorldLock)return false;
             OutRunVRF11Screen2D::EyeAffine f11Affine[2]{};
             if (!finiteWorldLock)
             {
@@ -3288,7 +3297,7 @@ namespace OutRunVRStereo
                 D3DMATRIX projected{};
                 if (finiteWorldLock)
                 {
-                    const float hudPlaneViewZ = R30HudPlaneViewZ(false);
+                    const float hudPlaneViewZ = R30HudPlaneViewZ(koHud);
                     const float planeClipW =
                         hudPlaneViewZ * state.baseProjection._34 +
                         state.baseProjection._44;
@@ -3394,14 +3403,19 @@ namespace OutRunVRStereo
         HRESULT R30TryExternalImGuiIndexed(
             IDirect3DDevice9* device, ActualDraw&& draw)
         {
+            const bool koHud=KoDesktop::hudRenderActive();
             R30XyzrhwState state{};
             D3DMATRIX stockProjection{}, eyeProjection[2]{};
             RECT stockScissor{}, eyeScissors[2]{};
             D3DVIEWPORT9 eyeViewport{};
             if (!R30PrepareExternalImGuiProjection(device, state,
                     stockProjection, eyeProjection, stockScissor, eyeScissors,
-                    eyeViewport))
+                    eyeViewport)){
+                // No generic mono or F11 fallback for localized HUD. The
+                // native text remains armed for the next frame's probe.
+                if(koHud){KoDesktop::hudStereoResult(false);return D3D_OK;}
                 return E_NOTIMPL;
+            }
 
             R30CaptureSkyGlowSceneBeforeHud(device);
             auto setEye = [&](int eye) {
@@ -3429,13 +3443,15 @@ namespace OutRunVRStereo
                     NoteRestoreFailure("R30/F11 initial projection");
                     R30ArmSafeFallback();
                 }
-                return restoredFirstEye ? E_NOTIMPL : E_FAIL;
+                if(koHud)KoDesktop::hudStereoResult(false);
+                return restoredFirstEye ? (koHud?D3D_OK:E_NOTIMPL) : E_FAIL;
             }
 
             R9NoteStereoDrawWithoutMonoBackup();
             const HRESULT leftHr = draw();
             if (FAILED(leftHr))
             {
+                if(koHud)KoDesktop::hudStereoResult(false);
                 if (!restoreRaster())
                     NoteRestoreFailure("R30/F11 left projection");
                 R9Poison(OutRunVR::StereoFailureLeftDrawFailed,
@@ -3473,16 +3489,17 @@ namespace OutRunVRStereo
             // caller HRESULT and Present poison; only fix false success
             // accounting without replaying ImGui's LEFT draw.
             const bool f11PairComplete = SUCCEEDED(rightHr) && restored;
-            const auto f11Attempt = ++R30ExternalImGuiEyeAttempts;
+            if(koHud)KoDesktop::hudStereoResult(f11PairComplete);
+            const auto f11Attempt = koHud?0u:++R30ExternalImGuiEyeAttempts;
             if (f11PairComplete)
             {
                 FrameHadDuplicatedDraw = true;
                 ++DuplicatedDraws;
                 ++NonWorldDuplicatedDraws;
                 ++R30SafeTwoEyeDraws;
-                ++R30ExternalImGuiStereoDraws;
+                if(!koHud)++R30ExternalImGuiStereoDraws;
             }
-            if (f11PairComplete && R30ExternalImGuiStereoDraws == 1)
+            if (!koHud && f11PairComplete && R30ExternalImGuiStereoDraws == 1)
                 spdlog::info(
                     "VR R30 F11 IMGUI SCREEN2D: exact external XYZ/orthographic UI "
                     "uses finite world-locked L/R HUD-plane projection at independent "
@@ -3491,7 +3508,7 @@ namespace OutRunVRStereo
             // the entire game rendered into a 2496x2688 portrait XR extent.
             // Trace actual SOURCE and per-eye raster placement after the
             // landscape-game-source fix, without changing render routing.
-            if (Settings::VRTelemetry &&
+            if (!koHud && Settings::VRTelemetry &&
                 (f11Attempt <= 8 ||
                  (f11Attempt & (f11Attempt - 1)) == 0))
                 spdlog::info(
