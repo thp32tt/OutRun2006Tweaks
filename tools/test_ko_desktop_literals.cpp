@@ -3,12 +3,27 @@
 #include "../src/ko_runtime_hud_policy.hpp"
 #include <limits>
 #include "../src/ko_dnf_call.hpp"
+#include "../src/ko_menu_copy_book.hpp"
 #include "../src/ko_vr_theater_route.hpp"
 #include "../src/ko_ac_menu_route.hpp"
 #include <cassert>
 #include <string>
 int main(){
  using namespace KoDesktop;
+ constexpr auto L=MenuCopies::Button::Left960,R=MenuCopies::Button::RightDEC;
+ static_assert(std::size(MenuCopies::producers)==18);
+ for(const auto& p:MenuCopies::producers){
+   assert(MenuCopies::assignedId(p.returnRva,p.role)==p.id);
+   assert(!MenuCopies::assignedId(p.returnRva,p.role==L?R:L));
+   assert(!MenuCopies::assignedId(p.returnRva+1,p.role));
+ }
+ MenuCopies::Book<2> mb; constexpr uintptr_t aobj=0x1100;
+ assert(!mb.get(aobj,L).source);mb.assign(aobj,L,528,42);assert(!mb.get(aobj,L).source);
+ mb.born(aobj);mb.assign(aobj,L,528,42);assert(mb.get(aobj,L).id==528 && !mb.get(aobj,R).source);
+ mb.invalidate(aobj);assert(!mb.get(aobj,L).source); // free text, even identical bytes, has no source
+ mb.assign(aobj,L,528,42);mb.escape(aobj);mb.assign(aobj,L,528,42);assert(!mb.get(aobj,L).source);
+ mb.dead(aobj);mb.born(aobj);assert(!mb.get(aobj,L).source); // recycled address
+ mb.assign(aobj,R,528,42);mb.born(aobj+32);assert(!mb.get(aobj,R).source); // bounded collision
  Dnf::CallSlot one{};assert(!one.take(0));
  one.enter(0x1000);assert(!one.take(0x1004));
  assert(one.take(0x1000));assert(!one.take(0x1000));

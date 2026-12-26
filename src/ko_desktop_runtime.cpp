@@ -9,6 +9,7 @@
 #include "ko_single_format.hpp"
 #include "ko_runtime_hud_policy.hpp"
 #include "ko_dnf_call.hpp"
+#include "ko_menu_copy_book.hpp"
 #include "ko_vr_theater_route.hpp"
 #include "ko_ac_menu_route.hpp"
 #include <array>
@@ -66,6 +67,7 @@ static HudPolicy::Route routeNow() {
     const bool gameplay=Game::is_vr_gameplay_presentation();
     if(!Settings::VREnabled){
         if(vrOptIn)return Route::Off;
+        if(menuOptIn && state==STATE_SMPAUSEMENU)return Route::DialogDesktop;
         if(hudOptIn && Dnf::resultPhase(state))return Route::ResultDesktop;
         return (menuOptIn&&AcMenu::accepts(false,state,gameplay))||
                (hudOptIn&&HudPolicy::admitsVrRace(state,gameplay))?Route::Desktop:Route::Off;
@@ -183,6 +185,85 @@ static bool verifyDnfLayout(){
         matches(0x97713,position) && callTarget(0x97717,0x2cc00) &&
         matches(0x9771c,dnfLayoutBytes) && callTarget(0x97721,resolver) && matches(0x97726,pushed);
 }
+// Buttons at Window+960/DEC copy stock strings into a Text object's buffer.
+// Track only these two witnessed roles; all generic copied/player/formatted
+// strings and the 16 shared wrapping buffers stay native.
+namespace MC=MenuCopies;
+static std::atomic_bool menuHooks{false};
+static MC::Book<> menuBook{};
+static SRWLOCK menuLock=SRWLOCK_INIT;
+struct MenuWrite{MenuWrite(){AcquireSRWLockExclusive(&menuLock);}~MenuWrite(){ReleaseSRWLockExclusive(&menuLock);}};
+static void menuBorn(SafetyHookContext& c){MenuWrite g;menuBook.born(c.esi);}
+static void menuDead(SafetyHookContext& c){MenuWrite g;menuBook.dead(c.ecx);}
+static void menuReset(SafetyHookContext& c){MenuWrite g;menuBook.invalidate(c.ecx);}
+static void menuOther(SafetyHookContext& c){MenuWrite g;menuBook.invalidate(c.esi);}
+static void menuExpose(SafetyHookContext& c){MenuWrite g;menuBook.escape(c.ecx);}
+static void menuWriteStart(SafetyHookContext& c){
+    auto* obj=reinterpret_cast<const uint32_t*>(uintptr_t(c.esp)+4u);
+    if(readable(obj,4)){MenuWrite g;menuBook.invalidate(*obj);}
+}
+static const Row* rowById(unsigned id){
+    const auto it=std::lower_bound(std::begin(rows),std::end(rows),id,[](const Row& a,unsigned k){return a.id<k;});
+    return it!=std::end(rows)&&it->id==id?it:nullptr;
+}
+static void menuWriteEnd(SafetyHookContext& c){
+    if(!menuHooks.load()||!c.esi||c.esi>UINTPTR_MAX-0x4e||c.eax<1||c.eax>=240)return;
+    const auto sp=uintptr_t(c.esp);
+    if(sp>UINTPTR_MAX-0x24u||!readable(reinterpret_cast<const void*>(sp+0x14),16))return;
+    const uintptr_t ret=*reinterpret_cast<const uintptr_t*>(sp+0x14);
+    const auto role=ret==reinterpret_cast<uintptr_t>(Module::exe_ptr(0x8cbd1))?MC::Button::RightDEC:
+                    ret==reinterpret_cast<uintptr_t>(Module::exe_ptr(0x8cbf1))?MC::Button::Left960:MC::Button::None;
+    if(role==MC::Button::None)return;
+    const char* source=*reinterpret_cast<const char*const*>(sp+0x1c);
+    const auto outer=*reinterpret_cast<const uintptr_t*>(sp+0x20);
+    const unsigned id=MC::assignedId(outer-reinterpret_cast<uintptr_t>(Module::exe_ptr(0)),role);
+    const auto table=textTable();
+    if(!id||!table||table[id]!=source)return;
+    const auto* row=rowById(id);
+    if(!row||formatKind(row->text)!=FormatKind::Literal)return;
+    std::array<char,240> original{};
+    if(!readAscii(source,original,true)||formatKind(original.data())!=FormatKind::Literal||std::strlen(original.data())!=c.eax)return;
+    const char* dst=reinterpret_cast<const char*>(uintptr_t(c.esi)+0x4eu);
+    if(!readable(dst,c.eax+1u)||std::memcmp(dst,original.data(),c.eax+1u))return;
+    MenuWrite g;menuBook.assign(c.esi,role,row->id,reinterpret_cast<uintptr_t>(source));
+}
+static const Row* copiedButton(const char*const* table,const char* copy,uintptr_t stack){
+    if(!menuHooks.load()||!table||!copy||stack>UINTPTR_MAX-28u||
+       !readable(reinterpret_cast<const void*>(stack+24),4))return nullptr;
+    const auto caller=*reinterpret_cast<const uintptr_t*>(stack+24);
+    const auto role=caller==reinterpret_cast<uintptr_t>(Module::exe_ptr(0x8c94a))?MC::Button::Left960:
+                    caller==reinterpret_cast<uintptr_t>(Module::exe_ptr(0x8c9c2))?MC::Button::RightDEC:MC::Button::None;
+    const auto a=reinterpret_cast<uintptr_t>(copy);
+    if(role==MC::Button::None||a<0x4e)return nullptr;
+    MC::Entry e;{MenuWrite g;e=menuBook.get(a-0x4eu,role);}
+    if(!e.source||e.id>=1355||table[e.id]!=reinterpret_cast<const char*>(e.source))return nullptr;
+    const auto* row=rowById(e.id);
+    if(!row||row->id!=e.id||formatKind(row->text)!=FormatKind::Literal)return nullptr;
+    std::array<char,240> original{};
+    if(!readAscii(table[e.id],original,true))return nullptr;
+    const auto n=std::strlen(original.data())+1;
+    return readable(copy,n)&&std::memcmp(copy,original.data(),n)==0?row:nullptr;
+}
+static bool verifyMenuWriters(){
+    constexpr uint8_t born[]={0x88,0x46,0x4e,0x89,0x86,0x58,0x04,0,0},
+     dead[]={0xc7,0x01,0xa0,0x18,0x5c,0}, clear[]={0x88,0x51,0x4e,0xc7,0x81,0x50,4,0,0},
+     begin[]={0x8b,0x4c,0x24,0x08,0x56,0x8b,0x74,0x24,0x08},
+     end[]={0x8b,0x44,0x24,0x1c,0x83,0xc4,0x10}, writer1[]={0x8d,0x4e,0x4e,0x68,0,4,0,0},
+     writer2[]={0x8d,0x7e,0x4e,0x68,0,4,0,0}, l[]={0xff,0x52,0x0c},r[]={0xff,0x50,0x0c},
+     wrap[]={0x83,0xc6,0x4e,0x56,0x68,0x68,0x64,0x62,0};
+    for(const auto& p:MC::producers){
+        const auto id=p.id;
+        const uint8_t idPush[]={0x68,uint8_t(id),uint8_t(id>>8),0,0};
+        if(!matches(p.returnRva-21,idPush)||!callTarget(p.returnRva-16,resolver)||
+           !callTarget(p.returnRva-5,p.role==MC::Button::RightDEC?0x8cbc0:0x8cbe0))return false;
+    }
+    return matches(0x8e5a7,born)&&matches(0x8e630,dead)&&matches(0x8e64f,clear)&&
+       matches(0x8ee80,begin)&&matches(0x8ee9d,end)&&matches(0x8f1c0,writer1)&&matches(0x8f290,writer2)&&
+       matches(0x8c947,l)&&matches(0x8c9bf,r)&&matches(0x8f44c,wrap)&&
+       callTarget(0x8ee98,0x180265)&&callTarget(0x8cbcc,0x8ee80)&&callTarget(0x8cbec,0x8ee80)&&
+       callTarget(0xddb64,0x8eec0)&&callTarget(0xddbd9,0x8eec0)&&callTarget(0x11eed7,0x8eec0);
+}
+
 static void print(SafetyHookContext& c) {
     const auto route=routeNow();
     if(hudGate.active || !installed || GetCurrentThreadId()!=drawingThread || route==HudPolicy::Route::Off || route!=armedRoute || !ready || queued>=queue.size())return;
@@ -215,6 +296,7 @@ static void print(SafetyHookContext& c) {
     if(!row)row=lookup(table,original);
     // The exact local text-object wrapper may forward a table pointer.
     // Never translate copied buffers or arbitrary player-name content.
+    bool fromButton=false;
     if(!row){
         auto retSlot=reinterpret_cast<const uintptr_t*>(stack);
         if(!readable(retSlot,sizeof *retSlot)||!wrapperSite(*retSlot))return;
@@ -224,8 +306,12 @@ static void print(SafetyHookContext& c) {
         if(!readable(strSlot,sizeof *strSlot))return;
         original=*strSlot;
         row=lookup(table,original);
+        if(!row && !stereoRoute(route)){
+            row=copiedButton(table,original,stack);fromButton=(row!=nullptr);
+        }
         if(!row||formatKind(row->text)!=FormatKind::Literal)return;
     }
+    if(route==HudPolicy::Route::DialogDesktop && !fromButton)return;
     if(resultOnly && !Dnf::accepts(dnfOwned,row->id))return;
     if(!glyphsOk[row->id]) return;
     std::array<char,240> native{};
@@ -379,6 +465,20 @@ void draw() {
 }
 class Hook2D final:public Hook{
     SafetyHookMid a{},b{};
+    std::array<SafetyHookMid,10> owners{};
+    bool installMenu(){
+        if(!verifyMenuWriters())return false;
+        struct Source {uintptr_t off;void (*fn)(SafetyHookContext&);};
+        const Source src[]={{0x8e5a7,menuBorn},{0x8e630,menuDead},{0x8e64f,menuReset},{0x8ee80,menuWriteStart},
+          {0x8ee9d,menuWriteEnd},{0x8f1c0,menuOther},{0x8f290,menuOther},
+          {0xddb64,menuExpose},{0xddbd9,menuExpose},{0x11eed7,menuExpose}};
+        static_assert(std::size(src)==10);
+        for(size_t i=0;i<std::size(src);++i){
+            owners[i]=safetyhook::create_mid(Module::exe_ptr(src[i].off),src[i].fn);
+            if(!owners[i]){for(auto& hook:owners)hook.reset();return false;}
+        }
+        return true;
+    }
 public:
     std::string_view description() override{return "KoreanSafeLiteral2D";}
     bool validate() override{
@@ -397,6 +497,8 @@ public:
         vrHudOptIn=vrOptIn&&marker("enable-ko-acvr-hud.flag");
 #endif
         dnfLayoutVerified=verifyDnfLayout();
+        menuHooks.store(installMenu());
+        spdlog::info("Korean button copy ownership: {}",menuHooks.load()?"armed":"stock fallback");
         installed=true;
         spdlog::info("KoreanSafeLiteral: AC {} route ready for font validation",vrOptIn?"VR opt-in":"desktop opt-in");
         return true;

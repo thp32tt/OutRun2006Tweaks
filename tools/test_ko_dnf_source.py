@@ -22,4 +22,9 @@ assert 'stereoRoute(route)' in k[k.index('void draw()'):]
 assert 'callTarget(0x97727,sumo)' in k and 'Module::exe_ptr(0x9772c)' in k
 assert 'table[1080]==original' in k and 'if(!row)row=lookup(table,original);' in k
 assert 'list=ImGui::GetWindowDrawList();' in k and 'if(ownResultList){list->PopClipRect();ImGui::End();}' in k
+assert 'table[e.id]!=reinterpret_cast<const char*>(e.source)' in k
+assert 'std::memcmp(copy,original.data(),n)==0' in k and 'stack+24' in k
+assert '0x8c94a' in k and '0x8c9c2' in k and '0x8cbd1' in k and '0x8cbf1' in k
+assert 'if(!row && !stereoRoute(route))' in k and 'if(!verifyMenuWriters())return false;' in k
+assert 'for(auto& hook:owners)hook.reset();return false;' in k
 print('DNF exact native input slot and separately armed finite HUD route: PASS')
