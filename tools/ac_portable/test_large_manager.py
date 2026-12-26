@@ -113,6 +113,9 @@ releases=[
     ('e90d36169c95d347ce759aa283bbbe186106b324',
      '00d47202c1430d1eaa53ee2ebd13cdca1f9e9e10ae368d794e989c06a8bc4d17',
      '3f397b5f6dfcafb5ff2cbccb796bb005f15bc0fa5c478c5ec3c55d549edfb131','receipt-e90d3616'),
+    ('6e10a520c6b1750357efd3c44c12a6319aab6753',
+     'be960559c62e1f824f135aa91849e5ecf97c369b4689c60921a1a1f7ac52e7f6',
+     '40ac1b6118138a43a166db636503ab14bd9865575aac6b494b8a6774f448b7c3','receipt-6e10a520'),
 ]
 module=ast.parse((here/'build.py').read_text(encoding='utf-8'))
 history=ast.literal_eval(next(n.value for n in module.body if isinstance(n,ast.Assign)
@@ -315,9 +318,9 @@ class Child {
                 run('--restore',bad=True)
                 unchanged(live,meta)
     print('MANAGER_SAME_SHA_CROSS_BUILD_REJECT_PASS',flush=True)
-    # Both delivered receipts are exact-only. Preserve their original backup,
+    # The latest three delivered receipts are exact-only. Preserve their original backup,
     # refuse cross-release bytes, missing/forged receipts, damaged backups.
-    for selected in variants[-2:]:
+    for selected in variants[-3:]:
         migrated_sha,migrated_pair,migrated_label=selected
         for prior_sha,prior_pair,_ in variants:
             if (prior_sha,prior_pair)==(migrated_sha,migrated_pair): continue
