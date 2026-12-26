@@ -1,7 +1,7 @@
 name: OutRun rewear and sky test entry point (Windows fixtures)
 on:
   push:
-    branches: [vr-quest-cockpit-v2-dec13-sky-rewear-fix, vr-quest-cockpit-v2-dec14-start-sky-evidence, vr-quest-cockpit-v2-dec14-field-combined, vr-quest-cockpit-v2-dec14-start-host-bridge, vr-quest-cockpit-v2-dec14-tkl, vr-quest-cockpit-v2-dec14-sky-whole-race, vr-quest-cockpit-v2-dec14-r41-retire, vr-quest-cockpit-v2-dec14-xr-frame]
+    branches: [vr-quest-cockpit-v2-dec13-sky-rewear-fix, vr-quest-cockpit-v2-dec14-start-sky-evidence, vr-quest-cockpit-v2-dec14-field-combined, vr-quest-cockpit-v2-dec14-start-host-bridge, vr-quest-cockpit-v2-dec14-tkl, vr-quest-cockpit-v2-dec14-sky-whole-race, vr-quest-cockpit-v2-dec14-r41-retire, vr-quest-cockpit-v2-dec14-xr-frame, vr-quest-cockpit-v2-ko-theater-dec26]
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,7 @@ jobs:
       # Keep the historical RED control independent of candidate history and
       # newer fixtures that exercise headers not yet present in R41.
       - name: Check out pinned R41 inputs
-        if: github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame'
+        if: github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame' || github.ref_name == 'vr-quest-cockpit-v2-ko-theater-dec26'
         uses: actions/checkout@v4
         with:
           ref: 3d6cd5eedaa58fc4ce79ceb6b84829a716b88825
@@ -32,7 +32,7 @@ jobs:
             /src/vr/game/outrun_renderer_r23.cpp
             /src/vr/d3d9/stereo_renderer_r13.cpp
       - name: Check out the original Win32 comparison harness
-        if: github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame'
+        if: github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame' || github.ref_name == 'vr-quest-cockpit-v2-ko-theater-dec26'
         uses: actions/checkout@v4
         with:
           ref: 627767bd1ed78d17442148ef8c0ef94712ca1f87
@@ -42,7 +42,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: /tools/test_v003_wvp_reset.py
       - name: Compare shipping R23 setter on R41 and candidate (Win32)
-        if: github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame'
+        if: github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame' || github.ref_name == 'vr-quest-cockpit-v2-ko-theater-dec26'
         shell: python
         run: |
           from pathlib import Path

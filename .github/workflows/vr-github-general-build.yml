@@ -599,7 +599,7 @@ jobs:
           retention-days: 7
 
       - name: Prepare v0.03 isolated hotfix overlay ZIP (no game EXE)
-        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-crashfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-dec12-astra-pretest' || github.ref_name == 'vr-quest-cockpit-v2-dec14-cockpit-hotkeys' || github.ref_name == 'vr-quest-cockpit-v2-dec14-field-combined' || github.ref_name == 'vr-quest-cockpit-v2-dec14-start-host-bridge' || github.ref_name == 'vr-quest-cockpit-v2-dec14-tkl' || github.ref_name == 'vr-quest-cockpit-v2-dec14-sky-whole-race' || github.ref_name == 'vr-quest-cockpit-v2-dec14-r41-retire' || github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame'
+        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-crashfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-dec12-astra-pretest' || github.ref_name == 'vr-quest-cockpit-v2-dec14-cockpit-hotkeys' || github.ref_name == 'vr-quest-cockpit-v2-dec14-field-combined' || github.ref_name == 'vr-quest-cockpit-v2-dec14-start-host-bridge' || github.ref_name == 'vr-quest-cockpit-v2-dec14-tkl' || github.ref_name == 'vr-quest-cockpit-v2-dec14-sky-whole-race' || github.ref_name == 'vr-quest-cockpit-v2-dec14-r41-retire' || github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame' || github.ref_name == 'vr-quest-cockpit-v2-ko-theater-dec26'
         shell: pwsh
         run: |
           $overlay='build-general/v003-hotfix'
@@ -659,7 +659,7 @@ jobs:
           "V003_HOTFIX_ZIP=$zip" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Upload isolated v0.03 hotfix overlay ZIP
-        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-crashfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-dec12-astra-pretest' || github.ref_name == 'vr-quest-cockpit-v2-dec14-cockpit-hotkeys' || github.ref_name == 'vr-quest-cockpit-v2-dec14-field-combined' || github.ref_name == 'vr-quest-cockpit-v2-dec14-start-host-bridge' || github.ref_name == 'vr-quest-cockpit-v2-dec14-tkl' || github.ref_name == 'vr-quest-cockpit-v2-dec14-sky-whole-race' || github.ref_name == 'vr-quest-cockpit-v2-dec14-r41-retire' || github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame'
+        if: github.ref_name == 'vr-quest-cockpit-v2-v0.03-hotfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-fix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-crashfix-20261211' || github.ref_name == 'vr-quest-cockpit-v2-dec12-astra-pretest' || github.ref_name == 'vr-quest-cockpit-v2-dec14-cockpit-hotkeys' || github.ref_name == 'vr-quest-cockpit-v2-dec14-field-combined' || github.ref_name == 'vr-quest-cockpit-v2-dec14-start-host-bridge' || github.ref_name == 'vr-quest-cockpit-v2-dec14-tkl' || github.ref_name == 'vr-quest-cockpit-v2-dec14-sky-whole-race' || github.ref_name == 'vr-quest-cockpit-v2-dec14-r41-retire' || github.ref_name == 'vr-quest-cockpit-v2-dec14-xr-frame' || github.ref_name == 'vr-quest-cockpit-v2-ko-theater-dec26'
         uses: actions/upload-artifact@v4
         with:
           name: OutRun2-VR-v0.03-HOTFIX-CANDIDATE-${{ github.sha }}

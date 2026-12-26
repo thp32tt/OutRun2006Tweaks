@@ -4,6 +4,7 @@ on:
   push:
     branches: [ vr-quest-cockpit-v2, 'vr-quest-cockpit-v2-*' ]
     paths:
+      - 'src/ko_desktop_runtime.cpp'
       - '.github/workflows/quest-cockpit-v2-core.yml'
       - 'src/vr/d3d9/stereo_renderer_r7.inc'
       - 'src/vr/game/outrun_renderer.cpp'
