@@ -1,8 +1,18 @@
 #include "../src/ko_desktop_literals.hpp"
+#include "../src/ko_vr_theater_route.hpp"
 #include <cassert>
 #include <string>
 int main(){
  using namespace KoDesktop;
+ for(int state=-1;state<=0x25;++state){
+    assert(!VrTheater::accepts(state,true));
+    assert(VrTheater::accepts(state,false)==(state==4||state==9||state==10||state==32));
+ }
+ constexpr auto wide=OutRunVR::UI::BuildMenuContentBounds(3440,1440);
+ static_assert(wide.valid() && wide.x>700 && wide.width<2000 && wide.y==0);
+ constexpr auto eye=OutRunVR::UI::BuildMenuContentBounds(2496,2688);
+ static_assert(eye.valid() && eye.x==0 && eye.y>400 && eye.width==2496);
+ static_assert(!OutRunVR::UI::BuildMenuContentBounds(0,0).valid());
  for(size_t i=0;i<std::size(rows);++i) {
     assert(rows[i].id<1355 && (i==0 || rows[i-1].id<rows[i].id));
     assert(rows[i].text[0] && !strchr(rows[i].text,'%'));

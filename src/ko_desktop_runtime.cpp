@@ -6,6 +6,7 @@
 #include <iterator>
 #include "ko_desktop_runtime.hpp"
 #include "ko_desktop_literals.hpp"
+#include "ko_vr_theater_route.hpp"
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -17,6 +18,7 @@
 #include "plugin.hpp"
 #include "game_addrs.hpp"
 
+static_assert(STATE_TITLE==0x04 && STATE_MENU==0x09 && STATE_SELECTOR==0x0a && STATE_SUMO_FE==0x20);
 namespace KoDesktop {
 static std::atomic_bool installed{false};
 static std::atomic<DWORD> drawingThread{0};
@@ -28,10 +30,19 @@ static std::array<bool,1356> reported{};
 static unsigned reportCount=0;
 struct Cmd { uint16_t id; const char* text; short x,y,h; float scaleY; unsigned color, flags; };
 static std::array<Cmd,1024> queue{};
+static bool vrOptIn=false;
 static bool requested() {
-    if (Settings::VREnabled || !Settings::OverlayEnabled) return false;
+    if(!Settings::OverlayEnabled) return false;
+    const bool vr=Settings::VREnabled;
     std::error_code error;
-    return std::filesystem::is_regular_file(Module::DllPath.parent_path()/"localization"/"enable-ko-2d.flag",error);
+    auto name=vr?"enable-ko-vr-theater.flag":"enable-ko-2d.flag";
+    return std::filesystem::is_regular_file(Module::DllPath.parent_path()/"localization"/name,error);
+}
+static bool allowedNow() {
+    if(!Settings::OverlayEnabled) return false;
+    if(!Settings::VREnabled) return !vrOptIn;
+    if(!vrOptIn || !Game::current_mode || Settings::UIScalingMode<=0 || Settings::UILetterboxing<=0) return false;
+    return VrTheater::accepts(int(*Game::current_mode),Game::is_vr_gameplay_presentation());
 }
 static void resetFrame() { ready=false; queued=0; }
 void deviceLost(){ resetFrame(); }
@@ -76,8 +87,7 @@ static const char*const* textTable() {
     auto t=*link; return readable(t,sizeof(*t)*1356)?t:nullptr;
 }
 static void print(SafetyHookContext& c) {
-    if(!installed || Settings::VREnabled || !Settings::OverlayEnabled ||
-       GetCurrentThreadId()!=drawingThread || !ready || queued>=queue.size()) return;
+    if(!installed || GetCurrentThreadId()!=drawingThread || !allowedNow() || !ready || queued>=queue.size()) return;
     auto slot=reinterpret_cast<const char**>(uintptr_t(c.esp)+4);
     const char* original=*slot;
     const auto* row=lookup(textTable(),original);
@@ -94,8 +104,11 @@ static void print(SafetyHookContext& c) {
     *slot=blank.data();
 }
 void draw() {
-    if(!installed || Settings::VREnabled || !Settings::OverlayEnabled || !font){resetFrame(); return;}
+    if(!installed || !allowedNow() || !font){resetFrame(); return;}
     drawingThread=GetCurrentThreadId();
+    const auto pixels=ImGui::GetIO().DisplaySize;
+    const auto bounds=OutRunVR::UI::BuildMenuContentBounds(pixels.x,pixels.y);
+    if(vrOptIn && !bounds.valid()){resetFrame();return;}
     if(!ready) {
         if(ImGui::GetIO().DisplaySize.x<=0 || ImGui::GetIO().DisplaySize.y<=0 || !font->IsGlyphInFont(0xd55c)) return;
         // Built-in rows contain verified UTF-8 BMP text, no arbitrary paths/input.
@@ -121,11 +134,15 @@ void draw() {
     const float sy=Game::screen_scale?Game::screen_scale->y:d.y/480.f;
     if(!std::isfinite(sx)||!std::isfinite(sy)||sx<=0||sy<=0){resetFrame();return;}
     const bool uniform=Settings::UIScalingMode>0;
-    const float mx=uniform?(std::min)(sx,sy):sx,my=uniform?mx:sy;
-    const float dx=uniform?(d.x-640.f*mx)*.5f:0.f;
+    const float mx=vrOptIn?bounds.width/640.f:(uniform?(std::min)(sx,sy):sx);
+    const float my=vrOptIn?bounds.height/480.f:(uniform?mx:sy);
+    const float dx=vrOptIn?bounds.x:(uniform?(d.x-640.f*mx)*.5f:0.f);
+    const float dy=vrOptIn?bounds.y:0.f;
+    if(vrOptIn) list->PushClipRect(ImVec2(bounds.x,bounds.y),
+        ImVec2(bounds.x+bounds.width,bounds.y+bounds.height),true);
     for(size_t i=0;i<queued;i++){
         const auto& c=queue[i];const float h=c.h?float(std::abs(int(c.h))):16.f;
-        float x=dx+c.x*mx, y=(c.y-((c.flags&8)?h*.5f:(c.flags&16)?h:0.f))*my;
+        float x=dx+c.x*mx, y=dy+(c.y-((c.flags&8)?h*.5f:(c.flags&16)?h:0.f))*my;
         const float size=std::clamp(h*std::abs(c.scaleY)*my,8.f,192.f);
         if(!(c.flags&1)){const auto w=font->CalcTextSizeA(size,FLT_MAX,0,c.text).x;x-=(c.flags&4)?w*.5f:w;}
         const auto argb=c.color;
@@ -135,6 +152,7 @@ void draw() {
             spdlog::info("KoreanSafeLiteral2D: queued overlay draw id={} (not frame capture)",c.id);
         }
     }
+    if(vrOptIn) list->PopClipRect();
     queued=0;
 }
 class Hook2D final:public Hook{
@@ -149,7 +167,9 @@ public:
         if(!a) return false;
         b=safetyhook::create_mid(Module::exe_ptr(sumo),print);
         if(!b){a.reset();return false;}
-        installed=true; spdlog::info("KoreanSafeLiteral2D: desktop-only literal renderer ready for font validation");return true;
+        vrOptIn=Settings::VREnabled; installed=true;
+        spdlog::info("KoreanSafeLiteral: route {} ready for font validation",vrOptIn?"theater-only":"desktop");
+        return true;
     }
 };
 static Hook2D hook;
