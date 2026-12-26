@@ -3,6 +3,7 @@
 #include <shellapi.h>
 #include "hook_mgr.hpp"
 #include "plugin.hpp"
+#include "ko_desktop_runtime.hpp"
 #include "game_addrs.hpp"
 #include <imgui.h>
 #include <backends/imgui_impl_win32.h>
@@ -620,6 +621,7 @@ class D3DHooks : public Hook
         if(!Settings::VREnabled&&OutRunVR::DinoSidecar::AcDesktopResetCovered.load(std::memory_order_acquire))
             OutRunVR::GameResetEvents::NotifyBeforeReset();
 		OutRunVR::AcDebug::Device("TEMPORARIES_RELEASE");
+		KoDesktop::deviceLost();
 		if (overlayInited)
 			ImGui_ImplDX9_InvalidateDeviceObjects();
 
