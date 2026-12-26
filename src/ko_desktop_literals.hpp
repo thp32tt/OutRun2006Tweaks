@@ -9,7 +9,7 @@ struct Row { uint16_t id; const char* text; };
 static constexpr Row rows[] = {
 #include "ko_desktop_literal_rows.inc"
 };
-static_assert(sizeof(rows)/sizeof(*rows)==1166);
+static_assert(sizeof(rows)/sizeof(*rows)==1169);
 inline const Row* lookup(const char* const* t,const char* ptr) {
     const Row* result=nullptr;
     if(!t || !ptr) return nullptr;

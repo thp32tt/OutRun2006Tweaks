@@ -33,6 +33,9 @@ int main(){
     decimal+=k==FormatKind::Integer; strings+=k==FormatKind::AsciiText;
  }
  assert(decimal==21 && strings==20);
+ assert(std::find_if(std::begin(rows),std::end(rows),[](const Row& r){return r.id==452&&std::string_view(r.text)=="자동";})!=std::end(rows));
+ assert(std::find_if(std::begin(rows),std::end(rows),[](const Row& r){return r.id==453&&std::string_view(r.text)=="수동";})!=std::end(rows));
+ assert(std::find_if(std::begin(rows),std::end(rows),[](const Row& r){return r.id==1080&&std::string_view(r.text)=="미완주";})!=std::end(rows));
  assert(formatKind("plain")==FormatKind::Literal);
  for(auto s:{"%n","%08d","%ld","%d %s","%%","%1$s","%","%.3s","%i","%p"})assert(formatKind(s)==FormatKind::Reject);
  std::array<char,16> arg{};assert(integerArg((std::numeric_limits<int32_t>::min)(),arg)&&std::string(arg.data())=="-2147483648");
