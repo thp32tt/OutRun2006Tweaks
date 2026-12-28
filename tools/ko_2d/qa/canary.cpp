@@ -46,12 +46,13 @@ int main(){
     std::istringstream cat("137\t목적지\n840\t경로\n");auto& dict=StockMenu::catalog();req(dict.load(cat));
     char txt[]="Destination";tab[137]=txt;req(dict.find(tab.data(),txt)->id==137);
     tab[138]=txt;req(!dict.find(tab.data(),txt));tab[138]=nullptr;
-    for(const auto& bad:std::vector<std::string>{"1356\tX","1\tA\n1\tB","45\t%s","45\t\xff","10\t","-1\tX","22\tA\x01"}) {
+    for(const auto& bad:std::vector<std::string>{"1356\tX","1355\t센티널","1\tA\n1\tB","45\t%s","45\t\xff","10\t","-1\tX","22\tA\x01"}) {
         std::istringstream s(bad);req(!dict.load(s));req(dict.find(tab.data(),txt)->id==137);
     }
     req(!allow());add_font();req(!admitted&&!active&&!face&&!tried);render();req(!active&&!tried);
     ImFont font;face=&font;admitted=true;tried=true;spr_hook.on=sumo_hook.on=true;
     render();req(active&&owner.load()==2);for(auto& r:StockMenu::rows)req(can_render[r.id]);
+    frame[0]={StockMenu::rows[0].ko,0,1,14,1,0xff00ff00,1};count=1;render();req(ImGui::dl.count==0&&drawn&&count==0); // warm-up: stock text alone, never double-print
     frame[0]={StockMenu::rows[0].ko,0,1,14,1,0xff00ff00,1};count=1;render();req(ImGui::dl.count==1&&drawn&&count==0);
     frame[0]={nullptr,120,32,14,1,0xff00ff00,1,KoWrap::by_id(962)};count=1;render();req(ImGui::dl.count==4&&count==0);
     Game::device.status=-1;render();req(!active&&!drawn&&count==0);

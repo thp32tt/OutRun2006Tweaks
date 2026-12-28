@@ -42,8 +42,9 @@ struct Catalog {
             if(!line.empty()&&line.back()=='\r')line.pop_back();
             if(line.empty())continue;
             const auto t=line.find('\t');if(t==std::string::npos||t==0||t>4||t+1==line.size())return false;
+            // Offset slot 1355 is the zero end marker in the authenticated stock table.
             unsigned id{};auto num=std::from_chars(line.data(),line.data()+t,id);
-            if(num.ec!=std::errc{}||num.ptr!=line.data()+t||id>=parsed.size()||!parsed[id].empty())return false;
+            if(num.ec!=std::errc{}||num.ptr!=line.data()+t||id>=parsed.size()-1||!parsed[id].empty())return false;
             const std::string text=line.substr(t+1);size_t glyphs=0;
             for(size_t k=0;k<text.size();++glyphs) {
                 const auto a=(unsigned char)text[k++]; if(a>=32 && a<127 && a!='%')continue;

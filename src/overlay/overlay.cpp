@@ -16,6 +16,7 @@
 #include <ini.h>
 #include "input_manager.hpp"
 #include "ko_2d_stock.inl"
+#include "ko_2d_intro.hpp"
 
 Notifications Notifications::instance;
 
@@ -537,14 +538,16 @@ static void render_first_run_intro()
 {
 	constexpr const char* SpritesUrl = "https://gamebanana.com/games/20751";
 	constexpr const char* LeaderboardsUrl = "http://clarissa.port0.org";
-	constexpr const char* Title = "First Run - Welcome!##firstrun";
+	const KoIntro::Scope loc;
+	const char* Title = loc(KoIntro::Title);
 
 	if (!ImGui::IsPopupOpen(Title))
 		ImGui::OpenPopup(Title);
 
 	const ImVec2 display = ImGui::GetIO().DisplaySize;
 	ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.5f), 0, ImVec2(0.5f, 0.5f));
-	ImGui::SetNextWindowSize(ImVec2(384.0f * Overlay::GlobalFontScale, 0.0f));
+	ImGui::SetNextWindowSizeConstraints(ImVec2(0,0), ImVec2(display.x*0.95f, display.y*0.95f));
+    ImGui::SetNextWindowSize(ImVec2((std::min)(display.x*0.95f,384.0f * Overlay::GlobalFontScale), 0.0f));
 
 	if (!ImGui::BeginPopupModal(Title, nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize))
 		return;
@@ -552,35 +555,33 @@ static void render_first_run_intro()
 	// 0 wraps at the window's right edge.
 	ImGui::PushTextWrapPos(0.0f);
 
-	ImGui::SeparatorText("Welcome to the OutRun2006Tweaks overlay!");
+	ImGui::SeparatorText(loc(KoIntro::Welcome));
 	ImGui::Spacing();
 
-	ImGui::TextUnformatted("Here you can configure Tweaks, setup a custom course, and adjust the overlay theme.");
+	ImGui::TextUnformatted(loc(KoIntro::Features));
 	ImGui::Spacing();
 
-	ImGui::TextUnformatted("If it's your first time playing OutRun 2006 with Tweaks, a few things worth knowing:");
+	ImGui::TextUnformatted(loc(KoIntro::Intro));
 	ImGui::Spacing();
 
 	ImGui::Bullet();
-	ImGui::TextUnformatted("Letterboxing is enabled in menus by default, but racing is full widescreen. (can be changed to 4:3 in Tweaks settings)");
+	ImGui::TextUnformatted(loc(KoIntro::Letterbox));
 
 	ImGui::Bullet();
-	ImGui::TextUnformatted("Controller vibration is supported, but disabled by default as some Bluetooth controllers can have framerate issues. (configure it in Controls settings)");
+	ImGui::TextUnformatted(loc(KoIntro::Rumble));
 
 	ImGui::Bullet();
-	ImGui::TextWrapped("Wheel users: configure steering, pedals, buttons and menu controls in Input Bindings (Controller Configuration or Settings > Controls). Force feedback is selected and tuned separately in the Force Feedback tab.");
+	ImGui::TextUnformatted(loc(KoIntro::Wheel));
 
 	ImGui::Bullet();
-	ImGui::TextUnformatted("Online play and leaderboards are back! Create an account from the game's menus to "
-		"race online, download ghosts to run against, and post times.");
+	ImGui::TextUnformatted(loc(KoIntro::Online));
 	ImGui::Indent();
-	if (ImGui::Button("Click to view leaderboards website"))
+	if (ImGui::Button(loc(KoIntro::Leaderboard)))
 		ShellExecuteA(nullptr, "open", LeaderboardsUrl, 0, 0, SW_SHOWNORMAL);
 	ImGui::Unindent();
 
 	ImGui::Bullet();
-	ImGui::TextUnformatted("The game's default UI textures were made for 2006 machines and are very low resolution. "
-		"HD replacements can be downloaded from the C2C GameBanana page:");
+	ImGui::TextUnformatted(loc(KoIntro::Textures));
 
 	ImGui::Indent();
 	if (ImGui::Button(SpritesUrl))
@@ -588,12 +589,12 @@ static void render_first_run_intro()
 	ImGui::Unindent();
 
 	ImGui::Spacing();
-	ImGui::TextUnformatted("If this font size isn't suitable, you can adjust it here (or in the Overlay section):");
+	ImGui::TextUnformatted(loc(KoIntro::Font));
 
 	bool changed = false;
 	static bool fontScaleHeld = false;
 	static float fontScale = Overlay::GlobalFontScale; // TODO: This can go stale if user closes popup -> changes setting in Overlay -> opens popup
-	if (ImGui::SliderFloat("Font Scale", &fontScale, 0.5f, 3.5f))
+	if (ImGui::SliderFloat(loc(KoIntro::Scale), &fontScale, 0.5f, 3.5f))
 		fontScaleHeld = true;
 	if (fontScaleHeld && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
 	{
@@ -608,7 +609,7 @@ static void render_first_run_intro()
 		Overlay::settings_write();
 	}
 
-	ImGui::TextUnformatted("Have fun, and enjoy the Beautiful Journey!");
+	ImGui::TextUnformatted(loc(KoIntro::Trip));
 	ImGui::TextDisabled("- emoose");
 
 	ImGui::PopTextWrapPos();
@@ -616,7 +617,7 @@ static void render_first_run_intro()
 	ImGui::Spacing();
 	ImGui::Separator();
 
-	if (ImGui::Button("Let's go", ImVec2(ImGui::GetContentRegionAvail().x, 0)))
+	if (ImGui::Button(loc(KoIntro::Go), ImVec2(ImGui::GetContentRegionAvail().x, 0)))
 	{
 		Overlay::IsFirstRun = false;
 		ImGui::CloseCurrentPopup();

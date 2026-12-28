@@ -1,6 +1,8 @@
 #include "input_manager.hpp"
 #include "wheel_profile_store.hpp"
 #include "wheel_ffb_runtime.hpp"
+#include <imgui.h>
+#include "ko_2d_calibration.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -528,8 +530,9 @@ private:
 	{
 		if (!calibrationOpen)
 			return;
-		ImGui::OpenPopup("Calibrate axis");
-		if (!ImGui::BeginPopupModal("Calibrate axis", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		const KoCalibration::Scope loc;
+		ImGui::OpenPopup(loc(KoCalibration::Title));
+		if (!ImGui::BeginPopupModal(loc(KoCalibration::Title), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
 			return;
 
 		auto& bindings = action_for(calibrationTarget).bindings();
@@ -545,7 +548,7 @@ private:
 		auto* joystick = InputManager::instance.joystickForBinding(binding);
 		if (!joystick)
 		{
-			ImGui::TextWrapped("Reconnect this device to continue calibration.");
+			ImGui::TextUnformatted(loc(KoCalibration::Reconnect));
 		}
 		else
 		{
@@ -554,14 +557,14 @@ private:
 			calibrationMaximum = (std::max)(calibrationMaximum, current);
 
 			ImGui::TextWrapped(binding.axisMode == InputBinding::AxisMode::Signed
-				? "Leave the wheel centered and set its center. Then turn fully left and fully right."
-				: "Release the pedal and set its resting position. Then press it fully and release it.");
+				? loc(KoCalibration::Wheel)
+				: loc(KoCalibration::Pedal));
 			ImGui::Spacing();
 			ImGui::ProgressBar((current + 32768.0f) / 65535.0f, ImVec2(320.0f, 0),
-				std::format("Current: {}", current).c_str());
-			ImGui::TextDisabled("Detected range: %d to %d", calibrationMinimum, calibrationMaximum);
+				(std::string(loc(KoCalibration::Current))+std::to_string(current)).c_str());
+			ImGui::TextDisabled(loc(KoCalibration::Range), calibrationMinimum, calibrationMaximum);
 
-			if (ImGui::Button(binding.axisMode == InputBinding::AxisMode::Signed ? "Set center" : "Set resting position"))
+			if (ImGui::Button(binding.axisMode == InputBinding::AxisMode::Signed ? loc(KoCalibration::Center) : loc(KoCalibration::Rest)))
 			{
 				calibrationRest = current;
 				calibrationMinimum = current;
@@ -577,7 +580,7 @@ private:
 			ImGui::SameLine();
 			if (!enoughTravel)
 				ImGui::BeginDisabled();
-			if (ImGui::Button("Save calibration"))
+			if (ImGui::Button(loc(KoCalibration::Save)))
 			{
 				binding.axisMinimum = calibrationMinimum;
 				binding.axisRest = calibrationRest;
@@ -592,7 +595,7 @@ private:
 		}
 
 		ImGui::SameLine();
-		if (ImGui::Button("Cancel"))
+		if (ImGui::Button(loc(KoCalibration::Cancel)))
 		{
 			calibrationOpen = false;
 			ImGui::CloseCurrentPopup();

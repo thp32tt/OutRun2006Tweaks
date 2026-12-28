@@ -147,7 +147,7 @@ static void capture(SafetyHookContext& c) noexcept {
         if(!(dim.x>0 && dim.y>0 && x>=0 && y>=0 && x+dim.x<=display.x && y+dim.y<=display.y))return;
     }
     const auto here=count++;frame[here]=i;
-    // The first actual batch is output in parallel with stock (not proof of gameplay).
+    // First batch keeps the game text; render() deliberately skips its duplicate.
     if(!drawn)return;
     auto& b=blanks[here];KoWrap::blank_shape(b.data(),ascii.data());*slot=b.data();
 }
@@ -172,6 +172,12 @@ static bool has_glyphs(const char* s){
     }
     return true;
 }
+// For UI text owned by this mod, not a game text decoder. No new game hooks.
+ImFont* ui_face_for(const char*const* labels,size_t n) {
+    if(!admitted||!face)return nullptr;
+    for(size_t j=0;j<n;++j)if(!has_glyphs(labels[j]))return nullptr;
+    return face;
+}
 static void render() noexcept {
     if(!face||!admitted)return;
     try{
@@ -189,6 +195,9 @@ static void render() noexcept {
         }
         const bool uniform=Settings::UIScalingMode>0;const auto u=(std::min)(sx,sy);
         const float mx=uniform?u:sx,my=uniform?u:sy,dx=uniform?(display.x-640.f*u)/2.f:0.f;
+        // The first admitted batch was *not* blanked in capture(). Do not add Hangul
+        // on top of the still-visible native labels. Reset/device loss repeats this probe.
+        if(!drawn){if(count)drawn=true;count=0;return;}
         auto* list=ImGui::GetBackgroundDrawList();
         for(unsigned n=0;n<count;n++){
             const auto& i=frame[n];
@@ -205,7 +214,6 @@ static void render() noexcept {
                 list->AddText(face,size,{x,y},col,i.ko);
             }
         }
-        if(count)drawn=true; // caller still owns Present; never a gameplay receipt
         count=0;
     }catch(...){device_lost();}
 }
