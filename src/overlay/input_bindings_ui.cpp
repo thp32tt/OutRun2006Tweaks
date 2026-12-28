@@ -9,6 +9,240 @@
 #include <cmath>
 #include <cstring>
 
+// Korean only on mod-owned 2D UI labels. Never intercept game text or input devices.
+namespace KoQuick {
+struct Label {const char* key; const char* ko; const char* widgetEn; const char* widgetKo;};
+inline constexpr Label labels[] = {
+    {"Steering", "조향", "Steering###ko-f11-steering", "조향###ko-f11-steering"},
+    {"Accelerator", "가속 페달", nullptr, nullptr},
+    {"Brake", "브레이크", "Brake###ko-f11-brake", "브레이크###ko-f11-brake"},
+    {"Shift Up", "기어 올리기", nullptr, nullptr},
+    {"Shift Down", "기어 내리기", nullptr, nullptr},
+    {"Start", "시작", "Start###ko-f11-start", "시작###ko-f11-start"},
+    {"Confirm", "확인", nullptr, nullptr},
+    {"Back", "뒤로", "Back###ko-f11-back", "뒤로###ko-f11-back"},
+    {"Menu Up", "메뉴 위", nullptr, nullptr},
+    {"Menu Right", "메뉴 오른쪽", nullptr, nullptr},
+    {"Menu Down", "메뉴 아래", nullptr, nullptr},
+    {"Menu Left", "메뉴 왼쪽", nullptr, nullptr},
+    {"Turn the wheel or move the stick you want to steer with.", "조향에 쓸 핸들을 돌리거나 스틱을 움직이세요.", nullptr, nullptr},
+    {"Press the accelerator fully.", "가속 페달을 끝까지 밟으세요.", nullptr, nullptr},
+    {"Press the brake fully.", "브레이크를 끝까지 밟으세요.", nullptr, nullptr},
+    {"Press the upshift paddle or button.", "기어를 올릴 패들이나 버튼을 누르세요.", nullptr, nullptr},
+    {"Press the downshift paddle or button.", "기어를 내릴 패들이나 버튼을 누르세요.", nullptr, nullptr},
+    {"Press the button you want to use for Start and Pause.", "시작과 일시 정지에 쓸 버튼을 누르세요.", nullptr, nullptr},
+    {"Press the button you want to use to confirm menu choices.", "메뉴 선택을 확정할 버튼을 누르세요.", nullptr, nullptr},
+    {"Press the button you want to use to go back.", "이전 화면으로 돌아갈 버튼을 누르세요.", nullptr, nullptr},
+    {"Press Up on the wheel D-pad/POV, or another menu button.", "핸들 방향키의 위쪽이나 메뉴 위로 이동할 버튼을 누르세요.", nullptr, nullptr},
+    {"Press Right on the wheel D-pad/POV, or another menu button.", "핸들 방향키의 오른쪽이나 메뉴 오른쪽으로 이동할 버튼을 누르세요.", nullptr, nullptr},
+    {"Press Down on the wheel D-pad/POV, or another menu button.", "핸들 방향키의 아래쪽이나 메뉴 아래로 이동할 버튼을 누르세요.", nullptr, nullptr},
+    {"Press Left on the wheel D-pad/POV, or another menu button.", "핸들 방향키의 왼쪽이나 메뉴 왼쪽으로 이동할 버튼을 누르세요.", nullptr, nullptr},
+    {"Quick Setup", "빠른 설정", "Quick Setup###ko-quick-quick-setup", "빠른 설정###ko-quick-quick-setup"},
+    {"Listening for Input", "입력 대기", "Listening for Input###ko-quick-listening-for-input", "입력 대기###ko-quick-listening-for-input"},
+    {"Only the first deliberate input will be proposed.", "처음으로 뚜렷하게 감지된 입력 하나만 선택합니다.", nullptr, nullptr},
+    {"Press any input to bind to %s", "다음 기능에 쓸 버튼이나 축을 조작하세요: %s", nullptr, nullptr},
+    {"Confirm input", "입력 확인", nullptr, nullptr},
+    {"Detected: %s", "감지된 입력: %s", nullptr, nullptr},
+    {"Device: %s", "장치: %s", nullptr, nullptr},
+    {"Also bound to: %s", "같은 입력을 쓰는 기능: %s", nullptr, nullptr},
+    {"Confirm this input before Quick Setup moves to the next control.", "이 입력을 쓰려면 확인하고 다음 단계로 넘어가세요.", nullptr, nullptr},
+    {"Use this input", "이 입력 사용", "Use this input###ko-quick-use-this-input", "이 입력 사용###ko-quick-use-this-input"},
+    {"Try again", "다시 입력", "Try again###ko-quick-try-again", "다시 입력###ko-quick-try-again"},
+    {"No deliberate input was detected. Retry this control or skip it and keep its existing bindings.", "입력이 감지되지 않았습니다. 다시 시도하거나 기존 설정을 유지한 채 건너뛰세요.", nullptr, nullptr},
+    {"Try this step again", "다시 시도", "Try this step again###ko-quick-try-this-step-again", "다시 시도###ko-quick-try-this-step-again"},
+    {"Skip this step", "건너뛰기", "Skip this step###ko-quick-skip-this-step", "건너뛰기###ko-quick-skip-this-step"},
+    {"Escape to cancel Quick Setup", "Esc: 빠른 설정 취소", nullptr, nullptr},
+    {"Escape to cancel, Delete to clear", "Esc: 취소 / Delete: 할당 해제", nullptr, nullptr},
+    {"%s: platform/gamepad calibration", "%s: 시스템 또는 게임패드 보정 사용", nullptr, nullptr},
+    {"calibrated", "보정 완료", nullptr, nullptr},
+    {"needs calibration", "보정 필요", nullptr, nullptr},
+    {"Recalibrate", "다시 보정", "Recalibrate###ko-quick-recalibrate", "다시 보정###ko-quick-recalibrate"},
+    {"Calibrate now", "지금 보정", "Calibrate now###ko-quick-calibrate-now", "지금 보정###ko-quick-calibrate-now"},
+    {"Test your driving controls", "주행 입력 테스트", "Test your driving controls###ko-quick-test-your-driving-controls", "주행 입력 테스트###ko-quick-test-your-driving-controls"},
+    {"Move the wheel, accelerator and brake. If everything responds correctly, save and drive.", "핸들을 돌리고 가속 페달과 브레이크를 밟아 보세요. 정상이라면 저장한 뒤 주행하세요.", nullptr, nullptr},
+    {"Guided axis calibration", "축 보정", nullptr, nullptr},
+    {"Finish wheel center/end-stops and pedal rest/full-travel here before saving. This keeps calibration inside Quick Setup instead of hiding it in the manual editor.", "저장하기 전에 여기서 핸들의 중앙과 양 끝, 페달을 뗀 위치와 끝까지 밟은 위치를 보정하세요.", nullptr, nullptr},
+    {"Steering, accelerator and brake need bindings before Save & Drive.", "조향·가속·브레이크를 모두 할당해야 저장하고 주행할 수 있습니다.", nullptr, nullptr},
+    {"Calibrate the raw wheel/pedal axes above before Save & Drive.", "저장하려면 위에서 핸들과 페달의 원시 입력 축을 먼저 보정하세요.", nullptr, nullptr},
+    {"Save & Drive", "저장 후 주행", "Save & Drive###ko-quick-save-drive", "저장 후 주행###ko-quick-save-drive"},
+    {"Keep & Fine-tune", "유지·미세 조정", "Keep & Fine-tune###ko-quick-keep-fine-tune", "유지·미세 조정###ko-quick-keep-fine-tune"},
+    {"Start Over", "처음부터", "Start Over###ko-quick-start-over", "처음부터###ko-quick-start-over"},
+    {"Cancel", "취소", "Cancel###ko-quick-cancel", "취소###ko-quick-cancel"},
+    {"Bindings saved.", "입력 설정을 저장했습니다.", nullptr, nullptr},
+    {"Could not save bindings. Check folder permissions and OutRun2006Tweaks.log.", "저장하지 못했습니다. 폴더 권한과 OutRun2006Tweaks.log를 확인하세요.", nullptr, nullptr},
+    {"Multi-device input setup. With UseNewInput enabled, steering, pedals, buttons, menu controls and calibration are saved and applied only from Input Bindings.", "여러 입력 장치를 설정합니다. UseNewInput이 켜져 있으면 조향·페달·버튼·메뉴·보정 설정은 이곳에서만 저장하고 적용합니다.", nullptr, nullptr},
+    {"Force feedback is configured separately in the Force Feedback tab.", "포스 피드백은 Force Feedback 탭에서 별도로 설정합니다.", nullptr, nullptr},
+    {"Quick Setup  |  Step %d of %d", "빠른 설정  |  %d/%d단계", nullptr, nullptr},
+    {" seconds", "초", nullptr, nullptr},
+    {"Driving", "주행", nullptr, nullptr},
+    {"Menus", "메뉴", nullptr, nullptr},
+    {"Online", "온라인", nullptr, nullptr},
+    {"Tweaks", "트윅", nullptr, nullptr},
+    {"Acceleration", "가속", "Acceleration###ko-f11-acceleration", "가속###ko-f11-acceleration"},
+    {"Gear Down", "기어 내리기", "Gear Down###ko-f11-gear-down", "기어 내리기###ko-f11-gear-down"},
+    {"Gear Up", "기어 올리기", "Gear Up###ko-f11-gear-up", "기어 올리기###ko-f11-gear-up"},
+    {"Selection Up", "메뉴 위", "Selection Up###ko-f11-selection-up", "메뉴 위###ko-f11-selection-up"},
+    {"Selection Down", "메뉴 아래", "Selection Down###ko-f11-selection-down", "메뉴 아래###ko-f11-selection-down"},
+    {"Selection Left", "메뉴 왼쪽", "Selection Left###ko-f11-selection-left", "메뉴 왼쪽###ko-f11-selection-left"},
+    {"Selection Right", "메뉴 오른쪽", "Selection Right###ko-f11-selection-right", "메뉴 오른쪽###ko-f11-selection-right"},
+    {"License", "라이선스", "License###ko-f11-license", "라이선스###ko-f11-license"},
+    {"Sign In", "로그인", "Sign In###ko-f11-sign-in", "로그인###ko-f11-sign-in"},
+    {"Change View", "시점 변경", "Change View###ko-f11-change-view", "시점 변경###ko-f11-change-view"},
+    {"Overlay", "오버레이", "Overlay###ko-f11-overlay", "오버레이###ko-f11-overlay"},
+    {"HUD Toggle", "HUD 켜기·끄기", "HUD Toggle###ko-f11-hud-toggle", "HUD 켜기·끄기###ko-f11-hud-toggle"},
+    {"Open Chat", "채팅 열기", "Open Chat###ko-f11-open-chat", "채팅 열기###ko-f11-open-chat"},
+    {"Music Next", "다음 곡", "Music Next###ko-f11-music-next", "다음 곡###ko-f11-music-next"},
+    {"Music Previous", "이전 곡", "Music Previous###ko-f11-music-previous", "이전 곡###ko-f11-music-previous"},
+    {"Keyboard", "키보드", nullptr, nullptr},
+    {"Gamepad", "게임패드", nullptr, nullptr},
+    {"USB device", "USB 장치", nullptr, nullptr},
+    {" - choose device", " - 장치 선택", nullptr, nullptr},
+    {"Reconnect device", "장치 다시 연결", nullptr, nullptr},
+    {"Rebind this input", "이 입력 다시 할당", nullptr, nullptr},
+    {"Calibrate", "보정", "Calibrate###ko-f11-calibrate", "보정###ko-f11-calibrate"},
+    {"Auto", "자동", nullptr, nullptr},
+    {"Pedal direction is detected automatically during calibration", "보정할 때 페달 방향을 자동으로 감지합니다.", nullptr, nullptr},
+    {"Steer the other way with this input", "이 입력의 조향 방향을 반대로 바꿉니다.", nullptr, nullptr},
+    {"Use the opposite side of this axis", "이 축의 반대쪽을 사용합니다.", nullptr, nullptr},
+    {"Invert is only meaningful for axes or steering-direction buttons", "반전은 축이나 조향 방향 버튼에만 적용됩니다.", nullptr, nullptr},
+    {"Remove this binding", "이 입력 할당 삭제", nullptr, nullptr},
+    {"Nothing bound.", "할당된 입력이 없습니다.", nullptr, nullptr},
+    {"LISTENING...##addBinding", "입력 대기 중…", "LISTENING...###ko-f11-addBinding", "입력 대기 중…###ko-f11-addBinding"},
+    {"+ Add binding", "+ 입력 추가", "+ Add binding###ko-f11-addBinding", "+ 입력 추가###ko-f11-addBinding"},
+    {"Reading", "현재 입력값", nullptr, nullptr},
+    {"No input devices detected.", "입력 장치를 찾지 못했습니다.", nullptr, nullptr},
+    {"Connect a controller, wheel, pedal set or shifter. Devices appear here automatically.", "컨트롤러·핸들·페달·기어 시프터를 연결하면 여기에 표시됩니다.", nullptr, nullptr},
+    {"Multi-device input architecture adapted from hyp36rmax (MIT)", "다중 장치 입력 기반: hyp36rmax (MIT)", nullptr, nullptr},
+    {"%d input device%s detected", "감지된 입력 장치: %d개%s", nullptr, nullptr},
+    {"Move a control to verify that OutRun can see it.", "버튼이나 축을 조작해 게임이 입력을 읽는지 확인하세요.", nullptr, nullptr},
+    {"Unknown input device", "알 수 없는 입력 장치", nullptr, nullptr},
+    {"%d axes  |  %d buttons  |  %d hats", "축 %d개 / 버튼 %d개 / 방향 스위치 %d개", nullptr, nullptr},
+    {"Axis %d", "축 %d", nullptr, nullptr},
+    {"Pressed:", "누른 버튼:", nullptr, nullptr},
+    {"Press a button to test it", "버튼을 눌러 보세요.", nullptr, nullptr},
+    {"Hat %d: 0x%02X", "방향 스위치 %d: 0x%02X", nullptr, nullptr},
+    {"Named wheel profiles store the complete multi-device binding set, so a wheel can stay paired with its pedals, shifter and button box. Steering deadzone, sensitivity bypass and input backend are stored with the profile too.", "핸들·페달·시프터·버튼 박스의 입력 할당을 한 프로필에 저장합니다. 조향 데드존, 감도 우회, 입력 방식도 함께 저장됩니다.", nullptr, nullptr},
+    {"Loading a profile also updates OutRun2006Tweaks.input.ini, so it remains active after restart.", "프로필을 불러오면 입력 설정 파일도 갱신되어 재시작 후에도 유지됩니다.", nullptr, nullptr},
+    {"Select a saved wheel profile", "저장한 프로필 선택", nullptr, nullptr},
+    {"Saved wheel profile", "저장한 프로필", "Saved wheel profile###ko-f11-saved-wheel-profile", "저장한 프로필###ko-f11-saved-wheel-profile"},
+    {"Profile name", "프로필 이름", "Profile name###ko-f11-profile-name", "프로필 이름###ko-f11-profile-name"},
+    {"Letters, numbers, spaces, '.', '_' and '-' are supported. '.ini' is optional.", "영문자·숫자·공백과 . _ - 기호를 쓸 수 있습니다. .ini는 생략해도 됩니다.", nullptr, nullptr},
+    {"Confirm overwrite##inputProfileSave", "덮어쓰기 확인", "Confirm overwrite###ko-f11-inputProfileSave", "덮어쓰기 확인###ko-f11-inputProfileSave"},
+    {"Overwrite profile##inputProfileSave", "덮어쓰기", "Overwrite profile###ko-f11-inputProfileSave", "덮어쓰기###ko-f11-inputProfileSave"},
+    {"Save as profile##inputProfileSave", "프로필 저장", "Save as profile###ko-f11-inputProfileSave", "프로필 저장###ko-f11-inputProfileSave"},
+    {"Click Confirm overwrite to replace the existing wheel profile.", "기존 프로필을 바꾸려면 ‘덮어쓰기 확인’을 누르세요.", nullptr, nullptr},
+    {"Could not stage wheel profile bindings.", "프로필의 임시 입력 설정 파일을 만들지 못했습니다.", nullptr, nullptr},
+    {"Wheel profile saved and made current: ", "프로필을 저장하고 적용했습니다: ", nullptr, nullptr},
+    {"Wheel profile saved, but part of the current configuration could not be persisted.", "프로필은 저장했지만 현재 설정 일부가 저장되지 않았습니다.", nullptr, nullptr},
+    {"Discard edits & load profile?##inputProfileLoad", "변경 취소 후 불러오기", "Discard edits & load profile?###ko-f11-inputProfileLoad", "변경 취소 후 불러오기###ko-f11-inputProfileLoad"},
+    {"Load selected##inputProfileLoad", "불러오기", "Load selected###ko-f11-inputProfileLoad", "불러오기###ko-f11-inputProfileLoad"},
+    {"Click again to discard unsaved binding edits and load the selected wheel profile.", "한 번 더 누르면 저장하지 않은 변경을 버리고 선택한 프로필을 불러옵니다.", nullptr, nullptr},
+    {"Could not load wheel profile options.", "프로필 옵션을 불러오지 못했습니다.", nullptr, nullptr},
+    {"Could not load wheel profile bindings; current bindings were preserved.", "입력 할당을 불러오지 못했습니다. 기존 할당은 그대로입니다.", nullptr, nullptr},
+    {"Wheel profile loaded and made current: ", "프로필을 불러와 적용했습니다: ", nullptr, nullptr},
+    {"Wheel profile is active now, but part of it could not be persisted for restart.", "프로필을 적용했지만 일부 설정은 재시작하면 유지되지 않습니다.", nullptr, nullptr},
+    {" Restart the game to apply its input backend.", " 입력 방식을 적용하려면 게임을 재시작하세요.", nullptr, nullptr},
+    {"Confirm delete##inputProfileDelete", "삭제 확인", "Confirm delete###ko-f11-inputProfileDelete", "삭제 확인###ko-f11-inputProfileDelete"},
+    {"Delete selected##inputProfileDelete", "삭제", "Delete selected###ko-f11-inputProfileDelete", "삭제###ko-f11-inputProfileDelete"},
+    {"Click Confirm delete to remove the selected profile file. Current bindings will not change.", "선택한 프로필 파일을 지우려면 ‘삭제 확인’을 누르세요. 현재 입력 할당은 유지됩니다.", nullptr, nullptr},
+    {"Deleted wheel profile: ", "삭제한 프로필: ", nullptr, nullptr},
+    {"Refresh profile list", "목록 새로 고침", "Refresh profile list###ko-f11-refresh-profile-list", "목록 새로 고침###ko-f11-refresh-profile-list"},
+    {"Profile folder: OutRun2006Tweaks.profiles\\Input", "프로필 폴더: OutRun2006Tweaks.profiles\\Input", nullptr, nullptr},
+    {"Controller compatibility", "컨트롤러 호환성", nullptr, nullptr},
+    {"Automatic (recommended)", "자동 (권장)", nullptr, nullptr},
+    {"DirectInput (wheels)", "DirectInput (핸들)", nullptr, nullptr},
+    {"Input backend", "입력 방식", "Input backend###ko-f11-input-backend", "입력 방식###ko-f11-input-backend"},
+    {"Use DirectInput when a wheel is listed but its axes or buttons do not respond.", "핸들이 목록에 있지만 축·버튼이 반응하지 않으면 DirectInput을 사용하세요.", nullptr, nullptr},
+    {"Restart the game after changing the input backend.", "입력 방식을 바꾼 뒤 게임을 재시작하세요.", nullptr, nullptr},
+    {"Disabled", "끄기", nullptr, nullptr},
+    {"Enabled", "켜기", nullptr, nullptr},
+    {"Swap L/R", "좌우 교환", nullptr, nullptr},
+    {"Merge L/R", "좌우 합치기", nullptr, nullptr},
+    {"Vibration Mode", "진동 방식", "Vibration Mode###ko-f11-vibration-mode", "진동 방식###ko-f11-vibration-mode"},
+    {"Vibration Strength", "진동 세기", "Vibration Strength###ko-f11-vibration-strength", "진동 세기###ko-f11-vibration-strength"},
+    {"Impulse Vibration", "트리거 진동", "Impulse Vibration###ko-f11-impulse-vibration", "트리거 진동###ko-f11-impulse-vibration"},
+    {"Steering Deadzone", "조향 데드존", "Steering Deadzone###ko-f11-steering-deadzone", "조향 데드존###ko-f11-steering-deadzone"},
+    {"Bypass Sensitivity", "게임 감도 우회", "Bypass Sensitivity###ko-f11-bypass-sensitivity", "게임 감도 우회###ko-f11-bypass-sensitivity"},
+    {"Passes steering input to the game directly, allows for more sensitive controls.\nOnly used when UseNewInput is enabled.", "조향 입력을 게임에 직접 전달해 더 민감하게 반응합니다.\nUseNewInput이 켜져 있을 때만 적용됩니다.", nullptr, nullptr},
+    {"Save bindings*##save", "입력 저장*", "Save bindings*###ko-f11-save", "입력 저장*###ko-f11-save"},
+    {"Save bindings##save", "입력 저장", "Save bindings###ko-f11-save", "입력 저장###ko-f11-save"},
+    {"Discard edits & load?##load", "변경 취소 후 불러오기", "Discard edits & load?###ko-f11-load", "변경 취소 후 불러오기###ko-f11-load"},
+    {"Load bindings##load", "입력 불러오기", "Load bindings###ko-f11-load", "입력 불러오기###ko-f11-load"},
+    {"Click again to discard unsaved edits and reload the saved binding file.", "한 번 더 누르면 저장하지 않은 변경을 버리고 저장된 입력 설정을 다시 읽습니다.", nullptr, nullptr},
+    {"Saved bindings loaded.", "저장된 입력 설정을 불러왔습니다.", nullptr, nullptr},
+    {"Could not load bindings; the current bindings were kept.", "불러오지 못했습니다. 현재 입력 설정은 유지됩니다.", nullptr, nullptr},
+    {"Bindings", "입력 할당", "Bindings###ko-f11-bindings", "입력 할당###ko-f11-bindings"},
+    {"Controllers", "장치", "Controllers###ko-f11-controllers", "장치###ko-f11-controllers"},
+    {"Profiles", "프로필", "Profiles###ko-f11-profiles", "프로필###ko-f11-profiles"},
+    {"Options", "옵션", "Options###ko-f11-options", "옵션###ko-f11-options"},
+    {"Note: unsaved bindings are active now but will be lost after restart.", "저장하지 않은 입력 설정은 이번 실행에만 적용됩니다.", nullptr, nullptr},
+    {"Save & Return to game", "저장 후 복귀", "Save & Return to game###ko-f11-save-return-to-game", "저장 후 복귀###ko-f11-save-return-to-game"},
+    {"Return to game (not saved)", "저장 없이 복귀", "Return to game (not saved)###ko-f11-return-to-game-not-saved", "저장 없이 복귀###ko-f11-return-to-game-not-saved"},
+    {"Return to game", "게임으로", "Return to game###ko-f11-return-to-game", "게임으로###ko-f11-return-to-game"},
+    {"Reset to default##clear", "기본값 복원", "Reset to default###ko-f11-clear", "기본값 복원###ko-f11-clear"},
+    {"Are you sure?##clear", "복원 확인", "Are you sure?###ko-f11-clear", "복원 확인###ko-f11-clear"},
+    {"Note: this control is also bound to ", "이 입력을 함께 쓰는 기능: ", nullptr, nullptr},
+    {"Enter a profile name.", "프로필 이름을 입력하세요.", nullptr, nullptr},
+    {"Profile names are limited to 64 characters.", "프로필 이름은 64자까지 쓸 수 있습니다.", nullptr, nullptr},
+    {"That profile name is reserved.", "사용할 수 없는 프로필 이름입니다.", nullptr, nullptr},
+    {"Use letters, numbers, spaces, '.', '_' or '-' in profile names.", "프로필 이름은 영문자·숫자·공백 및 . _ - 기호만 쓸 수 있습니다.", nullptr, nullptr},
+    {"Profile names cannot end with a dot or space.", "프로필 이름은 마침표나 공백으로 끝낼 수 없습니다.", nullptr, nullptr},
+    {"That profile name is reserved by Windows.", "Windows에서 사용하는 이름이라 프로필에 쓸 수 없습니다.", nullptr, nullptr},
+    {"Profile file was not found.", "프로필 파일을 찾지 못했습니다.", nullptr, nullptr},
+    {"Could not open profile file.", "프로필 파일을 열지 못했습니다.", nullptr, nullptr},
+    {"Could not append wheel-specific input options to the profile.", "프로필에 핸들 입력 옵션을 추가하지 못했습니다.", nullptr, nullptr},
+    {"Failed while writing wheel-specific input options.", "핸들 입력 옵션을 쓰지 못했습니다.", nullptr, nullptr},
+    {"Failed while closing wheel-specific input options.", "핸들 입력 옵션 파일을 닫지 못했습니다.", nullptr, nullptr},
+    {"Input profile contains an invalid wheel-specific option.", "입력 프로필의 핸들 옵션 값이 올바르지 않습니다.", nullptr, nullptr},
+};
+// Deduplicated visible characters, including ASCII punctuation; QA checks exact coverage.
+inline constexpr const char* glyphs[] = {" %()*+,-./02346:BDEFHIMNORSTUWX\\_abcdefghiklmnoprstuwxy|·‘’…가갈감값같개갱거건게결경계고곡곳공과교권귀그금기까께꾸꾼꿉끄끝나내낼너넘누눌뉴는능니다단닫달당대더덮데도돌동되된됩두뒤드들때뗀또뚜뛰라래략러레려력렷로록롤료르른를름리릴마만먼메면모목못문미민및바박반밟방백버번변별보복본부불브빠사삭상새생서선설성세션소속수숫스습시식신실쓰쓸아않알았앙야양어없에여연열영오온올옵와완왔왼요용우움원위윅유으은을음응의이인일읽임입있자작장재저적전점접정제져조존좌주중지직진쪽찾채처초추축취치침컨켜크키택탭터테템트튼틱팅파패페포폴표프피필하한할함합해핸했행향현호화확환회후"};
+struct Scope {
+    ImFont* const face;
+    Scope():face(KoStock2D::ui_face_for(glyphs,1)){if(face)ImGui::PushFont(face,0.f);}
+    Scope(const Scope&)=delete; Scope& operator=(const Scope&)=delete;
+    ~Scope(){if(face)ImGui::PopFont();}
+    const char* t(const char* en) const noexcept {
+        if(face)for(const auto& l:labels)if(std::strcmp(l.key,en)==0)return l.ko;
+        return en;
+    }
+    const char* ui(const char* en) const noexcept {
+        for(const auto& l:labels)if(l.widgetEn && std::strcmp(l.key,en)==0)return face?l.widgetKo:l.widgetEn;
+        return en;
+    }
+    // Only labels built by the binding editor are localized. Device names, paths,
+    // user-chosen profile names and native diagnostics pass through unchanged.
+    std::string actions(const std::string& raw) const {
+        if(!face)return raw;
+        std::string result; std::size_t at=0;
+        for(;;){const auto end=raw.find(", ",at);const auto name=raw.substr(at,end==std::string::npos?end:end-at);
+            result+=t(name.c_str());if(end==std::string::npos)break;result+=", ";at=end+2;}
+        return result;
+    }
+    std::string message(const std::string& raw) const {
+        if(!face||raw.empty())return raw;
+        const char* tail=" Restart the game to apply its input backend.";
+        const bool restart=raw.ends_with(tail);
+        const auto head=restart?raw.substr(0,raw.size()-std::strlen(tail)):raw;
+        std::string translated=t(head.c_str());
+        for(const char* prefix:{"Wheel profile saved and made current: ", "Wheel profile loaded and made current: ", "Deleted wheel profile: "})
+            if(head.starts_with(prefix)){translated=std::string(t(prefix))+head.substr(std::strlen(prefix));break;}
+        const char* conflict="Note: this control is also bound to ";
+        if(head.starts_with(conflict)&&head.ends_with('.')){
+            const auto at=std::strlen(conflict);translated=std::string(t(conflict))+actions(head.substr(at,head.size()-at-1))+".";
+        }
+        if(restart)translated+=t(tail);
+        return translated;
+    }
+};
+inline void wrapped_disabled(const char* plain){ImGui::PushTextWrapPos(0.f);ImGui::TextDisabled("%s",plain);ImGui::PopTextWrapPos();}
+inline void fit_value(const char* label){const auto& st=ImGui::GetStyle();const float cap=ImGui::GetContentRegionAvail().x-st.ItemInnerSpacing.x-ImGui::CalcTextSize(label,nullptr,true).x-2.f;ImGui::SetNextItemWidth((std::max)(ImGui::GetFontSize()*3.f,(std::min)(ImGui::CalcItemWidth(),cap)));}
+inline void same_line_for(const char* next){
+    const auto& st=ImGui::GetStyle();const float right=ImGui::GetCursorScreenPos().x+ImGui::GetContentRegionAvail().x;
+    if(ImGui::GetItemRectMax().x+st.ItemSpacing.x+ImGui::CalcTextSize(next,nullptr,true).x+2*st.FramePadding.x<=right)ImGui::SameLine();
+}
+} // namespace KoQuick
+
 //
 // Binding editor.
 //
@@ -608,6 +842,7 @@ private:
 	// without leaving the screen.
 	void draw_action_list()
 	{
+		const KoQuick::Scope panel;
 		const ImVec4 activeColour = ImGui::GetStyle().Colors[ImGuiCol_CheckMark];
 
 		const char* group = nullptr;
@@ -616,7 +851,7 @@ private:
 			if (!group || std::strcmp(group, entry.group) != 0)
 			{
 				group = entry.group;
-				ImGui::SeparatorText(group);
+				ImGui::SeparatorText(panel.t(group));
 			}
 
 			const Selection action{ entry.kind, entry.index };
@@ -636,7 +871,7 @@ private:
 			if (active)
 				ImGui::PushStyleColor(ImGuiCol_Text, activeColour);
 
-			if (ImGui::Selectable(name_for(action).c_str(), selected == action))
+			if (ImGui::Selectable(panel.ui(name_for(action).c_str()), selected == action))
 				selected = action;
 
 			if (active)
@@ -647,11 +882,12 @@ private:
 	// Right pane: the selected action's bindings, one row each.
 	void draw_binding_editor(SDL_GamepadType padType)
 	{
+		const KoQuick::Scope panel;
 		InputAction& action = action_for(selected);
 		auto& bindings = action.bindings();
 		const bool steering = is_steering(selected);
 
-		ImGui::SeparatorText(name_for(selected).c_str());
+		ImGui::SeparatorText(panel.t(name_for(selected).c_str()));
 
 		int removeIndex = -1;
 
@@ -672,18 +908,18 @@ private:
 				// The binding's own name is the rebind button, so there is no
 				// separate control for the most common thing to want.
 				ImGui::TableNextColumn();
-				std::string sourceName = binding.isKeyboard() ? "Keyboard" : "Gamepad";
+				std::string sourceName = binding.isKeyboard() ? panel.t("Keyboard") : panel.t("Gamepad");
 				if (binding.isRawDevice())
 				{
 					if (const auto* device = InputManager::instance.deviceForBinding(binding))
 					{
 						const char* name = SDL_GetJoystickName(device->joystick);
-						sourceName = name && name[0] ? name : "USB device";
+						sourceName = name && name[0] ? name : panel.t("USB device");
 						if (InputManager::instance.deviceMatchCount(binding) > 1)
-							sourceName += " - choose device";
+							sourceName += panel.t(" - choose device");
 					}
 					else
-						sourceName = "Reconnect device";
+						sourceName = panel.t("Reconnect device");
 				}
 				const std::string label = std::format("{}  ({})",
 					binding.displayName(padType, steering), sourceName);
@@ -700,12 +936,12 @@ private:
 				if (listeningHere)
 					ImGui::PopStyleColor(2);
 				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("Rebind this input");
+					ImGui::SetTooltip("%s", panel.t("Rebind this input"));
 
 				ImGui::TableNextColumn();
 				if (binding.kind == InputBinding::Kind::JoyAxis)
 				{
-					if (ImGui::Button("Calibrate"))
+					if (ImGui::Button(panel.ui("Calibrate")))
 						begin_calibration(selected, i);
 				}
 
@@ -715,31 +951,31 @@ private:
 				ImGui::TableNextColumn();
 				if (binding.kind == InputBinding::Kind::JoyAxis && binding.axisMode == InputBinding::AxisMode::FromRest)
 				{
-					ImGui::TextDisabled("Auto");
+					ImGui::TextDisabled("%s", panel.t("Auto"));
 					if (ImGui::IsItemHovered())
-						ImGui::SetTooltip("Pedal direction is detected automatically during calibration");
+						ImGui::SetTooltip("%s", panel.t("Pedal direction is detected automatically during calibration"));
 				}
 				else if (steering || binding.isAxis())
 				{
 					if (ImGui::Checkbox("##invert", &binding.negate))
 						unsavedChanges = true;
 					if (ImGui::IsItemHovered())
-						ImGui::SetTooltip(steering
-							? "Steer the other way with this input"
-							: "Use the opposite side of this axis");
+						ImGui::SetTooltip("%s", steering
+							? panel.t("Steer the other way with this input")
+							: panel.t("Use the opposite side of this axis"));
 				}
 				else
 				{
 					ImGui::TextDisabled("-");
 					if (ImGui::IsItemHovered())
-						ImGui::SetTooltip("Invert is only meaningful for axes or steering-direction buttons");
+						ImGui::SetTooltip("%s", panel.t("Invert is only meaningful for axes or steering-direction buttons"));
 				}
 
 				ImGui::TableNextColumn();
 				if (ImGui::Button("X"))
 					removeIndex = i;
 				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("Remove this binding");
+					ImGui::SetTooltip("%s", panel.t("Remove this binding"));
 
 				ImGui::PopID();
 			}
@@ -754,7 +990,7 @@ private:
 		}
 
 		if (bindings.empty())
-			ImGui::TextDisabled("Nothing bound.");
+			ImGui::TextDisabled("%s", panel.t("Nothing bound."));
 
 		const bool listeningForNew = isListeningForInput != ListenState::False &&
 			!quickSetupActive && bindTarget == selected && bindIndex == -1;
@@ -763,7 +999,7 @@ private:
 			ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_Text]);
 			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_WindowBg]);
 		}
-		if (ImGui::Button(listeningForNew ? "LISTENING...##addBinding" : "+ Add binding"))
+		if (ImGui::Button(listeningForNew ? panel.ui("LISTENING...##addBinding") : panel.ui("+ Add binding")))
 			begin_listening(selected, -1);
 		if (listeningForNew)
 			ImGui::PopStyleColor(2);
@@ -773,7 +1009,7 @@ private:
 		const float filled = selected.isVolume() ? std::abs(value) : value;
 
 		ImGui::Spacing();
-		ImGui::TextDisabled("Reading");
+		ImGui::TextDisabled("%s", panel.t("Reading"));
 		ImGui::ProgressBar(std::clamp(filled, 0.0f, 1.0f), ImVec2(-FLT_MIN, 0),
 			std::format("{:.2f}", value).c_str());
 
@@ -781,21 +1017,22 @@ private:
 
 	void draw_controllers()
 	{
+		const KoQuick::Scope panel;
 		auto& manager = InputManager::instance;
 
 		if (manager.devices.empty())
 		{
-			ImGui::TextDisabled("No input devices detected.");
+			ImGui::TextDisabled("%s", panel.t("No input devices detected."));
 			ImGui::Spacing();
-			ImGui::TextWrapped("Connect a controller, wheel, pedal set or shifter. Devices appear here automatically.");
+			ImGui::TextWrapped("%s", panel.t("Connect a controller, wheel, pedal set or shifter. Devices appear here automatically."));
 			ImGui::Spacing();
 			ImGui::Separator();
-			ImGui::TextDisabled("Multi-device input architecture adapted from hyp36rmax (MIT)");
+			KoQuick::wrapped_disabled(panel.t("Multi-device input architecture adapted from hyp36rmax (MIT)"));
 			return;
 		}
 
-		ImGui::Text("%d input device%s detected", int(manager.devices.size()), manager.devices.size() == 1 ? "" : "s");
-		ImGui::TextDisabled("Move a control to verify that OutRun can see it.");
+		ImGui::Text(panel.t("%d input device%s detected"), int(manager.devices.size()), panel.face || manager.devices.size() == 1 ? "" : "s");
+		KoQuick::wrapped_disabled(panel.t("Move a control to verify that OutRun can see it."));
 		ImGui::Spacing();
 
 		for (const auto& device : manager.devices)
@@ -803,21 +1040,21 @@ private:
 			SDL_Joystick* joystick = device.joystick;
 			const char* deviceName = SDL_GetJoystickName(joystick);
 			if (!deviceName || !deviceName[0])
-				deviceName = "Unknown input device";
+				deviceName = panel.t("Unknown input device");
 
 			ImGui::PushID(int(device.instanceId));
 			if (ImGui::TreeNodeEx("##device", ImGuiTreeNodeFlags_DefaultOpen,
-				"%s  [%s]", deviceName, device.isGamepad ? "Gamepad" : "USB device"))
+				"%s  [%s]", deviceName, device.isGamepad ? panel.t("Gamepad") : panel.t("USB device")))
 			{
 				const int axisCount = SDL_GetNumJoystickAxes(joystick);
 				const int buttonCount = SDL_GetNumJoystickButtons(joystick);
 				const int hatCount = SDL_GetNumJoystickHats(joystick);
-				ImGui::TextDisabled("%d axes  |  %d buttons  |  %d hats", axisCount, buttonCount, hatCount);
+				ImGui::TextDisabled(panel.t("%d axes  |  %d buttons  |  %d hats"), axisCount, buttonCount, hatCount);
 
 				for (int axis = 0; axis < axisCount; ++axis)
 				{
 					const float value = SDL_GetJoystickAxis(joystick, axis) / 32768.0f;
-					ImGui::Text("Axis %d", axis + 1);
+					ImGui::Text(panel.t("Axis %d"), axis + 1);
 					ImGui::SameLine();
 					ImGui::ProgressBar((value + 1.0f) * 0.5f, ImVec2(-FLT_MIN, 0),
 						std::format("{:.2f}", value).c_str());
@@ -828,16 +1065,16 @@ private:
 					if (SDL_GetJoystickButton(joystick, button))
 					{
 						if (!anyButton)
-							ImGui::Text("Pressed:");
+							ImGui::Text("%s", panel.t("Pressed:"));
 						ImGui::SameLine();
 						ImGui::Text("%d", button + 1);
 						anyButton = true;
 					}
 				if (!anyButton && buttonCount > 0)
-					ImGui::TextDisabled("Press a button to test it");
+					ImGui::TextDisabled("%s", panel.t("Press a button to test it"));
 
 				for (int hat = 0; hat < hatCount; ++hat)
-					ImGui::Text("Hat %d: 0x%02X", hat + 1, SDL_GetJoystickHat(joystick, hat));
+					ImGui::Text(panel.t("Hat %d: 0x%02X"), hat + 1, SDL_GetJoystickHat(joystick, hat));
 
 				ImGui::TreePop();
 			}
@@ -846,7 +1083,7 @@ private:
 
 		ImGui::Spacing();
 		ImGui::Separator();
-		ImGui::TextDisabled("Multi-device input architecture adapted from hyp36rmax (MIT)");
+		KoQuick::wrapped_disabled(panel.t("Multi-device input architecture adapted from hyp36rmax (MIT)"));
 	}
 
 	// These are tweaks settings rather than bindings, so they go to the tweaks INI
@@ -909,18 +1146,19 @@ private:
 
 	void draw_profiles()
 	{
+		const KoQuick::Scope panel;
 		auto& manager = InputManager::instance;
 		if (!wheelProfilesLoaded)
 			refresh_wheel_profiles();
 
-		ImGui::TextWrapped(
-			"Named wheel profiles store the complete multi-device binding set, so a wheel can stay paired with its pedals, shifter and button box. Steering deadzone, sensitivity bypass and input backend are stored with the profile too.");
-		ImGui::TextDisabled("Loading a profile also updates OutRun2006Tweaks.input.ini, so it remains active after restart.");
+		ImGui::TextWrapped("%s", panel.t("Named wheel profiles store the complete multi-device binding set, so a wheel can stay paired with its pedals, shifter and button box. Steering deadzone, sensitivity bypass and input backend are stored with the profile too."));
+		KoQuick::wrapped_disabled(panel.t("Loading a profile also updates OutRun2006Tweaks.input.ini, so it remains active after restart."));
 		ImGui::Spacing();
 
 		const std::string* selectedProfile = selected_wheel_profile();
-		const char* preview = selectedProfile ? selectedProfile->c_str() : "Select a saved wheel profile";
-		if (ImGui::BeginCombo("Saved wheel profile", preview))
+		const char* preview = selectedProfile ? selectedProfile->c_str() : panel.t("Select a saved wheel profile");
+		KoQuick::fit_value(panel.ui("Saved wheel profile"));
+		if (ImGui::BeginCombo(panel.ui("Saved wheel profile"), preview))
 		{
 			for (size_t i = 0; i < wheelProfiles.size(); ++i)
 			{
@@ -939,17 +1177,18 @@ private:
 			ImGui::EndCombo();
 		}
 
-		if (ImGui::InputText("Profile name", wheelProfileName, sizeof(wheelProfileName)))
+		KoQuick::fit_value(panel.ui("Profile name"));
+		if (ImGui::InputText(panel.ui("Profile name"), wheelProfileName, sizeof(wheelProfileName)))
 			confirmingProfileOverwrite = false;
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Letters, numbers, spaces, '.', '_' and '-' are supported. '.ini' is optional.");
+			ImGui::SetTooltip("%s", panel.t("Letters, numbers, spaces, '.', '_' and '-' are supported. '.ini' is optional."));
 
 		const std::string requestedName = WheelProfileStore::normalize_profile_name(wheelProfileName);
 		const bool profileAlreadyExists =
 			!requestedName.empty() && wheel_profile_exists_cached(requestedName);
 		const char* saveLabel = confirmingProfileOverwrite
-			? "Confirm overwrite##inputProfileSave"
-			: (profileAlreadyExists ? "Overwrite profile##inputProfileSave" : "Save as profile##inputProfileSave");
+			? panel.ui("Confirm overwrite##inputProfileSave")
+			: (profileAlreadyExists ? panel.ui("Overwrite profile##inputProfileSave") : panel.ui("Save as profile##inputProfileSave"));
 		if (ImGui::Button(saveLabel))
 		{
 			std::string error;
@@ -1000,11 +1239,11 @@ private:
 				persistenceStatus = error;
 		}
 
-		ImGui::SameLine();
+		KoQuick::same_line_for((unsavedChanges && confirmingProfileLoad) ? panel.ui("Discard edits & load profile?##inputProfileLoad") : panel.ui("Load selected##inputProfileLoad"));
 		const bool canLoadProfile = selected_wheel_profile() != nullptr;
 		if (!canLoadProfile) ImGui::BeginDisabled();
 		const char* loadLabel = unsavedChanges && confirmingProfileLoad
-			? "Discard edits & load profile?##inputProfileLoad" : "Load selected##inputProfileLoad";
+			? panel.ui("Discard edits & load profile?##inputProfileLoad") : panel.ui("Load selected##inputProfileLoad");
 		if (ImGui::Button(loadLabel))
 		{
 			if (unsavedChanges && !confirmingProfileLoad)
@@ -1043,10 +1282,10 @@ private:
 		}
 		if (!canLoadProfile) ImGui::EndDisabled();
 
-		ImGui::SameLine();
+		KoQuick::same_line_for(confirmingProfileDelete ? panel.ui("Confirm delete##inputProfileDelete") : panel.ui("Delete selected##inputProfileDelete"));
 		if (!canLoadProfile) ImGui::BeginDisabled();
 		const char* deleteLabel = confirmingProfileDelete
-			? "Confirm delete##inputProfileDelete" : "Delete selected##inputProfileDelete";
+			? panel.ui("Confirm delete##inputProfileDelete") : panel.ui("Delete selected##inputProfileDelete");
 		if (ImGui::Button(deleteLabel))
 		{
 			if (!confirmingProfileDelete)
@@ -1070,49 +1309,54 @@ private:
 		}
 		if (!canLoadProfile) ImGui::EndDisabled();
 
-		ImGui::SameLine();
-		if (ImGui::Button("Refresh profile list"))
+		KoQuick::same_line_for(panel.ui("Refresh profile list"));
+		if (ImGui::Button(panel.ui("Refresh profile list")))
 			refresh_wheel_profiles(selected_wheel_profile() ? *selected_wheel_profile() : std::string{});
 
 		ImGui::Spacing();
-		ImGui::TextDisabled("Profile folder: OutRun2006Tweaks.profiles\\Input");
+		KoQuick::wrapped_disabled(panel.t("Profile folder: OutRun2006Tweaks.profiles\\Input"));
 	}
 
 	void draw_options()
 	{
+		const KoQuick::Scope panel;
 		auto& manager = InputManager::instance;
 
-		ImGui::TextUnformatted("Controller compatibility");
-		const char* inputBackends[] = { "Automatic (recommended)", "Raw Input", "DirectInput (wheels)", "XInput" };
-		if (ImGui::Combo("Input backend", Settings::InputBackend.ptr(), inputBackends, IM_ARRAYSIZE(inputBackends)))
+		ImGui::TextUnformatted(panel.t("Controller compatibility"));
+		const char* inputBackends[] = { panel.t("Automatic (recommended)"), "Raw Input", panel.t("DirectInput (wheels)"), "XInput" };
+		KoQuick::fit_value(panel.ui("Input backend"));
+		if (ImGui::Combo(panel.ui("Input backend"), Settings::InputBackend.ptr(), inputBackends, IM_ARRAYSIZE(inputBackends)))
 			setting_changed(Settings::InputBackend);
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Use DirectInput when a wheel is listed but its axes or buttons do not respond.");
-		ImGui::TextDisabled("Restart the game after changing the input backend.");
+			ImGui::SetTooltip("%s", panel.t("Use DirectInput when a wheel is listed but its axes or buttons do not respond."));
+		KoQuick::wrapped_disabled(panel.t("Restart the game after changing the input backend."));
 		ImGui::Spacing();
 		ImGui::Separator();
 		ImGui::Spacing();
 
-		const char* vibrationModes[] = { "Disabled", "Enabled", "Swap L/R", "Merge L/R" };
-		if (ImGui::Combo("Vibration Mode", Settings::VibrationMode.ptr(), vibrationModes, IM_ARRAYSIZE(vibrationModes)))
+		const char* vibrationModes[] = { panel.t("Disabled"), panel.t("Enabled"), panel.t("Swap L/R"), panel.t("Merge L/R") };
+		KoQuick::fit_value(panel.ui("Vibration Mode"));
+		if (ImGui::Combo(panel.ui("Vibration Mode"), Settings::VibrationMode.ptr(), vibrationModes, IM_ARRAYSIZE(vibrationModes)))
 			setting_changed(Settings::VibrationMode);
-		if (ImGui::SliderInt("Vibration Strength", Settings::VibrationStrength.ptr(), 0, 10))
+		KoQuick::fit_value(panel.ui("Vibration Strength"));
+		if (ImGui::SliderInt(panel.ui("Vibration Strength"), Settings::VibrationStrength.ptr(), 0, 10))
 			setting_changed(Settings::VibrationStrength);
-		if (ImGui::Combo("Impulse Vibration", Settings::ImpulseVibrationMode.ptr(), vibrationModes, IM_ARRAYSIZE(vibrationModes)))
+		KoQuick::fit_value(panel.ui("Impulse Vibration"));
+		if (ImGui::Combo(panel.ui("Impulse Vibration"), Settings::ImpulseVibrationMode.ptr(), vibrationModes, IM_ARRAYSIZE(vibrationModes)))
 			setting_changed(Settings::ImpulseVibrationMode);
 
 		int deadzonePercent = int(Settings::SteeringDeadZone * 100.f);
-		if (ImGui::SliderInt("Steering Deadzone", &deadzonePercent, 0, 20, "%d%%"))
+		KoQuick::fit_value(panel.ui("Steering Deadzone"));
+		if (ImGui::SliderInt(panel.ui("Steering Deadzone"), &deadzonePercent, 0, 20, "%d%%"))
 		{
 			Settings::SteeringDeadZone = float(deadzonePercent) / 100.f;
 			setting_changed(Settings::SteeringDeadZone);
 		}
 
-		if (ImGui::Checkbox("Bypass Sensitivity", Settings::BypassGameSensitivity.ptr()))
+		if (ImGui::Checkbox(panel.ui("Bypass Sensitivity"), Settings::BypassGameSensitivity.ptr()))
 			setting_changed(Settings::BypassGameSensitivity);
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Passes steering input to the game directly, allows for more sensitive controls.\n"
-				"Only used when UseNewInput is enabled.");
+			ImGui::SetTooltip("%s", panel.t("Passes steering input to the game directly, allows for more sensitive controls.\nOnly used when UseNewInput is enabled."));
 	}
 
 	void draw_listening_popup()
@@ -1164,15 +1408,16 @@ private:
 			return;
 		}
 
-		ImGui::OpenPopup("Listening for Input");
-		if (ImGui::BeginPopupModal("Listening for Input", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		const KoQuick::Scope quick;
+		ImGui::OpenPopup(quick.ui("Listening for Input"));
+		if (ImGui::BeginPopupModal(quick.ui("Listening for Input"), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
 		{
 			if (quickSetupActive && quickSetupStep < int(std::size(QuickSetupSteps)))
 			{
 				const auto& step = QuickSetupSteps[quickSetupStep];
-				ImGui::TextDisabled("Quick Setup  |  Step %d of %d", quickSetupStep + 1, int(std::size(QuickSetupSteps)));
-				ImGui::SeparatorText(step.title);
-				ImGui::TextWrapped("%s", step.prompt);
+				ImGui::TextDisabled(quick.t("Quick Setup  |  Step %d of %d"), quickSetupStep + 1, int(std::size(QuickSetupSteps)));
+				ImGui::SeparatorText(quick.t(step.title));
+				ImGui::TextWrapped("%s", quick.t(step.prompt));
 				if (!quickSetupCandidate && !quickSetupTimedOut)
 				{
 					const auto remaining = std::chrono::duration<float>(quickSetupCaptureDeadline - std::chrono::steady_clock::now()).count();
@@ -1180,26 +1425,26 @@ private:
 						quickSetupTimedOut = true;
 					else
 					{
-						ImGui::ProgressBar(remaining / 6.f, ImVec2(320.f, 0.f), std::format("{:.1f} seconds", remaining).c_str());
-						ImGui::TextDisabled("Only the first deliberate input will be proposed.");
+						ImGui::ProgressBar(remaining / 6.f, ImVec2(320.f, 0.f), std::format("{:.1f}{}", remaining, quick.t(" seconds")).c_str());
+						ImGui::TextDisabled("%s", quick.t("Only the first deliberate input will be proposed."));
 					}
 				}
 			}
 			else
-				ImGui::Text("Press any input to bind to %s", bindingName.c_str());
+				ImGui::Text(quick.t("Press any input to bind to %s"), quick.t(bindingName.c_str()));
 			ImGui::Spacing();
 			if (quickSetupActive && quickSetupCandidate)
 			{
-				ImGui::SeparatorText("Confirm input");
-				ImGui::Text("Detected: %s", quickSetupCandidate->displayName().c_str());
+				ImGui::SeparatorText(quick.t("Confirm input"));
+				ImGui::Text(quick.t("Detected: %s"), quickSetupCandidate->displayName().c_str());
 				if (const auto* device = manager.deviceForBinding(*quickSetupCandidate))
-					ImGui::TextDisabled("Device: %s", SDL_GetJoystickName(device->joystick));
+					ImGui::TextDisabled(quick.t("Device: %s"), SDL_GetJoystickName(device->joystick));
 				const std::string conflicts = binding_conflicts(*quickSetupCandidate, bindTarget);
 				if (!conflicts.empty())
 					ImGui::TextColored(ImVec4(1.0f, 0.70f, 0.20f, 1.0f),
-						"Also bound to: %s", conflicts.c_str());
-				ImGui::TextWrapped("Confirm this input before Quick Setup moves to the next control.");
-				if (ImGui::Button("Use this input"))
+						quick.t("Also bound to: %s"), quick.actions(conflicts).c_str());
+				ImGui::TextWrapped("%s", quick.t("Confirm this input before Quick Setup moves to the next control."));
+				if (ImGui::Button(quick.ui("Use this input")))
 				{
 					auto& bindings = action_for(bindTarget).bindings();
 					std::erase_if(bindings, [&](const InputBinding& existing)
@@ -1213,7 +1458,7 @@ private:
 					ImGui::CloseCurrentPopup();
 				}
 				ImGui::SameLine();
-				if (ImGui::Button("Try again"))
+				if (ImGui::Button(quick.ui("Try again")))
 				{
 					arm_release_guard(*quickSetupCandidate);
 					quickSetupCandidate.reset();
@@ -1223,32 +1468,32 @@ private:
 			}
 			else if (quickSetupActive && quickSetupTimedOut)
 			{
-				ImGui::TextWrapped("No deliberate input was detected. Retry this control or skip it and keep its existing bindings.");
-				if (ImGui::Button("Try this step again"))
+				ImGui::TextWrapped("%s", quick.t("No deliberate input was detected. Retry this control or skip it and keep its existing bindings."));
+				if (ImGui::Button(quick.ui("Try this step again")))
 				{
 					begin_listening(bindTarget, -1);
 					ImGui::CloseCurrentPopup();
 				}
 				ImGui::SameLine();
-				if (ImGui::Button("Skip this step"))
+				if (ImGui::Button(quick.ui("Skip this step")))
 					skip_quick_setup_step();
 			}
 			else
 			{
-				ImGui::TextDisabled(quickSetupActive ? "Escape to cancel Quick Setup" : "Escape to cancel, Delete to clear");
+				ImGui::TextDisabled("%s", quickSetupActive ? quick.t("Escape to cancel Quick Setup") : quick.t("Escape to cancel, Delete to clear"));
 				if (HandleNewBinding())
 					unsavedChanges = true;
 				if (quickSetupActive && !quickSetupCandidate)
 				{
 					ImGui::SameLine();
-					if (ImGui::Button("Skip this step"))
+					if (ImGui::Button(quick.ui("Skip this step")))
 						skip_quick_setup_step();
 				}
 			}
 
 			if (quickSetupActive && (quickSetupCandidate || quickSetupTimedOut))
 			{
-				ImGui::TextDisabled("Escape to cancel Quick Setup");
+				ImGui::TextDisabled("%s", quick.t("Escape to cancel Quick Setup"));
 				if (ImGui::IsKeyPressed(ImGuiKey_Escape))
 				{
 					restore_quick_setup_backup();
@@ -1283,20 +1528,20 @@ private:
 			: (std::max)(negative, positive) > 4096;
 	}
 
-	void quick_calibration_row(const char* label, const Selection& selection)
+	void quick_calibration_row(const KoQuick::Scope& quick, const char* label, const Selection& selection)
 	{
 		const int index = first_raw_axis_binding(selection);
 		if (index < 0)
 		{
-			ImGui::TextDisabled("%s: platform/gamepad calibration", label);
+			ImGui::TextDisabled(quick.t("%s: platform/gamepad calibration"), quick.t(label));
 			return;
 		}
 		const bool ready = axis_calibrated(selection);
 		ImGui::TextColored(ready ? ImVec4(0.35f, 0.90f, 0.45f, 1.0f) : ImVec4(1.0f, 0.70f, 0.20f, 1.0f),
-			"%s: %s", label, ready ? "calibrated" : "needs calibration");
+			"%s: %s", quick.t(label), ready ? quick.t("calibrated") : quick.t("needs calibration"));
 		ImGui::SameLine();
 		ImGui::PushID(label);
-		if (ImGui::SmallButton(ready ? "Recalibrate" : "Calibrate now"))
+		if (ImGui::SmallButton(ready ? quick.ui("Recalibrate") : quick.ui("Calibrate now")))
 			begin_calibration(selection, index);
 		ImGui::PopID();
 	}
@@ -1305,33 +1550,34 @@ private:
 	{
 		if (!quickSetupComplete)
 			return;
-		ImGui::OpenPopup("Test your driving controls");
-		if (!ImGui::BeginPopupModal("Test your driving controls", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		const KoQuick::Scope quick;
+		ImGui::OpenPopup(quick.ui("Test your driving controls"));
+		if (!ImGui::BeginPopupModal(quick.ui("Test your driving controls"), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
 			return;
 
-		ImGui::TextWrapped("Move the wheel, accelerator and brake. If everything responds correctly, save and drive.");
+		ImGui::TextWrapped("%s", quick.t("Move the wheel, accelerator and brake. If everything responds correctly, save and drive."));
 		ImGui::Spacing();
 		const float steering = action_for({ Vol, int(ADChannel::Steering) }).getState().currentValue;
 		const float accelerator = action_for({ Vol, int(ADChannel::Acceleration) }).getState().currentValue;
 		const float brake = action_for({ Vol, int(ADChannel::Brake) }).getState().currentValue;
-		ImGui::Text("Steering");
+		ImGui::Text("%s", quick.t("Steering"));
 		ImGui::SameLine();
 		ImGui::ProgressBar(std::clamp((steering + 1.0f) * 0.5f, 0.0f, 1.0f), ImVec2(280.0f, 0),
 			std::format("{:.2f}", steering).c_str());
-		ImGui::Text("Accelerator");
+		ImGui::Text("%s", quick.t("Accelerator"));
 		ImGui::SameLine();
 		ImGui::ProgressBar(std::clamp(accelerator, 0.0f, 1.0f), ImVec2(280.0f, 0),
 			std::format("{:.2f}", accelerator).c_str());
-		ImGui::Text("Brake");
+		ImGui::Text("%s", quick.t("Brake"));
 		ImGui::SameLine();
 		ImGui::ProgressBar(std::clamp(brake, 0.0f, 1.0f), ImVec2(280.0f, 0),
 			std::format("{:.2f}", brake).c_str());
 
-		ImGui::SeparatorText("Guided axis calibration");
-		ImGui::TextWrapped("Finish wheel center/end-stops and pedal rest/full-travel here before saving. This keeps calibration inside Quick Setup instead of hiding it in the manual editor.");
-		quick_calibration_row("Steering", { Vol, int(ADChannel::Steering) });
-		quick_calibration_row("Accelerator", { Vol, int(ADChannel::Acceleration) });
-		quick_calibration_row("Brake", { Vol, int(ADChannel::Brake) });
+		ImGui::SeparatorText(quick.t("Guided axis calibration"));
+		ImGui::TextWrapped("%s", quick.t("Finish wheel center/end-stops and pedal rest/full-travel here before saving. This keeps calibration inside Quick Setup instead of hiding it in the manual editor."));
+		quick_calibration_row(quick, "Steering", { Vol, int(ADChannel::Steering) });
+		quick_calibration_row(quick, "Accelerator", { Vol, int(ADChannel::Acceleration) });
+		quick_calibration_row(quick, "Brake", { Vol, int(ADChannel::Brake) });
 		const Selection steeringSelection{ Vol, int(ADChannel::Steering) };
 		const Selection acceleratorSelection{ Vol, int(ADChannel::Acceleration) };
 		const Selection brakeSelection{ Vol, int(ADChannel::Brake) };
@@ -1344,16 +1590,18 @@ private:
 			axis_calibrated(acceleratorSelection) &&
 			axis_calibrated(brakeSelection);
 		const bool readyToSaveAndDrive = coreControlsPresent && guidedCalibrationReady;
+		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + (std::max)(1.f, ImGui::GetIO().DisplaySize.x * 0.90f - 2.f * ImGui::GetStyle().WindowPadding.x));
 		if (!coreControlsPresent)
 			ImGui::TextColored(ImVec4(1.0f, 0.70f, 0.20f, 1.0f),
-				"Steering, accelerator and brake need bindings before Save & Drive.");
+				"%s", quick.t("Steering, accelerator and brake need bindings before Save & Drive."));
 		else if (!guidedCalibrationReady)
 			ImGui::TextColored(ImVec4(1.0f, 0.70f, 0.20f, 1.0f),
-				"Calibrate the raw wheel/pedal axes above before Save & Drive.");
+				"%s", quick.t("Calibrate the raw wheel/pedal axes above before Save & Drive."));
+		ImGui::PopTextWrapPos();
 
 		ImGui::Spacing();
 		if (!readyToSaveAndDrive) ImGui::BeginDisabled();
-		const bool saveAndDrive = ImGui::Button("Save & Drive");
+		const bool saveAndDrive = ImGui::Button(quick.ui("Save & Drive"));
 		if (!readyToSaveAndDrive) ImGui::EndDisabled();
 		if (saveAndDrive)
 		{
@@ -1371,7 +1619,7 @@ private:
 				persistenceStatus = "Could not save bindings. Check folder permissions and OutRun2006Tweaks.log.";
 		}
 		ImGui::SameLine();
-		if (ImGui::Button("Keep & Fine-tune"))
+		if (ImGui::Button(quick.ui("Keep & Fine-tune")))
 		{
 			quickSetupBackup.clear();
 			quickSetupComplete = false;
@@ -1379,20 +1627,20 @@ private:
 			ImGui::CloseCurrentPopup();
 		}
 		ImGui::SameLine();
-		if (ImGui::Button("Start Over"))
+		if (ImGui::Button(quick.ui("Start Over")))
 		{
 			restore_quick_setup_backup();
 			start_quick_setup();
 			ImGui::CloseCurrentPopup();
 		}
 		ImGui::SameLine();
-		if (ImGui::Button("Cancel"))
+		if (ImGui::Button(quick.ui("Cancel")))
 		{
 			restore_quick_setup_backup();
 			ImGui::CloseCurrentPopup();
 		}
 		if (!persistenceStatus.empty())
-			ImGui::TextWrapped("%s", persistenceStatus.c_str());
+			ImGui::TextWrapped("%s", quick.message(persistenceStatus).c_str());
 		ImGui::EndPopup();
 	}
 
@@ -1401,6 +1649,7 @@ public:
 	{
 		if (!Overlay::IsBindingDialogActive)
 			return;
+		const KoQuick::Scope panel;
 
 		auto& manager = InputManager::instance;
 
@@ -1434,16 +1683,19 @@ public:
 			ImGuiWindowFlags_NoResize |
 			ImGuiWindowFlags_NoMove))
 		{
-			ImGui::TextWrapped(
-				"Multi-device input setup. With UseNewInput enabled, steering, pedals, buttons, menu controls and calibration are saved and applied only from Input Bindings.");
-			ImGui::TextDisabled("Force feedback is configured separately in the Force Feedback tab.");
-			ImGui::Separator();
-
-			if (ImGui::Button("Quick Setup"))
-				start_quick_setup();
+			{
+				const KoQuick::Scope quick;
+				ImGui::TextWrapped("%s",
+					quick.t("Multi-device input setup. With UseNewInput enabled, steering, pedals, buttons, menu controls and calibration are saved and applied only from Input Bindings."));
+				ImGui::TextDisabled("%s", quick.t("Force feedback is configured separately in the Force Feedback tab."));
+				ImGui::Separator();
+	
+				if (ImGui::Button(quick.ui("Quick Setup")))
+					start_quick_setup();
+			}
 
 			ImGui::SameLine();
-			if (ImGui::Button(unsavedChanges ? "Save bindings*##save" : "Save bindings##save"))
+			if (ImGui::Button(unsavedChanges ? panel.ui("Save bindings*##save") : panel.ui("Save bindings##save")))
 			{
 				if (manager.saveBindingIni(Module::BindingsIniPath))
 				{
@@ -1458,7 +1710,7 @@ public:
 			ImGui::SameLine();
 
 			const char* loadLabel = unsavedChanges && confirmingLoad
-				? "Discard edits & load?##load" : "Load bindings##load";
+				? panel.ui("Discard edits & load?##load") : panel.ui("Load bindings##load");
 			if (ImGui::Button(loadLabel))
 			{
 				if (unsavedChanges && !confirmingLoad)
@@ -1487,7 +1739,7 @@ public:
 			ImGui::BeginChild("##body", ImVec2(0, -footerHeight));
 			if (ImGui::BeginTabBar("##sections"))
 			{
-				if (ImGui::BeginTabItem("Bindings"))
+				if (ImGui::BeginTabItem(panel.ui("Bindings")))
 				{
 					// The action list is the only part that can outgrow the
 					// dialog, so it is the only part that scrolls.
@@ -1504,19 +1756,19 @@ public:
 					ImGui::EndTabItem();
 				}
 
-				if (ImGui::BeginTabItem("Controllers"))
+				if (ImGui::BeginTabItem(panel.ui("Controllers")))
 				{
 					draw_controllers();
 					ImGui::EndTabItem();
 				}
 
-				if (ImGui::BeginTabItem("Profiles"))
+				if (ImGui::BeginTabItem(panel.ui("Profiles")))
 				{
 					draw_profiles();
 					ImGui::EndTabItem();
 				}
 
-				if (ImGui::BeginTabItem("Options"))
+				if (ImGui::BeginTabItem(panel.ui("Options")))
 				{
 					draw_options();
 					ImGui::EndTabItem();
@@ -1529,13 +1781,13 @@ public:
 			// Kept on its own line whether or not there are changes, so the
 			// buttons below don't shift as it appears.
 			ImGui::TextDisabled("%s", unsavedChanges
-				? "Note: unsaved bindings are active now but will be lost after restart."
+				? panel.t("Note: unsaved bindings are active now but will be lost after restart.")
 				: "");
-			ImGui::TextDisabled("%s", persistenceStatus.c_str());
+			ImGui::TextDisabled("%s", panel.message(persistenceStatus).c_str());
 
 			if (unsavedChanges)
 			{
-				if (ImGui::Button("Save & Return to game"))
+				if (ImGui::Button(panel.ui("Save & Return to game")))
 				{
 					if (manager.saveBindingIni(Module::BindingsIniPath))
 					{
@@ -1548,15 +1800,15 @@ public:
 						persistenceStatus = "Could not save bindings. Check folder permissions and OutRun2006Tweaks.log.";
 				}
 				ImGui::SameLine();
-				if (ImGui::Button("Return to game (not saved)"))
+				if (ImGui::Button(panel.ui("Return to game (not saved)")))
 					dialogOpen = false;
 			}
-			else if (ImGui::Button("Return to game"))
+			else if (ImGui::Button(panel.ui("Return to game")))
 				dialogOpen = false;
 
 			ImGui::SameLine();
 
-			if (ImGui::Button(!confirmingReset ? "Reset to default##clear" : "Are you sure?##clear"))
+			if (ImGui::Button(!confirmingReset ? panel.ui("Reset to default##clear") : panel.ui("Are you sure?##clear")))
 			{
 				if (!confirmingReset)
 				{
