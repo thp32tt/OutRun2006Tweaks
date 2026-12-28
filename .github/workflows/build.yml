@@ -131,6 +131,8 @@ jobs:
             src/hooks_input.cpp
             src/overlay/settings_ui.cpp
             src/overlay/overlay.cpp
+            src/ko_2d_intro.hpp
+            src/ko_2d_calibration.hpp
             src/dllmain.cpp
             OutRun2006Tweaks.ini
             CMakeLists.txt
