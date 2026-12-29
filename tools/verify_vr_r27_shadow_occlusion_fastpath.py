@@ -33,7 +33,11 @@ def verify(text: str) -> None:
     assert indices == sorted(indices)
     # No loss of legacy hook, shader diagnostics, positive stereo World route
     # or the original snapshot override used by the normal fallback.
-    assert fn.count("return legacyR13Draw();") == 3
+    # Three direct exits before sampling; the fourth call is the sole
+    # lower-layer execution inside the captured snapshot fallback.
+    assert fn[:fn.index(capture)].count("return legacyR13Draw();") == 3
+    assert fn[fn.index(capture):].count("return legacyR13Draw();") == 1
+    assert "R13EffectOverrideScope reuse(effect);\n                return legacyR13Draw();" in fn
     assert fn.count("R28RunWithVerifiedWorldEpoch(") == 2
     assert "R46TraceShaderFingerprint(device, effect);" in fn
     assert "R13EffectOverrideScope reuse(effect);" in fn

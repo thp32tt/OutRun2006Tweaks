@@ -22,17 +22,19 @@ def verify(src: str) -> None:
     capture = "const R13EffectSnapshot effect = R13CaptureDrawTimeEffect(device);"
     fast = "if (!traceShaderFingerprint)\\n            {".replace("\\n", "\n")
     traced = "if (traceShaderFingerprint)\\n            {".replace("\\n", "\n")
+    assert "if (!OutRunVR::RuntimeEligibility::IsReady(R26InstallState))\n                return legacyR13Draw();" in fn
     assert guard in fn
     fast_idx = fn.index(fast)
     capture_idx = fn.index(capture)
     traced_idx = fn.index(traced)
     assert fn.index(guard) < fast_idx < capture_idx < traced_idx
     assert fn.count("R28RunWithVerifiedWorldEpoch(") == 2
-    assert fn.count("if (rebound != E_NOTIMPL)") == 2
+    assert fn.count("if (submitted)") == 2
+    assert "if (rebound != E_NOTIMPL)" not in fn
     assert "R28RunWithVerifiedWorldEpoch(" in fn[fast_idx:capture_idx]
-    assert "if (rebound != E_NOTIMPL)" in fn[fast_idx:capture_idx]
+    assert "if (submitted)" in fn[fast_idx:capture_idx]
     assert "R28RunWithVerifiedWorldEpoch(" in fn[traced_idx:]
-    assert "if (rebound != E_NOTIMPL)" in fn[traced_idx:]
+    assert "if (submitted)" in fn[traced_idx:]
     assert fn.index("R46TraceShaderFingerprint(device, effect);") > capture_idx
     assert fn.index("R46TraceShaderFingerprint(device, effect);") < traced_idx
     assert "R13EffectOverrideScope reuse(effect);" in fn
@@ -54,7 +56,7 @@ mutations = (
         "if (traceShaderFingerprint)\\n            {".replace("\\n", "\n")),
     ("if (traceShaderFingerprint)\\n            {".replace("\\n", "\n"),
         "if (!traceShaderFingerprint)\\n            {".replace("\\n", "\n")),
-    ("if (rebound != E_NOTIMPL)", "if (rebound == E_NOTIMPL)"),
+    ("if (submitted)", "if (rebound != E_NOTIMPL)"),
     ("const R13EffectSnapshot effect = R13CaptureDrawTimeEffect(device);",
         "const R13EffectSnapshot effect{};"),
     ("R46TraceShaderFingerprint(device, effect);", "(void)effect;"),

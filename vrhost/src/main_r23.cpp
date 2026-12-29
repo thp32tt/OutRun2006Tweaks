@@ -2711,6 +2711,48 @@ namespace
             c.lastCapturePresentQpc_ - frame.presentQpc <= maxSkewTicks;
     }
 
+    // Used only while a first live menu still has to claim the fixed LOCAL
+    // anchor. Geometry can use a newer HWND; the heading receipt may not use
+    // a future Present or a fresh desktop showing old race/loading pixels.
+    bool R23MenuCenterCaptureMatches(const StereoCompositor& c,
+        const RenderFrameReader& reader,
+        const OutRunVR::SharedRenderFrameState& current) noexcept
+    {
+        using Frame = OutRunVR::SharedRenderFrameState;
+        constexpr auto run = OutRunVR::RenderFrameRunGenerationIndex;
+        const auto ownsMenu = [&](const Frame& f) {
+            return f.clientPid == current.clientPid && f.reserved[run] == current.reserved[run] &&
+                f.state != OutRunVR::StereoSbsActive && f.failureReason != OutRunVR::StereoFailurePresentFailed &&
+                R23TheaterFrameMatchesCapture(c, f);
+        };
+        if (current.presentQpc <= c.lastCapturePresentQpc_) return ownsMenu(current);
+        if (c.lastCapturePresentQpc_ <= 0 || !current.reserved[run]) return false;
+
+        // The game may already have presented the NEXT frame when DXGI
+        // returns. Inspect the four-slot consistent snapshot. Do not skip a
+        // newer race, failed/in-flight or different-owner record in favor of
+        // a more distant menu. Equal-timestamp conflicting records fail closed.
+        std::array<Frame, OutRunVR::RenderFrameRingSize> slots{};
+        std::size_t count = 0;
+        if (!reader.ReadHistory(slots, count)) return false;
+        std::int64_t newest = 0;
+        bool owned = false, sameSnapshot = false;
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            const auto& f = slots[i];
+            if (f.presentQpc == current.presentQpc && f.sequence == current.sequence &&
+                f.clientPid == current.clientPid && f.reserved[run] == current.reserved[run] &&
+                f.presentationMode == current.presentationMode && f.state == current.state &&
+                f.flags == current.flags && f.failureReason == current.failureReason)
+                sameSnapshot = true;
+            if (f.presentQpc <= 0 || f.presentQpc > c.lastCapturePresentQpc_ ||
+                f.presentQpc < newest) continue;
+            owned = (f.presentQpc > newest || owned) && ownsMenu(f);
+            newest = f.presentQpc;
+        }
+        return owned && sameSnapshot;
+    }
+
     bool R23RenderTheater(StereoCompositor& c, XrSpace viewSpace,
         XrSpace localSpace, XrTime displayTime, XrCompositionLayerQuad& quad,
         bool sourceIsSbs,
@@ -5140,15 +5182,20 @@ int main(int argc, char** argv)
                         // provisional plane visible on a torn read, R13's
                         // zero-time reset marker, failed Present or last race
                         // pair. A real mono menu also uses frameId zero.
-                        const bool liveMenu = requestedPresentation == OutRunVR::PresentationTheater &&
+                        const auto generation = ApplicationSpaceGeneration.load(std::memory_order_acquire);
+                        const bool needsClaim = theaterCenter.pending || refreshMenuAnchorAfterLocate ||
+                            theaterCenter.space != localSpace || theaterCenter.generation != generation;
+                        const bool liveMenu = needsClaim && ready && !manual &&
+                            requestedPresentation == OutRunVR::PresentationTheater &&
                             OutRunVrTheaterCenter::IsMenu(clientGameState) &&
                             publishedClientPid == gamePid && gamePid != 0 && capture.available && capture.fresh &&
                             haveMenuMirrorFrame && menuMirrorFrame.clientPid == gamePid &&
                             menuMirrorFrame.presentQpc > 0 &&
                             menuMirrorFrame.failureReason != OutRunVR::StereoFailurePresentFailed &&
-                            menuMirrorFrame.state != OutRunVR::StereoSbsActive;
+                            menuMirrorFrame.state != OutRunVR::StereoSbsActive &&
+                            R23MenuCenterCaptureMatches(compositor, renderFrames, menuMirrorFrame);
                         theaterBlocked = !theaterCenter.Prepare(localSpace,
-                            ApplicationSpaceGeneration.load(std::memory_order_acquire),
+                            generation,
                             refreshMenuAnchorAfterLocate, ready, manual, liveMenu, head.pose);
                         if (!theaterBlocked)
                         {
@@ -5268,8 +5315,9 @@ int main(int argc, char** argv)
                      (viewsResult == XR_SUCCESS && vc == 2 && (vs.viewStateFlags & eyeBits) != eyeBits)))
                 {
                     unseenTheaterProposal = false;
-                    // The current LOCAL remains usable until any future changeTime.
-                    refreshMenuAnchorAfterLocate = true;
+                    // Tracking loss is not a LOCAL basis change: only retry the
+                    // unseen sample. A real space event still sets the refresh flag.
+                    theaterCenter.RetryUnseenSample();
                 }
             }
             if (fieldHost.SkySinkReady())

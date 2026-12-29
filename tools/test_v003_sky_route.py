@@ -466,3 +466,4 @@ if __name__ == '__main__':
         subprocess.run([sys.executable, str(root/"tools/test_v003_sky_nonworld.py")], check=True)
         subprocess.run([sys.executable, str(root/"tools/test_v003_sky_wvp.py")], check=True)
         subprocess.run([sys.executable, str(root/"tools/test_v003_sky_deferred.py")], check=True)
+        subprocess.run([sys.executable, str(root/"tools/test_r26_sky_epoch_guards.py")], check=True)

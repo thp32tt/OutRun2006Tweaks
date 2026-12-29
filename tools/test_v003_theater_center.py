@@ -52,11 +52,25 @@ using namespace OutRunVrTheaterCenter;
 using namespace OutRunVrR26RecenterHardening;
 constexpr int XR_TRUE=1,XR_SESSION_STATE_FOCUSED=5,R45MenuAnchorFlags=3,neededViews=3,
     XR_VIEW_STATE_ORIENTATION_TRACKED_BIT=4,XR_VIEW_STATE_POSITION_TRACKED_BIT=8;
-struct Compositor{XrPosef theaterAnchor_{};bool theaterAnchorValid_=false;};
+struct Compositor{XrPosef theaterAnchor_{};bool theaterAnchorValid_=false;std::int64_t lastCapturePresentQpc_=200;};
+using StereoCompositor=Compositor;
+struct LARGE_INTEGER{std::int64_t QuadPart;};
+bool QueryPerformanceFrequency(LARGE_INTEGER* f){f->QuadPart=1000;return true;}
+#include <array>
+struct RenderFrameReader{
+ using Frame=OutRunVR::SharedRenderFrameState;
+ std::array<Frame,OutRunVR::RenderFrameRingSize> history{};
+ bool stable=true;
+ bool ReadHistory(decltype(history)& dest,std::size_t& count) const {
+   dest=history;count=history.size();return stable;
+ }
+};
+""" + function(H, 'bool R23TheaterFrameMatchesCapture(') + "\n" + (
+    function(H, 'bool R23MenuCenterCaptureMatches(') if 'bool R23MenuCenterCaptureMatches(' in H else '') + r"""
 int main(int argc,char** argv){
  const int mode=std::atoi(argv[1]);
  Latch theaterCenter;
- Compositor compositor;
+ Compositor compositor;RenderFrameReader renderFrames;
  int session=1,localSpace=10,state=5,vc=2,waitResult=0,beginResult=0,viewsResult=0,headResult=0;
  bool running=true,exitRequested=false,refreshMenuAnchorAfterLocate=true,menuProjectionAnchorValid=false;
  unsigned gamePid=123,publishedClientPid=123,clientGameState=4,theaterState=0;
@@ -354,6 +368,75 @@ proof = code[:code.index(' if(mode>=32)')].replace('int main(',support+'int main
 """ + receipt + center + r"""
    }
  };
+ if(mode>=200){
+    // A genuinely fresh desktop is not necessarily the new game's menu.
+    // Same causal QPC window as R23RenderTheater; use the latest causal
+    // completed mono if the renderer already published the next menu frame.
+    const bool expect=mode==200||mode==201||mode==204||mode==211;
+    const auto gen=OutRunVR::RenderFrameRunGenerationIndex;
+    menuMirrorFrame.reserved[gen]=8;
+    compositor.lastCapturePresentQpc_=1000;
+    menuMirrorFrame.presentQpc=mode==200?1000:mode==201?900:mode==202?899:1003;
+    auto& h=renderFrames.history;
+    h[0]=menuMirrorFrame;h[0].presentQpc=990;
+    h[1]=menuMirrorFrame;h[1].presentQpc=995;
+    h[3]=menuMirrorFrame;
+    if(mode==203)h={};
+    if(mode==205)h[1].presentationMode=OutRunVR::PresentationGameplay;
+    if(mode==206)h[1].failureReason=OutRunVR::StereoFailurePresentFailed;
+    if(mode==207)h[1].flags=OutRunVR::RenderFramePresentInFlight;
+    if(mode==208)h[1].reserved[gen]=9;
+    if(mode==209)h[1].clientPid=456;
+    if(mode==210)renderFrames.stable=false;
+    if(mode==211)h[1].failureReason=OutRunVR::StereoFailureMissingLatchedPose;
+    if(mode==212)h[1].state=OutRunVR::StereoSbsActive;
+    if(mode==213){h[0].presentQpc=h[1].presentQpc;h[0].presentationMode=OutRunVR::PresentationGameplay;}
+    if(mode==214)compositor.lastCapturePresentQpc_=0;
+    if(mode==215)h[3]={}; // the ring advanced into another owner epoch
+    show(.2f,true);CHECK(!theaterBlocked&&theaterCandidate==expect);
+    CHECK(theaterCenter.pending!=expect);
+    // Inconclusive provenance never blacks the screen. Only a real fresh
+    // menu may take the first durable anchor, then it cannot head-follow.
+    compositor.lastCapturePresentQpc_=menuMirrorFrame.presentQpc=1010;
+    show(.6f,true);CHECK(!theaterCenter.pending);
+    CHECK(theaterCenter.center.position.x==(expect?.2f:.6f));
+    return 0;
+ }
+ if(mode>=100){
+    // Run the real zero-layer receipt path, not just an isolated Latch.
+    // After a same-LOCAL race return only position may be reacquired.
+    const bool vertical=mode==104||mode==105;
+    const bool changed=mode==102||mode==103||mode==105||mode==106;
+    const float prior=.36f, other=-.72f;
+    const auto yaw=[](float a){return XrQuaternionf{0.f,std::sin(.5f*a),0.f,std::cos(.5f*a)};};
+    head.pose.orientation=yaw(prior);
+    show(.1f,true);CHECK(theaterCenter.accepted&&!theaterCenter.pending);
+    theaterCenter.Enter(true);CHECK(theaterCenter.keepHeading);
+    refreshMenuAnchorAfterLocate=true;menuProjectionAnchorValid=false;
+    if(!vertical){
+       head.pose.orientation=yaw(other);
+       show(.2f,false);CHECK(theaterCandidate&&unseenTheaterProposal);
+       if(mode==101||mode==103)vs.viewStateFlags=3;else head.locationFlags=3;
+       show(.3f,false);CHECK(!unseenTheaterProposal);
+       head.locationFlags=vs.viewStateFlags=15;
+    }
+    if(changed){
+       refreshMenuAnchorAfterLocate=true;menuProjectionAnchorValid=false;
+       if(mode==102||mode==105)++ApplicationSpaceGeneration;
+       if(mode==106)PendingGameRequestId=9,PendingGameTargetGeneration=3;
+    }
+    head.pose.orientation=vertical?XrQuaternionf{-.70710678f,0.f,0.f,.70710678f}:yaw(other);
+    show(.61f,true);
+    if(mode==105){CHECK(theaterBlocked&&!theaterSampled);head.pose.orientation=yaw(other);show(.61f,true);}
+    const float expected=changed?other:prior;
+    CHECK(!theaterBlocked&&theaterSampled&&!theaterCenter.pending);
+    CHECK(std::abs(theaterCenter.center.orientation.y-yaw(expected).y)<1e-5f);
+    CHECK(theaterCenter.center.position.x==.61f&&theaterCenter.center.position.y==head.pose.position.y);
+    const auto fixed=compositor.theaterAnchor_;
+    head.pose.orientation=yaw(-.97f);show(.9f,true);
+    CHECK(!theaterSampled&&compositor.theaterAnchor_.position.x==fixed.position.x);
+    return 0;
+ }
  if(mode>=9){
     // First menu proposed, but zero layers actually sent. Only a confirmed
     // tracking gap may retire that unseen proposal. A cached or R26 fallback
@@ -438,7 +521,8 @@ proof = code[:code.index(' if(mode>=32)')].replace('int main(',support+'int main
  return 0;
 }
 """
-cpp(proof,range(9+12*4))
+cpp(proof,[*range(9+12*4),*range(100,107),*range(200,216)])
+print('PASS: 7 same-LOCAL return-heading/vertical/explicit-center conditions and 16 mono capture provenance conditions')
 print('PASS: theater retry confirmation after fallback, boot, F12, re-wear, reset, log-off and event pressure; 48 first-layer tracking transitions')
 
 # The independent fixture runs against the real presentation-switch code.

@@ -824,16 +824,15 @@ namespace OutRunVRStereo
             QuestNativePairLatch.headPoseSequence=poseSequence;
             float headBytes[16]{};
             std::uint32_t headPoseSequence=0;
-            QuestNativePairLatch.headAvailable=
-                OutRunVRRenderer::GetLatchedHeadInverse(
-                    headBytes,headPoseSequence) &&
-                headPoseSequence==poseSequence;
-            if(!QuestNativePairLatch.headAvailable)
+            if(!OutRunVRRenderer::GetLatchedHeadInverse(
+                    headBytes,headPoseSequence) || headPoseSequence!=poseSequence)
                 return nullptr;
             std::memcpy(&QuestNativePairLatch.headInverse,headBytes,
                         sizeof(QuestNativePairLatch.headInverse));
-            return MatrixFinite(QuestNativePairLatch.headInverse)
-                ? &QuestNativePairLatch.headInverse : nullptr;
+            // All callers in this Present must observe the first decision,
+            // including a failed finite check at the producer boundary.
+            QuestNativePairLatch.headAvailable=MatrixFinite(QuestNativePairLatch.headInverse);
+            return QuestNativePairLatch.headAvailable ? &QuestNativePairLatch.headInverse : nullptr;
         }
 
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)

@@ -22,3 +22,17 @@
 - 일반 모드로만 플레이할 때는 기존 `Start-OutRun.cmd`를 사용하면 이번 하늘 진단 기록은 켜지지 않습니다. 실제 Quest 실기 검증 전입니다.
 
 Engineering checkpoint: `QUEST-V003-COCKPIT-HOTKEYS-20261214`. Native `ChangeView` from 0→2→1→0; transition snapshots remain owned by the game. Read up to two confirmed native edges; do not mutate destination camera memory or input outside this action. Portable fixture checks restore from either non-cockpit view, physical input priority, overlay/focus, ignored pulses, and bounded signed seat trims.
+
+
+## 2026-12-29 candidate: center and sky re-review
+
+`TASK_ID=QUEST-VR-CENTER-SKY-RC-20261229`. This is a general VR release candidate, not a public release or physical headset acceptance. Clean source baseline: `9b53dbe78e98497a32e113bbb5dc5c2a0eee958d`, the prior six-workflow-tested general VR branch; deliberately excludes later Korean localization and AC-only branches.
+
+- Same-LOCAL race return: a failed zero-layer menu receipt followed by a short loss of tracking must retry the unseen sample without losing the last accepted heading. A vertical look supplies the tracked seat position but cannot override that heading. A real LOCAL/generation change or explicit recenter still owns the new direction.
+- Startup/menu acceptance: a fresh DXGI capture must correspond to a causal, completed game-owned mono theater Present in the existing 100 ms QPC envelope. A later game Present can be resolved from the stable four-slot history without skipping a conflicting newer receipt. Inconclusive provenance keeps the provisional plane and retries rather than claiming a new fixed direction.
+- Exact WorldSky: the shader-epoch continuation now honors recording StateBlock, already-drawn pose sequence and head basis guards. After a downstream draw is actually attempted, return its HRESULT exactly once instead of executing another draw merely because it was E_NOTIMPL. Original legacy refusal route, alpha policy and ordinary world/HUD routes remain.
+- Defensive head-basis cache: a failed finite check now stays rejected for that Present instead of returning the same invalid cached matrix on another call; the normal upstream producer already checks finiteness, so this is boundary hardening, not proof of the reported flicker.
+
+Existing 4:3 theater, 0.55 HUD, launcher-selected 2496×2688 eye resolution, OpenXR cadence, SkyGlow OFF, input/FFB, normal 2D and supported executable contract retain their prior settings; the new patch is not proof of physical performance or stereo optics.
+
+Acceptance follows the steps above on the exact paired DLL/host. Compare the first menu, return to menu, re-wear, manual recenter, first countdown, next course transition and GOAL in both eyes. If a report recurs, distinguish sky-only from whole-frame flicker and preserve same-run logs. Keep previous binaries together for rollback.

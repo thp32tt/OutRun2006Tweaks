@@ -95,10 +95,11 @@ namespace OutRunVrTheaterCenter
             const bool propose = pending && liveMenu && !explicitRequest;
             if (!valid || (propose && !proposed))
             {
-                // Looking straight up/down gives no heading. Reuse only a
-                // valid same-LOCAL plane and retry the live claim later.
-                if (!LevelHeading(head)) return valid;
+                // On a same-LOCAL return the accepted heading, not the
+                // current gaze, owns yaw. Looking straight up/down cannot
+                // supply a *new* heading, but still supplies a tracked seat.
                 if (keepHeading) head.orientation = center.orientation;
+                else if (!LevelHeading(head)) return valid;
                 space = local;
                 generation = gen;
                 center = head;
@@ -108,6 +109,14 @@ namespace OutRunVrTheaterCenter
             if (explicitRequest) pending = false; // never override a completed F10
             candidate = propose;
             return true;
+        }
+
+        // Only a confirmed zero-layer proposal is eligible here. Keep the
+        // same-LOCAL heading and any provisional plane while waiting for
+        // fresh pixels; a real recenter/generation change still wins in Prepare.
+        void RetryUnseenSample() noexcept
+        {
+            if (pending && proposed) proposed = false;
         }
 
         template<class Compositor>

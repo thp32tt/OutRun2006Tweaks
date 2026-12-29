@@ -560,6 +560,13 @@ namespace OutRunVRStereo
             if (OutRunVR::GameSemantic::CapturePhysicalDrawCommand().scope ==
                 OutRunVR::GameSemantic::RenderScope::WorldSky)
             {
+                // A shader rebind must not relax the same-epoch sky route:
+                // R7 needs the same Present's rotation basis, and a recording
+                // StateBlock must not admit a synthetic shader epoch.
+                if (OutRunVR::State::StateBlockTracker::Recording() ||
+                    (FrameStereoPoseSequence && FrameStereoPoseSequence != poseSequence) ||
+                    !GetQuestHeadInverseForPresent(poseSequence))
+                    return false;
                 IDirect3DVertexShader9* bound = nullptr;
                 const HRESULT hr = device->GetVertexShader(&bound);
                 const bool live = !FAILED(hr) && bound &&
@@ -579,8 +586,9 @@ namespace OutRunVRStereo
 
         template <typename R9Draw>
         HRESULT R28RunWithVerifiedWorldEpoch(IDirect3DDevice9* device,
-            R9Draw&& r9Draw)
+            R9Draw&& r9Draw, bool& submitted)
         {
+            submitted = false;
             // R51: restore the runtime-proven R28 shader-epoch world continuation,
             // but never let it steal queue HUD. SCREEN_OVERLAY_2D and SCREEN_HUD
             // stay exclusively owned by R30. An exact WORLD_BILLBOARD is allowed
@@ -611,6 +619,9 @@ namespace OutRunVRStereo
                 VertexShaderSerial.exchange(
                     verifiedShaderSerial, std::memory_order_acq_rel);
 
+            // E_NOTIMPL is also a possible result from a downstream device or
+            // wrapper. It is only a decline when this callback was never called.
+            submitted = true;
             const HRESULT hr = r9Draw();
 
             // A D3D draw should not change the bound vertex shader. Restore only
@@ -816,9 +827,10 @@ namespace OutRunVRStereo
 
             if (!traceShaderFingerprint)
             {
+                bool submitted = false;
                 const HRESULT rebound = R28RunWithVerifiedWorldEpoch(
-                    device, std::forward<R9Draw>(r9Draw));
-                if (rebound != E_NOTIMPL)
+                    device, std::forward<R9Draw>(r9Draw), submitted);
+                if (submitted)
                     return rebound;
             }
 
@@ -835,9 +847,10 @@ namespace OutRunVRStereo
             // Run R28 here only in that opt-in diagnostic mode.
             if (traceShaderFingerprint)
             {
+                bool submitted = false;
                 const HRESULT rebound = R28RunWithVerifiedWorldEpoch(
-                    device, std::forward<R9Draw>(r9Draw));
-                if (rebound != E_NOTIMPL)
+                    device, std::forward<R9Draw>(r9Draw), submitted);
+                if (submitted)
                     return rebound;
             }
 
