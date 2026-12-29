@@ -90,12 +90,14 @@ struct AcMonoRaster final {
         // failure before the first DIP is not a partial raster. Dirty state
         // continues to quarantine independently, even with zero DIPs.
         partial=MonoPartial(ok,dipCalls);
-        if(!ok||result.skipped||result.optionalMaps){
+        if(!ok||result.skipped||result.optionalMaps||result.monoGeometry.corrected){
             const bool dipError=FAILED(dipHr);
-            OutRunVR::AcDebug::MonoDraw(ok?"DRAWN_DEGRADED":result.stage,result.restoreStage,
+            const auto* status=!ok?result.stage:result.skipped||result.optionalMaps?"DRAWN_DEGRADED":"DRAWN_GEOMETRY_RESTORED";
+            OutRunVR::AcDebug::MonoDraw(status,result.restoreStage,
                 dipError?"DrawIndexedPrimitive":result.api,dipError?dipHr:result.apiHr,
                 result.mesh,result.material,dipCalls,dipOk,result.receipt.expectedMeshes,
-                result.skipped,result.firstSkipped,result.optionalMaps,rasterStage,result.restoreBank,groups.model);
+                result.skipped,result.firstSkipped,result.optionalMaps,rasterStage,result.restoreBank,groups.model,
+                result.monoGeometry.stage,result.monoGeometry.delta,result.monoGeometry.foreign);
         }
         // A clean-state partial draw has already revoked this frame's seed.
         // Requiring Current() here would silently reduce the device quarantine

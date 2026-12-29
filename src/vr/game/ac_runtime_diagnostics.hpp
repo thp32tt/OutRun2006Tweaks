@@ -185,10 +185,11 @@ inline void Load(const char* status,const char* detail) noexcept {
 // Numeric mesh/material indexes only; no files, addresses or asset content.
 inline void MonoDraw(const char* stage,const char* restoration,const char* api,long hr,
     int mesh,int material,unsigned actualCalls,unsigned successful,unsigned planned,unsigned skipped,
-    int firstSkipped,unsigned optionalMaps,const char* rasterStage,const char* bank,int id) noexcept {
+    int firstSkipped,unsigned optionalMaps,const char* rasterStage,const char* bank,int id,
+    const char* geo,unsigned delta,unsigned foreign) noexcept {
     Detail::Event(Detail::MonoDrawLog,"mono_draw",stage,restoration,"KN5",id,0,
-        " api=%s hrKnown=%u hr=0x%08X mesh=%d material=%d dipCalls=%u dipOK=%u planned=%u skipped=%u firstSkip=%d optionalMaps=%u edge=%s restoreBank=%s",
-        api?api:"NONE",api?1u:0u,static_cast<unsigned>(hr),mesh,material,actualCalls,successful,
+        " geo=%s delta=%u foreign=%u api=%s hrKnown=%u hr=0x%08X mesh=%d material=%d dipCalls=%u dipOK=%u planned=%u skipped=%u firstSkip=%d optionalMaps=%u edge=%s restoreBank=%s",
+        geo?geo:"NONE",delta,foreign,api?api:"NONE",api?1u:0u,static_cast<unsigned>(hr),mesh,material,actualCalls,successful,
         planned,skipped,firstSkipped,optionalMaps,rasterStage,bank?bank:"NONE");
 }
 // CPU intake only, not a claim that the GPU presented this skin.

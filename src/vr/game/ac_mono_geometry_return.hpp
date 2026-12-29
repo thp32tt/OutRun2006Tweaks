@@ -1,0 +1,44 @@
+#pragma once
+#include "external_car_texture_alias.hpp"
+
+namespace OutRunVR::DinoSidecar {
+// Eligible only *after* a complete, owned desktop KN5 raster and successful Apply.
+// Never accept an unknown third binding or a synthetic/unchecked saved identity.
+// Exact here describes this ONE bank, not an all-state commit: caller must still
+// run the unmodified retained whole-device joint readbacks before AND after release.
+template<class VB,class IB,class Current,class Stream,class Index,class Freq,class Write,class Report>
+ExternalTextureRestoreResult ReturnMonoGeometry(const ExternalGeometryIdentity<VB,IB>& stock,
+    const ExternalGeometryIdentity<VB,IB>& last,Current current,Stream stream,Index index,
+    Freq freq,Write write,Report& info) noexcept {
+    using R=ExternalTextureRestoreResult;
+    info={};
+    if(!last.vertex||!last.index||!current()){info.stage="NO_OWNER";return R::Dirty;}
+    ExternalGeometryRead<VB,IB> snap;
+    if(!snap.Capture(current,stream,index,freq)){info.stage="PROBE_FAILED";return R::Dirty;}
+    const auto observed=snap.value;
+    const auto classify=[&](unsigned bit,auto actual,auto expected,auto ours){
+        if(actual!=expected){info.delta|=bit;if(actual!=ours)info.foreign|=bit;}
+    };
+    classify(1,observed.vertex,stock.vertex,last.vertex);
+    classify(2,observed.index,stock.index,last.index);
+    classify(4,observed.offset,stock.offset,last.offset);
+    classify(8,observed.stride,stock.stride,last.stride);
+    classify(16,observed.freq0,stock.freq0,last.freq0);
+    classify(32,observed.freq1,stock.freq1,last.freq1);
+    snap.Release(); // stock/mesh resources remain independently retained by their owners
+    if(!current()){info.stage="OWNER_LOST";return R::Dirty;}
+    if(info.foreign){info.stage="FOREIGN";return R::Dirty;}
+    if(!info.delta){info.stage="EXACT";return R::Exact;}
+    // The probe's Release may re-enter. Before writing, the observed physical
+    // state still has to belong to this exact transaction. Setters are guarded
+    // separately in production, so a reset cannot make us write the next owner.
+    if(!VerifyExternalGeometry(observed,current,stream,index,freq)){
+        info.stage="PROBE_CHANGED";return R::Dirty;
+    }
+    if(!current()||!write(stock)||!current()){info.stage="REBIND_FAILED";return R::Dirty;}
+    if(!VerifyExternalGeometry(stock,current,stream,index,freq)){
+        info.stage="READBACK_FAILED";return R::Dirty;
+    }
+    info.corrected=true;info.stage="REBIND_VERIFIED";return R::Exact;
+}
+} // namespace OutRunVR::DinoSidecar

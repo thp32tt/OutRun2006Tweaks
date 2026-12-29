@@ -27,6 +27,7 @@
 #include "external_car_kn5_skin.hpp"
 #include "external_car_dds_upload.hpp"
 #include "external_car_texture_alias.hpp"
+#include "ac_mono_geometry_return.hpp"
 #include "external_car_pbr_constants.hpp"
 #include "external_car_mesh_upload.hpp"
 #include "external_car_normal_repair.hpp"
@@ -171,6 +172,14 @@ struct ExternalVehicleStageInput {
     // Immutable resource identities captured before native PMT omission.
     std::uint64_t bodyGeneration=0,dashboardGeneration=0;
 };
+// Bit positions encode fields, never addresses or filenames:
+// 1 VB, 2 IB, 4 offset, 8 stride, 16 frequency 0, 32 frequency 1.
+struct MonoGeometryReturn {
+    const char* stage="NOT_OFFERED";
+    unsigned delta=0,foreign=0;
+    bool corrected=false;
+};
+
 struct GpuDrawResult final {
     HRESULT hr=E_FAIL;
     MeshDrawReceipt receipt{};
@@ -183,6 +192,7 @@ struct GpuDrawResult final {
     int firstSkipped=-1;
     const char* restoreStage="NOT_STARTED";
     const char* restoreBank=nullptr;
+    MonoGeometryReturn monoGeometry{};
     bool isolatedEyeComplete=false; // never a live per-mesh stereo receipt
 };
 class GpuOwner final {
@@ -1431,6 +1441,8 @@ public:
         auto releaseStockCaptures=[&]() noexcept {
             stockGeometry.ReleaseCapture();stockTextures.ReleaseCapture();stockPipeline.ReleaseCapture();
         };
+        Geometry expectedGeometry{}; // last mesh physically verified before a raw DIP
+        bool offerMonoGeometry=false;
         auto restoreWholeStockState=[&]() noexcept {
             // Keep all original refs until the joint readback. A shader or
             // constant repair can otherwise change a released VB/texture,
@@ -1447,7 +1459,26 @@ public:
                 return exact;
             };
             return FinishExternalStockStateRetained(restorable,
-                [&](){return auditRestore("GEOMETRY",stockGeometry.Recover(restorable,readStream,readIndex,readFreq,writeStockGeometry));},
+                [&](){
+                    if(offerMonoGeometry){
+                        offerMonoGeometry=false; // never approve a corrective sweep after a failed joint witness
+                        auto owner=[&](){return current()&&restorable()&&writerCurrent();};
+                        const auto bank=ReturnMonoGeometry(geometry,expectedGeometry,owner,readStream,readIndex,readFreq,
+                            [&](const Geometry& g){return RestoreExternalBindings(owner,
+                                [&](){return SUCCEEDED(recordApi("SetStreamSource",device->SetStreamSource(0,g.vertex,g.offset,g.stride)));},
+                                [&](){return SUCCEEDED(recordApi("SetIndices",device->SetIndices(g.index)));},
+                                [&](){return SUCCEEDED(recordApi("SetStreamSourceFreq",device->SetStreamSourceFreq(0,g.freq0)));},
+                                [&](){return SUCCEEDED(recordApi("SetStreamSourceFreq",device->SetStreamSourceFreq(1,g.freq1)));});},
+                            result.monoGeometry);
+                        if(bank!=ExternalTextureRestoreResult::Exact){
+                            // Recover old values as before if the original generation still owns them,
+                            // without interpreting an unknown/failed transaction as a clean frame.
+                            (void)stockGeometry.Recover(restorable,readStream,readIndex,readFreq,writeStockGeometry);
+                        }
+                        return auditRestore("GEOMETRY",bank);
+                    }
+                    return auditRestore("GEOMETRY",stockGeometry.Recover(restorable,readStream,readIndex,readFreq,writeStockGeometry));
+                },
                 [&](){return auditRestore("TEXTURES",stockTextures.Recover(restorable,readStockTexture,writeStockTexture));},
                 [&](){
                     const auto pipelineResult=auditRestore("PIPELINE",stockPipeline.Recover(restorable,device));
@@ -1755,7 +1786,6 @@ public:
         // The renderer invokes this after its native-current callbacks, not
         // at material setup time. Only the local GPU generation is queried
         // here: no recursive native validation between sampler readbacks.
-        Geometry expectedGeometry{};
         auto verifyMaterial=[&]() noexcept {
             if(!owned()||!writerCurrent())return false;
             return PipelineWitness::VerifyIdentity(meshPipeline.value,owned,device)&&
@@ -1996,6 +2026,10 @@ public:
             // Repair only while the original owner is restorable. A repaired
             // sampler does not certify the other StateBlock state, so any
             // observed mismatch still poisons the old candidate/frame.
+            offerMonoGeometry=shaderMono&&bodyParts&&!between&&!glassRun&&SUCCEEDED(restore)&&SUCCEEDED(hr)&&
+                !result.api&&!result.fatalDevice&&!interleaveDirty&&!interleaveFailed&&
+                result.receipt.expectedMeshes!=0&&result.receipt.attemptedMeshes==result.receipt.expectedMeshes&&
+                result.receipt.submittedMeshes==result.receipt.expectedMeshes&&current()&&verifyStockWvp();
             const bool jointRestore=restoreWholeStockState();
             // The native admission callback is also reentrant. Invoke it
             // before the final physical witness, not after declaring clean.

@@ -45,7 +45,7 @@ struct IDirect3DDevice9{
 };
 namespace OutRunVR::AcDebug {
 inline unsigned logs=0;inline long code=0;
-inline void MonoDraw(const char*,const char*,const char*,long h,int,int,unsigned,unsigned,unsigned,unsigned,int,unsigned,const char*,const char*,int){
+inline void MonoDraw(const char*,const char*,const char*,long h,int,int,unsigned,unsigned,unsigned,unsigned,int,unsigned,const char*,const char*,int,const char*,unsigned,unsigned){
  ++logs;code=h;
 }}
 namespace OutRunVR::DinoSidecar {
@@ -70,6 +70,7 @@ struct Owner{
  unsigned CandidateResourceGeneration(IDirect3DDevice9*,FerrariModelSlot,int){return gen;}
  void QuarantineUnsafeFrame(IDirect3DDevice9* device,const char* reason){assert(!std::strcmp(reason,(fault||device->outcome==lost)?"GPU_DEVICE_ERROR":dirty?"GPU_STATE_UNVERIFIED":"GPU_PARTIAL_SUBMISSION"));++quarantines;}
  struct R{bool fatalDevice=false;bool isolatedEyeComplete=false;struct {bool stateRestored=false,stateMayBeDirty=false,possiblySubmitted=false;unsigned expectedMeshes=2;} receipt;
+ struct {const char* stage="EXACT";unsigned delta=0,foreign=0;bool corrected=false;} monoGeometry;
  const char *stage="SUBMIT",*restoreStage="MOCK",*api=nullptr,*restoreBank=nullptr;long apiHr=0;
  int mesh=0,material=0,firstSkipped=-1;unsigned skipped=0,optionalMaps=0;};
  R DrawNativeScene(IDirect3DDevice9*,D3DMATRIX,D3DMATRIX,D3DMATRIX,DashboardTelemetry,int,unsigned,int,int,IsolatedEyeRaster* raster){
