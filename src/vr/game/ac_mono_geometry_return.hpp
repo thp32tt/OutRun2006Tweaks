@@ -2,14 +2,15 @@
 #include "external_car_texture_alias.hpp"
 
 namespace OutRunVR::DinoSidecar {
-// Eligible only *after* a complete, owned desktop KN5 raster and successful Apply.
+// Eligible only *after* a complete, owned KN5 raster and successful Apply.
 // Never accept an unknown third binding or a synthetic/unchecked saved identity.
 // Exact here describes this ONE bank, not an all-state commit: caller must still
 // run the unmodified retained whole-device joint readbacks before AND after release.
 template<class VB,class IB,class Current,class Stream,class Index,class Freq,class Write,class Report>
 ExternalTextureRestoreResult ReturnMonoGeometry(const ExternalGeometryIdentity<VB,IB>& stock,
     const ExternalGeometryIdentity<VB,IB>& last,Current current,Stream stream,Index index,
-    Freq freq,Write write,Report& info,ExternalGeometryIdentity<VB,IB>* verified=nullptr) noexcept {
+    Freq freq,Write write,Report& info,ExternalGeometryIdentity<VB,IB>* verified=nullptr,
+    bool privateNullStrideOnly=false) noexcept {
     using R=ExternalTextureRestoreResult;
     info={};
     if(verified)*verified=stock;
@@ -32,6 +33,11 @@ ExternalTextureRestoreResult ReturnMonoGeometry(const ExternalGeometryIdentity<V
     if(!current()){info.stage="OWNER_LOST";return R::Dirty;}
     if(info.foreign){info.stage="FOREIGN";return R::Dirty;}
     if(!info.delta){info.stage="EXACT";return R::Exact;}
+    // The private stereo exception is intentionally narrower than desktop:
+    // no other known setter repair and no bound buffer ever earns success.
+    if(privateNullStrideOnly&&(stock.vertex||observed.vertex||info.delta!=8u)){
+        info.stage="PRIVATE_OTHER_STATE";return R::Dirty;
+    }
     // The probe's Release may re-enter. Before writing, the observed physical
     // state still has to belong to this exact transaction. Setters are guarded
     // separately in production, so a reset cannot make us write the next owner.
@@ -55,7 +61,7 @@ ExternalTextureRestoreResult ReturnMonoGeometry(const ExternalGeometryIdentity<V
     // unbinds the VB. A NULL buffer reads no vertices, and the next nonnull
     // SetStreamSource supplies its own stride. Never bind a temporary buffer,
     // accept an unknown stride, relax an active VB, or forgive other fields.
-    // This exact observed drift is allowed only for an owned complete mono
+    // This exact observed drift is allowed only for an owned complete
     // body draw whose original and returned VB are both NULL and whose
     // entire transaction verifies this separately witnessed return target.
     if(verified&&!stock.vertex&&!returned.vertex&&info.delta==8u&&!info.foreign&&

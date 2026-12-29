@@ -113,6 +113,9 @@ releases=[
     ('9a93d9e39154e26169918e185f24b7edbe5bc4e5',
      'a710cf673f3da0de192e0907c749a939d3f20eb122c1a9707cda14a5f9b403a3',
      'f55252148cf0d8a0dd9e4942e9ff8b81dae67c331b88c9be429b577de676a07b','receipt-9a93d9e'),
+    ('a0576280a5e3f9ea308daa846d5fe41b1766efb0',
+     '157986a6ae4ddf6ddf959a41da887beef027501dceeee1dbc2ddfb89e545471a',
+     '59ef202c42db0c60fc586835f514889e3f27aa7b733894ab6df39d312509d2c6','receipt-a057628'),
 ]
 module=ast.parse((here/'build.py').read_text(encoding='utf-8'))
 history=ast.literal_eval(next(n.value for n in module.body if isinstance(n,ast.Assign)
@@ -315,10 +318,10 @@ class Child {
                 run('--restore',bad=True)
                 unchanged(live,meta)
     print('MANAGER_SAME_SHA_CROSS_BUILD_REJECT_PASS',flush=True)
-    # Verify the last two shipped pairs against their own receipts and reject
+    # Verify the shipped pairs against their own receipts and reject
     # adjacent releases mixed in either direction. Keep original 377 checks.
     by_sha={sha[:7]:(sha,pair) for sha,pair,_ in variants}
-    for current_tag,previous_tag in (('3774535','690568e'),('9a93d9e','3774535')):
+    for current_tag,previous_tag in (('3774535','690568e'),('9a93d9e','3774535'),('a057628','9a93d9e')):
         actual_sha,actual_pair=by_sha[current_tag]
         prev_sha,prev_pair=by_sha[previous_tag]
         for live,meta in (

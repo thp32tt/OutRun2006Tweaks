@@ -142,6 +142,7 @@ struct IsolatedEyeRaster {
     using MaterialCheck=bool(*)(void*) noexcept;
     HRESULT (*draw)(void*,UINT,UINT,void*,MaterialCheck) noexcept=nullptr;
     bool desktop=false; // Only the separately validated mono main-target transaction.
+    unsigned privateAcEye=2u; // 0/1: explicitly admitted R7 ordered managed body; 2: never
     bool Current() const noexcept {return current&&restoreCurrent&&draw&&current(context);}
     bool Restorable() const noexcept {return restoreCurrent&&restoreCurrent(context);}
 };
@@ -1443,7 +1444,7 @@ public:
             stockGeometry.ReleaseCapture();stockTextures.ReleaseCapture();stockPipeline.ReleaseCapture();
         };
         Geometry expectedGeometry{}; // last mesh physically verified before a raw DIP
-        bool offerMonoGeometry=false;
+        bool offerMonoGeometry=false,offerStereoNullStride=false;
         auto restoreWholeStockState=[&]() noexcept {
             // Keep all original refs until the joint readback. A shader or
             // constant repair can otherwise change a released VB/texture,
@@ -1462,8 +1463,9 @@ public:
             };
             return FinishExternalStockStateRetained(restorable,
                 [&](){
-                    if(offerMonoGeometry){
-                        offerMonoGeometry=false; // never approve a corrective sweep after a failed joint witness
+                    if(offerMonoGeometry||offerStereoNullStride){
+                        const bool privateNullStrideOnly=offerStereoNullStride;
+                        offerMonoGeometry=offerStereoNullStride=false; // never approve a corrective sweep after a failed joint witness
                         auto owner=[&](){return current()&&restorable()&&writerCurrent();};
                         const auto bank=ReturnMonoGeometry(geometry,expectedGeometry,owner,readStream,readIndex,readFreq,
                             [&](const Geometry& g){return RestoreExternalBindings(owner,
@@ -1471,7 +1473,7 @@ public:
                                 [&](){return SUCCEEDED(recordApi("SetIndices",device->SetIndices(g.index)));},
                                 [&](){return SUCCEEDED(recordApi("SetStreamSourceFreq",device->SetStreamSourceFreq(0,g.freq0)));},
                                 [&](){return SUCCEEDED(recordApi("SetStreamSourceFreq",device->SetStreamSourceFreq(1,g.freq1)));});},
-                            result.monoGeometry,&verifiedGeometry);
+                            result.monoGeometry,&verifiedGeometry,privateNullStrideOnly);
                         if(bank!=ExternalTextureRestoreResult::Exact){
                             // Recover old values as before if the original generation still owns them,
                             // without interpreting an unknown/failed transaction as a clean frame.
@@ -2031,6 +2033,20 @@ public:
             offerMonoGeometry=shaderMono&&bodyParts&&!between&&!glassRun&&SUCCEEDED(restore)&&SUCCEEDED(hr)&&
                 !result.api&&!result.fatalDevice&&!interleaveDirty&&!interleaveFailed&&
                 result.receipt.expectedMeshes!=0&&result.receipt.attemptedMeshes==result.receipt.expectedMeshes&&
+                result.receipt.submittedMeshes==result.receipt.expectedMeshes&&current()&&verifyStockWvp();
+            // The managed R7 ordered AC transaction owns a private eye, and
+            // must complete opaque and glass for BOTH eyes before publication.
+            // Only a fully submitted shader KN5 body phase with an originally
+            // unbound stream may certify the same dormant stride semantics as
+            // the confirmed desktop path. Keep active VB, other geometry
+            // fields, all witnesses and the pair/outer graph gates strict.
+            offerStereoNullStride=!mono&&isolated->privateAcEye<2u&&
+                kn5Body_&&cpu_.acVisual&&pbrReady_&&role_==SidecarRole::Vehicle&&expectedPose!=0&&
+                (phase==IsolatedMeshPass::OpaqueOnly||phase==IsolatedMeshPass::GlassOnly)&&
+                !between&&!glassRun&&!stockGeometry.Identity().vertex&&
+                SUCCEEDED(restore)&&SUCCEEDED(hr)&&!result.api&&!result.fatalDevice&&
+                !interleaveDirty&&!interleaveFailed&&result.receipt.expectedMeshes!=0&&
+                result.receipt.attemptedMeshes==result.receipt.expectedMeshes&&
                 result.receipt.submittedMeshes==result.receipt.expectedMeshes&&current()&&verifyStockWvp();
             const bool jointRestore=restoreWholeStockState();
             // The native admission callback is also reentrant. Invoke it

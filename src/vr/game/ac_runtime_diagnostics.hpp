@@ -24,7 +24,7 @@ inline bool Enabled() noexcept {
     return enabled;
 }
 
-enum Channel : unsigned {ViewLog,LoadLog,ResultLog,FallbackLog,PairLog,DeviceLog,IdentityLog,ImageLog,GearLog,MonoDrawLog,Count};
+enum Channel : unsigned {ViewLog,LoadLog,ResultLog,FallbackLog,PairLog,DeviceLog,IdentityLog,ImageLog,GearLog,MonoDrawLog,StereoDrawLog,StereoStageLog,Count};
 inline std::atomic_flag busy=ATOMIC_FLAG_INIT;
 struct Guard {
     bool held=!busy.test_and_set(std::memory_order_acquire);
@@ -192,6 +192,23 @@ inline void MonoDraw(const char* stage,const char* restoration,const char* api,l
         " geo=%s delta=%u foreign=%u nullVB=%u/%u stride=%u/%u/%u/%u api=%s hrKnown=%u hr=0x%08X mesh=%d material=%d dipCalls=%u dipOK=%u planned=%u skipped=%u firstSkip=%d optionalMaps=%u edge=%s restoreBank=%s",
         geo?geo:"NONE",delta,foreign,stockNull,returnedNull,stockStride,observedStride,returnedStride,lastStride,api?api:"NONE",api?1u:0u,static_cast<unsigned>(hr),mesh,material,actualCalls,successful,
         planned,skipped,firstSkipped,optionalMaps,rasterStage,bank?bank:"NONE");
+}
+// Private stage diagnostics: numeric phase/eye/mesh and witnessed state,
+// never resource addresses, model data, or native files.
+inline void StereoDraw(unsigned eye,unsigned phase,int id,const char* status,const char* restoration,
+    const char* stage,const char* bank,const char* api,long hr,const char* geo,
+    unsigned delta,unsigned foreign,unsigned stockNull,unsigned returnedNull,unsigned stockStride,
+    unsigned observedStride,unsigned returnedStride,unsigned lastStride,
+    unsigned attempted,unsigned submitted,unsigned planned) noexcept {
+    Detail::Event(Detail::StereoDrawLog,"vr_draw",status,restoration,"KN5",id,int(eye*4u+phase),
+        " eye=%u phase=%u stage=%s restoreBank=%s geo=%s delta=%u foreign=%u nullVB=%u/%u stride=%u/%u/%u/%u api=%s hrKnown=%u hr=0x%08X dipCalls=%u dipOK=%u planned=%u",
+        eye,phase,stage,bank?bank:"NONE",geo?geo:"NONE",delta,foreign,stockNull,returnedNull,
+        stockStride,observedStride,returnedStride,lastStride,api?api:"NONE",api?1u:0u,static_cast<unsigned>(hr),
+        attempted,submitted,planned);
+}
+inline void StereoStage(unsigned eye,unsigned phase,int id,const char* status) noexcept {
+    Detail::Event(Detail::StereoStageLog,"vr_stage",status,"PRIVATE","KN5",id,int(eye*4u+phase),
+        " eye=%u phase=%u",eye,phase);
 }
 // CPU intake only, not a claim that the GPU presented this skin.
 inline void Images(bool requested,unsigned total,unsigned hits,unsigned png) noexcept {

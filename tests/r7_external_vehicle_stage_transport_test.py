@@ -152,6 +152,7 @@ stub=r'''
 #include "src/vr/game/external_car_native_stock_replay.hpp"
 #include "src/vr/game/external_car_eye_transform_proof.hpp"
 #include "src/vr/game/external_car_draw_order.hpp"
+namespace OutRunVR::AcDebug {template<class... A>void StereoStage(A...){} template<class... A>void StereoDraw(A...){}}
 using HRESULT=int;using UINT=unsigned;using DWORD=unsigned;using D3DCOLOR=DWORD;
 constexpr HRESULT S_OK=0,S_FALSE=1,E_FAIL=-1,D3DERR_NOTFOUND=-2,D3DERR_INVALIDCALL=-3,E_NOTIMPL=-4,E_INVALIDARG=-5;
 constexpr int D3DPT_TRIANGLELIST=4,D3DISSUE_END=1;
@@ -615,7 +616,7 @@ namespace OutRunVR::QuestCockpitV2 {
 namespace OutRunVR::DinoSidecar {
     enum class FerrariModelSlot : unsigned char {F50,GenericId};
     struct DashboardTelemetry {float speedKph=0.f,rpm=0.f;std::uint32_t gear=0;bool valid=false;};
-    struct MeshDrawReceipt {bool stateMayBeDirty=false;};
+    struct MeshDrawReceipt {bool stateMayBeDirty=false;unsigned attemptedMeshes=0,submittedMeshes=0,expectedMeshes=0;};
     bool RuntimeExternalCarAtomicStageReady(){return allowPublication;}
 '''
 gpu_stub=r'''
@@ -643,6 +644,7 @@ gpu_stub=r'''
         GpuDrawResult DrawNativeScene(IDirect3DDevice9* d,const D3DMATRIX&,const D3DMATRIX& view,const D3DMATRIX& projection,const DashboardTelemetry&,unsigned,std::uint64_t,std::uint64_t,unsigned,const IsolatedEyeRaster* raster,IsolatedMeshPass phase=IsolatedMeshPass::All,const IsolatedMeshInterleave* between=nullptr,const IsolatedGlassRun* run=nullptr){
             GpuDrawResult r{};
             const bool right=d->rt==ExternalAtomicCandidates.eyes[1].color;
+            if(raster->privateAcEye<2u)assert(raster->privateAcEye==unsigned(right)&&phase!=IsolatedMeshPass::All);
             if(expectAcWorld){
                 assert(view.m[3][0]==(right?-.03f:.03f)&&view.m[3][1]==3.f);
             }else assert(view.m[3][0]==(right?0.06f:0.f));

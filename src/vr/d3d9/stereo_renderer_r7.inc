@@ -15967,6 +15967,12 @@ const auto deadline=GetTickCount64()+1;
     {
         using namespace OutRunVR::DinoSidecar;
         const bool split=ordered!=nullptr;
+        // A separate immutable tag for the managed ordered vehicle phase;
+        // never enabled for legacy renders, mono, or independent overlays.
+        const bool managedAcOrdered=split&&!input.includeDashboard&&input.acCamera>=0&&input.acCamera<=2&&
+            input.acScene.phase!=AcSceneWitness::Phase::Closed&&input.acScene.player==input.player&&
+            input.acScene.camera!=0;
+        const unsigned auditPhase=static_cast<unsigned>(phase);
         if(split!=(phase!=IsolatedMeshPass::All)||R7NativeAdmissionActive()||
             R7VehicleStageInFlight||R7NativeFinishInFlight)return IsolatedStageResult::Unavailable;
         // Reserve before phaseCurrent invokes the ordered stereo witness.
@@ -16050,6 +16056,7 @@ const auto deadline=GetTickCount64()+1;
                 R7CandidateBoundarySerial==boundary;
             if(sameFrame){ExternalAtomicReplayEpoch=0;R7StagedVehicle={};}
             if(result==IsolatedStageResult::DirtyRestore||!ownerCurrent()){
+                if(managedAcOrdered)OutRunVR::AcDebug::StereoStage(2u,auditPhase,input.carId,"PHASE_DIRTY");
                 if(sameFrame){LastMainDepthClearStamp.Invalidate();
                     RightDepthSynchronized=false;RightStencilSynchronized=false;
                     NoteRestoreFailure("external whole vehicle private stage");}
@@ -16236,7 +16243,7 @@ const auto deadline=GetTickCount64()+1;
                     const HRESULT hr=DrawIndexedPrimitiveHook.stdcall<HRESULT>(
                         c.device,D3DPT_TRIANGLELIST,0,0,vertices,0,triangles);
                     return SUCCEEDED(hr)&&!(*c.verify)(c.color,c.depth,nullptr,nullptr)?E_FAIL:hr;
-                }};
+                },false,managedAcOrdered?eye:2u};
             bool stateDirty=false;
             InternalPassScope guard;
             const auto seeded=R7SeedInactivePair(ExternalAtomicCandidates,device,
@@ -16300,6 +16307,14 @@ const auto deadline=GetTickCount64()+1;
                         eyeProjection[eye],input.dashboard,0,input.nativeFrame,input.pose,0,&raster,
                         phase,phase==IsolatedMeshPass::All&&input.includeDashboard?&between:nullptr);
                     stateDirty=drawn.receipt.stateMayBeDirty;
+                    if(managedAcOrdered){
+                        const auto& g=drawn.monoGeometry;
+                        OutRunVR::AcDebug::StereoDraw(eye,auditPhase,input.carId,
+                            drawn.isolatedEyeComplete?"EYE_COMPLETE":stateDirty?"INNER_DIRTY":"INNER_DECLINED",
+                            drawn.restoreStage,drawn.stage,drawn.restoreBank,drawn.api,drawn.apiHr,g.stage,
+                            g.delta,g.foreign,g.stockNull,g.returnedNull,g.stockStride,g.observedStride,g.returnedStride,
+                            g.lastStride,drawn.receipt.attemptedMeshes,drawn.receipt.submittedMeshes,drawn.receipt.expectedMeshes);
+                    }
                     if(!drawn.isolatedEyeComplete||!current())return E_FAIL;
                     // In ordered mode the body state block is restored
                     // before the independent dashboard begins. Native
@@ -16317,15 +16332,21 @@ const auto deadline=GetTickCount64()+1;
             // A skipped state-block Apply is not a failure of the new
             // owner. It still cancels the entire old vehicle transaction.
             if(ownerCurrent()&&!restoreCurrent())return IsolatedStageResult::Unavailable;
-            if(stateDirty||seeded==R7CandidateSeedResult::DirtyRestore)
+            if(stateDirty||seeded==R7CandidateSeedResult::DirtyRestore){
+                if(managedAcOrdered)OutRunVR::AcDebug::StereoStage(eye,auditPhase,input.carId,
+                    stateDirty?(seeded==R7CandidateSeedResult::DirtyRestore?"INNER_AND_OUTER_DIRTY":"INNER_DIRTY"):
+                    "OUTER_SEED_DIRTY");
                 return IsolatedStageResult::DirtyRestore;
+            }
             // Same-generation Present is a clean candidate retirement, not a
             // license to inspect or modify the next frame's live attachments.
             const bool admitted=seeded==R7CandidateSeedResult::Seeded&&current();
             // Even a seed declined before invoking the mesh callback
             // may have crossed a physical attachment getter/Release.
-            if(liveEscaped())
+            if(liveEscaped()){
+                if(managedAcOrdered)OutRunVR::AcDebug::StereoStage(eye,auditPhase,input.carId,"OUTER_LIVE_DIRTY");
                 return IsolatedStageResult::DirtyRestore;
+            }
             return admitted&&frameCurrent()?
                 IsolatedStageResult::Complete:IsolatedStageResult::Unavailable;
         });

@@ -8,7 +8,7 @@ OutRun 2006  |  AC 차량 관리자
    00-AC-MANAGER.exe를 여세요. 하위 폴더에 넣지 마세요.
    예: I:\game\OutRun_vr_1\00-AC-MANAGER.exe
    이전 .bat / .cmd / .ps1은 실행하지 마세요.
-   이전 a8c3867, cd52cd81, 22233dda, f8f84811, 505e741d 및 c5778e9, e372272, 036ac7a, 204d29b, 690568e, 3774535, 9a93d9e 배포판은 같은 사본에서 업그레이드할 수 있습니다.
+   이전 a8c3867, cd52cd81, 22233dda, f8f84811, 505e741d 및 c5778e9, e372272, 036ac7a, 204d29b, 690568e, 3774535, 9a93d9e, a057628 배포판은 같은 사본에서 업그레이드할 수 있습니다.
    036ac7a는 두 빌드 모두 지원하지만, 같은 버전이라도 서로 다른 빌드의 DLL과 호스트를 섞으면 안 됩니다.
    게임과 기존 관리자를 먼저 닫고, 새 관리자와 문서는 덮어쓰세요.
    기존 AC-Portable 안의 backup 폴더와 state.txt는 지우지 마세요.
@@ -37,7 +37,10 @@ VR_START65와 VR_GOAL은 출발(진행값 65)·골인 장면에서 교체를 시
 화면 표시를 보증하지 않습니다.
 mono_draw의 nullVB는 원래/복구 버퍼의 NULL 여부(1=NULL, 0=연결, 2=미확인),
 stride는 원래/최초 조회/복구 조회/마지막 외부 메시 순서의 바이트 단위입니다.
-NULL_STRIDE_VERIFIED는 연결된 버퍼가 없고 나머지 값이 일치했다는 의미입니다. 페이드 중이거나 원래 차체가 숨겨진 시점은 그대로 둡니다.
+NULL_STRIDE_VERIFIED는 연결된 버퍼가 없고 나머지 값이 일치했다는 의미입니다.
+VR vr_draw는 개별 private eye(0=좌, 1=우), phase(1=opaque, 2=glass)의 제출/복구 결과입니다.
+vr_stage의 INNER_DIRTY / OUTER_SEED_DIRTY / OUTER_LIVE_DIRTY는 실패 지점을 구분합니다.
+한쪽 eye 또는 어느 단계라도 거절되면 기존 완전한 원본 양안 또는 기존 fallback을 유지합니다. 페이드 중이거나 원래 차체가 숨겨진 시점은 그대로 둡니다.
 이전 기록은 자동으로 지우지 않습니다. VR 호스트가 실행됐다는 표시는 헤드셋 연결 증명이 아닙니다.
 
 첫 실행 시 기존 DLL과 호스트 쌍을 AC-Portable\backup에 검증 후 보관합니다.
