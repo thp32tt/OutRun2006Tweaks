@@ -1,0 +1,109 @@
+// Compiled with the release host's actual fallback preparation, pose reset,
+// raw OpenXR wrapper, final result recorder and frame-final dispatch.
+#define XRAPI_CALL
+using namespace OutRunVrR26RecenterHardening;
+using XrViewStateFlags=int;
+constexpr int XR_TRUE=1, XR_SESSION_STATE_FOCUSED=5, XR_VIEW_STATE_ORIENTATION_VALID_BIT=1,
+    XR_VIEW_STATE_POSITION_VALID_BIT=2, XR_TYPE_COMPOSITION_LAYER_QUAD=7, XR_TYPE_COMPOSITION_LAYER_PROJECTION=8;
+struct XrCompositionLayerQuad{int type=XR_TYPE_COMPOSITION_LAYER_QUAD,space=0;XrPosef pose{};};
+using XrCompositionLayerBaseHeader=XrCompositionLayerQuad;
+struct XrFrameEndInfo{int displayTime;unsigned layerCount;const XrCompositionLayerBaseHeader** layers;};
+int rawResult=0,rawLayers=0,polls=0;XrPosef lastRaw{};
+int xrEndFrame(int,const XrFrameEndInfo* e){rawLayers=e->layerCount;if(rawLayers)lastRaw=e->layers[0]->pose;return rawResult;}
+namespace OutRunVrFinalTest{
+@RAW@
+}
+namespace OutRunVrR23VerifiedBundle {enum class SourceKind{None};}
+namespace OutRunVrR23RuntimeHardening {
+bool receipt=false;void RecordFinalSubmission(unsigned,OutRunVrR23VerifiedBundle::SourceKind,bool visible){receipt=visible;}
+@RECORD@
+@SUBMIT_EMPTY@
+}
+namespace OutRunVrSbsCaptureOverride{
+int ViewSpace=2;bool pixels=true;bool EnsureViewSpace(int){return true;}
+bool RenderTheaterOverride(int,XrCompositionLayerQuad& q){q.space=ViewSpace;return pixels;}
+}
+namespace OutRunVrR26RecenterHardening {
+@ENSURE@
+@TRY@
+@TICKET@
+}
+namespace OutRunVrR32DirectSubmit{
+bool SyncAckDeviceOwner(){return true;}void PollCompletedAcks(){++polls;}
+@EMPTY@
+int EndFrame(int s,const XrFrameEndInfo* e,bool show){
+   if(!show)return EndEmptyStartupFrame(s,e);
+   ++polls;
+   XrResult r=XR_SUCCESS;
+   if(TrySubmitAnchoredStartupFallback(s,e,r))return r;
+   r=OutRunVrFinalTest::EndFrame(s,e);
+   return OutRunVrR23RuntimeHardening::RecordFinalSubmissionResult(r,0,OutRunVrR23VerifiedBundle::SourceKind::None,e->layerCount!=0);
+}
+}
+namespace OutRunVR{constexpr int PresentationGameplay=1;}
+int main(){
+    int cases=0,badHeld=0,badRecovered=0,badRecoveredRuns=0,earlyVisible=0,totalFrames=0;
+    for(int run=1;run<=8;++run)for(int hiddenMask=0;hiddenMask<4;++hiddenMask)
+    for(int pix=0;pix<2;++pix)for(int manual=0;manual<2;++manual)for(int result=0;result<3;++result){
+        ++cases;ResetSessionState();flags=3;
+        const int session=1;int localSpace=10;OutRunVrFinalTest::LocalSpace=10;
+        bool spatialCachesInvalidatedThisFrame=false,needTrackedRaceOrigin=true,
+            awaitingFirstGameplayStereo=true,layerReady=false,theaterBlocked=false;
+        constexpr bool directTransportOnly=true;
+        constexpr int presentation=OutRunVR::PresentationGameplay;
+        // This is precisely the assignment made by invalidateSpatialCaches on
+        // an unknown race reference transform, not first-race bootstrap.
+        @INVALIDATE_HANDOFF@
+        auto tick=[&](int time,bool first,bool tracked,bool visible,bool texture,int code,bool projection=false,int gap=-1){
+            struct{int predictedDisplayTime,shouldRender;}fs{time,visible};
+            const int state=gap==1?4:XR_SESSION_STATE_FOCUSED,vc=gap==2?1:2;
+            XrSpaceLocation head{XR_TYPE_SPACE_LOCATION};flags=tracked?15:3;
+            if(gap==3)flags=7;
+            if(gap==4)flags=11;
+            // The runtime may return VALID but not TRACKED inferred positions.
+            located={{0,0,0,1},{tracked&&gap==-1?.25f:.70f+.03f*time,1.2f,.1f}};
+            xrLocateSpace(2,localSpace,time,&head);struct{int viewStateFlags;}vs{gap==5?1:gap==6?2:3};
+            @UNLOCK@
+            spatialCachesInvalidatedThisFrame=first;OutRunVrSbsCaptureOverride::pixels=texture;
+            rawLayers=-1;rawResult=code;
+            auto startupBasisPending=[&]{return needTrackedRaceOrigin||PendingGameRequestId.load()!=0;};
+            const char* finalLayerKind="none";XrCompositionLayerQuad primary{XR_TYPE_COMPOSITION_LAYER_PROJECTION,localSpace,located};
+            const XrCompositionLayerBaseHeader* layers=&primary;layerReady=projection;
+            XrFrameEndInfo end{time,projection?1u:0u,projection?&layers:nullptr};
+            @ROUTE@
+            (void)endResult;(void)finalLayerKind;++totalFrames;
+            return 0;
+        };
+        // 1) Existing first-frame invalidation guard. 2) One or more
+        // subsequent still-untracked frames, recent same-owner pixels or no
+        // pixels. 3) Recovered tracking or the existing explicit-F10 override.
+        tick(1,true,false,true,true,0);CHECK(!rawLayers&&!FallbackAnchorValid);
+        for(int k=0;k<run;++k){
+            bool visible=(hiddenMask&(1<<(k%2)))==0;
+            const int gap=(run+k)%7;
+            tick(2+k,false,gap!=0,visible,pix,result==2?-1:result,false,gap);
+            if(rawLayers&&OutRunVrR23RuntimeHardening::receipt)++earlyVisible;
+            if(rawLayers!=0||FallbackAnchorValid||OutRunVrR23RuntimeHardening::receipt)++badHeld;
+        }
+        if(manual){
+            // F10 applies through the actual generation/ownership path.
+            accept();located={{0,0,0,1},{.25f,1.2f,.1f}};flags=15;
+            auto before=ApplicationSpaceGeneration.load();
+            CHECK(ApplyPendingApplicationRecenter(session,2,localSpace,21,true));
+            CHECK(ApplicationSpaceGeneration!=before && ApplicationRecenterAppliedForPendingGameRequest());
+            needTrackedRaceOrigin=false;
+        }
+        tick(22,false,true,true,true,0);
+        if(rawLayers!=1||!FallbackAnchorValid||std::abs(lastRaw.position.x-.25f)>.00001f
+           ||!OutRunVrR23RuntimeHardening::receipt){++badRecovered;++badRecoveredRuns;}
+        // Ordinary same-basis inferred tracking does NOT lose a known fixed
+        // plane. This test specifically does not prohibit familiar-space fallback.
+        tick(23,false,false,true,true,0);
+        if(rawLayers!=1||std::abs(lastRaw.position.x-.25f)>.00001f)++badRecovered;
+        if(manual)CHECK(CompletePendingGameRequestAfterVisibleProjection(PendingGameSubmissionTicket()));
+        tick(24,false,true,true,false,0,true);CHECK(rawLayers==1&&OutRunVrR23RuntimeHardening::receipt);
+    }
+    std::cerr<<"race-origin sequences="<<cases<<" frames="<<totalFrames
+        <<" premature-visible-or-initialized="<<badHeld<<" premature-successful-layers="<<earlyVisible<<" wrong-seat-on-recovery-sequences="<<badRecoveredRuns<<" wrong-seat-or-layer-checks="<<badRecovered<<"\n";
+    return badHeld||badRecovered;
+}

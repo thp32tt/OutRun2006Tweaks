@@ -5266,9 +5266,12 @@ int main(int argc, char** argv)
             QueryPerformanceCounter(&es);
             // Ordinary hold rejection or expiry retains R26/R24's safety
             // fallback. Only an invalid or pending spatial origin fences it.
+            // Mid-race origin loss clears awaitingFirstGameplayStereo when caches
+            // are invalidated. Until the next tracked origin (or an applied F10),
+            // R26 must not latch a VALID-only inferred seat for later frames.
             const bool emptyStartup = !layerReady && directTransportOnly &&
                 presentation == OutRunVR::PresentationGameplay && fs.shouldRender == XR_TRUE &&
-                (spatialCachesInvalidatedThisFrame ||
+                (spatialCachesInvalidatedThisFrame || needTrackedRaceOrigin ||
                  (awaitingFirstGameplayStereo && startupBasisPending()));
             if (emptyStartup) finalLayerKind = "direct-empty-spatial-change";
             // A zero layer sent through normal R26/R24 may be rebuilt

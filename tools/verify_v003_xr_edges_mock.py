@@ -25,7 +25,7 @@ def function(src, sig):
                 return src[start:i+1]
     raise ValueError(sig)
 
-def cpp(fragment, scenarios):
+def cpp(fragment, scenarios, receipt_prefix=None):
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
         source = p / "mock.cpp"
@@ -42,6 +42,10 @@ def cpp(fragment, scenarios):
         failed = []
         for scenario in scenarios:
             run = subprocess.run([str(binary), str(scenario)], capture_output=True, text=True)
+            if receipt_prefix:
+                receipt=[x for x in run.stderr.splitlines() if x.startswith(receipt_prefix)]
+                if len(receipt)!=1: raise AssertionError((scenario,receipt))
+                print(receipt[0], flush=True)
             if run.returncode:
                 failed.append((scenario, run.stderr[-600:]))
         if failed:
@@ -281,6 +285,24 @@ OutRunVrSbsCaptureOverride::pid=99;flags=3;
 CHECK(ApplyPendingApplicationRecenter(1,2,local,4,false));CHECK(creates==2);
 CHECK(ApplicationRecenterAppliedForPendingGameRequest());CHECK(PendingApplicationRecenterSources==0);
 return 0;}""", range(5))
+
+    def test_mid_race_unknown_origin_fallback_after_first_invalidated_frame(self):
+        api=(SRC/"runtime/openxr_api_compat.hpp").read_text(encoding="utf-8")
+        r23=(SRC/"runtime/r23_runtime_hardening.hpp").read_text(encoding="utf-8")
+        r32=(SRC/"runtime/r32_direct_submit.hpp").read_text(encoding="utf-8")
+        fixture=(ROOT/"tools/tests/v003_unresolved_race_origin.cpp.in").read_text(encoding="utf-8")
+        inv=H[H.index("const auto invalidateSpatialCaches ="):H.index("auto due = pendingReferenceSpaceChanges.begin();")]
+        assert "if (race && !keepGameBasis) needTrackedRaceOrigin = true;" in H
+        replacements={"INVALIDATE_HANDOFF":next(x.strip() for x in inv.splitlines() if "awaitingFirstGameplayStereo =" in x),
+            "UNLOCK":H[H.index("constexpr XrSpaceLocationFlags R45MenuAnchorFlags"):H.index("const std::uint32_t hostSequence = shared.Write")],
+            "ROUTE":H[H.index("const bool emptyStartup ="):H.index("QueryPerformanceCounter(&ee);",H.index("const bool emptyStartup ="))],
+            "TICKET":R[R.index("    struct GameSubmissionTicket"):R.index("    inline XrResult XRAPI_CALL EndFrame(")]}
+        for tag,src,sig in (("RAW",api,"inline XrResult XRAPI_CALL EndFrame("),("RECORD",r23,"inline XrResult RecordFinalSubmissionResult("),
+            ("EMPTY",r32,"inline XrResult EndEmptyStartupFrame("),("SUBMIT_EMPTY",r23,"inline XrResult SubmitNoLayer("),
+            ("ENSURE",R,"inline bool EnsureFallbackAnchor("),("TRY",R,"inline bool TrySubmitAnchoredStartupFallback(")):
+            replacements[tag]=function(src,sig)
+        for tag,body in replacements.items():fixture=fixture.replace("@"+tag+"@",body)
+        cpp(recenter+seed+fixture,[0],"race-origin sequences=")
 
     def test_terminal_f10_handoff(self):
         cpp(recenter + teardown + seed + r"""
