@@ -5,7 +5,10 @@
 #include "canary.cpp"
 #undef main
 #ifdef _WIN32
-extern "C" __declspec(dllimport) void* __stdcall VirtualAlloc(void*,size_t,unsigned long,unsigned long);
+// The mock must exercise the canonical game addresses. A broad VirtualAlloc
+// can collide with unrelated pre-existing runner allocations. This executable
+// owns the full fixture interval at link time instead; never touch another mapping.
+alignas(4096) static unsigned char owned_field_memory[12u<<20];
 #else
 #include <sys/mman.h>
 #endif
@@ -18,7 +21,10 @@ static void field_box_set(SafetyHookContext&){} static void field_text_set(Safet
 int main(){
  using namespace KoStock2D;
 #ifdef _WIN32
- auto* region=VirtualAlloc((void*)0x500000,0x480000,0x3000,4);
+ const auto begin=reinterpret_cast<std::uintptr_t>(&owned_field_memory[0]);
+ const auto end=begin+sizeof(owned_field_memory);
+ if(begin>0x500000 || end<0x980000){std::fprintf(stderr,"mock storage interval unavailable: %p..%p\n",(void*)begin,(void*)end);return 2;}
+ auto* region=static_cast<void*>(&owned_field_memory[0]+(0x500000-begin));
 #else
  auto* region=mmap((void*)0x500000,0x480000,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0);
 #endif
