@@ -111,7 +111,7 @@ template<size_t N> static bool readAscii(const char* ptr,std::array<char,N>& out
 static std::array<std::array<char,128>,128> blanks{};
 static void capture(SafetyHookContext& c) noexcept {
     if(GetCurrentThreadId()!=owner.load(std::memory_order_acquire))return;
-    if(!active||!Game::current_mode||*Game::current_mode!=STATE_MENU||count>=frame.size())return;
+    if(!active||!field_mode()||count>=frame.size())return;
     const auto sp=static_cast<uintptr_t>(c.esp);
     if(sp>UINTPTR_MAX-8)return;
     if(!field_stack(sp,2))return;
@@ -119,6 +119,7 @@ static void capture(SafetyHookContext& c) noexcept {
     const auto* table=textTable();FieldArg field{};
     const bool owned=field_convert(c,table,field);
     if(owned)slot=field.slot;
+    else if(*Game::current_mode!=STATE_MENU)return; // new modes admit only exact native field ownership
     const auto* key=owned?field.source:reinterpret_cast<const char*>(static_cast<uintptr_t>(field_word(sp+4)));
     const auto* wrap=owned?KoWrap::by_id(field.id):KoWrap::find(table,key);
     const auto* row=wrap?nullptr:(owned?&StockMenu::catalog().entries[field.id]:StockMenu::unique(table,key));
@@ -127,8 +128,9 @@ static void capture(SafetyHookContext& c) noexcept {
     std::array<char,128> ascii{};
     if(!readAscii(key,ascii,wrap!=nullptr))return;
     if(wrap?!KoWrap::matches(*wrap,ascii.data()):!StockMenu::literal(ascii.data()))return;
+    if(field.localized&&(!has_glyphs(field.localized)||!field.actual||!readAscii(field.actual,ascii,false)))return;
     if(!readable(Module::exe_ptr(0x556BB8),0x24))return;
-    Item i{wrap?nullptr:row->ko,*Module::exe_ptr<short>(0x556BB8),*Module::exe_ptr<short>(0x556BBA),
+    Item i{wrap?nullptr:field.localized?field.localized:row->ko,*Module::exe_ptr<short>(0x556BB8),*Module::exe_ptr<short>(0x556BBA),
         *Module::exe_ptr<short>(0x556BBE),*Module::exe_ptr<float>(0x556BC8),
         *Module::exe_ptr<unsigned>(0x556BCC),*Module::exe_ptr<unsigned>(0x556BD8),wrap};
     if(!std::isfinite(i.sy)||i.sy<=0||i.sy>8||std::abs(int(i.h))>192||
@@ -150,6 +152,12 @@ static void capture(SafetyHookContext& c) noexcept {
         const auto dim=measure(i.ko);
         const float x=axis-((i.flags&1)?0.f:(i.flags&4)?dim.x*.5f:dim.x);
         if(field.clipWidth>0&&dim.x>field.clipWidth*mx)return;
+        if(field.localized&&field.id==1203&&field.clipWidth>0){
+            if(measure("아웃런 2006: 코스트 투 코스트").x>field.clipWidth*mx||
+               measure("정말 종료하시겠습니까?").x>field.clipWidth*mx||
+               !has_glyphs("아웃런 2006: 코스트 투 코스트")||!has_glyphs("정말 종료하시겠습니까?")||
+               (!field.part&&(count+1>=frame.size()||y+field.step*my+size>display.y)))return;
+        }
         if(!(dim.x>0 && dim.y>0 && x>=0 && y>=0 && x+dim.x<=display.x && y+dim.y<=display.y))return;
     }
     const auto here=count++;frame[here]=i;
@@ -192,7 +200,13 @@ static void render() noexcept {
         const auto display=ImGui::GetIO().DisplaySize;
         auto* dev=Game::D3DDevice_ptr?Game::D3DDevice():nullptr;
         if(!(display.x>0&&display.y>0)||!dev||dev->TestCooperativeLevel()!=D3D_OK||
-           !Game::screen_scale||!Game::current_mode||*Game::current_mode!=STATE_MENU){device_lost();return;}
+           !Game::screen_scale||!Game::current_mode){device_lost();return;}
+        if(!field_mode()){
+            active=false;drawn=false;count=0;raceField={};
+            if(exitSource){exitSource=0;exitAccept={};exitDeny={};if(confirmField.id==1203)confirmField={};}
+            if(*Game::current_mode!=0x10){confirmField={};denyField={};acceptField={};}
+            return;
+        }
         const float sx=Game::screen_scale->x,sy=Game::screen_scale->y;
         if(!(sx>0&&sy>0)||!std::isfinite(sx)||!std::isfinite(sy)){device_lost();return;}
         if(!active){
