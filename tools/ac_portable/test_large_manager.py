@@ -110,6 +110,9 @@ releases=[
     ('3774535cd1b6cb3701ac5ac6c818f1bd678927f6',
      '5edbf645a66b77f248443f921a72c845fd5df59f2c11b303417cbcdd62aa639f',
      'df88d3dfdf9310c0dc6270ade55fca60e8081a0d4b23d638acfb881bbb2f7b33','receipt-3774535'),
+    ('9a93d9e39154e26169918e185f24b7edbe5bc4e5',
+     'a710cf673f3da0de192e0907c749a939d3f20eb122c1a9707cda14a5f9b403a3',
+     'f55252148cf0d8a0dd9e4942e9ff8b81dae67c331b88c9be429b577de676a07b','receipt-9a93d9e'),
 ]
 module=ast.parse((here/'build.py').read_text(encoding='utf-8'))
 history=ast.literal_eval(next(n.value for n in module.body if isinstance(n,ast.Assign)
@@ -312,22 +315,23 @@ class Child {
                 run('--restore',bad=True)
                 unchanged(live,meta)
     print('MANAGER_SAME_SHA_CROSS_BUILD_REJECT_PASS',flush=True)
-    # The immediately preceding 3774535 pair can migrate only under its exact
-    # receipt. Never accept a mixed 3774535 / 690568e DLL+host or swapped SHA.
-    actual_sha,actual_pair,_=variants[-1]
-    prev_sha,prev_pair,_=variants[-2]
-    need(actual_sha.startswith('3774535') and prev_sha.startswith('690568e'),'wrong migration target')
-    for live,meta in (
-            (actual_pair,receipt(actual_pair,prev_sha)),
-            (prev_pair,receipt(actual_pair,actual_sha)),
-            ((actual_pair[0],prev_pair[1]),receipt(actual_pair,actual_sha)),
-            ((prev_pair[0],actual_pair[1]),receipt(actual_pair,actual_sha)),
-            ((actual_pair[0],prev_pair[1]),receipt((actual_pair[0],prev_pair[1]),actual_sha))):
-        reset(live,meta)
-        run('--install',bad=True)
-        run('--restore',bad=True)
-        unchanged(live,meta)
-    print('MANAGER_3774535_CROSS_RELEASE_REJECT_PASS',flush=True)
+    # Verify the last two shipped pairs against their own receipts and reject
+    # adjacent releases mixed in either direction. Keep original 377 checks.
+    by_sha={sha[:7]:(sha,pair) for sha,pair,_ in variants}
+    for current_tag,previous_tag in (('3774535','690568e'),('9a93d9e','3774535')):
+        actual_sha,actual_pair=by_sha[current_tag]
+        prev_sha,prev_pair=by_sha[previous_tag]
+        for live,meta in (
+                (actual_pair,receipt(actual_pair,prev_sha)),
+                (prev_pair,receipt(actual_pair,actual_sha)),
+                ((actual_pair[0],prev_pair[1]),receipt(actual_pair,actual_sha)),
+                ((prev_pair[0],actual_pair[1]),receipt(actual_pair,actual_sha)),
+                ((actual_pair[0],prev_pair[1]),receipt((actual_pair[0],prev_pair[1]),actual_sha))):
+            reset(live,meta)
+            run('--install',bad=True)
+            run('--restore',bad=True)
+            unchanged(live,meta)
+        print('MANAGER_'+current_tag.upper()+'_CROSS_RELEASE_REJECT_PASS',flush=True)
     transcript=log.read_text(encoding='utf-8-sig')
     for key in (old_sha,large_sha,slot_sha,visual_sha,scene_sha,*(r[0] for r in releases)):
         need('MIGRATE_READY from='+key+' to='+source in transcript,'missing upgrade evidence '+key)

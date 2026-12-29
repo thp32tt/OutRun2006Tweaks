@@ -97,7 +97,10 @@ struct AcMonoRaster final {
                 dipError?"DrawIndexedPrimitive":result.api,dipError?dipHr:result.apiHr,
                 result.mesh,result.material,dipCalls,dipOk,result.receipt.expectedMeshes,
                 result.skipped,result.firstSkipped,result.optionalMaps,rasterStage,result.restoreBank,groups.model,
-                result.monoGeometry.stage,result.monoGeometry.delta,result.monoGeometry.foreign);
+                result.monoGeometry.stage,result.monoGeometry.delta,result.monoGeometry.foreign,
+                result.monoGeometry.stockNull,result.monoGeometry.returnedNull,
+                result.monoGeometry.stockStride,result.monoGeometry.observedStride,
+                result.monoGeometry.returnedStride,result.monoGeometry.lastStride);
         }
         // A clean-state partial draw has already revoked this frame's seed.
         // Requiring Current() here would silently reduce the device quarantine

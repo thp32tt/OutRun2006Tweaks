@@ -11,7 +11,8 @@ using namespace OutRunVR::DinoSidecar;
 struct MonoGeometryReturn {
     const char* stage="NOT_OFFERED";
     unsigned delta=0,foreign=0;
-    bool corrected=false;
+    bool corrected=false,dormantStride=false;
+    unsigned stockNull=2,returnedNull=2,stockStride=0,observedStride=0,returnedStride=0,lastStride=0;
 };
 
 struct Obj{int refs=0;void Release(){if(--refs<0)std::abort();}};

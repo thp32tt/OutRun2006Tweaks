@@ -109,7 +109,7 @@ inline void Event(Channel channel,const char* name,const char* status,const char
                    static_cast<unsigned>(code);
     const auto signature=Hash(Hash(Hash(key,status),detail),source);
     if(!channels[channel].Admit(signature?signature:1,now))return;
-    char fields[256]{},row[768]{},a[97]{},b[97]{},c[97]{};
+    char fields[384]{},row[768]{},a[97]{},b[97]{},c[97]{};
     if(*extra)std::snprintf(fields,sizeof(fields),extra,args...);
     const int n=std::snprintf(row,sizeof(row),
         "event=%s ms=%llu status=%s detail=%s source=%s carId=%d%s\r\n",
@@ -186,10 +186,11 @@ inline void Load(const char* status,const char* detail) noexcept {
 inline void MonoDraw(const char* stage,const char* restoration,const char* api,long hr,
     int mesh,int material,unsigned actualCalls,unsigned successful,unsigned planned,unsigned skipped,
     int firstSkipped,unsigned optionalMaps,const char* rasterStage,const char* bank,int id,
-    const char* geo,unsigned delta,unsigned foreign) noexcept {
+    const char* geo,unsigned delta,unsigned foreign,unsigned stockNull,unsigned returnedNull,
+    unsigned stockStride,unsigned observedStride,unsigned returnedStride,unsigned lastStride) noexcept {
     Detail::Event(Detail::MonoDrawLog,"mono_draw",stage,restoration,"KN5",id,0,
-        " geo=%s delta=%u foreign=%u api=%s hrKnown=%u hr=0x%08X mesh=%d material=%d dipCalls=%u dipOK=%u planned=%u skipped=%u firstSkip=%d optionalMaps=%u edge=%s restoreBank=%s",
-        geo?geo:"NONE",delta,foreign,api?api:"NONE",api?1u:0u,static_cast<unsigned>(hr),mesh,material,actualCalls,successful,
+        " geo=%s delta=%u foreign=%u nullVB=%u/%u stride=%u/%u/%u/%u api=%s hrKnown=%u hr=0x%08X mesh=%d material=%d dipCalls=%u dipOK=%u planned=%u skipped=%u firstSkip=%d optionalMaps=%u edge=%s restoreBank=%s",
+        geo?geo:"NONE",delta,foreign,stockNull,returnedNull,stockStride,observedStride,returnedStride,lastStride,api?api:"NONE",api?1u:0u,static_cast<unsigned>(hr),mesh,material,actualCalls,successful,
         planned,skipped,firstSkipped,optionalMaps,rasterStage,bank?bank:"NONE");
 }
 // CPU intake only, not a claim that the GPU presented this skin.

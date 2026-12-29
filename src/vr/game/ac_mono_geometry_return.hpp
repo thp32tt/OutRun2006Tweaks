@@ -9,13 +9,16 @@ namespace OutRunVR::DinoSidecar {
 template<class VB,class IB,class Current,class Stream,class Index,class Freq,class Write,class Report>
 ExternalTextureRestoreResult ReturnMonoGeometry(const ExternalGeometryIdentity<VB,IB>& stock,
     const ExternalGeometryIdentity<VB,IB>& last,Current current,Stream stream,Index index,
-    Freq freq,Write write,Report& info) noexcept {
+    Freq freq,Write write,Report& info,ExternalGeometryIdentity<VB,IB>* verified=nullptr) noexcept {
     using R=ExternalTextureRestoreResult;
     info={};
+    if(verified)*verified=stock;
+    info.stockNull=stock.vertex?0u:1u;
+    info.stockStride=stock.stride;info.lastStride=last.stride;
     if(!last.vertex||!last.index||!current()){info.stage="NO_OWNER";return R::Dirty;}
     ExternalGeometryRead<VB,IB> snap;
     if(!snap.Capture(current,stream,index,freq)){info.stage="PROBE_FAILED";return R::Dirty;}
-    const auto observed=snap.value;
+    const auto observed=snap.value;info.observedStride=observed.stride;
     const auto classify=[&](unsigned bit,auto actual,auto expected,auto ours){
         if(actual!=expected){info.delta|=bit;if(actual!=ours)info.foreign|=bit;}
     };
@@ -36,9 +39,33 @@ ExternalTextureRestoreResult ReturnMonoGeometry(const ExternalGeometryIdentity<V
         info.stage="PROBE_CHANGED";return R::Dirty;
     }
     if(!current()||!write(stock)||!current()){info.stage="REBIND_FAILED";return R::Dirty;}
-    if(!VerifyExternalGeometry(stock,current,stream,index,freq)){
+    ExternalGeometryRead<VB,IB> readback;
+    if(!readback.Capture(current,stream,index,freq)){
         info.stage="READBACK_FAILED";return R::Dirty;
     }
-    info.corrected=true;info.stage="REBIND_VERIFIED";return R::Exact;
+    const auto returned=readback.value;
+    info.returnedNull=returned.vertex?0u:1u;
+    info.returnedStride=returned.stride;
+    readback.Release();
+    if(!current()){info.stage="OWNER_LOST";return R::Dirty;}
+    if(returned.Same(stock)){
+        info.corrected=true;info.stage="REBIND_VERIFIED";return R::Exact;
+    }
+    // D3D9 leaves the last stream stride/offset dormant when SetStreamSource
+    // unbinds the VB. A NULL buffer reads no vertices, and the next nonnull
+    // SetStreamSource supplies its own stride. Never bind a temporary buffer,
+    // accept an unknown stride, relax an active VB, or forgive other fields.
+    // This exact observed drift is allowed only for an owned complete mono
+    // body draw whose original and returned VB are both NULL and whose
+    // entire transaction verifies this separately witnessed return target.
+    if(verified&&!stock.vertex&&!returned.vertex&&info.delta==8u&&!info.foreign&&
+        returned.stride==last.stride){
+        auto expected=stock;expected.stride=returned.stride;
+        if(returned.Same(expected)&&VerifyExternalGeometry(expected,current,stream,index,freq)){
+            *verified=expected;info.corrected=info.dormantStride=true;
+            info.stage="NULL_STRIDE_VERIFIED";return R::Exact;
+        }
+    }
+    info.stage="READBACK_FAILED";return R::Dirty;
 }
 } // namespace OutRunVR::DinoSidecar

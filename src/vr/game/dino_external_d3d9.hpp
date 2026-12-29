@@ -177,7 +177,8 @@ struct ExternalVehicleStageInput {
 struct MonoGeometryReturn {
     const char* stage="NOT_OFFERED";
     unsigned delta=0,foreign=0;
-    bool corrected=false;
+    bool corrected=false,dormantStride=false;
+    unsigned stockNull=2,returnedNull=2,stockStride=0,observedStride=0,returnedStride=0,lastStride=0;
 };
 
 struct GpuDrawResult final {
@@ -1448,6 +1449,7 @@ public:
             // constant repair can otherwise change a released VB/texture,
             // leaving no safe way to recover the original stock binding.
             const auto geometry=stockGeometry.Identity();
+            auto verifiedGeometry=geometry; // the proven physical return target, initially strict
             const auto textures=stockTextures.Identity();
             const auto pipeline=stockPipeline.Identity();
             auto auditRestore=[&](const char* bank,ExternalTextureRestoreResult state) noexcept {
@@ -1469,7 +1471,7 @@ public:
                                 [&](){return SUCCEEDED(recordApi("SetIndices",device->SetIndices(g.index)));},
                                 [&](){return SUCCEEDED(recordApi("SetStreamSourceFreq",device->SetStreamSourceFreq(0,g.freq0)));},
                                 [&](){return SUCCEEDED(recordApi("SetStreamSourceFreq",device->SetStreamSourceFreq(1,g.freq1)));});},
-                            result.monoGeometry);
+                            result.monoGeometry,&verifiedGeometry);
                         if(bank!=ExternalTextureRestoreResult::Exact){
                             // Recover old values as before if the original generation still owns them,
                             // without interpreting an unknown/failed transaction as a clean frame.
@@ -1491,7 +1493,7 @@ public:
                         pipelineResult:ExternalTextureRestoreResult::Dirty;
                 },
                 [&](){
-                    return VerifyExternalGeometry(geometry,restorable,readStream,readIndex,readFreq)&&
+                    return VerifyExternalGeometry(verifiedGeometry,restorable,readStream,readIndex,readFreq)&&
                         ExternalTextureRestoreWitness<IDirect3DBaseTexture9>::VerifyIdentity(
                             textures,restorable,readStockTexture,stockTextures.activeSlots)&&
                         PipelineWitness::VerifyIdentity(pipeline,restorable,device)&&
