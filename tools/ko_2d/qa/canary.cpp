@@ -17,7 +17,10 @@
 using DWORD=uint32_t;using BYTE=uint8_t;using ImWchar=uint16_t;
 constexpr int MAX_PATH=260,D3D_OK=0,PAGE_GUARD=0x100,PAGE_NOACCESS=1,PAGE_READONLY=2,PAGE_READWRITE=4,PAGE_WRITECOPY=8,PAGE_EXECUTE_READ=0x20,PAGE_EXECUTE_READWRITE=0x40,PAGE_EXECUTE_WRITECOPY=0x80,MEM_COMMIT=4096,STATE_MENU=9;
 struct MEMORY_BASIC_INFORMATION{int State=0,Protect=0;void* BaseAddress=nullptr;size_t RegionSize=0;};
-static bool VirtualQuery(const void*,MEMORY_BASIC_INFORMATION*,size_t){return false;}
+static bool mock_field_memory=false;
+static bool VirtualQuery(const void* p,MEMORY_BASIC_INFORMATION* m,size_t){
+ const auto v=(uintptr_t)p;if(!mock_field_memory||v<0x500000||v>=0x980000)return false;
+ *m={MEM_COMMIT,PAGE_READWRITE,(void*)0x500000,0x480000};return true;}
 static unsigned GetWindowsDirectoryW(wchar_t*,size_t){return 0;}
 static bool CryptHashCertificate2(const wchar_t*,int,void*,const BYTE*,DWORD,BYTE*,DWORD*){return false;}
 static DWORD GetCurrentThreadId(){return 2;}
@@ -27,11 +30,11 @@ struct Atlas{ImFont* AddFontFromFileTTF(const char*,float){return nullptr;}};
 struct Draw{unsigned count=0;void AddText(ImFont*,float,XY,unsigned,const char*){++count;}};
 namespace ImGui{struct IO{XY DisplaySize{1280,720};Atlas* Fonts=nullptr;};inline IO io;inline Draw dl;IO& GetIO(){return io;}Draw* GetBackgroundDrawList(){return &dl;}}
 #define IM_COL32(R,G,B,A) ((unsigned)(A)<<24|(unsigned)(B)<<16|(unsigned)(G)<<8|(unsigned)(R))
-namespace Module{inline std::filesystem::path DllPath,ExePath;inline void* ExeHandle=nullptr;template<class T=uint8_t> T* exe_ptr(uintptr_t){return nullptr;}}
+namespace Module{inline std::filesystem::path DllPath,ExePath;inline void* ExeHandle=nullptr;template<class T=uint8_t> T* exe_ptr(uintptr_t r){return mock_field_memory?reinterpret_cast<T*>(0x400000+r):nullptr;}}
 struct dev {int status=0;int TestCooperativeLevel()const{return status;}};
 namespace Game{inline int state=9,*current_mode=&state;inline XY scale{2,1.5},*screen_scale=&scale;inline dev device;inline auto D3DDevice_ptr=&device;dev* D3DDevice(){return &device;}}
 namespace Settings{inline int UIScalingMode=1;}
-struct SafetyHookContext{uintptr_t esp;};
+struct SafetyHookContext{uintptr_t esp{},esi{},edi{},ecx{},ebx{};};
 struct SafetyHookMid{bool on=false;explicit operator bool()const{return on;}};
 namespace safetyhook{SafetyHookMid create_mid(uint8_t*,void (*)(SafetyHookContext&)){return {};}}
 #include "ko_2d_stock.inl"
@@ -58,5 +61,5 @@ int main(){
     Game::device.status=-1;render();req(!active&&!drawn&&count==0);
     Game::device.status=0;Game::state=0;render();req(!active);
     Game::state=9;font.available=false;render();req(!active);
-    font.available=true;render();req(active);invalidate();req(!active&&!face&&!drawn);
+    font.available=true;render();req(active);invalidate();req(!active&&!face&&!drawn);return 0;
 }

@@ -47,7 +47,8 @@ static bool allow(){
     admitted=CryptHashCertificate2(L"SHA256",0,nullptr,exe.data(),static_cast<DWORD>(n),result.data(),&length)&&length==sizeof(expected)&&!memcmp(result.data(),expected,length);
     return admitted;
 }
-void device_lost() noexcept { active=false;drawn=false;count=0; }
+static void field_reset() noexcept;
+void device_lost() noexcept { active=false;drawn=false;count=0;field_reset(); }
 static void invalidate() noexcept { device_lost();face=nullptr;can_render.fill(false); }
 static void add_font() noexcept {
     try{
@@ -104,6 +105,7 @@ template<size_t N> static bool readAscii(const char* ptr,std::array<char,N>& out
     }
     return false;
 }
+#include "ko_2d_field.inl"
 // The only temporary write is the argument of a proved stock UI literal call.
 // One blank buffer per queue entry avoids aliases between nested calls.
 static std::array<std::array<char,128>,128> blanks{};
@@ -112,12 +114,15 @@ static void capture(SafetyHookContext& c) noexcept {
     if(!active||!Game::current_mode||*Game::current_mode!=STATE_MENU||count>=frame.size())return;
     const auto sp=static_cast<uintptr_t>(c.esp);
     if(sp>UINTPTR_MAX-8)return;
-    auto slot=reinterpret_cast<const char**>(sp+4);
-    if(!readable(slot,sizeof(*slot)))return;
-    const auto* key=*slot;
-    const auto* table=textTable();
-    const auto* wrap=KoWrap::find(table,key);
-    const auto* row=wrap?nullptr:StockMenu::unique(table,key);
+    if(!field_stack(sp,2))return;
+    auto slot=reinterpret_cast<std::uint32_t*>(sp+4);
+    const auto* table=textTable();FieldArg field{};
+    const bool owned=field_convert(c,table,field);
+    if(owned)slot=field.slot;
+    const auto* key=owned?field.source:reinterpret_cast<const char*>(static_cast<uintptr_t>(field_word(sp+4)));
+    const auto* wrap=owned?KoWrap::by_id(field.id):KoWrap::find(table,key);
+    const auto* row=wrap?nullptr:(owned?&StockMenu::catalog().entries[field.id]:StockMenu::unique(table,key));
+    if(row&&!row->ko)return;
     if((!wrap&&!row)||!can_render[wrap?wrap->id:row->id])return;
     std::array<char,128> ascii{};
     if(!readAscii(key,ascii,wrap!=nullptr))return;
@@ -144,12 +149,14 @@ static void capture(SafetyHookContext& c) noexcept {
     }else{
         const auto dim=measure(i.ko);
         const float x=axis-((i.flags&1)?0.f:(i.flags&4)?dim.x*.5f:dim.x);
+        if(field.clipWidth>0&&dim.x>field.clipWidth*mx)return;
         if(!(dim.x>0 && dim.y>0 && x>=0 && y>=0 && x+dim.x<=display.x && y+dim.y<=display.y))return;
     }
     const auto here=count++;frame[here]=i;
     // First batch keeps the game text; render() deliberately skips its duplicate.
     if(!drawn)return;
-    auto& b=blanks[here];KoWrap::blank_shape(b.data(),ascii.data());*slot=b.data();
+    auto& b=blanks[here];KoWrap::blank_shape(b.data(),ascii.data());const auto addr=reinterpret_cast<uintptr_t>(b.data());
+    *slot=static_cast<std::uint32_t>(addr);
 }
 static bool arm(){
     if(tried)return bool(spr_hook)&&bool(sumo_hook);
@@ -159,7 +166,7 @@ static bool arm(){
     if(!a)return false;
     auto b=safetyhook::create_mid(Module::exe_ptr(sumo),capture);
     if(!b)return false; // local handle also rolls back a partial install
-    spr_hook=std::move(a);sumo_hook=std::move(b);return true;
+    spr_hook=std::move(a);sumo_hook=std::move(b);arm_field();return true;
 }
 static bool has_glyphs(const char* s){
     // Every canary text is UTF-8, BMP. Multibyte paths are source-validated.
@@ -179,6 +186,7 @@ ImFont* ui_face_for(const char*const* labels,size_t n) {
     return face;
 }
 static void render() noexcept {
+    raceField={}; // immediate race-tail ownership never crosses a frame
     if(!face||!admitted)return;
     try{
         const auto display=ImGui::GetIO().DisplaySize;
