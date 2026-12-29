@@ -61,7 +61,15 @@ def check(r30, r7, r26, semantic):
     assert r7fixed.index(veto) < r7fixed.index("ClassifyFixedFunctionStereo(")
     assert "FixedFunctionStereoPolicy::SkyRotationOnly" in r7fixed
     assert "if (rotationOnly)" in r7fixed
-    assert "appliedHeadInverse._41 = 0.0f" in r7fixed
+    # The cached head matrix is immutable. Rotation-only sky uses a local
+    # copy with all three translation components zero, and never native IPD.
+    assert "fixedNativeEyePair=rotationOnly ? nullptr :" in r7fixed
+    rot=r7fixed.split("if(rotationOnly) {",1)[1].split("}",1)[0]
+    for flag in ("fallbackHeadRotation=*headInverse;", "fallbackHeadRotation._41=0.f;",
+                 "fallbackHeadRotation._42=0.f;", "fallbackHeadRotation._43=0.f;",
+                 "appliedHeadInverse=&fallbackHeadRotation;"):
+        assert flag in rot, flag
+    assert "*appliedHeadInverse)," in r7fixed
     assert "eyeOffset[0] = eyeOffset[1] = eyeOffset[2] = 0.0f" in r7fixed
     # R26's old DrawPrimitive/Indexed/UP pre-screen callback also covered
     # HUD routed back to native original Draw. R84 R33 must now stamp and
@@ -108,7 +116,11 @@ mutations=[
     (0,"pauseCommand.queueNode &&","true &&"),
     (0,"R84/R62-FVF142-PauseOverlay","R84/R62-FVF142-WorldSky"),
     (1,".DeniesGenericWorldFallback()",".IsDirectWorldLensCentre()"),
-    (1,"appliedHeadInverse._41 = 0.0f","appliedHeadInverse._41 = 1.0f"),
+    (1,"fixedNativeEyePair=rotationOnly ? nullptr :", "fixedNativeEyePair=false ? nullptr :"),
+    (1,"fallbackHeadRotation._41=0.f;","fallbackHeadRotation._41=1.f;"),
+    (1,"fallbackHeadRotation._42=0.f;","fallbackHeadRotation._42=1.f;"),
+    (1,"fallbackHeadRotation._43=0.f;","fallbackHeadRotation._43=1.f;"),
+    (1,"appliedHeadInverse=&fallbackHeadRotation;","appliedHeadInverse=headInverse;"),
 ]
 for i,needle,bad in mutations:
     assert needle in s[i], f"negative fixture absent: {needle}"
@@ -117,4 +129,4 @@ for i,needle,bad in mutations:
     try: check(*changed)
     except AssertionError: pass
     else: raise AssertionError(f"negative mutation escaped: {needle}")
-print("PASS exact ESC 2D native/stereo vs genuine 3D sky; 6 negative mutations; HMD UNTESTED")
+print("PASS exact ESC 2D native/stereo vs genuine 3D sky; 12 negative mutations; HMD UNTESTED")

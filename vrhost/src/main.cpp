@@ -1497,11 +1497,22 @@ namespace
             const std::uint32_t width = frame.reserved[OutRunVR::RenderFrameDirectWidthIndex];
             const std::uint32_t height = frame.reserved[OutRunVR::RenderFrameDirectHeightIndex];
             const std::uint32_t generation = frame.reserved[OutRunVR::RenderFrameDirectGenerationIndex];
-            if (slot >= OutRunVR::RenderFrameRingSize || !leftHandleValue || !rightHandleValue || !width || !height || !generation){invalidateDirect();return false;}
-            const bool same = directLeft_[slot] && directRight_[slot] && directLeftSrv_[slot] && directRightSrv_[slot] && directLeftHandle_[slot] == leftHandleValue && directRightHandle_[slot] == rightHandleValue && directGeneration_[slot] == generation;
+            const auto run = frame.reserved[OutRunVR::RenderFrameRunGenerationIndex];
+            if (slot >= OutRunVR::RenderFrameRingSize || !leftHandleValue ||
+                !rightHandleValue || !width || !height || !generation || !run || !frame.clientPid)
+            {
+                invalidateDirect();
+                return false;
+            }
+            // A new game run may publish the same numerical handles and local
+            // generation. Do not re-label a retained eye pair as the new source.
+            const auto owner = std::make_pair(frame.clientPid, run);
+            const bool same = directLeft_[slot] && directRight_[slot] && directLeftSrv_[slot] && directRightSrv_[slot] && directLeftHandle_[slot] == leftHandleValue && directRightHandle_[slot] == rightHandleValue &&
+                directGeneration_[slot] == generation && directProducer_[slot] == owner;
             if (!same)
             {
                 ReleaseCom(directLeftSrv_[slot]); ReleaseCom(directLeft_[slot]); ReleaseCom(directRightSrv_[slot]); ReleaseCom(directRight_[slot]); invalidateDirect();
+                directProducer_[slot] = {};
                 auto openOne = [&](std::uint32_t raw, ID3D11Texture2D** texture, ID3D11ShaderResourceView** srv) -> bool
                 {
                     ID3D11Resource* resource = nullptr; const HANDLE handle = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(raw));
@@ -1514,6 +1525,7 @@ namespace
                 if (!openOne(leftHandleValue,&directLeft_[slot],&directLeftSrv_[slot]) || !openOne(rightHandleValue,&directRight_[slot],&directRightSrv_[slot])){ReleaseCom(directLeftSrv_[slot]);ReleaseCom(directLeft_[slot]);ReleaseCom(directRightSrv_[slot]);ReleaseCom(directRight_[slot]);directLeftHandle_[slot]=directRightHandle_[slot]=directGeneration_[slot]=0;directFormat_[slot]=DXGI_FORMAT_UNKNOWN;invalidateDirect();if(!directOpenFailureLogged_){directOpenFailureLogged_=true;std::cout<<"Direct GPU eye ring open failed; host will request SBS fallback.\n";}return false;}
                 D3D11_TEXTURE2D_DESC ld{}; directLeft_[slot]->GetDesc(&ld); D3D11_TEXTURE2D_DESC rd{}; directRight_[slot]->GetDesc(&rd);
                 if(ld.Format!=rd.Format){ReleaseCom(directLeftSrv_[slot]);ReleaseCom(directLeft_[slot]);ReleaseCom(directRightSrv_[slot]);ReleaseCom(directRight_[slot]);directLeftHandle_[slot]=directRightHandle_[slot]=directGeneration_[slot]=0;directFormat_[slot]=DXGI_FORMAT_UNKNOWN;invalidateDirect();std::cout<<"Direct GPU eye ring format mismatch; Ready cleared and SBS fallback requested.\n";return false;}
+                directProducer_[slot] = owner;
                 directLeftHandle_[slot]=leftHandleValue;directRightHandle_[slot]=rightHandleValue;directGeneration_[slot]=generation;directFormat_[slot]=ld.Format;std::cout<<"Direct GPU eye ring slot "<<slot<<" opened: source "<<width<<"x"<<height<<" -> OpenXR "<<projection_.width<<"x"<<projection_.height<<".\n";
             }
             // Production R23 copies directly into its host-owned hold textures.
@@ -2045,6 +2057,7 @@ namespace
                 ReleaseCom(directLeftSrv_[slot]); ReleaseCom(directLeft_[slot]);
                 ReleaseCom(directRightSrv_[slot]); ReleaseCom(directRight_[slot]);
                 directLeftHandle_[slot] = directRightHandle_[slot] = directGeneration_[slot] = 0;
+                directProducer_[slot] = {};
                 directFormat_[slot] = DXGI_FORMAT_UNKNOWN;
             }
             ReleaseCom(directSnapshotLeftSrv_); ReleaseCom(directSnapshotLeft_);
@@ -2676,6 +2689,7 @@ namespace
         std::array<std::uint32_t, OutRunVR::RenderFrameRingSize> directLeftHandle_{};
         std::array<std::uint32_t, OutRunVR::RenderFrameRingSize> directRightHandle_{};
         std::array<std::uint32_t, OutRunVR::RenderFrameRingSize> directGeneration_{};
+        std::array<std::pair<std::uint32_t, std::uint32_t>, OutRunVR::RenderFrameRingSize> directProducer_{}; // PID, run
         std::array<DXGI_FORMAT, OutRunVR::RenderFrameRingSize> directFormat_{};
         ID3D11Texture2D* directSnapshotLeft_ = nullptr;
         ID3D11Texture2D* directSnapshotRight_ = nullptr;

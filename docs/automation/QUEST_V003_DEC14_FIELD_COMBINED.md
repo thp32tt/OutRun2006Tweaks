@@ -36,3 +36,10 @@ Engineering checkpoint: `QUEST-V003-COCKPIT-HOTKEYS-20261214`. Native `ChangeVie
 Existing 4:3 theater, 0.55 HUD, launcher-selected 2496×2688 eye resolution, OpenXR cadence, SkyGlow OFF, input/FFB, normal 2D and supported executable contract retain their prior settings; the new patch is not proof of physical performance or stereo optics.
 
 Acceptance follows the steps above on the exact paired DLL/host. Compare the first menu, return to menu, re-wear, manual recenter, first countdown, next course transition and GOAL in both eyes. If a report recurs, distinguish sky-only from whole-frame flicker and preserve same-run logs. Keep previous binaries together for rollback.
+
+### Subsequent independent review (same general VR RC)
+- A R13/R7 zero-time device-reset publication keeps the process run identity. During a future-Present history lookup, do not select pre-reset menu pixels from a ring still containing that marker; an uninitialized slot is not a reset, and direct current completed menu proof remains valid. This avoids permanently claiming an old seat while allowing provisional display.
+- Primary shared GPU eye slots now retain producer PID and run along with handles and transport generation. Reopen both eyes after owner change, reject a missing/unknown or mismatched declared texture format and prevent copying a partially opened pair. Ordinary unchanged ownership retains zero additional resource opens/descriptor reads in the 600-frame fixture. ACK, the hold timeout, cadence and default graphics settings are unchanged.
+- Correct the obsolete static ESC/sky test for the actual local rotation-only head copy and test all three zeroed translations, native-pair exclusion and pointer binding. The new direct ownership and pause/sky checks run in the corrective regression workflow.
+
+Automated proofs specifically inject reset history, identical numerical handles from a different run, and invalid descriptor metadata; the actual reported optics remain unverified on Quest 3/VDXR.

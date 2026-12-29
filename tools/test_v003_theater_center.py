@@ -372,7 +372,7 @@ proof = code[:code.index(' if(mode>=32)')].replace('int main(',support+'int main
     // A genuinely fresh desktop is not necessarily the new game's menu.
     // Same causal QPC window as R23RenderTheater; use the latest causal
     // completed mono if the renderer already published the next menu frame.
-    const bool expect=mode==200||mode==201||mode==204||mode==211;
+    const bool expect=mode==200||mode==201||mode==204||mode==211||mode==220||mode==221;
     const auto gen=OutRunVR::RenderFrameRunGenerationIndex;
     menuMirrorFrame.reserved[gen]=8;
     compositor.lastCapturePresentQpc_=1000;
@@ -393,6 +393,28 @@ proof = code[:code.index(' if(mode>=32)')].replace('int main(',support+'int main
     if(mode==213){h[0].presentQpc=h[1].presentQpc;h[0].presentationMode=OutRunVR::PresentationGameplay;}
     if(mode==214)compositor.lastCapturePresentQpc_=0;
     if(mode==215)h[3]={}; // the ring advanced into another owner epoch
+    // R13/R7 Reset publishes a real zero-time descriptor, while claiming
+    // a new ring initializes unpublished slots with this PID/run and seq=0.
+    // Four slot positions including wrap must not bridge the reset. The
+    // descriptor allocator may skip outstanding slots, so physical index
+    // cannot be used as a publication timestamp.
+    if(mode>=216 && mode<=223) {
+       const int slot = (mode-216)%4;
+       std::array<decltype(menuMirrorFrame),4> ring{};
+       auto record = [&](int offset,std::int64_t q, unsigned seq) {
+          auto& f=ring[(slot+offset)%4];
+          f=menuMirrorFrame;f.presentQpc=q;f.sequence=seq;
+          return &f;
+       };
+       record(0,995,8);
+       auto* marker=record(1,0,(mode==220||mode==222)?0:4);
+       if(mode==220)marker->presentationMode=0; // virgin, same PID and run
+       if(mode==223)marker->presentationMode=OutRunVR::PresentationGameplay;
+       marker->state=OutRunVR::StereoDisabled;
+       record(2,1003,6);record(3,990,14);
+       menuMirrorFrame=ring[(slot+2)%4];renderFrames.history=ring;
+       if(mode==221)compositor.lastCapturePresentQpc_=1003; // current post-reset proof
+    }
     show(.2f,true);CHECK(!theaterBlocked&&theaterCandidate==expect);
     CHECK(theaterCenter.pending!=expect);
     // Inconclusive provenance never blacks the screen. Only a real fresh
@@ -521,8 +543,8 @@ proof = code[:code.index(' if(mode>=32)')].replace('int main(',support+'int main
  return 0;
 }
 """
-cpp(proof,[*range(9+12*4),*range(100,107),*range(200,216)])
-print('PASS: 7 same-LOCAL return-heading/vertical/explicit-center conditions and 16 mono capture provenance conditions')
+cpp(proof,[*range(9+12*4),*range(100,107),*range(200,224)])
+print('PASS: 7 same-LOCAL return-heading/vertical/explicit-center conditions and 24 mono capture provenance conditions')
 print('PASS: theater retry confirmation after fallback, boot, F12, re-wear, reset, log-off and event pressure; 48 first-layer tracking transitions')
 
 # The independent fixture runs against the real presentation-switch code.

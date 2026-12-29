@@ -1995,11 +1995,14 @@ namespace
             frame.reserved[OutRunVR::RenderFrameDirectLeftHandleIndex];
         const std::uint32_t rightHandle =
             frame.reserved[OutRunVR::RenderFrameDirectRightHandleIndex];
+        const DXGI_FORMAT declared = OutRunVrD3D9ExDirectPassthrough::ExpectedDeclaredFormat(
+            frame.reserved[OutRunVR::RenderFrameDirectFormatIndex]);
         if (slot >= OutRunVR::RenderFrameRingSize || !width || !height ||
             width != frame.backbufferWidth || height != frame.backbufferHeight ||
             !generation || !runGeneration || !frame.clientPid ||
             !leftHandle || !rightHandle ||
-            !c.directLeft_[slot] || !c.directRight_[slot])
+            !c.directLeft_[slot] || !c.directRight_[slot] ||
+            declared == DXGI_FORMAT_UNKNOWN || declared != c.directFormat_[slot])
             return false;
 
         auto& cached = R23DirectSlotDescriptors[slot];
@@ -2031,7 +2034,7 @@ namespace
             l.Width == width && l.Height == height &&
             r.Width == width && r.Height == height &&
             l.MipLevels == r.MipLevels && l.ArraySize == r.ArraySize &&
-            l.Format == r.Format &&
+            l.Format == r.Format && l.Format == declared &&
             l.SampleDesc.Count == 1 && r.SampleDesc.Count == 1;
         if (valid)
         {
@@ -2740,6 +2743,19 @@ namespace
         for (std::size_t i = 0; i < count; ++i)
         {
             const auto& f = slots[i];
+            // R13/R7 publish a zero-time record on device reset without
+            // changing the process generation. A real publication always stamps
+            // Gameplay or Theater; ClaimRenderFrameRing's virgin slots have
+            // no presentation mode, even when their PID/run already match.
+            // Do not use sequence as an initialized bit: it can wrap to zero.
+            // Slot numbers are not chronology: while this marker and a future
+            // Present coexist, we cannot establish which side of the reset
+            // owns delayed pixels. Keep showing the provisional LOCAL plane.
+            if (f.presentQpc == 0 &&
+                (f.presentationMode == OutRunVR::PresentationTheater ||
+                 f.presentationMode == OutRunVR::PresentationGameplay) &&
+                f.clientPid == current.clientPid && f.reserved[run] == current.reserved[run])
+                return false;
             if (f.presentQpc == current.presentQpc && f.sequence == current.sequence &&
                 f.clientPid == current.clientPid && f.reserved[run] == current.reserved[run] &&
                 f.presentationMode == current.presentationMode && f.state == current.state &&

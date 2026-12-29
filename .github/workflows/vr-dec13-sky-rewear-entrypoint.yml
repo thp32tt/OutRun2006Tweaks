@@ -251,6 +251,8 @@ jobs:
           python3 tools/verify_vr_recenter_contract.py
           python3 tools/verify_v003_field_diag_launcher.py
           python3 tools/test_v003_direct_retirement.py
+          python3 tools/test_v003_direct_source_identity.py
+          python3 tools/verify_vr_pause_sky_source_owner.py
           python3 tools/test_v003_wvp_reset.py
           c++ -std=c++17 -Wall -Wextra -Werror -O2 -Ivrhost/src vrhost/tests/test_direct_ring_skip_ack.cpp -o "$RUNNER_TEMP/ack-ownership"
           "$RUNNER_TEMP/ack-ownership"
