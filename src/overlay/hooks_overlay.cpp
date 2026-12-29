@@ -3,6 +3,7 @@
 #include <shellapi.h>
 #include "hook_mgr.hpp"
 #include "plugin.hpp"
+#include "ko_desktop_runtime.hpp"
 #include "game_addrs.hpp"
 #include <imgui.h>
 #include <backends/imgui_impl_win32.h>
@@ -590,6 +591,26 @@ class D3DHooks : public Hook
 			ImGui_ImplWin32_NewFrame();
 			overlayActive = Overlay::render();
 			ImGui::Render();
+			ImDrawData koHudData, mainData;
+			if(KoDesktop::splitHudDrawData(ImGui::GetDrawData(),koHudData,mainData)){
+				// The localized gameplay glyph list is NOT an F11 window.
+				KoDesktop::beginHudStereoPass();
+				if(vrGameplay){
+					OutRunVR::GameSemantic::ScopedExternalOverlaySemantic hudScope(
+						OutRunVR::GameSemantic::RenderScope::ScreenHud);
+					ImGui_ImplDX9_RenderDrawData(&koHudData);
+				}
+				KoDesktop::endHudStereoPass();
+				const bool ordinaryF11=overlayActive&&vrGameplay;
+				if(ordinaryF11){
+					OutRunVR::GameSemantic::ScopedExternalOverlaySemantic ordinaryScope(
+						OutRunVR::GameSemantic::RenderScope::ScreenOverlay2D);
+					ImGui_ImplDX9_RenderDrawData(&mainData);
+				}else{
+					ImGui_ImplDX9_RenderDrawData(&mainData);
+				}
+				return;
+			}
 
 			// In gameplay the VR draw hooks own main-backbuffer 2D placement.
 			// The F11 Tweaks shell is external ImGui UI, not a game sprite producer:
@@ -612,6 +633,7 @@ class D3DHooks : public Hook
 	inline static SafetyHookMid midhook_d3dTemporariesRelease{};
 	static void D3DTemporariesRelease(SafetyHookContext& ctx)
 	{
+		KoDesktop::deviceLost();
 		if (overlayInited)
 			ImGui_ImplDX9_InvalidateDeviceObjects();
 

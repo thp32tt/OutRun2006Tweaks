@@ -1,0 +1,98 @@
+name: Korean VR paired candidate (not a release)
+on:
+  push:
+    branches: ['ci/ko-vr-dedicated-rc3-dec30']
+permissions:
+  contents: read
+jobs:
+  source-fixtures:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Korean routes, ownership, existing center and sky regressions
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror tools/test_ko_desktop_literals.cpp -o "$RUNNER_TEMP/ko-literal"
+          "$RUNNER_TEMP/ko-literal"
+          python3 tools/test_ko_vr_dedicated_dec30.py
+          python3 tools/test_ko_vr_pair_dec30.py
+          python3 tools/test_ko_hud_route_source.py
+          python3 tools/test_v003_theater_center.py
+          python3 tools/test_v003_direct_source_identity.py
+          python3 tools/test_v003_sky_route.py
+          python3 tools/test_r26_sky_epoch_guards.py
+          python3 tools/verify_v003_xr_edges_mock.py
+  pair:
+    needs: source-fixtures
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Configure clean R26+HUD Win32 game
+        shell: pwsh
+        run: |
+          Remove-Item Env:CI -ErrorAction SilentlyContinue
+          $flags=@(
+            '-DOUTRUN_VR_SAFE_DRAW_COMPARE=OFF',
+            '-DOUTRUN_VR_R26_HUD_COMPARE=ON',
+            '-DOUTRUN_VR_C1_COMPARE=OFF',
+            '-DOUTRUN_VR_C2_COMPARE=OFF',
+            '-DOUTRUN_VR_REFACTOR_SPLIT_R33_R32=OFF',
+            '-DOUTRUN_VR_REFACTOR_SPLIT_R32_R31=OFF',
+            '-DOUTRUN_VR_REFACTOR_SPLIT_R31_R30=OFF',
+            '-DOUTRUN_VR_REFACTOR_SPLIT_R30_R29=OFF'
+          )
+          cmake -S . -B build-general/game -G "Visual Studio 17 2022" -A Win32 @flags
+          if($LASTEXITCODE -ne 0){throw 'game configure failed'}
+          foreach($p in @(
+            'build-general/game/_deps/safetyhook-build/src/safetyhook.vcxproj',
+            'build-general/game/_deps/zydis-build/Zydis.vcxproj',
+            'build-general/game/_deps/zydis-build/zycore/Zycore.vcxproj')) {
+            if(!(Test-Path $p)){throw "missing dependency project $p"}
+            $t=Get-Content $p -Raw
+            if($t -notmatch '_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR'){
+              $t=$t -replace 'ZYCORE_STATIC_BUILD','_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;ZYCORE_STATIC_BUILD'
+              Set-Content $p $t
+            }
+          }
+          $sdl=@(
+            'build-general/game/_deps/sdl-src/src/joystick/gdk/SDL_gameinputjoystick.cpp',
+            'build-general/game/_deps/sdl-src/src/joystick/gdk/SDL_gameinputjoystick.c'
+          ) | Where-Object {Test-Path $_} | Select-Object -First 1
+          if(!$sdl){throw 'SDL GameInput source missing'}
+          Set-Content $sdl ''
+          $cfg='build-general/game/_deps/sdl-build/include-config-release/build_config/SDL_build_config.h'
+          (Get-Content $cfg -Raw) -replace '#define SDL_JOYSTICK_GAMEINPUT 1','/* #undef SDL_JOYSTICK_GAMEINPUT */' | Set-Content $cfg
+
+      - name: Build Win32 game DLL
+        shell: pwsh
+        run: |
+          cmake --build build-general/game --config Release --target outrun2006tweaks --parallel 4
+          if($LASTEXITCODE -ne 0){throw 'game build failed'}
+
+      - name: Configure and build x64 OpenXR host
+        shell: pwsh
+        run: |
+          cmake -S vrhost -B build-general/host -G "Visual Studio 17 2022" -A x64
+          if($LASTEXITCODE -ne 0){throw 'host configure failed'}
+          cmake --build build-general/host --config Release --target outrun-vr-host --parallel 4
+          if($LASTEXITCODE -ne 0){throw 'host build failed'}
+      - name: Verify exact pair; no EXE from game, configs or data
+        shell: pwsh
+        run: |
+          $dlls=@(Get-ChildItem build-general/game -Recurse -File -Filter dinput8.dll | Where-Object {$_.FullName -match '\\bin\\'})
+          if($dlls.Count -ne 1){throw "expected precisely one game-side DLL"}
+          python tools/verify_ko_vr_pair_dec30.py $dlls[0].FullName build-general/host/bin/outrun-vr-host.exe $env:GITHUB_SHA stage
+          if($LASTEXITCODE){throw 'pair verification failed'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CI-CANDIDATE-KO-VR-PAIR-${{ github.sha }}
+          path: stage/
+          if-no-files-found: error
+          retention-days: 7
