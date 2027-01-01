@@ -131,6 +131,94 @@ int main(){
  n=count;optionDraw(yes);test(count==n+1);n=count;optionDraw(no);test(count==n+1);
  option(no,498,0x1234);n=count;optionDraw(no);test(count==n);
  startExit(0x1234);n=count;optionDraw(yes);test(count==n);
+ render();field_reset();active=true;drawn=true;
+ // Native result labels and ghost/result confirmation text never belonged only
+ // to the menu. Preserve an actual table identity and copied widget ownership.
+ Game::state=0x16;
+ tab[967]=ptr(0x720000+967*128);std::strcpy(ptr(p(967)),"Synthetic ghost record question");
+ tab[1092]=ptr(0x720000+1092*128);std::strcpy(ptr(p(1092)),"Synthetic your time");std::stringstream fuller;fuller<<"967\t기록 및 고스트를 등록하시겠습니까?\n129\t팜 비치\n1092\t내 기록\n";
+ test(StockMenu::catalog().load(fuller));
+ // Exact table literal outside menu; arbitrary copied/user text must not match.
+ n=count;u(sp)=0x4b4efc;u(sp+4)=p(1092);u(sp+8)=1092;SafetyHookContext direct{};direct.esp=sp;capture(direct);test(count==n+1);
+ n=count;std::strcpy(ptr(0x813000),tab[1092]);u(sp+4)=0x813000;capture(direct);test(count==n);
+ // Canonical widget with an exact stock-table source and one full copied row.
+ u(w)=0x5c18a0;u(w+0x458)=std::strlen(tab[967]);ptr(w+0x4c)[0]=1;
+ box(p(967),0x4e1234);n=count;widgetDraw(w,0x4e1234,0x48f45a);test(count==n+1);
+ std::strcpy(ptr(w+0x4e),"Different content");n=count;widgetDraw(w,0x4e1234,0x48f45a);test(count==n);
+ box(p(967),0x4e1234);field_forget_this(dtor);n=count;widgetDraw(w,0x4e1234,0x48f45a);test(count==n);
+ // A source-authenticated course selector takes a native static string, not
+ // textTable[129]. Exercise its exact setter / output owner and table index.
+ Game::state=0x9;field_reset();tab[129]=ptr(0x720000+129*128);std::strcpy(ptr(p(129)),"PALM BEACH");
+ auto stageSetter=[&](unsigned source){SafetyHookContext c{};c.esp=sp;c.esi=w;u(sp)=0x4e7756;u(sp+4)=w;u(sp+8)=fmt;u(sp+12)=9;u(sp+16)=UINT32_MAX;u(sp+20)=source;field_styled_set(c);std::strcpy(ptr(w+0x4e),ptr(source));u(w+0x458)=std::strlen(ptr(source));};
+ u(0x635f40)=0x5a42d0;std::strcpy(ptr(0x5a42d0),"PALM BEACH");u(w)=0x5c18a0;
+ stageSetter(0x5a42d0);n=count;widgetDraw(w,0x4e7a19,0x48f45a);test(count==n+1&&std::strcmp(frame[n].ko,"팜 비치")==0);
+ n=count;widgetDraw(w,0x4e1234,0x48f45a);test(count==n);
+ stageSetter(0x813000);n=count;widgetDraw(w,0x4e7a19,0x48f45a);test(count==n);
+ // The original selector may have initialized before the overlay. Its
+ // exact parent/slot/index/vtable and original source prove ownership
+ // independently of a live setter receipt.
+ constexpr unsigned courseParent=0x850000,courseWidget=courseParent+0x38;
+ u(courseParent)=0x5cdf3c;u(0x5cdf48)=0x4e7a80;u(0x5c18ac)=0x48f3c0;u(courseWidget)=0x5c18a0;
+ strcpy(ptr(courseWidget+0x4e),"PALM BEACH");u(sp)=0x48f45a;u(sp+4)=fmt;u(sp+8)=courseWidget+0x4e;
+ u(sp+20)=courseWidget;u(sp+24)=0x4e7a19;SafetyHookContext course{};course.esp=sp;course.ebx=courseParent;course.esi=courseWidget+0x4e;course.edi=0;
+ n=count;capture(course);test(count==n+1&&strcmp(frame[n].ko,"팜 비치")==0);
+ n=count;u(sp+8)=courseWidget+0x4e;course.ebx++;capture(course);test(count==n);course.ebx--;
+ n=count;u(sp+8)=courseWidget+0x4e;u(0x635f40)=0x813000;capture(course);test(count==n);u(0x635f40)=0x5a42d0;
+
+ // Native PC dynamic values must survive translation without a translated
+ // printf, slot rewriting of the argument, or matching arbitrary player text.
+ tab[836]=ptr(0x720000+836*128);strcpy(ptr(p(836)),"Rank: %d");
+ tab[1142]=ptr(0x720000+1142*128);strcpy(ptr(p(1142)),"Signed In: %s");
+ Game::state=0x16;u(sp)=0x4a1234;u(sp+4)=p(836);u(sp+8)=17;
+ n=count;capture(direct);test(count==n+1&&strcmp(frame[n].ko,"랭크: 17")==0&&u(sp+8)==17);
+ Game::state=0x20;u(w)=0x5c18a0;
+ // Source-authenticated front-end actual course/stage briefing setter
+ // return sites; they tail-draw via the same stock text widget.
+ std::stringstream briefing;briefing<<"1122\t코스 주행\n1123\t스테이지 주행\n897\t코스를 주행해 미션을 잠금 해제하세요!\n";
+ test(StockMenu::catalog().load(briefing));
+ for(unsigned id:{1122u,1123u,897u}){
+    tab[id]=ptr(0x720000+id*128);snprintf(ptr(p(id)),128,"Synthetic briefing %u",id);
+    u(sp)=id==1122?0x4eada8:0x4eae55;u(sp+4)=w;u(sp+8)=p(id);
+    SafetyHookContext set{};set.esp=sp;set.esi=w;field_text_set(set);
+    strcpy(ptr(w+0x4e),tab[id]);u(w+0x458)=strlen(tab[id]);
+    n=count;widgetDraw(w,0x4e1234,0x48f45a);test(count==n+1&&frame[n].ko==StockMenu::catalog().entries[id].ko);
+    n=count;Game::state=0x10;widgetDraw(w,0x4e1234,0x48f45a);test(count==n);Game::state=0x20;
+    field_forget_this(dtor);n=count;widgetDraw(w,0x4e1234,0x48f45a);test(count==n);
+ }
+ Game::state=0x9;
+ // Exact native type-14 selector text stores its own copy at +0x24.
+ // Existing exit-only owners don't cover this general option producer.
+ tab[129]=ptr(0x720000+129*128);strcpy(ptr(p(129)),"Synthetic stage");std::stringstream optionCatalog;optionCatalog<<"129\t스테이지\n";
+ test(StockMenu::catalog().load(optionCatalog));
+ optionResetArmed=true;SafetyHookContext opt{};opt.esp=sp;opt.ecx=w;u(sp)=0x4ec35b;u(sp+4)=p(129);u(sp+8)=48;u(sp+12)=80;u(sp+16)=240;u(sp+20)=UINT32_MAX;
+ field_exit_option(opt);u(w)=14;u(w+0x10)=96;u(w+0x14)=240;u(w+0x18)=strlen(tab[129]);strcpy(ptr(w+0x24),tab[129]);
+ n=count;optionDraw(w);test(count==n+1&&strcmp(frame[n].ko,"스테이지")==0);
+ strcpy(ptr(w+0x24),"Different");n=count;optionDraw(w);test(count==n);
+ field_forget_this(dtor);strcpy(ptr(w+0x24),tab[129]);n=count;optionDraw(w);test(count==n);
+ Game::state=0x9;u(w)=0x5c18a0;
+ strcpy(ptr(0x813000),"Gamer");u(sp+56)=0x813000;box(p(1142),0x4e1234);strcpy(ptr(w+0x4e),"Signed In: Gamer");u(w+0x458)=strlen(tab[1142]);
+ n=count;widgetDraw(w,0x4e1234,0x48f45a);test(count==n+1&&strcmp(frame[n].ko,"로그인: Gamer")==0);
+ strcpy(ptr(w+0x4e),"Signed In: Other");n=count;widgetDraw(w,0x4e1234,0x48f45a);test(count==n);
+ strcpy(ptr(0x813000),"bad%name");u(sp+56)=0x813000;box(p(1142),0x4e1234);strcpy(ptr(w+0x4e),"Signed In: bad%name");u(w+0x458)=strlen(tab[1142]);
+ n=count;widgetDraw(w,0x4e1234,0x48f45a);test(count==n);
+ // Post-Time-Attack score-upload modal is LIVEUPDATE (0x21).
+ // The exact visible singleton, both source labels, and native parent
+ // callback distinguish it from arbitrary dialogs.
+ tab[968]=ptr(0x720000+968*128);strcpy(ptr(p(968)),"Synthetic online upload question");
+ tab[969]=ptr(0x720000+969*128);strcpy(ptr(p(969)),"Synthetic ranking header");
+ std::stringstream scoreCatalog;scoreCatalog<<"968\t온라인 순위표에 올릴까요?\n969\t랭킹 업데이트\n497\t예\n498\t아니오\n";test(StockMenu::catalog().load(scoreCatalog));
+ constexpr unsigned score=0x836d30,body=score+0x4d4,header=score+0x48;
+ u(0x836d14)=0;ptr(score+0x34)[0]=1;u(0x5c18ac)=0x48f3c0;u(body)=u(header)=0x5c18a0;
+ strcpy(ptr(body+0x4e),tab[968]);strcpy(ptr(header+0x4e),tab[969]);
+ u(body+0x460)=40;u(body+0x468)=360;u(body+0x484)=16;
+ Game::state=0x21;n=count;widgetDraw(body,0x48c931,0x48f45a);test(count==n+1);
+ strcpy(ptr(scratch),"Synthetic online");strcpy(ptr(scratch+128),"upload question");ptr(scratch)[256]=0;
+ n=count;widgetDraw(body,0x48c931,0x48f191,0);test(count==n+1&&strcmp(frame[n].ko,"고스트 차량과 점수 데이터를")==0);
+ n=count;widgetDraw(body,0x48c931,0x48f191,1);test(count==n+1&&strcmp(frame[n].ko,"온라인 순위표에 올릴까요?")==0);
+ ptr(score+0x34)[0]=0;n=count;widgetDraw(body,0x48c931,0x48f45a);test(count==n);
+ n=count;u(sp+4)=p(969);capture(direct);test(count==n);
+ ptr(score+0x34)[0]=1;u(sp)=0x4563cb;u(sp+4)=fmt;u(sp+8)=p(968);u(sp+12)=968;
+ n=count;capture(direct);test(count==n);
  render();
  std::printf("field fixture: %u assertions, %u accepted, %u drawn; stock/table/format/ownership negative gates\n",checks,submitted,ImGui::dl.count);
 }

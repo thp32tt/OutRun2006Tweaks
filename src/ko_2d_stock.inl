@@ -11,6 +11,7 @@
 #include <array>
 #include "ko_2d_policy.hpp"
 #include "ko_2d_wrap.hpp"
+#include "ko_2d_format.hpp"
 #pragma comment(lib, "crypt32.lib")
 namespace KoStock2D {
 using StockMenu::Row;
@@ -109,6 +110,7 @@ template<size_t N> static bool readAscii(const char* ptr,std::array<char,N>& out
 // The only temporary write is the argument of a proved stock UI literal call.
 // One blank buffer per queue entry avoids aliases between nested calls.
 static std::array<std::array<char,128>,128> blanks{};
+static std::array<std::array<char,384>,128> formattedFrames{};
 static void capture(SafetyHookContext& c) noexcept {
     if(GetCurrentThreadId()!=owner.load(std::memory_order_acquire))return;
     if(!active||!field_mode()||count>=frame.size())return;
@@ -117,20 +119,44 @@ static void capture(SafetyHookContext& c) noexcept {
     if(!field_stack(sp,2))return;
     auto slot=reinterpret_cast<std::uint32_t*>(sp+4);
     const auto* table=textTable();FieldArg field{};
+    const auto ret=field_word(sp);
+    const unsigned resultId=ret==0x4b4efc?1092u:ret==0x4b4ec5?1093u:ret==0x4b4e8a?1094u:0u;
+    if(resultId&&(*Game::current_mode==0x16||*Game::current_mode==0x1a)&&
+       (!table||!field_stack(sp,3)||field_word(sp+8)!=resultId||field_word(sp+4)!=(uintptr_t)table[resultId]))return;
     const bool owned=field_convert(c,table,field);
+    if(*Game::current_mode==0x21&&(!owned||(field.id!=968&&field.id!=969&&field.id!=497&&field.id!=498)))return;
     if(owned)slot=field.slot;
-    else if(*Game::current_mode!=STATE_MENU)return; // new modes admit only exact native field ownership
+    else if(!presentation_text_mode())return; // non-gameplay stock pointer only
     const auto* key=owned?field.source:reinterpret_cast<const char*>(static_cast<uintptr_t>(field_word(sp+4)));
-    const auto* wrap=owned?KoWrap::by_id(field.id):KoWrap::find(table,key);
-    const auto* row=wrap?nullptr:(owned?&StockMenu::catalog().entries[field.id]:StockMenu::unique(table,key));
-    if(row&&!row->ko)return;
-    if((!wrap&&!row)||!can_render[wrap?wrap->id:row->id])return;
+    const auto* format=(!owned||field.formatted)?Ko2DFormat::find(table,key):nullptr;
+    const auto* wrap=format?nullptr:(owned?KoWrap::by_id(field.id):KoWrap::find(table,key));
+    const auto* row=(format||wrap)?nullptr:(owned?&StockMenu::catalog().entries[field.id]:native_row(table,key));
     std::array<char,128> ascii{};
-    if(!readAscii(key,ascii,wrap!=nullptr))return;
-    if(wrap?!KoWrap::matches(*wrap,ascii.data()):!StockMenu::literal(ascii.data()))return;
-    if(field.localized&&(!has_glyphs(field.localized)||!field.actual||!readAscii(field.actual,ascii,false)))return;
+    const char* ko=nullptr;
+    if(format){
+        if(!readAscii(key,ascii,false)||!Ko2DFormat::authentic(*format,ascii.data()))return;
+        auto& text=formattedFrames[count];
+        if(field.formatted){
+            if(!field.localized||!field.actual||!readAscii(field.actual,ascii,false))return;
+            auto len=std::strlen(field.localized);
+            if(len>=text.size())return;
+            std::memcpy(text.data(),field.localized,len+1);
+        }else{
+            if(!field_stack(sp,3)||!native_format_expand(*format,key,field_word(sp+8),ascii,text))return;
+        }
+        if(!has_glyphs(text.data()))return;
+        ko=text.data();
+    }else{
+        if(row&&!row->ko)return;
+        if((!wrap&&!row)||!can_render[wrap?wrap->id:row->id])return;
+        if(!readAscii(key,ascii,wrap!=nullptr))return;
+        if(wrap?!KoWrap::matches(*wrap,ascii.data()):!StockMenu::literal(ascii.data()))return;
+        if(field.localized&&(!has_glyphs(field.localized)||!field.actual))return;
+        if(field.actual&&!readAscii(field.actual,ascii,false))return;
+        ko=wrap?nullptr:field.localized?field.localized:row->ko;
+    }
     if(!readable(Module::exe_ptr(0x556BB8),0x24))return;
-    Item i{wrap?nullptr:field.localized?field.localized:row->ko,*Module::exe_ptr<short>(0x556BB8),*Module::exe_ptr<short>(0x556BBA),
+    Item i{ko,*Module::exe_ptr<short>(0x556BB8),*Module::exe_ptr<short>(0x556BBA),
         *Module::exe_ptr<short>(0x556BBE),*Module::exe_ptr<float>(0x556BC8),
         *Module::exe_ptr<unsigned>(0x556BCC),*Module::exe_ptr<unsigned>(0x556BD8),wrap};
     if(!std::isfinite(i.sy)||i.sy<=0||i.sy>8||std::abs(int(i.h))>192||
@@ -152,11 +178,18 @@ static void capture(SafetyHookContext& c) noexcept {
         const auto dim=measure(i.ko);
         const float x=axis-((i.flags&1)?0.f:(i.flags&4)?dim.x*.5f:dim.x);
         if(field.clipWidth>0&&dim.x>field.clipWidth*mx)return;
-        if(field.localized&&field.id==1203&&field.clipWidth>0){
-            if(measure("아웃런 2006: 코스트 투 코스트").x>field.clipWidth*mx||
-               measure("정말 종료하시겠습니까?").x>field.clipWidth*mx||
-               !has_glyphs("아웃런 2006: 코스트 투 코스트")||!has_glyphs("정말 종료하시겠습니까?")||
-               (!field.part&&(count+1>=frame.size()||y+field.step*my+size>display.y)))return;
+        if(field.localized&&(field.id==1203||field.id==968)&&field.clipWidth>0){
+            if(field.part>1||!field.step||(!field.part&&count+1>=frame.size()))return;
+            const auto& lines=split_lines(field.id);
+            const auto top=y-field.part*field.step*my;
+            for(unsigned j=0;j<2;++j){
+                if(!has_glyphs(lines[j]))return;
+                const auto cell=measure(lines[j]);const float lx=axis-((i.flags&1)?0.f:(i.flags&4)?cell.x*.5f:cell.x);
+                const float ly=top+j*field.step*my;
+                if(!std::isfinite(lx)||!std::isfinite(ly)||!std::isfinite(cell.x)||!std::isfinite(cell.y)||
+                   cell.x<=0||cell.y<=0||cell.x>field.clipWidth*mx||cell.y>field.step*my||
+                   lx<0||lx+cell.x>display.x||ly<0||ly+cell.y>display.y)return;
+            }
         }
         if(!(dim.x>0 && dim.y>0 && x>=0 && y>=0 && x+dim.x<=display.x && y+dim.y<=display.y))return;
     }
