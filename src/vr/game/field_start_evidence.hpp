@@ -29,6 +29,63 @@ namespace OutRunVR::FieldSky
         } x;
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
         FlatProbe::Notes notes{};
+        // Separate bounded record. The historical sky_start format/batch
+        // remains byte-for-byte intact; new lines share the same epoch/tick.
+        // Never save addresses, matrices, pixels or per-draw file I/O.
+        struct LateDetail
+        {
+            struct Gate { std::uint64_t source,draw; unsigned word; };
+            struct Pair { std::uint64_t began,ended; unsigned word; };
+            struct Unknown { std::uint64_t draw; unsigned api,type,count; };
+            Gate gates[8]{};
+            Pair pairs[4]{};
+            Unknown unknown[4]{};
+            unsigned gateCount=0,pairCount=0,unknownCount=0;
+            unsigned gateOverflow=0,pairOverflow=0,unknownOverflow=0;
+        } detail{};
+        char detailBatch[4096]{};
+        std::size_t detailUsed=0;
+        template<class Flush>
+        void FlushLate(Flush flush) noexcept
+        {
+            if(detailUsed){flush(detailBatch,detailUsed);detailUsed=0;}
+        }
+        template<class Flush>
+        void FinishLate(std::uint64_t tick,std::uint64_t epoch,unsigned mode,
+                        const char* build,Flush flush) noexcept
+        {
+            if(!detail.gateCount&&!detail.pairCount&&!detail.unknownCount)return;
+            char line[1024]{};
+            std::size_t pos=0;
+            const auto add=[&](const char* fmt,auto... args) noexcept {
+                if(pos>=sizeof(line))return;
+                const int n=std::snprintf(line+pos,sizeof(line)-pos,fmt,args...);
+                if(n<0 || static_cast<std::size_t>(n)>=sizeof(line)-pos){pos=sizeof(line);return;}
+                pos+=static_cast<std::size_t>(n);
+            };
+            const auto u64=[](std::uint64_t n) noexcept {return static_cast<unsigned long long>(n);};
+            add("tick=%llu sky_gate epoch=%llu mode=%u build=%.16s gates=",u64(tick),u64(epoch),mode,build);
+            for(unsigned i=0;i<detail.gateCount;++i) {
+                const auto& g=detail.gates[i];
+                add("%s%llu,%llu,%08x",i?";":"",u64(g.source),u64(g.draw),g.word);
+            }
+            add(" pairs=");
+            for(unsigned i=0;i<detail.pairCount;++i) {
+                const auto& p=detail.pairs[i];
+                add("%s%llu,%llu,%04x",i?";":"",u64(p.began),u64(p.ended),p.word);
+            }
+            add(" unknown=");
+            for(unsigned i=0;i<detail.unknownCount;++i) {
+                const auto& u=detail.unknown[i];
+                add("%s%llu,%u,%u,%u",i?";":"",u64(u.draw),u.api,u.type,u.count);
+            }
+            add(" overflow=%u/%u/%u\r\n",detail.gateOverflow,detail.pairOverflow,detail.unknownOverflow);
+            if(pos<sizeof(line)) {
+                if(detailUsed+pos>=sizeof(detailBatch))FlushLate(flush);
+                std::memcpy(detailBatch+detailUsed,line,pos);detailUsed+=pos;
+            }
+            detail={};
+        }
 #endif
         static constexpr unsigned Limit=320;
         bool armed=false;
@@ -62,6 +119,9 @@ namespace OutRunVR::FieldSky
         void DiscardOpenFrame() noexcept
         {
             x={};
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            detail={};
+#endif
             sourcePhase=0;
             sourceSeen=false;
         }
@@ -154,11 +214,27 @@ namespace OutRunVR::FieldSky
         {
             if(Active()) ++(consumed ? x.claimed : x.unbound);
         }
+        void LateGate(std::uint64_t source,std::uint64_t draw,unsigned code,
+                      unsigned shaderDelta,unsigned drawDelta,unsigned scope) noexcept
+        {
+            if(!Active())return;
+            if(detail.gateCount<8u)
+                detail.gates[detail.gateCount++]={source,draw,(code<<24)|(shaderDelta<<16)|(drawDelta<<8)|scope};
+            else ++detail.gateOverflow;
+        }
+        void LatePair(std::uint64_t began,std::uint64_t ended,unsigned flags,unsigned scope) noexcept
+        {
+            if(!Active())return;
+            if(detail.pairCount<4u)
+                detail.pairs[detail.pairCount++]={began,ended,(flags<<8)|scope};
+            else ++detail.pairOverflow;
+        }
         // Untagged R7 draws only. This is not a background-pixel detector.
         // Failure/single buckets are disjoint from clean pairs. Missing rows
         // and the R13 mask are subcounts of flat, not additional draws.
         void Scene(const char* route,bool world,bool la,unsigned left,bool ra,
-                   unsigned right,bool restored,bool missing) noexcept
+                   unsigned right,bool restored,bool missing,
+                   std::uint64_t draw=0,unsigned api=0,unsigned type=0,unsigned count=0) noexcept
         {
             if(!Active())return;
             if(!ra && route && (std::strcmp(route,"OFFSCREEN_SINGLE")==0 ||
@@ -169,7 +245,14 @@ namespace OutRunVR::FieldSky
             else if(world)++x.sceneWorld;
             else {
                 ++x.sceneFlat;
-                if(missing)++x.sceneUnknown;
+                if(missing) {
+                    ++x.sceneUnknown;
+                    if(draw && api) {
+                        if(detail.unknownCount<4u)
+                            detail.unknown[detail.unknownCount++]={draw,api,type,count};
+                        else ++detail.unknownOverflow;
+                    }
+                }
                 if(FlatProbe::activeMask==0x10u)++x.sceneMasked;
             }
         }
@@ -213,6 +296,8 @@ namespace OutRunVR::FieldSky
             if(!emit) {
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
                 notes.Attach(batch,used);
+                detail={};
+                FlushLate(flush);
 #endif
                 if(used) { flush(batch,used); used=0; }
                 x={};
@@ -246,11 +331,15 @@ namespace OutRunVR::FieldSky
                 if(flatWindow)notes.Queue(used,x.why,x.wvp);
 #endif
             }
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            FinishLate(tick,epoch,mode,build,flush);
+#endif
             x={};
             const unsigned logged=startup ? ++frames : (terminal ? ++terminalRows : ++lateRows);
             if((logged%8u)==0u || (!startup && !lateBurst && lateTick%240u==8u)) {
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
                 notes.Attach(batch,used);
+                FlushLate(flush);
 #endif
                 if(used)flush(batch,used);
                 used=0;

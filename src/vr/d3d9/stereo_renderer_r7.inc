@@ -2030,6 +2030,9 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			const char* family="OTHER";
 			bool enabled=false;
 			bool lens=false;
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            unsigned drawApi=0,primitiveType=0,primitiveCount=0;
+#endif
 		};
 
 		const char* R7VisualTraceFamily(
@@ -2093,7 +2096,10 @@ if(WaitForEventQuery(slot.fence,1,0u))
                     OutRunVR::FieldSky::StartTrace.Active())
                 OutRunVR::FieldSky::StartTrace.Scene(route,worldStereo,leftAttempted,
                     static_cast<unsigned>(leftHr),rightAttempted,static_cast<unsigned>(rightHr),
-                    restoreOk,flatReason==static_cast<unsigned char>(FlatCause::NoVerifiedRows));
+                    restoreOk,flatReason==static_cast<unsigned char>(FlatCause::NoVerifiedRows),
+                    flatReason==static_cast<unsigned char>(FlatCause::NoVerifiedRows)?
+                        OutRunVRStereo::GetTopLevelDrawSerial():0,
+                    trace.drawApi,trace.primitiveType,trace.primitiveCount);
 #endif
 			if(!trace.enabled)return;
 			const bool exactPmtEntry=trace.lensPmt.serial!=0;
@@ -2162,9 +2168,16 @@ if(WaitForEventQuery(slot.fence,1,0u))
 		}
 
 		template <typename DrawCall>
-		HRESULT ExecuteStereoDraw(IDirect3DDevice9* device,DrawCall&& drawCall)
+		HRESULT ExecuteStereoDraw(IDirect3DDevice9* device,DrawCall&& drawCall,
+            [[maybe_unused]] unsigned drawApi=0, [[maybe_unused]] unsigned primitiveType=0,
+            [[maybe_unused]] unsigned primitiveCount=0)
 		{
-			const auto visualTrace=R7CaptureVisualTrace();
+			auto visualTrace=R7CaptureVisualTrace();
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            visualTrace.drawApi=drawApi;
+            visualTrace.primitiveType=primitiveType;
+            visualTrace.primitiveCount=primitiveCount;
+#endif
 			const auto failureAtEntry=FrameFailureReason;
 			if(!StereoBaseCallbacksArmed.load(std::memory_order_acquire)||!IsGameDevice(device))
 			{
@@ -2351,11 +2364,23 @@ if(WaitForEventQuery(slot.fence,1,0u))
 				NoteRestoreFailure("right-eye draw");
 			}
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
-            if (draw.lateSkyTicket && draw.worldStereo && !draw.fixedFunctionWorld &&
-                rightDrawAttempted && SUCCEEDED(rightHr) && restoreOk &&
-                !FrameStereoIncomplete && !FrameRightDrawFailed)
-                OutRunVR::SkySibling::Scope::Completed(draw.lateSkyTicket,draw.lateSkyDraw,
-                    OutRunVRStereo::GetTopLevelDrawSerial());
+            // Keep the actual RC4 completion condition unchanged.
+            if (draw.lateSkyTicket)
+            {
+                const bool completed=draw.worldStereo && !draw.fixedFunctionWorld &&
+                    rightDrawAttempted && SUCCEEDED(rightHr) && restoreOk &&
+                    !FrameStereoIncomplete && !FrameRightDrawFailed;
+                if (completed)
+                    OutRunVR::SkySibling::Scope::Completed(draw.lateSkyTicket,draw.lateSkyDraw,
+                        OutRunVRStereo::GetTopLevelDrawSerial());
+                if (OutRunVR::FieldSky::Enabled() && OutRunVR::FieldSky::StartTrace.Active())
+                    OutRunVR::FieldSky::StartTrace.LatePair(draw.lateSkyDraw,
+                        OutRunVRStereo::GetTopLevelDrawSerial(),
+                        (completed?1u:0u)|(draw.worldStereo?2u:0u)|(!draw.fixedFunctionWorld?4u:0u)|
+                        (rightDrawAttempted?8u:0u)|(SUCCEEDED(rightHr)?16u:0u)|(restoreOk?32u:0u)|
+                        (!FrameStereoIncomplete?64u:0u)|(!FrameRightDrawFailed?128u:0u),
+                        OutRunVR::SkySibling::Scope::PairState(draw.lateSkyTicket,draw.lateSkyDraw));
+            }
 #endif
 			R7TraceVisualEyes(visualTrace,"STEREO_PAIR",true,
 				draw.worldStereo,draw.fixedFunctionWorld,draw.poseSequence,
@@ -2364,7 +2389,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			return leftHr;
 		}
 
-		HRESULT __stdcall DrawPrimitiveDest(IDirect3DDevice9*device,D3DPRIMITIVETYPE type,UINT startVertex,UINT primitiveCount){auto call=[&](){return DrawPrimitiveHook.stdcall<HRESULT>(device,type,startVertex,primitiveCount);};return ExecuteStereoDraw(device,call);}
+		HRESULT __stdcall DrawPrimitiveDest(IDirect3DDevice9*device,D3DPRIMITIVETYPE type,UINT startVertex,UINT primitiveCount){auto call=[&](){return DrawPrimitiveHook.stdcall<HRESULT>(device,type,startVertex,primitiveCount);};return ExecuteStereoDraw(device,call,1u,static_cast<unsigned>(type),primitiveCount);}
 		HRESULT __stdcall DrawIndexedPrimitiveDest(IDirect3DDevice9*device,D3DPRIMITIVETYPE type,INT baseVertexIndex,UINT minVertexIndex,UINT numVertices,UINT startIndex,UINT primitiveCount)
 		{
 			const auto pmt=OutRunVR::GameSemantic::CurrentLensOpaquePmtEntry;
@@ -2394,7 +2419,7 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			auto call=[&](){return DrawIndexedPrimitiveHook.stdcall<HRESULT>(
 				device,type,baseVertexIndex,minVertexIndex,numVertices,startIndex,
 				primitiveCount);};
-			const HRESULT result=ExecuteStereoDraw(device,call);
+			const HRESULT result=ExecuteStereoDraw(device,call,2u,static_cast<unsigned>(type),primitiveCount);
 			if(passengerDip)
 			{
 				static const bool diagEnabled=[]() noexcept {
@@ -2425,8 +2450,8 @@ if(WaitForEventQuery(slot.fence,1,0u))
 			}
 			return result;
 		}
-		HRESULT __stdcall DrawPrimitiveUPDest(IDirect3DDevice9*device,D3DPRIMITIVETYPE type,UINT primitiveCount,const void*data,UINT stride){if(InternalStereoPass)return DrawPrimitiveUPHook.stdcall<HRESULT>(device,type,primitiveCount,data,stride);auto call=[&](){return DrawPrimitiveUPHook.stdcall<HRESULT>(device,type,primitiveCount,data,stride);};return ExecuteStereoDraw(device,call);}
-		HRESULT __stdcall DrawIndexedPrimitiveUPDest(IDirect3DDevice9*device,D3DPRIMITIVETYPE type,UINT minVertexIndex,UINT numVertices,UINT primitiveCount,const void*indexData,D3DFORMAT indexFormat,const void*vertexData,UINT stride){auto call=[&](){return DrawIndexedPrimitiveUPHook.stdcall<HRESULT>(device,type,minVertexIndex,numVertices,primitiveCount,indexData,indexFormat,vertexData,stride);};return ExecuteStereoDraw(device,call);}
+		HRESULT __stdcall DrawPrimitiveUPDest(IDirect3DDevice9*device,D3DPRIMITIVETYPE type,UINT primitiveCount,const void*data,UINT stride){if(InternalStereoPass)return DrawPrimitiveUPHook.stdcall<HRESULT>(device,type,primitiveCount,data,stride);auto call=[&](){return DrawPrimitiveUPHook.stdcall<HRESULT>(device,type,primitiveCount,data,stride);};return ExecuteStereoDraw(device,call,3u,static_cast<unsigned>(type),primitiveCount);}
+		HRESULT __stdcall DrawIndexedPrimitiveUPDest(IDirect3DDevice9*device,D3DPRIMITIVETYPE type,UINT minVertexIndex,UINT numVertices,UINT primitiveCount,const void*indexData,D3DFORMAT indexFormat,const void*vertexData,UINT stride){auto call=[&](){return DrawIndexedPrimitiveUPHook.stdcall<HRESULT>(device,type,minVertexIndex,numVertices,primitiveCount,indexData,indexFormat,vertexData,stride);};return ExecuteStereoDraw(device,call,4u,static_cast<unsigned>(type),primitiveCount);}
 
 		HRESULT __stdcall ClearDest(IDirect3DDevice9*device,DWORD count,const D3DRECT*rects,DWORD flags,D3DCOLOR color,float z,DWORD stencil)
 		{

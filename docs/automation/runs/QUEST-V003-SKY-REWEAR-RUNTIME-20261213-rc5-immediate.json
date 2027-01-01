@@ -1,0 +1,68 @@
+{
+  "TASK_ID": "QUEST-V003-SKY-REWEAR-RUNTIME-20261213",
+  "key": "QUEST-V003-SKY-TRANSITION-FLICKER-20261211",
+  "base": "2074f2f2644777bceaa5d20073ff5b92c8522bd3",
+  "branch_candidate": "vr-quest-cockpit-v2-jan02-sky-immediate-rc5",
+  "status": "REOPENED; NATIVE IMMEDIATE OWNER BUG REPRODUCED AND BOUNDED CANDIDATE; ACTUAL QUEST OPTICS UNTESTED",
+  "lane": "General VR only; SRC R26+HUD, original 4521C0/4056D0/405890/404700; unchanged host, center, HUD, wheel, AC, localization, release.",
+  "experiment": "RC5 exact physical immediate sky entry and field discriminator",
+  "field_aggregate": {
+    "rc4_pair": "2074f2f2644777bceaa5d20073ff5b92c8522bd3",
+    "sampled_rows": 504,
+    "mixed_frames": 81,
+    "start_mode_13_samples": 157,
+    "start_mode_13_mixed": 39,
+    "game_mode_16_samples": 251,
+    "game_mode_16_mixed": 42,
+    "strict_actual_fresh_direct_mixed": 55,
+    "mixed_duration_ms_between_first_last": 3688,
+    "mixed_epoch_mod4": {
+      "0": 78,
+      "2": 2,
+      "3": 1
+    },
+    "mixed_veto": "10",
+    "mixed_late": "1/1",
+    "mixed_rot_flat": "1/3",
+    "mixed_source": "src1 phase1 mask1/0 queue2 tag0 match0",
+    "annotated_flat": 237,
+    "fresh_annotated_flat": 165,
+    "annotated_reason": "masked:bound_shader; wp 00005c01 on all 79 tagged rows",
+    "bad_single_restore": "0/0/1 on all mixed rows",
+    "untagged_scene_limit": "two unmasked NoVerifiedRows pairs appear in mixed AND non-mixed early rows. No geometry identity or building pixels; no evidence to change generic scene ownership."
+  },
+  "static_evidence": {
+    "source_owner": "hooks_graphics.cpp RaceSkyDisplayDest creates direct scope; RaceSkyObjectQueueDest wraps native 4056D0 and only tags deferred entries AFTER return; exact 405890 calls to 404700 at RVA 0x5A41 and 0x5C44 wrap TraceLensOpaquePmtEntry. Unmatched semantic scope None is no-op, so WorldSky remains; RC4 Scope(false) masks direct receipt.",
+    "public_reference_read_only": [
+      {
+        "repo": "r4dius/outrun2-decomp",
+        "path": "src/platform/race_sky.cpp",
+        "blob": "b76a200fffeb574de1955286a97f385ab8d5468e",
+        "lines": "80-131; object/race sky dispatches"
+      },
+      {
+        "repo": "r4dius/outrun2-decomp",
+        "path": "src/platform/pc_render_queue.cpp",
+        "blob": "a219b2fd41bbd44b0eac756f75cd596492bbc9c6",
+        "lines": "1212-1216,1267-1298; immediate flag cleared then native queue build + flush"
+      },
+      {
+        "repo": "r4dius/outrun2-decomp",
+        "path": "src/platform/pc_render_flush.cpp",
+        "blob": "7e9ec6a60dee52ed541e70657bb681851f6ea618",
+        "lines": "602-609,1564-1567,1948-2076,2909-2921,3063-3078; c64 before native entry, each material chooses shader"
+      }
+    ],
+    "runtime_dispatch": "R30 safe lane delegates sky to R26/R23/R22/R27/R13/R9/R7. Field R7 pairs confirm lower path. R7 consumes one claim then records completed successful restored pairs. Actual R7 SetVertexShader advances serial only for changed identity; R22 resynchronizes after StateBlock apply/end, R28 transient rebind cannot recover unverified receipt and R13 legacy mask does not establish authority. Different material shader identity is possible; no proof that it occurred in RC4 field siblings.",
+    "limit": "Static defect is certain when the exact immediate source is the owner, and explains why first draw independent of scope can pass while siblings cannot. RC4 field aggregate is highly consistent (unmatched source and no deferred mark); it cannot prove immediate flag, empty prequeue, object identity, per-draw shader serial or why cadence repeats every fourth frame. Do not claim all optical flicker fixed."
+  },
+  "decision": "Only for the native 4521C0 exact direct owner, verified synchronous 4056D0 immediate flag and empty native opaque queue, accept an untagged 0x3C entry that has the same native objectId and exact WorldSky nonqueue/no other producer. Move the upload receipt created inside that call once to that physical entry, or accept a NEW upload inside that exact entry under unchanged validators. A separate PMT entry cannot inherit it. Reentrant/unknown/tagged paths retain independent scope. All current shader, generation, draw adjacency/max4, pose, live rows/projection and paired restore guards remain fail closed. No alteration of native blend/alpha, sky transitions, generic scene, R30 HUD or host.",
+  "diagnostic": "Existing opt-in FieldDiag extra bounded sky_gate row correlated to sky_start by build/tick/epoch. gates=sourceDraw,physicalDraw,packed32; high byte gate code (bit7 R7 consumer), byte2 shader epoch delta, byte3 draw delta (255 under/overflow), low byte scope: owner01 ticket02 source04 pair08 adjacent10 within-four20 exact-immediate-entry40 transferred-receipt80. reason0 accepted,1 retired/device,2 shader epoch,3 stock transaction,4 incomplete rows,5 write superseded,6 normal stamp present,7 pose lock,8 owner/nonconsecutive,9 raw rows,10 semantic,11 matrix,12 claim unavailable/active (scope low bits are special). pairs=began,ended,flags+scope; high byte ff all completion conditions, low byte 7 owner/ticket/recorded exact lastPair. unknown=draw,api(1 DP,2 DIP,3 DPUP,4 DIPUP),primitive type,count from actual native callback, only paired untagged missing rows. Up to 8 gates/4 pairs/4 unknowns per sampled frame; bounded flush<=4096; no GPU extra read, no pointer/matrix/pixel payload. use tools/audit_v003_sky_gate.py with game+host logs for exact build and fresh V2 receipt.",
+  "AUTOMATION_VALIDATION": {
+    "actual_immediate_native_mock": "same 81 calls RC4 18 rotated, 16 mismatch -> candidate 34 rotated, 0 mismatch. Includes invalid immediate/owner/object/pre-upload/reentry/storage assumptions and shader/pose/single-pair failure; no general widening. Native 405890 upload before 404700 or authentic upload inside exact owned entry. UBSan/Werror.",
+    "diagnostics": "32 calls preserve RC4 output for seven alternative failure conditions; 8 detail-overflow rows preserved, historical sky_start and same gate ordering. exact stamp/fresh/duplicate/malformed controls.",
+    "existing": "full test_v003_sky_route + 9 adjacent test scripts pass; 16,576 R26 transition cases, 384 rewear origin sequences, 20,000 LOCAL transforms and 40,000 native stereo poses, 1280 WVP path, 460 sibling checks, all 0 relevant mismatches."
+  },
+  "RUNTIME_VALIDATION": "Candidate source tests only, no Windows CI or optical Quest validation yet. Existing RC4 evidence shows unresolved visual bug.",
+  "nextAction": "After explicit scope approval, exact isolated code-only CI, pair DLL and host with existing source SHA; no release. A/B against RC4 with one test race, FieldDiag on. Confirm lost-owner groups become rot4/flat0 late1/4 with transferred scope bits and fresh XR, retain previous center/HUD baseline. If gate reason2 or entries multiple still reject, use actual records to address only that proven path; diagnose buildings independently."
+}

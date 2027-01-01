@@ -627,28 +627,50 @@ namespace OutRunVRRenderer
         using namespace OutRunVR::GameSemantic;
         const auto& receipt = R26UnboundSky;
         const auto physicalDraw = OutRunVRStereo::GetTopLevelDrawSerial();
-        if (!device || device != receipt.device || !serial || serial != receipt.shaderEpoch + 1 ||
-            R28StockDepth || R28StockDevice != device || R28StockSerial != receipt.stock ||
-            !R28RawWvpComplete() || LensCentreUploadGeneration != receipt.upload ||
-            LastVerifiedWvpValid || LastGameWvpWriteValid || !LatchedHeadInverseValid ||
-            !RendererInjectionAllowed.load(std::memory_order_acquire) || !PresentPoseLocked ||
-            LatchedPoseEpoch != receipt.epoch || LatchedPoseSequence != receipt.pose ||
-            (!physicalDraw || (receipt.draw + 1 != physicalDraw &&
-             !OutRunVR::SkySibling::Scope::Next(receipt.generation,receipt.draw,physicalDraw))) ||
-            std::memcmp(receipt.raw, R28RawWvp, sizeof(receipt.raw)))
-            return false;
+        // Preserve the RC4 guard order and short-circuit semantics exactly.
+        // Capture only the first failing predicate and bounded deltas. No GPU
+        // reads, writes or new authority. R26 requests projection, R7 consumes.
+        const auto finish = [&](unsigned reason) noexcept {
+            if (OutRunVR::FieldSky::Enabled() && OutRunVR::FieldSky::StartTrace.Active())
+            {
+                const auto delta=[](std::uint64_t value,std::uint64_t start) noexcept {
+                    return value<start || value-start>=255u ? 255u : static_cast<unsigned>(value-start);
+                };
+                OutRunVR::FieldSky::StartTrace.LateGate(
+                    receipt.draw,physicalDraw,(projection?0u:128u)|reason,
+                    delta(serial,receipt.shaderEpoch),
+                    delta(physicalDraw,receipt.draw),
+                    OutRunVR::SkySibling::Scope::Inspect(receipt.generation,receipt.draw,physicalDraw));
+            }
+            return reason==0u;
+        };
+        if (!device || device != receipt.device) return finish(1u);
+        if (!serial || serial != receipt.shaderEpoch + 1) return finish(2u);
+        if (R28StockDepth || R28StockDevice != device || R28StockSerial != receipt.stock)
+            return finish(3u);
+        if (!R28RawWvpComplete()) return finish(4u);
+        if (LensCentreUploadGeneration != receipt.upload) return finish(5u);
+        if (LastVerifiedWvpValid || LastGameWvpWriteValid) return finish(6u);
+        if (!LatchedHeadInverseValid || !RendererInjectionAllowed.load(std::memory_order_acquire) ||
+            !PresentPoseLocked || LatchedPoseEpoch != receipt.epoch || LatchedPoseSequence != receipt.pose)
+            return finish(7u);
+        if (!physicalDraw || (receipt.draw + 1 != physicalDraw &&
+             !OutRunVR::SkySibling::Scope::Next(receipt.generation,receipt.draw,physicalDraw)))
+            return finish(8u);
+        if (std::memcmp(receipt.raw, R28RawWvp, sizeof(receipt.raw))) return finish(9u);
         const auto command = CapturePhysicalDrawCommand();
         D3DMATRIX view{}, proj{}, worldView{};
-        if (command.scope != RenderScope::WorldSky || command.queued ||
-            command.producer != ProducerToken::None || !RendererGlobalsChecked ||
-            !RendererGlobalsValid || !ReadRendererMatrices(view, proj, worldView, false) ||
+        if (command.scope != RenderScope::WorldSky || command.queued || command.producer != ProducerToken::None)
+            return finish(10u);
+        if (!RendererGlobalsChecked || !RendererGlobalsValid ||
+            !ReadRendererMatrices(view, proj, worldView, false) ||
             !MatrixNear(receipt.raw, MultiplyMatrix(worldView, proj), true, WvpVerifyAbsoluteEpsilon))
-            return false;
+            return finish(11u);
         std::memcpy(patched, receipt.patched, sizeof(receipt.patched));
         if (projection) std::memcpy(projection, receipt.projection, sizeof(receipt.projection));
         generation = receipt.generation;
         pose = receipt.pose;
-        return true;
+        return finish(0u);
     }
 
     // First 0x10 veto of a sampled frame only. These independent facts are

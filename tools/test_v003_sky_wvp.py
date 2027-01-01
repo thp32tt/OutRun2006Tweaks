@@ -83,8 +83,11 @@ int main(){
     }
     auto pos=std::size_t{0};
     for(unsigned i=0;i<8;++i) {
-        const auto end=text.find('\n',pos);assert(end!=std::string::npos);
-        const auto row=text.substr(pos,end-pos);pos=end+1;
+        const auto start=text.find(" sky_start epoch=",pos);assert(start!=std::string::npos);
+        const auto lineBegin=text.rfind('\n',start);
+        const auto end=text.find('\n',start);assert(end!=std::string::npos);
+        const auto begin=lineBegin==std::string::npos?0:lineBegin+1;
+        const auto row=text.substr(begin,end-begin);pos=end+1;
         unsigned word=0;
         const auto wp=row.find(" wp=");
         assert(row.find(" nw=02020202")!=std::string::npos);

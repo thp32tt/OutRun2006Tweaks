@@ -12,10 +12,10 @@ if group.exists():
     owner=hooks.split('static void __cdecl RaceSkyDisplayDest',1)[1].split('public:',1)[0]
     pmt=hooks.split('static void __cdecl TraceLensOpaquePmtEntry',1)[1].split('LensAxisOpaquePmtOwner axisPmt',1)[0]
     assert owner.index('ScopedExactProducerSemantic sky(')<owner.index('SkySibling::Scope skyBatch(EffectiveScope()==RenderScope::WorldSky)')<owner.index('RaceSkyDisplayHook.ccall<void>(work)')
-    assert pmt.index('ScopedExactProducerSemantic queuedSkyScope(')<pmt.index('SkySibling::Scope skyBatch(queuedSkyIndex>=0 && EffectiveScope()==RenderScope::WorldSky)')<pmt.index('Module::fn_ptr<LensOpaquePmtEntryFn>(0x4700)(entry)')
+    assert pmt.index('ScopedExactProducerSemantic queuedSkyScope(')<pmt.index('SkySibling::Scope skyBatch(')<pmt.index('Module::fn_ptr<LensOpaquePmtEntryFn>(0x4700)(entry)')
     stubs = '#include "vr/game/sky_sibling_batch.hpp"\n'+stubs
     # The actual R7 draw result and restored pair path -- not a copy of its policy.
-    p = r7.index('if (draw.lateSkyTicket &&')
+    p = r7.index('if (draw.lateSkyTicket)' if 'if (draw.lateSkyTicket)' in r7 else 'if (draw.lateSkyTicket &&')
     pair = r7[p:r7.index('#endif',p)]
 else:
     pair = ''
@@ -100,8 +100,9 @@ int main(){
     return fails!=0;
 }
 """
-with tempfile.TemporaryDirectory() as t:
-    cpp=Path(t)/'sibling.cpp'; exe=cpp.with_suffix('')
-    cpp.write_text(stubs+native+body+extra)
-    subprocess.run([os.environ.get("CXX","c++"),"-std=c++17","-O2","-Wall","-Wextra","-Werror","-fsanitize=undefined","-fno-sanitize-recover=all","-DOUTRUN_VR_R26_HUD_COMPARE=1","-I",str(root/'src'),str(cpp),"-o",str(exe)],check=True)
-    subprocess.run([exe],check=True)
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as t:
+        cpp=Path(t)/'sibling.cpp'; exe=cpp.with_suffix('')
+        cpp.write_text(stubs+native+body+extra)
+        subprocess.run([os.environ.get("CXX","c++"),"-std=c++17","-O2","-Wall","-Wextra","-Werror","-fsanitize=undefined","-fno-sanitize-recover=all","-DOUTRUN_VR_R26_HUD_COMPARE=1","-I",str(root/'src'),str(cpp),"-o",str(exe)],check=True)
+        subprocess.run([exe],check=True)

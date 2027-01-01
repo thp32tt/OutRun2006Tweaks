@@ -1481,8 +1481,22 @@ class VrOriginalRaceSkyOwner final : public Hook
                 queueSnapshotValid=true;
             }
         }
-        RaceSkyObjectQueueHook.ccall<void>(
-            objectId,value,colour,colourByte);
+        {
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            // 405360 clears the original immediate flag before building
+            // the descriptors and synchronously flushing via 405890. An
+            // empty pre-call queue and matching physical object ID prevent
+            // an unrelated retained descriptor from borrowing a sky receipt.
+            const auto* immediate=Module::exe_ptr<const std::uint32_t>(0x4999B0);
+            const bool exactImmediate=exactSky && queueSnapshotValid && beforeCount==0 &&
+                objectId!=0xffffffffu && !OutRunVR::GameSemantic::QueueRenderActive() &&
+                OutRunVR::GameSemantic::CurrentRenderProducerToken()==
+                    OutRunVR::GameSemantic::ProducerToken::None &&
+                QuestCockpitGlassLive::Memory(immediate,sizeof(std::uint32_t)) && *immediate!=0u;
+            OutRunVR::SkySibling::Scope::QueueCall scopedImmediate(exactImmediate,objectId);
+#endif
+            RaceSkyObjectQueueHook.ccall<void>(objectId,value,colour,colourByte);
+        }
         // Missing pre-count is not "zero". Without the exact before/after
         // queue boundary, fail closed rather than tagging older opaque nodes.
         if(exactSky && queueSnapshotValid)
@@ -2606,7 +2620,12 @@ class VRLensFlareProjected2D : public Hook
             nullptr,true);
 
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
-        OutRunVR::SkySibling::Scope skyBatch(queuedSkyIndex>=0 && EffectiveScope()==RenderScope::WorldSky);
+        const bool taggedSky=queuedSkyIndex>=0 && EffectiveScope()==RenderScope::WorldSky;
+        const bool immediateSky=queuedSkyIndex<0 && OutRunVR::SkySibling::Scope::QueueOpen() &&
+            EffectiveScope()==RenderScope::WorldSky && !QueueRenderActive() &&
+            CurrentRenderProducerToken()==ProducerToken::None &&
+            QuestCockpitGlassLive::Memory(entry,0x3cu);
+        OutRunVR::SkySibling::Scope skyBatch(taggedSky,immediateSky,immediateSky?entry[14]:0u);
 #endif
 
         // The original ROB display queues rigid/skinned body nodes, then

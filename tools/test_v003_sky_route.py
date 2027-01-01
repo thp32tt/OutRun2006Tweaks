@@ -472,3 +472,5 @@ if __name__ == '__main__':
         subprocess.run([sys.executable, str(root/"tools/test_v003_sky_deferred.py")], check=True)
         subprocess.run([sys.executable, str(root/"tools/test_r26_sky_epoch_guards.py")], check=True)
         subprocess.run([sys.executable, str(root/"tools/test_v003_sky_siblings.py")], check=True)
+        subprocess.run([sys.executable, str(root/"tools/test_v003_sky_gate_diagnostics.py")], check=True)
+        subprocess.run([sys.executable, str(root/"tools/test_v003_sky_immediate_owner.py")], check=True)

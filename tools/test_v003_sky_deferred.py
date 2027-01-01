@@ -143,7 +143,7 @@ int main() {
     const auto count=[&](const char* word){
         unsigned n=0;for(std::size_t p=0;(p=log.find(word,p))!=std::string::npos;++p)++n; return n;
     };
-    if(count("\n")!=320 || count(" late=4/4")!=74 || !count(" late=4/0")) {
+    if(count("sky_start ")!=320 || count(" late=4/4")!=74 || !count(" late=4/0")) {
         ++failures;std::fprintf(stderr,"unbound claim receipts missing (%u/%u)\n",
             count(" late=4/4"),count(" late=4/0"));
     }

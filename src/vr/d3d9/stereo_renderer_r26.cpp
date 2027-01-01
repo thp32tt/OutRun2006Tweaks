@@ -743,6 +743,10 @@ namespace OutRunVRStereo
             // VS may first be bound after a verified physical sky upload.
             // The shadow alone never qualifies. Re-read the independent
             // native-success receipt at R7, for THIS top-level draw only.
+            if (!haveWvp && (!late || R7LateSkyClaim::active) &&
+                OutRunVR::FieldSky::Enabled() && OutRunVR::FieldSky::StartTrace.Active())
+                OutRunVR::FieldSky::StartTrace.LateGate(0,OutRunVRStereo::GetTopLevelDrawSerial(),12u,0u,0u,
+                    (!late?1u:0u)|(R7LateSkyClaim::active?2u:0u));
             if (!haveWvp && late && !R7LateSkyClaim::active &&
                 OutRunVRRenderer::GetR26LateSky(device, serial, verified, savedProjection,
                     generation, pose))

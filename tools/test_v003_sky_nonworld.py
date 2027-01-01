@@ -109,7 +109,7 @@ stubs+='\nstruct Host { struct Sink:std::ostringstream { bool is_open() const no
 
 stubs+=r'''
 bool ReadTrackedRenderState(IDirect3DDevice9*,unsigned,DWORD&){++depthReads;return testPath!=8;}
-struct R7VisualTraceContext { OutRunVR::GameSemantic::PhysicalDrawCommand command{};bool enabled=false; };
+struct R7VisualTraceContext { OutRunVR::GameSemantic::PhysicalDrawCommand command{};bool enabled=false;unsigned drawApi=0,primitiveType=0,primitiveCount=0; };
 '''
 # Keep every NonWorld return, including the actual bound-VS query and release.
 # Stub only the accepted fixed and programmable math tails.
