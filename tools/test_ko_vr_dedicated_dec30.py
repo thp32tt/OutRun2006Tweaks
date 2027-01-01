@@ -40,7 +40,7 @@ namespace ImGui {struct IO{ImVec2 DisplaySize{3440,1440};Atlas* Fonts=nullptr;};
 namespace Module{inline std::filesystem::path DllPath,ExePath;inline void* ExeHandle=nullptr;template<class T=uint8_t>T* exe_ptr(uintptr_t r){return reinterpret_cast<T*>(0x400000+r);}}
 namespace Game{inline int state=9,*current_mode=&state;inline bool gameplay=false;inline bool is_vr_gameplay_presentation(){return gameplay;}inline ImVec2 scale{2.f,2.f},size{1920,1080};inline auto*screen_scale=&scale,*screen_resolution=&size;}
 namespace Settings{inline bool VREnabled=true, OverlayEnabled=true;inline int UIScalingMode=1,UILetterboxing=1;}
-struct SafetyHookContext{uintptr_t esp{},esi{},edi{},ecx{},ebx{};};struct SafetyHookMid{bool on=false;explicit operator bool()const{return on;}void reset(){on=false;}};
+struct SafetyHookContext{uintptr_t esp{},esi{},edi{},ecx{},ebx{},ebp{};};struct SafetyHookMid{bool on=false;explicit operator bool()const{return on;}void reset(){on=false;}};
 namespace safetyhook{SafetyHookMid create_mid(uint8_t*,void(*)(SafetyHookContext&)){return {true};}}
 struct Hook{virtual std::string_view description()=0;virtual bool validate()=0;virtual bool apply()=0;};
 namespace spdlog{template<class...T>void info(const char*,T&&...){}}
@@ -114,11 +114,121 @@ int main(){
  expect(splitHudDrawData(&all,hd,ordinary)&&hd.CmdLists.size()==1&&hd.CmdLists[0]==&ImGui::bg&&ordinary.CmdLists.size()==1&&ordinary.CmdLists[0]==&foreign);
  beginHudStereoPass();hudStereoResult(false);endHudStereoPass();direct(847);expect(u(sp+4)==key(847));draw();
  beginHudStereoPass();hudStereoResult(true);endHudStereoPass();direct(847);expect(u(sp+4)!=key(847));direct(935);expect(queued==1&&u(sp+4)==key(935));draw();
+ // January 2: execute the real print/draw queue against guest-width fixtures.
+ // Result is a dedicated mono route; a direct table lookup must not admit
+ // player names, neighboring labels or GOAL/TIMEUP overlays.
+ for(auto mode:{18,19,20,21}){resetstate(mode,true);direct(1092);expect(queued==0);}
+ for(int resultMode:{22,26}){resetstate(resultMode,false);
+ const uint32_t returns[]{0x4b4efc,0x4b4ec5,0x4b4e8a};
+ for(unsigned j=0;j<3;++j){
+  const unsigned id=1092+j;
+  *(short*)0x956bb8=50;*(short*)0x956bba=419;
+  auto result=[&](uint32_t call,unsigned n,uint32_t address){u(sp)=call;u(sp+4)=address;u(sp+8)=n;u(sp+12)=50;u(sp+16)=419;SafetyHookContext k{};k.esp=sp;print(k);};
+  result(returns[(j+1)%3],id,key(id));expect(!queued&&u(sp+4)==key(id));
+  result(returns[j],id+1,key(id));expect(!queued);
+  result(returns[j],id,key(935));expect(!queued);
+  *(short*)0x956bb8=51;result(returns[j],id,key(id));expect(!queued);
+  *(short*)0x956bb8=50;result(returns[j],id,key(id));expect(queued==1&&queue[0].id==id&&u(sp+4)!=key(id)&&u(sp+8)==id);
+  draw();expect(queued==0);direct(935);expect(!queued);
+ }
+ resetstate(resultMode,true);direct(1092);expect(!queued);
+ }
+ resetstate(9,false);
+ // No stale setter ownership: use the live parent's native member layout,
+ // lookup order, virtual dispatch and displayed copy. Fill only fixture data.
+ constexpr uint32_t owner=0x760000;
+ u(owner)=0x5cdf3c;u(0x5cdf48)=0x4e7a80;u(0x5c18ac)=0x48f3c0;
+ for(unsigned i=0;i<66;++i){
+  const unsigned idx=i<60?(i%2)*30+i/2:i;
+  const uint32_t wi=owner+0x38+0x48c*i;
+  const uint32_t source=0x5a3f10u+courseOffsets[idx];u(0x635f40+4*idx)=source;
+  std::snprintf(ptr(source),96,"Fixture course name %u",idx);
+  strcpy(ptr(wi+0x4e),ptr(source));u(wi)=0x5c18a0;
+  auto put=[&](uint32_t pt,uint32_t ix,uint32_t parent,uint32_t ret){u(sp)=0x48f45a;u(sp+4)=fmt;u(sp+8)=pt;u(sp+20)=wi;u(sp+24)=ret;
+   SafetyHookContext k{};k.esp=sp;k.esi=pt;k.ebx=parent;k.edi=ix;print(k);};
+  put(wi+0x4e,i,owner,0x4e7a18);expect(!queued);
+  put(wi+0x4e,(i+1)%66,owner,0x4e7a19);expect(!queued);
+  put(wi+0x4e,i,owner+4,0x4e7a19);expect(!queued);
+  u(wi)=0x5c18a4;put(wi+0x4e,i,owner,0x4e7a19);expect(!queued);u(wi)=0x5c18a0;
+  ptr(wi+0x4e)[0]='x';put(wi+0x4e,i,owner,0x4e7a19);expect(!queued);strcpy(ptr(wi+0x4e),ptr(source));
+  put(wi+0x4e,i,owner,0x4e7a19);expect(queued==1&&u(sp+4)==fmt&&u(sp+8)!=wi+0x4e&&u(sp+24)==0x4e7a19);
+  if(idx<60)expect(queue[0].id==129+idx);
+  if(idx==60)expect(std::string_view(queue[0].text)=="팜 비치 (T)");
+  if(idx==65)expect(std::string_view(queue[0].text)=="비치 (BR)");
+  draw();
+ }
+ // Post-score ranking upload question. Direct IDs, other online windows
+ // and player text must never acquire the new isolated mono presentation.
+ resetstate(33,false);
+ constexpr uint32_t boxOwner=0x836d30;
+ const unsigned did[]{969,968,498,497}; const uint32_t off[]{0x48,0x4d4,0x960,0xdec};
+ const uint32_t sites[]{0x48c922,0x48c931,0x48c94a,0x48c9c2};
+ u(0x836d14)=0;ptr(boxOwner+0x34)[0]=1;
+ for(unsigned j=0;j<4;++j){u(boxOwner+off[j])=0x5c18a0;strcpy(ptr(boxOwner+off[j]+0x4e),table[did[j]]);}
+ auto modalPaint=[&](unsigned j,uint32_t caller){auto g=boxOwner+off[j]+0x4e;SafetyHookContext c{};c.esp=sp;c.esi=g;
+  u(sp)=0x48f45a;u(sp+4)=fmt;u(sp+8)=g;u(sp+24)=caller;print(c);};
+ for(unsigned j=0;j<4;++j){
+  direct(did[j]);expect(!queued);modalPaint(j,sites[(j+1)%4]);expect(!queued);
+  u(0x836d14)=3;modalPaint(j,sites[j]);expect(!queued);u(0x836d14)=0;
+  ptr(boxOwner+0x34)[0]=0;modalPaint(j,sites[j]);expect(!queued);ptr(boxOwner+0x34)[0]=1;
+  modalPaint(j,sites[j]);expect(queued==1&&queue[0].id==did[j]&&u(sp+4)==fmt);draw();}
+ // Wrapped body: preflight both anchors. Only if the buffers reconstruct
+ // the entire stock sentence, not an arbitrary or partial copy, suppress.
+ auto bw=boxOwner+off[1];std::string nt=table[968];auto sep=nt.find(' ');
+ strcpy(ptr(scratch),nt.substr(0,sep).c_str());strcpy(ptr(scratch+128),nt.substr(sep+1).c_str());
+ u(bw+0x460)=0;u(bw+0x468)=440;u(bw+0x484)=25;
+ auto modalLine=[&](unsigned j){SafetyHookContext c{};c.esp=sp;c.esi=bw;c.edi=scratch+j*128;c.ebx=j;
+  u(sp)=0x48f191;u(sp+4)=c.edi;u(sp+48)=sites[1];*(short*)0x956bba=200+25*j;*(short*)0x956bb8=100;print(c);};
+ u(bw+0x484)=0;modalLine(0);expect(!queued);u(bw+0x484)=25;
+ u(bw+0x468)=1;modalLine(0);expect(!queued);u(bw+0x468)=440;
+ ptr(scratch+256)[0]='X';modalLine(0);expect(!queued);ptr(scratch+256)[0]=0;
+ for(unsigned j=0;j<2;++j){modalLine(j);expect(queued==j+1&&queue[j].id==968&&u(sp+4)!=scratch+j*128);}
+ draw();resetstate(9,false);
+ // Immediate-tail course prompts: the exactly copied widget only, its original
+ // caller and activation, then consume once; do not match another copy by text.
+ resetstate(32,false);
+ for(const auto id:{1122u,1123u,897u}){
+  const auto call=id==1122?0x4eada8u:0x4eae55u;const auto pc=0x4e7990u;
+  auto bind=[&](unsigned nid,uint32_t src,uint32_t wh){SafetyHookContext b{};b.esp=sp-40;b.esi=wh;b.ebp=w-0x1f7c;
+   u(b.esp)=call;u(b.esp+4)=wh;u(b.esp+8)=src;u(b.esp+12)=nid;u(b.esp+64)=pc;field_text_set(b);};
+  auto paint=[&](uint32_t caller){SafetyHookContext b{};b.esp=sp;b.esi=w+0x4e;u(sp)=0x48f45a;u(sp+4)=fmt;u(sp+8)=b.esi;u(sp+24)=caller;print(b);};
+  strcpy(ptr(w+0x4e),table[id]);u(w)=0x5c18a0;u(w-0x1f7c)=0x5cec1c;u(0x5cec28)=0x4ea610;
+  bind(id,key(id),w+4);paint(pc);expect(!queued);bind(id,key(539),w);paint(pc);expect(!queued);
+  bind(id,key(id),w);paint(pc+1);expect(!queued);
+  paint(pc);expect(queued==1&&queue[0].id==id&&u(sp+4)==fmt&&u(sp+8)!=w+0x4e);
+  paint(pc);expect(queued==1&&u(sp+8)==w+0x4e);draw();
+  bind(id,key(id),w);draw();paint(pc);expect(!queued);
+ }
+ // Result and frontend do not share an arm across the switch.
+ Game::state=22;Game::gameplay=false;direct(935);expect(!queued);draw();
  deviceLost();expect(!hudGate.maySuppress()&&!ready);
  Settings::VREnabled=false;expect(routeNow()==HudPolicy::Route::Off);
  std::puts("PASS: actual VR print/queue/field/ownership source against synthetic fixtures; no Windows/HMD result.");
 }
 '''
+# Optional owner-local run: feed the real 66 immutable names and six table
+# entries into the same unmodified print/queue code; keep them out of source,
+# logs, CI artifacts and release packages.
+if os.environ.get('OR2_VR_TEST_STOCK_EXE') or os.environ.get('OR2_VR_TEST_LANG_FILE'):
+    import struct
+    from verify_ko_vr_owned_jan02 import main as verify_owned
+    ef=os.environ['OR2_VR_TEST_STOCK_EXE'];lf=os.environ['OR2_VR_TEST_LANG_FILE']
+    verify_owned(ef,lf)
+    b=Path(ef).read_bytes();raw=Path(lf).read_bytes()
+    def literal(s):return '"'+''.join('\\x%02x'%v for v in s.encode('ascii'))+'"'
+    names=[]
+    for i in range(66):
+        addr=struct.unpack_from('<I',b,0x635f40-0x62f000+0x22e000+4*i)[0]
+        off=addr-0x596000+0x195000
+        names.append(literal(b[off:off+128].split(bytes(1),1)[0].decode('ascii')))
+    setup=[]
+    for i in (*range(129,189),497,498,897,968,969,1092,1093,1094,1122,1123):
+        off=struct.unpack_from('<I',raw,8+4*i)[0]
+        msg=raw[off:].decode('utf-16-le').split(chr(0),1)[0]
+        setup.append('strcpy(ptr(uintptr_t(table[%d])),%s);'%(i,literal(msg)))
+    post=post.replace(' // January 2:', '\n'.join(setup)+'\n // January 2:')
+    post=post.replace('std::snprintf(ptr(source),96,"Fixture course name %u",idx);',
+                      'constexpr const char* stockNames[]{'+','.join(names)+'};strcpy(ptr(source),stockNames[idx]);')
 # The source uses 4-byte guest ABI. For host mock only, fail the harness on
 # 64-bit if native printer arguments have not been made explicit-width.
 with tempfile.TemporaryDirectory() as d:

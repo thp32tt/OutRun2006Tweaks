@@ -89,6 +89,18 @@ static void field_set(SafetyHookContext& c,int kind) noexcept{
            t[1203]==(const char*)(uintptr_t)exitSource&&field_equal(t[1203],(const char*)(uintptr_t)ref)){
             confirmField={w,exitSource,1203,0,0x48c931};return;}
     }
+    if(kind==1&&field_menu()&&(ret==0x4eada8||ret==0x4eae55)){
+        if(!field_stack(sp,17)||!c.ebp||c.ebp>UINT32_MAX-0x1f7c||
+           c.ebp+0x1f7c!=w||c.esi!=w||!readable((const void*)(uintptr_t)w,4)||
+           field_word(w)!=0x5c18a0||!readable((const void*)(uintptr_t)c.ebp,4)||field_word(c.ebp)!=0x5cec1c||
+           !readable((const void*)0x5cec28,4)||field_word(0x5cec28)!=0x4ea610||
+           !readable((const void*)0x5c18ac,4)||field_word(0x5c18ac)!=0x48f3c0)return;
+        const auto id=field_word(sp+12),caller=field_word(sp+64);
+        const bool allowed=ret==0x4eada8?id==1122:(id==1123||id==897);
+        if(allowed&&t[id]==(const char*)(uintptr_t)ref&&caller>=0x401000&&caller<0x595881)
+            raceField={w,ref,id,static_cast<std::uint32_t>(sp+64),caller};
+        return;
+    }
     if(race&&field_menu()){
         const auto id=field_word(sp+12);
         if(id>=847&&id<=851&&t[id]==(const char*)(uintptr_t)ref)
@@ -102,6 +114,39 @@ struct FieldArg {
     const char* source=nullptr;std::uint32_t id=0;std::uint32_t* slot=nullptr;int clipWidth=0;
     const char* localized=nullptr; const char* actual=nullptr; unsigned part=0,step=0;
 };
+// Exact stock course-selector member identities. These are RVA-relative offsets
+// within the original read-only stage-name pool, not copies of its text.
+static constexpr std::uint16_t courseOffsets[]{
+    0x3c0,0x3b4,0x3a0,0x398,0x388,0x378,0x36c,0x35c,0x348,0x340,0x330,0x324,
+    0x314,0x308,0x2f8,0x2f0,0x2e8,0x2e0,0x2d4,0x2cc,0x2bc,0x2ac,0x2a4,0x294,
+    0x288,0x280,0x274,0x264,0x25c,0x24c,0x23c,0x22c,0x214,0x208,0x1f4,0x1e0,
+    0x1d0,0x1bc,0x1a4,0x198,0x184,0x174,0x160,0x150,0x13c,0x130,0x124,0x118,
+    0x108,0xfc,0xe8,0xd4,0xc8,0xb4,0xa4,0x98,0x88,0x74,0x68,0x54,
+    0x44,0x38,0x28,0x1c,0xc,0x0,
+};
+static_assert(std::size(courseOffsets)==66);
+static bool field_course(SafetyHookContext& c,const char*const* t,FieldArg& out) noexcept{
+    const uintptr_t sp=c.esp;
+    if(!Game::current_mode||(*Game::current_mode!=9&&*Game::current_mode!=10&&*Game::current_mode!=0x20)||
+       !field_stack(sp,7)||field_word(sp)!=0x48f45a||field_word(sp+4)!=0x626468||
+       field_word(sp+24)!=0x4e7a19||c.edi>=std::size(courseOffsets))return false;
+    const auto pos=static_cast<unsigned>(c.edi),stage=pos<60?(pos%2)*30+pos/2:pos;
+    const auto parent=static_cast<uintptr_t>(c.ebx);
+    if(!parent||parent>UINT32_MAX-0x130e8||!readable((const void*)parent,4)||field_word(parent)!=0x5cdf3c||
+       !readable((const void*)0x5cdf48,4)||field_word(0x5cdf48)!=0x4e7a80)return false;
+    const auto w=parent+0x38+pos*0x48c,p=w+0x4e;
+    if(c.esi!=p||field_word(sp+8)!=p||field_word(sp+20)!=w||!readable((const void*)w,4)||
+       field_word(w)!=0x5c18a0||!readable((const void*)0x5c18ac,4)||field_word(0x5c18ac)!=0x48f3c0)return false;
+    const auto cell=0x635f40+stage*4,source=0x5a3f10u+courseOffsets[stage];
+    if(!readable((const void*)(uintptr_t)cell,4)||field_word(cell)!=source||
+       !field_equal((const char*)p,(const char*)(uintptr_t)source))return false;
+    // The last six variants have no corresponding language-table IDs.
+    // Reuse the known Korean base name and keep the stock T/BT/BR suffix.
+    constexpr const char* extras[]{"팜 비치 (T)","비치 (T)","팜 비치 (BT)","비치 (BT)","팜 비치 (BR)","비치 (BR)"};
+    const unsigned id=stage<60?129+stage:((stage&1)?144u:129u);
+    out={t[id],id,reinterpret_cast<std::uint32_t*>(sp+8),0,stage<60?nullptr:extras[stage-60],(const char*)p};
+    return true;
+}
 static bool field_direct(std::uint32_t ret,unsigned id) noexcept{
     if(ret==0x4465d3)return id==661||id==662||id==663||id==664||id==666||id==921||id==1233;
     if(ret==0x4ead78)return id>=852&&id<=883;
@@ -109,10 +154,34 @@ static bool field_direct(std::uint32_t ret,unsigned id) noexcept{
     if(ret==0x4e8f09)return (id>=906&&id<=908)||id==917||id==918;
     return false;
 }
+static constexpr std::array<const char*,2> exitLines{"아웃런 2006: 코스트 투 코스트","정말 종료하시겠습니까?"};
+static constexpr std::array<const char*,2> uploadLines{"고스트 차량과 점수 데이터를","온라인 순위표에 올릴까요?"};
+static constexpr const auto& split_lines(unsigned id){return id==968?uploadLines:exitLines;}
+// LIVEUPDATE has one proved post-score question; other screens retain native text.
+// Require its native singleton mailbox state and complete retained source copy of
+// both labels. Never authorize a button from an arbitrary Yes/No/player string.
+static unsigned score_modal_id(uint32_t w,uint32_t caller,const char*const* table) noexcept{
+    constexpr uint32_t p=0x836d30;
+    unsigned id=0;
+    if(w==p+0x48&&caller==0x48c922)id=969;
+    if(w==p+0x4d4&&caller==0x48c931)id=968;
+    if(w==p+0x960&&caller==0x48c94a)id=498;
+    if(w==p+0xdec&&caller==0x48c9c2)id=497;
+    if(!id)return 0;
+    if(!Game::current_mode||*Game::current_mode!=0x21||!table||
+       !readable((const void*)0x836d14,4)||field_word(0x836d14)!=0||
+       !readable((const void*)(p+0x34),1)||!*reinterpret_cast<const uint8_t*>(p+0x34)||
+       !readable((const void*)0x5c18ac,4)||field_word(0x5c18ac)!=0x48f3c0||
+       !readable((const void*)(uintptr_t)w,4)||field_word(w)!=0x5c18a0||
+       !field_equal(table[969],(const char*)(p+0x48+0x4e))||
+       !field_equal(table[968],(const char*)(p+0x4d4+0x4e)))return 0;
+    return id;
+}
 static bool field_convert(SafetyHookContext& c,const char*const* table,FieldArg& out) noexcept{
     out={};auto sp=static_cast<uintptr_t>(c.esp);
     if(!table||!field_stack(sp,4))return false;
     const auto ret=field_word(sp),f=field_word(sp+4);
+    if(ret==0x48f45a&&field_course(c,table,out))return true;
     if(ret==0x4413e7 && field_menu() && f==(uintptr_t)table[1140] && field_word(sp+8)==1140){
         out={table[1140],1140,reinterpret_cast<std::uint32_t*>(sp+4),0};return true;
     }
@@ -144,15 +213,20 @@ static bool field_convert(SafetyHookContext& c,const char*const* table,FieldArg&
     }else return false;
     if(!field_stack(sp,depth/4+1)||!w||w>UINT32_MAX-0x490)return false;
     const auto nativeCaller=field_word(sp+depth);
+    FieldWidget score{};
     const FieldWidget* a=nullptr;
-    if(confirmField.widget==w&&nativeCaller==0x48c931)a=&confirmField;
+    if(Game::current_mode&&*Game::current_mode==0x21){
+        const unsigned id=score_modal_id(w,nativeCaller,table);if(!id)return false;
+        score={w,static_cast<uint32_t>((uintptr_t)table[id]),id,0,nativeCaller};a=&score;
+    }
+    else if(confirmField.widget==w&&nativeCaller==0x48c931)a=&confirmField;
     else if(raceField.widget==w&&raceField.stack==sp+depth&&raceField.caller==nativeCaller&&field_menu())a=&raceField;
     else if(denyField.widget==w&&nativeCaller==denyField.caller)a=&denyField;
     else if(acceptField.widget==w&&nativeCaller==acceptField.caller)a=&acceptField;
     if(!a||!a->source||table[a->id]!=(const char*)(uintptr_t)a->source)return false;
     const bool exit=a->id==1203;
-    if(exit?(!exitSource||!field_exit_mode()||!field_equal(table[1203],(const char*)0x65d00c)):
-       (!(field_menu()||field_pause())|| (a!=&raceField&&a!=&confirmField&&confirmField.id!=935)))return false;
+    if(a!=&score&&(exit?(!exitSource||!field_exit_mode()||!field_equal(table[1203],(const char*)0x65d00c)):
+       (!(field_menu()||field_pause())|| (a!=&raceField&&a!=&confirmField&&confirmField.id!=935))))return false;
     std::array<char,128> original{},copied{},visible{};
     if(!readAscii(table[a->id],original,false)||std::strchr(original.data(),'%')!=nullptr||
        !readAscii((const char*)(uintptr_t)(w+0x4e),copied,false)||strcmp(original.data(),copied.data())||
@@ -165,15 +239,15 @@ static bool field_convert(SafetyHookContext& c,const char*const* table,FieldArg&
         const bool split=raw[128]!=0;
         for(unsigned j=split?2:1;j<16;++j)if(raw[j*128])return false;
         if(split){
-            // Only the owned long exit body may reconstruct the exact original
+            // Only the owned long exit or score-upload body may reconstruct the exact original
             // from its two native lines. The two Hangul lines use those anchors.
-            if(!exit||ret!=0x48f191||lineIndex>1||!readAscii(raw+128,second,false))return false;
+            if((!exit&&a->id!=968)||ret!=0x48f191||lineIndex>1||!readAscii(raw+128,second,false))return false;
             auto f=std::string_view(first.data()),g=std::string_view(second.data());
             auto whole=std::string_view(original.data());
             if(whole.size()!=f.size()+g.size()&&whole.size()!=f.size()+g.size()+1)return false;
             if(!whole.starts_with(f)||!whole.ends_with(g))return false;
             if(whole.size()==f.size()+g.size()+1&&whole[f.size()]!=' ')return false;
-            translated=lineIndex?"정말 종료하시겠습니까?":"아웃런 2006: 코스트 투 코스트";
+            translated=split_lines(a->id)[lineIndex];
         }else if(lineIndex||strcmp(original.data(),visible.data()))return false;
     }else if(strcmp(original.data(),visible.data()))return false;
     int width=0;

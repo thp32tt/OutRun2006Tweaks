@@ -82,6 +82,10 @@ static HudPolicy::Route routeNow() {
     const int state=int(*Game::current_mode);
     const bool gameplay=Game::is_vr_gameplay_presentation();
     if(vrTheaterOptIn&&Settings::UILetterboxing>0&&VrTheater::accepts(state,gameplay))return Route::Theater;
+    // RESULT and T_RANKING are mono/letterboxed, unlike GOAL/TIMEUP. Do not inherit
+    // the unrestricted frontend dictionary: print() owns only three native labels.
+    if(vrTheaterOptIn&&Settings::UILetterboxing>0&&!gameplay&&(state==0x16||state==0x1a))return Route::ResultTheater;
+    if(vrTheaterOptIn&&Settings::UILetterboxing>0&&!gameplay&&state==0x21)return Route::ScoreDialogTheater;
     if(vrHudOptIn&&HudPolicy::admitsVrRace(state,gameplay))return Route::Hud;
     return Route::Off;
 }
@@ -203,11 +207,20 @@ static void print(SafetyHookContext& c) {
     auto slot=reinterpret_cast<std::uint32_t*>(stack+4);
     const char* original=reinterpret_cast<const char*>(uintptr_t(field_word(stack+4)));
     auto table=textTable();
-    const auto* row=lookup(table,original);
+    const bool scoreDialog=route==HudPolicy::Route::ScoreDialogTheater;
+    const auto* row=scoreDialog?nullptr:lookup(table,original);
+    if(route==HudPolicy::Route::ResultTheater){
+        if(!table||!row||!field_stack(stack,5))return;
+        const uint32_t ret=field_word(stack);
+        const unsigned id=ret==0x4b4efc?1092u:ret==0x4b4ec5?1093u:ret==0x4b4e8a?1094u:0u;
+        if(!id||row->id!=id||table[id]!=original||field_word(stack+8)!=id||
+           field_word(stack+12)!=50||field_word(stack+16)!=419||
+           *Module::exe_ptr<short>(0x556bb8)!=50||*Module::exe_ptr<short>(0x556bba)!=419)return;
+    }
     // The exact local text-object wrapper may forward a table pointer.
     // Never translate copied buffers or arbitrary player-name content.
     FieldArg field{};
-    if(!row && route==HudPolicy::Route::Theater && field_convert(c,table,field)){
+    if(!row && (route==HudPolicy::Route::Theater||scoreDialog) && field_convert(c,table,field)){
         const auto* member=lookup(table,field.source);
         const auto it=std::lower_bound(std::begin(rows),std::end(rows),field.id,
             [](const Row& r,unsigned id){return r.id<id;});
@@ -216,6 +229,7 @@ static void print(SafetyHookContext& c) {
         slot=field.slot;
         original=field.actual?field.actual:field.source;
     }
+    if(scoreDialog&&(!row||(field.id!=969&&field.id!=968&&field.id!=498&&field.id!=497)))return; // never admit arbitrary strings in LIVEUPDATE
     if(!row){
         auto retSlot=reinterpret_cast<const uint32_t*>(stack);
         if(!readable(retSlot,sizeof *retSlot)||!wrapperSite(*retSlot))return;
@@ -253,7 +267,7 @@ static void print(SafetyHookContext& c) {
             // anchors. Check BOTH translations before suppressing EITHER.
             // Do not invent an overlay position, wrap the native rows anew
             // or change their original line step.
-            if(field.localized&&field.id==1203){
+            if(field.localized&&(field.id==1203||field.id==968)){
                 if(field.part>1||!field.step||(!field.part&&queued+1>=queue.size()))return;
                 const float mx=bounds.width/640.f,my=bounds.height/480.f;
                 const float ht=h?h:16.f;
@@ -261,7 +275,7 @@ static void print(SafetyHookContext& c) {
                 const float axis=bounds.x+*Module::exe_ptr<short>(0x556BB8)*mx;
                 const float top=bounds.y+(*Module::exe_ptr<short>(0x556BBA)
                     -((flags&8)?ht*.5f:(flags&16)?ht:0.f)-field.part*field.step)*my;
-                constexpr const char* lines[]{"아웃런 2006: 코스트 투 코스트","정말 종료하시겠습니까?"};
+                const auto& lines=split_lines(field.id);
                 for(unsigned i=0;i<2;++i){
                     if(!has_glyphs(lines[i]))return;
                     const auto cell=font->CalcTextSizeA(size,FLT_MAX,0,lines[i]);
@@ -322,7 +336,8 @@ void draw() {
     drawingThread=GetCurrentThreadId();
     const auto pixels=ImGui::GetIO().DisplaySize;
     const auto bounds=OutRunVR::UI::BuildMenuContentBounds(pixels.x,pixels.y);
-    if(route==HudPolicy::Route::Theater && !bounds.valid()){resetFrame();return;}
+    const bool theater=route==HudPolicy::Route::Theater||route==HudPolicy::Route::ResultTheater||route==HudPolicy::Route::ScoreDialogTheater;
+    if(theater && !bounds.valid()){resetFrame();return;}
     if(!ready) {
         if(ImGui::GetIO().DisplaySize.x<=0 || ImGui::GetIO().DisplaySize.y<=0 || !font->IsGlyphInFont(0xd55c)) return;
         // Built-in rows contain verified UTF-8 BMP text, no arbitrary paths/input.
@@ -349,7 +364,6 @@ void draw() {
     if(!std::isfinite(sx)||!std::isfinite(sy)||sx<=0||sy<=0){resetFrame();return;}
     const bool uniform=Settings::UIScalingMode>0;
     const bool hud=route==HudPolicy::Route::Hud;
-    const bool theater=route==HudPolicy::Route::Theater;
     float nativeW=d.x,nativeH=d.y;
     if(hud){
         if(!Game::screen_scale){resetFrame();return;}
