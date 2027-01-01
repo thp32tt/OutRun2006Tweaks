@@ -612,25 +612,29 @@ namespace OutRunVRRenderer
             receipt.stock = R28StockSerial;
             if (++receipt.generation == 0) ++receipt.generation;
             receipt.device = device;
+            OutRunVR::SkySibling::Scope::Uploaded(receipt.generation,receipt.draw);
             OutRunVR::FieldSky::StartTrace.LateSky(false);
         }
     }
 
-    // Only the immediately following top-level draw and first shader bind
-    // can claim an unbound native upload. Reject stale/reentrant game writes,
+    // First shader bind and immediately following draw as in RC3. A sibling
+    // requires the same exact producer, uninterrupted successful restored pairs,
+    // and all original row, shader, pose and matrix checks. Reject new writes,
     // even when the stock shadow or the pose number happens to match again.
     bool GetR26LateSky(IDirect3DDevice9* device, std::uint64_t serial,
         float* patched, float* projection, std::uint32_t& generation, std::uint32_t& pose) noexcept
     {
         using namespace OutRunVR::GameSemantic;
         const auto& receipt = R26UnboundSky;
+        const auto physicalDraw = OutRunVRStereo::GetTopLevelDrawSerial();
         if (!device || device != receipt.device || !serial || serial != receipt.shaderEpoch + 1 ||
             R28StockDepth || R28StockDevice != device || R28StockSerial != receipt.stock ||
             !R28RawWvpComplete() || LensCentreUploadGeneration != receipt.upload ||
             LastVerifiedWvpValid || LastGameWvpWriteValid || !LatchedHeadInverseValid ||
             !RendererInjectionAllowed.load(std::memory_order_acquire) || !PresentPoseLocked ||
             LatchedPoseEpoch != receipt.epoch || LatchedPoseSequence != receipt.pose ||
-            receipt.draw + 1 != OutRunVRStereo::GetTopLevelDrawSerial() ||
+            (!physicalDraw || (receipt.draw + 1 != physicalDraw &&
+             !OutRunVR::SkySibling::Scope::Next(receipt.generation,receipt.draw,physicalDraw))) ||
             std::memcmp(receipt.raw, R28RawWvp, sizeof(receipt.raw)))
             return false;
         const auto command = CapturePhysicalDrawCommand();

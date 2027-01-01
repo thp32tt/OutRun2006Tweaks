@@ -19,6 +19,9 @@
 #include "game_addrs.hpp"
 #include "vr_shared.hpp"
 #include "vr/game/render_semantics.hpp"
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+#include "vr/game/sky_sibling_batch.hpp"
+#endif
 #include "vr/game/quest_cockpit_v2_passenger_event.hpp"
 #include "vr/ipc/frame_pacing_diagnostics.hpp"
 #include "vr/ipc/xr_eye_extent.hpp"
@@ -883,6 +886,8 @@ namespace OutRunVRStereo
 			bool fixedFunctionRotationOnly = false;
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
 			unsigned char flatReason = 0;
+            std::uint32_t lateSkyTicket = 0;
+            std::uint64_t lateSkyDraw = 0;
 #else
 			static constexpr unsigned char flatReason = 0;
 #endif
@@ -1140,12 +1145,18 @@ namespace OutRunVRStereo
 			std::uintptr_t verifiedShaderIdentity = 0;
 			std::uint64_t verifiedShaderSerial = 0;
 			if (!OutRunVRRenderer::GetLastVerifiedWvp(verifiedConstants, verifiedGeneration,
-					verifiedPoseSequence, verifiedShaderIdentity, verifiedShaderSerial)
+					verifiedPoseSequence, verifiedShaderIdentity, verifiedShaderSerial))
+            {
 #if defined(OUTRUN_VR_R26_HUD_COMPARE)
-				&& !R7LateSkyClaim::Consume(device, verifiedConstants, verifiedGeneration,
-					verifiedPoseSequence, verifiedShaderIdentity, verifiedShaderSerial)
+                if (!R7LateSkyClaim::Consume(device, verifiedConstants, verifiedGeneration,
+                        verifiedPoseSequence, verifiedShaderIdentity, verifiedShaderSerial))
+                    return state.NonWorld(FlatCause::NoVerifiedRows);
+                state.lateSkyTicket=verifiedGeneration;
+                state.lateSkyDraw=OutRunVRStereo::GetTopLevelDrawSerial();
+#else
+                return state.NonWorld(FlatCause::NoVerifiedRows);
 #endif
-				) return state.NonWorld(FlatCause::NoVerifiedRows);
+            }
 			std::uintptr_t shaderIdentity = 0; std::uint64_t shaderSerial = 0;
 			if (!GetCurrentShaderEpoch(shaderIdentity, shaderSerial)) return EyeBuildResult::FatalError;
 			if (verifiedShaderIdentity != shaderIdentity || verifiedShaderSerial != shaderSerial)
@@ -2339,6 +2350,13 @@ if(WaitForEventQuery(slot.fence,1,0u))
 				InvalidateRightDepthStencilIfLeftMayWrite(device);
 				NoteRestoreFailure("right-eye draw");
 			}
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+            if (draw.lateSkyTicket && draw.worldStereo && !draw.fixedFunctionWorld &&
+                rightDrawAttempted && SUCCEEDED(rightHr) && restoreOk &&
+                !FrameStereoIncomplete && !FrameRightDrawFailed)
+                OutRunVR::SkySibling::Scope::Completed(draw.lateSkyTicket,draw.lateSkyDraw,
+                    OutRunVRStereo::GetTopLevelDrawSerial());
+#endif
 			R7TraceVisualEyes(visualTrace,"STEREO_PAIR",true,
 				draw.worldStereo,draw.fixedFunctionWorld,draw.poseSequence,
 				true,leftHr,rightDrawAttempted,rightHr,rightFailure,restoreOk,

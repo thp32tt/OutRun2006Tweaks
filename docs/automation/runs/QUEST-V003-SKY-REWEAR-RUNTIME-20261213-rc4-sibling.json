@@ -1,0 +1,40 @@
+{
+  "TASK_ID": "QUEST-V003-SKY-REWEAR-RUNTIME-20261213",
+  "key": "QUEST-V003-SKY-TRANSITION-FLICKER-20261211",
+  "attempt_name": "2027-01-02 RC4 sibling-stability candidate",
+  "status": "REOPENED; REPRODUCIBLE SOURCE DEFECT ADDRESSED; HMD UNTESTED",
+  "branch_candidate": "vr-quest-cockpit-v2-jan02-sky-siblings-rc4",
+  "base": "10f025fe3e8eeb162b8d483e90d771f7676a9fb0",
+  "lane": "General VR only; no localization, AC or shared host change. Target macro OUTRUN_VR_R26_HUD_COMPARE; all prior admission guards preserved.",
+  "field_evidence": {
+    "rc3_pair": "10f025fe3e8eeb162b8d483e90d771f7676a9fb0",
+    "mixed_frames": 82,
+    "mixed_frame_pattern": "1 rotation-only, 3 flat",
+    "fresh_direct_joins": 55,
+    "fresh_direct_START": 27,
+    "fresh_direct_GAME": 28,
+    "fully_tagged_rotated_1_flat_3_late_1_of_1": 80,
+    "fully_tagged_masked_bound_shader_flat_draws": 240,
+    "later_mode16_flat_zero_samples": 682,
+    "all_present_right_failure_zero_samples": 240,
+    "limit": "Field records do not prove all four draws actually shared the same upload and exact physical owner; later clean samples do not disprove intermittent optical flicker."
+  },
+  "change": "Allow up to three consecutive siblings after the first unchanged RC3 candidate inside one exact source scope, only after success of both draws and restore. Revalidate per-draw shader, constant, upload, queued-state, origin/pose and hazards as before. Nested/different scopes do not inherit the receipt. No frame-scope reuse.",
+  "AUTOMATION_VALIDATION": {
+    "test_v003_sky_siblings.py": "same 460 real dispatcher/admission mock calls, including 82 simulated consecutive groups and 21 negative cases. BASELINE 106 rotated/247 wrong; CANDIDATE 353 rotated/0 wrong; UBSan and Werror. Direct and deferred native-call ownership wiring checked.",
+    "test_v003_sky_route.py": "full suite passed including 1280/1280 native c64/binding calls, 64 changed-VS cases, 292 epoch guards and 37 ResetEx checks.",
+    "additional_tests": [
+      "test_r26_sky_transition_owner",
+      "test_r26_skyglow_cutoff",
+      "test_r26_skyglow_transaction",
+      "test_v003_sky_whole_race",
+      "test_v003_start_handoff",
+      "test_v003_start_quad",
+      "test_v003_theater_center",
+      "verify_v003_race_rewear_eye_continuity",
+      "verify_v003_xr_edges_mock"
+    ]
+  },
+  "RUNTIME_VALIDATION": "No candidate Windows CI/gameplay/physical Quest optics performed as of source preparation. Logs are RC3 only.",
+  "nextAction": "Use exact isolated source branch Windows CI; verify matching Win32 DLL and x64 OpenXR host before hardware. Keep 10f025fe RC3 centre as A/B baseline without changing its public asset. Reproduce START into GAME and through later racing in Quest/VDXR; compare field publication-linked rot/flat/late and visible shimmer independently. For unchanged later flicker with flat=0, collect paired per-eye source/pose evidence instead of widening acceptance."
+}

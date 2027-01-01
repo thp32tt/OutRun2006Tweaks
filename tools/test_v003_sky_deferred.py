@@ -23,8 +23,6 @@ struct SourceStamp {bool queueActive=false; RenderScope scope=RenderScope::World
  const void* node=nullptr; std::uint64_t nodeEpoch=0,poseEpoch=7;std::uintptr_t shader=0;std::uint64_t shaderEpoch=5,drawSerial=80;};
 }
 namespace OutRunVRStereo {
-std::uint64_t draw=80;
-std::uint64_t GetTopLevelDrawSerial(){return draw;}
 bool GetCurrentShaderEpoch(std::uintptr_t& shader,std::uint64_t& serial) {return ::GetCurrentShaderEpoch(shader,serial);}
 }
 namespace OutRunVRRenderer {
@@ -68,7 +66,7 @@ using namespace OutRunVR::GameSemantic;
 using namespace OutRunVRRenderer;
 enum class EyeBuildResult {NonWorld,WorldStereo,FatalError};
 enum class FlatCause {NoVerifiedRows,ChangedSerial,ChangedShader,BothChanged};
-struct State {EyeBuildResult NonWorld(FlatCause){return EyeBuildResult::NonWorld;}};
+struct State {unsigned lateSkyTicket=0; std::uint64_t lateSkyDraw=0; EyeBuildResult NonWorld(FlatCause){return EyeBuildResult::NonWorld;}};
 EyeBuildResult admission(IDirect3DDevice9* device) {
     (void)device;
     State state; LatchedStereoFrame stereo;
@@ -153,8 +151,9 @@ int main() {
     return failures || calls!=1280;
 }
 """
-with tempfile.TemporaryDirectory() as t:
-    out=Path(t)/'deferred';src=out.with_suffix('.cpp')
-    src.write_text(stubs+native+body+exercise)
-    subprocess.run([os.getenv('CXX','g++'),'-std=c++17','-O2','-Wall','-Wextra','-Werror','-fsanitize=undefined','-fno-sanitize-recover=all','-DOUTRUN_VR_R26_HUD_COMPARE=1','-I',str(root/'src'),str(src),'-o',str(out)],check=True)
-    subprocess.run([out],check=True)
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as t:
+        out=Path(t)/'deferred';src=out.with_suffix('.cpp')
+        src.write_text(stubs+native+body+exercise)
+        subprocess.run([os.getenv('CXX','g++'),'-std=c++17','-O2','-Wall','-Wextra','-Werror','-fsanitize=undefined','-fno-sanitize-recover=all','-DOUTRUN_VR_R26_HUD_COMPARE=1','-I',str(root/'src'),str(src),'-o',str(out)],check=True)
+        subprocess.run([out],check=True)

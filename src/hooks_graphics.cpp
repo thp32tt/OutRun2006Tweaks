@@ -2,6 +2,9 @@
 #include "plugin.hpp"
 #include "game_addrs.hpp"
 #include "vr/game/render_semantics.hpp"
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+#include "vr/game/sky_sibling_batch.hpp"
+#endif
 #include "vr/game/projected_lens_inline_source.hpp"
 #include "vr/game/stage_edge_cull_projection.hpp"
 #include "vr/ui/vr_mirror_aspect_fit.hpp"
@@ -1507,6 +1510,9 @@ class VrOriginalRaceSkyOwner final : public Hook
                     Name(CurrentRenderProducerToken()),QueueRenderActive(),
                     EffectiveScope()==RenderScope::WorldSky);
         }
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+        OutRunVR::SkySibling::Scope skyBatch(EffectiveScope()==RenderScope::WorldSky);
+#endif
         ScopedQuestSkyTransitionProbe transitionProbe(work);
         ScopedQuestTransitionSkySingleLayer transitionSingleLayer(work);
         RaceSkyDisplayHook.ccall<void>(work);
@@ -2598,6 +2604,10 @@ class VRLensFlareProjected2D : public Hook
         ScopedExactProducerSemantic queuedSkyScope(
             queuedSkyIndex>=0 ? RenderScope::WorldSky : RenderScope::None,
             nullptr,true);
+
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+        OutRunVR::SkySibling::Scope skyBatch(queuedSkyIndex>=0 && EffectiveScope()==RenderScope::WorldSky);
+#endif
 
         // The original ROB display queues rigid/skinned body nodes, then
         // synchronously reaches 405890 -> 404700 before 514E60 returns.

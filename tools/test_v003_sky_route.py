@@ -29,6 +29,10 @@ stubs = r'''
 #include <string>
 #include <utility>
 #include "vr/game/field_start_evidence.hpp"
+#if __has_include("vr/game/sky_sibling_batch.hpp")
+#include "vr/game/sky_sibling_batch.hpp"
+#endif
+namespace OutRunVRStereo {inline std::uint64_t draw=80; inline std::uint64_t GetTopLevelDrawSerial(){return draw;}}
 using HRESULT=int;
 constexpr int E_NOTIMPL=-8;
 #define FAILED(hr) ((hr)<0)
@@ -467,3 +471,4 @@ if __name__ == '__main__':
         subprocess.run([sys.executable, str(root/"tools/test_v003_sky_wvp.py")], check=True)
         subprocess.run([sys.executable, str(root/"tools/test_v003_sky_deferred.py")], check=True)
         subprocess.run([sys.executable, str(root/"tools/test_r26_sky_epoch_guards.py")], check=True)
+        subprocess.run([sys.executable, str(root/"tools/test_v003_sky_siblings.py")], check=True)

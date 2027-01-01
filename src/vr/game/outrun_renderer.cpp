@@ -22,6 +22,9 @@
 #include "vr/ipc/cadence_v1.hpp"
 #include "vr/ipc/frame_pacing_diagnostics.hpp"
 #include "vr/game/render_semantics.hpp"
+#if defined(OUTRUN_VR_R26_HUD_COMPARE)
+#include "vr/game/sky_sibling_batch.hpp"
+#endif
 #include "vr/game/quest_cockpit_v2_phase0_probe.hpp"
 #include "vr/game/quest_cockpit_v2_native_frame.hpp"
 #include "vr/game/quest_cockpit_v2_apk_xr_pose.hpp"
