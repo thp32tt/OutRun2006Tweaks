@@ -31,7 +31,7 @@ static unsigned GetWindowsDirectoryW(wchar_t*,size_t){return 0;}
 static bool CryptHashCertificate2(const wchar_t*,int,void*,const BYTE*,DWORD,BYTE*,DWORD*){return false;}
 static DWORD GetCurrentThreadId(){return 2;}
 struct ImVec2{float x{},y{};ImVec2(float a=0,float b=0):x(a),y(b){}};
-struct ImVec4{float x,y,z,w;};struct ImFont{bool IsGlyphInFont(ImWchar)const{return true;}ImVec2 CalcTextSizeA(float sz,float,int,const char* s)const{return {float(strlen(s)),sz};}};
+struct ImVec4{float x,y,z,w;};struct ImFont{bool available=true;bool IsGlyphInFont(ImWchar)const{return available;}ImVec2 CalcTextSizeA(float sz,float,int,const char* s)const{return {float(strlen(s)),sz};}};
 struct ImDrawList{int texts=0;std::string last;ImVec2 lastPos;void AddText(ImFont*,float,ImVec2 p,unsigned,const char* s,const char* =nullptr,float=0,const ImVec4* =nullptr){++texts;last=s;lastPos=p;}void PushClipRect(ImVec2,ImVec2,bool){}void PopClipRect(){}};
 struct ImDrawData{bool Valid{};int FrameCount{};ImVec2 DisplayPos,DisplaySize,FramebufferScale;void* OwnerViewport{};void* Textures{};std::vector<ImDrawList*>CmdLists; void Clear(){CmdLists.clear();}void AddDrawList(ImDrawList* d){CmdLists.push_back(d);}};
 struct Atlas{ImFont* AddFontFromFileTTF(const char*,float){return nullptr;}};
@@ -74,6 +74,51 @@ int main(){
  *(short*)0x956bb8=60;*(short*)0x956bba=70;
  u(sp)=0x4413e7;u(sp+4)=key(1140);u(sp+8)=1140;u(sp+12)=0x13579;SafetyHookContext stat{};stat.esp=sp;
  print(stat);expect(queued==1&&queue[0].id==1140&&queue[0].x==60&&queue[0].y==70&&u(sp+4)!=key(1140)&&u(sp+8)==1140&&u(sp+12)==0x13579);draw();
+
+ // Screenshot 428: enter the same mod-owned producer wrapper and the
+ // actual renderer with guest vararg stack and exact table identities.
+ {
+  std::strcpy((char*)table[1140],"Not Signed In");std::strcpy((char*)table[541],"OutRun Miles:");
+  const auto report=[&](int value,bool expectKorean,int fault=0){
+   const auto before=queued;const auto* text_NotSignedIn=table[fault==4?1141:1140];const auto* text_OutRunMiles=table[541];const int numMiles=value;
+   auto native=[&](const char* f,const char* a,const char* b,int amount){
+    u(sp)=0x10002000;u(sp+4)=uint32_t(uintptr_t(f));u(sp+8)=uint32_t(uintptr_t(a));u(sp+12)=uint32_t(uintptr_t(b));u(sp+16)=uint32_t(amount);u(sp+20)=0x12345678;
+    if(fault==1)u(sp+8)=key(1141);
+    if(fault==2)u(sp+12)=key(1141);
+    if(fault==3)u(sp+16)^=1u;
+    const uint32_t a0=u(sp+8),b0=u(sp+12),c0=u(sp+16);
+    SafetyHookContext statusCall{};statusCall.esp=sp;print(statusCall);
+    if(queued==before+1) {
+      const auto* suppressed=(const char*)(uintptr_t)u(sp+4);
+      expect(std::string_view(queue[before].text)==std::string("로그인되지 않음 - 아웃런 마일: ")+std::to_string(value));
+      expect(std::string_view(suppressed)==std::string(std::string(a).size()+3+std::string(b).size()+1+std::to_string(value).size(),' '));
+    }else expect(u(sp+4)==uint32_t(uintptr_t(f)));
+    expect(u(sp+8)==a0&&u(sp+12)==b0&&u(sp+16)==c0&&u(sp+20)==0x12345678);
+   };
+#if __has_include("ko_menu_status.hpp")
+   KoMenuStatus::print(native,text_NotSignedIn,text_OutRunMiles,numMiles);
+#else
+   native("%s - %s %d",text_NotSignedIn,text_OutRunMiles,numMiles);
+#endif
+   expect(queued==before+(expectKorean?1:0));
+  };
+  // Original native anchor; live amount and both signed int limits.
+  *(short*)0x956bb8=60;*(short*)0x956bba=70;
+  report(2592,true);report(0,true);report(2147483647,true);report(-2147483647-1,true);
+  // Unowned argument substitutions, wrong live pointers, and clip fallback.
+  report(2592,false,1);report(2592,false,2);report(2592,false,3);report(2592,false,4);
+  Game::state=0x0a;report(2592,true);Game::state=0x10;report(2592,false);Game::state=0x21;report(2592,false);Game::state=0x20;
+  std::strcpy((char*)table[541],"invalid %s");report(2592,false);std::strcpy((char*)table[541],"OutRun Miles:");
+  hfont.available=false;report(2592,false);hfont.available=true;
+
+  *(short*)0x956bb8=640;report(2592,false);*(short*)0x956bb8=60;
+  // Copy of the same words, outside the exact producer and stack owner.
+  u(sp)=0x10002000;u(sp+4)=uint32_t(uintptr_t("%s - %s %d"));u(sp+8)=key(1140);u(sp+12)=key(541);u(sp+16)=2592;
+  SafetyHookContext forged{};forged.esp=sp;auto unchanged=queued;print(forged);expect(queued==unchanged);
+  *(short*)0x956bb8=72;*(short*)0x956bba=32;
+  draw();
+ }
+
  *(short*)0x956bb8=72;*(short*)0x956bba=32;
  // Bound copy of ID935 in SUMO FE must retain the canonical formatter, skip stale/copy-only cases.
  SafetyHookContext set{};set.esp=sp+256;set.edi=w;set.esi=w-0x4d4;u(set.esp)=0x48d295;u(set.esp+4)=w;u(set.esp+8)=key(935);field_box_set(set);

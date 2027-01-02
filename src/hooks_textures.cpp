@@ -1255,7 +1255,8 @@ class TextureReplacement : public Hook
 		}
 
 		bool usePadDirectory = false;
-		if (isUITexture && (hash == 0x455717B2 || hash == 0x1F77CB88 || hash == 0xFA7BBB13 || hash == 0x39229D64 || hash == 0xACF61D7C || hash == 0x31C58963)) [[unlikely]]
+		const bool padAtlas = isUITexture && (hash == 0x455717B2 || hash == 0x1F77CB88 || hash == 0xFA7BBB13 || hash == 0x39229D64 || hash == 0xACF61D7C || hash == 0x31C58963 || hash == 0x616FC97B);
+		if (padAtlas) [[unlikely]]
 		{
 			// Lock the first known family, including PC (no subdirectory).
 			// A later hot-plug or changed forced pad cannot mix DDS variants
@@ -1279,32 +1280,40 @@ class TextureReplacement : public Hook
 		if (allowReplacement)
 		{
 			std::filesystem::path path_load;
+			// Known pad atlases may survive a previous install with different
+			// filename casing; query the Windows filesystem for these only.
+			const auto replacementExists = [&](const std::filesystem::path& path)
+			{
+				if (!padAtlas) return FileSystem.exists(path);
+				std::error_code ec;
+				return !path.empty() && std::filesystem::is_regular_file(path, ec);
+			};
 			if (usePadDirectory) [[unlikely]]
 			{
-				if (!FileSystem.exists(path_load))
+				if (!replacementExists(path_load))
 					path_load = XmtLoadPath / texturePackName.filename().stem() / padType / ddsNameIndexed;
-				if (!FileSystem.exists(path_load))
+				if (!replacementExists(path_load))
 					path_load = XmtLoadPath / texturePackName.filename().stem() / padType / ddsName;
-				if (!FileSystem.exists(path_load))
+				if (!replacementExists(path_load))
 					path_load = XmtLoadPath / padType / texturePackName.filename().stem() / ddsNameIndexed;
-				if (!FileSystem.exists(path_load))
+				if (!replacementExists(path_load))
 					path_load = XmtLoadPath / padType / texturePackName.filename().stem() / ddsName;
-				if (!FileSystem.exists(path_load))
+				if (!replacementExists(path_load))
 					path_load = XmtLoadPath / padType / ddsNameIndexed;
-				if (!FileSystem.exists(path_load))
+				if (!replacementExists(path_load))
 					path_load = XmtLoadPath / padType / ddsName;
 			}
 
-			if (!FileSystem.exists(path_load))
+			if (!replacementExists(path_load))
 				path_load = XmtLoadPath / texturePackName.filename().stem() / ddsNameIndexed;
-			if (!FileSystem.exists(path_load))
+			if (!replacementExists(path_load))
 				path_load = XmtLoadPath / texturePackName.filename().stem() / ddsName;
-			if (!FileSystem.exists(path_load))
+			if (!replacementExists(path_load))
 				path_load = XmtLoadPath / ddsNameIndexed;
-			if (!FileSystem.exists(path_load))
+			if (!replacementExists(path_load))
 				path_load = XmtLoadPath / ddsName;
 
-			if (FileSystem.exists(path_load))
+			if (replacementExists(path_load))
 			{
 				size_t size = 0;
 				const uint8_t* file = FileData.getFileData(

@@ -12,6 +12,7 @@
 #include "ko_desktop_runtime.hpp"
 #include "ko_desktop_literals.hpp"
 #include "ko_single_format.hpp"
+#include "ko_menu_status.hpp"
 #include "ko_vr_wrap.hpp"
 #include "ko_runtime_hud_policy.hpp"
 #include "ko_vr_theater_route.hpp"
@@ -207,6 +208,43 @@ static void print(SafetyHookContext& c) {
     auto slot=reinterpret_cast<std::uint32_t*>(stack+4);
     const char* original=reinterpret_cast<const char*>(uintptr_t(field_word(stack+4)));
     auto table=textTable();
+    // The only composite source is the mod-owned synchronous signed-out status
+    // printer. Use its native anchor and a single line on the mono theater.
+    if(KoMenuStatus::address(field_word(stack+4))){
+        if(route!=HudPolicy::Route::Theater||!Game::current_mode||
+            !KoMenuStatus::frontend(int(*Game::current_mode))||!field_stack(stack,5)||
+            !KoMenuStatus::owns(table,field_word(stack+8),field_word(stack+12),field_word(stack+16))||!font)return;
+        std::array<char,97> signedOut{},miles{};
+        if(!readAscii(table[KoMenuStatus::statusId],signedOut,false)||
+           !readAscii(table[KoMenuStatus::milesId],miles,false))return;
+        std::array<char,240> expanded{};
+        auto& text=formattedQueue[queued];
+        auto& blank=blanks[queued];
+        if(!KoMenuStatus::compose(signedOut.data(),miles.data(),field_word(stack+16),expanded,text)||
+           !has_glyphs(text.data())||!mask(expanded.data(),blank))return;
+        Cmd cmd{KoMenuStatus::statusId,text.data(),*Module::exe_ptr<short>(0x556BB8),*Module::exe_ptr<short>(0x556BBA),
+            *Module::exe_ptr<short>(0x556BBE),*Module::exe_ptr<float>(0x556BC8),
+            *Module::exe_ptr<unsigned>(0x556BCC),*Module::exe_ptr<unsigned>(0x556BD8)};
+        if(!std::isfinite(cmd.scaleY)||cmd.scaleY<=0||cmd.scaleY>8||std::abs(int(cmd.h))>192||
+           !(cmd.color>>24)||((cmd.flags&7)!=1&&(cmd.flags&7)!=2&&(cmd.flags&7)!=4))return;
+        const auto d=ImGui::GetIO().DisplaySize;
+        const auto bounds=OutRunVR::UI::BuildMenuContentBounds(d.x,d.y);
+        const float sx=Game::screen_scale?Game::screen_scale->x:d.x/640.f,
+            sy=Game::screen_scale?Game::screen_scale->y:d.y/480.f;
+        if(!bounds.valid()||!std::isfinite(sx)||!std::isfinite(sy)||sx<=0||sy<=0)return;
+        const float mx=bounds.width/640.f,my=bounds.height/480.f,h=cmd.h?float(std::abs(int(cmd.h))):16.f;
+        const float size=std::clamp(h*cmd.scaleY*my,8.f,192.f);
+        const auto dim=font->CalcTextSizeA(size,FLT_MAX,0,text.data());
+        const float x=bounds.x+cmd.x*mx-((cmd.flags&1)?0.f:(cmd.flags&4)?dim.x*.5f:dim.x);
+        const float y=bounds.y+(cmd.y-((cmd.flags&8)?h*.5f:(cmd.flags&16)?h:0.f))*my;
+        if(!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(dim.x)||!std::isfinite(dim.y)||
+            !(dim.x>0&&dim.y>0&&x>=bounds.x&&y>=bounds.y&&x+dim.x<=bounds.x+bounds.width&&y+dim.y<=bounds.y+bounds.height))return;
+        const auto blankAddress=reinterpret_cast<std::uintptr_t>(blank.data());
+        if(blankAddress>UINT32_MAX)return;
+        queue[queued++]=cmd;
+        *slot=static_cast<std::uint32_t>(blankAddress);
+        return;
+    }
     const bool scoreDialog=route==HudPolicy::Route::ScoreDialogTheater;
     const auto* row=scoreDialog?nullptr:lookup(table,original);
     if(route==HudPolicy::Route::ResultTheater){
