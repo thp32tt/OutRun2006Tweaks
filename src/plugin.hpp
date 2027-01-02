@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <atomic>
 
 #include "game.hpp"
 #include "settings.hpp"
@@ -70,7 +71,9 @@ namespace Game
 	inline std::chrono::system_clock::time_point StartupTime;
 	inline float DeltaTime = (1.f / 60.f);
 
-	inline GamepadType CurrentPadType = GamepadType::PC;
+	// Recognised physical primary and mapped activity can be published by the input path.
+	inline std::atomic<GamepadType> CurrentPadType{GamepadType::PC};
+	inline std::atomic<GamepadType> MappedPromptPadType{GamepadType::None};
 	inline GamepadType ForcedPadType = GamepadType::None;
 };
 
@@ -112,6 +115,7 @@ namespace Settings
 	extern Setting<bool> WheelInputCompatibility;          // input_manager.cpp
 	extern Setting<bool> UseNewInput;                      // input_manager.cpp
 	extern Setting<bool> BypassGameSensitivity;            // input_manager.cpp
+	extern Setting<float> PadSteeringDeadZone;             // input_manager.cpp
 	extern Setting<float> SteeringDeadZone;                // hooks_input.cpp
 	extern Setting<bool> ControllerHotPlug;                // hooks_input.cpp
 	extern Setting<bool> WheelAccelerationInvert;          // hooks_input.cpp

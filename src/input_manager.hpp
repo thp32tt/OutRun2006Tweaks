@@ -14,14 +14,17 @@
 #include <array>
 #include <optional>
 #include <istream>
+#include <iterator>
 #include <sstream>
 #include "input_names.hpp"
+#include "pad_input_policy.hpp"
 
 #include "imgui.h"
 #include <format>
 #include <string>
 #include <fstream>
 #include <functional>
+#include <utility>
 #include <charconv>
 
 // fixups for SDL3 sillyness
@@ -58,11 +61,133 @@ enum class InputSourceType
 	Keyboard
 };
 
+// A gamepad mapping alone can also describe wheels. Check the joystick class
+// and SDL hardware/backend type rather than a user-overridden mapping label.
+inline bool isPhysicalGamepad(SDL_Gamepad* pad)
+{
+	auto* joy = pad ? SDL_GetGamepadJoystick(pad) : nullptr;
+	return joy && SDL_GetJoystickType(joy) == SDL_JOYSTICK_TYPE_GAMEPAD;
+}
+inline bool isXboxPad(SDL_Gamepad* pad)
+{
+	if (!isPhysicalGamepad(pad)) return false;
+	const auto type = SDL_GetRealGamepadType(pad);
+	return type == SDL_GAMEPAD_TYPE_XBOX360 || type == SDL_GAMEPAD_TYPE_XBOXONE;
+}
+inline bool isSupportedPad(SDL_Gamepad* pad)
+{
+	if (isXboxPad(pad)) return true;
+	if (!isPhysicalGamepad(pad)) return false;
+	const auto type = SDL_GetRealGamepadType(pad);
+	return type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
+}
+inline bool isPadStickAxis(SDL_GamepadAxis axis)
+{
+	return axis == SDL_GAMEPAD_AXIS_LEFTX || axis == SDL_GAMEPAD_AXIS_LEFTY ||
+		axis == SDL_GAMEPAD_AXIS_RIGHTX || axis == SDL_GAMEPAD_AXIS_RIGHTY;
+}
+inline bool mappedStickAxisForRaw(SDL_Gamepad* pad, int rawAxis)
+{
+	if (!isSupportedPad(pad)) return false;
+	int count = 0;
+	SDL_GamepadBinding** mappings = SDL_GetGamepadBindings(pad, &count);
+	if (!mappings) return false;
+	bool stick = false, conflicting = false;
+	for (int i = 0; i < count; ++i)
+	{
+		const auto* b = mappings[i];
+		if (!b || b->input_type != SDL_GAMEPAD_BINDTYPE_AXIS || b->input.axis.axis != rawAxis)
+			continue;
+		const int lo = (std::min)(b->input.axis.axis_min, b->input.axis.axis_max);
+		const int hi = (std::max)(b->input.axis.axis_min, b->input.axis.axis_max);
+		// A signed physical stick spans both sides of neutral; a trigger or
+		// split-axis remap is not a stick merely because its input is an axis.
+		if (b->output_type == SDL_GAMEPAD_BINDTYPE_AXIS && isPadStickAxis(b->output.axis.axis) &&
+			lo < -16000 && hi > 16000)
+			stick = true;
+		else
+			conflicting = true;
+	}
+	SDL_free(mappings);
+	return stick && !conflicting;
+}
+inline bool mappedAxisIsPhysicalStick(SDL_Gamepad* pad, SDL_GamepadAxis axis)
+{
+	if (!isSupportedPad(pad) || !isPadStickAxis(axis)) return false;
+	int count = 0;
+	SDL_GamepadBinding** mappings = SDL_GetGamepadBindings(pad, &count);
+	if (!mappings) return false;
+	bool found = false, conflict = false;
+	for (int i = 0; i < count; ++i)
+	{
+		const auto* b = mappings[i];
+		if (!b || b->output_type != SDL_GAMEPAD_BINDTYPE_AXIS || b->output.axis.axis != axis)
+			continue;
+		if (b->input_type != SDL_GAMEPAD_BINDTYPE_AXIS) { conflict = true; continue; }
+		const int raw = b->input.axis.axis;
+		const int lo = (std::min)(b->input.axis.axis_min, b->input.axis.axis_max);
+		const int hi = (std::max)(b->input.axis.axis_min, b->input.axis.axis_max);
+		if (lo >= -16000 || hi <= 16000) { conflict = true; continue; }
+		// Reject a signed stick axis that is simultaneously mapped as a trigger,
+		// button or split axis. No inference from index or calibration alone.
+		for (int k = 0; k < count; ++k)
+		{
+			const auto* other = mappings[k];
+			if (!other || other->input_type != SDL_GAMEPAD_BINDTYPE_AXIS || other->input.axis.axis != raw)
+				continue;
+			const int olo = (std::min)(other->input.axis.axis_min, other->input.axis.axis_max);
+			const int ohi = (std::max)(other->input.axis.axis_min, other->input.axis.axis_max);
+			if (other->output_type != SDL_GAMEPAD_BINDTYPE_AXIS || !isPadStickAxis(other->output.axis.axis) ||
+				olo >= -16000 || ohi <= 16000)
+				conflict = true;
+		}
+		found = true;
+	}
+	SDL_free(mappings);
+	return found && !conflict;
+}
+inline Game::GamepadType mappedPromptType(SDL_Gamepad* pad)
+{
+	if (!isPhysicalGamepad(pad)) return Game::GamepadType::None;
+	if (isXboxPad(pad)) return Game::GamepadType::Xbox;
+	switch (SDL_GetRealGamepadType(pad)) {
+	case SDL_GAMEPAD_TYPE_PS3:
+	case SDL_GAMEPAD_TYPE_PS4:
+	case SDL_GAMEPAD_TYPE_PS5: return Game::GamepadType::PS;
+	case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+	case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+	case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+	case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO: return Game::GamepadType::Switch;
+	default: return Game::GamepadType::None;
+	}
+}
+
+// SDL hotplug and action reads run in the input update. Track the actual
+// instance that last supplied a recognised prompt, not the primary index.
+// Texture code consumes only the published atomic family.
+inline SDL_JoystickID mappedPromptDeviceId = 0;
+inline void clearMappedPromptDevice(SDL_JoystickID removed = 0)
+{
+	if (removed != 0 && removed != mappedPromptDeviceId) return;
+	mappedPromptDeviceId = 0;
+	Game::MappedPromptPadType.store(Game::GamepadType::None);
+}
+inline void recordMappedPromptDevice(SDL_Gamepad* pad)
+{
+	const auto family = mappedPromptType(pad);
+	auto* joy = family != Game::GamepadType::None ? SDL_GetGamepadJoystick(pad) : nullptr;
+	if (!joy) return;
+	mappedPromptDeviceId = SDL_GetJoystickID(joy);
+	Game::MappedPromptPadType.store(family);
+}
+
 struct InputState
 {
 	float currentValue = 0.0f;
 	float previousValue = 0.0f;
 	bool isAxis = false;
+	bool xboxSteering = false;
+	bool previousXboxSteering = false;
 	InputSourceType lastSourceType = InputSourceType::GamePad;
 
 	void update(float newValue)
@@ -96,6 +221,10 @@ struct InputBinding
 
 	Kind kind = Kind::None;
 	bool negate = false;
+	// Auto-recovered defaults remain scoped when the primary pad changes.
+	bool recoveredPadDefault = false;
+	// Transient conflict gate, refreshed against actual primary/device identities.
+	bool recoveredPadBlocked = false;
 	std::string deviceGuid;
 	int deviceOccurrence = 0;
 	Uint16 deviceVendor = 0;
@@ -165,8 +294,22 @@ struct InputBinding
 		return isKeyboard() ? InputSourceType::Keyboard : InputSourceType::GamePad;
 	}
 
-	float read(SDL_Gamepad* gamepad, const std::function<SDL_Joystick*(const InputBinding&)>& joystickForBinding) const
+	SDL_Gamepad* mappedGamepad(SDL_Gamepad* primary,
+		const std::function<SDL_Joystick*(const InputBinding&)>& joystickForBinding) const
 	{
+		if (isGamepad()) return (!recoveredPadDefault || (!recoveredPadBlocked && isSupportedPad(primary))) ? primary : nullptr;
+		if (!isRawDevice()) return nullptr;
+		auto* joy = joystickForBinding(*this);
+		// The raw binding's persistent identity resolves to the actual SDL instance.
+		return joy ? SDL_GetGamepadFromID(SDL_GetJoystickID(joy)) : nullptr;
+	}
+
+	float read(SDL_Gamepad* gamepad, const std::function<SDL_Joystick*(const InputBinding&)>& joystickForBinding,
+		bool steering = false, bool* xboxSteering = nullptr) const
+	{
+		if (xboxSteering) *xboxSteering = false;
+		if (recoveredPadDefault && (recoveredPadBlocked || !isSupportedPad(gamepad)))
+			return 0.f;
 		float value = 0.0f;
 
 		switch (kind)
@@ -188,6 +331,14 @@ struct InputBinding
 				return 0.0f;
 
 			Sint16 raw = SDL_GetGamepadAxis(gamepad, axis);
+
+			if (steering && isXboxPad(gamepad) && mappedAxisIsPhysicalStick(gamepad, axis))
+			{
+				if (xboxSteering) *xboxSteering = true;
+				value = PadInputPolicy::shapeSteering(raw / (raw >= 0 ? 32767.f : 32768.f),
+					Settings::PadSteeringDeadZone);
+				break;
+			}
 
 			int deadzone = 0;
 			if (axis == SDL_GAMEPAD_AXIS_LEFTX || axis == SDL_GAMEPAD_AXIS_LEFTY)
@@ -232,6 +383,15 @@ struct InputBinding
 			{
 				const int span = axisRest - axisMinimum;
 				value = span > 0 ? -std::clamp(float(axisRest - raw) / float(span), 0.0f, 1.0f) : 0.0f;
+			}
+			// Old manually captured Xbox axes keep their calibration, identity and inversion.
+			// No persisted rewrite. Unrecognised raw controllers and all pedals are unchanged.
+			auto* mappedPad = steering && axisMode == AxisMode::Signed ?
+				SDL_GetGamepadFromID(SDL_GetJoystickID(joystick)) : nullptr;
+			if (isXboxPad(mappedPad) && mappedStickAxisForRaw(mappedPad, controlIndex))
+			{
+				if (xboxSteering) *xboxSteering = true;
+				value = PadInputPolicy::shapeSteering(value, Settings::PadSteeringDeadZone);
 			}
 			break;
 		}
@@ -332,10 +492,12 @@ class InputAction
 public:
 	const InputState& update(SDL_Gamepad* primary_pad,
 		const std::function<SDL_Joystick*(const InputBinding&)>& joystickForBinding,
-		bool positiveOnly = false)
+		bool positiveOnly = false, bool steering = false)
 	{
 		float maxValue = 0.0f;
 		bool isAxisInput = false;
+		bool selectedXboxSteering = false;
+		const InputBinding* winner = nullptr;
 		InputSourceType lastSource = state_.lastSourceType;
 
 		// Analog actions need the largest magnitude so signed steering survives.
@@ -343,7 +505,8 @@ public:
 		// inactive for that action and must never mask another +1 button binding.
 		for (const auto& binding : bindings_)
 		{
-			float currentValue = binding.read(primary_pad, joystickForBinding);
+			bool shaped = false;
+			float currentValue = binding.read(primary_pad, joystickForBinding, steering, &shaped);
 			if (positiveOnly && currentValue <= 0.0f)
 				continue;
 			if (std::abs(currentValue) > std::abs(maxValue))
@@ -351,9 +514,19 @@ public:
 				maxValue = currentValue;
 				isAxisInput = binding.isAxis();
 				lastSource = binding.sourceType();
+				selectedXboxSteering = shaped;
+				winner = &binding;
 			}
 		}
 
+		// An active raw or standard mapped button identifies the pad. Keyboard presses
+		// cannot overwrite the chosen texture family; the atlas loader latches it.
+		if (positiveOnly && maxValue >= .5f && winner)
+		{
+			recordMappedPromptDevice(winner->mappedGamepad(primary_pad, joystickForBinding));
+		}
+		state_.previousXboxSteering = state_.xboxSteering;
+		state_.xboxSteering = selectedXboxSteering;
 		state_.lastSourceType = lastSource;
 		state_.isAxis = isAxisInput;
 		state_.update(maxValue);
@@ -435,6 +608,8 @@ private:
 	std::vector<InputDevice> devices;
 	std::vector<SDL_Gamepad*> controllers;
 	int primaryControllerIndex = -1;
+	// Valid only when this session selected its backend via Automatic.
+	int activeAutomaticBackend = -1;
 	// Terminal shutdown rejects late SDL hotplug callbacks.
 	bool shuttingDown = false;
 
@@ -533,22 +708,12 @@ private:
 
 	void setupGamepad(SDL_Gamepad* controller)
 	{
-		Game::CurrentPadType = Game::GamepadType::Xbox;
-		auto type = SDL_GetGamepadType(controller);
-		switch (type)
-		{
-		case SDL_GAMEPAD_TYPE_PS3:
-		case SDL_GAMEPAD_TYPE_PS4:
-		case SDL_GAMEPAD_TYPE_PS5:
-			Game::CurrentPadType = Game::GamepadType::PS;
-			break;
-		case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
-		case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
-		case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
-		case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
-			Game::CurrentPadType = Game::GamepadType::Switch;
-			break;
-		};
+		auto family = mappedPromptType(controller);
+		// Startup may use a recognised physical primary before its first
+		// genuine button activity; an unknown/mapped wheel is PC.
+		Game::CurrentPadType = family == Game::GamepadType::None ? Game::GamepadType::PC : family;
+		// Reindexing or selecting a fallback primary must not erase the last
+		// genuine activity of a different, still-attached physical pad.
 	}
 
 	void onControllerAdded(SDL_JoystickID instanceId)
@@ -581,8 +746,11 @@ private:
 		controllers.push_back(controller);
 
 		// If we don't have primary already, set it as this
-		if (primaryControllerIndex == -1)
-			setPrimaryGamepad(controllers.size() - 1);
+		// A mapped wheel must not occupy the generic gamepad route when a
+		// genuine pad is present. Keep an existing real pad selected.
+		if (primaryControllerIndex == -1 ||
+			(!isPhysicalGamepad(getPrimaryGamepad()) && isPhysicalGamepad(controller)))
+			setPrimaryGamepad(int(controllers.size()) - 1);
 	}
 
 	void onJoystickAdded(SDL_JoystickID instanceId)
@@ -685,6 +853,7 @@ private:
 			return;
 
 		spdlog::info("Input device disconnected: {} (id {})", SDL_GetJoystickName(it->joystick), instanceId);
+		clearMappedPromptDevice(instanceId);
 		SDL_CloseJoystick(it->joystick);
 		devices.erase(it);
 	}
@@ -704,6 +873,7 @@ private:
 		{
 			const int removedIndex = int(std::distance(controllers.begin(), it));
 			const bool removedPrimary = (removedIndex == primaryControllerIndex);
+			clearMappedPromptDevice(instanceId);
 
 			// Cancel the timed effect before closing the pad under hotplug mutex.
 			SDL_RumbleGamepad(*it, 0, 0, 0);
@@ -719,11 +889,15 @@ private:
 			}
 			else if (removedPrimary)
 			{
-				const int replacementIndex =
-                    removedIndex < int(controllers.size())
-                        ? removedIndex
-                        : int(controllers.size()) - 1;
-                setPrimaryGamepad(replacementIndex);
+				// The old index can point to a different handle after erase.
+				primaryControllerIndex = -1;
+				int replacementIndex = (std::min)(removedIndex, int(controllers.size()) - 1);
+				if (!isPhysicalGamepad(controllers[replacementIndex]))
+				{
+					auto real = std::find_if(controllers.begin(), controllers.end(), isPhysicalGamepad);
+					if (real != controllers.end()) replacementIndex = int(std::distance(controllers.begin(), real));
+				}
+				setPrimaryGamepad(replacementIndex);
 			}
 			else if (primaryControllerIndex > removedIndex)
 			{
@@ -784,6 +958,8 @@ public:
 
 		if (auto* pad = getPrimaryGamepad())
 			setupGamepad(pad);
+		else
+			clearMappedPromptDevice();
 	}
 
 	void init(HWND hwnd);
@@ -889,6 +1065,154 @@ public:
 		addModBinding(ModAction::MusicNext, SDL_SCANCODE_X);
 		addModBinding(ModAction::MusicNext, SDL_GAMEPAD_BUTTON_BACK);
 		addModBinding(ModAction::MusicPrevious, SDL_SCANCODE_Z);
+	}
+
+	// The original default setup remains the single source of truth for both
+	// inferred defaults and canonical physical-control sharing.
+	struct DefaultPadCatalogue {
+		decltype(volumeBindings) volumes;
+		decltype(switchBindings) switches;
+		decltype(modBindings) mods;
+	};
+	static const DefaultPadCatalogue& defaultPadCatalogue()
+	{
+		static const DefaultPadCatalogue table = []
+		{
+			InputManager defaults;
+			defaults.setupDefaultBindings();
+			return DefaultPadCatalogue{std::move(defaults.volumeBindings),
+				std::move(defaults.switchBindings), std::move(defaults.modBindings)};
+		}();
+		return table;
+	}
+	static bool sameMappedControl(const InputBinding& a, const InputBinding& b)
+	{
+		if (a.kind != b.kind || !a.isGamepad()) return false;
+		return a.kind == InputBinding::Kind::PadButton ? a.button == b.button : a.axis == b.axis;
+	}
+	static bool canonicalPadBinding(ActionKind kind, int index, const InputBinding& bind)
+	{
+		const auto& c = defaultPadCatalogue();
+		const InputAction* action = nullptr;
+		switch (kind) {
+		case ActionKind::Volume: if (index >= 0 && size_t(index) < c.volumes.size()) action = &c.volumes[index]; break;
+		case ActionKind::Switch: if (index >= 0 && size_t(index) < c.switches.size()) action = &c.switches[index]; break;
+		case ActionKind::Mod: if (index >= 0 && size_t(index) < c.mods.size()) action = &c.mods[index]; break;
+		}
+		return action && std::any_of(action->bindings().begin(), action->bindings().end(), [&](const InputBinding& b)
+		{
+			return sameMappedControl(bind, b) && bind.negate == b.negate;
+		});
+	}
+
+	// Explicit raw input and automatic mapped defaults can refer to the same
+	// physical Xbox/DS4/DS5 handle. Keep calibrated/digital overrides in charge
+	// of their own action, and never repurpose a custom raw control elsewhere.
+	// A real wheel/pedal/shifter has another SDL ID and does not block a pad.
+	void refreshRecoveredPadConflicts(SDL_Gamepad* primary)
+	{
+		const auto forAll = [&](const auto& visit)
+		{
+			for (int j = 0; j < int(std::size(volumeNames)); ++j)
+				visit(ActionKind::Volume, j, volumeBindings[j]);
+			for (int j = 0; j < int(SwitchId::Count); ++j)
+				visit(ActionKind::Switch, j, switchBindings[j]);
+			for (int j = 0; j < int(ModAction::Count); ++j)
+				visit(ActionKind::Mod, j, modBindings[j]);
+		};
+		bool hasRecovery = false;
+		forAll([&](ActionKind, int, InputAction& action)
+		{
+			for (auto& b : action.bindings())
+				if (b.recoveredPadDefault) { b.recoveredPadBlocked = false; hasRecovery = true; }
+		});
+		if (!hasRecovery || !isSupportedPad(primary)) return;
+
+		auto* primaryJoy = SDL_GetGamepadJoystick(primary);
+		const auto primaryId = SDL_GetJoystickID(primaryJoy);
+		struct RawUse { ActionKind kind; int index; const InputBinding* binding; };
+		std::vector<RawUse> rawUses;
+		forAll([&](ActionKind kind, int index, InputAction& action)
+		{
+			for (const auto& b : action.bindings())
+			{
+				if (!b.isRawDevice()) continue;
+				auto* joy = joystickForBinding(b);
+				if (joy && SDL_GetJoystickID(joy) == primaryId)
+					rawUses.push_back({kind, index, &b});
+			}
+		});
+		if (rawUses.empty()) return;
+
+		int mapCount = 0;
+		SDL_GamepadBinding** mappings = SDL_GetGamepadBindings(primary, &mapCount);
+		const auto mappedToRaw = [](const SDL_GamepadBinding& m, const InputBinding& raw, const InputBinding& inferred)
+		{
+			bool inputMatch = false;
+			switch (raw.kind) {
+			case InputBinding::Kind::JoyButton:
+				inputMatch = m.input_type == SDL_GAMEPAD_BINDTYPE_BUTTON && m.input.button == raw.controlIndex; break;
+			case InputBinding::Kind::JoyAxis:
+				inputMatch = m.input_type == SDL_GAMEPAD_BINDTYPE_AXIS && m.input.axis.axis == raw.controlIndex; break;
+			case InputBinding::Kind::JoyHat:
+				inputMatch = m.input_type == SDL_GAMEPAD_BINDTYPE_HAT && m.input.hat.hat == raw.controlIndex &&
+					(raw.hatMask & m.input.hat.hat_mask) != 0; break;
+			default: break;
+			}
+			if (!inputMatch) return false;
+			if (inferred.kind == InputBinding::Kind::PadButton)
+				return m.output_type == SDL_GAMEPAD_BINDTYPE_BUTTON && m.output.button == inferred.button;
+			return inferred.kind == InputBinding::Kind::PadAxis &&
+				m.output_type == SDL_GAMEPAD_BINDTYPE_AXIS && m.output.axis.axis == inferred.axis;
+		};
+		const auto canonicalRawAlias = [&](const RawUse& use, const SDL_GamepadBinding& m, const InputBinding& inferred)
+		{
+			const auto& raw = *use.binding;
+			auto semantic = inferred;
+			semantic.negate = raw.negate;
+			if (inferred.kind == InputBinding::Kind::PadAxis)
+			{
+				// Axis/button conversion and calibrated half-axis are not proven
+				// aliases of a signed canonical stick; keep the custom raw map.
+				if (raw.kind != InputBinding::Kind::JoyAxis) return false;
+				if (isPadStickAxis(inferred.axis) && raw.axisMode != InputBinding::AxisMode::Signed) return false;
+				if (raw.axisMode == InputBinding::AxisMode::Signed)
+					semantic.negate = semantic.negate ^
+						(m.input.axis.axis_min > m.input.axis.axis_max) ^
+						(m.output.axis.axis_min > m.output.axis.axis_max);
+			}
+			else if (raw.kind == InputBinding::Kind::JoyAxis) return false;
+			return canonicalPadBinding(use.kind, use.index, semantic);
+		};
+		forAll([&](ActionKind kind, int index, InputAction& action)
+		{
+			for (auto& b : action.bindings())
+			{
+				if (!b.recoveredPadDefault) continue;
+				// No mapping evidence (for example SDL device remapping or
+				// allocation failure): preserve the explicit physical map.
+				b.recoveredPadBlocked = !mappings || mapCount <= 0;
+				for (const auto& use : rawUses)
+				{
+					if (b.recoveredPadBlocked) break;
+					if (use.kind == kind && use.index == index)
+					{
+						b.recoveredPadBlocked = true;
+						break;
+					}
+					for (int j = 0; j < mapCount; ++j)
+					{
+						const auto* m = mappings[j];
+						if (m && mappedToRaw(*m, *use.binding, b) && !canonicalRawAlias(use, *m, b))
+						{
+							b.recoveredPadBlocked = true;
+							break;
+						}
+					}
+				}
+			}
+		});
+		SDL_free(mappings);
 	}
 
 	//
@@ -1076,7 +1400,34 @@ public:
 		}
 	}
 
-	bool readBindingIni(const std::filesystem::path& iniPath)
+	struct AutoBackendProfile { bool hasRaw = false; int pinnedBackend = -1; };
+
+	static AutoBackendProfile inspectAutoBackendProfile(const std::filesystem::path& iniPath)
+	{
+		AutoBackendProfile result;
+		std::ifstream file(iniPath);
+		if (!file) return result;
+		const auto entries = parseIniLines(file);
+		bool complete = false, seenPin = false, invalidPin = false;
+		int pin = -1;
+		for (const auto& e : entries)
+		{
+			if (!stricmp(e.section.c_str(), "Device") && parseActionName(e.key) && parseDeviceBindingValue(e.value))
+				result.hasRaw = true;
+			if (stricmp(e.section.c_str(), "BindingsFormat")) continue;
+			if (!stricmp(e.key.c_str(), "Complete") && e.value == "1") complete = true;
+			if (stricmp(e.key.c_str(), "AutoBackend")) continue;
+			const int value = e.value == "0" ? 0 : e.value == "2" ? 2 : -1;
+			if (value < 0 || (seenPin && pin != value)) invalidPin = true;
+			seenPin = true;
+			pin = value;
+		}
+		if (result.hasRaw && complete && seenPin && !invalidPin)
+			result.pinnedBackend = pin;
+		return result;
+	}
+
+	bool readBindingIni(const std::filesystem::path& iniPath, bool recoverPartial = false)
 	{
 		if (!std::filesystem::exists(iniPath))
 			return false;
@@ -1090,12 +1441,22 @@ public:
 			return false;
 		}
 
-		const auto entries = parseIniLines(file);
+		// Old writer emitted a complete snapshot: absence can mean deliberate unbind.
+		// New writer marks completeness and writes explicit empty actions.
+		const std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+		const bool legacyComplete = content.find("# This file is maintained automatically and should not need manual editing.") != std::string::npos;
+		std::istringstream input(content);
+		const auto entries = parseIniLines(input);
+		const bool formatComplete = std::any_of(entries.begin(), entries.end(),
+			[](const IniEntry& e) { return !stricmp(e.section.c_str(), "BindingsFormat") &&
+				!stricmp(e.key.c_str(), "Complete") && e.value == "1"; });
+		const bool complete = legacyComplete || formatComplete;
 		file.close();
 
 		int key_binds = 0;
 		int pad_binds = 0;
 		int device_binds = 0;
+		int tagged_binds = 0;
 		for (const auto& entry : entries)
 		{
 			if (!stricmp(entry.section.c_str(), "Keyboard"))
@@ -1104,9 +1465,11 @@ public:
 				pad_binds++;
 			else if (!stricmp(entry.section.c_str(), "Device"))
 				device_binds++;
+			else if (formatComplete && !stricmp(entry.section.c_str(), "RecoveredPad"))
+				tagged_binds++;
 		}
 
-		if (key_binds <= 0 && pad_binds <= 0 && device_binds <= 0)
+		if (key_binds <= 0 && pad_binds <= 0 && device_binds <= 0 && tagged_binds <= 0)
 		{
 			spdlog::error(__FUNCTION__ " - failed to read binds from INI, using defaults");
 			return false;
@@ -1127,19 +1490,38 @@ public:
 		for (auto& binding : modBindings)
 			binding.clear();
 		int loadedBinds = 0;
+		int explicitUnbound = 0;
+		std::vector<ActionRef> specifiedPadActions;
+		std::vector<std::pair<ActionRef, InputBinding>> intentionalPadBindings;
+		int validPadBinds = 0, validDeviceBinds = 0;
+		std::vector<ActionRef> explicitPadUnbound;
+		for (const auto& entry : entries)
+			if (!stricmp(entry.section.c_str(), "Gamepad") &&
+				(entry.value.empty() || !stricmp(entry.value.c_str(), "Unbound")))
+				if (auto action = parseActionName(entry.key)) explicitPadUnbound.push_back(*action);
 
 		for (const auto& entry : entries)
 		{
 			const bool keyboard = !stricmp(entry.section.c_str(), "Keyboard");
 			const bool gamepad = !stricmp(entry.section.c_str(), "Gamepad");
 			const bool device = !stricmp(entry.section.c_str(), "Device");
-			if (!keyboard && !gamepad && !device)
+			const bool recovered = formatComplete && !stricmp(entry.section.c_str(), "RecoveredPad");
+			if (!keyboard && !gamepad && !device && !recovered)
 				continue; // unknown section
 
 			auto action = parseActionName(entry.key);
 			if (!action)
 			{
 				spdlog::error(__FUNCTION__ ": failed to parse binding action for {} = {}", entry.key, entry.value);
+				continue;
+			}
+
+			if (gamepad) specifiedPadActions.push_back(*action);
+			// An empty value or explicit Unbound is a deliberate no-binding for that action.
+			if (entry.value.empty() || !stricmp(entry.value.c_str(), "Unbound"))
+			{
+				// Runtime tags never encode unbound markers.
+				if (!recovered) ++explicitUnbound;
 				continue;
 			}
 
@@ -1160,11 +1542,21 @@ public:
 				spdlog::warn(__FUNCTION__ ": ignoring invalid negative suffix for non-axis action {}", entry.key);
 				binding->negate = false;
 			}
+			if (recovered)
+			{
+				if (!canonicalPadBinding(action->kind, action->index, *binding) ||
+					std::any_of(explicitPadUnbound.begin(), explicitPadUnbound.end(),
+					[&](const ActionRef& r) { return r.kind == action->kind && r.index == action->index; }))
+					continue;
+				binding->recoveredPadDefault = true;
+			}
 			addBinding(*action, *binding);
+			if (gamepad) { intentionalPadBindings.emplace_back(*action, *binding); ++validPadBinds; }
+			if (device) ++validDeviceBinds;
 			++loadedBinds;
 		}
 
-		if (loadedBinds == 0)
+		if (loadedBinds == 0 && explicitUnbound == 0)
 		{
 			volumeBindings = std::move(previousVolumeBindings);
 			switchBindings = std::move(previousSwitchBindings);
@@ -1173,18 +1565,59 @@ public:
 			return false;
 		}
 
+		// Build a scoped layer even before any physical pad is present.
+		// Only valid incomplete pad/raw maps qualify. Complete/legacy maps,
+		// profile imports and intentional keyboard-only/invalid-only maps do not.
+		if (PadInputPolicy::shouldRecoverMissing(recoverPartial, complete,
+			validPadBinds > 0 || validDeviceBinds > 0, false))
+		{
+			const auto& catalogue = defaultPadCatalogue();
+			const auto& defaultVolumes = catalogue.volumes;
+			const auto& defaultSwitches = catalogue.switches;
+			const auto& defaultMods = catalogue.mods;
+			int repaired = 0;
+			auto addMissing = [&](ActionRef::Kind kind, int index, InputAction& action, const InputAction& defaults)
+			{
+				const bool specified = std::any_of(specifiedPadActions.begin(), specifiedPadActions.end(),
+					[&](const ActionRef& ref) { return ref.kind == kind && ref.index == index; });
+				if (!PadInputPolicy::shouldRecoverMissing(true, complete, true, specified)) return;
+				for (auto bind : defaults.bindings())
+				{
+					if (!bind.isGamepad()) continue;
+					const bool conflict = std::any_of(intentionalPadBindings.begin(), intentionalPadBindings.end(),
+						[&](const auto& entry)
+						{
+							const auto& explicitBind = entry.second;
+							if (!sameMappedControl(explicitBind, bind)) return false;
+							// Canonical A/B menu/gear and stick/menu aliases are
+							// deliberately shared. Arbitrary custom assignments
+							// still block reuse by an inferred default.
+							return !canonicalPadBinding(entry.first.kind, entry.first.index, explicitBind);
+						});
+					if (!conflict) { bind.recoveredPadDefault = true; action.add(bind); ++repaired; }
+				}
+			};
+			for (int i = 0; i < int(std::size(volumeNames)); ++i)
+				addMissing(ActionRef::Kind::Volume, i, volumeBindings[i], defaultVolumes[i]);
+			for (int i = 0; i < int(SwitchId::Count); ++i)
+				addMissing(ActionRef::Kind::Switch, i, switchBindings[i], defaultSwitches[i]);
+			for (int i = 0; i < int(ModAction::Count); ++i)
+				addMissing(ActionRef::Kind::Mod, i, modBindings[i], defaultMods[i]);
+			spdlog::info("Recovered {} scoped pad defaults; active only for recognised Xbox/DS4/DS5 primary; explicit bindings unchanged", repaired);
+		}
 		ensureOverlayBindable();
 		return true;
 	}
 
 	// Writes every binding of one source kind (pad or keyboard) for one section.
-	void writeBindingSection(std::ostream& file, bool keyboard)
+	void writeBindingSection(std::ostream& file, bool keyboard, bool recoveredOnly = false)
 	{
 		auto writeAction = [&](const std::string& name, const InputAction& action)
 		{
 			for (const auto& bind : action.bindings())
 			{
-				if ((keyboard && !bind.isKeyboard()) || (!keyboard && !bind.isGamepad()))
+				if ((keyboard && !bind.isKeyboard()) || (!keyboard && !bind.isGamepad()) ||
+					bind.recoveredPadDefault != recoveredOnly)
 					continue;
 
 				const std::string direction = bind.isNegated() ? "-" : "";
@@ -1240,8 +1673,20 @@ public:
 		file << "# Digital actions bound to analog inputs, eg. 'Gear Down- = RS-Y', will only trigger the action when RS-Y is negative\n";
 		file << "# Analog -> analog actions can also be inverted by adding a negative to them\n\n";
 
+		file << "[BindingsFormat]\nComplete = 1\n";
+		if (activeAutomaticBackend == 0 || activeAutomaticBackend == 2)
+			file << "AutoBackend = " << activeAutomaticBackend << "\n";
+		file << "\n";
 		file << "[Gamepad]\n";
 		writeBindingSection(file, false);
+		for (int i = 0; i < int(std::size(volumeNames)); ++i)
+			if (volumeBindings[i].bindings().empty()) file << volumeNames[i] << " = Unbound\n";
+		for (int i = 0; i < int(SwitchId::Count); ++i)
+			if (switchBindings[i].bindings().empty()) file << switchNames[i] << " = Unbound\n";
+		for (int i = 0; i < int(ModAction::Count); ++i)
+			if (modBindings[i].bindings().empty()) file << modNames[i] << " = Unbound\n";
+		file << "\n[RecoveredPad]\n";
+		writeBindingSection(file, false, true);
 		file << "\n[Device]\n";
 		writeDeviceBindingSection(file);
 
@@ -1301,7 +1746,7 @@ public:
 			};
 		for (size_t i = 0; i < volumeBindings.size(); ++i)
 		{
-			auto& vol = volumeBindings[i].update(gamepad, resolveJoystick);
+			auto& vol = volumeBindings[i].update(gamepad, resolveJoystick, false, i == size_t(ADChannel::Steering));
 			if (Overlay::IsBindingDialogActive || Overlay::IsActive) [[unlikely]]
 			{
 				// Keep the binding's live state for the UI, but never leave a stale
@@ -1317,8 +1762,8 @@ public:
 			// the in-game sensitivity setting still applies.
 			if (i == 0 && !Settings::BypassGameSensitivity)
 			{
-				int cur = ceil(volumes[i].currentValue * 127.0f);
-				int prev = ceil(volumes[i].previousValue * 127.0f);
+				int cur = volumes[i].xboxSteering ? int(std::lround(volumes[i].currentValue * 127.0f)) : int(ceil(volumes[i].currentValue * 127.0f));
+				int prev = volumes[i].previousXboxSteering ? int(std::lround(volumes[i].previousValue * 127.0f)) : int(ceil(volumes[i].previousValue * 127.0f));
 				volumes[i].currentValue = Sumo_CalcSteerSensitivity_wrapper(cur, prev) / 127.0f;
 				volumeBindings[i].setState(volumes[i]);
 			}
@@ -1352,6 +1797,7 @@ public:
 		pumpSdlEvents();
 
 		auto* gamepad = getPrimaryGamepad();
+		refreshRecoveredPadConflicts(gamepad);
 
 		switch_previous = switch_current;
 
@@ -1617,7 +2063,7 @@ public:
 	{
 		const auto& state = volumes[int(volumeId)];
 		if (volumeId == ADChannel::Steering)
-			return int(ceil(state.currentValue * 127.0f));
+			return state.xboxSteering ? int(std::lround(state.currentValue * 127.0f)) : int(ceil(state.currentValue * 127.0f));
 
 		return int(ceil(state.currentValue * 255.0f));
 	}
@@ -1626,7 +2072,7 @@ public:
 	{
 		const auto& state = volumes[int(volumeId)];
 		if (volumeId == ADChannel::Steering)
-			return int(ceil(state.previousValue * 127.0f));
+			return state.previousXboxSteering ? int(std::lround(state.previousValue * 127.0f)) : int(ceil(state.previousValue * 127.0f));
 
 		return int(ceil(state.previousValue * 255.0f));
 	}

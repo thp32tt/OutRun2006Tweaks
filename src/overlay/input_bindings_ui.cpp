@@ -161,7 +161,8 @@ inline constexpr Label labels[] = {
     {"Vibration Mode", "진동 방식", "Vibration Mode###ko-f11-vibration-mode", "진동 방식###ko-f11-vibration-mode"},
     {"Vibration Strength", "진동 세기", "Vibration Strength###ko-f11-vibration-strength", "진동 세기###ko-f11-vibration-strength"},
     {"Impulse Vibration", "트리거 진동", "Impulse Vibration###ko-f11-impulse-vibration", "트리거 진동###ko-f11-impulse-vibration"},
-    {"Steering Deadzone", "조향 데드존", "Steering Deadzone###ko-f11-steering-deadzone", "조향 데드존###ko-f11-steering-deadzone"},
+    {"Xbox stick deadzone", "Xbox 스틱 데드존", "Xbox stick deadzone###ko-f11-xbox-deadzone", "Xbox 스틱 데드존###ko-f11-xbox-deadzone"},
+    {"Steering Deadzone", "기타 조향 데드존", "Steering Deadzone###ko-f11-steering-deadzone", "기타 조향 데드존###ko-f11-steering-deadzone"},
     {"Bypass Sensitivity", "게임 감도 우회", "Bypass Sensitivity###ko-f11-bypass-sensitivity", "게임 감도 우회###ko-f11-bypass-sensitivity"},
     {"Passes steering input to the game directly, allows for more sensitive controls.\nOnly used when UseNewInput is enabled.", "조향 입력을 게임에 직접 전달해 더 민감하게 반응합니다.\nUseNewInput이 켜져 있을 때만 적용됩니다.", nullptr, nullptr},
     {"Save bindings*##save", "입력 저장*", "Save bindings*###ko-f11-save", "입력 저장*###ko-f11-save"},
@@ -196,7 +197,7 @@ inline constexpr Label labels[] = {
     {"Input profile contains an invalid wheel-specific option.", "입력 프로필의 핸들 옵션 값이 올바르지 않습니다.", nullptr, nullptr},
 };
 // Deduplicated visible characters, including ASCII punctuation; QA checks exact coverage.
-inline constexpr const char* glyphs[] = {" %()*+,-./02346:BDEFHIMNORSTUWX\\_abcdefghiklmnoprstuwxy|·‘’…가갈감값같개갱거건게결경계고곡곳공과교권귀그금기까께꾸꾼꿉끄끝나내낼너넘누눌뉴는능니다단닫달당대더덮데도돌동되된됩두뒤드들때뗀또뚜뛰라래략러레려력렷로록롤료르른를름리릴마만먼메면모목못문미민및바박반밟방백버번변별보복본부불브빠사삭상새생서선설성세션소속수숫스습시식신실쓰쓸아않알았앙야양어없에여연열영오온올옵와완왔왼요용우움원위윅유으은을음응의이인일읽임입있자작장재저적전점접정제져조존좌주중지직진쪽찾채처초추축취치침컨켜크키택탭터테템트튼틱팅파패페포폴표프피필하한할함합해핸했행향현호화확환회후"};
+inline constexpr const char* glyphs[] = {" %()*+,-./02346:BDEFHIMNORSTUWX\\_abcdefghiklmnoprstuwxy|·‘’…가갈감값같개갱거건게결경계고곡곳공과교권귀그금기까께꾸꾼꿉끄끝나내낼너넘누눌뉴는능니다단닫달당대더덮데도돌동되된됩두뒤드들때뗀또뚜뛰라래략러레려력렷로록롤료르른를름리릴마만먼메면모목못문미민및바박반밟방백버번변별보복본부불브빠사삭상새생서선설성세션소속수숫스습시식신실쓰쓸아않알았앙야양어없에여연열영오온올옵와완왔왼요용우움원위윅유으은을음응의이인일읽임입있자작장재저적전점접정제져조존좌주중지직진쪽찾채처초추축취치침컨켜크키타택탭터테템트튼틱팅파패페포폴표프피필하한할함합해핸했행향현호화확환회후"};
 struct Scope {
     ImFont* const face;
     Scope():face(KoDesktop::ui_face_for(glyphs,1)){if(face)ImGui::PushFont(face,0.f);}
@@ -356,6 +357,7 @@ private:
 	int bindIndex = -1;
 	std::string bindingName;
 	std::unordered_map<SDL_JoystickID, std::vector<Sint16>> axisBaseline;
+	std::unordered_map<SDL_JoystickID, std::array<Sint16, SDL_GAMEPAD_AXIS_COUNT>> mappedAxisBaseline;
 
 	// Track binding changes (options tab are handled differently)
 	bool unsavedChanges = false;
@@ -382,6 +384,11 @@ private:
 	std::vector<std::pair<Selection, std::vector<InputBinding>>> quickSetupBackup;
 	std::optional<InputBinding> quickSetupCandidate;
 	std::optional<InputBinding> releaseGuardBinding;
+	// Capture/release observes physical travel, not the game's deadzone/curve.
+	std::optional<int> releaseGuardNeutral;
+	SDL_JoystickID releaseGuardDeviceId = 0;
+	static constexpr int CaptureAxisTravel = 16384;
+	static constexpr int ReleaseAxisTravel = 8192;
 	bool quickSetupTimedOut = false;
 	std::chrono::steady_clock::time_point quickSetupCaptureDeadline{};
 	static constexpr auto QuickSetupCaptureTime = std::chrono::seconds(6);
@@ -457,42 +464,70 @@ private:
 
 	static bool same_source_family(const InputBinding& existing, const InputBinding& candidate)
 	{
+		auto& manager = InputManager::instance;
+		auto* primary = manager.getPrimaryGamepad();
+		const auto* existingDevice = existing.isRawDevice() ? manager.deviceForBinding(existing) : nullptr;
+		const auto* candidateDevice = candidate.isRawDevice() ? manager.deviceForBinding(candidate) : nullptr;
 		if (candidate.isRawDevice())
 		{
-			if (!existing.isRawDevice())
-				return false;
-			const auto* existingDevice = InputManager::instance.deviceForBinding(existing);
-			const auto* candidateDevice = InputManager::instance.deviceForBinding(candidate);
-			return existingDevice && candidateDevice &&
-				existingDevice->instanceId == candidateDevice->instanceId;
+			if (existing.isRawDevice())
+				return existingDevice && candidateDevice && existingDevice->instanceId == candidateDevice->instanceId;
+			// Quick Setup explicitly replaces one physical input source. Raw
+			// and mapped aliases of that same primary pad are the same source.
+			return existing.isGamepad() && candidateDevice && isSupportedPad(primary) &&
+				candidateDevice->instanceId == SDL_GetGamepadID(primary);
 		}
-		if (candidate.isGamepad()) return existing.isGamepad();
+		if (candidate.isGamepad())
+		{
+			if (existing.isGamepad()) return true;
+			return existingDevice && isSupportedPad(primary) && existingDevice->instanceId == SDL_GetGamepadID(primary);
+		}
 		if (candidate.isKeyboard()) return existing.isKeyboard();
 		return false;
 	}
 
+	void remember_raw_axes(const InputManager::InputDevice& device)
+	{
+		if (axisBaseline.find(device.instanceId) != axisBaseline.end()) return;
+		auto& baseline = axisBaseline[device.instanceId];
+		const int count = SDL_GetNumJoystickAxes(device.joystick);
+		baseline.reserve(count > 0 ? size_t(count) : 0);
+		for (int axis = 0; axis < count; ++axis)
+			baseline.push_back(SDL_GetJoystickAxis(device.joystick, axis));
+	}
+
+	void remember_mapped_axes(SDL_Gamepad* pad)
+	{
+		if (!pad) return;
+		const auto id = SDL_GetGamepadID(pad);
+		if (mappedAxisBaseline.find(id) != mappedAxisBaseline.end()) return;
+		auto& baseline = mappedAxisBaseline[id];
+		for (int axis = SDL_GAMEPAD_AXIS_LEFTX; axis < SDL_GAMEPAD_AXIS_COUNT; ++axis)
+			baseline[size_t(axis)] = SDL_GetGamepadAxis(pad, static_cast<SDL_GamepadAxis>(axis));
+	}
+
+	void snapshot_capture_neutral()
+	{
+		axisBaseline.clear();
+		mappedAxisBaseline.clear();
+		for (const auto& device : InputManager::instance.devices) remember_raw_axes(device);
+		remember_mapped_axes(InputManager::instance.getPrimaryGamepad());
+	}
+
 	void begin_listening(const Selection& target, int index)
 	{
-		// Waits for the click that got here to be let go of first, otherwise it
-		// binds the mouse button or whatever key triggered it.
 		isListeningForInput = ListenState::WaitForButtonRelease;
 		bindTarget = target;
 		bindIndex = index;
 		bindingName = name_for(target);
-		axisBaseline.clear();
+		snapshot_capture_neutral();
 		releaseGuardBinding.reset();
+		releaseGuardNeutral.reset();
+		releaseGuardDeviceId = 0;
 		if (quickSetupActive)
 		{
 			quickSetupCandidate.reset();
 			quickSetupTimedOut = false;
-		}
-		for (const auto& device : InputManager::instance.devices)
-		{
-			auto& baseline = axisBaseline[device.instanceId];
-			const int axisCount = SDL_GetNumJoystickAxes(device.joystick);
-			baseline.reserve(axisCount);
-			for (int axis = 0; axis < axisCount; ++axis)
-				baseline.push_back(SDL_GetJoystickAxis(device.joystick, axis));
 		}
 	}
 
@@ -569,19 +604,190 @@ public:
 		return binding;
 	}
 
+	// Same physical raw axis, not merely the same device or logical name.
+	static bool same_calibrated_axis(const InputBinding& existing, const InputBinding& candidate)
+	{
+		if (existing.kind != InputBinding::Kind::JoyAxis) return false;
+		auto& manager = InputManager::instance;
+		const auto* old = manager.deviceForBinding(existing);
+		if (!old) return false;
+		if (candidate.kind == InputBinding::Kind::JoyAxis)
+		{
+			const auto* now = manager.deviceForBinding(candidate);
+			return now && old->instanceId == now->instanceId && existing.controlIndex == candidate.controlIndex;
+		}
+		if (candidate.kind != InputBinding::Kind::PadAxis) return false;
+		auto* primary = manager.getPrimaryGamepad();
+		if (!isSupportedPad(primary) || old->instanceId != SDL_GetGamepadID(primary)) return false;
+		int count = 0;
+		auto** mappings = SDL_GetGamepadBindings(primary, &count);
+		bool same = false;
+		for (int i = 0; mappings && i < count; ++i)
+		{
+			const auto* m = mappings[i];
+			if (m && m->input_type == SDL_GAMEPAD_BINDTYPE_AXIS && m->input.axis.axis == existing.controlIndex &&
+				m->output_type == SDL_GAMEPAD_BINDTYPE_AXIS && m->output.axis.axis == candidate.axis)
+			{
+				same = true;
+				break;
+			}
+		}
+		SDL_free(mappings);
+		return same;
+	}
+
+	std::optional<InputBinding> capture_mapped(SDL_Gamepad* pad, bool requirePhysicalStick)
+	{
+		if (!pad) return std::nullopt;
+		// New/hot-plugged handles acquire a baseline before accepting travel.
+		remember_mapped_axes(pad);
+		const auto& baseline = mappedAxisBaseline.at(SDL_GetGamepadID(pad));
+		const bool steering = is_steering(bindTarget);
+		const auto moved = [&](SDL_GamepadAxis axis) -> std::optional<InputBinding>
+		{
+			if (steering && requirePhysicalStick && !mappedAxisIsPhysicalStick(pad, axis))
+				return std::nullopt;
+			const int delta = int(SDL_GetGamepadAxis(pad, axis)) - int(baseline[size_t(axis)]);
+			if (std::abs(delta) <= CaptureAxisTravel) return std::nullopt;
+			// Steering is a full signed axis. Left-first must not invert it.
+			return InputBinding(axis, !steering && delta < 0);
+		};
+		// Prefer actual signed stick movement when assigning steering.
+		if (steering)
+			for (int i = SDL_GAMEPAD_AXIS_LEFTX; i <= SDL_GAMEPAD_AXIS_RIGHTY; ++i)
+				if (auto candidate = moved(static_cast<SDL_GamepadAxis>(i))) return candidate;
+
+		for (int i = SDL_GAMEPAD_BUTTON_SOUTH; i < SDL_GAMEPAD_BUTTON_COUNT; ++i)
+		{
+			const auto button = static_cast<SDL_GamepadButton>(i);
+			// Unknown/extra mapped controls must not serialize as blank
+			// (Unbound). The raw-device loop can retain their physical index.
+			if (SDL_GetGamepadButton(pad, button) && !InputNames::iniNameForButton(button).empty())
+				return InputBinding(button);
+		}
+		for (int i = SDL_GAMEPAD_AXIS_LEFTX; i < SDL_GAMEPAD_AXIS_COUNT; ++i)
+			if (auto candidate = moved(static_cast<SDL_GamepadAxis>(i))) return candidate;
+		return std::nullopt;
+	}
+
 	void arm_release_guard(const InputBinding& binding)
 	{
 		releaseGuardBinding = binding;
-		if (releaseGuardBinding->kind == InputBinding::Kind::JoyAxis &&
-			releaseGuardBinding->axisMinimum == releaseGuardBinding->axisRest &&
-			releaseGuardBinding->axisMaximum == releaseGuardBinding->axisRest)
+		releaseGuardNeutral.reset();
+		releaseGuardDeviceId = 0;
+		auto& manager = InputManager::instance;
+		if (binding.isRawDevice())
 		{
-			// Quick Setup stores a zero-span axis until guided calibration. The
-			// release guard is transient only, so restore the raw SDL range here
-			// to make read() wait for the physical control to return near rest.
-			releaseGuardBinding->axisMinimum = -32768;
-			releaseGuardBinding->axisMaximum = 32767;
+			if (const auto* device = manager.deviceForBinding(binding))
+			{
+				releaseGuardDeviceId = device->instanceId;
+				if (binding.kind == InputBinding::Kind::JoyAxis)
+				{
+					const auto baseline = axisBaseline.find(device->instanceId);
+					const int axis = binding.controlIndex;
+					if (baseline != axisBaseline.end() && axis >= 0 && size_t(axis) < baseline->second.size())
+						releaseGuardNeutral = baseline->second[size_t(axis)];
+					else
+						releaseGuardNeutral = binding.axisRest;
+				}
+			}
 		}
+		else if (binding.isGamepad())
+		{
+			if (auto* pad = manager.getPrimaryGamepad())
+			{
+				releaseGuardDeviceId = SDL_GetGamepadID(pad);
+				const auto baseline = mappedAxisBaseline.find(releaseGuardDeviceId);
+				if (binding.kind == InputBinding::Kind::PadAxis && baseline != mappedAxisBaseline.end())
+					releaseGuardNeutral = baseline->second[size_t(binding.axis)];
+			}
+		}
+	}
+
+	bool captured_control_released() const
+	{
+		if (!releaseGuardBinding) return true;
+		const auto& b = *releaseGuardBinding;
+		auto& manager = InputManager::instance;
+		if (b.isRawDevice())
+		{
+			const auto* device = manager.deviceForBinding(b);
+			if (!device || device->instanceId != releaseGuardDeviceId) return true;
+			if (b.kind == InputBinding::Kind::JoyAxis)
+				return std::abs(int(SDL_GetJoystickAxis(device->joystick, b.controlIndex)) -
+					releaseGuardNeutral.value_or(b.axisRest)) < ReleaseAxisTravel;
+		}
+		else if (b.isGamepad())
+		{
+			auto* pad = manager.getPrimaryGamepad();
+			if (!pad || SDL_GetGamepadID(pad) != releaseGuardDeviceId) return true;
+			if (b.kind == InputBinding::Kind::PadAxis)
+				return std::abs(int(SDL_GetGamepadAxis(pad, b.axis)) -
+					releaseGuardNeutral.value_or(0)) < ReleaseAxisTravel;
+		}
+		const auto resolveJoystick = [&manager](const InputBinding& candidate)
+		{
+			return manager.joystickForBinding(candidate);
+		};
+		return std::abs(b.read(manager.getPrimaryGamepad(), resolveJoystick)) < .25f;
+	}
+
+	bool listening_digital_held() const
+	{
+		auto& manager = InputManager::instance;
+		int keyCount = 0;
+		const bool* keys = SDL_GetKeyboardState(&keyCount);
+		for (int i = 0; i < keyCount; ++i) if (keys[i]) return true;
+		for (const auto& device : manager.devices)
+		{
+			for (int i = 0; i < SDL_GetNumJoystickButtons(device.joystick); ++i)
+				if (SDL_GetJoystickButton(device.joystick, i)) return true;
+			for (int i = 0; i < SDL_GetNumJoystickHats(device.joystick); ++i)
+				if (SDL_GetJoystickHat(device.joystick, i) != SDL_HAT_CENTERED) return true;
+		}
+		if (auto* pad = manager.getPrimaryGamepad())
+		{
+			for (int i = SDL_GAMEPAD_BUTTON_SOUTH; i < SDL_GAMEPAD_BUTTON_COUNT; ++i)
+				if (SDL_GetGamepadButton(pad, static_cast<SDL_GamepadButton>(i))) return true;
+		}
+		return false;
+	}
+
+	bool opening_controls_held() const
+	{
+		if (listening_digital_held()) return true;
+		auto* pad = InputManager::instance.getPrimaryGamepad();
+		// A wheel or unrecognised device can report an idle mapped pedal
+		// at either endpoint. Its raw controls have a captured neutral;
+		// never wait for such a device to reach a fabricated zero.
+		if (mappedPromptType(pad) == Game::GamepadType::None) return false;
+		// For a real recognised pad, prevent assigning the release of an
+		// already-held stick/button that opened the listener.
+		for (int i = SDL_GAMEPAD_AXIS_LEFTX; i < SDL_GAMEPAD_AXIS_COUNT; ++i)
+		{
+			const auto axis = static_cast<SDL_GamepadAxis>(i);
+			if (isSupportedPad(pad) && isPadStickAxis(axis) && !mappedAxisIsPhysicalStick(pad, axis))
+				continue;
+			if (std::abs(int(SDL_GetGamepadAxis(pad, axis))) > CaptureAxisTravel)
+				return true;
+		}
+		return false;
+	}
+
+	bool listening_controls_held() const
+	{
+		if (listening_digital_held()) return true;
+		auto& manager = InputManager::instance;
+		if (auto* pad = manager.getPrimaryGamepad())
+		{
+			const auto baseline = mappedAxisBaseline.find(SDL_GetGamepadID(pad));
+			if (baseline != mappedAxisBaseline.end())
+				for (int i = SDL_GAMEPAD_AXIS_LEFTX; i < SDL_GAMEPAD_AXIS_COUNT; ++i)
+					if (std::abs(int(SDL_GetGamepadAxis(pad, static_cast<SDL_GamepadAxis>(i))) -
+						int(baseline->second[size_t(i)])) > CaptureAxisTravel)
+						return true;
+		}
+		return false;
 	}
 
 	//
@@ -628,7 +834,25 @@ public:
 		const auto commit = [&](const InputBinding& binding)
 		{
 			InputBinding prepared = binding;
-			if (quickSetupActive && prepared.kind == InputBinding::Kind::JoyAxis)
+			bool keptCalibration = false;
+			// Rebinding the same physical axis retains explicit device
+			// identity, calibrated range/center, mode and inversion. A new
+			// physical control does not inherit another axis's calibration.
+			if (!quickSetupActive && bindIndex >= 0 && bindIndex < int(bindings.size()) &&
+				same_calibrated_axis(bindings[bindIndex], binding))
+			{
+				prepared = bindings[bindIndex];
+				keptCalibration = true;
+			}
+			else if (quickSetupActive)
+			{
+				auto prior = std::find_if(bindings.begin(), bindings.end(), [&](const InputBinding& b)
+					{ return same_calibrated_axis(b, binding); });
+				if (prior != bindings.end()) { prepared = *prior; keptCalibration = true; }
+			}
+			prepared.recoveredPadDefault = false;
+			prepared.recoveredPadBlocked = false;
+			if (quickSetupActive && !keptCalibration && prepared.kind == InputBinding::Kind::JoyAxis)
 			{
 				prepared.axisMinimum = prepared.axisRest;
 				prepared.axisMaximum = prepared.axisRest;
@@ -674,8 +898,20 @@ public:
 		}
 
 		// Controller
+		auto* primary = InputManager::instance.getPrimaryGamepad();
+		bool primaryHasRaw = false;
 		for (const auto& device : InputManager::instance.devices)
 		{
+			remember_raw_axes(device);
+			const bool samePrimary = primary && SDL_GetGamepadID(primary) == device.instanceId;
+			primaryHasRaw = primaryHasRaw || samePrimary;
+			// Recognised Xbox, DS4 and DualSense use stable mapped bindings
+			// only for that exact primary device. All other physical devices,
+			// and controls with no stable mapped serialization, use raw capture.
+			if (samePrimary && isSupportedPad(primary))
+			{
+				if (auto mapped = capture_mapped(primary, true)) { commit(*mapped); return true; }
+			}
 			for (int button = 0; button < SDL_GetNumJoystickButtons(device.joystick); ++button)
 				if (SDL_GetJoystickButton(device.joystick, button))
 				{
@@ -696,49 +932,33 @@ public:
 			}
 
 			const auto baselineIt = axisBaseline.find(device.instanceId);
-			if (baselineIt == axisBaseline.end())
-				continue;
+			if (baselineIt == axisBaseline.end()) continue;
 			for (int axis = 0; axis < SDL_GetNumJoystickAxes(device.joystick) && axis < int(baselineIt->second.size()); ++axis)
 			{
 				const Sint16 current = SDL_GetJoystickAxis(device.joystick, axis);
 				const int delta = int(current) - int(baselineIt->second[axis]);
-				if (std::abs(delta) > 16384)
+				if (std::abs(delta) > CaptureAxisTravel)
 				{
-					const auto mode = is_steering(bindTarget)
-						? InputBinding::AxisMode::Signed : InputBinding::AxisMode::FromRest;
-					commit(with_device_identity(
-						InputBinding::joystickAxis(device.guid, device.occurrence, axis, false,
-							mode, baselineIt->second[axis], delta > 0), device));
+					// A trigger or split-range mapping is not a signed stick.
+					// Non-pad wheel axes retain their original signed semantics.
+					const bool signedSteering = is_steering(bindTarget) &&
+						(!samePrimary || !isSupportedPad(primary) || mappedStickAxisForRaw(primary, axis));
+					const auto mode = signedSteering ? InputBinding::AxisMode::Signed : InputBinding::AxisMode::FromRest;
+					commit(with_device_identity(InputBinding::joystickAxis(device.guid, device.occurrence,
+						axis, false, mode, baselineIt->second[axis], delta > 0), device));
 					return true;
 				}
 			}
 		}
 
-		// Legacy gamepad capture remains as a fallback when SDL exposes no raw
-		// joystick handle for the selected gamepad.
-		if (auto* controller = InputManager::instance.getPrimaryGamepad())
-		{
-			for (int i = SDL_GAMEPAD_BUTTON_SOUTH; i < SDL_GAMEPAD_BUTTON_COUNT; i++)
+		// A mapped-only handle still supports standard bindings. Do not
+		// re-capture a wheel/unknown pad already handled by the raw loop.
+		if (primary && !primaryHasRaw)
+			if (auto mapped = capture_mapped(primary, isSupportedPad(primary)))
 			{
-				if (SDL_GetGamepadButton(controller, static_cast<SDL_GamepadButton>(i)))
-				{
-					commit(InputBinding(static_cast<SDL_GamepadButton>(i)));
-					return true;
-				}
+				commit(*mapped);
+				return true;
 			}
-
-			for (int i = SDL_GAMEPAD_AXIS_LEFTX; i < SDL_GAMEPAD_AXIS_COUNT; i++)
-			{
-				const float value = SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(i)) / 32768.0f;
-				if (std::abs(value) > 0.5f)
-				{
-					// The direction it was pushed becomes the binding's, which
-					// the invert toggle can flip afterwards.
-					commit(InputBinding(static_cast<SDL_GamepadAxis>(i), value < 0));
-					return true;
-				}
-			}
-		}
 
 		return false;
 	}
@@ -959,7 +1179,13 @@ private:
 				else if (steering || binding.isAxis())
 				{
 					if (ImGui::Checkbox("##invert", &binding.negate))
+					{
+						// Explicitly editing an inferred default makes it an
+						// ordinary user mapping, not a canonical recovery tag.
+						binding.recoveredPadDefault = false;
+						binding.recoveredPadBlocked = false;
 						unsavedChanges = true;
+					}
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("%s", steering
 							? panel.t("Steer the other way with this input")
@@ -1346,6 +1572,15 @@ private:
 		if (ImGui::Combo(panel.ui("Impulse Vibration"), Settings::ImpulseVibrationMode.ptr(), vibrationModes, IM_ARRAYSIZE(vibrationModes)))
 			setting_changed(Settings::ImpulseVibrationMode);
 
+		const float padDeadzoneValue = Settings::PadSteeringDeadZone;
+		int padDeadzonePercent = std::isfinite(padDeadzoneValue) ? int(std::clamp(padDeadzoneValue, 0.f, .5f) * 100.f + .5f) : 20;
+		KoQuick::fit_value(panel.ui("Xbox stick deadzone"));
+		if (ImGui::SliderInt(panel.ui("Xbox stick deadzone"), &padDeadzonePercent, 0, 50, "%d%%"))
+		{
+			Settings::PadSteeringDeadZone = float(padDeadzonePercent) / 100.f;
+			setting_changed(Settings::PadSteeringDeadZone);
+		}
+
 		int deadzonePercent = int(Settings::SteeringDeadZone * 100.f);
 		KoQuick::fit_value(panel.ui("Steering Deadzone"));
 		if (ImGui::SliderInt(panel.ui("Steering Deadzone"), &deadzonePercent, 0, 20, "%d%%"))
@@ -1369,8 +1604,11 @@ private:
 
 		if (isListeningForInput == ListenState::WaitForButtonRelease)
 		{
-			if (!manager.anyInputPressed())
+			if (!opening_controls_held())
 			{
+				// The opening control has now been released; sample the actual
+				// neutral again (including a biased resting stick).
+				snapshot_capture_neutral();
 				isListeningForInput = ListenState::Listening;
 				if (quickSetupActive)
 					quickSetupCaptureDeadline = std::chrono::steady_clock::now() + QuickSetupCaptureTime;
@@ -1380,20 +1618,14 @@ private:
 
 		if (isListeningForInput == ListenState::WaitForBindButtonRelease)
 		{
-			bool capturedReleased = true;
-			if (releaseGuardBinding)
-			{
-				const auto resolveJoystick = [&manager](const InputBinding& binding)
-					{
-						return manager.joystickForBinding(binding);
-					};
-				capturedReleased = std::abs(releaseGuardBinding->read(
-					manager.getPrimaryGamepad(), resolveJoystick)) < 0.25f;
-			}
-
-			if (capturedReleased && !manager.anyInputPressed())
+			// Release is independent of drive deadzone, sensitivity, inversion
+			// and any persisted calibration. Compare physical travel to the
+			// captured neutral on that exact handle.
+			if (captured_control_released() && !listening_controls_held())
 			{
 				releaseGuardBinding.reset();
+				releaseGuardNeutral.reset();
+				releaseGuardDeviceId = 0;
 				if (quickSetupActive && quickSetupStep < int(std::size(QuickSetupSteps)))
 					begin_listening(quick_setup_selection(quickSetupStep), -1);
 				else
@@ -1721,7 +1953,7 @@ public:
 				}
 				else
 				{
-					if (manager.readBindingIni(Module::BindingsIniPath))
+					if (manager.readBindingIni(Module::BindingsIniPath, true))
 					{
 						unsavedChanges = false;
 						persistenceStatus = "Saved bindings loaded.";
@@ -1820,6 +2052,8 @@ public:
 					unsavedChanges = true;
 					Settings::SteeringDeadZone = 0.0f;
 					setting_changed(Settings::SteeringDeadZone);
+					Settings::PadSteeringDeadZone = 0.2f;
+					setting_changed(Settings::PadSteeringDeadZone);
 					Settings::BypassGameSensitivity = false;
 					setting_changed(Settings::BypassGameSensitivity);
 					manager.setupDefaultBindings();

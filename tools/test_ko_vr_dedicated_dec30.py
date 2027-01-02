@@ -48,7 +48,7 @@ namespace spdlog{template<class...T>void info(const char*,T&&...){}}
 post=r'''
 int main(){
  using namespace KoDesktop;
- auto expect=[](bool b,std::source_location origin=std::source_location::current()){if(!b)std::fprintf(stderr,"fixture assertion line %u\n",origin.line());assert(b);};
+ unsigned assertionCount=0;auto expect=[&](bool b,std::source_location origin=std::source_location::current()){++assertionCount;if(!b)std::fprintf(stderr,"fixture assertion line %u\n",origin.line());assert(b);};
  auto* reg=mmap((void*)0x500000,0x480000,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0);
  if(reg!=(void*)0x500000){std::perror("allocate fixture");return 2;}
  auto ptr=[](uintptr_t a){return reinterpret_cast<char*>(a);};
@@ -151,6 +151,62 @@ int main(){
  for(unsigned id:{497u,498u}){auto w2=w+0x1000+id*4;SafetyHookContext put{};put.esp=sp+600;put.ecx=w2;put.esi=w2-0xe8;u(put.esp)=0x4ed20b;u(put.esp+4)=key(id);u(put.esp+52)=id==497?0x4929a3:0x4929b9;field_exit_option(put);u(w2)=14;strcpy(ptr(w2+0x24),table[id]);
  SafetyHookContext opt{};opt.esp=sp;opt.esi=w2+0x24;u(sp)=0x4edbe7;u(sp+4)=fmt;u(sp+8)=opt.esi;auto old=queued;print(opt);expect(queued==old+1&&queue[old].id==id&&u(sp+4)==fmt&&u(sp+8)!=opt.esi);}
  draw();
+ // Title modal exists independently of the overlay or device lifetime.
+ // Reacquire it at the exact draw branch without another mailbox/setter event.
+ {
+   constexpr unsigned modal=0x860000,body=modal+0x544,yesNode=0x862000,noNode=0x862200;
+   const auto yn=yesNode+0xe8,nn=noNode+0xe8;
+   // Visible source and line split from the owner's screenshot.
+   strcpy((char*)table[1203],"Are you sure you want to quit OutRun2006: Coast2Coast?");
+   strcpy((char*)table[497],"Yes");strcpy((char*)table[498],"No");strcpy(ptr(0x65d00c),table[1203]);
+   u(0x65d008)=UINT32_MAX;u(0x65e00c)=10;u(0x65e010)=10;
+   u(0x5c1c38)=0x492fb0;u(0x5c1844)=0x48c5f0;u(0x5c18ac)=0x48f3c0;
+   u(modal)=0x5c1c2c;u(modal+4)=UINT32_MAX;u(modal+8)=0x2e;
+   u(modal+0x38)=2;u(modal+0x3c)=yesNode;u(modal+0x70)=0x5c1838;ptr(modal+0xa4)[0]=1;
+   u(body)=0x5c18a0;u(body+0x458)=strlen(table[1203]);u(body+0x460)=0;u(body+0x468)=512;u(body+0x484)=20;
+   strcpy(ptr(body+0x4e),table[1203]);
+   u(yesNode)=0;u(noNode)=1;u(yesNode+8)=u(noNode+8)=1;u(yesNode+0x10)=u(noNode+0x10)=UINT32_MAX;
+   u(yesNode+0x174)=noNode;u(noNode+0x174)=0;u(yn)=u(nn)=14;
+   strcpy(ptr(yn+0x24),table[497]);strcpy(ptr(nn+0x24),table[498]);
+   u(yn+0x18)=strlen(table[497]);u(nn+0x18)=strlen(table[498]);u(yn+0x10)=u(nn+0x10)=32;u(yn+0x14)=u(nn+0x14)=240;
+   strcpy(ptr(scratch),"Are you sure you want to quit");strcpy(ptr(scratch+128),"OutRun2006: Coast2Coast?");ptr(scratch)[256]=0;
+   auto rebind=[&](){SafetyHookContext c{};c.edi=modal;
+#if __has_include("ko_exit_modal_recovery.inl")
+       field_exit_draw(c);
+#endif
+   };
+   auto drawRow=[&](unsigned line,bool accepted,unsigned outer=0x492fe7){u(sp)=0x48f191;u(sp+4)=scratch+128*line;u(sp+48)=0x48c931;u(sp+72)=outer;
+      *(short*)0x956bba=32+line*20;SafetyHookContext c{};c.esp=sp;c.esi=body;c.edi=scratch+128*line;c.ebx=line;auto before=queued;print(c);
+      expect(queued==before+(accepted?1:0));if(accepted){expect(queue[before].id==1203&&std::string_view(queue[before].text)==exitLines[line]);expect(u(sp+4)!=scratch+128*line);}else expect(u(sp+4)==scratch+128*line);};
+   auto drawChoice=[&](unsigned node,unsigned id,bool accepted,unsigned outer=0x4ed5a4){const unsigned widget=node+0xe8;u(sp)=0x4edbe7;u(sp+4)=fmt;u(sp+8)=widget+0x24;u(sp+28)=outer;
+      SafetyHookContext c{};c.esp=sp;c.esi=widget+0x24;c.edi=node;auto before=queued;print(c);
+      expect(queued==before+(accepted?1:0));if(accepted){expect(queue[before].id==id);expect(u(sp+8)!=widget+0x24);}else expect(u(sp+8)==widget+0x24);};
+   u(box.esp)=0x4c52a0;u(box.esp+4)=23;u(box.esp+8)=key(1203);u(box.esp+12)=UINT32_MAX;u(box.esp+16)=10;u(box.esp+20)=1203;field_exit_begin(box);
+   u(box.esp)=0x48d295;u(box.esp+4)=w;u(box.esp+8)=0x65d00c;u(box.esp+80)=0x49286d;field_box_set(box);strcpy(ptr(w+0x4e),table[1203]);
+   for(unsigned id:{497u,498u}){auto oldw=w+0x1000+id*4;SafetyHookContext put{};put.esp=sp+600;put.ecx=oldw;put.esi=oldw-0xe8;u(put.esp)=0x4ed20b;u(put.esp+4)=key(id);u(put.esp+52)=id==497?0x4929a3:0x4929b9;field_exit_option(put);u(oldw)=14;strcpy(ptr(oldw+0x24),table[id]);}
+   expect(confirmField.widget==w&&exitAccept.widget&&exitDeny.widget);
+   rebind();drawChoice(yesNode,497,true);drawRow(0,true);draw();
+   deviceLost();expect(!exitSource&&!ready);rebind();drawRow(0,false);
+   draw();expect(ready&&armedRoute==HudPolicy::Route::Theater);
+   rebind();drawChoice(yesNode,497,true);drawChoice(noNode,498,true);drawRow(0,true);drawRow(1,true);
+   auto previous=ImGui::bg.texts;draw();expect(ImGui::bg.texts==previous+4&&queued==0);
+   for(unsigned fault=0;fault<11;++fault){
+      const auto oldVis=ptr(modal+0xa4)[0];const auto oldSource=table[1203];const auto oldThread=drawingThread.load();
+      switch(fault){case 0:ptr(modal+0xa4)[0]=0;break;case 1:u(0x65e00c)=9;break;case 2:u(modal)=0;break;case 3:u(body)=0;break;case 4:u(yesNode+0x174)=yesNode;break;case 5:ptr(nn+0x24)[0]='?';break;case 6:table[1203]=table[935];break;case 7:Game::state=0x10;Game::gameplay=true;break;case 8:u(yn+0x18)=99;break;case 9:u(modal+0x38)=3;break;case 10:drawingThread.store(77);break;}
+      rebind();drawChoice(yesNode,497,false);drawRow(0,false);
+      ptr(modal+0xa4)[0]=oldVis;Game::state=4;Game::gameplay=false;drawingThread.store(oldThread);u(0x65e00c)=10;u(modal)=0x5c1c2c;u(body)=0x5c18a0;u(yesNode+0x174)=noNode;strcpy(ptr(nn+0x24),table[498]);table[1203]=oldSource;u(yn+0x18)=strlen(table[497]);u(modal+0x38)=2;
+   }
+   rebind();drawChoice(yesNode,497,false,0x123456);drawRow(0,false,0x123456);
+   // System-mode recovery must NOT broaden the stricter VR theater route.
+   resetstate(0,false);expect(!ready&&!exitSource&&routeNow()==HudPolicy::Route::Off);rebind();drawRow(0,false);
+   resetstate(4,false);expect(ready);rebind();drawRow(0,true);draw();
+   // Actual route transitions and VR theater opt-in remain mandatory.
+   resetstate(16,true);expect(armedRoute==HudPolicy::Route::Hud&&!exitSource);rebind();drawRow(0,false);
+   resetstate(4,false);expect(armedRoute==HudPolicy::Route::Theater&&ready);rebind();drawRow(0,true);draw();
+   Settings::VREnabled=false;rebind();drawRow(0,false);draw();expect(!ready&&!exitSource);
+   Settings::VREnabled=true;draw();expect(ready);rebind();drawChoice(noNode,498,true);draw();
+   u(box.esp)=0x1234;field_exit_begin(box);drawRow(0,false);drawChoice(yesNode,497,false);draw();
+ }
  // Exact frontend and HUD are disjoint; no desktop or active pause fallback.
  for(auto mode:{18,19,20}){resetstate(mode,true);expect(routeNow()==HudPolicy::Route::Off);inv(0x4ead78,852,key(852));expect(queued==0);}
  resetstate(16,true);expect(armedRoute==HudPolicy::Route::Hud);inv(0x4ead78,852,key(852));expect(queued==0);
@@ -248,7 +304,7 @@ int main(){
  Game::state=22;Game::gameplay=false;direct(935);expect(!queued);draw();
  deviceLost();expect(!hudGate.maySuppress()&&!ready);
  Settings::VREnabled=false;expect(routeNow()==HudPolicy::Route::Off);
- std::puts("PASS: actual VR print/queue/field/ownership source against synthetic fixtures; no Windows/HMD result.");
+ std::printf("PASS: actual VR print/queue/field/ownership source, %u assertions, synthetic and screenshot text; no Windows/HMD result.\n",assertionCount);
 }
 '''
 # Optional owner-local run: feed the real 66 immutable names and six table

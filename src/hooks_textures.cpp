@@ -1261,7 +1261,9 @@ class TextureReplacement : public Hook
 			// Lock the first known family, including PC (no subdirectory).
 			// A later hot-plug or changed forced pad cannot mix DDS variants
 			// already loaded by the original car selector/menu.
-			padFamily.Observe(static_cast<int>(Game::CurrentPadType),
+			const auto mapped = Game::MappedPromptPadType.load();
+			const auto current = mapped != Game::GamepadType::None ? mapped : Game::CurrentPadType.load();
+			padFamily.Observe(static_cast<int>(current != Game::GamepadType::None ? current : Game::GamepadType::PC),
 				static_cast<int>(Game::ForcedPadType),
 				static_cast<int>(Game::GamepadType::None));
 			if (padFamily.Locked() &&
