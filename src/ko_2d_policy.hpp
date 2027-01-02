@@ -110,6 +110,15 @@ inline constexpr Row rows[]={
 {546, "아웃런"},
 {669, "아웃런 2"},
 {670, "아웃런 2 SP"},
+// Screenshot 428: only the already authenticated rows that shipped in the
+// v0.1 UTF-8 catalog. DLL-only deltas can run over stale/missing catalog rows;
+// Catalog::load continues to prefer any valid caller-provided translation.
+{541, "OutRun 마일:"},
+{897, "코스를 주행해 미션을 잠금 해제하세요!"},
+{1122, "코스 주행"},
+{1123, "스테이지 주행"},
+{1140, "로그인되지 않음"},
+{1141, "로그인 실패"},
 };
 // Extra translations stay in a local UTF-8 TSV. Never feed the contents to printf.
 // Malformed or conflicting catalogs fail as a unit, leaving only built-ins active.

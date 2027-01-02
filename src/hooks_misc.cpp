@@ -4,6 +4,7 @@
 #include "hook_mgr.hpp"
 #include "plugin.hpp"
 #include "game_addrs.hpp"
+#include "ko_menu_status.hpp"
 #include <random>
 #include "upnp.hpp"
 #include <WinSock2.h>
@@ -585,7 +586,7 @@ class ShowOutRunMilesOnMenu : public Hook
 		char* text_OutRunMiles = Game::Sumo_GetStringFromId(0x21D);
 		int numMiles = (int)*Game::Sumo_NumOutRunMiles;
 
-		Game::Sumo_Printf("%s - %s %d", text_NotSignedIn, text_OutRunMiles, numMiles);
+		KoMenuStatus::print(Game::Sumo_Printf, text_NotSignedIn, text_OutRunMiles, numMiles);
 	}
 
 public:

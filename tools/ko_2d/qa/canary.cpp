@@ -52,6 +52,17 @@ int main(){
     for(const auto& bad:std::vector<std::string>{"1356\tX","1355\t센티널","1\tA\n1\tB","45\t%s","45\t\xff","10\t","-1\tX","22\tA\x01"}) {
         std::istringstream s(bad);req(!dict.load(s));req(dict.find(tab.data(),txt)->id==137);
     }
+    // The six authenticated screenshot-related defaults are available even
+    // on a DLL-only update over a catalog that omitted them.
+    StockMenu::Catalog statusCatalog;
+    for(unsigned id:{541u,897u,1122u,1123u,1140u,1141u})req(statusCatalog.entries[id].ko!=nullptr);
+    req(std::string_view(statusCatalog.entries[897].ko)=="코스를 주행해 미션을 잠금 해제하세요!");
+    std::istringstream oldStatus("897\t기존 번역\n");
+    req(statusCatalog.load(oldStatus));
+    req(std::string_view(statusCatalog.entries[897].ko)=="기존 번역");
+    req(std::string_view(statusCatalog.entries[1122].ko)=="코스 주행");
+    std::istringstream corruptStatus("897\twrong%\n");req(!statusCatalog.load(corruptStatus));
+    req(std::string_view(statusCatalog.entries[897].ko)=="기존 번역");
     req(!allow());add_font();req(!admitted&&!active&&!face&&!tried);render();req(!active&&!tried);
     ImFont font;face=&font;admitted=true;tried=true;spr_hook.on=sumo_hook.on=true;
     render();req(active&&owner.load()==2);for(auto& r:StockMenu::rows)req(can_render[r.id]);

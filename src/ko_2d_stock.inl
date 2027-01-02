@@ -12,6 +12,7 @@
 #include "ko_2d_policy.hpp"
 #include "ko_2d_wrap.hpp"
 #include "ko_2d_format.hpp"
+#include "ko_menu_status.hpp"
 #pragma comment(lib, "crypt32.lib")
 namespace KoStock2D {
 using StockMenu::Row;
@@ -123,17 +124,28 @@ static void capture(SafetyHookContext& c) noexcept {
     const unsigned resultId=ret==0x4b4efc?1092u:ret==0x4b4ec5?1093u:ret==0x4b4e8a?1094u:0u;
     if(resultId&&(*Game::current_mode==0x16||*Game::current_mode==0x1a)&&
        (!table||!field_stack(sp,3)||field_word(sp+8)!=resultId||field_word(sp+4)!=(uintptr_t)table[resultId]))return;
-    const bool owned=field_convert(c,table,field);
+    const bool statusLine=KoMenuStatus::address(field_word(sp+4));
+    const bool owned=!statusLine&&field_convert(c,table,field);
     if(*Game::current_mode==0x21&&(!owned||(field.id!=968&&field.id!=969&&field.id!=497&&field.id!=498)))return;
     if(owned)slot=field.slot;
     else if(!presentation_text_mode())return; // non-gameplay stock pointer only
     const auto* key=owned?field.source:reinterpret_cast<const char*>(static_cast<uintptr_t>(field_word(sp+4)));
-    const auto* format=(!owned||field.formatted)?Ko2DFormat::find(table,key):nullptr;
-    const auto* wrap=format?nullptr:(owned?KoWrap::by_id(field.id):KoWrap::find(table,key));
-    const auto* row=(format||wrap)?nullptr:(owned?&StockMenu::catalog().entries[field.id]:native_row(table,key));
+    const auto* format=(!statusLine&&(!owned||field.formatted))?Ko2DFormat::find(table,key):nullptr;
+    const auto* wrap=(statusLine||format)?nullptr:(owned?KoWrap::by_id(field.id):KoWrap::find(table,key));
+    const auto* row=(statusLine||format||wrap)?nullptr:(owned?&StockMenu::catalog().entries[field.id]:native_row(table,key));
     std::array<char,128> ascii{};
     const char* ko=nullptr;
-    if(format){
+    if(statusLine){
+        if(!Game::current_mode||!KoMenuStatus::frontend(int(*Game::current_mode))||
+            !field_stack(sp,5)||!KoMenuStatus::owns(table,field_word(sp+8),field_word(sp+12),field_word(sp+16)))return;
+        std::array<char,97> signedOut{},miles{};
+        if(!readAscii(table[KoMenuStatus::statusId],signedOut,false)||
+           !readAscii(table[KoMenuStatus::milesId],miles,false))return;
+        auto& text=formattedFrames[count];
+        if(!KoMenuStatus::compose(signedOut.data(),miles.data(),field_word(sp+16),ascii,text)||
+           !face||!has_glyphs(text.data()))return;
+        ko=text.data(); // geometry below must pass before suppressing native text
+    }else if(format){
         if(!readAscii(key,ascii,false)||!Ko2DFormat::authentic(*format,ascii.data()))return;
         auto& text=formattedFrames[count];
         if(field.formatted){

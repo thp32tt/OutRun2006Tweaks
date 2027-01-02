@@ -87,6 +87,52 @@ int main(){
  Game::state=0x20;n=count;u(sp)=0x4413e7;u(sp+4)=p(1140);u(sp+8)=1140;SafetyHookContext status{};
  status.esp=sp;capture(status);test(count==n+1);
  n=count;u(sp+8)=1141;capture(status);test(count==n);
+
+ // Screenshot 428: enter the same mod-owned producer wrapper and the
+ // actual renderer with guest vararg stack and exact table identities.
+ {
+  tab[1141]=ptr(0x720000+1141*128);std::strcpy((char*)tab[1141],"Synthetic user");
+  std::strcpy((char*)tab[1140],"Not Signed In");std::strcpy((char*)tab[541],"OutRun Miles:");
+  const auto report=[&](int value,bool expectKorean,int fault=0){
+   const auto before=count;const auto* text_NotSignedIn=tab[fault==4?1141:1140];const auto* text_OutRunMiles=tab[541];const int numMiles=value;
+   auto native=[&](const char* f,const char* a,const char* b,int amount){
+    u(sp)=0x10002000;u(sp+4)=uint32_t(uintptr_t(f));u(sp+8)=uint32_t(uintptr_t(a));u(sp+12)=uint32_t(uintptr_t(b));u(sp+16)=uint32_t(amount);u(sp+20)=0x12345678;
+    if(fault==1)u(sp+8)=p(1141);
+    if(fault==2)u(sp+12)=p(1141);
+    if(fault==3)u(sp+16)^=1u;
+    const uint32_t a0=u(sp+8),b0=u(sp+12),c0=u(sp+16);
+    SafetyHookContext statusCall{};statusCall.esp=sp;capture(statusCall);
+    if(count==before+1) {
+      const auto* suppressed=(const char*)(uintptr_t)u(sp+4);
+      test(std::string_view(frame[before].ko)==std::string("로그인되지 않음 - 아웃런 마일: ")+std::to_string(value));
+      test(std::string_view(suppressed)==std::string(std::string(a).size()+3+std::string(b).size()+1+std::to_string(value).size(),' '));
+    }else test(u(sp+4)==uint32_t(uintptr_t(f)));
+    test(u(sp+8)==a0&&u(sp+12)==b0&&u(sp+16)==c0&&u(sp+20)==0x12345678);
+   };
+#if __has_include("ko_menu_status.hpp")
+   KoMenuStatus::print(native,text_NotSignedIn,text_OutRunMiles,numMiles);
+#else
+   native("%s - %s %d",text_NotSignedIn,text_OutRunMiles,numMiles);
+#endif
+   test(count==before+(expectKorean?1:0));
+  };
+  // Original native anchor; live amount and both signed int limits.
+  *(short*)0x956bb8=60;*(short*)0x956bba=70;
+  report(2592,true);report(0,true);report(2147483647,true);report(-2147483647-1,true);
+  // Unowned argument substitutions, wrong live pointers, and clip fallback.
+  report(2592,false,1);report(2592,false,2);report(2592,false,3);report(2592,false,4);
+  Game::state=0x0a;report(2592,true);Game::state=0x10;report(2592,false);Game::state=0x21;report(2592,false);Game::state=0x20;
+  std::strcpy((char*)tab[541],"invalid %s");report(2592,false);std::strcpy((char*)tab[541],"OutRun Miles:");
+  font.available=false;report(2592,false);font.available=true;
+
+  *(short*)0x956bb8=1024;report(2592,false);*(short*)0x956bb8=60;
+  // Copy of the same words, outside the exact producer and stack owner.
+  u(sp)=0x10002000;u(sp+4)=uint32_t(uintptr_t("%s - %s %d"));u(sp+8)=p(1140);u(sp+12)=p(541);u(sp+16)=2592;
+  SafetyHookContext forged{};forged.esp=sp;auto unchanged=count;capture(forged);test(count==unchanged);
+  *(short*)0x956bb8=72;*(short*)0x956bba=32;
+  render();
+ }
+
  // Pause popup is constructed before the state flips. Never emit Hangul in live race.
  render();spr_hook.on=sumo_hook.on=true;tried=true;Game::state=0x10;render();test(!active);
  const unsigned parent=w-0x4d4;const unsigned yes=parent+0xdec,no=parent+0x960;
@@ -174,8 +220,10 @@ int main(){
  Game::state=0x20;u(w)=0x5c18a0;
  // Source-authenticated front-end actual course/stage briefing setter
  // return sites; they tail-draw via the same stock text widget.
- std::stringstream briefing;briefing<<"1122\t코스 주행\n1123\t스테이지 주행\n897\t코스를 주행해 미션을 잠금 해제하세요!\n";
+ // An existing integrated installation might have a stale or missing row.
+ std::stringstream briefing;briefing<<"129\t스테이지\n";
  test(StockMenu::catalog().load(briefing));
+ for(unsigned id:{1122u,1123u,897u})test(StockMenu::catalog().entries[id].ko!=nullptr);
  for(unsigned id:{1122u,1123u,897u}){
     tab[id]=ptr(0x720000+id*128);snprintf(ptr(p(id)),128,"Synthetic briefing %u",id);
     u(sp)=id==1122?0x4eada8:0x4eae55;u(sp+4)=w;u(sp+8)=p(id);
