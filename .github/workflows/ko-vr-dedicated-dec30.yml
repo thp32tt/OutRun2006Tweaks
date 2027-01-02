@@ -1,7 +1,7 @@
 name: Korean VR paired candidate (not a release)
 on:
   push:
-    branches: ['ci/ko-vr-dedicated-rc3-dec30']
+    branches: ['ci/ko-vr-dedicated-rc3-dec30', 'vr-d3d9ex-review-feature-ko-menu-atlas-jan03-ci']
 permissions:
   contents: read
 jobs:
