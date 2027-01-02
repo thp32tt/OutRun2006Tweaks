@@ -1,5 +1,6 @@
 #include "hook_mgr.hpp"
 #include "plugin.hpp"
+#include "pad_input_policy.hpp"
 #include "game_addrs.hpp"
 #include <fstream>
 #include <xxhash.h>
@@ -644,13 +645,16 @@ class TextureReplacement : public Hook
 		}
 
 		bool usePadDirectory = false;
-		if (isUITexture && (hash == 0x455717B2 || hash == 0x1F77CB88 || hash == 0xFA7BBB13 || hash == 0x39229D64 || hash == 0xACF61D7C || hash == 0x31C58963)) [[unlikely]]
+		const bool padAtlas = isUITexture && (hash == 0x455717B2 || hash == 0x1F77CB88 || hash == 0xFA7BBB13 || hash == 0x39229D64 || hash == 0xACF61D7C || hash == 0x31C58963);
+		if (padAtlas) [[unlikely]]
 		{
 			// TODO: switching textures during gameplay (eg. from Xbox -> PC due to controller disconnect) will cause corruption ;_;
 			// instead we'll have to track the first pad-type we switched to, and always use that for the session
-			if (padType == nullptr && (Game::CurrentPadType != Game::GamepadType::None || Game::ForcedPadType != Game::GamepadType::None))
+			const auto mapped = Game::MappedPromptPadType.load();
+			const auto current = mapped != Game::GamepadType::None ? mapped : Game::CurrentPadType;
+			if (padType == nullptr && (current != Game::GamepadType::None || Game::ForcedPadType != Game::GamepadType::None))
 			{
-				auto type = (Game::ForcedPadType != Game::GamepadType::None) ? Game::ForcedPadType : Game::CurrentPadType;
+				auto type = (Game::ForcedPadType != Game::GamepadType::None) ? Game::ForcedPadType : current;
 				if (type != Game::GamepadType::PC)
 					padType = Game::PadTypes[int(type)];
 			}
@@ -664,32 +668,42 @@ class TextureReplacement : public Hook
 		if (allowReplacement)
 		{
 			std::filesystem::path path_load;
+			const auto padFileExists = [](const std::filesystem::path& path)
+			{
+				std::error_code ec;
+				return !path.empty() && std::filesystem::is_regular_file(path, ec);
+			};
 			if (usePadDirectory) [[unlikely]]
+				path_load = PadInputPolicy::choosePadAtlas(XmtLoadPath,
+					texturePackName.filename().stem(), std::filesystem::path(padType),
+					std::filesystem::path(ddsNameIndexed), std::filesystem::path(ddsName), padFileExists);
+
+			const bool padReplacement = usePadDirectory && padFileExists(path_load);
+			if (!padReplacement)
 			{
 				if (!FileSystem.exists(path_load))
-					path_load = XmtLoadPath / texturePackName.filename().stem() / padType / ddsNameIndexed;
+					path_load = XmtLoadPath / texturePackName.filename().stem() / ddsNameIndexed;
 				if (!FileSystem.exists(path_load))
-					path_load = XmtLoadPath / texturePackName.filename().stem() / padType / ddsName;
+					path_load = XmtLoadPath / texturePackName.filename().stem() / ddsName;
 				if (!FileSystem.exists(path_load))
-					path_load = XmtLoadPath / padType / texturePackName.filename().stem() / ddsNameIndexed;
+					path_load = XmtLoadPath / ddsNameIndexed;
 				if (!FileSystem.exists(path_load))
-					path_load = XmtLoadPath / padType / texturePackName.filename().stem() / ddsName;
-				if (!FileSystem.exists(path_load))
-					path_load = XmtLoadPath / padType / ddsNameIndexed;
-				if (!FileSystem.exists(path_load))
-					path_load = XmtLoadPath / padType / ddsName;
+					path_load = XmtLoadPath / ddsName;
+			}
+			if (padAtlas)
+			{
+				// One record per path: determine the actual runtime pack, hash and
+				// family on a user's machine without forcing a different device type.
+				static std::unordered_set<std::string> logged;
+				static std::mutex promptLogMutex;
+				const auto key = texturePackName.string() + ":" + ddsName + ":" + (padType ? padType : "PC") + ":" + path_load.string();
+				std::lock_guard guard(promptLogMutex);
+				if (logged.size() < 128 && logged.insert(key).second)
+					spdlog::info("Pad prompt atlas pack={} type={} selected={} dedicated={}",
+						texturePackName.string(), padType ? padType : "PC", path_load.string(), padReplacement);
 			}
 
-			if (!FileSystem.exists(path_load))
-				path_load = XmtLoadPath / texturePackName.filename().stem() / ddsNameIndexed;
-			if (!FileSystem.exists(path_load))
-				path_load = XmtLoadPath / texturePackName.filename().stem() / ddsName;
-			if (!FileSystem.exists(path_load))
-				path_load = XmtLoadPath / ddsNameIndexed;
-			if (!FileSystem.exists(path_load))
-				path_load = XmtLoadPath / ddsName;
-
-			if (FileSystem.exists(path_load))
+			if (padReplacement || FileSystem.exists(path_load))
 			{
 				size_t size = 0;
 				const uint8_t* file = FileData.getFileData(path_load, &size);

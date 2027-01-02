@@ -21,6 +21,8 @@ namespace Settings
 	Setting<bool> UseNewInput{ "Controls", "UseNewInput", true,
 		"Enables new SDL-based input system, allowing game to see full trigger range without any shared trigger axes issues "
 		"(experimental, not every menu/gamemode has been tested with it yet)." };
+	Setting<float> PadSteeringDeadZone{ "Controls", "PadSteeringDeadZone", 0.2f,
+		"Deadzone for recognised Xbox gamepads only. The remaining stick travel is rescaled smoothly.", Range<float>{ 0.f, .5f } };
 	Setting<bool> BypassGameSensitivity{ "Controls", "BypassGameSensitivity", false,
 		"Passes steering input to the game directly instead of through its own sensitivity curve, allowing for more "
 		"sensitive controls. Only used when UseNewInput is enabled." };
@@ -28,8 +30,11 @@ namespace Settings
 
 namespace
 {
-    BOOL CALLBACK detect_ffb_device(LPCDIDEVICEINSTANCEA, LPVOID context)
+    BOOL CALLBACK detect_ffb_device(LPCDIDEVICEINSTANCEA info, LPVOID context)
     {
+        if (!info || !PadInputPolicy::requiresDInput(true,
+                GET_DIDEVICE_TYPE(info->dwDevType) == DI8DEVTYPE_GAMEPAD))
+            return DIENUM_CONTINUE;
         *static_cast<bool*>(context) = true;
         return DIENUM_STOP;
     }
@@ -111,7 +116,7 @@ void InputManager::init(HWND hwnd)
 	else
 		spdlog::error(__FUNCTION__ ": failed to create properties ({}), keyboard might not work with UseNewInput properly!", SDL_GetError());
 
-	if (!readBindingIni(Module::BindingsIniPath))
+	if (!readBindingIni(Module::BindingsIniPath, true))
 		setupDefaultBindings();
 
 	ensureOverlayBindable();

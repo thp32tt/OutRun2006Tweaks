@@ -1,12 +1,25 @@
 name: Standalone Korean wheel Win32 (no game binaries)
 on:
   push:
-    branches: [ko-v02-wheel-l10n-ci]
+    branches: [ko-v02-wheel-l10n-ci, ko-v02-wheel-xbox-jan02-ci]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  xbox-pad-fixtures:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Xbox pad portable source, mapped routing and INI fixtures
+        run: |
+          python3 tools/test_xbox_pad_policy.py .
+          python3 tools/test_xbox_pad_input_route.py .
+          python3 tools/test_xbox_pad_binding_ini.py .
   build:
+    needs: xbox-pad-fixtures
     runs-on: windows-2022
     timeout-minutes: 45
     strategy:
@@ -126,6 +139,12 @@ jobs:
             src/hooks_wheel_r3_menu_ab.hpp
             src/hooks_wheel_r3_device_autoselect.hpp
             src/input_manager.hpp
+            src/pad_input_policy.hpp
+            src/plugin.hpp
+            src/hooks_textures.cpp
+            tools/test_xbox_pad_policy.py
+            tools/test_xbox_pad_input_route.py
+            tools/test_xbox_pad_binding_ini.py
             src/input_manager.cpp
             src/overlay/input_bindings_ui.cpp
             src/overlay/wheel_setup_ui.cpp
