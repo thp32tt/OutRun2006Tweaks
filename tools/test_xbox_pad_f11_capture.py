@@ -133,6 +133,26 @@ int main(){
  reset(&w);{UI ui;w.axes[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER]=-32768;jw.axes[5]=-32768;ui.begin_listening(steer,-1);ui.draw_listening_popup();check(isListeningForInput==ListenState::Listening,"mapped wheel idle full axis does not block initial listening");if(isListeningForInput==ListenState::Listening){jw.axes[1]=28000;check(ui.HandleNewBinding()&&a[0].kind==InputBinding::Kind::JoyAxis,"mapped wheel can bind deliberate raw axis with biased pedal rest");}}
  reset(&x);{UI ui;x.type=SDL_GAMEPAD_TYPE_UNKNOWN;x.axes[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER]=32767;jx.axes[5]=32767;ui.begin_listening(steer,-1);ui.draw_listening_popup();check(isListeningForInput==ListenState::Listening,"unknown controller idle full mapped axis not treated as held standard pad");x.type=SDL_GAMEPAD_TYPE_XBOXONE;}
  reset(&x);{UI ui;x.axes[0]=jx.axes[1]=30000;x.buttons[SDL_GAMEPAD_BUTTON_A]=true;jx.buttons[0]=true;ui.begin_listening(steer,-1);ui.draw_listening_popup();check(isListeningForInput==ListenState::WaitForButtonRelease,"held recognised Xbox button+stick prevents initial capture");x.buttons[SDL_GAMEPAD_BUTTON_A]=false;jx.buttons[0]=false;ui.draw_listening_popup();check(isListeningForInput==ListenState::WaitForButtonRelease,"still held physical Xbox stick prevents initial capture");x.axes[0]=jx.axes[1]=9830;ui.draw_listening_popup();check(isListeningForInput==ListenState::Listening&&!ui.HandleNewBinding(),"opening held stick release establishes new neutral without assigning release motion");x.axes[0]=jx.axes[1]=31000;check(ui.HandleNewBinding(),"deliberate post-opening stick travel captured");}
+ // The wheel contract used to require a temporary min/max range on the
+ // release-guard clone. A new Quick Setup axis intentionally has zero
+ // calibrated span; its physical input must still hold the listener until
+ // it actually returns to the observed neutral. Never mutate its saved data.
+ reset(&w);{UI ui;ui.quickSetupActive=true;jw.axes[1]=5000;start(ui,steer);jw.axes[1]=28000;assert(ui.HandleNewBinding()&&ui.quickSetupCandidate);const auto proposed=*ui.quickSetupCandidate;
+  check(proposed.kind==InputBinding::Kind::JoyAxis&&proposed.axisMinimum==5000&&proposed.axisRest==5000&&proposed.axisMaximum==5000,"fresh Quick Setup raw signed axis intentionally zero span");
+  ui.arm_release_guard(proposed);ui.quickSetupCandidate.reset();ui.quickSetupStep=1;isListeningForInput=ListenState::WaitForBindButtonRelease;
+  ui.draw_listening_popup();check(isListeningForInput==ListenState::WaitForBindButtonRelease,"zero-span Quick Setup signed axis still held after confirm");
+  jw.axes[1]=7500;ui.draw_listening_popup();check(isListeningForInput==ListenState::False,"zero-span Quick Setup signed axis near captured neutral releases");
+  check(proposed.axisMinimum==proposed.axisRest&&proposed.axisMaximum==proposed.axisRest,"transient signed release never rewrites candidate calibration");}
+ reset(&w);{UI ui;ui.quickSetupActive=true;jw.axes[1]=-4200;start(ui,steer);jw.axes[1]=-31000;assert(ui.HandleNewBinding()&&ui.quickSetupCandidate);const auto proposed=*ui.quickSetupCandidate;
+  ui.arm_release_guard(proposed);ui.quickSetupCandidate.reset();ui.quickSetupStep=0;isListeningForInput=ListenState::WaitForBindButtonRelease;
+  ui.draw_listening_popup();check(isListeningForInput==ListenState::WaitForBindButtonRelease,"zero-span Quick Setup retry waits for held negative travel");
+  jw.axes[1]=-4200;ui.draw_listening_popup();check(isListeningForInput==ListenState::WaitForButtonRelease,"zero-span retry resumes same step only at physical neutral");
+  ui.draw_listening_popup();check(isListeningForInput==ListenState::Listening&&a.empty(),"zero-span retry does not commit a binding");}
+ reset(&w);{UI ui;ui.quickSetupActive=true;jw.axes[5]=30000;start(ui,accel);jw.axes[5]=-28000;assert(ui.HandleNewBinding()&&ui.quickSetupCandidate);const auto proposed=*ui.quickSetupCandidate;
+  check(proposed.kind==InputBinding::Kind::JoyAxis&&proposed.axisMode==InputBinding::AxisMode::FromRest&&proposed.axisMinimum==30000&&proposed.axisMaximum==30000&&!proposed.axisPositive,"fresh negative-travel Quick Setup pedal intentionally zero span");
+  ui.arm_release_guard(proposed);ui.quickSetupCandidate.reset();ui.quickSetupStep=1;isListeningForInput=ListenState::WaitForBindButtonRelease;
+  ui.draw_listening_popup();check(isListeningForInput==ListenState::WaitForBindButtonRelease,"zero-span Quick Setup pedal remains waiting at depressed position");
+  jw.axes[5]=30000;ui.draw_listening_popup();check(isListeningForInput==ListenState::False,"zero-span Quick Setup pedal releases at physical rest");}
  std::cout<<"FAILURES="<<failures<<"\n";return !!failures;
 }
 '''

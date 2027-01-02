@@ -1,7 +1,7 @@
 name: Standalone Korean wheel Win32 (no game binaries)
 on:
   push:
-    branches: [ko-v02-wheel-l10n-ci, ko-v02-wheel-unified-jan03-ci]
+    branches: [ko-v02-wheel-l10n-ci]
   workflow_dispatch:
 permissions:
   contents: read

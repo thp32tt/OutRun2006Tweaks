@@ -474,7 +474,9 @@ forbid(wheel_ui, '#include <cstdint>\n#include <cstdio>\n#include <cstdint>', 'd
 
 # debug10-regression-guards
 req(bind_ui, 'void arm_release_guard(const InputBinding& binding)', 'Quick Setup owns a raw-axis release guard independent of calibration span')
-req(bind_ui, 'releaseGuardBinding->axisMinimum = -32768;', 'zero-span Quick Setup axis gets transient release range')
+req(bind_ui, 'releaseGuardNeutral = baseline->second[size_t(axis)];', 'Quick Setup captures transient raw axis physical neutral')
+req(bind_ui, 'releaseGuardNeutral.value_or(b.axisRest)) < ReleaseAxisTravel', 'zero-span Quick Setup release compares raw axis travel independently of calibration')
+req(bind_ui, 'captured_control_released() && !listening_controls_held()', 'Quick Setup wait state uses actual physical release guard')
 if bind_ui.count('arm_release_guard(*quickSetupCandidate);') != 2:
     raise SystemExit('CURRENT VERIFY FAILED [Quick Setup confirm/retry both arm the axis release guard]')
 print('OK [Quick Setup confirm/retry both arm the axis release guard]')
