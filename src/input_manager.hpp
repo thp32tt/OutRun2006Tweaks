@@ -14,8 +14,10 @@
 #include <array>
 #include <optional>
 #include <istream>
+#include <iterator>
 #include <sstream>
 #include "input_names.hpp"
+#include "pad_input_policy.hpp"
 
 #include "imgui.h"
 #include <format>
@@ -58,11 +60,39 @@ enum class InputSourceType
 	Keyboard
 };
 
+// SDL's mapped controller identity is stronger than haptic capability or GUID alone.
+// A wheel spoofing XInput while still exposing joystick type WHEEL stays unshaped.
+inline bool isXboxPad(SDL_Gamepad* pad)
+{
+	if (!pad) return false;
+	const auto type = SDL_GetGamepadType(pad);
+	auto* joy = SDL_GetGamepadJoystick(pad);
+	return joy && SDL_GetJoystickType(joy) == SDL_JOYSTICK_TYPE_GAMEPAD &&
+		(type == SDL_GAMEPAD_TYPE_XBOX360 || type == SDL_GAMEPAD_TYPE_XBOXONE);
+}
+inline Game::GamepadType mappedPromptType(SDL_Gamepad* pad)
+{
+	if (!pad) return Game::GamepadType::None;
+	if (isXboxPad(pad)) return Game::GamepadType::Xbox;
+	switch (SDL_GetGamepadType(pad)) {
+	case SDL_GAMEPAD_TYPE_PS3:
+	case SDL_GAMEPAD_TYPE_PS4:
+	case SDL_GAMEPAD_TYPE_PS5: return Game::GamepadType::PS;
+	case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+	case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+	case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+	case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO: return Game::GamepadType::Switch;
+	default: return Game::GamepadType::None;
+	}
+}
+
 struct InputState
 {
 	float currentValue = 0.0f;
 	float previousValue = 0.0f;
 	bool isAxis = false;
+	bool xboxSteering = false;
+	bool previousXboxSteering = false;
 	InputSourceType lastSourceType = InputSourceType::GamePad;
 
 	void update(float newValue)
@@ -165,8 +195,20 @@ struct InputBinding
 		return isKeyboard() ? InputSourceType::Keyboard : InputSourceType::GamePad;
 	}
 
-	float read(SDL_Gamepad* gamepad, const std::function<SDL_Joystick*(const InputBinding&)>& joystickForBinding) const
+	SDL_Gamepad* mappedGamepad(SDL_Gamepad* primary,
+		const std::function<SDL_Joystick*(const InputBinding&)>& joystickForBinding) const
 	{
+		if (isGamepad()) return primary;
+		if (!isRawDevice()) return nullptr;
+		auto* joy = joystickForBinding(*this);
+		// The raw binding's persistent identity resolves to the actual SDL instance.
+		return joy ? SDL_GetGamepadFromID(SDL_GetJoystickID(joy)) : nullptr;
+	}
+
+	float read(SDL_Gamepad* gamepad, const std::function<SDL_Joystick*(const InputBinding&)>& joystickForBinding,
+		bool steering = false, bool* xboxSteering = nullptr) const
+	{
+		if (xboxSteering) *xboxSteering = false;
 		float value = 0.0f;
 
 		switch (kind)
@@ -188,6 +230,16 @@ struct InputBinding
 				return 0.0f;
 
 			Sint16 raw = SDL_GetGamepadAxis(gamepad, axis);
+
+			if (steering && isXboxPad(gamepad) &&
+				(axis == SDL_GAMEPAD_AXIS_LEFTX || axis == SDL_GAMEPAD_AXIS_LEFTY ||
+				 axis == SDL_GAMEPAD_AXIS_RIGHTX || axis == SDL_GAMEPAD_AXIS_RIGHTY))
+			{
+				if (xboxSteering) *xboxSteering = true;
+				value = PadInputPolicy::shapeSteering(raw / (raw >= 0 ? 32767.f : 32768.f),
+					Settings::PadSteeringDeadZone);
+				break;
+			}
 
 			int deadzone = 0;
 			if (axis == SDL_GAMEPAD_AXIS_LEFTX || axis == SDL_GAMEPAD_AXIS_LEFTY)
@@ -232,6 +284,14 @@ struct InputBinding
 			{
 				const int span = axisRest - axisMinimum;
 				value = span > 0 ? -std::clamp(float(axisRest - raw) / float(span), 0.0f, 1.0f) : 0.0f;
+			}
+			// Old manually captured Xbox axes keep their calibration, identity and inversion.
+			// No persisted rewrite. Unrecognised raw controllers and all pedals are unchanged.
+			if (steering && axisMode == AxisMode::Signed &&
+				isXboxPad(SDL_GetGamepadFromID(SDL_GetJoystickID(joystick))))
+			{
+				if (xboxSteering) *xboxSteering = true;
+				value = PadInputPolicy::shapeSteering(value, Settings::PadSteeringDeadZone);
 			}
 			break;
 		}
@@ -332,10 +392,12 @@ class InputAction
 public:
 	const InputState& update(SDL_Gamepad* primary_pad,
 		const std::function<SDL_Joystick*(const InputBinding&)>& joystickForBinding,
-		bool positiveOnly = false)
+		bool positiveOnly = false, bool steering = false)
 	{
 		float maxValue = 0.0f;
 		bool isAxisInput = false;
+		bool selectedXboxSteering = false;
+		const InputBinding* winner = nullptr;
 		InputSourceType lastSource = state_.lastSourceType;
 
 		// Analog actions need the largest magnitude so signed steering survives.
@@ -343,7 +405,8 @@ public:
 		// inactive for that action and must never mask another +1 button binding.
 		for (const auto& binding : bindings_)
 		{
-			float currentValue = binding.read(primary_pad, joystickForBinding);
+			bool shaped = false;
+			float currentValue = binding.read(primary_pad, joystickForBinding, steering, &shaped);
 			if (positiveOnly && currentValue <= 0.0f)
 				continue;
 			if (std::abs(currentValue) > std::abs(maxValue))
@@ -351,9 +414,21 @@ public:
 				maxValue = currentValue;
 				isAxisInput = binding.isAxis();
 				lastSource = binding.sourceType();
+				selectedXboxSteering = shaped;
+				winner = &binding;
 			}
 		}
 
+		// An active raw or standard mapped button identifies the pad. Keyboard presses
+		// cannot overwrite the chosen texture family; the atlas loader latches it.
+		if (positiveOnly && maxValue >= .5f && winner)
+		{
+			auto family = mappedPromptType(winner->mappedGamepad(primary_pad, joystickForBinding));
+			if (family != Game::GamepadType::None)
+				Game::MappedPromptPadType.store(family);
+		}
+		state_.previousXboxSteering = state_.xboxSteering;
+		state_.xboxSteering = selectedXboxSteering;
 		state_.lastSourceType = lastSource;
 		state_.isAxis = isAxisInput;
 		state_.update(maxValue);
@@ -534,6 +609,7 @@ private:
 	void setupGamepad(SDL_Gamepad* controller)
 	{
 		Game::CurrentPadType = Game::GamepadType::Xbox;
+		Game::MappedPromptPadType.store(mappedPromptType(controller));
 		auto type = SDL_GetGamepadType(controller);
 		switch (type)
 		{
@@ -784,6 +860,8 @@ public:
 
 		if (auto* pad = getPrimaryGamepad())
 			setupGamepad(pad);
+		else
+			Game::MappedPromptPadType.store(Game::GamepadType::None);
 	}
 
 	void init(HWND hwnd);
@@ -1076,7 +1154,7 @@ public:
 		}
 	}
 
-	bool readBindingIni(const std::filesystem::path& iniPath)
+	bool readBindingIni(const std::filesystem::path& iniPath, bool recoverPartial = false)
 	{
 		if (!std::filesystem::exists(iniPath))
 			return false;
@@ -1090,7 +1168,15 @@ public:
 			return false;
 		}
 
-		const auto entries = parseIniLines(file);
+		// Old writer emitted a complete snapshot: absence can mean deliberate unbind.
+		// New writer marks completeness and writes explicit empty actions.
+		const std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+		const bool legacyComplete = content.find("# This file is maintained automatically and should not need manual editing.") != std::string::npos;
+		std::istringstream input(content);
+		const auto entries = parseIniLines(input);
+		const bool complete = legacyComplete || std::any_of(entries.begin(), entries.end(),
+			[](const IniEntry& e) { return !stricmp(e.section.c_str(), "BindingsFormat") &&
+				!stricmp(e.key.c_str(), "Complete") && e.value == "1"; });
 		file.close();
 
 		int key_binds = 0;
@@ -1127,6 +1213,9 @@ public:
 		for (auto& binding : modBindings)
 			binding.clear();
 		int loadedBinds = 0;
+		int explicitUnbound = 0;
+		std::vector<ActionRef> specifiedPadActions;
+		std::vector<InputBinding> intentionalPadBindings;
 
 		for (const auto& entry : entries)
 		{
@@ -1140,6 +1229,14 @@ public:
 			if (!action)
 			{
 				spdlog::error(__FUNCTION__ ": failed to parse binding action for {} = {}", entry.key, entry.value);
+				continue;
+			}
+
+			if (gamepad) specifiedPadActions.push_back(*action);
+			// An empty value or explicit Unbound is a deliberate no-binding for that action.
+			if (entry.value.empty() || !stricmp(entry.value.c_str(), "Unbound"))
+			{
+				++explicitUnbound;
 				continue;
 			}
 
@@ -1161,10 +1258,11 @@ public:
 				binding->negate = false;
 			}
 			addBinding(*action, *binding);
+			if (gamepad) intentionalPadBindings.push_back(*binding);
 			++loadedBinds;
 		}
 
-		if (loadedBinds == 0)
+		if (loadedBinds == 0 && explicitUnbound == 0)
 		{
 			volumeBindings = std::move(previousVolumeBindings);
 			switchBindings = std::move(previousSwitchBindings);
@@ -1173,6 +1271,50 @@ public:
 			return false;
 		}
 
+		// Only explicitly partial gamepad files are repairable. Never infer missing
+		// bindings for complete snapshots, for profiles, for raw/unknown hardware,
+		// or for an intentionally keyboard-only file.
+		if (recoverPartial && pad_binds > 0 && isXboxPad(getPrimaryGamepad()) &&
+			!complete && device_binds == 0 && loadedBinds > 0)
+		{
+			// Build canonical defaults using the existing single source of truth,
+			// then restore user bindings and append only unspecified, non-conflicting
+			// pad controls. Existing explicit maps/keyboard maps remain byte-for-byte.
+			auto loadedVolumes = std::move(volumeBindings);
+			auto loadedSwitches = std::move(switchBindings);
+			auto loadedMods = std::move(modBindings);
+			setupDefaultBindings();
+			auto defaultVolumes = std::move(volumeBindings);
+			auto defaultSwitches = std::move(switchBindings);
+			volumeBindings = std::move(loadedVolumes);
+			switchBindings = std::move(loadedSwitches);
+			modBindings = std::move(loadedMods);
+			int repaired = 0;
+			auto addMissing = [&](ActionRef::Kind kind, int index, InputAction& action, const InputAction& defaults)
+			{
+				const bool specified = std::any_of(specifiedPadActions.begin(), specifiedPadActions.end(),
+					[&](const ActionRef& ref) { return ref.kind == kind && ref.index == index; });
+				if (!PadInputPolicy::shouldFillMissing(true, true, complete, device_binds != 0, specified))
+					return;
+				for (const auto& bind : defaults.bindings())
+				{
+					if (!bind.isGamepad()) continue;
+					const bool conflict = std::any_of(intentionalPadBindings.begin(), intentionalPadBindings.end(),
+						[&](const InputBinding& b)
+						{
+							if (b.kind != bind.kind) return false;
+							if (b.kind == InputBinding::Kind::PadButton) return b.button == bind.button;
+							return b.axis == bind.axis;
+						});
+					if (!conflict) { action.add(bind); ++repaired; }
+				}
+			};
+			for (int i = 0; i < int(std::size(volumeNames)); ++i)
+				addMissing(ActionRef::Kind::Volume, i, volumeBindings[i], defaultVolumes[i]);
+			for (int i = 0; i < int(SwitchId::Count); ++i)
+				addMissing(ActionRef::Kind::Switch, i, switchBindings[i], defaultSwitches[i]);
+			spdlog::info("Xbox partial bindings recovered: {} standard default entries; user mappings unchanged", repaired);
+		}
 		ensureOverlayBindable();
 		return true;
 	}
@@ -1240,8 +1382,15 @@ public:
 		file << "# Digital actions bound to analog inputs, eg. 'Gear Down- = RS-Y', will only trigger the action when RS-Y is negative\n";
 		file << "# Analog -> analog actions can also be inverted by adding a negative to them\n\n";
 
+		file << "[BindingsFormat]\nComplete = 1\n\n";
 		file << "[Gamepad]\n";
 		writeBindingSection(file, false);
+		for (int i = 0; i < int(std::size(volumeNames)); ++i)
+			if (volumeBindings[i].bindings().empty()) file << volumeNames[i] << " = Unbound\n";
+		for (int i = 0; i < int(SwitchId::Count); ++i)
+			if (switchBindings[i].bindings().empty()) file << switchNames[i] << " = Unbound\n";
+		for (int i = 0; i < int(ModAction::Count); ++i)
+			if (modBindings[i].bindings().empty()) file << modNames[i] << " = Unbound\n";
 		file << "\n[Device]\n";
 		writeDeviceBindingSection(file);
 
@@ -1301,7 +1450,7 @@ public:
 			};
 		for (size_t i = 0; i < volumeBindings.size(); ++i)
 		{
-			auto& vol = volumeBindings[i].update(gamepad, resolveJoystick);
+			auto& vol = volumeBindings[i].update(gamepad, resolveJoystick, false, i == size_t(ADChannel::Steering));
 			if (Overlay::IsBindingDialogActive || Overlay::IsActive) [[unlikely]]
 			{
 				// Keep the binding's live state for the UI, but never leave a stale
@@ -1317,8 +1466,8 @@ public:
 			// the in-game sensitivity setting still applies.
 			if (i == 0 && !Settings::BypassGameSensitivity)
 			{
-				int cur = ceil(volumes[i].currentValue * 127.0f);
-				int prev = ceil(volumes[i].previousValue * 127.0f);
+				int cur = volumes[i].xboxSteering ? int(std::lround(volumes[i].currentValue * 127.0f)) : int(ceil(volumes[i].currentValue * 127.0f));
+				int prev = volumes[i].previousXboxSteering ? int(std::lround(volumes[i].previousValue * 127.0f)) : int(ceil(volumes[i].previousValue * 127.0f));
 				volumes[i].currentValue = Sumo_CalcSteerSensitivity_wrapper(cur, prev) / 127.0f;
 				volumeBindings[i].setState(volumes[i]);
 			}
@@ -1617,7 +1766,7 @@ public:
 	{
 		const auto& state = volumes[int(volumeId)];
 		if (volumeId == ADChannel::Steering)
-			return int(ceil(state.currentValue * 127.0f));
+			return state.xboxSteering ? int(std::lround(state.currentValue * 127.0f)) : int(ceil(state.currentValue * 127.0f));
 
 		return int(ceil(state.currentValue * 255.0f));
 	}
@@ -1626,7 +1775,7 @@ public:
 	{
 		const auto& state = volumes[int(volumeId)];
 		if (volumeId == ADChannel::Steering)
-			return int(ceil(state.previousValue * 127.0f));
+			return state.previousXboxSteering ? int(std::lround(state.previousValue * 127.0f)) : int(ceil(state.previousValue * 127.0f));
 
 		return int(ceil(state.previousValue * 255.0f));
 	}

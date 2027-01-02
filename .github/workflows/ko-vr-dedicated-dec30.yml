@@ -1,7 +1,7 @@
 name: Korean VR paired candidate (not a release)
 on:
   push:
-    branches: ['ci/ko-vr-dedicated-rc3-dec30']
+    branches: ['ci/ko-vr-dedicated-rc3-dec30', 'vr-d3d9ex-review-feature-ko-xbox-jan02-ci']
 permissions:
   contents: read
 jobs:
@@ -12,6 +12,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Xbox pad portable source, mapped routing and INI fixtures
+        run: |
+          python3 tools/test_xbox_pad_policy.py .
+          python3 tools/test_xbox_pad_input_route.py .
+          python3 tools/test_xbox_pad_binding_ini.py .
       - name: Korean routes, ownership, existing center and sky regressions
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror tools/test_ko_desktop_literals.cpp -o "$RUNNER_TEMP/ko-literal"

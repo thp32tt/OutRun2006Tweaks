@@ -161,7 +161,8 @@ inline constexpr Label labels[] = {
     {"Vibration Mode", "진동 방식", "Vibration Mode###ko-f11-vibration-mode", "진동 방식###ko-f11-vibration-mode"},
     {"Vibration Strength", "진동 세기", "Vibration Strength###ko-f11-vibration-strength", "진동 세기###ko-f11-vibration-strength"},
     {"Impulse Vibration", "트리거 진동", "Impulse Vibration###ko-f11-impulse-vibration", "트리거 진동###ko-f11-impulse-vibration"},
-    {"Steering Deadzone", "조향 데드존", "Steering Deadzone###ko-f11-steering-deadzone", "조향 데드존###ko-f11-steering-deadzone"},
+    {"Xbox stick deadzone", "Xbox 스틱 데드존", "Xbox stick deadzone###ko-f11-xbox-deadzone", "Xbox 스틱 데드존###ko-f11-xbox-deadzone"},
+    {"Steering Deadzone", "기타 조향 데드존", "Steering Deadzone###ko-f11-steering-deadzone", "기타 조향 데드존###ko-f11-steering-deadzone"},
     {"Bypass Sensitivity", "게임 감도 우회", "Bypass Sensitivity###ko-f11-bypass-sensitivity", "게임 감도 우회###ko-f11-bypass-sensitivity"},
     {"Passes steering input to the game directly, allows for more sensitive controls.\nOnly used when UseNewInput is enabled.", "조향 입력을 게임에 직접 전달해 더 민감하게 반응합니다.\nUseNewInput이 켜져 있을 때만 적용됩니다.", nullptr, nullptr},
     {"Save bindings*##save", "입력 저장*", "Save bindings*###ko-f11-save", "입력 저장*###ko-f11-save"},
@@ -466,7 +467,15 @@ private:
 			return existingDevice && candidateDevice &&
 				existingDevice->instanceId == candidateDevice->instanceId;
 		}
-		if (candidate.isGamepad()) return existing.isGamepad();
+		if (candidate.isGamepad())
+		{
+			if (existing.isGamepad()) return true;
+			// Quick Setup explicitly replaces the selected source family. Avoid
+			// keeping the same pad's old raw binding beside the new standard one.
+			auto* primary = InputManager::instance.getPrimaryGamepad();
+			const auto* oldDevice = existing.isRawDevice() ? InputManager::instance.deviceForBinding(existing) : nullptr;
+			return oldDevice && isXboxPad(primary) && oldDevice->instanceId == SDL_GetGamepadID(primary);
+		}
 		if (candidate.isKeyboard()) return existing.isKeyboard();
 		return false;
 	}
@@ -676,6 +685,45 @@ public:
 		// Controller
 		for (const auto& device : InputManager::instance.devices)
 		{
+			// Standard Xbox controls should remain standard bindings. Only prefer
+			// this mapping for that exact primary SDL instance; other devices still
+			// use raw capture in their original enumeration order.
+			auto* primary = InputManager::instance.getPrimaryGamepad();
+			InputBinding mapped;
+			if (isXboxPad(primary) && SDL_GetGamepadID(primary) == device.instanceId)
+			{
+				bool captured = false;
+				if (is_steering(bindTarget))
+				{
+					const float x = SDL_GetGamepadAxis(primary, SDL_GAMEPAD_AXIS_LEFTX) / 32768.f;
+					if (std::abs(x) > .5f)
+					{
+						// Left-first capture must NOT invert signed steering.
+						mapped = InputBinding(SDL_GAMEPAD_AXIS_LEFTX);
+						captured = true;
+					}
+				}
+				if (!captured)
+					for (int i = SDL_GAMEPAD_BUTTON_SOUTH; i < SDL_GAMEPAD_BUTTON_COUNT; ++i)
+						if (SDL_GetGamepadButton(primary, static_cast<SDL_GamepadButton>(i)))
+						{
+							mapped = InputBinding(static_cast<SDL_GamepadButton>(i));
+							captured = true;
+							break;
+						}
+				if (!captured)
+					for (int i = SDL_GAMEPAD_AXIS_LEFTX; i < SDL_GAMEPAD_AXIS_COUNT; ++i)
+					{
+						const float value = SDL_GetGamepadAxis(primary, static_cast<SDL_GamepadAxis>(i)) / 32768.f;
+						if (std::abs(value) > .5f)
+						{
+							mapped = InputBinding(static_cast<SDL_GamepadAxis>(i), !is_steering(bindTarget) && value < 0);
+							captured = true;
+							break;
+						}
+					}
+				if (captured) { commit(mapped); return true; }
+			}
 			for (int button = 0; button < SDL_GetNumJoystickButtons(device.joystick); ++button)
 				if (SDL_GetJoystickButton(device.joystick, button))
 				{
@@ -1346,6 +1394,15 @@ private:
 		if (ImGui::Combo(panel.ui("Impulse Vibration"), Settings::ImpulseVibrationMode.ptr(), vibrationModes, IM_ARRAYSIZE(vibrationModes)))
 			setting_changed(Settings::ImpulseVibrationMode);
 
+		const float padDeadzoneValue = Settings::PadSteeringDeadZone;
+		int padDeadzonePercent = std::isfinite(padDeadzoneValue) ? int(std::clamp(padDeadzoneValue, 0.f, .5f) * 100.f + .5f) : 20;
+		KoQuick::fit_value(panel.ui("Xbox stick deadzone"));
+		if (ImGui::SliderInt(panel.ui("Xbox stick deadzone"), &padDeadzonePercent, 0, 50, "%d%%"))
+		{
+			Settings::PadSteeringDeadZone = float(padDeadzonePercent) / 100.f;
+			setting_changed(Settings::PadSteeringDeadZone);
+		}
+
 		int deadzonePercent = int(Settings::SteeringDeadZone * 100.f);
 		KoQuick::fit_value(panel.ui("Steering Deadzone"));
 		if (ImGui::SliderInt(panel.ui("Steering Deadzone"), &deadzonePercent, 0, 20, "%d%%"))
@@ -1721,7 +1778,7 @@ public:
 				}
 				else
 				{
-					if (manager.readBindingIni(Module::BindingsIniPath))
+					if (manager.readBindingIni(Module::BindingsIniPath, true))
 					{
 						unsavedChanges = false;
 						persistenceStatus = "Saved bindings loaded.";
@@ -1820,6 +1877,8 @@ public:
 					unsavedChanges = true;
 					Settings::SteeringDeadZone = 0.0f;
 					setting_changed(Settings::SteeringDeadZone);
+					Settings::PadSteeringDeadZone = 0.2f;
+					setting_changed(Settings::PadSteeringDeadZone);
 					Settings::BypassGameSensitivity = false;
 					setting_changed(Settings::BypassGameSensitivity);
 					manager.setupDefaultBindings();
