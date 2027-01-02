@@ -21,6 +21,8 @@ namespace Settings
 	Setting<bool> UseNewInput{ "Controls", "UseNewInput", true,
 		"Enables new SDL-based input system, allowing game to see full trigger range without any shared trigger axes issues "
 		"(experimental, not every menu/gamemode has been tested with it yet)." };
+	Setting<float> PadSteeringDeadZone{ "Controls", "PadSteeringDeadZone", 0.2f,
+		"Deadzone for recognised Xbox gamepads only. The remaining stick travel is rescaled smoothly.", Range<float>{ 0.f, .5f } };
 	Setting<bool> BypassGameSensitivity{ "Controls", "BypassGameSensitivity", false,
 		"Passes steering input to the game directly instead of through its own sensitivity curve, allowing for more "
 		"sensitive controls. Only used when UseNewInput is enabled." };
@@ -28,13 +30,55 @@ namespace Settings
 
 namespace
 {
-    BOOL CALLBACK detect_ffb_device(LPCDIDEVICEINSTANCEA, LPVOID context)
+    // A DirectInput GAMEPAD type alone does not establish XInput compatibility.
+    // Microsoft identifies XInput interfaces by IG_ in the HID device path.
+    // Require the same VID/PID and gamepad class; on any enumeration failure
+    // retain the old DirectInput fallback instead of guessing by device name.
+    bool is_confirmed_xinput_gamepad(const DIDEVICEINSTANCEA& info)
     {
-        *static_cast<bool*>(context) = true;
+        if (GET_DIDEVICE_TYPE(info.dwDevType) != DI8DEVTYPE_GAMEPAD) return false;
+        const DWORD vidpid = info.guidProduct.Data1;
+        if (!LOWORD(vidpid) || !HIWORD(vidpid)) return false;
+        UINT count = 0;
+        if (GetRawInputDeviceList(nullptr, &count, sizeof(RAWINPUTDEVICELIST)) == UINT(-1) || !count)
+            return false;
+        std::vector<RAWINPUTDEVICELIST> list(count);
+        const UINT received = GetRawInputDeviceList(list.data(), &count, sizeof(RAWINPUTDEVICELIST));
+        if (received == UINT(-1) || received > list.size()) return false;
+        for (UINT i = 0; i < received; ++i)
+        {
+            if (list[i].dwType != RIM_TYPEHID) continue;
+            RID_DEVICE_INFO raw{};
+            raw.cbSize = sizeof(raw);
+            UINT bytes = sizeof(raw);
+            if (GetRawInputDeviceInfoA(list[i].hDevice, RIDI_DEVICEINFO, &raw, &bytes) == UINT(-1) ||
+                raw.dwType != RIM_TYPEHID ||
+                MAKELONG(raw.hid.dwVendorId, raw.hid.dwProductId) != vidpid)
+                continue;
+            UINT length = 0;
+            if (GetRawInputDeviceInfoA(list[i].hDevice, RIDI_DEVICENAME, nullptr, &length) == UINT(-1) || !length)
+                continue;
+            std::vector<char> name(size_t(length) + 1, 0);
+            if (GetRawInputDeviceInfoA(list[i].hDevice, RIDI_DEVICENAME, name.data(), &length) != UINT(-1) &&
+                std::string(name.data()).find("IG_") != std::string::npos)
+                return true;
+        }
+        return false;
+    }
+
+    struct FfbProbe { bool preserveLegacyRawBackend = false; bool found = false; };
+
+    BOOL CALLBACK detect_ffb_device(LPCDIDEVICEINSTANCEA info, LPVOID context)
+    {
+        auto& probe = *static_cast<FfbProbe*>(context);
+        if (!info) return DIENUM_CONTINUE;
+        const bool provenXInputPad = !probe.preserveLegacyRawBackend && is_confirmed_xinput_gamepad(*info);
+        if (!PadInputPolicy::requiresDInput(true, provenXInputPad)) return DIENUM_CONTINUE;
+        probe.found = true;
         return DIENUM_STOP;
     }
 
-    bool has_attached_ffb_wheel()
+    bool has_attached_ffb_wheel(bool preserveLegacyRawBackend)
     {
         IDirectInput8A* di = nullptr;
         const HRESULT createHr = DirectInput8Create(
@@ -42,13 +86,12 @@ namespace
             reinterpret_cast<void**>(&di), nullptr);
         if (FAILED(createHr) || !di)
             return false;
-
-        bool found = false;
+        FfbProbe probe{preserveLegacyRawBackend, false};
         const HRESULT enumHr = di->EnumDevices(
-            DI8DEVCLASS_GAMECTRL, detect_ffb_device, &found,
+            DI8DEVCLASS_GAMECTRL, detect_ffb_device, &probe,
             DIEDFL_ATTACHEDONLY | DIEDFL_FORCEFEEDBACK);
         di->Release();
-        return SUCCEEDED(enumHr) && found;
+        return SUCCEEDED(enumHr) && probe.found;
     }
 }
 
@@ -57,14 +100,23 @@ InputManager& InputManager::instance = *new InputManager;
 // TODO: Move most of input_manager.hpp to this .cpp, not sure why so much was left in there..
 void InputManager::init(HWND hwnd)
 {
-	int activeBackend = Settings::InputBackend;
-	if (activeBackend == 0 && has_attached_ffb_wheel())
+	const int configuredBackend = Settings::InputBackend;
+	int activeBackend = configuredBackend;
+	activeAutomaticBackend = -1;
+	if (configuredBackend == 0)
 	{
-		activeBackend = 2;
-		spdlog::info(__FUNCTION__ ": Automatic backend selected DirectInput for an attached force-feedback wheel");
+		// Legacy raw profiles keep the old fallback; complete
+		// profiles saved in this version can pin the backend that generated
+		// their raw GUIDs. Explicit 1/2/3 selections never consult this marker.
+		const auto profile = inspectAutoBackendProfile(Module::BindingsIniPath);
+		const bool needsDI = profile.pinnedBackend < 0 && has_attached_ffb_wheel(profile.hasRaw);
+		activeBackend = PadInputPolicy::selectBackend(configuredBackend, profile.pinnedBackend, needsDI);
+		activeAutomaticBackend = activeBackend;
+		if (profile.pinnedBackend >= 0)
+			spdlog::info(__FUNCTION__ ": Auto retained backend {} for saved raw device GUIDs (change InputBackend explicitly to override)", activeBackend);
+		else
+			spdlog::info(__FUNCTION__ ": Automatic backend selected {}", activeBackend == 2 ? "DirectInput" : "Windows.Gaming.Input");
 	}
-	else if (activeBackend == 0)
-		spdlog::info(__FUNCTION__ ": Automatic backend selected Windows.Gaming.Input");
 
 	SDL_SetHint(SDL_HINT_JOYSTICK_WGI, activeBackend == 0 ? "1" : "0");
 	SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, activeBackend == 1 ? "1" : "0");
@@ -111,7 +163,7 @@ void InputManager::init(HWND hwnd)
 	else
 		spdlog::error(__FUNCTION__ ": failed to create properties ({}), keyboard might not work with UseNewInput properly!", SDL_GetError());
 
-	if (!readBindingIni(Module::BindingsIniPath))
+	if (!readBindingIni(Module::BindingsIniPath, true))
 		setupDefaultBindings();
 
 	ensureOverlayBindable();

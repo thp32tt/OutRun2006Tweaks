@@ -177,6 +177,68 @@ int main(){
  n=count;optionDraw(yes);test(count==n+1);n=count;optionDraw(no);test(count==n+1);
  option(no,498,0x1234);n=count;optionDraw(no);test(count==n);
  startExit(0x1234);n=count;optionDraw(yes);test(count==n);
+ // Screenshot 429 recovery: actual native title modal already exists, and
+ // the admission/device-reset boundary has thrown away all setter receipts.
+ // Fixtures are synthetic; parent, child, option list, mailbox and outer
+ // draw returns are the observed exact guest addresses/offsets.
+ {
+   constexpr unsigned modal=0x860000,body=modal+0x544,yesNode=0x862000,noNode=0x862200;
+   const auto yn=yesNode+0xe8,nn=noNode+0xe8;
+   // The exact visible words and line split come from the owner's screenshot.
+   strcpy(ptr(p(1203)),"Are you sure you want to quit OutRun2006: Coast2Coast?");
+   strcpy(ptr(p(497)),"Yes");strcpy(ptr(p(498)),"No");strcpy(ptr(mailbox),tab[1203]);
+   u(0x65d008)=UINT32_MAX;u(0x65e00c)=10;u(0x65e010)=10;
+   u(0x5c1c38)=0x492fb0;u(0x5c1844)=0x48c5f0;u(0x5c18ac)=0x48f3c0;
+   u(modal)=0x5c1c2c;u(modal+4)=UINT32_MAX;u(modal+8)=0x2e;
+   u(modal+0x38)=2;u(modal+0x3c)=yesNode;u(modal+0x70)=0x5c1838;ptr(modal+0xa4)[0]=1;
+   u(body)=0x5c18a0;u(body+0x458)=strlen(tab[1203]);u(body+0x460)=40;u(body+0x468)=360;u(body+0x484)=16;
+   strcpy(ptr(body+0x4e),tab[1203]);
+   u(yesNode)=0;u(noNode)=1;u(yesNode+8)=u(noNode+8)=1;u(yesNode+0x10)=u(noNode+0x10)=UINT32_MAX;
+   u(yesNode+0x174)=noNode;u(noNode+0x174)=0;u(yn)=u(nn)=14;
+   strcpy(ptr(yn+0x24),tab[497]);strcpy(ptr(nn+0x24),tab[498]);
+   u(yn+0x18)=strlen(tab[497]);u(nn+0x18)=strlen(tab[498]);u(yn+0x10)=u(nn+0x10)=32;u(yn+0x14)=u(nn+0x14)=240;
+   strcpy(ptr(scratch),"Are you sure you want to quit");strcpy(ptr(scratch+128),"OutRun2006: Coast2Coast?");ptr(scratch)[256]=0;
+   auto rebind=[&](){SafetyHookContext c{};c.edi=modal;
+#if __has_include("ko_exit_modal_recovery.inl")
+       field_exit_draw(c);
+#endif
+   };
+   auto drawRow=[&](unsigned line,bool accepted,unsigned outer=0x492fe7){const unsigned q=sp+240-48;u(q)=0x48f191;u(q+4)=scratch+128*line;u(q+48)=0x48c931;u(q+72)=outer;
+     SafetyHookContext c{};c.esp=q;c.esi=body;c.edi=scratch+128*line;c.ebx=line;auto before=count;capture(c);
+     test(count==before+(accepted?1:0));if(accepted){test(!strcmp(frame[before].ko,exitLines[line]));test((u(q+4)!=scratch+128*line)==drawn);}else test(u(q+4)==scratch+128*line);};
+   auto drawChoice=[&](unsigned node,unsigned id,bool accepted,unsigned outer=0x4ed5a4){const unsigned widget=node+0xe8;u(sp)=0x4edbe7;u(sp+4)=fmt;u(sp+8)=widget+0x24;u(sp+28)=outer;
+      SafetyHookContext c{};c.esp=sp;c.esi=widget+0x24;c.edi=node;auto before=count;capture(c);
+      test(count==before+(accepted?1:0));if(accepted){test(frame[before].ko==StockMenu::catalog().entries[id].ko);test((u(sp+8)!=widget+0x24)==drawn);}else test(u(sp+8)==widget+0x24);};
+   // A stale complete receipt of a previously allocated native modal must
+   // not mask the currently visible exact owner even without a fresh setter.
+   Game::state=4;startExit(0x4c52a0);box(mailbox,0x49286d);
+   option(yes,497,0x4929a3);option(no,498,0x4929b9);test(confirmField.widget==w);
+   rebind();drawChoice(yesNode,497,true);drawRow(0,true);render();
+   Game::state=4;render();device_lost();test(!exitSource&&!active&&!drawn);
+   rebind();drawRow(0,false); // device lost: never suppress before active probe
+   render();test(active&&!drawn);
+   rebind();drawChoice(yesNode,497,true);drawChoice(noNode,498,true);drawRow(0,true);drawRow(1,true);
+   auto before=ImGui::dl.count;render();test(ImGui::dl.count==before&&drawn); // native warm-up only
+   rebind();drawChoice(yesNode,497,true);drawChoice(noNode,498,true);drawRow(0,true);drawRow(1,true);
+   before=ImGui::dl.count;render();test(ImGui::dl.count==before+4); // precisely one overlay per native print
+   for(unsigned fault=0;fault<11;++fault){
+      auto oldVis=ptr(modal+0xa4)[0];auto oldMode=Game::state;auto oldSource=tab[1203];auto oldOwner=owner.load();
+      switch(fault){case 0:ptr(modal+0xa4)[0]=0;break;case 1:u(0x65e00c)=9;break;case 2:u(modal)=0;break;case 3:u(body)=0;break;case 4:u(yesNode+0x174)=yesNode;break;case 5:ptr(nn+0x24)[0]='?';break;case 6:tab[1203]=tab[935];break;case 7:Game::state=0x10;break;case 8:u(yn+0x18)=99;break;case 9:u(modal+0x38)=3;break;case 10:owner.store(77);break;}
+      rebind();drawChoice(yesNode,497,false);drawRow(0,false);
+      ptr(modal+0xa4)[0]=oldVis;Game::state=oldMode;owner.store(oldOwner);u(0x65e00c)=10;u(modal)=0x5c1c2c;u(body)=0x5c18a0;u(yesNode+0x174)=noNode;strcpy(ptr(nn+0x24),tab[498]);tab[1203]=oldSource;u(yn+0x18)=strlen(tab[497]);u(modal+0x38)=2;
+   }
+   rebind();drawChoice(yesNode,497,false,0x123456);drawRow(0,false,0x123456);
+   // A title-system transition can remain in mode 0 while the native modal
+   // survives. Previously installed draw hook may recover ownership, not arm
+   // other arbitrary system strings. Same no-double-warm-up behavior.
+   Game::state=0;device_lost();rebind();drawRow(0,false);render();test(active&&!drawn);
+   rebind();drawRow(0,true);drawRow(1,true);render();test(drawn);
+   rebind();drawChoice(yesNode,497,true);drawChoice(noNode,498,true);drawRow(0,true);drawRow(1,true);render();
+   Game::state=4;
+   // Native mailbox replacement drops recovered owner; no dialog survives it.
+   startExit(0x1234);drawRow(0,false);drawChoice(yesNode,497,false);
+   render();field_reset();
+ }
  render();field_reset();active=true;drawn=true;
  // Native result labels and ghost/result confirmation text never belonged only
  // to the menu. Preserve an actual table identity and copied widget ownership.

@@ -3,6 +3,8 @@
 struct FieldWidget { std::uint32_t widget{},source{},id{},stack{},caller{}; };
 static FieldWidget raceField{},confirmField{},denyField{},acceptField{},exitDeny{},exitAccept{};
 static std::uint32_t exitSource=0;
+static bool exitRecovered=false;
+static SafetyHookMid exitDrawHook{};
 // Native stock text can be copied into a live 0x48c text widget well before
 // it appears in the selector, race intro or result UI. Keep source identity,
 // not a content dictionary. Unknown / player / network buffers are excluded.
@@ -24,14 +26,14 @@ static bool field_mode() noexcept {return presentation_text_mode() || (exitSourc
 static bool has_glyphs(const char*);
 static std::array<SafetyHookMid,6> field_hooks{};
 static std::array<SafetyHookMid,2> exit_hooks{};
-static void field_reset() noexcept {raceField={};confirmField={};denyField={};acceptField={};exitDeny={};exitAccept={};exitSource=0;nativeFields.fill({});nativeOptions.fill({});}
+static void field_reset() noexcept {raceField={};confirmField={};denyField={};acceptField={};exitDeny={};exitAccept={};exitSource=0;exitRecovered=false;nativeFields.fill({});nativeOptions.fill({});}
 static bool field_thread() noexcept {return admitted&&GetCurrentThreadId()==owner.load(std::memory_order_acquire);}
 static void field_drop(std::uint32_t w) noexcept{
     for(auto& n:nativeFields)if(w&&n.widget==w)n={};
     for(auto& n:nativeOptions)if(w&&n.widget==w)n={};
     if(w&&raceField.widget==w)raceField={};
     if(w&&confirmField.widget==w){
-        if(confirmField.id==1203){exitSource=0;exitAccept={};exitDeny={};}
+        if(confirmField.id==1203){exitSource=0;exitRecovered=false;exitAccept={};exitDeny={};}
         confirmField={};acceptField={};denyField={};
     }
     for(auto* f:{&denyField,&acceptField,&exitDeny,&exitAccept})if(w&&f->widget==w)*f={};
@@ -52,9 +54,10 @@ static bool field_equal(const char* a,const char* b) noexcept {
     std::array<char,128> x{},y{};
     return readAscii(a,x,false)&&readAscii(b,y,false)&&!strcmp(x.data(),y.data());
 }
+#include "ko_exit_modal_recovery.inl"
 static void field_exit_begin(SafetyHookContext& c) noexcept {
     if(!field_thread())return;
-    exitSource=0;exitDeny={};exitAccept={};
+    exitSource=0;exitRecovered=false;exitDeny={};exitAccept={};
     if(confirmField.id==1203)confirmField={};
     if(!field_stack(c.esp,6))return;
     const auto sp=static_cast<uintptr_t>(c.esp);
@@ -354,6 +357,7 @@ static bool field_convert(SafetyHookContext& c,const char*const* table,FieldArg&
     }
     if(ret==0x4edbe7 && exitSource && field_exit_mode() && f==0x626468){
         const auto ptr=field_word(sp+8);if(ptr<0x24||c.esi!=ptr)return false;const auto w=ptr-0x24;
+        if(exitRecovered&&(!field_stack(sp,8)||field_word(sp+28)!=0x4ed5a4||c.edi!=w-0xe8))return false;
         for(auto* a:{&exitAccept,&exitDeny})if(a->widget==w&&a->source&&table[a->id]==(const char*)(uintptr_t)a->source&&
             confirmField.id==1203&&table[1203]==(const char*)(uintptr_t)exitSource&&field_equal(table[1203],(const char*)0x65d00c)&&
             field_equal(table[a->id],(const char*)(uintptr_t)ptr)&&readable((const void*)(uintptr_t)w,0x89)&&field_word(w)==14){
@@ -411,6 +415,7 @@ static bool field_convert(SafetyHookContext& c,const char*const* table,FieldArg&
     if(!a)return native_convert(table,w,nativeCaller,shown,ret,lineIndex,slot,out);
     if(!a->source||table[a->id]!=(const char*)(uintptr_t)a->source)return false;
     const bool exit=a->id==1203;
+    if(exit&&exitRecovered&&(!field_stack(sp,depth/4+7)||field_word(sp+depth+24)!=0x492fe7))return false;
     if(a!=&score&&(exit?(!exitSource||!field_exit_mode()||!field_equal(table[1203],(const char*)0x65d00c)):
        (!(field_menu()||field_pause())|| (a!=&raceField&&a!=&confirmField&&confirmField.id!=935))))return false;
     std::array<char,128> original{},copied{},visible{};
@@ -472,6 +477,12 @@ static void arm_field() {
     x[0]=safetyhook::create_mid(Module::exe_ptr(0x92690),field_exit_begin);if(!x[0])return;
     x[1]=safetyhook::create_mid(Module::exe_ptr(0xedaf0),field_exit_option);if(!x[1])return;
     exit_hooks=std::move(x);
+    // Optional independent draw-time recovery, retaining the two original setter hooks.
+    constexpr std::uint8_t exitdraw[]{0x56,0x8d,0x4f,0x34,0xe8,0x0b,0xa4,0x05,0x00};
+    if(matches(0x92fcc,exitdraw)){
+        auto h=safetyhook::create_mid(Module::exe_ptr(0x92fcc),field_exit_draw);
+        if(h)exitDrawHook=std::move(h);
+    }
     constexpr std::uint8_t optionreset[]{0x8b,0xd1,0x33,0xc0,0x57,0xb9,0x19,0,0,0};
     if(matches(0xedc80,optionreset)){
         auto h=safetyhook::create_mid(Module::exe_ptr(0xedc80),field_forget_this);

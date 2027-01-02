@@ -618,6 +618,7 @@ class TextureReplacement : public Hook
 	};
 
 	inline static const char* padType = nullptr;
+	inline static bool padFamilyLocked = false;
 
 	static void HandleTexture(void** ppSrcData, UINT* pSrcDataSize, std::filesystem::path texturePackName, bool isUITexture)
 	{
@@ -647,13 +648,16 @@ class TextureReplacement : public Hook
 		const bool padAtlas = isUITexture && (hash == 0x455717B2 || hash == 0x1F77CB88 || hash == 0xFA7BBB13 || hash == 0x39229D64 || hash == 0xACF61D7C || hash == 0x31C58963 || hash == 0x616FC97B);
 		if (padAtlas) [[unlikely]]
 		{
-			// TODO: switching textures during gameplay (eg. from Xbox -> PC due to controller disconnect) will cause corruption ;_;
-			// instead we'll have to track the first pad-type we switched to, and always use that for the session
-			if (padType == nullptr && (Game::CurrentPadType != Game::GamepadType::None || Game::ForcedPadType != Game::GamepadType::None))
+			// Freeze the first effective family, including PC (no directory).
+			// Already loaded native textures cannot be safely changed after hot-plug.
+			if (!padFamilyLocked)
 			{
-				auto type = (Game::ForcedPadType != Game::GamepadType::None) ? Game::ForcedPadType : Game::CurrentPadType;
-				if (type != Game::GamepadType::PC)
+				const auto mapped = Game::MappedPromptPadType.load();
+				const auto current = mapped != Game::GamepadType::None ? mapped : Game::CurrentPadType.load();
+				const auto type = Game::ForcedPadType != Game::GamepadType::None ? Game::ForcedPadType : current;
+				if (type != Game::GamepadType::None && type != Game::GamepadType::PC)
 					padType = Game::PadTypes[int(type)];
+				padFamilyLocked = true;
 			}
 
 			usePadDirectory = padType != nullptr;

@@ -248,7 +248,7 @@ static void render() noexcept {
            !Game::screen_scale||!Game::current_mode){device_lost();return;}
         if(!field_mode()){
             active=false;drawn=false;count=0;raceField={};
-            if(exitSource){exitSource=0;exitAccept={};exitDeny={};if(confirmField.id==1203)confirmField={};}
+            if(exitSource){exitSource=0;exitRecovered=false;exitAccept={};exitDeny={};if(confirmField.id==1203)confirmField={};}
             if(*Game::current_mode!=0x10){confirmField={};denyField={};acceptField={};}
             return;
         }
